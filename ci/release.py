@@ -88,7 +88,7 @@ def plan(root, version):
         crates[name] = Crate(name, actual, path, pkg["include"], vendor, deps)
     for owner, name, path, pin in pins:
         dep = crates.get(name)
-        if not dep or path != dep.path or (dep.vendor and pin != '=' + dep.version):
+        if not dep or path != dep.path.resolve() or (dep.vendor and pin != '=' + dep.version):
             raise ValueError(f"{owner}: check the path and version of {name} against its publishable manifest")
     for crate in crates.values():
         crate.dependencies.intersection_update(crates)
