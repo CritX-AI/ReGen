@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:formats:format-model:1",
+  "title": "ReGen format model",
+  "description": "The /1 shape may change between releases. The typed-value kinds one profile's extractor emits, each with its format-neutral class. A model is a declaration, like a rule table: a test holds each compiled model to the extractor (every emitted typed-value path is a kind of the model, and every kind has a witness). Table metrics read source and target models; type fidelity compares classes. Native validation additionally checks that kinds are unique.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "profile", "kinds"],
+  "properties": {
+    "format": {"const": "regen.format-model/1"},
+    "profile": {"type": "string", "minLength": 1, "maxLength": 64},
+    "kinds": {"type": "array", "minItems": 1, "maxItems": 64, "items": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "class", "universe"],
+      "properties": {
+        "kind": {"type": "string", "minLength": 1, "maxLength": 64, "description": "Type path joined by /, for example json/string; document for the empty path."},
+        "class": {"enum": ["document", "map", "sequence", "name", "string", "number", "boolean", "null", "datetime", "markup", "other"]},
+        "universe": {"enum": ["typed_values"]}
+      }}}
+  }
+}

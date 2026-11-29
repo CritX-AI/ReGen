@@ -1,0 +1,17 @@
+source = "jsonl"
+dialect = "sarif@2.1.0"
+rows = '$[*][reason="compiler-message"]'
+completion = '$[*][reason="build-finished"].success:boolean'
+
+[fields]
+rule = { select = "message.code.code:string", optional = true }
+level = { select = "message.level:string", translate = { error = "error", warning = "warning", note = "note", failure-note = "note", help = "note" } }
+text = "message.message:string"
+package = "package_id:string"
+target = "target.name:string"
+
+[locations]
+rows = "message.spans[*][is_primary=true]"
+file = "file_name:string"
+byte_start = "byte_start:integer"
+byte_end = "byte_end:integer"

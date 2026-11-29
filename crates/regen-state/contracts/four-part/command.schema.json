@@ -1,0 +1,14 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:regen:four-part:command:1",
+ "oneOf":[
+ {"type":"object","additionalProperties":false,"required":["kind","mapping"],"properties":{"kind":{"const":"mapping"},"mapping":{"$ref":"urn:regen:four-part:state:1#/$defs/mapping"}}},
+ {"type":"object","additionalProperties":false,"required":["kind","role","part"],"properties":{"kind":{"const":"exchange"},"role":{"type":"integer","minimum":0,"maximum":3},"part":{"type":"integer","minimum":0,"maximum":3}}},
+ {"type":"object","additionalProperties":false,"required":["kind"],"properties":{"kind":{"enum":["reset_mapping","noop"]}}},
+ {"type":"object","additionalProperties":false,"required":["kind","colors"],"properties":{"kind":{"const":"palette"},"colors":{"$ref":"urn:regen:four-part:state:1#/$defs/colors"}}},
+ {"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"const":"use_palette"},"id":{"$ref":"urn:regen:four-part:state:1#/$defs/safe_id"}}},
+ {"type":"object","additionalProperties":false,"required":["kind","base","seed","amplitude"],"properties":{"kind":{"const":"seed_palette"},"base":{"$ref":"urn:regen:four-part:state:1#/$defs/colors"},"seed":{"allOf":[{"$ref":"urn:regen:four-part:state:1#/$defs/text"},{"minLength":1}]},"amplitude":{"type":"integer","minimum":0,"maximum":255}}},
+ {"type":"object","additionalProperties":false,"required":["kind","title"],"properties":{"kind":{"const":"rename"},"title":{"$ref":"urn:regen:four-part:state:1#/$defs/title"}}},
+ {"type":"object","additionalProperties":false,"required":["kind","id","context"],"properties":{"kind":{"const":"capture"},"id":{"type":"string","minLength":1},"context":{"enum":["artwork","export"]}}},
+ {"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"const":"select"},"id":{"type":"string","minLength":1}}}
+ ],"description":"Operation admission restricts editing vs snapshot commands. All numeric fields require lexical integer tokens; compiled valid_id applies to snapshot IDs."
+}

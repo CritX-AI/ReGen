@@ -1,0 +1,10 @@
+{
+  "format": "regen.diagram-studio-numeric/1",
+  "id": "regen.diagram-studio.integer-policy",
+  "revision_maximum": 9007199254740991,
+  "state_bytes": 1048576,
+  "book_bytes": 262144,
+  "palette_policy": "regen-render diagram-palette.numeric.json; exact same Rust integer engine in native and WASM",
+  "preview_context": "non-authoring explicit bound resource; no revision/export dependency",
+  "source_text": "exact Unicode UTF-8 book source retained without normalization"
+}

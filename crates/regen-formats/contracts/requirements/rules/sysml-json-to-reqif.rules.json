@@ -1,0 +1,632 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "sysml-json-to-reqif",
+ "source": "sysml20-api-20250201-elements",
+ "target": "reqif12-xsd20110401-utf8",
+ "rules": [
+  {
+   "universe": "typed_values",
+   "source": [],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": []
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "root"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "root"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "member"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "member"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "items"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "items"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "item-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "item-id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "type-ref"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "type-ref"
+    ],
+    "value": "rewritten"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "title"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "title"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "attributes"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "attributes"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "attribute-name"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "attribute-name"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "string"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "integer"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "integer"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "real"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "real"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "boolean"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "boolean"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "link-map"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-map"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "link-type"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-type"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "link-source"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-source"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "link-target"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-target"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "link"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "documents"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "documents"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "doc"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "doc"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "doc-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "doc-id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "outline"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "outline"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "node"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "node"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "node-item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "node-item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "text"
+   ],
+   "when": "empty documentation to absent",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "text"
+   ],
+   "when": "nonempty documentation",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "text-run"
+   ],
+   "when": "normalized documentation lines",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-run"
+    ],
+    "value": "rewritten"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "text-node"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-node"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "text-tag"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-tag"
+    ],
+    "value": "rewritten"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "text-children"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-children"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "node-heading"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "plain"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "meta"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "meta-list"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "meta-key"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "meta-string"
+   ],
+   "when": "any other member value",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "meta-boolean"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "ReqIF writer lacks a value",
+   "effect": {
+    "kind": "refused",
+    "code": "req_reqif_*"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "key is not an NCName",
+   "effect": {
+    "kind": "refused",
+    "code": "sysml_reqif_identifier"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "loss selection refuses the unit",
+   "effect": {
+    "kind": "refused",
+    "code": "req_loss_*"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "sysml",
+    "meta-string"
+   ],
+   "when": "short name of a package",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "node-item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "heading key",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "syntax",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "lexical_trivia",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "source_bytes",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "unsupported relation or value",
+   "effect": {
+    "kind": "refused",
+    "code": "sysml_json_opaque_requirement"
+   }
+  }
+ ],
+ "round_trip": null,
+ "held_by": [
+  {
+   "test": "sysml_json_tables_agree_with_the_project_conversions",
+   "file": "crates/regen-cli/tests/measure.rs",
+   "corpus": "examples/transformations/inputs/requirements/"
+  },
+  {
+   "test": "mapped_sysml_json_project_conversions",
+   "file": "crates/regen-formats/tests/sysml_json.rs",
+   "corpus": "examples/transformations/inputs/requirements/projects/medical"
+  }
+ ]
+}

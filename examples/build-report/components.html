@@ -1,0 +1,51 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+{% macro sequence(graph) %}
+<details class="sequence" open id="{{ graph.id }}">
+  <summary><span>{{ graph.title }}</span><span class="sequence-count">{{ graph.node_count }} displayed nodes, {{ graph.edge_count }} edges</span></summary>
+  <div class="sequence-content">
+    <p class="graph-note">{{ graph.note }}</p>
+    <p class="graph-help">Follow an arrow from prerequisite to dependent. Select a node for its implementation, evidence and remaining work.</p>
+    <div class="diagram-scroll" data-ledger-figure data-width="{{ graph.width }}" data-height="{{ graph.height }}" tabindex="0" role="region" aria-label="{{ graph.title }} diagram">
+      <div class="diagram-track">
+      <svg xmlns="http://www.w3.org/2000/svg" width="{{ graph.width }}" height="{{ graph.height }}" viewBox="{{ graph.viewbox }}" role="img" aria-labelledby="{{ graph.id }}-title {{ graph.id }}-description">
+        <title id="{{ graph.id }}-title">{{ graph.title }}</title>
+        <desc id="{{ graph.id }}-description">{{ graph.description }}</desc>
+        {% for edge in graph.edges %}
+        <g class="graph-edge" id="{{ graph.id }}-{{ edge.id }}">
+          <title>{{ edge.from }} requires completion before {{ edge.to }}</title>
+          <path d="{{ edge.path }}" class="edge-line"></path>
+          <path d="{{ edge.arrow }}" class="edge-arrow"></path>
+        </g>
+        {% endfor %}
+        {% for node in graph.nodes %}
+        <a href="#detail-{{ node.id }}" class="graph-node {{ node.status }}" aria-label="{{ node.id }}: {{ node.title }}. {{ node.qualification_label }}">
+          <path d="{{ node.outline }}" class="node-outline"></path>
+          <text x="{{ node.cx }}" y="{{ node.id_y }}" text-anchor="middle" class="node-id">{{ node.id }}</text>
+          {% for line in node.lines %}<text x="{{ node.cx }}" y="{{ line.y }}" text-anchor="middle" class="node-name">{{ line.text }}</text>{% endfor %}
+          <text x="{{ node.cx }}" y="{{ node.impl_y }}" text-anchor="middle" class="node-implementation">{{ node.implementation_label }}</text>
+          <text x="{{ node.cx }}" y="{{ node.qual_y }}" text-anchor="middle" class="node-qualification">{{ node.qualification_label }}</text>
+        </a>
+        {% endfor %}
+      </svg>
+      </div>
+    </div>
+    <div class="graph-legend" aria-label="Diagram status legend"><span class="evidence">Bounded evidence</span><span class="partial">Partial qualification</span><span class="hold">Gate held</span><span class="gap">Implementation gap</span></div>
+    <details class="edge-ledger"><summary>Original dependency ledger and folding policy</summary><p>{{ graph.fidelity }}</p><div class="table-scroll" tabindex="0"><table><caption>Every original dependency, before presentation folding</caption><thead><tr><th scope="col">Prerequisite</th><th scope="col">Dependent</th></tr></thead><tbody>{% for edge in graph.original_edges %}<tr><td><code>{{ edge.from }}</code></td><td><code>{{ edge.to }}</code></td></tr>{% endfor %}</tbody></table></div></details>
+  </div>
+</details>
+{% endmacro sequence %}
+
+{% macro ledger(graph) %}
+<section class="packet-ledger" aria-labelledby="{{ graph.id }}-ledger-title">
+  <h2 id="{{ graph.id }}-ledger-title">{{ graph.title }}: evidence ledger</h2>
+  <p>Implementation and qualification are separate. A working local consumer does not close every acceptance obligation in the original packet.</p>
+  {% for node in graph.nodes %}
+  <article class="packet {{ node.status }}" id="detail-{{ node.id }}">
+    <header><h3><code>{{ node.id }}</code> {{ node.title }}</h3><span class="packet-status">{{ node.qualification_label }}</span></header>
+    <dl><dt>Original scope</dt><dd>{{ node.scope }}</dd><dt>Implemented</dt><dd>{{ node.implementation }}</dd><dt>Observed evidence</dt><dd>{{ node.evidence }}</dd><dt>Still required</dt><dd>{{ node.remaining }}</dd><dt>Dependencies</dt><dd>{% if node.dependencies | length == 0 %}No prior build packet.{% else %}{% for dependency in node.dependencies %}<a href="#detail-{{ dependency }}">{{ dependency }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</dd></dl>
+    {% if node.members | length > 1 %}<p class="folded">Display group contains: {% for member in node.members %}<code>{{ member }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+    {% if node.regen_requires is defined %}{% if node.regen_requires | length > 0 %}<p class="folded">Upstream ReGen contract groups: {% for group in node.regen_requires %}<code>{{ group }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}{% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endmacro ledger %}

@@ -1,0 +1,122 @@
+[package]
+name = "regen-render"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.98.1"
+license = "Apache-2.0 AND OFL-1.1"
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+include = ["src", "contracts", "source-provenance", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
+keywords = ["document", "rendering", "markdown", "html"]
+categories = ["text-processing", "template-engine"]
+description = "Bounded source-observed document rendering through ReGen operation providers"
+
+[features]
+default = []
+html = ["dep:html5ever"]
+html-convert = ["html", "regen-formats/html-convert", "dep:pulldown-cmark"]
+tera = ["dep:tera"]
+site = ["html", "tera", "dep:url"]
+# Site data in TOML and YAML, read by ReGen's own readers (JSON needs neither).
+toml = ["regen-formats/toml"]
+yaml = ["regen-formats/yaml"]
+graph = ["html"]
+diagram = ["html"]
+exploration = ["html", "dep:url"]
+# Syntax classes for reading views of code (`syntax`) and their shared token stylesheet.
+highlight = []
+# The fixed machine-text face (`fonts`): the Terminess subset, its licence, provenance,
+# coverage sidecar, @font-face rules and the coverage check.
+fonts = []
+# Glossaries (`terms`): the `regen.glossary/1` format, its matcher and annotation of prose,
+# the glossary page and the browser term component. No dependency.
+terms = []
+# Review page and studio templates; the caller supplies the review model.
+review = ["dep:pulldown-cmark"]
+
+[dependencies]
+regen-core.workspace = true
+regen-formats = { workspace = true, features = ["json"] }
+serde.workspace = true
+serde_json.workspace = true
+html5ever = { package = "regen-vendor-html5ever", path = "../../vendor/regen-render/html5ever", version = "=0.40.1-regen.1", optional = true }
+tera = { package = "regen-vendor-tera", path = "../../vendor/regen-render/tera", version = "=1.20.1-regen.2", default-features = false, features = ["preserve_order"], optional = true }
+url = { version = "=2.5.9", default-features = false, features = ["std"], optional = true }
+pulldown-cmark = { workspace = true, optional = true }
+
+[dev-dependencies]
+regex.workspace = true
+regen-formats = { workspace = true, features = ["markdown"] }
+regen-build = { workspace = true, features = ["json"] }
+
+[[test]]
+name = "review"
+required-features = ["review"]
+
+[[example]]
+name = "ordinary_host"
+required-features = ["html", "tera"]
+
+[[example]]
+name = "site_consumer"
+required-features = ["site"]
+
+[[example]]
+name = "graph_consumer"
+required-features = ["graph"]
+
+[[example]]
+name = "exploration_consumer"
+required-features = ["exploration"]
+
+[[example]]
+name = "coverage_scene"
+required-features = ["diagram"]
+
+[[example]]
+name = "showcase_rows"
+required-features = ["diagram"]
+
+[lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+dead_code_pub_in_binary = "warn"
+unused_qualifications = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+ambiguous_negative_literals = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)", "cfg(regen_api_no_source)"] }
+
+[lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "warn"
+indexing_slicing = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+map_err_ignore = "warn"
+unused_result_ok = "warn"
+ignore_without_reason = "warn"
+non_std_lazy_statics = "warn"
+
+[lints.cargo]
+unused_dependencies = "deny"
+
+[package.metadata.critx-guidelines.deviations.rust.unexpected_cfgs]
+value = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)", "cfg(regen_api_no_source)"] }
+reason = "J-PLATFORM: the fuzz harness enables native-tree relationship assertions; rustdoc 1.100.0 keeps --html-no-source unstable, so the public API build sets regen_api_no_source."

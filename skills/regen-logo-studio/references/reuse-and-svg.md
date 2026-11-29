@@ -1,0 +1,7 @@
+# Reuse and SVG safety
+
+Use the styles packaged with the Studio for buttons, fields and disclosures. Native anchors/history and native inputs are not custom navigation or select widgets.
+
+`crates/regen-dev/browser/view-tailoring.mjs` is dependency-free presentation behavior, explicitly copied into each consumer. `mountViewTailoring(root=document,{initial={},onChange}={})` returns `{state,refresh,setState,dispose}`. One `[data-view-scope]` owns `[data-view-filter]`, `[data-view-density]` (`comfortable|compact`), `[data-view-details]`, `[data-view-reset]` (clears filter), `[data-view-item]` with optional `data-view-search`, `[data-view-empty]`, `[data-view-count]`, and `[data-view-detail]`. It hides rather than replaces nodes; native disclosure state, drafts and selection survive view changes. Call `refresh()` after changing items. A bubbling `viewtailoring:change` event reports `{filter,density,details}`; optional `[data-view-nav]` hash anchors receive `aria-current="location"` without intercepted navigation, storage, network or model commands. Mount an explicit scope to use several independent collections.
+
+Only model-returned SVG is rendered, in Blob-backed `<img>` documents to isolate paint IDs and active content. No imported string is inserted as HTML or interpreted as SVG; JSON must be accepted by Rust first. Names, diagnostics and readbacks use text nodes. Export exact SVG strings; revoke Blob URLs on replacement/disposal. Never accept arbitrary imported SVG under this trust boundary.

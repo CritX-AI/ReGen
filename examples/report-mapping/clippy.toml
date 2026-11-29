@@ -1,0 +1,10 @@
+id = "clippy"
+tool = "cargo-clippy@toolchain"
+executable = "cargo"
+argv = ["clippy","--locked","--offline","--workspace","--all-targets","--message-format=json"]
+inputs = { source = "workspace" }
+outputs = { diagnostics = "stdout" }
+required_outputs = ["diagnostics"]
+reader = "sarif@2.1.0"
+policy = "lint-ratchet"
+mapping = "clippy-jsonl.toml"

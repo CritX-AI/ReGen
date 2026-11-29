@@ -1,0 +1,68 @@
+/* Documentation and studio fonts. Apply .cx-type to a document or subtree.
+   Ship fonts/ beside this file. Complete supplied masters; SIL licenses included. */
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("fonts/space-grotesk-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Exo 2";
+  src: url("fonts/exo-2-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Exo 2";
+  src: url("fonts/exo-2-italic-variable.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+}
+:where(.cx-type) {
+  --cx-heading: "Space Grotesk", Arial, sans-serif;
+  --cx-content: "Exo 2", Arial, sans-serif;
+  --cx-display-size: clamp(2.5rem, 1.25rem + 4vw, 5rem);
+  --cx-section-size: clamp(1.75rem, 1.5rem + 1vw, 2rem);
+  --cx-subheading-size: 1.375rem;
+  --cx-body-size: 1.0625rem;
+  --cx-lead-size: 1.25rem;
+  --cx-label-size: .875rem;
+  --cx-measure: 65ch;
+  font-family: var(--cx-content);
+  font-size: var(--cx-body-size);
+  font-weight: 400;
+  line-height: 1.7;
+  font-synthesis: none;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures contextual;
+}
+.cx-type :where(h1, h2, h3, h4, .type-display, .type-section, .type-subheading) {
+  font-family: var(--cx-heading);
+  font-weight: 600;
+  text-wrap: balance;
+}
+.cx-type :where(h1, .type-display) { font-size: var(--cx-display-size); line-height: 1.05; letter-spacing: -.03em; }
+.cx-type :where(h2, .type-section) { font-size: var(--cx-section-size); line-height: 1.2; letter-spacing: -.02em; }
+.cx-type :where(h3, h4, .type-subheading) { font-size: var(--cx-subheading-size); line-height: 1.3; letter-spacing: -.01em; }
+.cx-type :where(p, li) { text-wrap: pretty; overflow-wrap: anywhere; }
+.cx-type .type-prose { max-inline-size: var(--cx-measure); }
+.cx-type .type-lead { font-size: var(--cx-lead-size); line-height: 1.5; }
+.cx-type .type-label { font-size: var(--cx-label-size); line-height: 1.5; font-weight: 500; }
+.cx-type .type-numeric { font-variant-numeric: lining-nums tabular-nums; }
+.cx-type :where(button, input, select, textarea) { font: inherit; }
+.cx-type :where(strong, b) { font-weight: 600; }
+.cx-type .type-wordmark { font: 700 2rem/1 "Space Grotesk", Arial, sans-serif; letter-spacing: -.03em; white-space: nowrap; }
+.cx-type .type-wordmark span { font-weight: 400; }
+.cx-type .type-slogan { font-family: var(--cx-content); font-size: clamp(1rem, .85rem + .7vw, 1.5rem); font-weight: 500; line-height: 1.5; letter-spacing: 0; text-transform: none; text-wrap: balance; }
+.cx-type .type-fraction { font-variant-numeric: diagonal-fractions; }
+.cx-type .type-oldstyle { font-variant-numeric: oldstyle-nums proportional-nums; }
+.cx-type .type-ordinal { font-variant-numeric: ordinal; }
+.cx-type .type-superscript { font-feature-settings: "sups" 1; }
+.cx-type .type-subscript { font-feature-settings: "subs" 1; }
+.cx-type .type-inferior { font-feature-settings: "sinf" 1; }
+.cx-type .type-numerator { font-feature-settings: "numr" 1; }
+.cx-type .type-denominator { font-feature-settings: "dnom" 1; }
+.cx-type .type-slashed-zero { font-family: var(--cx-heading); font-feature-settings: "zero" 1; }

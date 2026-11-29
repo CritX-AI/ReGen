@@ -1,0 +1,6 @@
+ReGen 2.0
+ReGen code and documentation are licensed under Apache-2.0.
+The licensor and sole copyright owner of the first-party work is Jan Toennemann <jt@critx.ai>.
+
+source-provenance/eof-block-scalar.patch includes excerpts from granit-parser, serde-saphyr. These excerpts and the changes to them retain the licences of their source packages. See source-provenance/manifest.json for the source versions.
+granit-parser and serde-saphyr: MIT OR Apache-2.0. The granit-parser notices name Chen Yuheng, Ethiraric and Bourumir Wyngs.

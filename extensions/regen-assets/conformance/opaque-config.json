@@ -1,0 +1,7 @@
+{
+  "format":"regen.assets-config/1",
+  "files":[{"artifact":"opaque.source","path":"assets/binary.bin","output_id":"opaque.primary","output_path":"assets/binary.bin","source_support_id":null,"mode":"opaque","minify":false,"stage_owner":"regen.assets.copy","notices":[],"dependencies":[]}],
+  "resources":[],
+  "loss_policy":null,
+  "comparison":"not_requested"
+}

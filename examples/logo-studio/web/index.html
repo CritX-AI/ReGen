@@ -1,0 +1,95 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en" class="cx-brand dark" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="A local vector workbench for the authored Cut Aperture study. Shape, palette, placement and inspectable snapshots, driven by the ReGen Rust model.">
+  <title>ReGen logo Studio: Cut Aperture</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.mjs"></script>
+</head>
+<body class="cx-ui">
+  <a class="skip-link" href="#workspace">Skip to workspace</a>
+  <header class="masthead">
+    <a class="brand-home" href="#workspace" aria-label="Logo Studio workspace"><img src="./brand/mark.svg" width="100" height="35" alt=""></a>
+    <span class="product-name">ReGen <span>logo Studio</span></span>
+    <nav aria-label="Studio chapters" data-view-nav><a href="#workspace">Workspace</a><a href="#snapshots">Snapshots</a><a href="#readback">Readback</a></nav>
+    <label class="theme-control" for="theme">Theme <select id="theme" class="select" disabled data-presentation><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label>
+  </header>
+  <main>
+    <section id="workspace" aria-labelledby="studio-title">
+      <div class="intro"><div><h1 id="studio-title">Cut Aperture</h1><p>A vector study. Make the cut your own.</p></div><p class="boundary">Edit the study without changing the reference marks. Shape and color come from the Rust model; this page is the workbench.</p></div>
+      <div id="boot-notice" class="alert" data-tone="info" role="status"><strong>Preparing the local model.</strong> If this message remains, open a packaged Studio over HTTP. <a href="#local-setup">See local setup</a>.</div>
+      <noscript><p class="alert" data-tone="warning">JavaScript and the packaged Rust/WASM model are required for vector previews and editing. This readable page describes the controls; no artwork or state has been generated. Reference assets remain separate.</p></noscript>
+      <div id="operation-error" class="alert" data-tone="error" role="alert" hidden><strong id="error-title">Change not accepted.</strong> <span id="error-message"></span><button id="dismiss-error" class="btn btn-ghost" type="button">Dismiss</button></div>
+      <div class="workbench">
+        <div class="preview-column">
+          <figure class="primary-preview" id="preview-plane" data-preview-context="mark">
+            <div class="preview-topline"><span id="preview-name">Cut Aperture study</span><span id="preview-context-label">Mark / scalable vector</span></div>
+            <div id="hero-vector" class="hero-vector" role="img" aria-label="Current authored mark"><p class="preview-wait">Your vector appears here when the local model is ready.</p></div>
+            <figcaption><span id="preview-revision">No model state loaded</span><span>Model geometry, SVG output</span></figcaption>
+          </figure>
+          <div class="preview-toolbar">
+            <label for="preview-context">Preview <select id="preview-context" class="select" disabled data-presentation><option value="mark">Mark</option><option value="avatar">Avatar</option><option value="signature">Signature</option></select></label>
+            <button id="play-light" class="btn btn-secondary" type="button" disabled data-presentation>Play light study</button>
+            <button id="download-svg" class="btn btn-secondary" type="button" disabled data-model>Export current SVG</button>
+          </div>
+          <p class="small-note" id="motion-note">A finite light pass surrounds the still vector. Exported SVG stays static.</p>
+          <div class="context-previews" aria-label="Contextual vector previews">
+            <figure><div class="context-art context-mark" data-context-svg="mark" role="img" aria-label="Mark context preview"></div><figcaption><strong>Mark</strong><span>96 px, independent symbol</span></figcaption></figure>
+            <figure><div class="context-art context-avatar" data-context-svg="avatar" role="img" aria-label="Avatar context preview"></div><figcaption><strong>Avatar</strong><span>48 px, compact placement</span></figcaption></figure>
+            <figure><div class="context-art context-signature" data-context-svg="signature" role="img" aria-label="Signature context preview"></div><figcaption><strong>Signature</strong><span>240 px, model lockup</span></figcaption></figure>
+          </div>
+        </div>
+        <aside class="controls" aria-label="Authored study controls">
+          <form id="name-form"><fieldset disabled data-model><div class="field"><label for="study-name">Study name</label><div class="inline-field"><input id="study-name" class="input" aria-describedby="name-hint"><button class="btn btn-secondary" type="submit">Rename</button></div><p class="field-hint" id="name-hint">Up to 64 Unicode characters, without control characters. Part of authored state.</p></div></fieldset></form>
+          <form id="shape-form"><fieldset disabled data-model><legend>Shape</legend><p class="group-hint">Four bounded cuts. Apply together to preserve the composition.</p>
+            <div class="field"><label for="weight">Weight <output for="weight" id="weight-value">–</output></label><input class="input" type="range" id="weight" min="6" max="18" step="1" aria-describedby="weight-hint"><p class="field-hint" id="weight-hint">Construction thickness: 6–18</p></div>
+            <div class="field"><label for="aperture">Aperture <output for="aperture" id="aperture-value">–</output></label><input class="input" type="range" id="aperture" min="16" max="40" step="1" aria-describedby="aperture-hint"><p class="field-hint" id="aperture-hint">Central opening: 16–40</p></div>
+            <div class="field"><label for="cut">Cut <output for="cut" id="cut-value">–</output></label><input class="input" type="range" id="cut" min="4" max="20" step="1" aria-describedby="cut-hint"><p class="field-hint" id="cut-hint">Corner removal: 4–20</p></div>
+            <div class="field"><label for="twist">Twist <output for="twist" id="twist-value">–</output></label><input class="input" type="range" id="twist" min="-20" max="20" step="1" aria-describedby="twist-hint"><p class="field-hint" id="twist-hint">Model angular offset: −20–20</p></div>
+            <button class="btn btn-secondary" type="submit">Apply shape</button>
+          </fieldset></form>
+          <form id="color-form"><fieldset disabled data-model><legend>Color</legend><p class="group-hint">Four authored colors. Theme changes the workbench, not this palette.</p><div class="color-fields">
+            <div class="field"><label for="color-0">Color 1</label><input class="input" id="color-0" type="color"><output id="color-0-value" for="color-0">–</output></div>
+            <div class="field"><label for="color-1">Color 2</label><input class="input" id="color-1" type="color"><output id="color-1-value" for="color-1">–</output></div>
+            <div class="field"><label for="color-2">Color 3</label><input class="input" id="color-2" type="color"><output id="color-2-value" for="color-2">–</output></div>
+            <div class="field"><label for="color-3">Color 4</label><input class="input" id="color-3" type="color"><output id="color-3-value" for="color-3">–</output></div>
+          </div><button class="btn btn-secondary" type="submit">Apply palette</button></fieldset></form>
+          <form id="mapping-form"><fieldset disabled data-model><legend>Placement</legend><p class="group-hint" id="mapping-hint">Assign each color once across the four model segments. Duplicate assignments are rejected, not repaired silently.</p><div class="mapping-fields">
+            <div class="field"><label for="map-0">Segment 1</label><select id="map-0" class="select" aria-describedby="mapping-hint"><option value="0">Color 1</option><option value="1">Color 2</option><option value="2">Color 3</option><option value="3">Color 4</option></select></div>
+            <div class="field"><label for="map-1">Segment 2</label><select id="map-1" class="select" aria-describedby="mapping-hint"><option value="0">Color 1</option><option value="1">Color 2</option><option value="2">Color 3</option><option value="3">Color 4</option></select></div>
+            <div class="field"><label for="map-2">Segment 3</label><select id="map-2" class="select" aria-describedby="mapping-hint"><option value="0">Color 1</option><option value="1">Color 2</option><option value="2">Color 3</option><option value="3">Color 4</option></select></div>
+            <div class="field"><label for="map-3">Segment 4</label><select id="map-3" class="select" aria-describedby="mapping-hint"><option value="0">Color 1</option><option value="1">Color 2</option><option value="2">Color 3</option><option value="3">Color 4</option></select></div>
+          </div><button class="btn btn-secondary" type="submit">Apply placement</button></fieldset></form>
+          <p class="small-note">Controls are drafts until applied. Native arrow keys adjust ranges; Enter submits a group. Navigation and view changes leave drafts intact.</p>
+        </aside>
+      </div>
+      <div class="file-actions"><button id="export-state" class="btn" disabled data-model type="button">Export authored JSON</button><label class="file-label">Import authored JSON<input id="import-state" type="file" accept="application/json,.json" disabled data-model></label><button id="reset-state" class="btn btn-ghost" disabled data-model type="button">Reset authored study</button></div>
+      <p class="small-note">Local memory only. Export JSON before leaving or resetting. Import replaces the authored study after model acceptance; snapshots are a separate in-memory record and are not included.</p>
+      <p id="operation-status" class="operation-status" role="status" aria-live="polite">Waiting for model. No authored changes.</p>
+    </section>
+    <section id="snapshots" aria-labelledby="snapshots-title" data-view-scope>
+      <div class="section-heading"><div><h2 id="snapshots-title">Snapshots</h2><p>Capture a context. Inspect it before selecting it.</p></div><span data-view-count class="small-note">0 of 0</span></div>
+      <form id="capture-form" class="capture-form"><fieldset disabled data-model><div class="field"><label for="snapshot-id">Snapshot ID</label><input class="input" id="snapshot-id" required placeholder="e.g. aperture-wide" autocomplete="off"></div><div class="field"><label for="capture-context">Context</label><select class="select" id="capture-context"><option value="mark">Mark</option><option value="avatar">Avatar</option><option value="signature">Signature</option></select></div><button class="btn btn-secondary" type="submit">Capture snapshot</button></fieldset></form>
+      <div class="view-controls" aria-label="Snapshot presentation"><div class="field"><label for="snapshot-filter">Filter snapshots</label><input id="snapshot-filter" class="input" type="search" data-view-filter placeholder="ID, context or revision" disabled data-presentation></div><div class="field"><label for="snapshot-density">Density</label><select id="snapshot-density" class="select" data-view-density disabled data-presentation><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div><label class="choice"><input class="input" type="checkbox" data-view-details checked disabled data-presentation>Show revision details</label></div>
+      <div id="snapshot-list" class="snapshot-list"></div>
+      <div class="empty-state" data-view-empty><h3 id="empty-title">No snapshots yet</h3><p id="empty-description">Capture the current study to keep an inspectable vector and its exact model revisions.</p><button class="btn btn-secondary" type="button" data-view-reset hidden>Clear filter</button></div>
+      <p class="small-note">Shape, color and placement changes invalidate dependent snapshots; renaming invalidates signatures. Export an SVG to retain it independently. “Selected” is a local selection, not brand approval or release acceptance, and does not replace authored controls.</p>
+    </section>
+    <section id="readback" aria-labelledby="readback-title"><div class="section-heading"><div><h2 id="readback-title">Readback</h2><p>The accepted authored state, derived vectors and snapshot record. No inferred authority.</p></div></div>
+      <dl class="revision-strip"><div><dt>Authored</dt><dd id="authored-revision">–</dd></div><div><dt>Geometry</dt><dd id="geometry-revision">–</dd></div><div><dt>Palette</dt><dd id="palette-revision">–</dd></div><div><dt>Snapshot record</dt><dd id="snapshot-revision">–</dd></div></dl>
+      <div class="accordion" data-multiple><details><summary>Authored state: exact JSON readback</summary><pre id="state-readback" tabindex="0">No model state loaded.</pre></details><details><summary>Projection: derived SVG and revisions</summary><pre id="projection-readback" tabindex="0">No projection loaded.</pre></details><details><summary>Snapshot record: preview and selection state</summary><pre id="snapshots-readback" tabindex="0">No snapshot record loaded.</pre></details></div>
+    </section>
+    <section class="reference-section" aria-labelledby="reference-title">
+      <div><h2 id="reference-title">Reference marks</h2><p>Editing the study leaves both supplied marks unchanged.</p></div>
+      <div class="reference-assets"><figure><img src="./brand/mark.svg" width="160" height="56" alt="Mark on a dark ground"><figcaption>Dark ground</figcaption></figure><figure><img src="./brand/mark-light.svg" width="160" height="56" alt="Mark on a light ground"><figcaption>Light ground</figcaption></figure></div>
+    </section>
+    <details id="local-setup" class="setup"><summary>Local setup &amp; rights boundary</summary><p>This source page needs the explicit brand/model packager. Prepare the real logo-model bundle as described in the example README, then run from the ReGen root:</p><pre tabindex="0">node examples/logo-studio/build.mjs --model-bundle /absolute/path/to/logo-model-bundle --output /absolute/path/to/new-studio-directory
+python3 -m http.server 57721 --bind 127.0.0.1 --directory /absolute/path/to/new-studio-directory</pre><p>Open <code>http://127.0.0.1:57721</code>. The output directory must be new. The page does not build, fetch remote assets or save files automatically. Keep the packaged notices. Each mark keeps the terms in its notice. <a href="./brand/NOTICE.txt">Packaged asset notices</a>.</p></details>
+  </main>
+  <footer><span>ReGen logo Studio</span><span>Authored locally. Export deliberately.</span><a href="#workspace">Back to workspace</a></footer>
+</body>
+</html>

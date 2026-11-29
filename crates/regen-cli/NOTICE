@@ -1,0 +1,15 @@
+ReGen 2.0
+ReGen code and documentation are licensed under Apache-2.0.
+The licensor and sole copyright owner of the first-party work is Jan Toennemann <jt@critx.ai>.
+
+Jan Toennemann <jt@critx.ai> holds the rights to the dark, motion and
+monochrome ReGen wordmarks and authorizes their use in ReGen documentation
+and packages.
+The Apache-2.0 grant does not cover this artwork or grant trademark rights.
+Modified distributions must remove or replace all forms of the CritX symbol and must
+not imply affiliation with or endorsement by the rights holder. Reusing or
+modifying the marks outside their authorized use requires that holder’s written
+permission.
+The starter wordmarks in starters/shared/brand/ are subject to these terms.
+See starters/shared/artwork-notice.txt and starters/shared/font-notices.txt
+for the artwork terms and the embedded fonts’ SIL Open Font License 1.1.

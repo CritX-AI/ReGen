@@ -1,0 +1,750 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "rst-needs-to-needs-json",
+ "source": "rst-sphinx-needs92",
+ "target": "needs-json-format1",
+ "rules": [
+  {
+   "universe": "typed_values",
+   "source": [],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": []
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "root"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "root"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "member"
+   ],
+   "when": "inside a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "member"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "member"
+   ],
+   "when": "outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "items"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "items"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "item-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "item-id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "type-ref"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "type-ref"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "title"
+   ],
+   "when": "inside a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "title"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "title"
+   ],
+   "when": "outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "attributes"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "attributes"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "attribute-name"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "attribute-name"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "string"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "integer"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "integer"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "real"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "real"
+    ],
+    "value": "rewritten"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "boolean"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "boolean"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-map"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "link-map"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-type"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "link-type"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-source"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "link-source"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-target"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "link-target"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "link"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "documents"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "doc"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "doc-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "outline"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text"
+   ],
+   "when": "content of a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "text"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text"
+   ],
+   "when": "body outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-run"
+   ],
+   "when": "inside a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "text-run"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-run"
+   ],
+   "when": "outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-node"
+   ],
+   "when": "inside a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "text-node"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-node"
+   ],
+   "when": "outside needs or a need's place",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-tag"
+   ],
+   "when": "inside a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "text-tag"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-tag"
+   ],
+   "when": "outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-children"
+   ],
+   "when": "inside a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "text-children"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-children"
+   ],
+   "when": "outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "date"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "list"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "list"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-heading"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-label"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-condition"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "link-condition"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr-name"
+   ],
+   "when": "inside a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "text-attr-name"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr-name"
+   ],
+   "when": "outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr"
+   ],
+   "when": "inside a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "text-attr"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr"
+   ],
+   "when": "outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "opaque"
+   ],
+   "when": "inside the content of a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "needs",
+     "opaque"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "opaque"
+   ],
+   "when": "outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "option holds a dynamic function",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_dynamic_value"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "template or jinja content",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_template"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "need-changing directive",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_computed_directive"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "configuration computes values",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_config_computed"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "non-ASCII target in a link list",
+   "effect": {
+    "kind": "refused",
+    "code": "needs_json_link_order"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "residue selected as refuse",
+   "effect": {
+    "kind": "refused",
+    "code": "req_residue_refused"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "canonical form does not return",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_canonical_form"
+   }
+  },
+  {
+   "universe": "syntax",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "lexical_trivia",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "source_bytes",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  }
+ ],
+ "held_by": [
+  {
+   "test": "tables_agree_with_the_conversions",
+   "file": "crates/regen-formats/tests/needs_json.rs",
+   "corpus": "examples/transformations/inputs/requirements/rst/* and one witness a rule"
+  },
+  {
+   "test": "round_trip_laws_hold_on_the_fixtures",
+   "file": "crates/regen-formats/tests/needs_json.rs",
+   "corpus": "examples/transformations/inputs/requirements/rst/*"
+  }
+ ]
+}

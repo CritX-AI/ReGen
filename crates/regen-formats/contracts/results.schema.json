@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:formats:results:1",
+  "oneOf": [
+    {"type": "array", "maxItems": 1000000, "items": {"$ref": "urn:regen:contract:common:1#/$defs/UnitRef"}},
+    {"type": "array", "maxItems": 1000000, "items": {"$ref": "urn:regen:contract:common:1#/$defs/DispositionRecord"}, "minItems": 1},
+    {"$ref": "urn:regen:contract:common:1#/$defs/DimensionResult"},
+    {"$ref": "urn:regen:contract:common:1#/$defs/OutputInventory"},
+    {"$ref": "urn:regen:contract:common:1#/$defs/ProvenanceMap"}
+  ]
+}

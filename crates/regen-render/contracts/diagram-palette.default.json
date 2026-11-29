@@ -1,0 +1,11 @@
+{
+  "format": "regen.diagram-palette/1",
+  "id": "triadic",
+  "title": "Triadic",
+  "design": {"kind": "harmony", "scheme": "triadic", "base": "#386FA4", "count": 9, "spread": 0},
+  "by": "type",
+  "tint": 14,
+  "swatches": [],
+  "rules": [],
+  "manual": []
+}

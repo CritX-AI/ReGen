@@ -1,0 +1,31 @@
+{
+  "$id": "urn:regen:browser:config:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "entry", "resources", "viewport", "environment", "targets", "animations", "sample_ms", "readiness", "script_mode", "font_policy", "outputs"],
+  "properties": {
+    "format": {"const": "regen.browser-config/1"},
+    "entry": {"type": "string", "minLength": 1, "maxLength": 256},
+    "resources": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"$ref": "#/$defs/resource"}},
+    "viewport": {"$ref": "#/$defs/viewport"},
+    "environment": {"$ref": "#/$defs/environment"},
+    "targets": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/target"}},
+    "animations": {"type": "array", "maxItems": 32, "items": {"type": "object", "additionalProperties": false, "required": ["target", "name"], "properties": {"target": {"type": "string", "maxLength": 64}, "name": {"type": "string", "maxLength": 128}}}},
+    "sample_ms": {"type": "integer", "minimum": 0, "maximum": 3600000},
+    "readiness": {"type": "object", "additionalProperties": false, "required": ["condition", "timeout_ms"], "properties": {"condition": {"const": "fonts-images-document"}, "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 60000}}},
+    "script_mode": {"enum": ["deny", "declared_external_only"]},
+    "font_policy": {"enum": ["supplied_only", "report_fallback"]},
+    "outputs": {"type": "array", "minItems": 2, "maxItems": 16, "items": {"type": "object", "additionalProperties": false, "required": ["role", "type", "target"], "properties": {"role": {"type": "string", "minLength": 1, "maxLength": 64}, "type": {"enum": ["environment", "styles", "png", "svg"]}, "target": {"type": ["string", "null"], "maxLength": 64}}}}
+  },
+  "$defs": {
+    "resource": {"type": "object", "additionalProperties": false, "required": ["path", "artifact_id", "kind", "media_type", "bytes", "sha256"], "properties": {
+      "path": {"type": "string", "minLength": 1, "maxLength": 256}, "artifact_id": {"type": "string", "minLength": 1, "maxLength": 128},
+      "kind": {"enum": ["document", "style", "font", "image", "script", "data"]}, "media_type": {"type": "string", "maxLength": 96},
+      "bytes": {"type": "integer", "minimum": 0, "maximum": 1048576}, "sha256": {"type": "string", "minLength": 64, "maxLength": 64}
+    }},
+    "viewport": {"type": "object", "additionalProperties": false, "required": ["width", "height", "device_scale"], "properties": {"width": {"type": "integer", "minimum": 1, "maximum": 4096}, "height": {"type": "integer", "minimum": 1, "maximum": 4096}, "device_scale": {"enum": [1, 2]}}},
+    "browser": {"type": "object", "additionalProperties": false, "required": ["product", "revision", "protocolVersion", "jsVersion"], "properties": {"product": {"type": "string", "maxLength": 256}, "revision": {"type": "string", "maxLength": 256}, "protocolVersion": {"type": "string", "maxLength": 256}, "jsVersion": {"type": "string", "maxLength": 256}}},
+    "environment": {"type": "object", "additionalProperties": false, "required": ["browser", "runtime", "locale", "timezone", "color_scheme", "reduced_motion"], "properties": {"browser": {"$ref": "#/$defs/browser"}, "runtime": {"type": "string", "maxLength": 64}, "locale": {"type": "string", "minLength": 1, "maxLength": 32}, "timezone": {"type": "string", "minLength": 1, "maxLength": 64}, "color_scheme": {"enum": ["light", "dark"]}, "reduced_motion": {"enum": ["reduce", "no-preference"]}}},
+    "target": {"type": "object", "additionalProperties": false, "required": ["id", "selector", "properties"], "properties": {"id": {"type": "string", "minLength": 1, "maxLength": 64}, "selector": {"type": "string", "minLength": 1, "maxLength": 256}, "properties": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"type": "string", "maxLength": 66}}}}
+  }
+}

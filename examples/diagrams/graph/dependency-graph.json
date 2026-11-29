@@ -1,0 +1,33 @@
+{
+  "format": "regen.diagram/1",
+  "id": "regen-dependency-design-exercise",
+  "title": "Shared dependencies and a design cycle",
+  "description": "A hypothetical package-design exercise using ReGen-like names. These are authored relationships, not a Cargo dependency scan or a claim about current repository dependencies.",
+  "root": "dependencies",
+  "views": [{
+    "id": "dependencies",
+    "title": "Fan-in exposes the shared contract surface",
+    "description": "Ranked dependency layers show a shared core and serialization dependency, plus one explicitly highlighted return edge to discuss a possible cycle.",
+    "size": "fit",
+    "layout": {"kind": "dependency_graph"},
+    "nodes": [
+      {"id": "cli", "label": "Command interface", "technical": "hypothetical package"},
+      {"id": "provider", "label": "Native provider", "technical": "hypothetical package"},
+      {"id": "render", "label": "Presentation renderer", "technical": "hypothetical package"},
+      {"id": "parser", "label": "Source parser", "technical": "hypothetical package"},
+      {"id": "core", "label": "Shared contracts", "technical": "hypothetical package"},
+      {"id": "serde", "label": "Serde", "technical": "1.x, crates.io, illustrative", "data": {"kind": "component", "role": "external"}}
+    ],
+    "edges": [
+      {"id": "cli-provider", "from": "cli", "to": "provider", "relation": "dependency"},
+      {"id": "provider-render", "from": "provider", "to": "render", "relation": "dependency"},
+      {"id": "provider-core", "from": "provider", "to": "core", "relation": "dependency"},
+      {"id": "render-core", "from": "render", "to": "core", "relation": "dependency"},
+      {"id": "parser-core", "from": "parser", "to": "core", "relation": "dependency"},
+      {"id": "render-serde", "from": "render", "to": "serde", "relation": "dependency"},
+      {"id": "parser-serde", "from": "parser", "to": "serde", "relation": "dependency"},
+      {"id": "core-render", "from": "core", "to": "render", "relation": "dependency", "label": "DESIGN ISSUE", "description": "A deliberately hypothetical back-reference creates the single design cycle; it does not assert a present repository defect."}
+    ],
+    "notes": ["Arrows mean depends on. The incoming-count badge counts all explicit incoming relationships, including the displayed cycle.", "Source order breaks ties when several cuts could expose the same single cycle. The return edge is dashed and marked CYCLE; ordinary nodes remain unaccented.", "A single-parent acyclic input is refused with a tree recommendation. More than one independent cycle or more than four ranks requires child views. No relationship is silently removed."]
+  }]
+}

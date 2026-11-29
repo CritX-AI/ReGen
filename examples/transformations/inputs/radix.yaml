@@ -1,0 +1,5 @@
+hex: 0x20000000000001
+octal: 0o10
+zero: -0.0
+yes: yes
+quoted: "null"

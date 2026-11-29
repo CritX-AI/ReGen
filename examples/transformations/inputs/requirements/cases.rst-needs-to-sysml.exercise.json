@@ -1,0 +1,153 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST to SysML v2: every rule",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "lock",
+   "input": "inputs/requirements/lock.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "rich",
+   "label": "rich",
+   "input": "inputs/requirements/witness/rich-listless.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "role",
+   "label": "role",
+   "input": "inputs/requirements/witness/role.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "link",
+   "label": "link",
+   "input": "inputs/requirements/witness/link.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "nested",
+   "label": "nested",
+   "input": "inputs/requirements/witness/nested.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "carried-outside",
+   "label": "carried unit",
+   "input": "inputs/requirements/witness/carried-outside.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "project",
+   "label": "project",
+   "input": "inputs/requirements/witness/project.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "unmapped-type",
+   "label": "unmapped type",
+   "input": "inputs/requirements/witness/spec.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_sysml_type"
+   }
+  },
+  {
+   "id": "repeated-name",
+   "label": "repeated name",
+   "input": "inputs/requirements/witness/repeated-name.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_sysml_name"
+   }
+  },
+  {
+   "id": "unmapped-link",
+   "label": "unmapped link",
+   "input": "inputs/requirements/witness/unmapped-link.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_sysml_link_type"
+   }
+  },
+  {
+   "id": "list",
+   "label": "list",
+   "input": "inputs/requirements/witness/rich.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_sysml_list"
+   }
+  },
+  {
+   "id": "comment-end",
+   "label": "comment end",
+   "input": "inputs/requirements/witness/comment-end.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_sysml_text_comment_end"
+   }
+  },
+  {
+   "id": "condition",
+   "label": "condition",
+   "input": "inputs/requirements/witness/condition.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "needs_link_condition"
+   }
+  },
+  {
+   "id": "directive",
+   "label": "directive",
+   "input": "inputs/requirements/witness/directive.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_sysml_content_directive"
+   }
+  },
+  {
+   "id": "dynamic",
+   "label": "dynamic",
+   "input": "inputs/requirements/witness/dynamic.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_dynamic_value"
+   }
+  },
+  {
+   "id": "template",
+   "label": "template",
+   "input": "inputs/requirements/witness/template.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_template"
+   }
+  },
+  {
+   "id": "computed-directive",
+   "label": "needextend",
+   "input": "inputs/requirements/witness/computed-directive.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_computed_directive"
+   }
+  }
+ ]
+}

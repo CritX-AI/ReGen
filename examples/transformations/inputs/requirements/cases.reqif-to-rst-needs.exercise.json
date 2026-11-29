@@ -1,0 +1,153 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "ReqIF to Sphinx-Needs RST: every rule",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "lock",
+   "input": "inputs/requirements/lock.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "rich",
+   "label": "rich",
+   "input": "inputs/requirements/witness/rich.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "formatting",
+   "label": "formatting",
+   "input": "inputs/requirements/witness/formatting.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "link",
+   "label": "link",
+   "input": "inputs/requirements/witness/link.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "plain-attribute",
+   "label": "plain attr",
+   "input": "inputs/requirements/witness/plain-attribute.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "paragraphs",
+   "label": "paragraphs",
+   "input": "inputs/requirements/witness/paragraphs.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "fragment",
+   "label": "fragment",
+   "input": "inputs/requirements/witness/fragment.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "identifier",
+   "label": "identifier",
+   "input": "inputs/requirements/witness/identifier.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "reqif_needs_id"
+   }
+  },
+  {
+   "id": "unconfigured-type",
+   "label": "no type",
+   "input": "inputs/requirements/witness/unconfigured-type.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "reqif_needs_type"
+   }
+  },
+  {
+   "id": "unconfigured-field",
+   "label": "no field",
+   "input": "inputs/requirements/witness/unconfigured-field.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "reqif_needs_field"
+   }
+  },
+  {
+   "id": "unconfigured-link",
+   "label": "no link type",
+   "input": "inputs/requirements/witness/unconfigured-link.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "reqif_needs_link_type"
+   }
+  },
+  {
+   "id": "markup-value",
+   "label": "markup value",
+   "input": "inputs/requirements/reqif/values.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "reqif_needs_markup_value"
+   }
+  },
+  {
+   "id": "object",
+   "label": "object",
+   "input": "inputs/requirements/witness/object.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "reqif_rst_text_construct"
+   }
+  },
+  {
+   "id": "script-link",
+   "label": "script link",
+   "input": "inputs/requirements/witness/script-link.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "reqif_rst_link_scheme"
+   }
+  },
+  {
+   "id": "placement",
+   "label": "placement",
+   "input": "inputs/requirements/reqif/accepted.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_rst_item_placement"
+   }
+  },
+  {
+   "id": "unnamed-value",
+   "label": "unnamed value",
+   "input": "inputs/requirements/witness/unnamed-value.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_needs_value"
+   }
+  },
+  {
+   "id": "default",
+   "label": "default",
+   "input": "inputs/requirements/reqif/full.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_loss_unselected"
+   }
+  }
+ ]
+}

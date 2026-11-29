@@ -1,0 +1,102 @@
+[package]
+name = "regen-build"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.98.1"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+include = ["src", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
+keywords = ["build", "dag", "artifacts", "transformation"]
+categories = ["development-tools::build-utils"]
+description = "Bounded pure artifact DAG and staged installation for ReGen"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
+json = ["dep:regen-formats", "regen-formats/json"]
+executable = []
+
+[dependencies]
+regen-core.workspace = true
+regen-formats = { workspace = true, optional = true }
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+
+[[test]]
+name = "baseline"
+required-features = ["json"]
+
+[[test]]
+name = "dag"
+required-features = ["json"]
+
+[[test]]
+name = "memo"
+required-features = ["json"]
+
+[[example]]
+name = "offline"
+required-features = ["json"]
+
+[[example]]
+name = "receipt_fixture"
+required-features = ["json"]
+
+[[example]]
+name = "corpus_consumer"
+required-features = ["executable"]
+
+[[example]]
+name = "format_corpus_consumer"
+required-features = ["json", "executable"]
+
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+dead_code_pub_in_binary = "warn"
+unused_qualifications = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+ambiguous_negative_literals = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(regen_api_no_source)"] }
+
+[lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "warn"
+indexing_slicing = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+map_err_ignore = "warn"
+unused_result_ok = "warn"
+ignore_without_reason = "warn"
+non_std_lazy_statics = "warn"
+
+[lints.cargo]
+unused_dependencies = "deny"
+
+[package.metadata.critx-guidelines.deviations.rust.unsafe_code]
+value = "deny"
+reason = "J-PLATFORM: platform supervision and CPU accounting use OS calls; local exceptions also cover the inherited-descriptor test."
+
+[package.metadata.critx-guidelines.deviations.rust.unexpected_cfgs]
+value = { level = "warn", check-cfg = ["cfg(kani)", "cfg(regen_api_no_source)"] }
+reason = "J-PLATFORM: rustdoc 1.100.0 keeps --html-no-source unstable, so the public API build sets regen_api_no_source."

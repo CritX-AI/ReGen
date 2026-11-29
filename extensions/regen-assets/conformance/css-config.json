@@ -1,0 +1,7 @@
+{
+  "format":"regen.assets-config/1",
+  "files":[{"artifact":"css.source","path":"styles/main.css","output_id":"css.primary","output_path":"styles/main.css","source_support_id":"css.raw-support","mode":"stylesheet","minify":true,"stage_owner":"regen.assets.css","notices":[],"dependencies":[]}],
+  "resources":[],
+  "loss_policy":"css.loss-policy",
+  "comparison":"not_requested"
+}

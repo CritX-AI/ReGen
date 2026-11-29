@@ -1,0 +1,20 @@
+{
+  "format": "regen.rename-config/1",
+  "at": [
+    {
+      "kind": "key",
+      "key": "nested"
+    }
+  ],
+  "fields": [
+    {
+      "source": "a",
+      "destination": "b"
+    },
+    {
+      "source": "b",
+      "destination": "a"
+    }
+  ],
+  "collision": "reject"
+}

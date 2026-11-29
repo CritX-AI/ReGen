@@ -1,0 +1,28 @@
+{
+  "$id": "urn:regen:browser:environment:1",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "determinism", "implementation", "browser", "runtime", "browser_executable", "runtime_members", "resources", "viewport", "environment", "sample_ms", "readiness", "script_mode", "font_policy", "local_fonts_enabled", "fonts", "font_status", "native_policy", "source_binding", "limits", "limitations"],
+  "properties": {
+    "format": {"const": "regen.browser-environment/1"}, "determinism": {"const": "environment_bound"},
+    "implementation": {"$ref": "urn:regen:contract:common:1#/$defs/Implementation"},
+    "browser": {"$ref": "urn:regen:browser:config:1#/$defs/browser"},
+    "runtime": {"type": "object", "additionalProperties": false, "required": ["product", "version", "platform", "architecture", "executable"], "properties": {"product": {"const": "node"}, "version": {"type": "string", "maxLength": 64}, "platform": {"enum": ["win32", "linux", "darwin"]}, "architecture": {"type": "string", "maxLength": 32}, "executable": {"$ref": "#/$defs/identity"}}},
+    "browser_executable": {"$ref": "#/$defs/identity"},
+    "runtime_members": {"type": "array", "maxItems": 96, "items": {"type": "object", "additionalProperties": false, "required": ["id", "kind", "bytes", "sha256"], "properties": {"id": {"type": "string", "maxLength": 96}, "kind": {"enum": ["runtime", "asset", "import", "script"]}, "bytes": {"type": "integer", "minimum": 0, "maximum": 1073741824}, "sha256": {"type": "string", "minLength": 64, "maxLength": 64}}}},
+    "resources": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"type": "object", "additionalProperties": false, "required": ["path", "artifact_id", "kind", "media_type", "bytes", "sha256", "requested"], "properties": {"path": {"type": "string", "maxLength": 256}, "artifact_id": {"type": "string", "maxLength": 128}, "kind": {"enum": ["document", "style", "font", "image", "script", "data"]}, "media_type": {"type": "string", "maxLength": 96}, "bytes": {"type": "integer", "minimum": 0, "maximum": 1048576}, "sha256": {"type": "string", "minLength": 64, "maxLength": 64}, "requested": {"type": "boolean"}}}},
+    "viewport": {"$ref": "urn:regen:browser:config:1#/$defs/viewport"},
+    "environment": {"type": "object", "additionalProperties": false, "required": ["locale", "timezone", "color_scheme", "reduced_motion"], "properties": {"locale": {"type": "string", "maxLength": 32}, "timezone": {"type": "string", "maxLength": 64}, "color_scheme": {"enum": ["light", "dark"]}, "reduced_motion": {"enum": ["reduce", "no-preference"]}}},
+    "sample_ms": {"type": "integer", "minimum": 0, "maximum": 3600000},
+    "readiness": {"type": "object", "additionalProperties": false, "required": ["condition", "timeout_ms"], "properties": {"condition": {"const": "fonts-images-document"}, "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 60000}}},
+    "script_mode": {"enum": ["deny", "declared_external_only"]},
+    "font_policy": {"enum": ["supplied_only", "report_fallback"]},
+    "local_fonts_enabled": {"type": "boolean"},
+    "fonts": {"type": "array", "maxItems": 16, "items": {"type": "object", "additionalProperties": false, "required": ["target", "fonts"], "properties": {"target": {"type": "string", "maxLength": 64}, "fonts": {"type": "array", "maxItems": 32, "items": {"type": "object", "additionalProperties": false, "required": ["family", "postscript", "custom", "glyphs"], "properties": {"family": {"type": "string", "maxLength": 256}, "postscript": {"type": "string", "maxLength": 256}, "custom": {"type": "boolean"}, "glyphs": {"type": "integer", "minimum": 0, "maximum": 1000000}}}}}}},
+    "font_status": {"enum": ["no_observed_glyphs", "supplied_custom_only", "fallback_reported"]},
+    "native_policy": {"enum": ["linux-landlock-seccomp/2", "macos-seatbelt/2", "windows-job-trusted/1"]},
+    "source_binding": {"const": "generated_unknown_source_locations"},
+    "limits": {"type": "object", "additionalProperties": false, "required": ["raw_transport", "cdp_message_bytes", "profile_spool_bytes"], "properties": {"raw_transport": {"$ref": "urn:regen:contract:common:1#/$defs/Limits"}, "cdp_message_bytes": {"type": "integer", "minimum": 0, "maximum": 16777216}, "profile_spool_bytes": {"type": "integer", "minimum": 1, "maximum": 16777216}}},
+    "limitations": {"type": "array", "minItems": 8, "maxItems": 16, "items": {"type": "string", "maxLength": 512}}
+  },
+  "$defs": {"identity": {"type": "object", "additionalProperties": false, "required": ["bytes", "sha256"], "properties": {"bytes": {"type": "integer", "minimum": 0, "maximum": 1073741824}, "sha256": {"type": "string", "minLength": 64, "maxLength": 64}}}}
+}

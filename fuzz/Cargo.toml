@@ -1,0 +1,22 @@
+[package]
+name = "regen-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[workspace]
+
+[dependencies]
+regen-core = { path = "../crates/regen-core" }
+regen-formats = { path = "../crates/regen-formats", features = ["frontmatter", "reqif", "rst", "sysml", "sysml-json", "report-map", "csv", "xhtml"] }
+regen-render = { path = "../crates/regen-render", features = ["html-convert"] }
+html5ever = { package = "regen-vendor-html5ever", path = "../vendor/regen-render/html5ever", version = "=0.40.1-regen.1" }
+regen-db = { path = "../extensions/regen-db" }
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+
+[profile.release]
+opt-level = 1
+debug = 1
+panic = "abort"
+overflow-checks = true

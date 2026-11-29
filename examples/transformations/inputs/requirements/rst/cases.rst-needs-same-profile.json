@@ -1,0 +1,52 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST, normalized: fixtures",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "brake",
+   "input": "inputs/requirements/rst/brake.rst",
+   "reference": "inputs/requirements/rst/brake.normal.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "trace",
+   "input": "inputs/requirements/rst/trace.rst",
+   "reference": "inputs/requirements/rst/trace.normal.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "computed",
+   "input": "inputs/requirements/rst/computed.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "values",
+   "input": "inputs/requirements/rst/values.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "manual",
+   "input": "inputs/requirements/rst/manual.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "canonical-form",
+   "input": "inputs/requirements/rst/refused/canonical-form.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_canonical_form"
+   }
+  }
+ ]
+}

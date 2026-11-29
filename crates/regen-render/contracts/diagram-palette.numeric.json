@@ -1,0 +1,37 @@
+{
+  "format": "regen.diagram-palette-numeric/1",
+  "hash": "fnv1a64-utf8-wrapping",
+  "hsl": "integer-degrees-percent-truncate-clamp",
+  "harmony_tones": "when count exceeds hue arms, evenly spaced lightness cycles from max(5,L-20) to min(95,L+20); monochrome uses 20..80",
+  "srgb": "IEC-61966-2-1-EOTF-rounded-millionths-pinned-in-palette_numeric.rs",
+  "contrast": {
+    "text_numerator": 9,
+    "text_denominator": 2,
+    "stroke_numerator": 3,
+    "stroke_denominator": 1
+  },
+  "safe_integer_maximum": 9007199254740991,
+  "surfaces": {
+    "light": "#ECEBF0",
+    "dark": "#101216",
+    "light_secondary": "#F5F3F7",
+    "dark_secondary": "#191D20"
+  },
+  "ink": {
+    "light": "#21222B",
+    "dark": "#F5F7FA"
+  },
+  "palette_bytes": 65536,
+  "predicate_depth": 4,
+  "predicate_terms": 64,
+  "categorical_input": "sorted-deduplicated-scalar-array-canonical-serde-json-or-null",
+  "brand_source": "Guide pigments based on the mineral, verdigris, fluorite, info, warning, error, success and stone roles",
+  "brand_base_colors": ["#65418E", "#146761", "#792E96", "#2853A9", "#9A451D", "#A02B54", "#166B46", "#754875"],
+  "brand_case_challenge": "#B12F28",
+  "seed_amplitude_maximum": 255,
+  "seed_input": "exact-utf8-fnv1a64-xor-slot-index-u64-little-endian-fnv1a64",
+  "blend": "nearest-integer-channel-label-times-tint-plus-surface-times-100-minus-tint",
+  "readability": "first-integer-percent-hsl-lightness-step-toward-black-or-white-at-the-base-hue-and-saturation-meeting-pinned-luminance-ratios; label from base at the text ratio against paper and secondary; fill blends that label; stroke from base at the text ratio against paper and secondary and the stroke ratio against fill; text from pinned ink at the text ratio against fill and secondary, so names stay in ink whenever ink is readable",
+  "manual_precedence": "2-times-view-specific-plus-exact-target; reject-exact-duplicate-keys",
+  "delta_state": "exact-native-spatial-delta-status-tokens-including-combined-changed-moved-rewired"
+}

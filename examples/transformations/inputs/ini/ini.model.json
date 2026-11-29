@@ -1,0 +1,16 @@
+{
+  "format": "regen.format-model/1",
+  "profile": "ini",
+  "kinds": [
+    {"kind": "document", "class": "document", "universe": "typed_values"},
+    {"kind": "ini/file", "class": "map", "universe": "typed_values"},
+    {"kind": "ini/section-name", "class": "name", "universe": "typed_values"},
+    {"kind": "ini/section", "class": "map", "universe": "typed_values"},
+    {"kind": "ini/key", "class": "name", "universe": "typed_values"},
+    {"kind": "ini/string", "class": "string", "universe": "typed_values"},
+    {"kind": "ini/integer", "class": "number", "universe": "typed_values"},
+    {"kind": "ini/float", "class": "number", "universe": "typed_values"},
+    {"kind": "ini/boolean", "class": "boolean", "universe": "typed_values"},
+    {"kind": "ini/empty", "class": "string", "universe": "typed_values"}
+  ]
+}

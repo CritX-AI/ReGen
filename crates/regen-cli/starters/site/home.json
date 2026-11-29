@@ -1,0 +1,8 @@
+{
+  "title": "Home",
+  "description": "A place for the ideas you want to keep. Your words, your files, a website you can take anywhere.",
+  "data": {"heading": "Keep a good record.", "sections": [
+    {"heading": "A small site with room to grow", "paragraphs": ["Use this space for project notes, a personal journal, or a team handbook. Every page begins as a readable JSON file and shares one HTML template.", "This starter includes an editing guide and a finished offline layout. Change the text in home.json to make it yours."]},
+    {"heading": "A website you own", "paragraphs": ["ReGen is a document transformation engine. This application turns declared JSON and template inputs into website files and retains native observations of the result.", "There is no account or publishing service to configure. Open public/index.html directly, or run regen preview for a loopback-only browser preview. Source files stay outside the served output."]}
+  ]}
+}

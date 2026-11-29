@@ -1,0 +1,250 @@
+{
+  "format": "regen.grammar-profiles/1",
+  "profiles": [
+    {
+      "boundaries": [
+        "depth at most 64 or the selected lower limit; 64 attributes and 256 UTF-8 bytes per name",
+        "reader and writer are one implementation; no independent oracle",
+        "internal DTD subsets refused; external identifiers inert; no fetch, schema validation, defaults or user-defined entities"
+      ],
+      "comparison_policy": "xml-values: ReGen's XML normal form compared by character",
+      "dependency_provenance_reference": "source-mechanisms.json",
+      "family_ids": [
+        "xml10-ns10-utf8/element",
+        "xml10-ns10-utf8/name",
+        "xml10-ns10-utf8/namespace",
+        "xml10-ns10-utf8/attribute",
+        "xml10-ns10-utf8/attribute-value",
+        "xml10-ns10-utf8/text",
+        "xml10-ns10-utf8/bom",
+        "xml10-ns10-utf8/doctype",
+        "xml10-ns10-utf8/declaration",
+        "xml10-ns10-utf8/attribute-specification",
+        "xml10-ns10-utf8/start-tag",
+        "xml10-ns10-utf8/end-tag",
+        "xml10-ns10-utf8/space",
+        "xml10-ns10-utf8/comment",
+        "xml10-ns10-utf8/instruction",
+        "xml10-ns10-utf8/instruction-target",
+        "xml10-ns10-utf8/namespace-declaration",
+        "xml10-ns10-utf8/cdata",
+        "xml10-ns10-utf8/character-data"
+      ],
+      "feature": "xml",
+      "grammar": "XML 1.0 Fifth Edition with Namespaces in XML 1.0 Third Edition, UTF-8, one document",
+      "grammar_source_inventory": [],
+      "id": "xml10-ns10-utf8",
+      "implementation_requirements": [
+        {
+          "contract_id": "regen.xml10-ns10-utf8.F/1",
+          "execution_identity_required_before_run": true,
+          "implementation_state": "to_be_implemented_and_qualified",
+          "must_not_share_forward_verdict": false,
+          "required_source_owner": "regen-formats",
+          "role": "F",
+          "selection": "pinned operation; absence explicitly unsupported where no inverse promised"
+        },
+        {
+          "contract_id": "regen.xml10-ns10-utf8.I/1",
+          "execution_identity_required_before_run": true,
+          "implementation_state": "to_be_implemented_and_qualified",
+          "must_not_share_forward_verdict": false,
+          "required_source_owner": "regen-formats",
+          "role": "I",
+          "selection": "pinned operation; absence explicitly unsupported where no inverse promised"
+        },
+        {
+          "contract_id": "regen.xml10-ns10-utf8.C/1",
+          "execution_identity_required_before_run": true,
+          "implementation_state": "to_be_implemented_and_qualified",
+          "must_not_share_forward_verdict": true,
+          "required_source_owner": "regen-formats",
+          "role": "C",
+          "selection": "independently prebound before forward output"
+        },
+        {
+          "contract_id": "regen.xml10-ns10-utf8.extractor/1",
+          "execution_identity_required_before_run": true,
+          "implementation_state": "to_be_implemented_and_qualified",
+          "must_not_share_forward_verdict": true,
+          "required_source_owner": "regen-formats",
+          "role": "extractor",
+          "selection": "independently prebound before forward output"
+        },
+        {
+          "contract_id": "regen.xml10-ns10-utf8.domain_oracle/1",
+          "execution_identity_required_before_run": true,
+          "implementation_state": "to_be_implemented_and_qualified",
+          "must_not_share_forward_verdict": true,
+          "required_source_owner": "regen-formats",
+          "role": "domain_oracle",
+          "selection": "independently prebound before forward output"
+        }
+      ],
+      "lexical_population": [
+        "XML declaration and BOM",
+        "element and attribute spelling, quotes and order",
+        "namespace prefixes",
+        "comments and processing instructions",
+        "character and entity references",
+        "CDATA sections",
+        "white space and line endings"
+      ],
+      "limits_profile": "regen.generic.bounded/1",
+      "operations": [
+        "parse",
+        "serialize",
+        "index",
+        "compare"
+      ],
+      "package": "regen-formats",
+      "population_contract": "witness-specification.json: complete factorized family x operation x universe x case-class obligations; no incidental upstream function/test membership.",
+      "qualification": "not_run",
+      "supported_construct_population": [
+        "element",
+        "expanded name",
+        "attribute",
+        "ordered children",
+        "character data",
+        "namespace declaration",
+        "declaration",
+        "document type",
+        "comment",
+        "processing instruction",
+        "cdata",
+        "character reference",
+        "outside whitespace"
+      ],
+      "targets": [
+        "x86_64-unknown-linux-gnu",
+        "x86_64-pc-windows-msvc",
+        "aarch64-apple-darwin"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "boundaries": [
+        "depth at most 64 or the selected lower limit; 64 attributes and 256 UTF-8 bytes per name",
+        "reader and writer are one implementation; no independent oracle",
+        "internal DTD subsets refused; external identifiers inert; no fetch, schema validation, defaults or user-defined entities"
+      ],
+      "comparison_policy": "xhtml-values: ReGen's XML normal form compared by character",
+      "dependency_provenance_reference": "source-mechanisms.json",
+      "family_ids": [
+        "xhtml10-entities-utf8/element",
+        "xhtml10-entities-utf8/name",
+        "xhtml10-entities-utf8/namespace",
+        "xhtml10-entities-utf8/attribute",
+        "xhtml10-entities-utf8/attribute-value",
+        "xhtml10-entities-utf8/text",
+        "xhtml10-entities-utf8/bom",
+        "xhtml10-entities-utf8/doctype",
+        "xhtml10-entities-utf8/declaration",
+        "xhtml10-entities-utf8/attribute-specification",
+        "xhtml10-entities-utf8/start-tag",
+        "xhtml10-entities-utf8/end-tag",
+        "xhtml10-entities-utf8/space",
+        "xhtml10-entities-utf8/comment",
+        "xhtml10-entities-utf8/instruction",
+        "xhtml10-entities-utf8/instruction-target",
+        "xhtml10-entities-utf8/namespace-declaration",
+        "xhtml10-entities-utf8/cdata",
+        "xhtml10-entities-utf8/character-data",
+        "xhtml10-entities-utf8/named-entity"
+      ],
+      "feature": "xhtml",
+      "grammar": "XML 1.0 with an html root in the XHTML namespace and the XHTML 1.0 named character entities",
+      "grammar_source_inventory": [],
+      "id": "xhtml10-entities-utf8",
+      "implementation_requirements": [
+        {
+          "contract_id": "regen.xhtml10-entities-utf8.F/1",
+          "execution_identity_required_before_run": true,
+          "implementation_state": "to_be_implemented_and_qualified",
+          "must_not_share_forward_verdict": false,
+          "required_source_owner": "regen-formats",
+          "role": "F",
+          "selection": "pinned operation; absence explicitly unsupported where no inverse promised"
+        },
+        {
+          "contract_id": "regen.xhtml10-entities-utf8.I/1",
+          "execution_identity_required_before_run": true,
+          "implementation_state": "to_be_implemented_and_qualified",
+          "must_not_share_forward_verdict": false,
+          "required_source_owner": "regen-formats",
+          "role": "I",
+          "selection": "pinned operation; absence explicitly unsupported where no inverse promised"
+        },
+        {
+          "contract_id": "regen.xhtml10-entities-utf8.C/1",
+          "execution_identity_required_before_run": true,
+          "implementation_state": "to_be_implemented_and_qualified",
+          "must_not_share_forward_verdict": true,
+          "required_source_owner": "regen-formats",
+          "role": "C",
+          "selection": "independently prebound before forward output"
+        },
+        {
+          "contract_id": "regen.xhtml10-entities-utf8.extractor/1",
+          "execution_identity_required_before_run": true,
+          "implementation_state": "to_be_implemented_and_qualified",
+          "must_not_share_forward_verdict": true,
+          "required_source_owner": "regen-formats",
+          "role": "extractor",
+          "selection": "independently prebound before forward output"
+        },
+        {
+          "contract_id": "regen.xhtml10-entities-utf8.domain_oracle/1",
+          "execution_identity_required_before_run": true,
+          "implementation_state": "to_be_implemented_and_qualified",
+          "must_not_share_forward_verdict": true,
+          "required_source_owner": "regen-formats",
+          "role": "domain_oracle",
+          "selection": "independently prebound before forward output"
+        }
+      ],
+      "lexical_population": [
+        "XML declaration and BOM",
+        "element and attribute spelling, quotes and order",
+        "namespace prefixes",
+        "comments and processing instructions",
+        "character and entity references",
+        "CDATA sections",
+        "white space and line endings"
+      ],
+      "limits_profile": "regen.generic.bounded/1",
+      "operations": [
+        "parse",
+        "serialize",
+        "index",
+        "compare"
+      ],
+      "package": "regen-formats",
+      "population_contract": "witness-specification.json: complete factorized family x operation x universe x case-class obligations; no incidental upstream function/test membership.",
+      "qualification": "not_run",
+      "supported_construct_population": [
+        "element",
+        "expanded name",
+        "attribute",
+        "ordered children",
+        "character data",
+        "namespace declaration",
+        "declaration",
+        "document type",
+        "comment",
+        "processing instruction",
+        "cdata",
+        "character reference",
+        "outside whitespace",
+        "named entities",
+        "xhtml root"
+      ],
+      "targets": [
+        "x86_64-unknown-linux-gnu",
+        "x86_64-pc-windows-msvc",
+        "aarch64-apple-darwin"
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

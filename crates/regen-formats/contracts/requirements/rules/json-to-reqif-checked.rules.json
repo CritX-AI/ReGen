@@ -1,0 +1,767 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "json-to-reqif-checked",
+ "source": "json-rfc8259-unique-utf8",
+ "target": "reqif12-xsd20110401-utf8",
+ "rules": [
+  {
+   "universe": "typed_values",
+   "source": [],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": []
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "as reqif/root",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "root"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "as reqif/member",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "member"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "as reqif/items",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "items"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "as reqif/item-id",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "item-id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "as reqif/item",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/type-ref",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "type-ref"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/title",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "title"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "as reqif/attributes",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "attributes"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "as reqif/attribute-name",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "attribute-name"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/string",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "number"
+   ],
+   "when": "as reqif/integer",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "integer"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "number"
+   ],
+   "when": "as reqif/real",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "real"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "boolean"
+   ],
+   "when": "as reqif/boolean",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "boolean"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "as reqif/link-map",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-map"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "as reqif/link-type",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-type"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "as reqif/link-source",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-source"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "as reqif/link-target",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-target"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "as reqif/link",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "as reqif/documents",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "documents"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "as reqif/doc",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "doc"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/doc-id",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "doc-id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "as reqif/outline",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "outline"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "as reqif/node",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "node"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/node-item",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "node-item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "as reqif/text",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/text-run",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-run"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "as reqif/text-node",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-node"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/text-tag",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-tag"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "as reqif/text-children",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-children"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/plain",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "plain"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/date",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "date"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/enum",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "enum"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "as reqif/enum-set",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "enum-set"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "as reqif/text-attr-name",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-attr-name"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/text-attr",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-attr"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "as reqif/meta",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "meta"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "as reqif/meta-list",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "meta-list"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "as reqif/meta-key",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "meta-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/id",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/time",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "time"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/meta-string",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "meta-string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "number"
+   ],
+   "when": "as reqif/meta-number",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "meta-number"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "boolean"
+   ],
+   "when": "as reqif/meta-boolean",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "meta-boolean"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "as reqif/opaque",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "opaque"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "not the profile's document shape",
+   "effect": {
+    "kind": "refused",
+    "code": "json_reqif_shape"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "value not of its datatype",
+   "effect": {
+    "kind": "refused",
+    "code": "json_reqif_value"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "identifier repeated or no NCName",
+   "effect": {
+    "kind": "refused",
+    "code": "json_reqif_identifier"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "reference without its element",
+   "effect": {
+    "kind": "refused",
+    "code": "json_reqif_reference"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "null"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "refused",
+    "code": "json_reqif_null"
+   }
+  },
+  {
+   "universe": "syntax",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "lexical_trivia",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "source_bytes",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  }
+ ],
+ "round_trip": {
+  "inverse": "reqif-to-json-checked",
+  "preformatted": "bytes",
+  "otherwise": "json-values",
+  "except": "fixed members return in the profile's order"
+ },
+ "held_by": [
+  {
+   "test": "tables_are_held_to_the_conversions",
+   "file": "crates/regen-formats/tests/reqif.rs",
+   "corpus": "every JSON the forward conversion wrote from the corpus, and one witness a refusal"
+  },
+  {
+   "test": "round_trip_relations_hold_as_declared",
+   "file": "crates/regen-formats/tests/reqif.rs",
+   "corpus": "examples/transformations/inputs/requirements/reqif/* and lock.reqif"
+  }
+ ]
+}

@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-measure-set:2",
+  "title": "Measure a frozen set of cases",
+  "description": "Measure each case as regen_measure does. Refused, held and missing cases stay in the denominator. expect_population pins the set.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "from",
+    "to",
+    "cases"
+  ],
+  "properties": {
+    "from": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "to": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 14
+          },
+          "source": {
+            "$ref": "#/$defs/artifact",
+            "description": "Omitted: counted as missing."
+          },
+          "candidate": {
+            "$ref": "#/$defs/artifact"
+          },
+          "reference": {
+            "$ref": "#/$defs/artifact"
+          },
+          "source_elements": {
+            "$ref": "#/$defs/artifact"
+          },
+          "candidate_elements": {
+            "$ref": "#/$defs/artifact"
+          },
+          "rule_trace": {
+            "$ref": "#/$defs/artifact"
+          },
+          "inverse_candidate": {
+            "$ref": "#/$defs/artifact"
+          },
+          "expect": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "outcome"
+            ],
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "completed",
+                  "refused"
+                ]
+              },
+              "code": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,64}$"
+              }
+            }
+          },
+          "hold": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "reference_origin": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 104
+    },
+    "expect_population": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "population.manifest_sha256"
+    },
+    "inverse": {
+      "type": "boolean"
+    },
+    "rules": {
+      "$ref": "#/$defs/artifact"
+    },
+    "source_model": {
+      "$ref": "#/$defs/artifact"
+    },
+    "target_model": {
+      "$ref": "#/$defs/artifact"
+    },
+    "needs_config": {
+      "$ref": "#/$defs/artifact"
+    },
+    "mapping": {
+      "$ref": "#/$defs/artifact"
+    },
+    "loss": {
+      "$ref": "#/$defs/artifact"
+    },
+    "capacity": {
+      "enum": [
+        "bounded",
+        "large"
+      ]
+    },
+    "records": {
+      "enum": [
+        "auto",
+        "compact"
+      ]
+    },
+    "conversion": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "detail": {
+      "enum": [
+        "summary",
+        "full"
+      ]
+    },
+    "select": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "description": "member:ID, metric:ID, members, metrics, adapters, population"
+    },
+    "max_result_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 8388608
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string",
+          "maxLength": 4194304
+        },
+        "content_base64": {
+          "type": "string",
+          "maxLength": 5592408
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "from": "json",
+      "to": "toml",
+      "cases": [
+        {
+          "id": "a",
+          "source": {
+            "content": "{\"port\":8080}"
+          }
+        }
+      ]
+    }
+  ]
+}

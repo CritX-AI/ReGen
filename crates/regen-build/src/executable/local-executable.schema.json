@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:host:local-executable:2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "adapter_id",
+    "executable",
+    "argv",
+    "descriptor_sha256",
+    "target",
+    "isolation",
+    "address_space_bytes",
+    "members"
+  ],
+  "properties": {
+    "format": {
+      "const": "regen.local-executable/2"
+    },
+    "adapter_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "executable": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "argv": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "maxLength": 4096
+      }
+    },
+    "descriptor_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "target": {
+      "enum": [
+        "linux-x86_64",
+        "macos-arm64",
+        "windows-x86_64"
+      ]
+    },
+    "isolation": {
+      "enum": [
+        "linux-landlock-seccomp/2",
+        "macos-seatbelt/2",
+        "windows-job-trusted/1"
+      ]
+    },
+    "address_space_bytes": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8589934592
+        }
+      ]
+    },
+    "members": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "kind",
+          "bytes",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "kind": {
+            "enum": [
+              "executable",
+              "interpreter",
+              "script",
+              "runtime",
+              "import",
+              "asset"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1073741824
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "oneOf": [
+        {
+          "properties": {
+            "target": {
+              "const": "linux-x86_64"
+            },
+            "isolation": {
+              "const": "linux-landlock-seccomp/2"
+            },
+            "address_space_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8589934592
+            }
+          }
+        },
+        {
+          "properties": {
+            "target": {
+              "const": "macos-arm64"
+            },
+            "isolation": {
+              "const": "macos-seatbelt/2"
+            },
+            "address_space_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8589934592
+            }
+          }
+        },
+        {
+          "properties": {
+            "target": {
+              "const": "windows-x86_64"
+            },
+            "isolation": {
+              "const": "windows-job-trusted/1"
+            },
+            "address_space_bytes": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

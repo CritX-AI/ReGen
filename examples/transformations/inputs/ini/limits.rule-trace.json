@@ -1,0 +1,47 @@
+{
+ "format": "regen.rule-trace/1",
+ "table_sha256": "595f8cad6b6fbb17e767e2f51fa1640cc67ed296c051021913c6869437b9777e",
+ "supplied_by": "examples/transformations/candidate/ini_to_json.py",
+ "claims": [
+  {
+   "address": "",
+   "role": "document",
+   "rule": 0
+  },
+  {
+   "address": "",
+   "role": "value",
+   "rule": 1
+  },
+  {
+   "address": "/limits",
+   "role": "name",
+   "rule": 2
+  },
+  {
+   "address": "/limits",
+   "role": "value",
+   "rule": 3
+  },
+  {
+   "address": "/limits/ratio",
+   "role": "name",
+   "rule": 4
+  },
+  {
+   "address": "/limits/ratio",
+   "role": "value",
+   "rule": 7
+  },
+  {
+   "address": "/limits/burst",
+   "role": "name",
+   "rule": 4
+  },
+  {
+   "address": "/limits/burst",
+   "role": "value",
+   "rule": 6
+  }
+ ]
+}

@@ -1,0 +1,40 @@
+{
+  "format": "regen.diagram/1",
+  "id": "regen-proposed-publishing-stack",
+  "title": "A proposed publishing stack",
+  "description": "A deliberately hypothetical ReGen integration architecture. The named cluster boundary is authored deployment intent, not observed infrastructure.",
+  "root": "stack",
+  "views": [{
+    "id": "stack",
+    "title": "Source to reader inside a named boundary",
+    "description": "Phase headers distinguish external source material, cluster components, orchestration and a cross-cutting access concern.",
+    "size": "fit",
+    "layout": {
+      "kind": "high_level",
+      "phases": [
+        {"id": "source", "label": "Sources"},
+        {"id": "prepare", "label": "Prepare"},
+        {"id": "render", "label": "Render"},
+        {"id": "publish", "label": "Publish"}
+      ],
+      "boundary": "Proposed documentation cluster",
+      "orchestration": "scheduler",
+      "crosscuts": ["access"]
+    },
+    "nodes": [
+      {"id": "manual", "label": "Product manual", "technical": "authored Markdown", "stage": "source", "data": {"kind": "component", "role": "input"}},
+      {"id": "normalize", "label": "Normalize sources", "stage": "prepare"},
+      {"id": "renderer", "label": "ReGen renderer", "technical": "site and diagram products", "stage": "render", "focal": true},
+      {"id": "site", "label": "Read-only site", "technical": "ordinary HTML", "stage": "publish", "data": {"kind": "component", "role": "store"}},
+      {"id": "scheduler", "label": "Publishing coordinator", "technical": "proposed scheduling role"},
+      {"id": "access", "label": "Read-only access policy", "technical": "cross-cutting concern; no execution or authority controls", "data": {"kind": "component", "role": "boundary"}}
+    ],
+    "edges": [
+      {"id": "manual-normalize", "from": "manual", "to": "normalize", "label": "SOURCE FILES"},
+      {"id": "normalize-renderer", "from": "normalize", "to": "renderer", "label": "NORMALIZED"},
+      {"id": "renderer-site", "from": "renderer", "to": "site", "label": "HTML PRODUCTS"},
+      {"id": "scheduler-renderer", "from": "scheduler", "to": "renderer", "relation": "trigger", "label": "REQUEST"}
+    ],
+    "notes": ["Ordinary nodes name a phase with stage. The first phase contains only input/external sources, outside the solid deployment boundary.", "orchestration and crosscuts name spanning node IDs, not phase IDs. Those bars have no stage. The coordinator emits dashed trigger edges; cross-cutting bars have no flow endpoints.", "The example describes a possible integration, not shipped scheduling, a measured deployment or an authorization grant. Fit keeps phase labels and bars readable."]
+  }]
+}

@@ -1,0 +1,33 @@
+{
+  "format": "regen.diagram/1",
+  "id": "regen-render-lifecycle",
+  "title": "A render request lifecycle",
+  "description": "An illustrative legal-state model for discussing a request; no observed request or successful operation is asserted.",
+  "root": "lifecycle",
+  "views": [{
+    "id": "lifecycle",
+    "title": "Progress, waiting and terminal outcomes",
+    "description": "A request can progress, wait for source repair, or reach one of three explicitly named outcomes.",
+    "size": "fit",
+    "layout": {"kind": "state_machine", "direction": "right"},
+    "nodes": [
+      {"id": "start", "label": "Request begins", "data": {"kind": "start"}},
+      {"id": "staged", "label": "Source staged", "data": {"kind": "state", "band": "phase"}},
+      {"id": "planning", "label": "Planning outputs", "data": {"kind": "state", "band": "phase"}},
+      {"id": "waiting", "label": "Awaiting repair", "technical": "author supplies new source", "data": {"kind": "state", "band": "wait"}},
+      {"id": "success", "label": "Outputs available", "focal": true, "data": {"kind": "state", "band": "success"}},
+      {"id": "failed", "label": "Request failed", "data": {"kind": "state", "band": "failure"}},
+      {"id": "cancelled", "label": "Request cancelled", "data": {"kind": "state", "band": "cancelled"}}
+    ],
+    "edges": [
+      {"id": "begin", "from": "start", "to": "staged", "label": "SOURCE GIVEN"},
+      {"id": "plan", "from": "staged", "to": "planning", "label": "REQUEST"},
+      {"id": "repair", "from": "planning", "to": "waiting", "label": "SOURCE ISSUE"},
+      {"id": "resume", "from": "waiting", "to": "planning", "label": "NEW SOURCE"},
+      {"id": "finish", "from": "planning", "to": "success", "label": "RENDERED"},
+      {"id": "fail", "from": "planning", "to": "failed", "label": "FAILURE"},
+      {"id": "cancel", "from": "planning", "to": "cancelled", "label": "CANCELLED"}
+    ],
+    "notes": ["This is a state-machine overview, not a full four-to-five-phase lifecycle map. Every transition carries an event label.", "Wait and terminal bands retain textual names in monochrome and print. Terminal outcomes cannot emit transitions."]
+  }]
+}

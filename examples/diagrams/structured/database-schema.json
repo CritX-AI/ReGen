@@ -1,0 +1,43 @@
+{
+  "format": "regen.diagram/1",
+  "id": "publication-schema",
+  "title": "Publication storage schema",
+  "description": "Illustrative authored physical schema; no database or migration has been inspected.",
+  "root": "schema",
+  "views": [{
+    "id": "schema",
+    "title": "Publication ownership and deletion",
+    "description": "Section deletion cascades from its publication; publication authors are restricted from deletion while referenced.",
+    "size": "fit",
+    "layout": {"kind": "database_schema"},
+    "nodes": [
+      {"id": "authors", "label": "authors", "data": {"kind": "table", "schema": "identity", "columns": [
+        {"name": "id", "sql_type": "uuid", "constraints": ["pk", "nn"]},
+        {"name": "handle", "sql_type": "text", "constraints": ["uq", "nn"]},
+        {"name": "display_name", "sql_type": "text"}
+      ], "indexes": ["uq_authors_handle"]}},
+      {"id": "publications", "label": "publications", "data": {"kind": "table", "schema": "content", "columns": [
+        {"name": "id", "sql_type": "uuid", "constraints": ["pk", "nn"]},
+        {"name": "author_id", "sql_type": "uuid", "constraints": ["fk", "nn"]},
+        {"name": "slug", "sql_type": "text", "constraints": ["uq", "nn"]},
+        {"name": "title", "sql_type": "text", "constraints": ["nn"]},
+        {"name": "revision", "sql_type": "integer", "constraints": ["nn"]},
+        {"name": "language", "sql_type": "text", "constraints": ["nn"]},
+        {"name": "created_at", "sql_type": "timestamptz", "constraints": ["nn"]},
+        {"name": "updated_at", "sql_type": "timestamptz"},
+        {"name": "summary", "sql_type": "text"}
+      ], "visible": ["id", "author_id", "slug", "title"], "indexes": ["idx_publications_author_id", "uq_publications_slug"]}},
+      {"id": "sections", "label": "sections", "data": {"kind": "table", "schema": "content", "columns": [
+        {"name": "id", "sql_type": "uuid", "constraints": ["pk", "nn"]},
+        {"name": "publication_id", "sql_type": "uuid", "constraints": ["fk", "nn"]},
+        {"name": "position", "sql_type": "integer", "constraints": ["nn"]},
+        {"name": "body", "sql_type": "text", "constraints": ["nn"]}
+      ], "indexes": ["idx_sections_publication_id"]}}
+    ],
+    "edges": [
+      {"id": "publication-author", "from": "publications", "from_field": "author_id", "to": "authors", "to_field": "id", "relation": "foreign_key", "on_delete": "restrict"},
+      {"id": "section-publication", "from": "sections", "from_field": "publication_id", "to": "publications", "to_field": "id", "relation": "foreign_key", "on_delete": "cascade"}
+    ],
+    "notes": ["The visible column selection is authored and includes every FK endpoint. Five other publication columns remain in semantic details and exact source JSON.", "Constraint/action declarations describe the supplied schema only; they do not prove deployed constraints, compatible dialects or migration execution."]
+  }]
+}

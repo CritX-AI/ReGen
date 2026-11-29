@@ -1,0 +1,11 @@
+{
+  "format": "regen.upstream-files/1",
+  "suite": "esbuild",
+  "count": 3,
+  "bytes": 730411,
+  "files": [
+    {"path": "esbuild/LICENSE", "bytes": 1069, "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681", "archive": "source", "member": "LICENSE.md"},
+    {"path": "esbuild/internal/css_parser/css_parser_test.go", "bytes": 236714, "sha256": "a25b219e8c661c0cc8e381867e5f77e6cc97e55c63397ad8a606257c3926ea82", "archive": "source", "member": "internal/css_parser/css_parser_test.go"},
+    {"path": "esbuild/internal/js_parser/js_parser_test.go", "bytes": 492628, "sha256": "bcf753b33c055492298a5099c9a225887ccdba1039f8f5f66c51ba320f8b72db", "archive": "source", "member": "internal/js_parser/js_parser_test.go"}
+  ]
+}

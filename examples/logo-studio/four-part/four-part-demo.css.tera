@@ -1,0 +1,10 @@
+.{{ namespace }} {
+  --regen-revision: {{ revision }};
+  --regen-state-sha256: {{ css_state }};
+  --regen-model-sha256: {{ css_model }};
+  --regen-specimen-sha256: {{ css_specimen }};
+  --regen-recipe-sha256: {{ css_recipe }};
+{% for role in roles %}  --role-{{ role.id }}: {{ role.color }};
+{% endfor %}}
+{% for part in parts %}.{{ namespace }} [data-segment="{{ part.id }}"] { --regen-role: "{{ part.role }}"; stroke: {{ part.color }}; }
+{% endfor %}

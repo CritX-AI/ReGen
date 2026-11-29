@@ -1,0 +1,6 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:regen:render:consumption:1",
+ "type":"object","additionalProperties":false,
+ "required":["format","observed_contributions","unreferenced_source"],
+ "properties":{"format":{"const":"regen.render-consumption/1"},"observed_contributions":{"type":"boolean"},"unreferenced_source":{"type":"boolean"}}
+}

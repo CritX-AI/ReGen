@@ -1,0 +1,27 @@
+{
+  "format": "regen.site-config/1",
+  "site_id": "regen-site-example",
+  "site": {
+    "title": "ReGen",
+    "base_url": "https://example.invalid/",
+    "default_language": "de"
+  },
+  "languages": [
+    { "code": "de", "name": "Deutsch", "direction": "ltr", "data": "de/site.json" },
+    { "code": "en", "name": "English", "direction": "ltr", "data": "en/site.json" }
+  ],
+  "pages": [
+    { "translation_id": "home", "language": "de", "slug": "", "template": "page.html", "data": "de/home.json" },
+    { "translation_id": "edit", "language": "de", "slug": "bearbeiten", "template": "page.html", "data": "de/edit.json" },
+    { "translation_id": "home", "language": "en", "slug": "", "template": "page.html", "data": "en/home.json" },
+    { "translation_id": "edit", "language": "en", "slug": "edit", "template": "page.html", "data": "en/edit.json" }
+  ],
+  "shared": "shared.json",
+  "assets": [
+    { "resource": "site.css", "destination": "assets/site.css" },
+    { "resource": "fonts.css", "destination": "assets/fonts.css" },
+    { "resource": "font-notices.txt", "destination": "assets/font-notices.txt" }
+  ],
+  "mode": "offline",
+  "adapted_origins": []
+}

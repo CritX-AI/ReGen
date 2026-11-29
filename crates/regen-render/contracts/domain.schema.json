@@ -1,0 +1,6 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "$id":"urn:regen:render:domain:1",
+ "description":"Any exact UTF-8 JSON value. Unique object names, scalar Unicode, depth/size and exact-number admission are enforced by regen-formats before conversion. Tera templates additionally require an object context; CSS/JS string contexts require strings.",
+ "type":["null","boolean","number","string","array","object"]
+}

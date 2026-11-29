@@ -1,0 +1,9 @@
+{
+ "format": "regen.requirements-mapping/1",
+ "identity": "identifier",
+ "reqif": {"timestamp":"2026-11-11T09:00:00Z","title":"Requirements","source_tool":"example","string_max_length":4000,"integer_min":-100,"integer_max":100,"real_min":-100,"real_max":100,"real_accuracy":3},
+ "sysml": {
+  "types": {"req":"requirement","spec":"requirement def","test":"verification","case_def":"verification def","part":"part","hardware":"part def"},
+  "links": {"satisfies":"satisfy","verifies":"verify","derives":"derive","refines":"refine","links":"dependency"}
+ }
+}

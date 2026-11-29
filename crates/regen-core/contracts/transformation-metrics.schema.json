@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:transformation-metrics:1",
+  "title": "ReGen transformation metrics",
+  "description": "The /1 record shape may change between releases. What a measuring host computed about one transformation (regen.transformation-metrics/1) or about a set of transformations (regen.transformation-metrics-set/1). Every number is a count over a named denominator, taken from the records listed under evidence or from the bytes of the bound artifacts; nothing is authored. A share always carries numerator and denominator; a share whose denominator is zero carries state not_applicable and is never shown as complete. basis says what kind of statement a metric is: observation (about the bound inputs only), table (read from the adapter's rule table), specification (read from a declared inventory of a named specification revision). scope says what it speaks about: input, set, adapter or format. A consumer never restates a metric with a wider scope than it declares. checked_by says who produced the number: host (recomputed from bytes by the measuring host), comparator (a selected relation was evaluated), producer (the adapter's own disposition records or a candidate's own rule trace, not rechecked), declared (a table, an inventory, or an element list a caller supplied for an artifact this build cannot read: such a metric names source_elements or output_elements under from and is never stated as host). Timing is environment-bound and lives only in the optional timing member, so the rest of a record is reproducible to the byte. Native validation additionally checks: value does not exceed of; a share has value, of and unit; a count has value and unit; a verdict has state; a grade has grade; a metric whose state is unsupported has a reason; every rule and step reference resolves; ids are unique; artifacts named by evidence exist where the record is embedded in a showcase.",
+  "oneOf": [{"$ref": "#/$defs/transformation"}, {"$ref": "#/$defs/set"}],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"},
+    "step_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$", "description": "Same pattern as a regen.static-showcase/1 view id, so a step, its transformation view and its trace step can share one identity."},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "count": {"type": "integer", "minimum": 0, "maximum": 1073741824},
+    "verdict": {"enum": ["pass", "fail", "unknown", "unsupported", "not_run", "not_applicable"], "description": "The frozen Verdict values of the common contract. unknown, unsupported and not_run are never a pass."},
+    "disposition": {"enum": ["completed", "unsupported", "invalid_input", "dependency_incomplete", "limit_exceeded", "cancelled", "timeout", "protocol_error", "provider_error"], "description": "The frozen terminal Disposition of the transformation. unsupported is a declared refusal."},
+    "universe": {"enum": ["source_bytes", "lexical_trivia", "syntax", "typed_values", "scalar_values", "domain_obligations", "program_branches"], "description": "The frozen source-unit universes, plus scalar_values: the strings, numbers, booleans and nulls of typed_values, the universe a template render is measured in."},
+    "kind_class": {"enum": ["document", "map", "sequence", "name", "string", "number", "boolean", "null", "datetime", "markup", "other"], "description": "Format-neutral class of a kind, declared by the format model. Type fidelity compares classes; kind pairs inside one class are refinements."},
+    "artifact": {
+      "type": "object", "additionalProperties": false, "required": ["id", "role", "media_type", "bytes", "sha256"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 80},
+        "role": {"enum": ["source", "side_input", "output", "reference"]},
+        "profile": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 64}, {"type": "null"}], "description": "Profile id of the catalog, for example json-rfc8259-unique-utf8; null where the artifact has no data profile."},
+        "media_type": {"type": "string", "minLength": 1, "maxLength": 96},
+        "bytes": {"$ref": "#/$defs/count"},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false, "required": ["role", "id", "bytes", "sha256"],
+      "description": "A retained record the numbers were computed from. The same bytes give the same metrics. source_elements and output_elements: a regen.element-list/1 document a caller supplied for an artifact this build cannot read. rule_trace: a regen.rule-trace/1 document, the candidate's own account of the rule each element followed.",
+      "properties": {
+        "role": {"enum": ["dispositions", "provenance", "inventory", "render_coverage", "observations", "comparison", "refusal", "rule_table", "format_model", "spec_inventory", "suite", "cases", "source_elements", "output_elements", "rule_trace"]},
+        "id": {"$ref": "#/$defs/id"},
+        "bytes": {"$ref": "#/$defs/count"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "supplied_by": {"type": "string", "minLength": 1, "maxLength": 96, "description": "Who or what produced a supplied record, as the record itself states. The measuring host does not verify it."}
+      }
+    },
+    "anchor": {
+      "type": "object", "additionalProperties": false,
+      "description": "Where a consumer may place the number: a step, an adapter, one or two layers of the element trace, a rule by its index in rules, a kind, or a group.",
+      "properties": {
+        "step": {"$ref": "#/$defs/step_id"},
+        "adapter": {"type": "string", "minLength": 1, "maxLength": 64},
+        "layers": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"$ref": "#/$defs/step_id"}},
+        "rule": {"$ref": "#/$defs/count"},
+        "kind": {"type": "string", "minLength": 1, "maxLength": 64},
+        "group": {"type": "string", "minLength": 1, "maxLength": 256}
+      }
+    },
+    "part": {
+      "type": "object", "additionalProperties": false, "required": ["key"],
+      "description": "One row of a metric's breakdown: a kind, a kind pair, a rule, a loss class, a universe, a record or a relation.",
+      "properties": {
+        "key": {"type": "string", "minLength": 1, "maxLength": 96},
+        "value": {"$ref": "#/$defs/count"},
+        "of": {"$ref": "#/$defs/count"},
+        "state": {"$ref": "#/$defs/verdict"},
+        "rule": {"$ref": "#/$defs/count"},
+        "note": {"enum": ["same", "refined", "collapsed", "class_changed", "carried", "conditional", "refused", "unaddressed", "unreachable", "fired", "unfired", "exception_declared"]}
+      }
+    },
+    "metric": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "question", "form", "basis", "scope", "checked_by"],
+      "properties": {
+        "id": {"enum": [
+          "coverage.typed_values", "coverage.scalars", "coverage.names", "coverage.containers", "accounting.reconciled", "loss.units", "loss.bytes",
+          "fidelity.value", "fidelity.type", "fidelity.structure", "fidelity.order", "fidelity.lexeme", "fidelity.bytes",
+          "bytes.source_carried", "bytes.target_from_source",
+          "roundtrip.source_restored", "roundtrip.target_restored", "roundtrip.grade", "normalize.idempotent", "normalize.canonical_output",
+          "congruence.sample", "injectivity.sample", "determinism.repeat",
+          "table.rules", "table.source_kinds", "table.target_kinds", "table.kind_collapses",
+          "exercise.rules", "exercise.undeclared",
+          "acceptance.inputs", "refusal.declared", "refusal.no_output", "refusal.located", "refusal.expected", "refusal.unwritten",
+          "agreement.bytes", "agreement.values", "agreement.elements",
+          "spec.constructs_ruled", "spec.constructs_tested", "spec.suite_cases",
+          "size.source_bytes", "size.target_bytes", "size.record_bytes", "size.units"
+        ], "description": "The closed catalogue of this contract version."},
+        "question": {"enum": ["quality", "effectivity", "efficiency"]},
+        "form": {"enum": ["count", "share", "verdict", "grade"]},
+        "value": {"$ref": "#/$defs/count"},
+        "of": {"$ref": "#/$defs/count"},
+        "unit": {"type": "string", "minLength": 1, "maxLength": 32},
+        "state": {"$ref": "#/$defs/verdict"},
+        "grade": {"enum": ["bytes", "values", "none"]},
+        "relation": {"type": "string", "minLength": 1, "maxLength": 32, "description": "The selected relation, for example bytes or json-values."},
+        "basis": {"enum": ["observation", "table", "specification"]},
+        "scope": {"enum": ["input", "set", "adapter", "format"]},
+        "checked_by": {"enum": ["host", "comparator", "producer", "declared"]},
+        "from": {"type": "array", "maxItems": 4, "items": {"enum": ["dispositions", "provenance", "inventory", "render_coverage", "observations", "comparison", "refusal", "rule_table", "format_model", "spec_inventory", "suite", "cases", "source_bytes", "output_bytes", "reference_bytes", "source_elements", "output_elements", "rule_trace"]}},
+        "anchor": {"$ref": "#/$defs/anchor"},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Why the metric has no value or a qualified one. Native validation requires it where state is unsupported."},
+        "parts": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/part"}}
+      }
+    },
+    "kind_row": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "class", "universe", "total", "mapped", "passthrough", "consumed", "excluded", "failed", "unknown"],
+      "description": "The units of one kind in this run, by the frozen disposition names. status is the rule table's treatment of the kind, where a table exists.",
+      "properties": {
+        "kind": {"type": "string", "minLength": 1, "maxLength": 64, "description": "Type path joined by /, for example json/string; document for the empty path."},
+        "class": {"$ref": "#/$defs/kind_class"},
+        "universe": {"$ref": "#/$defs/universe"},
+        "total": {"$ref": "#/$defs/count"}, "mapped": {"$ref": "#/$defs/count"}, "passthrough": {"$ref": "#/$defs/count"}, "consumed": {"$ref": "#/$defs/count"},
+        "excluded": {"$ref": "#/$defs/count"}, "failed": {"$ref": "#/$defs/count"}, "unknown": {"$ref": "#/$defs/count"},
+        "status": {"enum": ["carried", "conditional", "refused", "excluded", "unaddressed", "outside"]}
+      }
+    },
+    "rule_row": {
+      "type": "object", "additionalProperties": false, "required": ["index", "universe", "effect", "label", "fired"],
+      "description": "One rule of the adapter's table in table order, with the number of units of this run or set that followed it. A rule with fired 0 was not exercised.",
+      "properties": {
+        "index": {"$ref": "#/$defs/count"},
+        "universe": {"$ref": "#/$defs/universe"},
+        "source": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 64}, {"type": "null"}], "description": "Source kind; null covers every unit of the universe."},
+        "when": {"type": "string", "maxLength": 32},
+        "effect": {"enum": ["mapped", "excluded", "refused", "silent"], "description": "silent: a template node kind that writes no bytes of its own."},
+        "target": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 64}, {"type": "null"}]},
+        "code": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 64}, {"type": "null"}]},
+        "label": {"type": "string", "minLength": 1, "maxLength": 48},
+        "fired": {"$ref": "#/$defs/count"},
+        "inputs": {"$ref": "#/$defs/count", "description": "In a set: how many members fired the rule."}
+      }
+    },
+    "timing": {
+      "type": "object", "additionalProperties": false, "required": ["clock", "span", "repeats", "nanos_min", "nanos_median", "nanos_max"],
+      "description": "Environment-bound. Present only when the caller asked for it; never part of a documentation build.",
+      "properties": {
+        "clock": {"const": "monotonic"},
+        "span": {"enum": ["provider_invoke", "evaluation"]},
+        "repeats": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "nanos_min": {"type": "integer", "minimum": 0}, "nanos_median": {"type": "integer", "minimum": 0}, "nanos_max": {"type": "integer", "minimum": 0}
+      }
+    },
+    "caveats": {
+      "type": "array", "maxItems": 12, "uniqueItems": true,
+      "items": {"anyOf": [
+        {"enum": ["producer_asserted_mapping", "correlated_parser", "no_independent_oracle", "single_input", "sample_not_population", "target_model_undeclared", "source_model_undeclared", "reference_origin_not_stated", "listing_grouped", "listing_sampled", "inverse_carries_source", "scalar_universe_only", "refusal_stops_at_first", "supplied_elements", "opaque_not_validated", "pairs_by_address"]},
+        {"type": "string", "pattern": "^[u][n][r][e][s][o][l][v][e][d][_][r][e][f][e][r][e][n][c][e][s][:][1-9][0-9]{0,11}$", "description": "unresolved_references:N: N references of a ReqIF artifact (LOCAL-REF) name no element it holds; the artifact is a fragment of a tool's model."},
+        {"type": "string", "pattern": "^[u][n][e][x][p][a][n][d][e][d][_][i][n][c][l][u][d][e][s][:][1-9][0-9]{0,11}$", "description": "unexpanded_includes:N: N include directives of a reStructuredText artifact are carried as written and not expanded; the document is one file of several, and what the included files state (their needs) is not in it."}
+      ]}
+    },
+    "measured": {
+      "type": "object", "additionalProperties": false, "required": ["universe", "unit", "denominators", "oracle"],
+      "properties": {
+        "universe": {"$ref": "#/$defs/universe"},
+        "unit": {"type": "string", "minLength": 1, "maxLength": 24},
+        "relation": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 32}, {"type": "null"}]},
+        "denominators": {"enum": ["independent", "producer", "supplied"], "description": "independent: the host re-extracted the source units from the original bytes. producer: the adapter's own records. supplied: the elements of the source, of the candidate output or of both are a list the caller supplied for a format this build cannot read; evidence names each list by digest and who supplied it, and the host does not know that it is complete."},
+        "oracle": {"enum": ["none", "correlated", "independent"], "description": "none: no reference, or one whose independence nothing establishes. correlated: an adapter of this build wrote the output and the host read the reference with the same format reader. independent is never written by the measuring commands."}
+      }
+    },
+    "reference": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "independence", "cases"],
+      "description": "What the agreement metrics compare against. The measuring host never produces a reference and refuses one whose origin is the candidate.",
+      "properties": {
+        "kind": {"enum": ["authored", "engine", "upstream_suite", "not_stated"], "description": "not_stated: the caller supplied a reference without saying where it came from."},
+        "origin": {"type": "string", "maxLength": 96, "description": "Name and version of the engine or suite, as supplied."},
+        "independence": {"enum": ["independent", "correlated", "not_stated"], "description": "correlated: an adapter of this build wrote the output and the host read the reference with the same format reader, so agreement in values and elements is a correlated judgement whatever the origin; in a set, where that holds for every referenced member. not_stated otherwise: the commands cannot establish independence."},
+        "cases": {"$ref": "#/$defs/count", "description": "Transformations with a reference; 1 or 0 on a single transformation."}
+      }
+    },
+    "transformation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["format", "id", "label", "operation", "disposition", "inputs", "output", "evidence", "measured", "metrics"],
+      "properties": {
+        "format": {"const": "regen.transformation-metrics/1"},
+        "id": {"$ref": "#/$defs/step_id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 14},
+        "operation": {"enum": ["parse", "serialize", "transform", "render", "index", "compare"]},
+        "disposition": {"$ref": "#/$defs/disposition"},
+        "conversion": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 64}, {"type": "null"}], "description": "The conversion mode whose rule table applies, for example json-to-toml-checked."},
+        "implementation": {"anyOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["adapter_id", "version", "package_sha256"],
+          "properties": {"adapter_id": {"$ref": "#/$defs/id"}, "version": {"type": "string", "minLength": 1, "maxLength": 32}, "package_sha256": {"$ref": "#/$defs/sha256"}}}],
+          "description": "Present when the measuring host ran the adapter; null when it measured a supplied pair."},
+        "inputs": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"$ref": "#/$defs/artifact"}},
+        "output": {"anyOf": [{"$ref": "#/$defs/artifact"}, {"type": "null"}], "description": "null when the transformation produced no primary output."},
+        "evidence": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/evidence"}},
+        "measured": {"$ref": "#/$defs/measured"},
+        "reference": {"$ref": "#/$defs/reference"},
+        "metrics": {"type": "array", "minItems": 1, "maxItems": 96, "items": {"$ref": "#/$defs/metric"}},
+        "kinds": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/kind_row"}},
+        "rules": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/rule_row"}},
+        "timing": {"$ref": "#/$defs/timing"},
+        "caveats": {"$ref": "#/$defs/caveats"}
+      }
+    },
+    "member": {
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "disposition", "record_sha256"],
+      "description": "One transformation of the set. Its full record is either inline under records or a separate artifact with this digest.",
+      "properties": {
+        "id": {"$ref": "#/$defs/step_id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 14},
+        "adapter": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 64}, {"type": "null"}]},
+        "disposition": {"$ref": "#/$defs/disposition"},
+        "record_sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+        "headline": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/metric"}}
+      }
+    },
+    "adapter": {
+      "type": "object", "additionalProperties": false, "required": ["id", "source", "target", "table", "metrics", "rules"],
+      "description": "One adapter of the set: its rule table, the table's own properties and how the set exercised it.",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 64},
+        "source": {"type": "string", "minLength": 1, "maxLength": 64},
+        "target": {"type": "string", "minLength": 1, "maxLength": 64},
+        "table": {"type": "object", "additionalProperties": false, "required": ["rules", "sha256", "held_by"],
+          "properties": {
+            "rules": {"$ref": "#/$defs/count"},
+            "sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}], "description": "Digest of the table's canonical JSON serialization."},
+            "round_trip": {"anyOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["inverse", "preformatted", "otherwise", "except"],
+              "properties": {"inverse": {"type": "string", "maxLength": 64}, "preformatted": {"enum": ["bytes", "values", "none"]}, "otherwise": {"type": "string", "maxLength": 32}, "except": {"type": "string", "maxLength": 96}}}],
+              "description": "The relation the table declares between input and reconstruction; a declaration, not a measurement."},
+            "held_by": {"type": "array", "maxItems": 4, "description": "The tests that hold the table to the conversion's behaviour. A reference to source: whether they ran and passed is a release receipt, never a member of this record.",
+              "items": {"type": "object", "additionalProperties": false, "required": ["test", "file"], "properties": {"test": {"type": "string", "minLength": 1, "maxLength": 96}, "file": {"type": "string", "minLength": 1, "maxLength": 128}, "corpus": {"type": "string", "maxLength": 128}}}}
+          }},
+        "metrics": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/metric"}},
+        "rules": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/rule_row"}},
+        "kinds": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/kind_row"}}
+      }
+    },
+    "set": {
+      "type": "object", "additionalProperties": false,
+      "required": ["format", "title", "population", "members", "adapters", "metrics"],
+      "properties": {
+        "format": {"const": "regen.transformation-metrics-set/1"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 80},
+        "population": {
+          "type": "object", "additionalProperties": false, "required": ["cases", "completed", "refused", "invalid", "failed", "held", "missing", "manifest_sha256"],
+          "description": "The frozen denominator of the set. Held and missing cases stay in cases. manifest_sha256 is the digest of the canonical list of member ids with their source and reference digests, so a changed population is a different set.",
+          "properties": {
+            "cases": {"$ref": "#/$defs/count"}, "completed": {"$ref": "#/$defs/count"}, "refused": {"$ref": "#/$defs/count"}, "invalid": {"$ref": "#/$defs/count"},
+            "failed": {"$ref": "#/$defs/count"}, "held": {"$ref": "#/$defs/count"}, "missing": {"$ref": "#/$defs/count"},
+            "manifest_sha256": {"$ref": "#/$defs/sha256"}
+          }
+        },
+        "reference": {"$ref": "#/$defs/reference"},
+        "members": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/$defs/member"}},
+        "records": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/transformation"}, "description": "Full records of up to 32 members, inline; a chain a reader explores carries all of its steps here."},
+        "adapters": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/adapter"}},
+        "metrics": {"type": "array", "maxItems": 96, "items": {"$ref": "#/$defs/metric"}},
+        "timing": {"$ref": "#/$defs/timing"},
+        "caveats": {"$ref": "#/$defs/caveats"}
+      }
+    }
+  }
+}

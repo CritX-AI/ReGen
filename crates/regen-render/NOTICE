@@ -1,0 +1,61 @@
+ReGen 2.0
+ReGen code and documentation are licensed under Apache-2.0.
+The licensor and sole copyright owner of the first-party work is Jan Toennemann <jt@critx.ai>.
+Bundled fonts retain their respective licences and notices under src/fonts/.
+SHA-256 of each supplied font and companion file:
+1ffd26dcca6af59ce1de2d6cbe4621a8384a291d2eb8b210d6819465cc8b3259  src/fonts/companion-fonts-NOTICES.txt
+5e6b2974d01e2486da63916d91060851d9b2fef354f04fbf51c008debaa25f00  src/fonts/companion-provenance.json
+7f95a8eeecc6904ffc81cd10cc8ebc7fcee72a67922924bf45f02dff03b88127  src/fonts/exo-2-OFL.txt
+3f79eeab75db93733a2107fb652221ee4c6b339e461757aadc3a3de9f2adb381  src/fonts/exo-2-italic-variable.woff2
+231e12534a9bd3c3ec7bfa651f7d8fd1346cf4fe523b7d311cd8dfb8de47393c  src/fonts/exo-2-variable.woff2
+7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da  src/fonts/ibm-plex-sans-OFL.txt
+18d275659b887e786cbea99db12c0ecb137699fd6ce848f5bff0c21f6257d8ea  src/fonts/ibm-plex-sans-normal-variable.woff2
+c6dec685825f73b18c20926fddc65e8315642e12986f15db0699170940a09efc  src/fonts/space-grotesk-OFL.txt
+8e085aa438094f11487a836652edd5c054fa6a96f63fc7c282105ee3a4b08c07  src/fonts/space-grotesk-variable.woff2
+6a30ebc918d73e02c283f04099fb2cf97ddc15e1c8368960b3f1bbb7ee959ae4  src/fonts/terminess-OFL.txt
+1eb88a0095788bae9cbc0bd8eb403a3264fdb20d808f38d1b08866d7642a5496  src/fonts/terminess-nerd-font-mono-regular.coverage.json
+24b0def7aaa3c203c5049db48017c9b5a8cf554ff015428006e4c9448840440f  src/fonts/terminess-nerd-font-mono-regular.fallback.json
+ad05a5dcc28dd9c6e65ba05592257cb418d9b3ab5aecf15dd899e8e4fc16cd1c  src/fonts/terminess-nerd-font-mono-regular.woff2
+6bd1856eb77e20e128e82cf799eba30cd07b142892158d1847f434ac0ff9ece4  src/fonts/terminess-provenance.json
+
+The lineage component of regen-render draws eleven icons from the Carbon Design
+System (https://github.com/carbon-design-system/carbon), Copyright IBM Corp.
+2016, 2023, licensed under Apache-2.0: release v11.119.0, commit
+571cd549545dd156e11f06fd046eb14efa6a61c3, as published in @carbon/icons 11.91.0.
+Changed here: the standalone svg wrapper is written by the renderer; the icon
+geometry is unchanged. src/icons.provenance.json records
+each upstream path and SHA-256 digest. The upstream repository and package
+supply no NOTICE file. Carbon and IBM are named to state origin only; no
+trademark right, sponsorship or endorsement is implied.
+
+The coverage explorer also draws Carbon icons from the documentation icon set,
+Copyright IBM Corp. 2016, 2023, Apache-2.0, at the same release and commit.
+Jan Toennemann <jt@critx.ai> placed the unchanged 32-unit geometry inside
+component glyphs. src/explorer-icons.provenance.json lists the source and
+descriptor digests. The icons use the Apache-2.0 license.
+
+source-provenance/instrumentation.patch includes excerpts from tera, html5ever, markup5ever, pest, pest_meta, pest_generator, pest_derive. These excerpts and the changes to them retain the licences of their source packages. See source-provenance/manifest.json for the source versions.
+tera: MIT. html5ever, markup5ever and the pest packages: MIT OR Apache-2.0.
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Vincent Prouillet
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+

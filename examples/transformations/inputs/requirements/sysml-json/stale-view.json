@@ -1,0 +1,11 @@
+{
+  "items": {
+    "R1": {
+      "type": "requirement",
+      "title": "Another name"
+    }
+  },
+  "sysml": {
+    "elements": []
+  }
+}

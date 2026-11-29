@@ -1,0 +1,18 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST to SysML v2: seed",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "Lock",
+   "input": "inputs/requirements/lock.rst",
+   "candidate": "inputs/requirements/lock.sysml",
+   "input_elements": "inputs/requirements/lock.rst-needs.elements.json",
+   "candidate_elements": "inputs/requirements/lock.sysml.elements.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  }
+ ]
+}

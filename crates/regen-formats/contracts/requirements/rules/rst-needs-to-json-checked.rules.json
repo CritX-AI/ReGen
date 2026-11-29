@@ -1,0 +1,614 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "rst-needs-to-json-checked",
+ "source": "rst-sphinx-needs92",
+ "target": "json-rfc8259-unique-utf8",
+ "rules": [
+  {
+   "universe": "typed_values",
+   "source": [],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": []
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "root"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "member"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "items"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "item-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "type-ref"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "title"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "attributes"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "attribute-name"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "string"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "integer"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "number"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "real"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "number"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "boolean"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "boolean"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-map"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-type"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-source"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-target"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "documents"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "array"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "doc"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "doc-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "outline"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "array"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "array"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-run"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-node"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-tag"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-children"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "array"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "date"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "list"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "array"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-heading"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-label"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-condition"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr-name"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "opaque"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "syntax",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "lexical_trivia",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "source_bytes",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  }
+ ],
+ "round_trip": {
+  "inverse": "json-to-rst-needs-checked",
+  "preformatted": "bytes",
+  "otherwise": "rst-needs-values",
+  "except": ""
+ },
+ "held_by": [
+  {
+   "test": "tables_agree_with_the_conversions",
+   "file": "crates/regen-formats/tests/rst_needs.rs",
+   "corpus": "examples/transformations/inputs/requirements/rst/* and one witness a rule"
+  },
+  {
+   "test": "round_trip_laws_hold_on_the_fixtures",
+   "file": "crates/regen-formats/tests/rst_needs.rs",
+   "corpus": "examples/transformations/inputs/requirements/rst/*"
+  }
+ ]
+}

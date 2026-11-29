@@ -1,0 +1,39 @@
+{
+  "format": "regen.diagram/1",
+  "id": "regen-publishing-handoffs",
+  "title": "Publishing handoffs by role",
+  "description": "An authored explanation of source, rendering and reading handoffs. Role lanes describe responsibilities, not access grants or executed work.",
+  "root": "handoffs",
+  "views": [{
+    "id": "handoffs",
+    "title": "Who supplies, renders and reads each payload",
+    "description": "Role lanes and ordered step columns locate explicit typed payload handoffs without inventing entries in empty cells.",
+    "size": "fit",
+    "layout": {
+      "kind": "data_flow",
+      "lanes": [
+        {"id": "author", "label": "Author", "description": "Supplies and revises presentation declarations."},
+        {"id": "publisher", "label": "Publisher", "description": "Uses normal native rendering operations."},
+        {"id": "reader", "label": "Reader", "description": "Inspects the resulting read-only presentation."}
+      ],
+      "steps": [
+        {"id": "describe", "label": "Describe"},
+        {"id": "render", "label": "Render"},
+        {"id": "publish", "label": "Publish"},
+        {"id": "inspect", "label": "Inspect"}
+      ]
+    },
+    "nodes": [
+      {"id": "book", "label": "Author a diagram", "technical": "regen.diagram/1", "group": "author", "stage": "describe", "data": {"kind": "component", "role": "input"}},
+      {"id": "render", "label": "Render the book", "technical": "native renderer", "group": "publisher", "stage": "render", "focal": true},
+      {"id": "publish", "label": "Serve the products", "technical": "site-owned installation", "group": "publisher", "stage": "publish"},
+      {"id": "inspect", "label": "Explore the diagram", "technical": "selection and child views", "group": "reader", "stage": "inspect", "data": {"kind": "component", "role": "external"}}
+    ],
+    "edges": [
+      {"id": "source-handoff", "from": "book", "to": "render", "label": "SOURCE JSON", "description": "The explicit source description crosses from author responsibility to publisher responsibility."},
+      {"id": "product-handoff", "from": "render", "to": "publish", "label": "HTML PRODUCTS"},
+      {"id": "reader-handoff", "from": "publish", "to": "inspect", "label": "READ-ONLY HTML", "relation": "read"}
+    ],
+    "notes": ["group names the role lane; stage names the step column. One explicit node occupies each participating role/step cell. Empty cells are genuinely empty.", "Edge labels are payload descriptions, not inferred throughput or access permissions. Cross-role handoffs use a distinct line treatment; no metadata is interpreted as authority.", "Fit derives bounded geometry for the complete three-role, four-step source. Fixed presets refuse content that cannot fit at the role type ramp."]
+  }]
+}

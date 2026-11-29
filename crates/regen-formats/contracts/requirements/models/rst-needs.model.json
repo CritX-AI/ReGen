@@ -1,0 +1,196 @@
+{
+ "format": "regen.format-model/1",
+ "profile": "rst-sphinx-needs92",
+ "kinds": [
+  {
+   "kind": "document",
+   "class": "document",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/root",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/member",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/items",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/item-id",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/item",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/type-ref",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/title",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/attributes",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/attribute-name",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/string",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/integer",
+   "class": "number",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/real",
+   "class": "number",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/boolean",
+   "class": "boolean",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/link-map",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/link-type",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/link-source",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/link-target",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/link",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/documents",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/doc",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/doc-id",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/outline",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/node",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/node-item",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/text",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/text-run",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/text-node",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/text-tag",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/text-children",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/date",
+   "class": "datetime",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/list",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/node-heading",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/node-label",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/link-condition",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/text-attr-name",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/text-attr",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "rst/opaque",
+   "class": "markup",
+   "universe": "typed_values"
+  }
+ ]
+}

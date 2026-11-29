@@ -1,0 +1,15 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST to needs.json: residue refused",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "residue",
+   "input": "inputs/requirements/rst/brake.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_residue_refused"
+   }
+  }
+ ]
+}

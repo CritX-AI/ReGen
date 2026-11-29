@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ title }}</title>
+<style>{% include "fonts.css.html" %}{% include "report.css.html" %}</style></head>
+<body><a class="skip" href="#content">Skip to report</a><header>{% include "brand.html" %}<span class="owner">{{ owner }}</span></header>
+<main id="content" tabindex="-1"><h1>{{ title }}</h1><p class="lead">{{ summary }}</p><p class="status">{{ status }}</p>
+{% for section in sections %}<section><h2>{{ section.heading }}</h2>{% for paragraph in section.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}</section>{% endfor %}
+<details><summary>Source, editing and rendering details</summary><dl>{% for detail in details %}<dt>{{ detail.name }}</dt><dd>{{ detail.value }}</dd>{% endfor %}</dl><p>Native rendering observations: <a href="regen-render.json">regen-render.json</a>. Observations are not independent content verification.</p></details>
+{% include "licenses.html" %}</main>
+<footer>This report remains readable offline. Print it or share the generated public folder after reviewing its contents.</footer><script>{% include "presentation.js.html" %}</script></body></html>

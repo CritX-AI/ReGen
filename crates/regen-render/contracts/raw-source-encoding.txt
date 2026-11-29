@@ -1,0 +1,2 @@
+regen.raw-source-encoding/1
+Identity encoding: destination[start..end] is exactly source[start..end] as uninterpreted bytes. No terminator, newline conversion, Unicode normalization, base64, compression or filename lookup. Source and destination spans bind their complete artifacts by SHA-256. A full raw source representation used for reconstruction is disclosed even when carried as the primary serialized document.

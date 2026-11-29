@@ -1,0 +1,328 @@
+{
+  "upstream": {
+    "name": "Carbon Design System",
+    "repository": "https://github.com/carbon-design-system/carbon",
+    "release": "v11.119.0",
+    "release_url": "https://github.com/carbon-design-system/carbon/releases/tag/v11.119.0",
+    "commit": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+    "commit_url": "https://github.com/carbon-design-system/carbon/commit/571cd549545dd156e11f06fd046eb14efa6a61c3",
+    "license": "Apache-2.0"
+  },
+  "sources": [
+    {
+      "symbol_id": "carbon-arrow-left",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/arrow--left.svg",
+        "sha256": "2426bbe8cae91f42fe01d11e769ab1b743ebf24b112e12a76683a180eff01396",
+        "path": "packages/icons/src/svg/32/arrow--left.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/arrow--left/24.js",
+        "archive_member": "package/es/arrow--left/24.js",
+        "sha256": "1827da3fd9e397a431024c6503c75eaf1edce029c7977081269599f2034fae2b",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-download",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/download.svg",
+        "sha256": "98e30ad6b5dacf01f69c494a961957cee4a5fa05c54977b3f9dae230e46a0df5",
+        "path": "packages/icons/src/svg/32/download.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/download/24.js",
+        "archive_member": "package/es/download/24.js",
+        "sha256": "0b0980e9b34be8613d049e87fb5cbaef9ca9de337eaac2dec86b69bcd07d0783",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-information",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/information.svg",
+        "sha256": "212c79a2cd1ac9aa269819cf9b921653fd4c2e134c3c94d2c793f2ea62c3b1b0",
+        "path": "packages/icons/src/svg/32/information.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/information/24.js",
+        "archive_member": "package/es/information/24.js",
+        "sha256": "967c17533b6bacb72f1af2b6e33576f75dcdd7df852c7b38f4bae002bfdef592",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-search",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/search.svg",
+        "sha256": "b502bc849256c4061ddbbb0515c111ceb0e69b2995ca994d97cd7c4a644ec7f1",
+        "path": "packages/icons/src/svg/32/search.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/search/24.js",
+        "archive_member": "package/es/search/24.js",
+        "sha256": "292268bf64620131830bc212c0513153c8ceb6fa8be92a9b316e2e551b2987b7",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-flag",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/flag.svg",
+        "sha256": "77ea4ac41bad9e8b714ba2bf5ebdfecc3b1aaeecdb9b79a39489e5bd58ef461e",
+        "path": "packages/icons/src/svg/32/flag.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/flag/24.js",
+        "archive_member": "package/es/flag/24.js",
+        "sha256": "96ca4818088ea1d3623aeaf558cc30a0ad4ba883c491a3bcc7874a7e5e2c40f7",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-book",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/book.svg",
+        "sha256": "e2eb3cced40245544b2f64d7655d35207787cb54560a31ecbdcb95c7aa1f60d7",
+        "path": "packages/icons/src/svg/32/book.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/book/24.js",
+        "archive_member": "package/es/book/24.js",
+        "sha256": "39814f1122b65a99b334048a2e9fe56c1570cf5aedc8becf8dbedf2af863bccc",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-cube",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/cube.svg",
+        "sha256": "285b0f957a04c2c735f7ed4d8456f459f6c30238b848fa6b4ce9462835a2187a",
+        "path": "packages/icons/src/svg/32/cube.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/cube/24.js",
+        "archive_member": "package/es/cube/24.js",
+        "sha256": "e2426305d31c3cc1c5cd9b517ec062810611453374bd521e2d97f29c5cc636e3",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-table-of-contents",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/table-of-contents.svg",
+        "sha256": "d14a8259ecb78fde4fedae326f6dd82a54da6014099b86d6015726da53508185",
+        "path": "packages/icons/src/svg/32/table-of-contents.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/table-of-contents/24.js",
+        "archive_member": "package/es/table-of-contents/24.js",
+        "sha256": "0f3a4a71177ef4290deece75e1f63079a7b1fa9ef2dae8d55098f22da35e4f45",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-flow-data",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/flow--data.svg",
+        "sha256": "fbe12e87a0101f21d7e86305e892f5e3b8d63056608239d8ef2960c8736d09a5",
+        "path": "packages/icons/src/svg/32/flow--data.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/flow--data/24.js",
+        "archive_member": "package/es/flow--data/24.js",
+        "sha256": "c4b2e5f817cf2c0671c0556b6cf1b0f4c2f9ff9b17234e76b62f4863bf450d48",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-settings-adjust",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/settings--adjust.svg",
+        "sha256": "8430a26e2d0a8e6617608be8ff0699f41e27a9099a8d8696f79252222f42501f",
+        "path": "packages/icons/src/svg/32/settings--adjust.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/settings--adjust/24.js",
+        "archive_member": "package/es/settings--adjust/24.js",
+        "sha256": "051bb706832acee468f5a9c33179406c616ea13e66ead6ddb63a780b169a23a7",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-text-line-spacing",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/text--line-spacing.svg",
+        "sha256": "2f1f60105d5caf8e5bbfb3e92bbed97398685187b0addf931ab3698dfa7907be",
+        "path": "packages/icons/src/svg/32/text--line-spacing.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/text--line-spacing/24.js",
+        "archive_member": "package/es/text--line-spacing/24.js",
+        "sha256": "dba604dbfcdd1e6c0145fa56108a649bbe39fdaff6b859aab9b523bcdbc25b47",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-reset",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/reset.svg",
+        "sha256": "95e900ede1ca7dd0b3d37765ac17ee7096b0c23f319fe78ba322fd03a47e9454",
+        "path": "packages/icons/src/svg/32/reset.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/reset/24.js",
+        "archive_member": "package/es/reset/24.js",
+        "sha256": "22b65370669f8a5236f6a3d33e31ee6188c911afa05390bea2ff317fec7cd7ad",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-pause",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/pause.svg",
+        "sha256": "d09195170c679a0a1d773895e26ef299112b5ee398b6562fffc741bd8f593c18",
+        "path": "packages/icons/src/svg/32/pause.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/pause/24.js",
+        "archive_member": "package/es/pause/24.js",
+        "sha256": "e19df35bdef296a3faf8a0cfdd683dab0bbd6186c65ecabd6cd102b8e49f51ed",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-play",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/play.svg",
+        "sha256": "42339508036a937b6bf5cef69878f74833168663cae06b3655ff06b9f1965e0c",
+        "path": "packages/icons/src/svg/32/play.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/play/24.js",
+        "archive_member": "package/es/play/24.js",
+        "sha256": "7ba3ff622b4749a134c8e9643df437c841b3fccfe68b3633e0e338b65746d356",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-terminal",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/terminal.svg",
+        "sha256": "61472910272c3f14893ad7af9e6142d62bb25da3a41dcd9240438ce11825496f",
+        "path": "packages/icons/src/svg/32/terminal.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/terminal/24.js",
+        "archive_member": "package/es/terminal/24.js",
+        "sha256": "082563e2be166f0e9826a9819094f78459b270441a65471c5e67cd13234a9835",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 24,
+        "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    }
+  ]
+}

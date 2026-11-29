@@ -1,0 +1,41 @@
+{
+  "format": "regen.exploration/1",
+  "id": "reading-example",
+  "title": "A synthetic reading exercise",
+  "summary": "An authored teaching sequence, not a simulation.",
+  "boundary": "Synthetic illustration. No operational release or acceptance is established.",
+  "moments": [
+    {
+      "id": "observe",
+      "title": "Read the observation",
+      "brief": "A record reports a changed condition.",
+      "detail": "The record does not establish why it changed.",
+      "clue": "Observation and explanation are different.",
+      "exercise": "interpret"
+    }
+  ],
+  "exercises": [
+    {
+      "id": "interpret",
+      "title": "Interpret the record",
+      "prompt": "What does the record establish?",
+      "choices": [
+        {
+          "id": "bounded",
+          "label": "Only the reported observation",
+          "feedback": "Appropriate for this teaching prompt; independent evidence is still needed.",
+          "indication": "appropriate",
+          "selected": true
+        },
+        {
+          "id": "approval",
+          "label": "Permission to release",
+          "feedback": "A teaching record carries no release authority.",
+          "indication": "appropriate",
+          "selected": false
+        }
+      ]
+    }
+  ],
+  "comparisons": []
+}

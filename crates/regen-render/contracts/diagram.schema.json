@@ -1,0 +1,1580 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:diagram:data:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "id",
+    "title",
+    "description",
+    "root",
+    "views"
+  ],
+  "properties": {
+    "palette": {"oneOf":[{"type":"null"},{"$ref":"urn:regen:diagram:palette:1"}]},
+    "format": {
+      "const": "regen.diagram/1"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 1048576
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1048576
+    },
+    "root": {
+      "$ref": "#/$defs/id"
+    },
+    "views": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/view"
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "id": {
+      "$ref": "urn:regen:contract:common:1#/$defs/Id"
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 1048576
+    },
+    "direction": {
+      "enum": [
+        "down",
+        "right"
+      ]
+    },
+    "role": {
+      "enum": [
+        "backend",
+        "input",
+        "store",
+        "external",
+        "optional",
+        "boundary"
+      ]
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1048576
+        }
+      }
+    },
+    "board_column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "state"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "state": {
+          "enum": [
+            "queue",
+            "active",
+            "terminal"
+          ]
+        },
+        "limit": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          ]
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "sql_type"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "sql_type": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "constraints": {
+          "type": "array",
+          "maxItems": 1048576,
+          "items": {
+            "enum": [
+              "pk",
+              "fk",
+              "uq",
+              "nn"
+            ]
+          }
+        }
+      }
+    },
+    "footprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "width",
+        "depth"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "property": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 1048576
+        }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "column",
+        "row"
+      ],
+      "properties": {
+        "column": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "component_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "properties": {
+          "type": "array",
+          "maxItems": 1048576,
+          "items": {
+            "$ref": "#/$defs/property"
+          }
+        },
+        "position": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/position"
+            }
+          ]
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 1048576
+        }
+      }
+    },
+    "layout": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "architecture"
+            },
+            "direction": {
+              "$ref": "#/$defs/direction"
+            },
+            "groups": {
+              "type": "array",
+              "maxItems": 9,
+              "items": {
+                "$ref": "#/$defs/group"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "flowchart"
+            },
+            "direction": {
+              "$ref": "#/$defs/direction"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "state_machine"
+            },
+            "direction": {
+              "$ref": "#/$defs/direction"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "root"
+          ],
+          "properties": {
+            "kind": {
+              "const": "tree"
+            },
+            "direction": {
+              "$ref": "#/$defs/direction"
+            },
+            "root": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "phases",
+            "boundary"
+          ],
+          "properties": {
+            "kind": {
+              "const": "high_level"
+            },
+            "phases": {
+              "type": "array",
+              "maxItems": 9,
+              "items": {
+                "$ref": "#/$defs/group"
+              }
+            },
+            "boundary": {
+              "type": "string",
+              "maxLength": 1048576
+            },
+            "orchestration": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "maxLength": 1048576
+                }
+              ]
+            },
+            "crosscuts": {
+              "type": "array",
+              "maxItems": 1048576,
+              "items": {
+                "type": "string",
+                "maxLength": 1048576
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "lanes",
+            "steps"
+          ],
+          "properties": {
+            "kind": {
+              "const": "data_flow"
+            },
+            "lanes": {
+              "type": "array",
+              "maxItems": 9,
+              "items": {
+                "$ref": "#/$defs/group"
+              }
+            },
+            "steps": {
+              "type": "array",
+              "maxItems": 9,
+              "items": {
+                "$ref": "#/$defs/group"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "columns"
+          ],
+          "properties": {
+            "kind": {
+              "const": "kanban"
+            },
+            "columns": {
+              "type": "array",
+              "maxItems": 9,
+              "items": {
+                "$ref": "#/$defs/board_column"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "zones"
+          ],
+          "properties": {
+            "kind": {
+              "const": "deployment"
+            },
+            "zones": {
+              "type": "array",
+              "maxItems": 9,
+              "items": {
+                "$ref": "#/$defs/group"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "dependency_graph"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "uml_class"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "database_schema"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "before",
+            "after"
+          ],
+          "properties": {
+            "kind": {
+              "const": "architecture_delta"
+            },
+            "before": {
+              "type": "string",
+              "maxLength": 1048576
+            },
+            "after": {
+              "type": "string",
+              "maxLength": 1048576
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "hub",
+            "stations"
+          ],
+          "properties": {
+            "kind": {
+              "const": "loop"
+            },
+            "hub": {
+              "$ref": "#/$defs/id"
+            },
+            "stations": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 5
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "exploded_axonometric"
+            },
+            "gap": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "assurance_case"
+            }
+          }
+        }
+      ]
+    },
+    "statement": {
+      "$comment": "As native admission: 1..4096 characters, not only whitespace, no control character but tab and line feed.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^(?=[\\s\\S]*\\S)[^\\x00-\\x08\\x0B-\\x1F\\x7F-\\x9F]*$"
+    },
+    "case_status": {
+      "enum": [
+        "planned",
+        "in_progress",
+        "supported",
+        "challenged",
+        "unknown",
+        "not_run"
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256",
+        "kind"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "$comment": "As regen_core::portable_path: non-empty segments of A-Z a-z 0-9 . _ @ + -, none '.' or '..', no leading or trailing slash.",
+          "pattern": "^(?!(?:.*/)?\\.{1,2}(?:/|$))[A-Za-z0-9._@+-]+(?:/[A-Za-z0-9._@+-]+)*$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^(?=[\\s\\S]*\\S)[^\\x00-\\x08\\x0B-\\x1F\\x7F-\\x9F]*$"
+        },
+        "class": {
+          "$comment": "The evidence class: technical_check, human_review or design_record. Presentation only.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^(?=[\\s\\S]*\\S)[^\\x00-\\x08\\x0B-\\x1F\\x7F-\\x9F]*$"
+            }
+          ]
+        }
+      }
+    },
+    "node_data": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "component"
+            },
+            "role": {
+              "$ref": "#/$defs/role"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "start"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "end"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "step"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "decision"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "merge"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "state"
+            },
+            "band": {
+              "enum": [
+                "phase",
+                "wait",
+                "success",
+                "failure",
+                "cancelled"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "class"
+            },
+            "interface": {
+              "type": "boolean"
+            },
+            "abstract": {
+              "type": "boolean"
+            },
+            "attributes": {
+              "type": "array",
+              "maxItems": 1048576,
+              "items": {
+                "type": "string",
+                "maxLength": 1048576
+              }
+            },
+            "operations": {
+              "type": "array",
+              "maxItems": 1048576,
+              "items": {
+                "type": "string",
+                "maxLength": 1048576
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "schema",
+            "columns"
+          ],
+          "properties": {
+            "kind": {
+              "const": "table"
+            },
+            "schema": {
+              "type": "string",
+              "maxLength": 1048576
+            },
+            "columns": {
+              "type": "array",
+              "maxItems": 1048576,
+              "items": {
+                "$ref": "#/$defs/column"
+              }
+            },
+            "visible": {
+              "type": "array",
+              "maxItems": 1048576,
+              "items": {
+                "type": "string",
+                "maxLength": 1048576
+              }
+            },
+            "indexes": {
+              "type": "array",
+              "maxItems": 1048576,
+              "items": {
+                "type": "string",
+                "maxLength": 1048576
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "host_type",
+            "replicas",
+            "artifacts"
+          ],
+          "properties": {
+            "kind": {
+              "const": "host"
+            },
+            "host_type": {
+              "enum": [
+                "host",
+                "vm",
+                "pod",
+                "managed",
+                "edge"
+              ]
+            },
+            "replicas": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "artifacts": {
+              "type": "array",
+              "maxItems": 1048576,
+              "items": {
+                "$ref": "#/$defs/artifact"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ticket",
+            "owner",
+            "state"
+          ],
+          "properties": {
+            "kind": {
+              "const": "card"
+            },
+            "ticket": {
+              "type": "string",
+              "maxLength": 1048576
+            },
+            "owner": {
+              "type": "string",
+              "maxLength": 1048576
+            },
+            "state": {
+              "enum": [
+                "normal",
+                "blocked",
+                "waiting",
+                "done"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "footprint",
+            "thickness",
+            "level"
+          ],
+          "properties": {
+            "kind": {
+              "const": "part"
+            },
+            "footprint": {
+              "$ref": "#/$defs/footprint"
+            },
+            "thickness": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "level": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "delta"
+            },
+            "before": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/component_state"
+                }
+              ]
+            },
+            "after": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/component_state"
+                }
+              ]
+            }
+          }
+        }
+,
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statement"
+          ],
+          "properties": {
+            "kind": {
+              "const": "goal"
+            },
+            "statement": {
+              "$ref": "#/$defs/statement"
+            },
+            "status": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/case_status"
+                }
+              ]
+            },
+            "undeveloped": {
+              "type": "boolean"
+            },
+            "uninstantiated": {
+              "type": "boolean"
+            },
+            "defeated": {
+              "$comment": "GSN Defeated decorator (GSN Community Standard v3, 1:6.2.4).",
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statement"
+          ],
+          "properties": {
+            "kind": {
+              "const": "strategy"
+            },
+            "statement": {
+              "$ref": "#/$defs/statement"
+            },
+            "status": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/case_status"
+                }
+              ]
+            },
+            "undeveloped": {
+              "type": "boolean"
+            },
+            "uninstantiated": {
+              "type": "boolean"
+            },
+            "defeated": {
+              "$comment": "GSN Defeated decorator (GSN Community Standard v3, 1:6.2.4).",
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statement"
+          ],
+          "properties": {
+            "kind": {
+              "const": "solution"
+            },
+            "statement": {
+              "$ref": "#/$defs/statement"
+            },
+            "status": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/case_status"
+                }
+              ]
+            },
+            "uninstantiated": {
+              "type": "boolean"
+            },
+            "defeated": {
+              "$comment": "GSN Defeated decorator (GSN Community Standard v3, 1:6.2.4).",
+              "type": "boolean"
+            },
+            "evidence": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/evidence"
+                }
+              ]
+            },
+            "claim_point": {
+              "$comment": "GSN Assurance Claim Point (GSN Community Standard v3, 1:5.2.2): the identifier of the confidence argument for the referenced artefact.",
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "pattern": "^(?=[\\s\\S]*\\S)[^\\x00-\\x08\\x0B-\\x1F\\x7F-\\x9F]*$"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statement"
+          ],
+          "properties": {
+            "kind": {
+              "const": "context"
+            },
+            "statement": {
+              "$ref": "#/$defs/statement"
+            },
+            "status": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/case_status"
+                }
+              ]
+            },
+            "uninstantiated": {
+              "type": "boolean"
+            },
+            "defeated": {
+              "$comment": "GSN Defeated decorator (GSN Community Standard v3, 1:6.2.4).",
+              "type": "boolean"
+            },
+            "claim_point": {
+              "$comment": "GSN Assurance Claim Point (GSN Community Standard v3, 1:5.2.2) on the referenced artefact.",
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "pattern": "^(?=[\\s\\S]*\\S)[^\\x00-\\x08\\x0B-\\x1F\\x7F-\\x9F]*$"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statement"
+          ],
+          "properties": {
+            "kind": {
+              "const": "assumption"
+            },
+            "statement": {
+              "$ref": "#/$defs/statement"
+            },
+            "status": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/case_status"
+                }
+              ]
+            },
+            "uninstantiated": {
+              "type": "boolean"
+            },
+            "defeated": {
+              "$comment": "GSN Defeated decorator (GSN Community Standard v3, 1:6.2.4).",
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statement"
+          ],
+          "properties": {
+            "kind": {
+              "const": "justification"
+            },
+            "statement": {
+              "$ref": "#/$defs/statement"
+            },
+            "status": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/case_status"
+                }
+              ]
+            },
+            "uninstantiated": {
+              "type": "boolean"
+            },
+            "defeated": {
+              "$comment": "GSN Defeated decorator (GSN Community Standard v3, 1:6.2.4).",
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statement",
+            "module"
+          ],
+          "properties": {
+            "kind": {
+              "const": "away_goal"
+            },
+            "statement": {
+              "$ref": "#/$defs/statement"
+            },
+            "status": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/case_status"
+                }
+              ]
+            },
+            "uninstantiated": {
+              "type": "boolean"
+            },
+            "defeated": {
+              "$comment": "GSN Defeated decorator (GSN Community Standard v3, 1:6.2.4).",
+              "type": "boolean"
+            },
+            "goal": {
+              "$comment": "Identifier of the goal in its module, shown as the Away Goal's identifier (1:4.2).",
+              "$ref": "#/$defs/id"
+            },
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^(?=[\\s\\S]*\\S)[^\\x00-\\x08\\x0B-\\x1F\\x7F-\\x9F]*$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statement"
+          ],
+          "properties": {
+            "kind": {
+              "const": "module"
+            },
+            "statement": {
+              "$ref": "#/$defs/statement"
+            },
+            "status": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/case_status"
+                }
+              ]
+            },
+            "uninstantiated": {
+              "type": "boolean"
+            },
+            "defeated": {
+              "$comment": "GSN Defeated decorator (GSN Community Standard v3, 1:6.2.4).",
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "metadata": {"$ref":"urn:regen:diagram:metadata:1"},
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "technical": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "focal": {
+          "type": "boolean"
+        },
+        "child": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/id"
+            }
+          ]
+        },
+        "group": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/id"
+            }
+          ]
+        },
+        "stage": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/id"
+            }
+          ]
+        },
+        "data": {
+          "$ref": "#/$defs/node_data"
+        }
+      }
+    },
+    "relation": {
+      "enum": [
+        "flow",
+        "dependency",
+        "reference",
+        "trigger",
+        "read",
+        "association",
+        "inheritance",
+        "realization",
+        "composition",
+        "aggregation",
+        "foreign_key",
+        "supported_by",
+        "in_context_of",
+        "challenges"
+      ]
+    },
+    "edge_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/id"
+        },
+        "to": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "relation": {
+          "$ref": "#/$defs/relation"
+        }
+      }
+    },
+    "multiplicity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to"
+      ],
+      "properties": {
+        "from": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 1048576
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "metadata": {"$ref":"urn:regen:diagram:metadata:1"},
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "relation": {
+          "$ref": "#/$defs/relation"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "defeated": {
+          "$comment": "GSN Defeated decorator on a relationship; assurance_case views only.",
+          "type": "boolean"
+        },
+        "claim_point": {
+          "$comment": "GSN Assurance Claim Point (GSN Community Standard v3, 1:5.2.1) on a supported_by or in_context_of relationship; assurance_case views only.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^(?=[\\s\\S]*\\S)[^\\x00-\\x08\\x0B-\\x1F\\x7F-\\x9F]*$"
+            }
+          ]
+        },
+        "from_field": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1048576
+            }
+          ]
+        },
+        "to_field": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1048576
+            }
+          ]
+        },
+        "multiplicity": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/multiplicity"
+            }
+          ]
+        },
+        "on_delete": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "cascade",
+                "restrict",
+                "set_null",
+                "no_action",
+                "set_default"
+              ]
+            }
+          ]
+        },
+        "before": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/edge_state"
+            }
+          ]
+        },
+        "after": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/edge_state"
+            }
+          ]
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "$comment": "An assurance_case view admits 12 elements and 16 relations; every other layout 9 nodes and 12 relationships.",
+      "if": {
+        "required": ["layout"],
+        "properties": {"layout": {"properties": {"kind": {"const": "assurance_case"}}}}
+      },
+      "else": {
+        "properties": {"nodes": {"maxItems": 9}, "edges": {"maxItems": 12}}
+      },
+      "required": [
+        "id",
+        "title",
+        "description",
+        "layout",
+        "nodes"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "size": {
+          "enum": [
+            "doc_inline",
+            "doc_wide",
+            "fit"
+          ]
+        },
+        "layout": {
+          "$ref": "#/$defs/layout"
+        },
+        "nodes": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "minItems": 1
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "notes": {
+          "description": "Plain-text notes shown below the view. A span between a pair of backticks renders as inline code; a backtick without its pair stays text.",
+          "type": "array",
+          "maxItems": 1048576,
+          "items": {
+            "type": "string",
+            "maxLength": 1048576
+          }
+        }
+      }
+    }
+  }
+}

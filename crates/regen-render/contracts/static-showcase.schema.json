@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:static-showcase:1",
+  "title": "ReGen static artifact showcase",
+  "description": "Previously computed artifacts. Inline bytes are digest-checked by the renderer. External bytes are captured and inventory-bound by the producing host; the renderer neither reads nor validates their contents. Native validation additionally checks unique identities, relation endpoints, local downloads and selected capacities. A relation may carry one typed check that the producing host computed; a relation without one is unchecked. Relations that share a target and a label are one transformation with several inputs: they are listed, drawn and counted once and may carry one check between them; two different checks in such a group are refused. Presentation: each checked transformation is one result line (claim, outcome, measure and reversibility in words) and one orthogonal run in a figure of every related artifact; the sentence of one transformation at a time shows in a caption area under the figure, and exact content follows on request. A check may name a view: activating that transformation opens its source and target models with the rule that carried each part in the same frame, and the view may lead one step further to its adapter's general rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "title", "summary", "artifacts", "relations", "notes"],
+  "properties": {
+    "format": {"const": "regen.static-showcase/1"},
+    "title": {"type": "string", "minLength": 1},
+    "summary": {"type": "string"},
+    "artifacts": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "#/$defs/artifact"}},
+    "relations": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/relation"}},
+    "notes": {"type": "array", "maxItems": 32, "items": {"type": "string"}},
+    "views": {"type": "array", "maxItems": 24, "items": {"$ref": "#/$defs/view"}, "description": "Drill-down views the producing host computed. A check opens one by identity; a view leads on through adapter and through a rule's opens. Each view is declared before the views it leads to, and every view is opened by a check or by another view. Absent or empty, the showcase renders as it does without them."},
+    "explore": {
+      "type": "object", "additionalProperties": false,
+      "description": "The retained records the coverage explorer opens on, by artifact identity: a regen.element-trace/1 and a regen.transformation-metrics/1 record or regen.transformation-metrics-set/1, each an artifact of this showcase. The records are inline unless the host supplies the exact bytes of an external trace to render_fragment_with_trace. A trace step whose id equals the view a check opens takes that check's outcome and words. With a trace the lineage offers the explorer with element paths; with metrics alone, one ribbon per rule and the metric tables, and no element can be followed. Absent, or naming neither, the showcase renders byte for byte as it does without it.",
+      "properties": {"trace": {"$ref": "#/$defs/id"}, "metrics": {"$ref": "#/$defs/id"}}
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"},
+    "href": {
+      "type": "string",
+      "pattern": "^(?:\\.\\.|[A-Za-z0-9_@+-]|[A-Za-z0-9._@+-]{2,4096})(?:/(?:\\.\\.|[A-Za-z0-9_@+-]|[A-Za-z0-9._@+-]{2,4096}))*$",
+      "description": "Host-admitted relative local asset path; .. segments support nested-page routing. No scheme, absolute path, query, fragment, percent escape, backslash, empty segment or single-dot segment."
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "role", "media_type", "sha256"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "minLength": 1, "description": "Name on the artifact's chip and record. A related artifact's label is at most 80 characters; one wider than about fourteen characters takes two lines on its chip."},
+        "role": {"enum": ["input", "output", "configuration", "trace", "evidence", "reconstruction", "source"], "description": "Input, output and reconstruction are drawn as primary chips; the other roles are drawn as supporting chips. Evidence is marked with the evidence icon."},
+        "media_type": {"type": "string", "description": "Named in plain words in the record. Where the related artifacts differ in kind it also selects the chip icon: structured data, document or template."},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "content": {"type": "string", "description": "Exact UTF-8 inline bytes, checked against sha256."},
+        "bytes": {"type": "integer", "minimum": 0, "maximum": 1073741824, "description": "Exact host-captured byte length for external-only artifacts; no inline approximation is supplied."},
+        "href": {"anyOf": [{"$ref": "#/$defs/href"}, {"type": "null"}]}
+      },
+      "oneOf": [
+        {"required": ["content"], "not": {"required": ["bytes"]}},
+        {"required": ["bytes", "href"], "properties": {"href": {"$ref": "#/$defs/href"}}, "not": {"required": ["content"]}}
+      ]
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "label"],
+      "properties": {"from": {"$ref": "#/$defs/id"}, "to": {"$ref": "#/$defs/id"}, "label": {"type": "string", "minLength": 1, "maxLength": 14, "description": "The verb drawn on the transformation's run, in sentence case, for example Convert."}, "check": {"$ref": "#/$defs/check"}}
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "title", "summary"],
+      "description": "A computed result for one step. A conversion can show its carried share and inverse. An import can list counted claims that open the same step record.",
+      "properties": {
+        "outcome": {"enum": ["held", "refused", "failed", "unchecked"], "description": "held: the property holds for the inputs shown. refused: the transformation declined an input it declares unsupported and produced no output; its target is marked as a refusal record. failed: the property does not hold, shown as Not held, a finding about the inputs. unchecked: nothing was computed."},
+        "title": {"type": "string", "minLength": 1, "maxLength": 64, "description": "Words naming the claim that was tested, for example Reversible. Shown on the result line; where several transformations share a title, the caption adds the verb."},
+        "summary": {"type": "string", "minLength": 1, "maxLength": 280, "description": "One plain sentence. Shown in the caption area for the hovered, focused or selected transformation, as static text without script, and in the record."},
+        "evidence": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}], "description": "Identity of the retained artifact that records the check."},
+        "facts": {"type": "array", "maxItems": 6, "items": {"$ref": "#/$defs/fact"}},
+        "counts": {"type": "array", "maxItems": 8, "items": {"type":"object","additionalProperties":false,"required":["title","value"],"properties":{"title":{"type":"string","minLength":1,"maxLength":40},"outcome":{"enum":["held","failed"]},"value":{"type":"integer","minimum":0}}}, "description":"Absolute counts under their own names. When present and nonempty, the step holds if every checked row holds and has no measure or inverse."},
+        "groups": {"type":"array","maxItems":16,"items":{"type":"object","additionalProperties":false,"required":["title","fields"],"properties":{"title":{"type":"string","minLength":1,"maxLength":80},"fields":{"type":"array","minItems":1,"maxItems":24,"items":{"$ref":"#/$defs/fact"}}}}},
+        "measure": {
+          "type": "object", "additionalProperties": false, "required": ["covered", "total", "unit"],
+          "description": "The share of this transformation's input units that it carried; covered must not exceed total. Shown in words on the result line and as covered/total on the run, with a two-part bar when covered is less than total.",
+          "properties": {"covered": {"type": "integer", "minimum": 0}, "total": {"type": "integer", "minimum": 1}, "unit": {"type": "string", "minLength": 1, "maxLength": 24}}
+        },
+        "reversible": {"enum": ["bytes", "values", "none"], "description": "Assessed reversibility for these inputs: bytes reproduces the input byte for byte; values recovers every value but not its spelling; none is one-way. Shown in words on the result line and as a mark on the run."},
+        "parts": {
+          "type": "array", "maxItems": 64, "description": "Where each part of the input went, or why it was omitted. The caption names the first three omitted parts and counts the rest; the record lists every part with its detail.",
+          "items": {"type": "object", "additionalProperties": false, "required": ["part", "state"],
+            "properties": {"part": {"type": "string", "minLength": 1, "maxLength": 80}, "state": {"enum": ["carried", "omitted"]}, "detail": {"type": "string", "maxLength": 160}}}
+        },
+        "view": {"$ref": "#/$defs/view_id", "description": "Identity of the view this transformation opens in the figure's frame: a view whose level is transformation."}
+      }
+    },
+    "view_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "level", "title", "summary", "source", "target", "rules"],
+      "description": "One level below the lineage, drawn as two models with one straight run per rule. The renderer displays it and computes nothing.",
+      "properties": {
+        "id": {"$ref": "#/$defs/view_id"},
+        "level": {"enum": ["transformation", "adapter"], "description": "transformation: the parts of this run's source and target with the rule that carried each. adapter: the general rules between the two formats, whatever the input."},
+        "title": {"type": "string", "minLength": 1, "maxLength": 40, "description": "Name in the breadcrumb, for example Convert or JSON to TOML rules."},
+        "summary": {"type": "string", "minLength": 1, "maxLength": 280, "description": "One plain sentence saying what this level shows. Shown in the caption area while the level is open."},
+        "source": {"type": "string", "minLength": 1, "maxLength": 40, "description": "Name of the source model."},
+        "target": {"type": "string", "minLength": 1, "maxLength": 40, "description": "Name of the target model."},
+        "unit": {"type": "string", "maxLength": 24, "description": "What a rule's count counts, for example typed values. Defaults to parts."},
+        "rules": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"$ref": "#/$defs/rule"}},
+        "adapter": {"$ref": "#/$defs/view_id", "description": "The adapter-level view one step further."}
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "state"],
+      "description": "One rule with the part it reads and the part it writes. A mapped rule names its target part and, unless the target part has no source, its source part; an excluded, refused or omitted rule names its source part alone.",
+      "properties": {
+        "label": {"type": "string", "minLength": 1, "maxLength": 48, "description": "The rule in words, for example string → string or refused: json_toml_null."},
+        "state": {"enum": ["mapped", "excluded", "refused", "omitted"], "description": "mapped: carried to the target part. excluded: left out under a recorded policy. refused: the transformation stops at this part. omitted: nothing in the target is attributed to this part."},
+        "count": {"type": "integer", "minimum": 1, "description": "How many units of the view's unit this rule covers here."},
+        "source": {"$ref": "#/$defs/part"},
+        "target": {"$ref": "#/$defs/part"},
+        "detail": {"type": "string", "maxLength": 200, "description": "Policy, reason, condition or code, in one sentence."},
+        "opens": {"$ref": "#/$defs/view_id", "description": "A view of the parts grouped in this rule."}
+      }
+    },
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {"label": {"type": "string", "minLength": 1, "maxLength": 48, "description": "A part of the model, or the parts that share this rule, for example title, owner."}, "kind": {"type": "string", "maxLength": 32, "description": "Its type in the model's format, for example inline table."}}
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "value"],
+      "properties": {"label": {"type": "string", "minLength": 1, "maxLength": 40}, "value": {"type": "string", "minLength": 1, "maxLength": 120}}
+    }
+  }
+}

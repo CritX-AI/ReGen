@@ -1,0 +1,17 @@
+[
+  {"id": "coverage.typed_values", "value": 14, "of": 16, "checked_by": "declared"},
+  {"id": "coverage.scalars", "value": 4, "of": 5, "checked_by": "declared"},
+  {"id": "coverage.names", "value": 6, "of": 7, "checked_by": "declared"},
+  {"id": "coverage.containers", "value": 3, "of": 3, "checked_by": "declared"},
+  {"id": "accounting.reconciled", "state": "unknown", "checked_by": "host"},
+  {"id": "fidelity.value", "value": 10, "of": 10, "relation": "canonical-text", "checked_by": "declared"},
+  {"id": "fidelity.type", "value": 14, "of": 14, "checked_by": "declared"},
+  {"id": "fidelity.structure", "value": 14, "of": 14, "checked_by": "declared"},
+  {"id": "fidelity.order", "value": 3, "of": 3, "checked_by": "declared"},
+  {"id": "fidelity.lexeme", "value": 2, "of": 10, "checked_by": "declared"},
+  {"id": "bytes.source_carried", "value": 8, "of": 104, "checked_by": "declared"},
+  {"id": "bytes.target_from_source", "value": 8, "of": 87, "checked_by": "declared"},
+  {"id": "size.source_bytes", "value": 104, "checked_by": "host"},
+  {"id": "size.target_bytes", "value": 87, "checked_by": "host"},
+  {"id": "size.units", "value": 16, "checked_by": "declared"}
+]

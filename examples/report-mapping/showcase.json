@@ -1,0 +1,181 @@
+{
+  "format": "regen.static-showcase/1",
+  "title": "From report to findings",
+  "summary": "17 of 35 report elements supply fields. Select a field to find its source.",
+  "artifacts": [
+    {
+      "id": "report",
+      "label": "Tool report",
+      "href": "diagnostics.jsonl",
+      "role": "input",
+      "media_type": "application/jsonl",
+      "bytes": 591,
+      "sha256": "1b5b23f10991872e235156401c67a78cd4782f570d11b37a116cc035f9c207e3"
+    },
+    {
+      "id": "mapping",
+      "label": "Mapping",
+      "href": "clippy-jsonl.toml",
+      "role": "configuration",
+      "media_type": "application/toml",
+      "bytes": 606,
+      "sha256": "92615761bba9ff01888ca5225f41d246decf21fad7216d51c2645bbaf326e8c5"
+    },
+    {
+      "id": "output",
+      "label": "Findings",
+      "href": "findings.json",
+      "role": "output",
+      "media_type": "application/json",
+      "bytes": 1841,
+      "sha256": "96d2cc8ece33801af1d0b511fccbe95e99d94684151ad234d750011f7a6c036a"
+    },
+    {
+      "id": "element-trace",
+      "label": "Element trace",
+      "href": "showcase-trace.json",
+      "role": "trace",
+      "media_type": "application/json",
+      "bytes": 11431,
+      "sha256": "c7a2971e91f1bfd43ab9bdaed2bf1c4fdf390797c68a5fef164b8523d4a14558"
+    }
+  ],
+  "relations": [
+    {
+      "to": "output",
+      "label": "Map",
+      "from": "report",
+      "check": {
+        "title": "From report to findings",
+        "summary": "17 of 35 report elements supply fields. Select a field to find its source.",
+        "counts": [
+          {
+            "title": "Findings imported",
+            "value": 2
+          },
+          {
+            "title": "Fields mapped",
+            "value": 10
+          },
+          {
+            "title": "Locations reported",
+            "value": 2
+          },
+          {
+            "title": "Field matches report bytes",
+            "value": 17,
+            "outcome": "held"
+          },
+          {
+            "title": "Completion marker read",
+            "value": 1,
+            "outcome": "held"
+          }
+        ],
+        "groups": [
+          {
+            "title": "clippy::needless_return",
+            "fields": [
+              {
+                "label": "level",
+                "value": "warning (report bytes [97, 106))"
+              },
+              {
+                "label": "package",
+                "value": "sample (report bytes [42, 50))"
+              },
+              {
+                "label": "rule",
+                "value": "clippy::needless_return (report bytes [159, 184))"
+              },
+              {
+                "label": "target",
+                "value": "sample (report bytes [68, 76))"
+              },
+              {
+                "label": "text",
+                "value": "Remove the extra return. (report bytes [117, 143))"
+              },
+              {
+                "label": "byte_end",
+                "value": "36 (report bytes [266, 268))"
+              },
+              {
+                "label": "byte_start",
+                "value": "24 (report bytes [252, 254))"
+              },
+              {
+                "label": "file",
+                "value": "src/lib.rs (report bytes [226, 238))"
+              },
+              {
+                "label": "Reported source range",
+                "value": "src/lib.rs [24, 36)"
+              }
+            ]
+          },
+          {
+            "title": "clippy::needless_bool",
+            "fields": [
+              {
+                "label": "level",
+                "value": "warning (report bytes [370, 379))"
+              },
+              {
+                "label": "package",
+                "value": "sample (report bytes [315, 323))"
+              },
+              {
+                "label": "rule",
+                "value": "clippy::needless_bool (report bytes [435, 458))"
+              },
+              {
+                "label": "target",
+                "value": "sample (report bytes [341, 349))"
+              },
+              {
+                "label": "text",
+                "value": "Use the condition directly. (report bytes [390, 419))"
+              },
+              {
+                "label": "byte_end",
+                "value": "100 (report bytes [540, 543))"
+              },
+              {
+                "label": "byte_start",
+                "value": "68 (report bytes [526, 528))"
+              },
+              {
+                "label": "file",
+                "value": "src/lib.rs (report bytes [500, 512))"
+              },
+              {
+                "label": "Reported source range",
+                "value": "src/lib.rs [68, 100)"
+              }
+            ]
+          },
+          {
+            "title": "End of report",
+            "fields": [
+              {
+                "label": "Build succeeded",
+                "value": "true (report bytes [585, 589))"
+              }
+            ]
+          }
+        ],
+        "outcome": "held"
+      }
+    },
+    {
+      "to": "output",
+      "label": "Map",
+      "from": "mapping"
+    }
+  ],
+  "notes": [],
+  "explore": {
+    "trace": "element-trace"
+  }
+}

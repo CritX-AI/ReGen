@@ -1,0 +1,29 @@
+{
+  "format": "regen.font-fallback/1",
+  "family": "Terminess Nerd Font Mono",
+  "subset": {
+    "file": "terminess-nerd-font-mono-regular.woff2",
+    "sha256": "ad05a5dcc28dd9c6e65ba05592257cb418d9b3ab5aecf15dd899e8e4fc16cd1c"
+  },
+  "master": {
+    "file": "examples/documentation/newbrand/fonts/terminess-nerd-font-mono-regular.woff2",
+    "sha256": "da0c3f304fa909ff063101893dfd8691113d920df3e2ec7814a8a214ea3d64ed",
+    "bytes": 1045436,
+    "upstream_ttf_sha256": "1f0b30594e217a4771770dbdcae90ecbf1620b8b15429d01a23481865cce4de8"
+  },
+  "rule": "Each codepoint below is absent from the complete master, so no Terminess subset can draw it. Where one appears in machine text it is drawn by the next face of the monospace stack (installed Terminus, then the system monospace). Every other character of machine text must be drawn by the subset.",
+  "codepoints": [
+    {
+      "codepoint": "U+23CE",
+      "character": "⏎",
+      "name": "RETURN SYMBOL",
+      "seen": "rustdoc's keyboard help (api/help.html)"
+    },
+    {
+      "codepoint": "U+24D8",
+      "character": "ⓘ",
+      "name": "CIRCLED LATIN SMALL LETTER I",
+      "seen": "rustdoc's notable-traits marker in API item pages"
+    }
+  ]
+}

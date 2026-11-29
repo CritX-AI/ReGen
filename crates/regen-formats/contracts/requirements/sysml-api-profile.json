@@ -1,0 +1,93 @@
+{
+  "boundaries": [
+    "One array of payloads or identity/payload records with matching IDs; no API page wrapper or remote lookup.",
+    "Element identity and ownership are checked; the requirements projection reads selected members, not complete metaclass objects. Other members and elements are carried without metaclass validation.",
+    "A package or independently keyed item with an external owning relationship marks a root. Library records can name external owners. Otherwise projected ownership ends and supplied derived members must agree.",
+    "All documentation of an item joins; each line loses leading and trailing space, tab and form feed, consecutive lines join with one space, and blank lines separate paragraphs.",
+    "A generated array is ReGen's element form of a requirements view. ReGen reads it back; no SysML v2 tool is established to read it as the same model."
+  ],
+  "comparison_policy": "Element order, object member order and exact JSON values; whitespace is not compared.",
+  "dependency_provenance_reference": "source-mechanisms.json",
+  "family_ids": [
+    "sysml20-api-20250201-elements/element_array",
+    "sysml20-api-20250201-elements/requirement_members",
+    "sysml20-api-20250201-elements/literal_attributes",
+    "sysml20-api-20250201-elements/local_links",
+    "sysml20-api-20250201-elements/opaque_elements",
+    "sysml20-api-20250201-elements/identity_and_ownership_refusal"
+  ],
+  "feature": "sysml-json",
+  "grammar": "Systems Modeling API metamodel 20250201: JSON objects with @id and @type, local reference objects with @id.",
+  "grammar_source_inventory": [],
+  "id": "sysml20-api-20250201-elements",
+  "implementation_requirements": [
+    {
+      "contract_id": "regen.sysml20-api-20250201-elements.F/1",
+      "execution_identity_required_before_run": true,
+      "implementation_state": "to_be_implemented_and_qualified",
+      "must_not_share_forward_verdict": false,
+      "required_source_owner": "regen-formats",
+      "role": "F",
+      "selection": "pinned operation; absence explicitly unsupported where no inverse promised"
+    },
+    {
+      "contract_id": "regen.sysml20-api-20250201-elements.I/1",
+      "execution_identity_required_before_run": true,
+      "implementation_state": "to_be_implemented_and_qualified",
+      "must_not_share_forward_verdict": false,
+      "required_source_owner": "regen-formats",
+      "role": "I",
+      "selection": "pinned operation; absence explicitly unsupported where no inverse promised"
+    },
+    {
+      "contract_id": "regen.sysml20-api-20250201-elements.C/1",
+      "execution_identity_required_before_run": true,
+      "implementation_state": "to_be_implemented_and_qualified",
+      "must_not_share_forward_verdict": true,
+      "required_source_owner": "regen-formats",
+      "role": "C",
+      "selection": "independently prebound before forward output"
+    },
+    {
+      "contract_id": "regen.sysml20-api-20250201-elements.extractor/1",
+      "execution_identity_required_before_run": true,
+      "implementation_state": "to_be_implemented_and_qualified",
+      "must_not_share_forward_verdict": true,
+      "required_source_owner": "regen-formats",
+      "role": "extractor",
+      "selection": "independently prebound before forward output"
+    },
+    {
+      "contract_id": "regen.sysml20-api-20250201-elements.domain_oracle/1",
+      "execution_identity_required_before_run": true,
+      "implementation_state": "to_be_implemented_and_qualified",
+      "must_not_share_forward_verdict": true,
+      "required_source_owner": "regen-formats",
+      "role": "domain_oracle",
+      "selection": "independently prebound before forward output"
+    }
+  ],
+  "lexical_population": [
+    "JSON whitespace and string escaping"
+  ],
+  "limits_profile": "regen.generic.bounded/1",
+  "operations": [
+    "parse",
+    "serialize",
+    "index",
+    "compare"
+  ],
+  "package": "regen-formats",
+  "population_contract": "witness-specification.json: complete factorized family x operation x universe x case-class obligations; no incidental upstream function/test membership.",
+  "qualification": "not_run",
+  "supported_construct_population": [
+    "Packages, requirement definitions and usages, parts, verification cases, documentation and literal attributes.",
+    "Local links and ordered element records."
+  ],
+  "targets": [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin"
+  ],
+  "version": "1.0.0"
+}

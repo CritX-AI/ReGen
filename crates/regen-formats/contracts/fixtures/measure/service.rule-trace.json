@@ -1,0 +1,87 @@
+{
+ "format": "regen.rule-trace/1",
+ "table_sha256": "595f8cad6b6fbb17e767e2f51fa1640cc67ed296c051021913c6869437b9777e",
+ "supplied_by": "examples/transformations/candidate/ini_to_json.py",
+ "claims": [
+  {
+   "address": "",
+   "role": "document",
+   "rule": 0
+  },
+  {
+   "address": "",
+   "role": "value",
+   "rule": 1
+  },
+  {
+   "address": "/server",
+   "role": "name",
+   "rule": 2
+  },
+  {
+   "address": "/server",
+   "role": "value",
+   "rule": 3
+  },
+  {
+   "address": "/server/host",
+   "role": "name",
+   "rule": 4
+  },
+  {
+   "address": "/server/host",
+   "role": "value",
+   "rule": 5
+  },
+  {
+   "address": "/server/port",
+   "role": "name",
+   "rule": 4
+  },
+  {
+   "address": "/server/port",
+   "role": "value",
+   "rule": 6
+  },
+  {
+   "address": "/server/debug",
+   "role": "name",
+   "rule": 4
+  },
+  {
+   "address": "/server/debug",
+   "role": "value",
+   "rule": 8
+  },
+  {
+   "address": "/paths",
+   "role": "name",
+   "rule": 2
+  },
+  {
+   "address": "/paths",
+   "role": "value",
+   "rule": 3
+  },
+  {
+   "address": "/paths/root",
+   "role": "name",
+   "rule": 4
+  },
+  {
+   "address": "/paths/root",
+   "role": "value",
+   "rule": 5
+  },
+  {
+   "address": "/paths/note",
+   "role": "name",
+   "rule": 10
+  },
+  {
+   "address": "/paths/note",
+   "role": "value",
+   "rule": 9
+  }
+ ]
+}

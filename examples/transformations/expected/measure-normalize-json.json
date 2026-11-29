@@ -1,0 +1,19 @@
+[
+  {"id": "coverage.typed_values", "value": 12, "of": 12},
+  {"id": "coverage.scalars", "value": 4, "of": 4},
+  {"id": "coverage.names", "value": 5, "of": 5},
+  {"id": "coverage.containers", "value": 2, "of": 2},
+  {"id": "fidelity.value", "value": 9, "of": 9},
+  {"id": "fidelity.type", "value": 12, "of": 12},
+  {"id": "fidelity.structure", "value": 12, "of": 12},
+  {"id": "fidelity.order", "value": 2, "of": 2},
+  {"id": "fidelity.lexeme", "value": 9, "of": 9},
+  {"id": "fidelity.bytes", "state": "fail", "relation": "bytes"},
+  {"id": "normalize.idempotent", "state": "pass"},
+  {"id": "roundtrip.grade", "grade": "values"},
+  {"id": "bytes.source_carried", "value": 65, "of": 90},
+  {"id": "bytes.target_from_source", "value": 65, "of": 79},
+  {"id": "exercise.rules", "value": 9, "of": 11},
+  {"id": "size.source_bytes", "value": 90},
+  {"id": "size.target_bytes", "value": 79}
+]

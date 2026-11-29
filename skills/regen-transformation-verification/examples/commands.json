@@ -1,0 +1,258 @@
+{
+ "format": "regen-skill-commands/1",
+ "commands": [
+  {
+   "id": "features",
+   "arguments": [
+    "capabilities",
+    "--select",
+    "limits",
+    "--select",
+    "conversions"
+   ],
+   "run_in": ".",
+   "exit": 0,
+   "expect": {
+    "/view": "select",
+    "/selected/limits/artifact_bytes": 4194304
+   }
+  },
+  {
+   "id": "convert",
+   "arguments": [
+    "convert",
+    "--from",
+    "yaml",
+    "--to",
+    "json",
+    "--input",
+    "aliases.yaml",
+    "--output",
+    "converted"
+   ],
+   "scratch": "forward",
+   "copy": {
+    "aliases.yaml": "examples/transformations/inputs/aliases.yaml"
+   },
+   "exit": 0,
+   "prints": [
+    "Installed converted/result.json"
+   ],
+   "writes": [
+    "converted/result.json",
+    "converted/format-inventory.json"
+   ]
+  },
+  {
+   "id": "measure",
+   "arguments": [
+    "measure",
+    "--from",
+    "yaml",
+    "--to",
+    "json",
+    "--input",
+    "aliases.yaml",
+    "--output",
+    "measured"
+   ],
+   "scratch": "forward",
+   "exit": 0,
+   "record": "measured/regen-metrics.json",
+   "writes": [
+    "measured/regen-metrics.json",
+    "measured/result.json"
+   ]
+  },
+  {
+   "id": "measure-summary",
+   "arguments": [
+    "measure",
+    "--from",
+    "yaml",
+    "--to",
+    "json",
+    "--input",
+    "aliases.yaml",
+    "--output",
+    "summarized",
+    "--detail",
+    "summary"
+   ],
+   "scratch": "forward",
+   "exit": 0,
+   "expect": {
+    "/record/disposition": "completed",
+    "/record/conversion": "yaml-to-json-checked",
+    "/record/measured/oracle": "none"
+   }
+  },
+  {
+   "id": "trace",
+   "arguments": [
+    "trace",
+    "--from",
+    "yaml",
+    "--to",
+    "json",
+    "--input",
+    "examples/transformations/inputs/aliases.yaml",
+    "--detail",
+    "summary"
+   ],
+   "run_in": ".",
+   "exit": 0,
+   "expect": {
+    "/record/format": "regen.element-trace/1",
+    "/record/steps/0/adapter": "yaml-to-json-checked"
+   }
+  },
+  {
+   "id": "set",
+   "arguments": [
+    "measure",
+    "--from",
+    "ini",
+    "--to",
+    "json",
+    "--cases",
+    "cases.json",
+    "--rules",
+    "inputs/ini/ini-to-json.rules.json",
+    "--source-model",
+    "inputs/ini/ini.model.json",
+    "--output",
+    "set",
+    "--detail",
+    "summary"
+   ],
+   "scratch": "set",
+   "copy": {
+    "inputs/ini/cases.json": "examples/transformations/inputs/ini/cases.json",
+    "inputs/ini/ini.model.json": "examples/transformations/inputs/ini/ini.model.json",
+    "inputs/ini/ini-to-json.rules.json": "examples/transformations/inputs/ini/ini-to-json.rules.json",
+    "inputs/ini/limits.elements.json": "examples/transformations/inputs/ini/limits.elements.json",
+    "inputs/ini/limits.ini": "examples/transformations/inputs/ini/limits.ini",
+    "inputs/ini/limits.json": "examples/transformations/inputs/ini/limits.json",
+    "inputs/ini/limits.rule-trace.json": "examples/transformations/inputs/ini/limits.rule-trace.json",
+    "inputs/ini/service.elements.json": "examples/transformations/inputs/ini/service.elements.json",
+    "inputs/ini/service.ini": "examples/transformations/inputs/ini/service.ini",
+    "inputs/ini/service.json": "examples/transformations/inputs/ini/service.json",
+    "inputs/ini/service.reference.json": "examples/transformations/inputs/ini/service.reference.json",
+    "inputs/ini/service.rule-trace.json": "examples/transformations/inputs/ini/service.rule-trace.json",
+    "cases.json": "examples/transformations/inputs/ini/cases.json"
+   },
+   "exit": 0,
+   "expect": {
+    "/record/population/cases": 2,
+    "/record/population/missing": 0,
+    "/record/reference/kind": "authored",
+    "/record/reference/independence": "not_stated",
+    "/record/reference/cases": 1
+   }
+  },
+  {
+   "id": "roundtrip",
+   "arguments": [
+    "roundtrip",
+    "--from",
+    "json",
+    "--via",
+    "toml",
+    "--input",
+    "input.json",
+    "--output",
+    "trip"
+   ],
+   "scratch": "trip",
+   "copy": {
+    "input.json": "examples/transformations/inputs/toml-compatible.json"
+   },
+   "exit": 0,
+   "prints": [
+    "Roundtrip json-values: pass."
+   ],
+   "writes": [
+    "trip/forward.toml",
+    "trip/reconstructed.json",
+    "trip/regen-roundtrip.json",
+    "trip/forward/format-inventory.json",
+    "trip/inverse/format-provenance.json"
+   ]
+  },
+  {
+   "id": "roundtrip-bytes",
+   "arguments": [
+    "roundtrip",
+    "--from",
+    "json",
+    "--via",
+    "toml",
+    "--input",
+    "pretty.json",
+    "--output",
+    "bytes",
+    "--relation",
+    "bytes",
+    "--json"
+   ],
+   "scratch": "trip",
+   "copy": {
+    "pretty.json": "examples/transformations/inputs/normalize.json"
+   },
+   "exit": 2,
+   "expect": {
+    "/disposition": "invalid_input",
+    "/installation": "not_attempted"
+   }
+  },
+  {
+   "id": "verify-format-inventory",
+   "arguments": [
+    "verify-inventory",
+    "--root",
+    ".",
+    "--inventory",
+    "converted/format-inventory.json",
+    "--source",
+    "result=converted/result.json",
+    "--json"
+   ],
+   "scratch": "forward",
+   "exit": 3,
+   "expect": {
+    "/disposition": "unsupported",
+    "/diagnostics/0/code": "disclosure"
+   }
+  },
+  {
+   "id": "watch",
+   "arguments": [
+    "watch",
+    "--input",
+    "data.json",
+    "--template",
+    "page.html",
+    "--output",
+    "watched",
+    "--ticks",
+    "1"
+   ],
+   "scratch": "watch",
+   "copy": {
+    "data.json": "examples/document/data.json",
+    "page.html": "examples/document/page.html"
+   },
+   "exit": 0,
+   "writes": [
+    "watched/current/index.html"
+   ]
+  }
+ ],
+ "not_run": {
+  "regen.executable": "it needs the feature executable, outside the default build, and a local adapter the owner authorizes",
+  "Run the curated use cases": "it runs a whole group of chains with a selected binary; the assignment selects the groups",
+  "Fetch the pinned upstream suites": "it downloads the pinned archives, a routine network step for verification",
+  "Run the pinned upstream suites": "it compiles and tests with Cargo through the workspace's validation guard"
+ }
+}

@@ -1,0 +1,95 @@
+[package]
+name = "regen-formats"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.98.1"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+include = ["src", "contracts", "source-provenance", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
+keywords = ["parsing", "serialization", "json", "commonmark"]
+categories = ["parser-implementations", "encoding"]
+description = "Source-bound structured data and CommonMark providers for ReGen"
+
+[features]
+default = []
+json = []
+jsonl = ["json"]
+csv = ["jsonl"]
+yaml = ["json", "dep:granit-parser", "dep:serde-saphyr"]
+toml = ["json", "dep:toml", "dep:toml_edit", "dep:toml_parser"]
+markdown = ["json", "dep:pulldown-cmark"]
+html-convert = ["markdown"]
+frontmatter = ["markdown", "yaml", "toml"]
+xml = ["json"]
+xhtml = ["xml"]
+# The requirements formats: the shared view, then one feature a format.
+requirements = ["json"]
+reqif = ["requirements"]
+rst = ["requirements", "toml"]
+sysml = ["requirements"]
+sysml-json = ["sysml"]
+requirement-set = ["requirements", "markdown"]
+report-map = ["toml", "yaml", "jsonl"]
+
+[dependencies]
+regen-core.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+granit-parser = { workspace = true, optional = true }
+serde-saphyr = { workspace = true, optional = true }
+toml = { workspace = true, optional = true }
+toml_parser = { workspace = true, optional = true }
+toml_edit = { workspace = true, optional = true }
+pulldown-cmark = { workspace = true, optional = true }
+
+[[example]]
+name = "conformance"
+required-features = ["json"]
+
+[lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+dead_code_pub_in_binary = "warn"
+unused_qualifications = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+ambiguous_negative_literals = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(regen_api_no_source)"] }
+
+[lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "warn"
+indexing_slicing = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+map_err_ignore = "warn"
+unused_result_ok = "warn"
+ignore_without_reason = "warn"
+non_std_lazy_statics = "warn"
+
+[lints.cargo]
+unused_dependencies = "deny"
+
+[dev-dependencies]
+regex.workspace = true
+
+[package.metadata.critx-guidelines.deviations.rust.unexpected_cfgs]
+value = { level = "warn", check-cfg = ["cfg(kani)", "cfg(regen_api_no_source)"] }
+reason = "J-PLATFORM: rustdoc 1.100.0 keeps --html-no-source unstable, so the public API build sets regen_api_no_source."

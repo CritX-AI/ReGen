@@ -1,0 +1,231 @@
+{
+ "format": "regen.format-model/1",
+ "profile": "reqif12-xsd20110401-utf8",
+ "kinds": [
+  {
+   "kind": "document",
+   "class": "document",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/root",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/member",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/items",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/item-id",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/item",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/type-ref",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/title",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/attributes",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/attribute-name",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/string",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/integer",
+   "class": "number",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/real",
+   "class": "number",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/boolean",
+   "class": "boolean",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/link-map",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/link-type",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/link-source",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/link-target",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/link",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/documents",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/doc",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/doc-id",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/outline",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/node",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/node-item",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/text",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/text-run",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/text-node",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/text-tag",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/text-children",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/plain",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/date",
+   "class": "datetime",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/enum",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/enum-set",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/text-attr-name",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/text-attr",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/meta",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/meta-list",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/id",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/time",
+   "class": "datetime",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/meta-number",
+   "class": "number",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/meta-boolean",
+   "class": "boolean",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "reqif/opaque",
+   "class": "markup",
+   "universe": "typed_values"
+  }
+ ]
+}

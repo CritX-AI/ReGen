@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:formats:loss:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "normalization", "aliases", "references"],
+  "properties": {
+    "format": {"const": "regen.format-loss/1", "type": "string"},
+    "normalization": {"const": "syntax-and-trivia", "type": "string"},
+    "aliases": {"const": "expand", "type": "string"},
+    "references": {"const": "inline", "type": "string"}
+  }
+}

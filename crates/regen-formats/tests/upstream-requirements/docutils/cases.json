@@ -1,0 +1,963 @@
+{
+  "format": "regen.case-manifest/1",
+  "case_matching": {
+    "population": "COPYING.rst; docs/ref/rst/*.rst (the reStructuredText specification, itself reStructuredText); every .rst file under test/functional/input. Not selected: test/functional/expected (writer outputs; the reference engine supplies the doctree) and every non-RST file.",
+    "selected_cases": 73,
+    "groups": {
+      "specification": 7,
+      "functional": 66
+    },
+    "expectation": "none recorded: acceptance and refusals are reported by code as counts; only the needs.json corpus states what a reader must answer"
+  },
+  "cases": [
+    {
+      "id": "docutils/docs/ref/rst/definitions.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "specification",
+      "input": {
+        "path": "docutils/docs/ref/rst/definitions.rst",
+        "bytes": 9761,
+        "sha256": "3abdeda9c987080292b6c91815432d5bbb95042334a4bb2ee09f5ae4ba982eab"
+      },
+      "source": {
+        "upstream_path": "docs/ref/rst/definitions.rst"
+      }
+    },
+    {
+      "id": "docutils/docs/ref/rst/directives.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "specification",
+      "input": {
+        "path": "docutils/docs/ref/rst/directives.rst",
+        "bytes": 80140,
+        "sha256": "9e0358f88bf68624c93277de7686f41800e8f608130ab5ff6954b79dcf99a72a"
+      },
+      "source": {
+        "upstream_path": "docs/ref/rst/directives.rst"
+      }
+    },
+    {
+      "id": "docutils/docs/ref/rst/history.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "specification",
+      "input": {
+        "path": "docutils/docs/ref/rst/history.rst",
+        "bytes": 8039,
+        "sha256": "77e3dee5a92e5eb75a50caea544dc5f5026e215166d2c57d4f1c71d610001f7a"
+      },
+      "source": {
+        "upstream_path": "docs/ref/rst/history.rst"
+      }
+    },
+    {
+      "id": "docutils/docs/ref/rst/introduction.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "specification",
+      "input": {
+        "path": "docutils/docs/ref/rst/introduction.rst",
+        "bytes": 6253,
+        "sha256": "c963646aafaeb48d3028f79877f713b6d753494b7d3707b62c4f33e60c8ef0f1"
+      },
+      "source": {
+        "upstream_path": "docs/ref/rst/introduction.rst"
+      }
+    },
+    {
+      "id": "docutils/docs/ref/rst/mathematics.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "specification",
+      "input": {
+        "path": "docutils/docs/ref/rst/mathematics.rst",
+        "bytes": 46368,
+        "sha256": "ef1fd82759d378a7b1a56f2c3ffb6026820fc5105f52365e18e15cc9a3e2aba4"
+      },
+      "source": {
+        "upstream_path": "docs/ref/rst/mathematics.rst"
+      }
+    },
+    {
+      "id": "docutils/docs/ref/rst/restructuredtext.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "specification",
+      "input": {
+        "path": "docutils/docs/ref/rst/restructuredtext.rst",
+        "bytes": 123685,
+        "sha256": "1e87032c3ac8b2c60a68777acc6397d5578397c6dc9e9c5898d0eb8c97cacc18"
+      },
+      "source": {
+        "upstream_path": "docs/ref/rst/restructuredtext.rst"
+      }
+    },
+    {
+      "id": "docutils/docs/ref/rst/roles.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "specification",
+      "input": {
+        "path": "docutils/docs/ref/rst/roles.rst",
+        "bytes": 12614,
+        "sha256": "363e7f2b404d1c65528014f9ac481f432f2a22a9ea84a5e937eb247d0f2d4023"
+      },
+      "source": {
+        "upstream_path": "docs/ref/rst/roles.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/compact_lists.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/compact_lists.rst",
+        "bytes": 892,
+        "sha256": "a0a972a7c4bebb1a34f72274a7a156e2a2667b485043bac999247ead0ec09c62"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/compact_lists.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/cyrillic.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/cyrillic.rst",
+        "bytes": 501,
+        "sha256": "12212bf97dd5d454294afc599575d039443feefa870f52bac35841a1f7b7c254"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/cyrillic.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/dangerous.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/dangerous.rst",
+        "bytes": 351,
+        "sha256": "f08baa025d48853e595eb23181bfad552e8f97c74fa0ad4781ac3cb96c5950fd"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/dangerous.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/classes_latex.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/classes_latex.rst",
+        "bytes": 2045,
+        "sha256": "1e4b12af4334a9f53e12210eaf3d6c2ce476dc8ec4f94af9c5a01ee2bde3f9e3"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/classes_latex.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/comprehensive-math-test.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/comprehensive-math-test.rst",
+        "bytes": 22998,
+        "sha256": "13609c281ec4e0506a2dbb8019a54a9db7b110c0d5c4f42b9580b2ef057e2f88"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/comprehensive-math-test.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/custom_roles.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/custom_roles.rst",
+        "bytes": 990,
+        "sha256": "15ab2329f8bc014c201a32c4259a8577eb6ff1c4410875350ef66463a6ca6850"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/custom_roles.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/custom_roles_latex.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/custom_roles_latex.rst",
+        "bytes": 1555,
+        "sha256": "b8c133420a5d7fd1da35250b7caf34efe016c095d8db071b1564b75dd490ff8b"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/custom_roles_latex.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/embed_images.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/embed_images.rst",
+        "bytes": 1598,
+        "sha256": "eac8441a046e40d545fe4b5cb7f80c8c21a3a3348c380ef7b7947ed8c62f2bf2"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/embed_images.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/errors.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/errors.rst",
+        "bytes": 253,
+        "sha256": "96df3189ec9b11c5b238bd591ecf20ef3169a7d8f2a85c3f2cde603077758881"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/errors.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/footnote-references.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/footnote-references.rst",
+        "bytes": 2901,
+        "sha256": "c160241c20ea0e2bec2269aefe2660cad5e31c9ce37e486e339bdca90becb057"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/footnote-references.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/header_footer.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/header_footer.rst",
+        "bytes": 56,
+        "sha256": "9bbdc292c126e364d83b7b5935c60d2bc453771c71daaa0af8e4f6f16211a2f0"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/header_footer.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/html5-features.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/html5-features.rst",
+        "bytes": 7727,
+        "sha256": "cee38376721b083f0c1171317dfdbcd904f390c42a44a8eb7157ad7ef3412e8a"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/html5-features.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/html5-text-level-tags.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/html5-text-level-tags.rst",
+        "bytes": 5260,
+        "sha256": "a6b4e31cd94078e0a364ab485aca4e9ed74df45fd2ae5020addce957ac8204c3"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/html5-text-level-tags.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/hyperlinking.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/hyperlinking.rst",
+        "bytes": 803,
+        "sha256": "977109e0ba8e6994066726d58bf9aded30630b222f3fab23c41d92ec11a6e593"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/hyperlinking.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/latex-problematic.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/latex-problematic.rst",
+        "bytes": 4374,
+        "sha256": "a1a7fb90c7fca9e9b53480ca5fd3d9b02a217337ec14af9500bb073db917fdba"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/latex-problematic.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/latex_encoding.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/latex_encoding.rst",
+        "bytes": 1222,
+        "sha256": "37ba206762908e8ed3616abd9ead1f5f8fdb552f554ada43f1d69a8c3c43d203"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/latex_encoding.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/list_table.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/list_table.rst",
+        "bytes": 641,
+        "sha256": "a61968ed0055e1b72df594f20f8ca524402d0fc95ac19b4846abf0c7aee1fefb"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/list_table.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/math.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/math.rst",
+        "bytes": 2865,
+        "sha256": "05569a89e092f687e4c049e65b30c7b0ba10333d680f26f59706688956affbfd"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/math.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/math_experiments.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/math_experiments.rst",
+        "bytes": 11556,
+        "sha256": "f7c07b6351b4609fc20fec7d44dd2cbb3aafc607a02cc7400eb2c33bb1b3068b"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/math_experiments.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/nonalphanumeric.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/nonalphanumeric.rst",
+        "bytes": 397,
+        "sha256": "e0b2141add0c4c917730b6eaea7ab0b82ed67f9197f1d6cad08749c61b30fa16"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/nonalphanumeric.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/option_lists.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/option_lists.rst",
+        "bytes": 476,
+        "sha256": "5c5d09d8ce2a3b8ecc1001e151414c724c89b42db61c99808c76c4533d03269f"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/option_lists.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/section_titles.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/section_titles.rst",
+        "bytes": 1302,
+        "sha256": "b4357052f5e20650a5986d5dbdfa020c4cebd8bc837792068061f93eb195fb50"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/section_titles.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/standard.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/standard.rst",
+        "bytes": 24199,
+        "sha256": "bdfe9a71d540b5bb32613481e8756104e3178178bf03c10b9f72cae3db147608"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/standard.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/svg_images.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/svg_images.rst",
+        "bytes": 4395,
+        "sha256": "fb0932906999841f9128e8509fda488d13175ba321aa626cbb2a93e178a1d035"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/svg_images.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/swf_images.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/swf_images.rst",
+        "bytes": 709,
+        "sha256": "476f9c53b27b991a0814c0c61ed3b63d7ceee279d2f8607d60af4574236841f9"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/swf_images.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/table_colspan.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/table_colspan.rst",
+        "bytes": 287,
+        "sha256": "76f2c05d82a0c4ba050def4e36fa1682b91ef023c68a8498501cca49acd5816a"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/table_colspan.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/table_complex.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/table_complex.rst",
+        "bytes": 1080,
+        "sha256": "00485e94fd5b7aedf8dca9487ec94b280505e8a17d4a1c99349ba70368cb0757"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/table_complex.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/table_rowspan.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/table_rowspan.rst",
+        "bytes": 679,
+        "sha256": "b3a6a0248d6f97893735909ab48540e18f81d77be1c9afa0c64d91f868a3592d"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/table_rowspan.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/tables_latex.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/tables_latex.rst",
+        "bytes": 5855,
+        "sha256": "c64734465dc42ec542877ea023404f16f81008b4e67028cd505e4d1bbd34c2a8"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/tables_latex.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/unicode.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/unicode.rst",
+        "bytes": 1895,
+        "sha256": "254a26b254ec0357ec9e3416a850c033d21ff788df08e37b7de13222ad08d271"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/unicode.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/urls.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/urls.rst",
+        "bytes": 1784,
+        "sha256": "c001064da2806b4c5e974efe8305929a1fc6b317fbef18b76cb40859d1f5cb94"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/urls.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/data/video.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/data/video.rst",
+        "bytes": 1107,
+        "sha256": "119c985dff8748b491efb5df9c3f367f3dfc94dce05e31d50a6391ab57975f39"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/data/video.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/field_list.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/field_list.rst",
+        "bytes": 198,
+        "sha256": "1bc98132f224ec9c653d255b46de02d4563279a776e507f7c65dc805bb663d95"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/field_list.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/footnotes.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/footnotes.rst",
+        "bytes": 1334,
+        "sha256": "c5be08641d12d629d0f868053d4e66eb20fa10ec4a511e4372b8275ec3349938"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/footnotes.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/latex_babel.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/latex_babel.rst",
+        "bytes": 991,
+        "sha256": "d511d29948c7464d10f87be35282aeb33c6d5352d5ec9b90185ebbd89b884d24"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/latex_babel.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/latex_cornercases.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/latex_cornercases.rst",
+        "bytes": 2410,
+        "sha256": "44ad55135980889466094829402d86732e940344f7915d25ce474854648e26c8"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/latex_cornercases.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/latex_docinfo.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/latex_docinfo.rst",
+        "bytes": 247,
+        "sha256": "32aa71cc3bb260c1b897e0bc8671d4b4c4eb34a73e8da4f5ce7c00e2065c32b5"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/latex_docinfo.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/latex_leavevmode.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/latex_leavevmode.rst",
+        "bytes": 4102,
+        "sha256": "1635c87b38a98e860bc138342871bfd146c0364afdbe891866d1c54f11bd87b2"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/latex_leavevmode.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/latex_literal_block.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/latex_literal_block.rst",
+        "bytes": 2057,
+        "sha256": "4052174d3b50a94449551b18fc33e3f16e33f7f3a74aeb887c5c5cdc50c6fdcc"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/latex_literal_block.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/length_units.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/length_units.rst",
+        "bytes": 4428,
+        "sha256": "94c5fd1b14682519842a21f1862077b07bd9a184b257e48af27e28204a850dcb"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/length_units.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/misc_rst_html4css1.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/misc_rst_html4css1.rst",
+        "bytes": 163,
+        "sha256": "19e2b44122fcbe858c9767aefa1ffccaedb717caa44b34a0bda41e8bbbcb3e25"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/misc_rst_html4css1.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/misc_rst_html5.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/misc_rst_html5.rst",
+        "bytes": 203,
+        "sha256": "859c734a77902821eec36f9f6fef8f12dfe4e4ef9bfc35d1a134d9cff7805a3c"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/misc_rst_html5.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_basic.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_basic.rst",
+        "bytes": 57,
+        "sha256": "b8b4a4774fd54ba6fd4df3df709ae3a5df94bda0de2f9c2b4a617176b8153857"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_basic.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_classifier.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_classifier.rst",
+        "bytes": 150,
+        "sha256": "ae4b8850e98bc9f495099daaaa6014c1807d03266145b20f5abcab781048f17b"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_classifier.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_contents.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_contents.rst",
+        "bytes": 154,
+        "sha256": "c8008587251d3c74984db81e1edc4c3ad2fd8dd4d053a26a7b3400da0fe56479"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_contents.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_custom_headfoot.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_custom_headfoot.rst",
+        "bytes": 161,
+        "sha256": "c9371256ea38d8ee92ec3c6cb6344fadbc94f1a4436e13b2e173acaea698d8a5"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_custom_headfoot.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_footnotes.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_footnotes.rst",
+        "bytes": 171,
+        "sha256": "63f6af074e713d04ea4f323fd7bb9c8c7169165e9783794cdbea85b1b74607d8"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_footnotes.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_header_footer.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_header_footer.rst",
+        "bytes": 334,
+        "sha256": "64e11ceebb2e1b16faaae39f16090d877482ebd1850628524b29902abf9e0eb3"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_header_footer.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_image.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_image.rst",
+        "bytes": 188,
+        "sha256": "faae43dfa5c9589d591fe9cfe1c9a590950cc218d72c20f1bf47c84bbb724134"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_image.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_literal_block.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_literal_block.rst",
+        "bytes": 39,
+        "sha256": "c86abaaefa26215972b273449f2c7ff24ca91d1d358e5e7069865ff70130ebe7"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_literal_block.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_nested_class.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_nested_class.rst",
+        "bytes": 96,
+        "sha256": "a134d9ed04d9597efb121c9377b7350f45dbc0beab974cddf47a7da9a0cd96c1"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_nested_class.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_no_class.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_no_class.rst",
+        "bytes": 54,
+        "sha256": "1186f4ce027e4b2993c332955222e60253ec9fe229d9cf9b9648a47ff4d0c4c9"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_no_class.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_raw.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_raw.rst",
+        "bytes": 102,
+        "sha256": "b8acae3208198808008d552dd5d9899ca73f5909d37aa6c9747de47f746503ff"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_raw.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_tables1.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_tables1.rst",
+        "bytes": 7017,
+        "sha256": "fd519026f0b7b8b00c242a42b7428d683a18ed0b38db06a792da927406a07776"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_tables1.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/odt_unnested_class.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/odt_unnested_class.rst",
+        "bytes": 72,
+        "sha256": "b236761574230235a4ebcff64bc771f863cb27116c19d5252b3ea56a3893303c"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/odt_unnested_class.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/pep_html.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/pep_html.rst",
+        "bytes": 558,
+        "sha256": "ac390522b27884ee108bbfd625b28871929d573d4ae2e88b9ea8c998cbb74388"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/pep_html.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/rst_html5_tuftig.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/rst_html5_tuftig.rst",
+        "bytes": 3748,
+        "sha256": "0dcee25a6583a31b70d1d9bcd355b97f367f52a06ff99d49b3a92f727ccbe31e"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/rst_html5_tuftig.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/simple.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/simple.rst",
+        "bytes": 13,
+        "sha256": "329c2ba1fb5e463edd0d7f726d12df286670ace9c06daffc9d15b9ac7a316a52"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/simple.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/standalone_rst_docutils_xml.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/standalone_rst_docutils_xml.rst",
+        "bytes": 237,
+        "sha256": "8390e8f8373fb45706194bd097e30696e96ac3b762c267913aca715a06720866"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/standalone_rst_docutils_xml.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/standalone_rst_html4css1.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/standalone_rst_html4css1.rst",
+        "bytes": 741,
+        "sha256": "d6e73d7462c85303146851b513141c2ce5e47cf9bd2e659698ab99bd4e0aedfa"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/standalone_rst_html4css1.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/standalone_rst_html5.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/standalone_rst_html5.rst",
+        "bytes": 994,
+        "sha256": "083a9f409b1c604b8d96bf869c009c5f11a08ceb2c98dea91380ad107a8e4f69"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/standalone_rst_html5.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/standalone_rst_latex.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/standalone_rst_latex.rst",
+        "bytes": 630,
+        "sha256": "fcdc9fba65c5b8ef10659af26999d5c6c471dca8a90e5944dab93cdcaa08af78"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/standalone_rst_latex.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/standalone_rst_manpage.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/standalone_rst_manpage.rst",
+        "bytes": 1884,
+        "sha256": "1c253e9c1271d5de78d8c5078aa6ab626205d749f28c7aff254496c5486b8640"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/standalone_rst_manpage.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/standalone_rst_pseudoxml.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/standalone_rst_pseudoxml.rst",
+        "bytes": 237,
+        "sha256": "8390e8f8373fb45706194bd097e30696e96ac3b762c267913aca715a06720866"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/standalone_rst_pseudoxml.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/standalone_rst_s5_html.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/standalone_rst_s5_html.rst",
+        "bytes": 2524,
+        "sha256": "77f9b15bab4fcbae528b0a1ca680c3d5557261cfd49c16396bbdbd71eeee4916"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/standalone_rst_s5_html.rst"
+      }
+    },
+    {
+      "id": "docutils/test/functional/input/standalone_rst_xetex.rst",
+      "profile": "rst-docutils023-blocks",
+      "group": "functional",
+      "input": {
+        "path": "docutils/test/functional/input/standalone_rst_xetex.rst",
+        "bytes": 900,
+        "sha256": "c5565ce1792fc4a38e771312fa711191ea1416d2b4deb8e8e81224bcbecc4839"
+      },
+      "source": {
+        "upstream_path": "test/functional/input/standalone_rst_xetex.rst"
+      }
+    }
+  ]
+}

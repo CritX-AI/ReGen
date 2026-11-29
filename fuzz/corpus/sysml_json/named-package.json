@@ -1,0 +1,8 @@
+[
+ {"@id":"pkg","@type":"Package","declaredName":"Demo","owner":{"@id":"file"},"owningNamespace":{"@id":"file"},"owningMembership":{"@id":"file-member"},"owningRelationship":{"@id":"file-member"},"ownedRelationship":[{"@id":"member"}],"ownedElement":[{"@id":"requirement"}]},
+ {"@id":"member","@type":"OwningMembership","owningRelatedElement":{"@id":"pkg"},"membershipOwningNamespace":{"@id":"pkg"},"memberElement":{"@id":"requirement"},"ownedMemberElement":{"@id":"requirement"},"ownedRelatedElement":[{"@id":"requirement"}],"visibility":"public"},
+ {"@id":"requirement","@type":"RequirementUsage","declaredShortName":"R","declaredName":"Supply","type":[{"@id":"library-type"}],"owningRelationship":{"@id":"member"},"owningMembership":{"@id":"member"},"owningNamespace":{"@id":"pkg"},"owner":{"@id":"pkg"},"ownedRelationship":[{"@id":"doc-member"}],"ownedElement":[{"@id":"doc"}],"documentation":[{"@id":"doc"}]},
+ {"@id":"doc-member","@type":"OwningMembership","owningRelatedElement":{"@id":"requirement"},"ownedMemberElement":{"@id":"doc"},"memberElement":{"@id":"doc"},"ownedRelatedElement":[{"@id":"doc"}]},
+ {"@id":"doc","@type":"Documentation","body":" Supply\r\n water.\r\n\r\n Verify. ","documentedElement":{"@id":"requirement"},"owningRelationship":{"@id":"doc-member"},"owner":{"@id":"requirement"}},
+ {"@id":"library-type","@type":"MetadataDefinition","isLibraryElement":true,"owningRelationship":{"@id":"library-membership"}}
+]

@@ -1,0 +1,4 @@
+{"format": "regen.trace-steps/1",
+ "steps": [{"from": "json", "to": "json", "input": "examples/transformations/inputs/toml-compatible.json"},
+           {"from": "json", "to": "toml"},
+           {"from": "toml", "to": "json"}]}

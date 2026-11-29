@@ -1,0 +1,81 @@
+{
+ "format": "regen.element-list/1",
+ "profile": "ini",
+ "artifact_sha256": "1b41e4cbbe9f7509a01a3bfdd0e21ffb1aa3c1d37a2e6149e91b6edcddbe4b9f",
+ "supplied_by": "examples/transformations/candidate/ini_to_json.py",
+ "elements": [
+  {
+   "address": "",
+   "role": "document",
+   "kind": "document",
+   "class": "document"
+  },
+  {
+   "address": "",
+   "role": "value",
+   "kind": "ini/file",
+   "class": "map"
+  },
+  {
+   "address": "/limits",
+   "role": "name",
+   "kind": "ini/section-name",
+   "class": "name",
+   "value": "limits",
+   "span": {
+    "start": 1,
+    "end": 7
+   }
+  },
+  {
+   "address": "/limits",
+   "role": "value",
+   "kind": "ini/section",
+   "class": "map"
+  },
+  {
+   "address": "/limits/ratio",
+   "role": "name",
+   "kind": "ini/key",
+   "class": "name",
+   "value": "ratio",
+   "span": {
+    "start": 9,
+    "end": 14
+   }
+  },
+  {
+   "address": "/limits/ratio",
+   "role": "value",
+   "kind": "ini/float",
+   "class": "number",
+   "value": "0.75",
+   "span": {
+    "start": 17,
+    "end": 21
+   }
+  },
+  {
+   "address": "/limits/burst",
+   "role": "name",
+   "kind": "ini/key",
+   "class": "name",
+   "value": "burst",
+   "span": {
+    "start": 22,
+    "end": 27
+   }
+  },
+  {
+   "address": "/limits/burst",
+   "role": "value",
+   "kind": "ini/integer",
+   "class": "number",
+   "value": "12",
+   "span": {
+    "start": 30,
+    "end": 32
+   }
+  }
+ ]
+}

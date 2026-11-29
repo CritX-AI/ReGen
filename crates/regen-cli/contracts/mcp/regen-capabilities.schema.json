@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-capabilities:2",
+  "title": "What this build offers",
+  "description": "Call first: readable formats, checked pairs with inverse and rules, commands and tools, features, limits and package_sha256.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "detail": {
+      "enum": [
+        "summary",
+        "full"
+      ]
+    },
+    "select": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "enum": [
+          "operations",
+          "formats",
+          "conversions",
+          "resources",
+          "modes",
+          "records",
+          "schemas",
+          "limits"
+        ]
+      }
+    },
+    "max_result_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 8388608
+    }
+  },
+  "examples": [
+    {}
+  ]
+}

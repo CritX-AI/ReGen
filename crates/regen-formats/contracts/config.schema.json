@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:formats:config:1",
+  "oneOf": [
+    {"$ref": "urn:regen:contract:common:1#/$defs/ParseConfig"},
+    {"$ref": "urn:regen:contract:common:1#/$defs/ExtractConfig"},
+    {"$ref": "urn:regen:contract:common:1#/$defs/CompareConfig"},
+    {"$ref": "urn:regen:contract:common:1#/$defs/SerializeConfig"},
+    {"$ref": "urn:regen:contract:common:1#/$defs/RenderConfig"}
+  ]
+}

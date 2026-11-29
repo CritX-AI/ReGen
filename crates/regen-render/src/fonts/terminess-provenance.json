@@ -1,0 +1,53 @@
+{
+  "schema": "regen-font-provenance/1",
+  "file": "terminess-nerd-font-mono-regular.woff2",
+  "sha256": "ad05a5dcc28dd9c6e65ba05592257cb418d9b3ab5aecf15dd899e8e4fc16cd1c",
+  "bytes": 36324,
+  "cssFamily": "Terminess Nerd Font Mono",
+  "internalFamily": "Terminess Nerd Font Mono",
+  "license": "OFL-1.1 (terminess-OFL.txt), with the retained component notices in companion-fonts-NOTICES.txt",
+  "reservedFontNames": [
+    "Terminus Font",
+    "Terminus (TTF)",
+    "Pomicons"
+  ],
+  "reservedFontNameUse": "none: the subset keeps the internal family Terminess Nerd Font Mono, which is not a Reserved Font Name",
+  "modifiedVersion": true,
+  "modifications": "OFL Modified Version: subset to the requested codepoints; kept glyph outlines, embedded bitmaps, hinting, names and layout features unchanged; the FontForge-private BDF and PfEd tables, which no browser reads, are not carried; no Reserved Font Name is used. Coverage: terminess-nerd-font-mono-regular.coverage.json.",
+  "derivedFrom": {
+    "file": "examples/documentation/newbrand/fonts/terminess-nerd-font-mono-regular.woff2",
+    "sha256": "da0c3f304fa909ff063101893dfd8691113d920df3e2ec7814a8a214ea3d64ed",
+    "bytes": 1045436,
+    "modifications": "Upstream Nerd Fonts patches/renames Terminus; local modification is lossless full-font TTF-to-WOFF2 compression with installed woff2_compress. No subsetting, glyph/outline/name edits or OpenType-feature removal.",
+    "upstream": {
+      "file": "fonts/terminess-nerd-font-mono-regular.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/patched-fonts/Terminus/TerminessNerdFontMono-Regular.ttf",
+      "sourceSha256": "1f0b30594e217a4771770dbdcae90ecbf1620b8b15429d01a23481865cce4de8",
+      "bytes": 2747608
+    },
+    "provenance": "crates/regen-render/src/fonts/companion-provenance.json"
+  },
+  "upstreams": {
+    "nerdFonts": {
+      "repository": "https://github.com/ryanoasis/nerd-fonts",
+      "release": "v3.5.1",
+      "commit": "b894ea7803af6aade63d60a4381e006098ec9c4d"
+    }
+  },
+  "tool": {
+    "name": "fontTools pyftsubset",
+    "version": "4.68.0",
+    "options": [
+      "--flavor=woff2",
+      "--layout-features=*",
+      "--name-IDs=*",
+      "--name-languages=*",
+      "--name-legacy",
+      "--notdef-glyph",
+      "--notdef-outline",
+      "--no-recalc-timestamp",
+      "--drop-tables-=EBDT,EBLC"
+    ]
+  },
+  "coverage": "terminess-nerd-font-mono-regular.coverage.json"
+}

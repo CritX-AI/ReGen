@@ -1,0 +1,770 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "rst-needs-to-sysml",
+ "source": "rst-sphinx-needs92",
+ "target": "sysml20-textual-requirements",
+ "rules": [
+  {
+   "universe": "typed_values",
+   "source": [],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": []
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "root"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "root"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "member"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "member"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "items"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "items"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "item-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "item-id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "type-ref"
+   ],
+   "when": "type mapped to an element",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "type-ref"
+    ],
+    "value": "rewritten"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "type-ref"
+   ],
+   "when": "type mapped to nothing",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "type-ref"
+   ],
+   "when": "type without a mapping",
+   "effect": {
+    "kind": "refused",
+    "code": "req_sysml_type"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "title"
+   ],
+   "when": "unprintable or repeated name",
+   "effect": {
+    "kind": "refused",
+    "code": "req_sysml_name"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-type"
+   ],
+   "when": "link type without a mapping",
+   "effect": {
+    "kind": "refused",
+    "code": "req_sysml_link_type"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "list"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "refused",
+    "code": "req_sysml_list"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "SysML writer cannot spell it",
+   "effect": {
+    "kind": "refused",
+    "code": "req_sysml_*"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "title"
+   ],
+   "when": "name SysML can spell",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "title"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "attributes"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "attributes"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "attribute-name"
+   ],
+   "when": "attribute mapped to a name",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "attribute-name"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "attribute-name"
+   ],
+   "when": "attribute mapped to nothing",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "string"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "integer"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "integer"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "real"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "real"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "boolean"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "boolean"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-map"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "link-map"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-type"
+   ],
+   "when": "link type mapped to a relation",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "link-type"
+    ],
+    "value": "rewritten"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-type"
+   ],
+   "when": "link type mapped to nothing",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-source"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "link-source"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-target"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "link-target"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "link"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "documents"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "documents"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "doc"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "doc"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "doc-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "doc-id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "outline"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "outline"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "node"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "node-item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text"
+   ],
+   "when": "content of a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "text"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text"
+   ],
+   "when": "body outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-run"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "text-run"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-node"
+   ],
+   "when": "paragraph",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "text-node"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-node"
+   ],
+   "when": "other construct, a need's place",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-tag"
+   ],
+   "when": "of a paragraph",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "text-tag"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-tag"
+   ],
+   "when": "of any other construct",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-children"
+   ],
+   "when": "of a paragraph",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "text-children"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-children"
+   ],
+   "when": "of any other construct",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "date"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-heading"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "sysml",
+     "node-heading"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-label"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-condition"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "refused",
+    "code": "needs_link_condition"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr-name"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "opaque"
+   ],
+   "when": "outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "opaque"
+   ],
+   "when": "inside the content of a need",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_sysml_content_directive"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "excluded item/link or joined run",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "option holds a dynamic function",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_dynamic_value"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "template or jinja content",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_template"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "need-changing directive",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_computed_directive"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "configuration computes values",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_config_computed"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "loss selection refuses the unit",
+   "effect": {
+    "kind": "refused",
+    "code": "req_loss_*"
+   }
+  },
+  {
+   "universe": "syntax",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "lexical_trivia",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "source_bytes",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  }
+ ],
+ "held_by": [
+  {
+   "test": "tables_are_held_to_the_conversions",
+   "file": "crates/regen-formats/tests/requirements.rs",
+   "corpus": "lock.rst, authored witnesses and one witness a refusal"
+  }
+ ]
+}

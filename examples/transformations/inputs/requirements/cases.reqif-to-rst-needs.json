@@ -1,0 +1,18 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "ReqIF to Sphinx-Needs RST: seed",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "Lock",
+   "input": "inputs/requirements/lock.reqif",
+   "candidate": "inputs/requirements/lock.rst",
+   "input_elements": "inputs/requirements/lock.reqif.elements.json",
+   "candidate_elements": "inputs/requirements/lock.rst-needs.elements.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  }
+ ]
+}

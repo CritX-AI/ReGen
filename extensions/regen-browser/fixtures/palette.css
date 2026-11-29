@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+html, body { margin: 0; padding: 0; background: transparent; }
+#sample { display: block; color: rgb(23, 91, 177); }
+#tile { fill: currentColor; animation: fade 1000ms linear both; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-color-scheme: dark) { #sample { color: rgb(239, 133, 49); } }

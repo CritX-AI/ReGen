@@ -1,0 +1,19 @@
+{"items":{
+ "VehicleModel::Vehicle":{"type":"part def","title":"Vehicle","sysml":{"key":"qualified-name"}},
+ "VM-1":{"type":"requirement def","title":"MassLimit","text":[{"e":"p","c":["The total mass shall not exceed the limit."]}],"attributes":{"limit":2000.0},"sysml":{"attribute_types":{"limit":"MassValue"}}},
+ "VehicleModel::Group":{"type":"requirement def","title":"Group","sysml":{"key":"qualified-name","abstract":true}},
+ "VM-2":{"type":"requirement","title":"vehicleMass","sysml":{"visibility":"private","specialization":": MassLimit"}},
+ "VehicleModel::vehicle1":{"type":"part","title":"vehicle1","sysml":{"key":"qualified-name","specialization":": Vehicle"}},
+ "VM-T1":{"type":"verification def","title":"MassTest"}},
+"documents":[{"title":"VehicleModel","outline":[
+ {"opaque":"doc /* A model in the spelling of other tools: most of it is carried, not read. */"},
+ {"opaque":"attribute def MassValue :> Real;"},
+ {"item":"VehicleModel::Vehicle","outline":[{"opaque":"attribute mass : MassValue;"},{"opaque":"port fuelIn;"},{"opaque":"action drive { first start; then done; }"}]},
+ {"item":"VM-1","outline":[{"opaque":"subject vehicle : Vehicle;"},{"opaque":"require constraint { vehicle.mass <= limit }"}]},
+ {"item":"VehicleModel::Group"},
+ {"item":"VM-2","outline":[{"opaque":"assume constraint { vehicle.mass > 0.0 }"}]},
+ {"item":"VehicleModel::vehicle1","outline":[{"opaque":"satisfy vehicleMass;"}]},
+ {"item":"VM-T1","outline":[{"opaque":"subject testVehicle : Vehicle;"},{"opaque":"objective {\n            verify vehicleMass;\n        }"},{"opaque":"action weigh { out measured : MassValue; }"},{"opaque":"return verdict : VerdictKind = PassIf(weigh.measured <= 1800.0);"}]},
+ {"opaque":"not satisfy vehicleMass by vehicle1;"},
+ {"opaque":"/* A comment that belongs to the package. */"}],
+ "sysml":{"imports":["private import ScalarValues::*;","private import VerificationCases::*;"]}}]}

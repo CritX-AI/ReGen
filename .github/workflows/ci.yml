@@ -1,0 +1,669 @@
+# Pushes and pull requests to main run every system. Select systems by manual
+# dispatch or by pushing to ci/<all|linux|windows|macos>/<name>.
+# Linux: x86_64, kernel 7.3 and glibc 2.44. The pinned Arch container on
+# ubuntu-26.04 has glibc 2.44 and shares the hosted VM's kernel.
+# The browser stage runs only on Linux, with Firefox and geckodriver from the pinned Arch snapshot.
+# The Linux container runs as root: regen-embedded gives Firefox /root as HOME,
+# and regen-python accepts only the root skip of the unreadable-directory test,
+# which runs on macOS and non-root Linux.
+# The Linux job makes room on the hosted VM by emptying /usr/local/lib/android,
+# /usr/share/dotnet, /usr/local/.ghcup and /usr/share/swift.
+# Windows: Windows 11 x64 build 26200. windows-2025-vs2026 is Server 2025
+# x64 build 26100 with MSVC 14.44, not Windows 11.
+# macOS: macOS 27 on Apple silicon. xcode-27 is arm64 macOS 27.0.1 with
+# full Xcode rather than the command-line tools SDK.
+
+name: Native suite checks
+on:
+  push:
+    branches: [main, "ci/all/**", "ci/linux/**", "ci/windows/**", "ci/macos/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "all, linux, windows or macos"
+        type: choice
+        options: [all, linux, windows, macos]
+        default: all
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || inputs.targets || github.event_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+
+jobs:
+  library-msrv:
+    timeout-minutes: 90
+    runs-on: ubuntu-26.04
+    if: >-
+      github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'linux')) ||
+      (github.event_name == 'push' && (startsWith(github.ref_name, 'ci/all/') || startsWith(github.ref_name, 'ci/linux/')))
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Build the published libraries and CLI at their minimum Rust versions
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          mkdir -p .cargo
+          { echo '[patch.crates-io]'
+            cargo metadata --offline --no-deps --format-version 1 |
+              jq -r '.packages[] | "\(.name) = { path = \(.manifest_path | sub("/Cargo.toml$"; "") | @json) }"'
+          } > .cargo/overlay.toml
+          cargo +1.98.1 --config .cargo/overlay.toml fetch --locked
+          for features in '' --no-default-features --all-features; do
+            for lib in core formats build render dev state host db; do
+              cargo +1.98.1 --config .cargo/overlay.toml build --locked --offline -p "regen-$lib" --lib $features
+            done
+            cargo +1.100.0 --config .cargo/overlay.toml build --locked --offline -p regen-assets --lib $features
+            cargo +1.100.0 --config .cargo/overlay.toml build --locked --offline -p regen-cli --bin regen $features
+          done
+      - name: Build the packaged forks as roots at their minimum Rust version
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/fork-target"
+          export CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback
+          roots="$RUNNER_TEMP/forks"
+          mkdir -p "$roots"
+          overlay="$roots/overlay.toml"
+          echo '[patch.crates-io]' > "$overlay"
+          # Register each archive before packaging its dependants: their published
+          # manifests use registry names rather than sibling paths.
+          for fork in vendor/regen-formats/{granit-parser,serde-saphyr} vendor/regen-render/{markup5ever,html5ever,pest,pest_meta,pest_generator,pest_derive,tera}; do
+            name=$(awk -F '"' '/^name = / {print $2; exit}' "$fork/Cargo.toml")
+            cargo --config "$overlay" package --no-verify --exclude-lockfile --manifest-path "$fork/Cargo.toml"
+            archive=("$CARGO_TARGET_DIR/package/$name-"[0-9]*.crate)
+            tar -xzf "${archive[0]}" -C "$roots"
+            pkg="$roots/$(basename "${archive[0]}" .crate)"
+            args=(--manifest-path "$pkg/Cargo.toml")
+            cargo +1.98.1 --config "$overlay" fetch "${args[@]}"
+            for features in '' --no-default-features; do
+              cargo +1.98.1 --config "$overlay" build --locked --offline --lib "${args[@]}" $features
+            done
+            printf '"%s" = { path = "%s" }\n' "$name" "$pkg" >> "$overlay"
+          done
+  linux:
+    # One setup and a warm target across the suites; charged only for time used.
+    timeout-minutes: &suite-timeout 240
+    if: >-
+      github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'linux')) ||
+      (github.event_name == 'push' && (startsWith(github.ref_name, 'ci/all/') || startsWith(github.ref_name, 'ci/linux/')))
+    name: &suite-name ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            image: ubuntu-26.04
+            container: archlinux@sha256:97119fd9e21219b02b3c14ba256c9d3c0d031d07fc26c836c41ed793beeb5b74
+            rustup_sha: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+            nextest_archive: x86_64-unknown-linux-gnu.tar.gz
+            nextest_sha: 66786b9abe23920d022a182d1416b1bbc8130dd4872a9553d76985a1708dcd1e
+            uv_sha: 5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
+            node_asset: node-v24.22.1-linux-x64.tar.gz
+            node_sha: eb6728e77c576a35162c122c45ccadf224d89ff00abc8dae46cc2897c6002d7c
+    runs-on: &suite-image ${{ matrix.image }}
+    container:
+      image: ${{ matrix.container }}
+      volumes:
+        - /usr/local/lib/android:/mnt/host-preinstalled/android:rw
+        - /usr/share/dotnet:/mnt/host-preinstalled/dotnet:rw
+        - /usr/local/.ghcup:/mnt/host-preinstalled/ghcup:rw
+        - /usr/share/swift:/mnt/host-preinstalled/swift:rw
+    env: &suite-env
+      # One-shot builds: the suites need neither incremental caches nor debug symbols.
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      TARGET: ${{ matrix.target }}
+      PRODUCT: ${{ github.event.repository.name }}
+      RUSTUP_SHA: ${{ matrix.rustup_sha }}
+      NEXTEST_ARCHIVE: ${{ matrix.nextest_archive }}
+      NEXTEST_SHA: ${{ matrix.nextest_sha }}
+      UV_SHA: ${{ matrix.uv_sha }}
+      NODE_ASSET: ${{ matrix.node_asset }}
+      NODE_SHA: ${{ matrix.node_sha }}
+    steps: &suite-steps
+      - name: Reclaim disk from unused Linux host software
+        if: runner.os == 'Linux'
+        run: |
+          echo 'Disk before reclaiming space:'
+          df -h . / 2>/dev/null || echo 'Disk reading unavailable.'
+          for dir in /mnt/host-preinstalled/{android,dotnet,ghcup,swift}; do
+            [[ -d "$dir" && ! -L "$dir" ]] || continue
+            printf 'Emptying %s\n' "$dir"
+            find -P "$dir" -xdev -mindepth 1 -delete || printf '::warning::Could not completely empty %s\n' "$dir"
+          done
+          echo 'Disk after reclaiming space:'
+          df -h . / 2>/dev/null || echo 'Disk reading unavailable.'
+      - name: Record available disk
+        run: df -h . / 2>/dev/null || echo 'Disk reading unavailable.'
+      - name: Prepare Arch checkout tools
+        if: runner.os == 'Linux'
+        run: |
+          echo "Server = https://archive.archlinux.org/repos/2026/11/08/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
+          for attempt in {1..6}; do
+            if pacman -Sy --noconfirm --needed git jq firefox geckodriver; then break; fi
+            echo "Arch checkout tools installation attempt $attempt/6 failed."
+            if [[ $attempt == 6 ]]; then
+              echo '::error::Could not install Arch checkout tools after 6 attempts.'
+              exit 1
+            fi
+            sleep 30
+          done
+          libc=$(getconf GNU_LIBC_VERSION)
+          echo "::notice::$(uname -m) $libc"
+          [[ $(uname -m) == x86_64 && $libc == 'glibc 2.44' ]] || { echo '::error::Expected x86_64 with glibc 2.44.'; exit 1; }
+      - name: Check macOS image
+        if: runner.os == 'macOS'
+        run: |
+          version=$(sw_vers -productVersion)
+          echo "::notice::$(uname -m) macOS $version ($(sw_vers -buildVersion))"
+          if [[ $(uname -m) != arm64 ]] || ! awk -F. '$1 == 27 && ($2 > 0 || $3 >= 1) {ok=1} END {exit !ok}' <<< "$version"; then
+            echo '::error::Expected arm64 macOS 27, at least 27.0.1; requested target unexamined.'
+            exit 1
+          fi
+      - name: Check Windows image
+        if: runner.os == 'Windows'
+        run: |
+          version=$(cmd //c ver | tr -d '\r')
+          echo "::notice::$ImageOS $ImageVersion $RUNNER_ARCH $version"
+          [[ $RUNNER_ARCH == X64 && $version =~ 10\.0\.26100\.[0-9]+ ]] || { echo '::error::Expected x64 Windows Server build 10.0.26100.'; exit 1; }
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        id: checkout
+        with:
+          path: ${{ env.PRODUCT }}
+          fetch-depth: 0 # The lint comparison needs the default branch and its history.
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@681c641aba71e4a1c380be3ab5e12ad51f415867 # v7.1.6
+        id: uv
+        with:
+          version: '0.13.8'
+          checksum: ${{ env.UV_SHA }}
+          enable-cache: false
+      - name: Select native Python
+        id: python
+        if: ${{ !cancelled() && steps.uv.outcome == 'success' }}
+        run: |
+          uv venv --managed-python --python 3.14.0 "$RUNNER_TEMP/venv"
+          if [[ $RUNNER_OS == Windows ]]; then bin=Scripts; else bin=bin; fi
+          echo "$RUNNER_TEMP/venv/$bin" >> "$GITHUB_PATH"
+      - name: Install catalog Node
+        id: node
+        if: &checked-out ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir -p node-bin
+          curl -fsSLo node.asset "https://nodejs.org/dist/v24.22.1/$NODE_ASSET"
+          if [[ $RUNNER_OS == macOS ]]; then sum=(shasum -a 256); else sum=(sha256sum); fi
+          printf '%s  node.asset\n' "$NODE_SHA" | "${sum[@]}" -c -
+          if [[ $RUNNER_OS == Windows ]]; then
+            mv node.asset node-bin/node.exe
+          else
+            tar -xzf node.asset -C node-bin --strip-components=2 "${NODE_ASSET%.tar.gz}/bin/node"
+          fi
+          echo "$RUNNER_TEMP/node-bin" >> "$GITHUB_PATH"
+      - name: Install native Rust tools
+        id: rust
+        if: *checked-out
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          export CARGO_HOME="$RUNNER_TEMP/cargo" RUSTUP_HOME="$RUNNER_TEMP/rustup"
+          bin="$CARGO_HOME/bin"
+          exe=''
+          if [[ $RUNNER_OS == Windows ]]; then bin=$(cygpath -u "$bin"); exe=.exe; fi
+          export PATH="$bin:$PATH"
+          cd "$RUNNER_TEMP"
+          curl -fsSLo "rustup-init$exe" "https://static.rust-lang.org/rustup/archive/1.29.3/$TARGET/rustup-init$exe"
+          curl -fsSLo nextest.asset "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.143/cargo-nextest-0.9.143-$NEXTEST_ARCHIVE"
+          if [[ $RUNNER_OS == macOS ]]; then sum=(shasum -a 256); else sum=(sha256sum); fi
+          printf '%s  %s\n' "$RUSTUP_SHA" "rustup-init$exe" "$NEXTEST_SHA" nextest.asset | "${sum[@]}" -c -
+          chmod +x "rustup-init$exe"
+          "./rustup-init$exe" -y --default-toolchain none --no-modify-path
+          if [[ $RUNNER_OS == Windows ]]; then
+            /c/Windows/System32/tar.exe -xf nextest.asset -C "$(cygpath -w "$bin")" cargo-nextest.exe
+          else
+            tar -xzf nextest.asset -C "$bin" cargo-nextest
+          fi
+          cd "$GITHUB_WORKSPACE/$PRODUCT"
+          test -f rust-toolchain.toml
+          echo 'dee2762203c22dd667fb6cce6a742648d349936e4ed5060ac5cb016791f1a415  ci/nextest.toml' | "${sum[@]}" -c -
+          # rustup reads the checked-in pin and components in this directory.
+          test "$(rustup show active-toolchain | cut -d' ' -f1)" = "1.100.0-$TARGET"
+          printf 'CARGO_HOME=%s\nRUSTUP_HOME=%s\n' "$CARGO_HOME" "$RUSTUP_HOME" >> "$GITHUB_ENV"
+          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
+      - name: Write the Cargo overlay
+        id: overlay
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        run: |
+          repos=("$PRODUCT")
+          mkdir -p .cargo
+          {
+            echo '[patch.crates-io]'
+            for repo in "${repos[@]}"; do
+              (cd "$repo" && cargo metadata --locked --offline --no-deps --format-version 1) |
+                jq -r '.packages[] | "\(.name) = { path = \(.manifest_path | sub("[/\\\\]Cargo.toml$"; "") | @json) }"'
+            done
+          } > .cargo/config.next
+          mv .cargo/config.next .cargo/config.toml
+      - name: Audit locked dependencies
+        if: runner.os == 'Linux'
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          cargo install --root "$RUNNER_TEMP/tools" --locked cargo-audit --version 0.22.2
+          git init "$RUNNER_TEMP/advisory-db"
+          git -C "$RUNNER_TEMP/advisory-db" fetch --depth 1 https://github.com/RustSec/advisory-db c3bfc744988d97c35a95fa8f1e5756ca3eda8792
+          git -C "$RUNNER_TEMP/advisory-db" checkout --detach FETCH_HEAD
+          python -B scripts/native_ci.py advisories --database "$RUNNER_TEMP/advisory-db" \
+            --audit-executable "$RUNNER_TEMP/tools/bin/cargo-audit" --output "$RUNNER_TEMP/advisories"
+          cargo install --root "$RUNNER_TEMP/tools" --locked cargo-deny --version 0.22.0
+          cargo fetch --locked
+          PATH="$RUNNER_TEMP/tools/bin:$PATH" cargo deny --locked check bans licenses sources
+      - name: Formatting and recorded lint sites
+        if: runner.os == 'Linux'
+        working-directory: ${{ env.PRODUCT }}
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          cargo fetch --locked
+          cargo fmt --all -- --check
+          base=$(git merge-base HEAD "refs/remotes/origin/$DEFAULT_BRANCH" 2>/dev/null) || {
+            echo "Cannot determine the branch point with origin/$DEFAULT_BRANCH." >&2
+            exit 1
+          }
+          CARGO_TARGET_DIR="$RUNNER_TEMP/target" python -B ci/lint-sites.py --base "$base"
+      - name: regen-default
+        if: &rust-suite-ready ${{ !cancelled() && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        env:
+          PROFILE: default
+        run: &regen-rust-suite |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          packages=(-p regen-core -p regen-formats -p regen-build -p regen-cli
+                    -p regen-state -p regen-host -p regen-render -p regen-dev
+                    -p regen-assets -p regen-db)
+          base=(--locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target")
+          binary="$RUNNER_TEMP/target/$TARGET/release/regen"
+          if [[ $RUNNER_OS == Windows ]]; then binary+=.exe; fi
+          cargo fetch --locked --target "$TARGET"
+          features=()
+          if [[ $PROFILE == minimal ]]; then features=(--no-default-features); else packages+=(-p regen-allocation-tests); fi
+          common=("${base[@]}" "${packages[@]}" "${features[@]}")
+          selection=("${common[@]}" --all-targets --config-file ci/nextest.toml --profile ci)
+          cargo test --no-run --all-targets "${common[@]}"
+          cargo nextest list "${selection[@]}" --message-format json > "$RUNNER_TEMP/nextest-list-$PROFILE.json"
+          cargo nextest run "${selection[@]}" --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast
+          cargo test --doc "${common[@]}" -- --test-threads=2
+          cargo build --release --bin regen -p regen-cli "${base[@]}" "${features[@]}"
+
+          python -I -B - "$binary" "$PROFILE" <<'PY'
+          import hashlib
+          from html import escape
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+          import tomllib
+
+          binary, profile = sys.argv[1:]
+          version = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
+          examples = Path("examples/diagrams").resolve()
+
+          def snapshot(directory):
+              return {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+
+          with tempfile.TemporaryDirectory(prefix="regen-smoke-") as temporary:
+              root = Path(temporary)
+
+              def invoke(*args, data=None, expected=0):
+                  result = subprocess.run([binary, *args], cwd=root, input=data, capture_output=True, timeout=30)
+                  assert (result.returncode != 0 if expected is None else result.returncode == expected), result
+                  return result.stdout
+
+              operations = json.loads(invoke("capabilities"))["operations"]
+              mappings = next(op["mappings"] for op in operations if op["id"] == "regen.map")
+              assert mappings == {"clippy-jsonl": profile != "minimal", "sarif": profile != "minimal", "junit": False}
+              invoke("--help")
+              assert invoke("--version").decode().strip() == f"regen {version}"
+              source = b'{"title":"generic public fixture","value":false}\r\n'
+              index = ("source-index", "--format", "json", "--json")
+              observed = json.loads(invoke(*index, data=source))
+              assert observed["bytes"] == len(source) and observed["sha256"] == hashlib.sha256(source).hexdigest()
+              assert observed["nodes"] and observed["source_format"] == "json"
+              invoke(*index, data=b'{"x":1,"x":2}', expected=2)
+              invoke(*index, data=b"x" * (8 * 1024 * 1024 + 1), expected=5)
+              yaml = ("source-index", "--format", "yaml", "--json")
+              if profile == "minimal":
+                  invoke(*yaml, data=b"value: true\n", expected=3)
+              else:
+                  assert json.loads(invoke(*yaml, data=b"value: true\n"))["nodes"]
+                  for kind, name in (("site", "home.json"), ("report", "report.json")):
+                      init = ("init", "--kind", kind, "--output", kind, "--json")
+                      build = ("run", "--root", kind, "--json")
+                      invoke(*init)
+                      invoke(*build)
+                      public = root / kind / "public"
+                      assert (public / "index.html").is_file()
+                      before = snapshot(public)
+                      invoke(*init, expected=None)
+                      path = root / kind / name
+                      original = path.read_bytes()
+                      path.write_bytes(b"{broken")
+                      invoke(*build, expected=None)
+                      assert snapshot(public) == before
+                      path.write_bytes(original)
+                      events = invoke("preview", "--root", kind, "--ticks", "1", "--json", data=b"")
+                      events = [json.loads(line) for line in events.splitlines()]
+                      assert events[0]["event"] == "watch_started"
+                      assert any(event.get("status", {}).get("latest_attempt") == "installed" for event in events)
+
+                  path = root / "input.json"
+                  path.write_bytes(b'{"n":9007199254740993,"enabled":false}\n')
+                  roundtrip = ("roundtrip", "--from", "json", "--via", "toml", "--input", "input.json",
+                               "--output", "roundtrip", "--relation", "json-values", "--json")
+                  report = json.loads(invoke(*roundtrip))
+                  output = root / "roundtrip"
+                  reconstructed = (output / "reconstructed.json").read_bytes()
+                  def number(text):
+                      return ("number", text)
+
+                  parse = dict(object_pairs_hook=lambda pairs: ("object", pairs), parse_int=number, parse_float=number)
+                  assert json.loads(reconstructed, **parse) == json.loads(path.read_bytes(), **parse)
+                  assert report["relation"]["verdict"] == "pass"
+                  def binding(data):
+                      return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+                  assert all(report["reconstructed_output"][key] == value for key, value in binding(reconstructed).items())
+                  before = snapshot(output)
+                  path.write_bytes(b'{"value":null}')
+                  invoke(*roundtrip, expected=None)
+                  assert snapshot(output) == before
+
+                  (root / "records.jsonl").write_bytes(b' {"value":false}\r\n{"value":false}\n')
+                  invoke("normalize", "--format", "jsonl", "--input", "records.jsonl", "--output", "jsonl", "--json")
+                  assert (root / "jsonl/result.jsonl").read_bytes() == b'{"value":false}\n{"value":false}\n'
+
+                  books = (
+                      "graph/architecture", "graph/flowchart", "graph/state-machine", "graph/tree",
+                      "graph/high-level", "graph/data-flow", "graph/dependency-graph", "graph/assurance-case",
+                      "structured/kanban", "structured/deployment", "structured/uml-class",
+                      "structured/database-schema", "spatial/architecture-delta", "spatial/loop",
+                      "spatial/exploded-axonometric", "palette-mappings",
+                  )
+
+                  def consume(name, source, *controls):
+                      path.write_bytes(source)
+                      cli = json.loads(invoke("diagram", "--input", "input.json", "--output", name, "--json", *controls))
+                      products = snapshot(root / name)
+                      assert {p.as_posix() for p in products} == {"index.html", "diagram-data.json", "regen-diagram.json"}
+                      assert products[Path("diagram-data.json")] == source
+                      book = json.loads(source)
+                      page = products[Path("index.html")].decode()
+                      description = f'{book["id"]}-description'
+                      assert f'aria-describedby="{description}"' in page
+                      assert f'id="{description}">{escape(book["description"], quote=False)}</p>' in page
+                      receipt = json.loads(products[Path("regen-diagram.json")])
+                      assert cli["diagram"] == receipt and receipt["format"] == "regen.diagram-results/1"
+                      assert receipt["evidence_status"] == "presentation-not-evidence"
+                      assert receipt["selected_view"] == (controls[-1] if controls else json.loads(source)["root"])
+                      assert all(receipt["source"][key] == value for key, value in binding(source).items())
+                      assert sorted(p["destination"] for p in receipt["payloads"]) == ["diagram-data.json", "index.html"]
+                      for payload in receipt["payloads"]:
+                          assert all(payload["artifact"][key] == value for key, value in
+                                     binding(products[Path(payload["destination"])]).items())
+
+                  sources = {name: (examples / f"{name}.json").read_bytes() for name in books}
+                  for number, source in enumerate(sources.values()):
+                      consume(f"diagram-{number}", source)
+
+                  architecture = sources["graph/architecture"]
+                  nested = json.loads(architecture)
+                  shared = next(node["child"] for view in nested["views"] for node in view["nodes"] if node.get("child"))
+                  first = next(view for view in nested["views"] if view["id"] == nested["root"])
+                  next(node for node in first["nodes"] if not node.get("child"))["child"] = "second-parent"
+                  nested["views"].append({
+                      "id": "second-parent", "title": "Second parent", "description": "Shared-child navigation fixture.",
+                      "size": "fit", "layout": {"kind": "architecture"},
+                      "nodes": [{"id": first["nodes"][0]["id"], "label": "Shared detail", "child": shared}], "edges": [],
+                  })
+                  consume("diagram-shared-child", json.dumps(nested, indent=2).replace("\n", "\r\n").encode(), "--view", shared)
+
+                  invalid = [b"{broken", b'{"id":"duplicate",' + architecture.lstrip()[1:]]
+                  for source, mutate in (
+                      (architecture, lambda v: v["layout"].update(kind="not_a_layout")),
+                      (architecture, lambda v: v["nodes"][0].update(child="absent")),
+                      (architecture, lambda v: v["nodes"][0].update(child=v["id"])),
+                      (architecture, lambda v: v["edges"][0].update(to="absent")),
+                      (sources["spatial/exploded-axonometric"], lambda v: v.update(size="doc_inline")),
+                      (sources["spatial/architecture-delta"], lambda v: v["nodes"][0]["data"].update(status="added")),
+                  ):
+                      book = json.loads(source)
+                      mutate(book["views"][0])
+                      invalid.append(json.dumps(book).encode())
+                  for source in invalid:
+                      path.write_bytes(source)
+                      invoke("diagram", "--input", "input.json", "--output", "refused", "--json", expected=None)
+                      assert path.read_bytes() == source and not (root / "refused").exists()
+          PY
+      - name: regen-minimal
+        if: *rust-suite-ready
+        working-directory: ${{ env.PRODUCT }}
+        env:
+          PROFILE: minimal
+        run: *regen-rust-suite
+      - name: regen-optional-formats
+        if: *rust-suite-ready
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          selection=(--locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target/requirements"
+                     -p regen-formats -p regen-render -p regen-cli --features "$(python scripts/native_ci.py optional-features)"
+                     --all-targets --config-file ci/nextest.toml --profile ci)
+          cargo nextest list "${selection[@]}" --message-format json > "$RUNNER_TEMP/requirements-tests.json"
+          python - "$RUNNER_TEMP/requirements-tests.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              suites = json.load(f)["rust-suites"]
+          required = {f"regen-formats::{name}" for name in "csv reqif xml xml_profiles report_map_junit rst rst_needs needs_json needs_config id_pattern sysml sysml_json requirements requirements_view requirements_contracts".split()}
+          required.update(("regen-formats", "regen-cli::mcp", "regen-cli::mcp_parity", "regen-cli::requirements_cases", "regen-cli::measure", "regen-render::html_conversion", "regen-render::upstream_commonmark"))
+          runnable = {name for name, s in suites.items() if any(not t["ignored"] for t in s["testcases"].values())}
+          if missing := sorted(required - runnable):
+              sys.exit(f"No runnable test for {', '.join(missing)}")
+          for suite, prefixes in {
+              "regen-formats": ("document_profile_tests::", "xml::tree::tests::"),
+              "regen-formats::sysml_json": ("graph_and_view_round_trip", "mapped_sysml_json_project_conversions", "project_requirements_return_in_textual_notation"),
+              "regen-formats::requirements": ("the_tables_of_this_build_are_their_twins",),
+              "regen-formats::requirements_view": ("a_view_outside_its_model_or_ambiguous_in_its_addresses_is_refused",),
+              "regen-formats::requirements_contracts": ("models_are_closed_data_and_equal_the_compiled_kinds",),
+              "regen-cli::mcp": ("served::junit_example_matches_cli_and_mcp",),
+              "regen-cli::mcp_parity": ("document_profiles_match_on_both_transports", "every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does"),
+              "regen-cli::measure": ("xml_tables_agree_with_measured_values_and_inversion", "xml_comment_links_its_source_bytes_to_the_exchange_string", "sysml_json_tables_agree_with_the_project_conversions", "rules_and_model_print_what_this_build_declares"),
+          }.items():
+              tests = [name for name, case in suites[suite]["testcases"].items() if not case["ignored"]]
+              for prefix in prefixes:
+                  if not any(name.startswith(prefix) for name in tests):
+                      sys.exit(f"No runnable {suite} test for {prefix}")
+          PY
+          cargo nextest run "${selection[@]}" --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast
+          binary="$RUNNER_TEMP/target/requirements/$TARGET/debug/regen"
+          if [[ $RUNNER_OS == Windows ]]; then binary+=.exe; fi
+          "$binary" capabilities | python -c 'import json,sys; assert next(op["mappings"] for op in json.load(sys.stdin)["operations"] if op["id"] == "regen.map") == {"clippy-jsonl": True, "sarif": True, "junit": True}'
+      - name: Remove the optional format build outputs
+        if: ${{ !cancelled() }}
+        run: rm -rf -- "$RUNNER_TEMP/target/requirements/$TARGET" "$RUNNER_TEMP/target/requirements/debug"
+      - name: regen-full
+        if: *rust-suite-ready
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          cargo nextest run --locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target" \
+            -p regen-cli --all-features --all-targets --config-file ci/nextest.toml --profile ci \
+            --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast
+      - name: First-use examples
+        if: *rust-suite-ready
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          python -B ci/first-use.py
+      - name: Build and check the guide
+        if: runner.os == 'Linux'
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          python -B scripts/documentation.py --profile guide --output "$RUNNER_TEMP/guide"
+          python -B scripts/check_guide_pages.py "$RUNNER_TEMP/guide"
+      - name: regen-node
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          roots=(extensions/regen-browser crates/regen-dev/browser
+                 crates/regen-dev/tests/dash_browser crates/regen-state/browser
+                 crates/regen-state/examples/browser crates/regen-state/tests
+                 examples/logo-studio
+                 crates/regen-render/src/exploration crates/regen-render/src/diagram
+                 examples/diagram-studio)
+          entries=(crates/regen-dev/src/client.js crates/regen-dev/tests/client.test.cjs
+                   crates/regen-render/tests/embedded.browser.test.mjs crates/regen-render/tests/viewport.browser.mjs
+                   crates/regen-render/tests/review-groups.test.cjs
+                   crates/regen-render/src/viewport/component.js crates/regen-render/src/showcase/component.js
+                   crates/regen-render/src/explorer/component.js crates/regen-render/src/graph/reader.js)
+          for path in "${roots[@]}"; do test -d "$path" && test ! -L "$path" || exit 1; done
+          for path in "${entries[@]}"; do test -f "$path" && test ! -L "$path" || exit 1; done
+          git ls-files -z -- "${roots[@]}" "${entries[@]}" > "$RUNNER_TEMP/node-sources"
+          tests=()
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              *.js|*.mjs|*.cjs)
+                test -f "$path" && test ! -L "$path" || exit 1
+                node --check "$path"
+                if [[ $path == *.test.* && $path != extensions/regen-browser/test/browser.native.test.mjs && $path != crates/regen-render/tests/embedded.browser.test.mjs ]]; then
+                  tests+=("$path")
+                fi
+                ;;
+            esac
+          done < "$RUNNER_TEMP/node-sources"
+          test "${#tests[@]}" -gt 0
+          node --test "${tests[@]}"
+      - name: regen-embedded
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.node.outcome == 'success' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          cargo fetch --locked --target "$TARGET"
+          cargo build --locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target" \
+            -p regen-cli -p regen-render --features regen-cli/graph,regen-cli/reqif,regen-cli/sysml,regen-render/exploration \
+            --bin regen --example exploration_consumer --example graph_consumer --example showcase_rows --example coverage_scene
+          pages=$(python -B scripts/embedded_pages.py "$RUNNER_TEMP/target/$TARGET/debug" "$RUNNER_TEMP/embedded-pages")
+          if [[ "$(id -u)" == 0 ]]; then export HOME=/root; fi
+          export FIREFOX=/usr/bin/firefox
+          REGEN_VIEWPORT_PAGES="$pages" timeout --kill-after=15s 480s node --test --test-reporter=tap crates/regen-render/tests/embedded.browser.test.mjs | tee "$RUNNER_TEMP/embedded.tap"
+          grep -Eq '^# skipped 0[[:space:]]*$' "$RUNNER_TEMP/embedded.tap"
+      - name: regen-python
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          python -B scripts/pack_frame_controls.py --check
+          python -I -B - <<'PY'
+          import os
+          import sys
+          import unittest
+
+          sys.path.insert(0, "scripts")
+          modules = [
+              "test_check_guide_pages", "test_documentation_cache",
+              "test_documentation", "test_asset_sources",
+              "test_release", "test_release_workflow",
+              "test_native_ci.PublicEvidence.test_workflow_selects_systems_for_contributors",
+              "test_native_ci.PublicEvidence.test_preview_selection_covers_nondefault_format_features",
+          ]
+          if sys.platform == "win32":
+              modules.remove("test_documentation_cache")
+              modules.remove("test_asset_sources")
+
+          class GuardLoader(unittest.TestLoader):
+              def getTestCaseNames(self, case):
+                  names = super().getTestCaseNames(case)
+                  if sys.platform in ("win32", "darwin") and case.__module__ == "test_documentation":
+                      exact_case = "test_exact_case_output_requires_explicit_scope_and_preserves_both_targets"
+                      return [name for name in names if name != exact_case]
+                  return names
+
+          suite = GuardLoader().loadTestsFromNames(modules)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          allowed_skip = (
+              "test_asset_sources.SourceCustody."
+              "test_unreadable_directory_cannot_hide_unexpected_population"
+              if getattr(os, "geteuid", lambda: -1)() == 0 else None
+          )
+          unexpected_skips = False
+          for test, _ in result.skipped:
+              if test.id() == allowed_skip:
+                  print(f"Accepted root-only skip: {allowed_skip}")
+              else:
+                  unexpected_skips = True
+          sys.exit(not result.wasSuccessful() or not result.testsRun or unexpected_skips)
+          PY
+      - name: Record remaining disk
+        if: ${{ !cancelled() }}
+        run: df -h . / 2>/dev/null || echo 'Disk reading unavailable.'
+
+  macos:
+    timeout-minutes: *suite-timeout
+    if: >-
+      github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'macos')) ||
+      (github.event_name == 'push' && (startsWith(github.ref_name, 'ci/all/') || startsWith(github.ref_name, 'ci/macos/')))
+    name: *suite-name
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            image: xcode-27
+            rustup_sha: 63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f
+            nextest_archive: universal-apple-darwin.tar.gz
+            nextest_sha: 4830d430411148d17602a75cc880bfb4dc8dac153dea59a48a2ef4cc93577f07
+            uv_sha: 6b71028a6b904f2ae3340ef52e595512de807d06c0a20eaef2f692581b246558
+            node_asset: node-v24.22.1-darwin-arm64.tar.gz
+            node_sha: 89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7
+    runs-on: *suite-image
+    env: *suite-env
+    steps: *suite-steps
+
+  windows:
+    timeout-minutes: *suite-timeout
+    if: >-
+      github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'windows')) ||
+      (github.event_name == 'push' && (startsWith(github.ref_name, 'ci/all/') || startsWith(github.ref_name, 'ci/windows/')))
+    name: *suite-name
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            image: windows-2025-vs2026
+            rustup_sha: 38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db
+            nextest_archive: x86_64-pc-windows-msvc.zip
+            nextest_sha: c670ba18e8731fd2eff33a47af33a0fa53d1afa6d0678344e82dc6f8fc7344ac
+            uv_sha: 529e78a9cec6cd7e3e014f7ecd8bda0c113969d4ed0f2efeedb85c30943325b8
+            node_asset: win-x64/node.exe
+            node_sha: d702daa815eabbff763c7d3808e235cf031cf2ca70211b56847bc72f51e240e5
+    runs-on: *suite-image
+    env: *suite-env
+    steps: *suite-steps

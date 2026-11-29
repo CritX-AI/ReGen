@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "regen.assets-config/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "files", "resources", "loss_policy", "comparison"],
+  "properties": {
+    "format": {"const": "regen.assets-config/1"},
+    "files": {"type": "array", "maxItems": 1024, "items": {"$ref": "#/$defs/file"}},
+    "resources": {"type": "array", "maxItems": 1024, "items": {"$ref": "#/$defs/resource"}},
+    "loss_policy": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+    "comparison": {"enum": ["not_requested", "source_exact", "normalized_structure"]}
+  },
+  "$defs": {
+    "dependencies": {"type": "array", "maxItems": 1024, "items": {"type": "object", "additionalProperties": false, "required": ["request", "target"], "properties": {"request": {"type": "string", "minLength": 1, "maxLength": 4096}, "target": {"type": "string", "minLength": 1, "maxLength": 4096}}}},
+    "file": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact", "path", "output_id", "output_path", "source_support_id", "mode", "minify", "stage_owner", "notices", "dependencies"],
+      "properties": {
+        "artifact": {"type": "string", "minLength": 1, "maxLength": 128},
+        "path": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "output_id": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "output_path": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "source_support_id": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "mode": {"enum": ["opaque", "script", "module", "stylesheet"]},
+        "minify": {"type": "boolean"},
+        "stage_owner": {"type": "string", "minLength": 1, "maxLength": 128},
+        "notices": {"type": "array", "maxItems": 1024, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
+        "dependencies": {"$ref": "#/$defs/dependencies"}
+      }
+    },
+    "resource": {
+      "type": "object", "additionalProperties": false,
+      "required": ["logical_id", "syntax", "mode", "aliases", "dependencies"],
+      "properties": {
+        "logical_id": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "syntax": {"enum": ["opaque", "css", "javascript", "scss", "sass"]},
+        "mode": {"enum": ["opaque", "stylesheet", "script", "module"]},
+        "aliases": {"type": "array", "maxItems": 1024, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 4096}},
+        "dependencies": {"$ref": "#/$defs/dependencies"}
+      }
+    }
+  }
+}

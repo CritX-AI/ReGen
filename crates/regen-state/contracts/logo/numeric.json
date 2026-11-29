@@ -1,0 +1,8 @@
+{
+  "format": "regen.logo-numeric/1",
+  "integer_tokens": "exact decimal-integer admission",
+  "revision_maximum": 9007199254740991,
+  "geometry": "bounded integer coordinates and deterministic integer division",
+  "color": "four explicit sRGB hexadecimal inks; no colorimetric or print qualification",
+  "serialization": "compact UTF8 JSON; no Unicode normalization"
+}

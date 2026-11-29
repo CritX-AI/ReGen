@@ -1,0 +1,1 @@
+{"current_version": "1", "versions": {"1": {"needs": {"A1": {"blocks": ["A2"], "content": "", "id": "A1", "title": "T", "type": "req"}}, "needs_schema": {"properties": {"blocks": {"default": [], "field_type": "links"}}}}}}

@@ -1,0 +1,85 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST to needs.json: fixtures",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "brake",
+   "input": "inputs/requirements/rst/brake.rst",
+   "reference": "inputs/requirements/rst/brake.needs.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "trace",
+   "input": "inputs/requirements/rst/trace.rst",
+   "reference": "inputs/requirements/rst/trace.needs.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "values",
+   "input": "inputs/requirements/rst/values.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "manual",
+   "input": "inputs/requirements/rst/manual.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "computed",
+   "input": "inputs/requirements/rst/computed.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_dynamic_value"
+   }
+  },
+  {
+   "id": "dynamic",
+   "input": "inputs/requirements/rst/refused/dynamic.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_dynamic_value"
+   }
+  },
+  {
+   "id": "template",
+   "input": "inputs/requirements/rst/refused/template.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_template"
+   }
+  },
+  {
+   "id": "computed-directive",
+   "input": "inputs/requirements/rst/refused/computed-directive.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_computed_directive"
+   }
+  },
+  {
+   "id": "link-order",
+   "input": "inputs/requirements/rst/refused/link-order.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "needs_json_link_order"
+   }
+  },
+  {
+   "id": "canonical-form",
+   "input": "inputs/requirements/rst/refused/canonical-form.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_canonical_form"
+   }
+  }
+ ]
+}

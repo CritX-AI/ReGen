@@ -1,0 +1,53 @@
+[needs]
+id_required = true
+id_regex = "^[A-Za-z][A-Za-z0-9_-]*$"
+title_optional = true
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+[needs.types.spec]
+title = "Requirement definition"
+prefix = "D_"
+[needs.types.part]
+title = "Part"
+prefix = "P_"
+[needs.types.hardware]
+title = "Part definition"
+prefix = "H_"
+[needs.types.test]
+title = "Verification case"
+prefix = "V_"
+[needs.types.case_def]
+title = "Verification case definition"
+prefix = "C_"
+
+[needs.fields.temperature]
+schema = { type = "integer", minimum = -100, maximum = 100 }
+[needs.fields.fraction]
+schema = { type = "number", minimum = -100, maximum = 100 }
+[needs.fields.label]
+schema = { type = "string" }
+[needs.fields.enabled]
+schema = { type = "boolean" }
+[needs.fields.a]
+schema = { type = "integer", minimum = -100, maximum = 100 }
+[needs.fields.b]
+schema = { type = "number", minimum = -100, maximum = 100 }
+[needs.fields.c]
+schema = { type = "boolean" }
+[needs.fields.d]
+schema = { type = "string" }
+
+[needs.links.verifies]
+outgoing = "verifies"
+incoming = "is verified by"
+[needs.links.satisfies]
+outgoing = "satisfies"
+incoming = "is satisfied by"
+[needs.links.refines]
+outgoing = "refines"
+incoming = "is refined by"
+[needs.links.derives]
+outgoing = "derives"
+incoming = "is derived by"

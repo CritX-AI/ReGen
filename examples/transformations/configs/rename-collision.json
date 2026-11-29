@@ -1,0 +1,11 @@
+{
+  "format": "regen.rename-config/1",
+  "at": [],
+  "fields": [
+    {
+      "source": "a",
+      "destination": "b"
+    }
+  ],
+  "collision": "reject"
+}

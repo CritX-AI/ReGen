@@ -1,0 +1,83 @@
+{
+ "format": "critx.example-format-chain/1",
+ "title": "Requirements into a model",
+ "files": [
+  {
+   "id": "satellite-reqif",
+   "path": "satellite.reqif",
+   "label": "satellite.reqif",
+   "role": "input"
+  },
+  {
+   "id": "satellite-sysml",
+   "path": "satellite.sysml",
+   "label": "satellite.sysml",
+   "role": "output"
+  },
+  {
+   "id": "satellite-sysml-json",
+   "path": "satellite.sysml.json",
+   "label": "satellite.sysml.json",
+   "role": "read-back"
+  },
+  {
+   "id": "requirements-rst",
+   "path": "requirements.rst",
+   "label": "requirements.rst",
+   "role": "output"
+  },
+  {
+   "id": "ubproject-toml",
+   "path": "ubproject.toml",
+   "label": "ubproject.toml",
+   "role": "configuration"
+  },
+  {
+   "id": "mapping-json",
+   "path": "mapping.json",
+   "label": "mapping.json",
+   "role": "mapping"
+  },
+  {
+   "id": "loss-json",
+   "path": "loss.json",
+   "label": "loss.json",
+   "role": "loss"
+  }
+ ],
+ "steps": [
+  {
+   "from": "satellite-reqif",
+   "to": "satellite-sysml",
+   "label": "Model",
+   "title": "ReqIF into a SysML v2 model",
+   "metrics": "measure/model/regen-metrics.json",
+   "command": [
+    "mkdir -p out/measure",
+    "regen measure --from reqif --to sysml --input satellite.reqif --output out/measure/model --destination satellite.sysml --trace --mapping mapping.json --loss loss.json",
+    "regen convert --from sysml --to json --input satellite.sysml --output out/measure/model-read-back --destination satellite.sysml.json"
+   ],
+   "mapping": "mapping-json",
+   "loss": "loss-json",
+   "read_back": "satellite-sysml-json"
+  },
+  {
+   "from": "satellite-reqif",
+   "to": "requirements-rst",
+   "label": "Document",
+   "title": "ReqIF into Sphinx-Needs RST",
+   "metrics": "measure/document/regen-metrics.json",
+   "command": [
+    "mkdir -p out/measure",
+    "regen measure --from reqif --to rst-needs --input satellite.reqif --output out/measure/document --destination requirements.rst --trace --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json"
+   ],
+   "needs_config": "ubproject-toml",
+   "mapping": "mapping-json",
+   "loss": "loss-json"
+  }
+ ],
+ "explore": {
+  "trace": "measure/model/regen-trace.json",
+  "metrics": "measure/model/regen-metrics.json"
+ }
+}

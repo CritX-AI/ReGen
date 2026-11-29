@@ -1,0 +1,494 @@
+{
+ "format": "regen.requirements-conversions/1",
+ "conversions": [
+  {
+   "id": "same-profile",
+   "source": "reqif",
+   "target": "reqif",
+   "inverse": null,
+   "preformatted": "bytes",
+   "otherwise": "reqif-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [],
+   "package": "B"
+  },
+  {
+   "id": "same-profile",
+   "source": "rst-needs",
+   "target": "rst-needs",
+   "inverse": null,
+   "preformatted": "bytes",
+   "otherwise": "rst-needs-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [
+    "needs configuration"
+   ],
+   "package": "C"
+  },
+  {
+   "id": "same-profile",
+   "source": "needs-json",
+   "target": "needs-json",
+   "inverse": null,
+   "preformatted": "bytes",
+   "otherwise": "needs-json-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [],
+   "package": "C"
+  },
+  {
+   "id": "same-profile",
+   "source": "sysml",
+   "target": "sysml",
+   "inverse": null,
+   "preformatted": "bytes",
+   "otherwise": "sysml-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [],
+   "package": "D"
+  },
+  {
+   "id": "reqif-to-json-checked",
+   "source": "reqif",
+   "target": "json",
+   "inverse": "json-to-reqif-checked",
+   "preformatted": "bytes",
+   "otherwise": "reqif-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [],
+   "package": "B"
+  },
+  {
+   "id": "json-to-reqif-checked",
+   "source": "json",
+   "target": "reqif",
+   "inverse": "reqif-to-json-checked",
+   "preformatted": "bytes",
+   "otherwise": "json-values",
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss"
+   ],
+   "resources": [
+    "requirements mapping"
+   ],
+   "package": "B"
+  },
+  {
+   "id": "rst-needs-to-json-checked",
+   "source": "rst-needs",
+   "target": "json",
+   "inverse": "json-to-rst-needs-checked",
+   "preformatted": "bytes",
+   "otherwise": "rst-needs-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [
+    "needs configuration"
+   ],
+   "package": "C"
+  },
+  {
+   "id": "json-to-rst-needs-checked",
+   "source": "json",
+   "target": "rst-needs",
+   "inverse": "rst-needs-to-json-checked",
+   "preformatted": "bytes",
+   "otherwise": "json-values",
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss"
+   ],
+   "resources": [
+    "needs configuration"
+   ],
+   "package": "C"
+  },
+  {
+   "id": "sysml-to-json-checked",
+   "source": "sysml",
+   "target": "json",
+   "inverse": "json-to-sysml-checked",
+   "preformatted": "bytes",
+   "otherwise": "sysml-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [],
+   "package": "D"
+  },
+  {
+   "id": "json-to-sysml-checked",
+   "source": "json",
+   "target": "sysml",
+   "inverse": "sysml-to-json-checked",
+   "preformatted": "bytes",
+   "otherwise": "json-values",
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss",
+    "rich-text-reduction"
+   ],
+   "resources": [
+    "requirements mapping"
+   ],
+   "package": "D"
+  },
+  {
+   "id": "reqif-to-rst-needs",
+   "source": "reqif",
+   "target": "rst-needs",
+   "inverse": "rst-needs-to-reqif",
+   "preformatted": "none",
+   "otherwise": "none",
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss",
+    "rich-text-reduction",
+    "authored-values-only"
+   ],
+   "resources": [
+    "needs configuration",
+    "requirements mapping",
+    "loss selection"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "rst-needs-to-reqif",
+   "source": "rst-needs",
+   "target": "reqif",
+   "inverse": "reqif-to-rst-needs",
+   "preformatted": "bytes",
+   "otherwise": "rst-needs-values",
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss",
+    "rich-text-reduction",
+    "authored-values-only"
+   ],
+   "resources": [
+    "needs configuration",
+    "requirements mapping",
+    "loss selection"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "reqif-to-sysml",
+   "source": "reqif",
+   "target": "sysml",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss",
+    "rich-text-reduction",
+    "authored-values-only",
+    "mapping-exclusion"
+   ],
+   "resources": [
+    "requirements mapping",
+    "loss selection"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "sysml-to-reqif",
+   "source": "sysml",
+   "target": "reqif",
+   "inverse": "reqif-to-sysml",
+   "preformatted": "bytes",
+   "otherwise": "sysml-values",
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss"
+   ],
+   "resources": [
+    "requirements mapping",
+    "loss selection"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "rst-needs-to-sysml",
+   "source": "rst-needs",
+   "target": "sysml",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss",
+    "rich-text-reduction",
+    "authored-values-only",
+    "mapping-exclusion"
+   ],
+   "resources": [
+    "needs configuration",
+    "requirements mapping",
+    "loss selection"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "sysml-to-rst-needs",
+   "source": "sysml",
+   "target": "rst-needs",
+   "inverse": "rst-needs-to-sysml",
+   "preformatted": "bytes",
+   "otherwise": "sysml-values",
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss"
+   ],
+   "resources": [
+    "needs configuration",
+    "requirements mapping",
+    "loss selection"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "rst-needs-to-needs-json",
+   "source": "rst-needs",
+   "target": "needs-json",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss",
+    "authored-values-only",
+    "outline-loss"
+   ],
+   "resources": [
+    "needs configuration",
+    "loss selection"
+   ],
+   "package": "C"
+  },
+  {
+   "id": "needs-json-to-rst-needs",
+   "source": "needs-json",
+   "target": "rst-needs",
+   "inverse": "rst-needs-to-needs-json",
+   "preformatted": "bytes",
+   "otherwise": "needs-json-values",
+   "policies": [
+    "normalization-loss",
+    "needs-computed-fields"
+   ],
+   "resources": [
+    "needs configuration",
+    "loss selection"
+   ],
+   "package": "C"
+  },
+  {
+   "id": "reqif-to-needs-config",
+   "source": "reqif",
+   "target": "toml",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss"
+   ],
+   "resources": [
+    "requirements mapping"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "json-records-to-requirements",
+   "source": "json",
+   "target": "json",
+   "inverse": "requirements-to-json-records",
+   "preformatted": "bytes",
+   "otherwise": "json-values",
+   "policies": [
+    "normalization-loss",
+    "mapping-exclusion"
+   ],
+   "resources": [
+    "records mapping"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "requirements-to-json-records",
+   "source": "json",
+   "target": "json",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": [
+    "normalization-loss",
+    "mapping-exclusion"
+   ],
+   "resources": [
+    "records mapping"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "same-profile",
+   "source": "sysml-json",
+   "target": "sysml-json",
+   "inverse": null,
+   "preformatted": "bytes",
+   "otherwise": "sysml-json-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [],
+   "package": "D"
+  },
+  {
+   "id": "sysml-json-to-json-checked",
+   "source": "sysml-json",
+   "target": "json",
+   "inverse": "json-to-sysml-json-checked",
+   "preformatted": "bytes",
+   "otherwise": "sysml-json-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [],
+   "package": "D"
+  },
+  {
+   "id": "json-to-sysml-json-checked",
+   "source": "json",
+   "target": "sysml-json",
+   "inverse": "sysml-json-to-json-checked",
+   "preformatted": "bytes",
+   "otherwise": "json-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [],
+   "package": "D"
+  },
+  {
+   "id": "sysml-json-to-sysml",
+   "source": "sysml-json",
+   "target": "sysml",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss"
+   ],
+   "resources": [
+    "loss selection"
+   ],
+   "package": "D"
+  },
+  {
+   "id": "sysml-to-sysml-json",
+   "source": "sysml",
+   "target": "sysml-json",
+   "inverse": "sysml-json-to-sysml",
+   "preformatted": "bytes",
+   "otherwise": "sysml-values",
+   "policies": [
+    "normalization-loss"
+   ],
+   "resources": [],
+   "package": "D"
+  },
+  {
+   "id": "sysml-json-to-reqif",
+   "source": "sysml-json",
+   "target": "reqif",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss"
+   ],
+   "resources": [
+    "requirements mapping",
+    "loss selection"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "reqif-to-sysml-json",
+   "source": "reqif",
+   "target": "sysml-json",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss",
+    "rich-text-reduction",
+    "authored-values-only",
+    "mapping-exclusion"
+   ],
+   "resources": [
+    "requirements mapping",
+    "loss selection"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "sysml-json-to-rst-needs",
+   "source": "sysml-json",
+   "target": "rst-needs",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss"
+   ],
+   "resources": [
+    "needs configuration",
+    "requirements mapping",
+    "loss selection"
+   ],
+   "package": "E"
+  },
+  {
+   "id": "rst-needs-to-sysml-json",
+   "source": "rst-needs",
+   "target": "sysml-json",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": [
+    "normalization-loss",
+    "format-residue-loss",
+    "rich-text-reduction",
+    "authored-values-only",
+    "mapping-exclusion"
+   ],
+   "resources": [
+    "needs configuration",
+    "requirements mapping",
+    "loss selection"
+   ],
+   "package": "E"
+  }
+ ],
+ "note": "The conversion modes of the requirements formats, frozen by the contract package: id, source and target by command name, the declared inverse with its two relations, the named loss policies, the resources a run binds, and the owning work package. A mode is listed here before it is implemented; a build runs one only where its package has registered it."
+}

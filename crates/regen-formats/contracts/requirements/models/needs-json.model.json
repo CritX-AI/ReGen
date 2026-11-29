@@ -1,0 +1,191 @@
+{
+ "format": "regen.format-model/1",
+ "profile": "needs-json-format1",
+ "kinds": [
+  {
+   "kind": "document",
+   "class": "document",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/root",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/member",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/items",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/item-id",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/item",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/type-ref",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/title",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/attributes",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/attribute-name",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/string",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/integer",
+   "class": "number",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/real",
+   "class": "number",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/boolean",
+   "class": "boolean",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/link-map",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/link-type",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/link-source",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/link-target",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/link",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/text",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/text-run",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/text-node",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/text-tag",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/text-children",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/list",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/null",
+   "class": "null",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/link-condition",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/text-attr-name",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/text-attr",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/opaque",
+   "class": "markup",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/meta",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/meta-list",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/meta-key",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/meta-string",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/meta-number",
+   "class": "number",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/meta-boolean",
+   "class": "boolean",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "needs/meta-null",
+   "class": "null",
+   "universe": "typed_values"
+  }
+ ]
+}

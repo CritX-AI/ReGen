@@ -1,0 +1,13 @@
+{
+  "format": "regen.measure-cases/1",
+  "title": "INI to JSON: a candidate for a format this build cannot read",
+  "reference_origin": "authored",
+  "cases": [
+    {"id": "service", "label": "Service", "input": "inputs/ini/service.ini", "candidate": "inputs/ini/service.json",
+     "input_elements": "inputs/ini/service.elements.json", "rule_trace": "inputs/ini/service.rule-trace.json",
+     "reference": "inputs/ini/service.reference.json", "expect": {"outcome": "completed"}},
+    {"id": "limits", "label": "Limits", "input": "inputs/ini/limits.ini", "candidate": "inputs/ini/limits.json",
+     "input_elements": "inputs/ini/limits.elements.json", "rule_trace": "inputs/ini/limits.rule-trace.json",
+     "expect": {"outcome": "completed"}}
+  ]
+}

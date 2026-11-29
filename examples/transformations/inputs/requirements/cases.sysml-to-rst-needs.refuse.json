@@ -1,0 +1,16 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "SysML v2 to Sphinx-Needs RST: refusals of no loss",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "residue",
+   "label": "residue",
+   "input": "inputs/requirements/witness/residue.sysml",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_loss_unselected"
+   }
+  }
+ ]
+}

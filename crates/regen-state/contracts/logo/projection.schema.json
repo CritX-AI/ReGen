@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:logo:projection:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "authored_revision",
+    "geometry_revision",
+    "palette_revision",
+    "name",
+    "marks"
+  ],
+  "properties": {
+    "authored_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "geometry_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "palette_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "marks": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "context",
+          "svg"
+        ],
+        "properties": {
+          "context": {
+            "enum": [
+              "mark",
+              "avatar",
+              "signature"
+            ]
+          },
+          "svg": {
+            "type": "string",
+            "maxLength": 16384
+          }
+        }
+      }
+    }
+  }
+}

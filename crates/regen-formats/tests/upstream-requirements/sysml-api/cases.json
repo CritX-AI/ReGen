@@ -1,0 +1,301 @@
+{
+  "format": "regen.case-manifest/1",
+  "case_matching": {
+    "population": "LICENSE and the Systems Modeling API 20250201 metaclass schemas used by the element writer.",
+    "selected_cases": 32,
+    "groups": {
+      "metaclass": 32
+    },
+    "expectation": "none recorded: acceptance and refusals are reported by code as counts; only the needs.json corpus states what a reader must answer"
+  },
+  "cases": [
+    {
+      "id": "Annotation",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/Annotation.json",
+        "bytes": 7370,
+        "sha256": "4ddb678b6d0340e096d36e0b429f7cd010d07690f2f2838a9810251f5b929ad9"
+      }
+    },
+    {
+      "id": "AttributeUsage",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/AttributeUsage.json",
+        "bytes": 61723,
+        "sha256": "18892ede0ba4ce08c4ad0f272288efb980c3aabb1bf60b5dd7656031ef183680"
+      }
+    },
+    {
+      "id": "ConnectionUsage",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/ConnectionUsage.json",
+        "bytes": 107941,
+        "sha256": "08f650ecdc6560c2140c697771adfd3feca375c74af1babfa763c80f1b68eee7"
+      }
+    },
+    {
+      "id": "Dependency",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/Dependency.json",
+        "bytes": 6534,
+        "sha256": "85325fb9bceae120965a1de12bbd7b47af359f5949c06975996e0b5aac465e8e"
+      }
+    },
+    {
+      "id": "Documentation",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/Documentation.json",
+        "bytes": 6140,
+        "sha256": "908f85587d38e468f9f9c957b75b487ba7bbdc02adebdbfe1abd250bd6f5afb2"
+      }
+    },
+    {
+      "id": "EndFeatureMembership",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/EndFeatureMembership.json",
+        "bytes": 8539,
+        "sha256": "5f222deff85b19c25b4b43493f52da3424422a354efd7ec4b753692ba83773a6"
+      }
+    },
+    {
+      "id": "FeatureMembership",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/FeatureMembership.json",
+        "bytes": 152782,
+        "sha256": "6b1461698843238b762afa473363a8e5c165a729d884f365b044f4c48ff1c1d3"
+      }
+    },
+    {
+      "id": "FeatureTyping",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/FeatureTyping.json",
+        "bytes": 17225,
+        "sha256": "2b0bf02c312db7cdef8f7e631c0ac5c0ff7136f82b1d8c59fbdb65f3961b6587"
+      }
+    },
+    {
+      "id": "FeatureValue",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/FeatureValue.json",
+        "bytes": 8831,
+        "sha256": "b365208c0b8906f2793516034cc5991850495708fce2965fe57a567b400e6b76"
+      }
+    },
+    {
+      "id": "LibraryPackage",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/LibraryPackage.json",
+        "bytes": 6484,
+        "sha256": "77245e3afef07801a34a17449a8a2658b49dfe93333709264c18ca67433e9af4"
+      }
+    },
+    {
+      "id": "LiteralBoolean",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/LiteralBoolean.json",
+        "bytes": 18974,
+        "sha256": "243ee791f7b91c222c4213622322a7b8fd54fb14f4611b160c06302bf48101be"
+      }
+    },
+    {
+      "id": "LiteralInteger",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/LiteralInteger.json",
+        "bytes": 18974,
+        "sha256": "55a4628f9888cf6d403818449ba784cf51fcfa409229e2b4c282127b62fef835"
+      }
+    },
+    {
+      "id": "LiteralRational",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/LiteralRational.json",
+        "bytes": 18976,
+        "sha256": "3489c0f6d5e10927c8ac096ece86cd752b3612f8c269598d9e3038cbf9c49f40"
+      }
+    },
+    {
+      "id": "LiteralString",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/LiteralString.json",
+        "bytes": 18970,
+        "sha256": "0d48c703749f3a90c7c44c4924344fa6b9aa9045fc83f1e402a3a8362561489b"
+      }
+    },
+    {
+      "id": "MetadataDefinition",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/MetadataDefinition.json",
+        "bytes": 19947,
+        "sha256": "4d567203b03885852d8c488de63995df433ff366b9c410346c9e81ba18ff16b4"
+      }
+    },
+    {
+      "id": "MetadataUsage",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/MetadataUsage.json",
+        "bytes": 29708,
+        "sha256": "155a9d8a434b6613eb572e5741ccb78fa1428650fe0e59bbbd4e2bd633dfdbad"
+      }
+    },
+    {
+      "id": "Namespace",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/Namespace.json",
+        "bytes": 3422253,
+        "sha256": "126c46290e8f23798c4bb571839aa752a3b9e5f472d9dbe645d17e7b6ca8ddb2"
+      }
+    },
+    {
+      "id": "ObjectiveMembership",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/ObjectiveMembership.json",
+        "bytes": 8756,
+        "sha256": "4d40303073a3a91739f51a967a35b41de412edcdc479bf40bd60c2c88b14967c"
+      }
+    },
+    {
+      "id": "OwningMembership",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/OwningMembership.json",
+        "bytes": 191615,
+        "sha256": "e1aaa5e9fd6202158badc049fdd1370a4ee696aad54a67e6c22afc4e6ea12b90"
+      }
+    },
+    {
+      "id": "Package",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/Package.json",
+        "bytes": 14599,
+        "sha256": "2c7087f02c8ce268bbe7515231909c3c79d01d5388a3b1aac7e61a8b8eef3b7d"
+      }
+    },
+    {
+      "id": "PartDefinition",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/PartDefinition.json",
+        "bytes": 150304,
+        "sha256": "ffd853e735bdd8db7516e1993b0d8a64ee558f7ef09e327a30640e65e5cac3f9"
+      }
+    },
+    {
+      "id": "PartUsage",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/PartUsage.json",
+        "bytes": 210124,
+        "sha256": "65b905c6845b6201ffe1f687b7fcf6f40d1fc94f9719d226677939d4c36b3ecc"
+      }
+    },
+    {
+      "id": "ReferenceSubsetting",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/ReferenceSubsetting.json",
+        "bytes": 7754,
+        "sha256": "b5ed552b76094d4e4d5f84fac4c0887697920adf688ca1b7456f4638ef9cf738"
+      }
+    },
+    {
+      "id": "ReferenceUsage",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/ReferenceUsage.json",
+        "bytes": 26643,
+        "sha256": "616c59b027ff7e6e04bd46fa0b3a25f01c02a798a453ea4253cfddba02fd6f2c"
+      }
+    },
+    {
+      "id": "RequirementDefinition",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/RequirementDefinition.json",
+        "bytes": 77876,
+        "sha256": "9fdfd28a0f0d362bac0f03c5d62d00b3877e0358355947511a5682247c4ee4cd"
+      }
+    },
+    {
+      "id": "RequirementUsage",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/RequirementUsage.json",
+        "bytes": 144896,
+        "sha256": "d45b8605a9fb26fb3b90216f1d39a7c9ceb32d8fadbd2cddddf8fc6f9eee5180"
+      }
+    },
+    {
+      "id": "RequirementVerificationMembership",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/RequirementVerificationMembership.json",
+        "bytes": 9866,
+        "sha256": "17ef778300c7c5e35836276cb34dfeb53e7f386736fb5d2f49d672e4f39a88c4"
+      }
+    },
+    {
+      "id": "ReturnParameterMembership",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/ReturnParameterMembership.json",
+        "bytes": 8755,
+        "sha256": "846c2b72ed00c00a9f4c052eae8e662c94d96977cdfd922f4740e2ebb1b3b164"
+      }
+    },
+    {
+      "id": "SatisfyRequirementUsage",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/SatisfyRequirementUsage.json",
+        "bytes": 32297,
+        "sha256": "4e9c0d2f75f8876f8328814a7443434b92ddc2e1baee194292cc59f7ac2874ac"
+      }
+    },
+    {
+      "id": "SubjectMembership",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/SubjectMembership.json",
+        "bytes": 8932,
+        "sha256": "9fab237e46180a555cd24784532ffdb0baf2614ba9657810c05c132b6cdae1ac"
+      }
+    },
+    {
+      "id": "VerificationCaseDefinition",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/VerificationCaseDefinition.json",
+        "bytes": 22491,
+        "sha256": "6a66c61b4f1adccf37ca972641959a1c6c013fd02e10288dcd4ccddb1946622d"
+      }
+    },
+    {
+      "id": "VerificationCaseUsage",
+      "profile": "sysml20-api-20250201-elements",
+      "input": {
+        "path": "sysml-api/conf/json/schema/metamodel/VerificationCaseUsage.json",
+        "bytes": 31095,
+        "sha256": "4d85febb5bb5d868b9360011005347badf7d6aee2f91c0ca07d66726915cf1b7"
+      }
+    }
+  ]
+}

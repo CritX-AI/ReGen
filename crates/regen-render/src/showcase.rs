@@ -1,0 +1,4177 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Static, byte-bound artifact inspection. The host owns computation and source admission.
+use super::icons;
+use regen_core::{Cancellation, Error, Result, contracts::Limits, sha256};
+use serde::Deserialize;
+use serde_json::json;
+use std::{
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
+    io::Write,
+};
+
+pub const FORMAT: &str = "regen.static-showcase/1";
+pub const SCHEMA_ID: &str = "urn:regen:static-showcase:1";
+pub const SCHEMA: &[u8] = include_bytes!("../contracts/static-showcase.schema.json");
+pub const COMPONENT_CSS: &str = include_str!("showcase/component.css");
+pub const COMPONENT_JS: &str = include_str!("showcase/component.js");
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Showcase {
+    format: String,
+    title: String,
+    summary: String,
+    artifacts: Vec<Artifact>,
+    relations: Vec<Relation>,
+    notes: Vec<String>,
+    #[serde(default)]
+    views: Vec<drill::View>,
+    /// Coverage explorer: the retained records it opens on. See `explorer.rs`.
+    #[serde(default)]
+    explore: Option<Explore>,
+}
+/// The artifacts that hold an element trace and a metrics record or set.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Explore {
+    #[serde(default)]
+    trace: Option<String>,
+    #[serde(default)]
+    metrics: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Artifact {
+    id: String,
+    label: String,
+    role: Role,
+    media_type: String,
+    #[serde(default, deserialize_with = "present")]
+    content: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    bytes: Option<u64>,
+    sha256: String,
+    #[serde(default)]
+    href: Option<String>,
+}
+// Missing fields choose the other body form; explicit null is never content.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+impl Artifact {
+    fn byte_len(&self) -> Result<u64> {
+        match (&self.content, self.bytes) {
+            (Some(content), None) => Ok(content.len() as u64),
+            (None, Some(bytes)) if self.href.is_some() => Ok(bytes),
+            _ => Err(Error::invalid(
+                "showcase_body",
+                "choose exact inline content or external bytes with a local href",
+            )),
+        }
+    }
+}
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Role {
+    Input,
+    Output,
+    Configuration,
+    Trace,
+    Evidence,
+    Reconstruction,
+    Source,
+}
+impl Role {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Input => "input",
+            Self::Output => "output",
+            Self::Configuration => "configuration",
+            Self::Trace => "trace",
+            Self::Evidence => "evidence",
+            Self::Reconstruction => "reconstruction",
+            Self::Source => "source",
+        }
+    }
+    fn group(self) -> &'static str {
+        match self {
+            Self::Input | Self::Output | Self::Reconstruction => "representation",
+            Self::Configuration | Self::Trace => "trace",
+            Self::Evidence => "evidence",
+            Self::Source => "source",
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Input => "Input",
+            Self::Output => "Output",
+            Self::Configuration => "Configuration",
+            Self::Trace => "Trace",
+            Self::Evidence => "Evidence",
+            Self::Reconstruction => "Reconstruction",
+            Self::Source => "Source",
+        }
+    }
+}
+/// What the producer computed for one transformation. Absent means unchecked.
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Outcome {
+    Held,
+    Refused,
+    Failed,
+    Unchecked,
+}
+impl Outcome {
+    const ALL: [Self; 4] = [Self::Held, Self::Refused, Self::Failed, Self::Unchecked];
+    fn key(self) -> &'static str {
+        match self {
+            Self::Held => "held",
+            Self::Refused => "refused",
+            Self::Failed => "failed",
+            Self::Unchecked => "unchecked",
+        }
+    }
+    fn word(self) -> &'static str {
+        // The property did not hold. That is a result, never a tool failure.
+        match self {
+            Self::Held => "Held",
+            Self::Refused => "Refused",
+            Self::Failed => "Not held",
+            Self::Unchecked => "Not checked",
+        }
+    }
+    /// One Carbon icon per outcome, each a different shape: check, slashed
+    /// circle, cross, dashed ring.
+    fn mark(self) -> icons::Icon {
+        match self {
+            Self::Held => icons::CHECKMARK,
+            Self::Refused => icons::ERROR_OUTLINE,
+            Self::Failed => icons::CLOSE,
+            Self::Unchecked => icons::CIRCLE_DASH,
+        }
+    }
+    fn icon(self) -> String {
+        self.mark().svg(
+            "rgs-icon",
+            &format!(" data-rgs-outcome=\"{}\"", self.key()),
+            16,
+        )
+    }
+    fn meaning(self) -> &'static str {
+        match self {
+            Self::Held => "The producer computed this property and it holds for the inputs shown.",
+            Self::Refused => {
+                "The transformation declined an input it declares unsupported and produced no output."
+            }
+            Self::Failed => {
+                "The producer computed this property and it does not hold. That is a finding about the inputs; the tool worked."
+            }
+            Self::Unchecked => "No check was computed for this transformation.",
+        }
+    }
+}
+#[derive(PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Fact {
+    label: String,
+    value: String,
+}
+#[derive(PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Count {
+    title: String,
+    value: u64,
+    outcome: Option<Outcome>,
+}
+#[derive(PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FieldGroup {
+    title: String,
+    fields: Vec<Fact>,
+}
+#[derive(PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Check {
+    outcome: Outcome,
+    title: String,
+    summary: String,
+    #[serde(default)]
+    evidence: Option<String>,
+    #[serde(default)]
+    facts: Vec<Fact>,
+    /// Claims with absolute totals rather than carried/input shares.
+    #[serde(default)]
+    counts: Vec<Count>,
+    #[serde(default)]
+    groups: Vec<FieldGroup>,
+    #[serde(default)]
+    measure: Option<Measure>,
+    #[serde(default)]
+    reversible: Option<Reversible>,
+    #[serde(default)]
+    parts: Vec<Part>,
+    /// The drill-down view this transformation opens, by identity.
+    #[serde(default)]
+    view: Option<String>,
+}
+/// The share of a transformation's input units that it carried.
+#[derive(PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Measure {
+    covered: u64,
+    total: u64,
+    unit: String,
+}
+/// Assessed reversibility for these inputs.
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Reversible {
+    Bytes,
+    Values,
+    None,
+}
+impl Reversible {
+    const ALL: [Self; 3] = [Self::Bytes, Self::Values, Self::None];
+    #[cfg(test)]
+    fn key(self) -> &'static str {
+        match self {
+            Self::Bytes => "bytes",
+            Self::Values => "values",
+            Self::None => "none",
+        }
+    }
+    fn word(self) -> &'static str {
+        match self {
+            Self::Bytes => "Reversible to the byte",
+            Self::Values => "Values recoverable",
+            Self::None => "One-way",
+        }
+    }
+    fn meaning(self) -> &'static str {
+        match self {
+            Self::Bytes => "The input is reproduced byte for byte.",
+            Self::Values => "Every value is recoverable; the original spelling is not.",
+            Self::None => "The input cannot be recovered from the output.",
+        }
+    }
+    /// Opposed arrows, a return arrow and a single arrow.
+    fn mark(self) -> icons::Icon {
+        match self {
+            Self::Bytes => icons::ARROWS_HORIZONTAL,
+            Self::Values => icons::UNDO,
+            Self::None => icons::ARROW_RIGHT,
+        }
+    }
+    fn icon(self) -> String {
+        self.mark().svg("rgs-icon rgs-turn", "", 16)
+    }
+}
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Carried {
+    Carried,
+    Omitted,
+}
+/// Where one part of the input went, or why it was omitted.
+#[derive(PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Part {
+    part: String,
+    state: Carried,
+    #[serde(default)]
+    detail: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Relation {
+    from: String,
+    to: String,
+    label: String,
+    #[serde(default)]
+    check: Option<Check>,
+}
+fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            '\0' => out.push_str("&#xfffd;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+/// Exact content for its `<pre>`: classified by media type where the syntax
+/// module knows the language and the content fits its bounds, else plain text.
+#[cfg(feature = "highlight")]
+fn exact_code(media_type: &str, content: &str) -> String {
+    match super::syntax::Language::from_media_type(media_type)
+        .and_then(|language| Some((language, super::syntax::highlight(language, content)?)))
+    {
+        Some((language, html)) => {
+            format!("<code data-syntax=\"{}\">{html}</code>", language.name())
+        }
+        None => format!("<code>{}</code>", escape(content)),
+    }
+}
+/// Without the `highlight` feature exact content stays plain text.
+#[cfg(not(feature = "highlight"))]
+fn exact_code(_media_type: &str, content: &str) -> String {
+    format!("<code>{}</code>", escape(content))
+}
+fn local_href(href: &str) -> bool {
+    !href.is_empty()
+        && !href.starts_with('/')
+        && !href.contains([':', '?', '#', '\\', '%'])
+        && href
+            .split('/')
+            .all(|part| part == ".." || regen_core::portable_path(part))
+}
+fn bounded(text: &str, maximum: usize) -> bool {
+    !text.trim().is_empty()
+        && text.chars().count() <= maximum
+        && !text.chars().any(char::is_control)
+}
+/// A reader's word for a media type; unknown types keep their exact name.
+fn format_word(media: &str) -> String {
+    let essence = media
+        .split(';')
+        .next()
+        .unwrap_or(media)
+        .trim()
+        .to_ascii_lowercase();
+    match essence.as_str() {
+        "application/json" => "JSON",
+        "application/toml" => "TOML",
+        "application/yaml" | "text/yaml" => "YAML",
+        "text/html" => "HTML",
+        "text/plain" => "Plain text",
+        "text/markdown" => "Markdown",
+        "text/csv" => "CSV",
+        "application/xml" | "text/xml" => "XML",
+        "image/svg+xml" => "SVG",
+        "application/pdf" => "PDF",
+        "text/x-tera" => "Tera template",
+        "" => "Unknown format",
+        _ => return media.to_owned(),
+    }
+    .to_owned()
+}
+fn grouped(number: u64) -> String {
+    let digits = number.to_string();
+    let mut grouped = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped
+}
+fn size_words(bytes: u64) -> String {
+    format!(
+        "{} {}",
+        grouped(bytes),
+        if bytes == 1 { "byte" } else { "bytes" }
+    )
+}
+
+// Keep bounded writer failures in the renderer's existing limit-error channel.
+macro_rules! write {
+    ($($args:tt)*) => { std::write!($($args)*).map_err(|error| Error::limit(error.to_string())) };
+}
+mod drill;
+
+const CHIP_HEIGHT: f64 = 46.0;
+/// Conservative advance for native placement; text is centered, so slack splits evenly.
+fn measure(text: &str, size: f64) -> f64 {
+    text.chars()
+        .map(|c| {
+            if c as u32 >= 0x2e80 {
+                1.0
+            } else if "MWmw@%&".contains(c) {
+                0.92
+            } else if c.is_uppercase() || c.is_ascii_digit() {
+                0.66
+            } else if "ilj.,:;'|! ".contains(c) {
+                0.3
+            } else if "tfr".contains(c) {
+                0.4
+            } else {
+                0.6
+            }
+        })
+        .sum::<f64>()
+        * size
+}
+/// A name wider than about fourteen characters takes two balanced lines; every chip keeps one height.
+fn wrapped(label: &str) -> (Vec<&str>, f64) {
+    let mut best = (vec![label], measure(label, 13.0));
+    if best.1 > 100.0 {
+        for (at, _) in label.match_indices(' ') {
+            let (head, tail) = (label[..at].trim_end(), label[at + 1..].trim_start());
+            let wide = measure(head, 13.0).max(measure(tail, 13.0));
+            if !head.is_empty() && !tail.is_empty() && wide + 0.5 < best.1 {
+                best = (vec![head, tail], wide);
+            }
+        }
+    }
+    best
+}
+/// What an artifact is, where its role or type says so.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Data,
+    Document,
+    Template,
+    Evidence,
+    Refusal,
+}
+impl Kind {
+    const ALL: [Self; 5] = [
+        Self::Data,
+        Self::Document,
+        Self::Template,
+        Self::Evidence,
+        Self::Refusal,
+    ];
+    fn of(role: Role, media: &str, refused: bool) -> Option<Self> {
+        let essence = media
+            .split(';')
+            .next()
+            .unwrap_or(media)
+            .trim()
+            .to_ascii_lowercase();
+        if refused {
+            Some(Self::Refusal)
+        } else if matches!(role, Role::Evidence) {
+            Some(Self::Evidence)
+        } else if essence == "text/x-tera" || essence.contains("template") {
+            Some(Self::Template)
+        } else if matches!(
+            essence.as_str(),
+            "application/json"
+                | "application/toml"
+                | "application/yaml"
+                | "text/yaml"
+                | "text/csv"
+                | "application/xml"
+                | "text/xml"
+        ) || essence.ends_with("+json")
+            || essence.ends_with("+xml")
+        {
+            Some(Self::Data)
+        } else if matches!(
+            essence.as_str(),
+            "text/html" | "text/markdown" | "text/plain" | "application/pdf"
+        ) {
+            Some(Self::Document)
+        } else {
+            None
+        }
+    }
+    fn mark(self) -> icons::Icon {
+        match self {
+            Self::Data => icons::DATA_BASE,
+            Self::Document => icons::DOCUMENT,
+            Self::Template => icons::TEMPLATE,
+            Self::Evidence => icons::LIST_CHECKED,
+            Self::Refusal => icons::ERROR_OUTLINE,
+        }
+    }
+    fn word(self) -> &'static str {
+        match self {
+            Self::Data => "Data",
+            Self::Document => "Document",
+            Self::Template => "Template",
+            Self::Evidence => "Evidence",
+            Self::Refusal => "Refusal record",
+        }
+    }
+    fn meaning(self) -> &'static str {
+        match self {
+            Self::Data => "Structured data such as JSON, TOML, YAML, CSV or XML.",
+            Self::Document => "A document or report written to be read.",
+            Self::Template => "A template that shapes an output.",
+            Self::Evidence => "A record the producer kept of what it checked.",
+            Self::Refusal => "The record of a declared refusal. No output was produced.",
+        }
+    }
+}
+struct Chip<'a> {
+    key: &'a str,
+    target: String,
+    label: &'a str,
+    lines: Vec<&'a str>,
+    width: f64,
+    quiet: bool,
+    kind: Option<Kind>,
+}
+/// One transformation: every input that shares its target and verb, drawn with one verb.
+struct Link<'a> {
+    step: usize,
+    from: Vec<usize>,
+    to: usize,
+    verb: &'a str,
+    outcome: Outcome,
+    target: String,
+    caption: String,
+    spoken: String,
+    share: Option<(u64, u64)>,
+    turn: Option<Reversible>,
+    into: Option<String>,
+}
+impl Link<'_> {
+    fn fraction(&self) -> String {
+        self.share.map_or(String::new(), |(covered, total)| {
+            format!("{}/{}", grouped(covered), grouped(total))
+        })
+    }
+    fn partial(&self) -> bool {
+        self.share.is_some_and(|(covered, total)| covered < total)
+    }
+}
+/// The verb with its outcome icon; under it, where assessed, the share carried
+/// (with a two-part bar when partial) and the reversibility mark.
+fn pill(link: &Link<'_>) -> f64 {
+    let under = if link.share.is_some() {
+        measure(&link.fraction(), 13.0) + 6.0
+    } else {
+        0.0
+    } + if link.partial() { 28.0 } else { 0.0 }
+        + if link.turn.is_some() { 20.0 } else { 0.0 };
+    (measure(link.verb, 13.0).max(under) + 36.0).ceil()
+}
+fn rise(link: &Link<'_>) -> f64 {
+    if link.share.is_some() || link.turn.is_some() {
+        42.0
+    } else {
+        24.0
+    }
+}
+/// An arrangement shows while 13px names and verbs render at 12px or more.
+const TEXT_FLOOR: f64 = 12.0 / 13.0;
+/// A figure in a wider frame grows until names and verbs reach 15.6px.
+const TEXT_CEILING: f64 = 1.2;
+type Area = (f64, f64, f64, f64);
+fn clear(area: &Area, placed: &[Area]) -> bool {
+    area.0 >= 0.0
+        && area.1 >= 0.0
+        && !placed.iter().any(|b| {
+            area.0 < b.0 + b.2 + 3.0
+                && b.0 < area.0 + area.2 + 3.0
+                && area.1 < b.1 + b.3 + 3.0
+                && b.1 < area.1 + area.3 + 3.0
+        })
+}
+/// One arrangement in natural pixels: a box per chip, then a path, an arrowhead
+/// and a label area per transformation.
+struct Drawing {
+    width: f64,
+    height: f64,
+    boxes: Vec<Area>,
+    edges: Vec<(String, String, Area)>,
+    entry: Option<usize>,
+}
+fn edge(
+    out: &mut regen_core::BoundedBytes,
+    chips: &[Chip<'_>],
+    link: &Link<'_>,
+    path: &str,
+    head: &str,
+    spot: Area,
+) -> Result<()> {
+    write!(
+        out,
+        "<a class=\"rgs-edge\" href=\"#{}\" data-rgs-select=\"relation:{}\" data-rgs-outcome=\"{}\" data-rgs-from=\"{}\" data-rgs-to=\"{}\" tabindex=\"-1\" aria-label=\"{}\" aria-describedby=\"{}\"{}><path class=\"rgs-hit\" d=\"{path}\"/><path class=\"rgs-line\" d=\"{path}\"/><path class=\"rgs-head\" d=\"{head}\"/><g class=\"rgs-verb\"><rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"12\"/>{}<text x=\"{:.1}\" y=\"{:.1}\">{}</text>",
+        escape(&link.target),
+        link.step,
+        link.outcome.key(),
+        link.from
+            .iter()
+            .map(|&from| chips[from].key)
+            .collect::<Vec<_>>()
+            .join(" "),
+        chips[link.to].key,
+        escape(&link.spoken),
+        escape(&link.caption),
+        link.into.as_deref().map_or(String::new(), |into| format!(
+            " data-rgs-into=\"{}\"",
+            escape(into)
+        )),
+        spot.0,
+        spot.1,
+        spot.2,
+        spot.3,
+        link.outcome
+            .mark()
+            .placed("rgs-glyph", spot.0 + 7.0, spot.1 + 4.0, 16.0),
+        spot.0 + 28.0,
+        spot.1 + 16.5,
+        escape(link.verb)
+    )?;
+    let mut cursor = spot.0 + 28.0;
+    if let Some((covered, total)) = link.share {
+        write!(
+            out,
+            "<text class=\"rgs-share\" x=\"{cursor:.1}\" y=\"{:.1}\">{}</text>",
+            spot.1 + 34.5,
+            link.fraction()
+        )?;
+        cursor += measure(&link.fraction(), 13.0) + 6.0;
+        if link.partial() {
+            // A partial share shows as a filled part and an open remainder.
+            let filled = (22.0 * covered as f64 / total as f64).clamp(2.0, 20.0);
+            write!(
+                out,
+                "<rect class=\"rgs-bar\" x=\"{cursor:.1}\" y=\"{:.1}\" width=\"22\" height=\"6\" rx=\"2\"/><rect class=\"rgs-bar-part\" x=\"{cursor:.1}\" y=\"{:.1}\" width=\"{filled:.1}\" height=\"6\" rx=\"2\"/>",
+                spot.1 + 27.0,
+                spot.1 + 27.0
+            )?;
+            cursor += 28.0;
+        }
+    }
+    if let Some(turn) = link.turn {
+        write!(
+            out,
+            "{}",
+            turn.mark()
+                .placed("rgs-glyph rgs-turn", cursor, spot.1 + 22.0, 16.0)
+        )?;
+    }
+    write!(out, "</g></a>")
+}
+fn chip(out: &mut regen_core::BoundedBytes, chip: &Chip<'_>, b: Area, entry: bool) -> Result<()> {
+    write!(
+        out,
+        "<a class=\"rgs-chip{}\" href=\"#{}\" data-rgs-select=\"artifact:{}\" data-rgs-at=\"{:.1},{:.1}\"{} aria-label=\"{}\"><rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"8\"/>",
+        if chip.quiet { " rgs-support" } else { "" },
+        escape(&chip.target),
+        chip.key,
+        b.0 + b.2 / 2.0,
+        b.1 + b.3 / 2.0,
+        if entry { " data-rgs-entry" } else { "" },
+        escape(chip.label),
+        b.0,
+        b.1,
+        b.2,
+        b.3
+    )?;
+    // A kind icon sits at the leading edge; the name is centered in what remains.
+    let lead = match chip.kind {
+        Some(kind) => {
+            write!(
+                out,
+                "{}",
+                kind.mark()
+                    .placed("rgs-kind", b.0 + 10.0, b.1 + b.3 / 2.0 - 8.0, 16.0)
+            )?;
+            20.0
+        }
+        None => 0.0,
+    };
+    let (centre, middle) = (b.0 + lead + (b.2 - lead) / 2.0, b.1 + b.3 / 2.0);
+    match chip.lines.as_slice() {
+        [first, second] => write!(
+            out,
+            "<text x=\"{centre:.1}\" y=\"{:.1}\">{}<tspan x=\"{centre:.1}\" dy=\"16\">{}</tspan></text></a>",
+            middle - 3.5,
+            escape(first),
+            escape(second)
+        ),
+        _ => write!(
+            out,
+            "<text x=\"{centre:.1}\" y=\"{:.1}\">{}</text></a>",
+            middle + 4.5,
+            escape(chip.label)
+        ),
+    }
+}
+fn draw(
+    out: &mut regen_core::BoundedBytes,
+    name: &str,
+    label: &str,
+    chips: &[Chip<'_>],
+    links: &[Link<'_>],
+    drawing: &Drawing,
+) -> Result<()> {
+    write!(
+        out,
+        "<svg class=\"rgs-svg\" data-rgs-arrangement=\"{name}\" viewBox=\"0 0 {:.1} {:.1}\" width=\"{:.1}\" height=\"{:.1}\" style=\"--rgs-floor-height:{:.0}px\" role=\"group\" aria-label=\"{}\">",
+        drawing.width,
+        drawing.height,
+        drawing.width,
+        drawing.height,
+        (drawing.height * TEXT_FLOOR).ceil(),
+        escape(label)
+    )?;
+    for (link, (path, head, spot)) in links.iter().zip(&drawing.edges) {
+        edge(out, chips, link, path, head, *spot)?;
+    }
+    for (item, entry) in chips.iter().enumerate() {
+        chip(out, entry, drawing.boxes[item], drawing.entry == Some(item))?;
+    }
+    write!(out, "</svg>")
+}
+/// Longest-path rank of every chip; cyclic input stays bounded by the chip count.
+/// A chip that nothing feeds then moves next to what it feeds.
+fn ranks(count: usize, links: &[Link<'_>]) -> Vec<usize> {
+    let mut rank = vec![0usize; count];
+    for _ in 0..count {
+        for link in links {
+            for &from in &link.from {
+                if rank[link.to] <= rank[from] && rank[from] + 1 < count {
+                    rank[link.to] = rank[from] + 1;
+                }
+            }
+        }
+    }
+    for item in 0..count {
+        if links.iter().any(|link| link.to == item) {
+            continue;
+        }
+        if let Some(next) = links
+            .iter()
+            .filter(|link| link.from.contains(&item))
+            .map(|link| rank[link.to])
+            .min()
+        {
+            rank[item] = next.saturating_sub(1);
+        }
+    }
+    rank
+}
+/// The place of every chip in declared order: transformations first to last, inputs before their target.
+fn turns(count: usize, links: &[Link<'_>]) -> Vec<usize> {
+    let (mut turn, mut next) = (vec![usize::MAX; count], 0);
+    for link in links {
+        for &end in link.from.iter().chain([&link.to]) {
+            if turn[end] == usize::MAX {
+                turn[end] = next;
+                next += 1;
+            }
+        }
+    }
+    turn
+}
+/// An orthogonal run as a path with eased corners.
+fn stroke(points: &[(f64, f64)]) -> String {
+    let mut kept: Vec<(f64, f64)> = Vec::with_capacity(points.len());
+    for &point in points {
+        if kept
+            .last()
+            .is_none_or(|last| (last.0 - point.0).abs() + (last.1 - point.1).abs() > 0.05)
+        {
+            kept.push(point);
+        }
+    }
+    let mut path = String::new();
+    for (index, &(x, y)) in kept.iter().enumerate() {
+        if index == 0 {
+            path.push_str(&format!("M{x:.1} {y:.1}"));
+        } else if index + 1 == kept.len() {
+            path.push_str(&format!("L{x:.1} {y:.1}"));
+        } else {
+            let ease = |other: (f64, f64)| {
+                let far = (other.0 - x).abs() + (other.1 - y).abs();
+                let part = 6.0f64.min(far / 2.0) / far;
+                (x + (other.0 - x) * part, y + (other.1 - y) * part)
+            };
+            let (before, after) = (ease(kept[index - 1]), ease(kept[index + 1]));
+            path.push_str(&format!(
+                "L{:.1} {:.1}Q{x:.1} {y:.1} {:.1} {:.1}",
+                before.0, before.1, after.0, after.1
+            ));
+        }
+    }
+    path
+}
+/// How one input reaches its transformation's port: in line, from the side of
+/// the chip onto a run that passes it, or out of the facing side through a
+/// turn in the gap. Back is cyclic input, drawn but never tidy.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Straight,
+    Side,
+    Exit,
+    Back,
+}
+/// One candidate placement, routed and scored, in flow coordinates (along, across).
+struct Plan {
+    cost: f64,
+    extent: (f64, f64),
+    boxes: Vec<Area>,
+    runs: Vec<Vec<Vec<(f64, f64)>>>,
+    tips: Vec<(f64, f64)>,
+    spots: Vec<Area>,
+}
+/// Places chips on a grid of ranks along the flow and lanes across it, then
+/// routes every transformation orthogonally: one run on its target's lane that
+/// carries the verb and ends in the arrowhead; inputs in that lane run straight,
+/// inputs the run passes drop onto it, the rest leave the facing side and turn
+/// once in the gap. The cost counts what makes a figure hard to trace.
+fn route(
+    chips: &[Chip<'_>],
+    links: &[Link<'_>],
+    rank: &[usize],
+    lanes: &[i32],
+    turn: &[usize],
+    down: bool,
+) -> Plan {
+    const PAD: f64 = 4.0;
+    const TRACK: f64 = 10.0;
+    const HEAD: f64 = 12.0;
+    let count = chips.len();
+    let mut used = lanes.to_vec();
+    used.sort_unstable();
+    used.dedup();
+    let lane: Vec<usize> = lanes
+        .iter()
+        .map(|at| used.binary_search(at).unwrap_or(0))
+        .collect();
+    let depth = rank.iter().max().map_or(0, |last| last + 1);
+    let mut cell = vec![usize::MAX; depth * used.len()];
+    for item in 0..count {
+        cell[rank[item] * used.len() + lane[item]] = item;
+    }
+    let free = |r: usize, l: usize| cell[r * used.len() + l] == usize::MAX;
+    // Sizes along the flow and across it.
+    let size = |item: usize| {
+        if down {
+            (CHIP_HEIGHT, chips[item].width)
+        } else {
+            (chips[item].width, CHIP_HEIGHT)
+        }
+    };
+    let tag = |index: usize| {
+        let (wide, high) = (pill(&links[index]), rise(&links[index]));
+        if down { (high, wide) } else { (wide, high) }
+    };
+    let between = if down { 16.0 } else { 20.0 };
+    let mut broad = vec![0.0f64; used.len()];
+    for item in 0..count {
+        broad[lane[item]] = broad[lane[item]].max(size(item).1);
+    }
+    for (index, link) in links.iter().enumerate() {
+        broad[lane[link.to]] = broad[lane[link.to]].max(tag(index).1);
+    }
+    let mut middle = vec![0.0f64; used.len()];
+    let mut cursor = PAD;
+    for at in 0..used.len() {
+        middle[at] = cursor + broad[at] / 2.0;
+        cursor += broad[at] + between;
+    }
+    let breadth = cursor - between + PAD;
+    // Entering runs take distinct ports on the facing side, ordered by where they come from; their labels queue toward the target.
+    let (mut level, mut queue, mut zone) = (
+        vec![0.0f64; links.len()],
+        vec![0.0f64; links.len()],
+        vec![0.0f64; count],
+    );
+    for item in 0..count {
+        let mut into: Vec<usize> = (0..links.len())
+            .filter(|&index| links[index].to == item)
+            .collect();
+        let mean = |index: usize| {
+            links[index]
+                .from
+                .iter()
+                .map(|&from| middle[lane[from]])
+                .sum::<f64>()
+                / links[index].from.len().max(1) as f64
+        };
+        into.sort_by(|&a, &b| mean(a).total_cmp(&mean(b)).then(a.cmp(&b)));
+        let across = size(item).1;
+        for (place, &index) in into.iter().enumerate() {
+            level[index] = middle[lane[item]] - across / 2.0
+                + across * (2 * place + 1) as f64 / (2 * into.len()) as f64;
+            queue[index] = zone[item];
+            zone[item] += tag(index).0 + 6.0;
+        }
+    }
+    let mut blocked = 0usize;
+    let mut ways: Vec<Vec<Way>> = Vec::with_capacity(links.len());
+    for (index, link) in links.iter().enumerate() {
+        let (b, last) = (lane[link.to], rank[link.to]);
+        let mut each = Vec::with_capacity(link.from.len());
+        for &from in &link.from {
+            let (a, first) = (lane[from], rank[from]);
+            each.push(if first >= last {
+                Way::Back
+            } else {
+                if !(first + 1..last).all(|r| free(r, b)) {
+                    blocked += 1;
+                }
+                if a == b {
+                    if (level[index] - middle[a]).abs() <= size(from).1 / 2.0 - 6.0 {
+                        Way::Straight
+                    } else {
+                        Way::Exit
+                    }
+                } else {
+                    // A run that passes this chip's rank can be met from the chip's side when nothing stands between.
+                    let passes =
+                        first + 1 < last || link.from.iter().any(|&other| rank[other] < first);
+                    if passes && free(first, b) && (a.min(b) + 1..a.max(b)).all(|l| free(first, l))
+                    {
+                        Way::Side
+                    } else {
+                        Way::Exit
+                    }
+                }
+            });
+        }
+        ways.push(each);
+    }
+    // Ports on the facing side, ordered by where each run goes; a straight run keeps the level of its target port.
+    let mut leave: Vec<Vec<f64>> = links
+        .iter()
+        .map(|link| vec![0.0; link.from.len()])
+        .collect();
+    let mut along = leave.clone();
+    for item in 0..count {
+        let mut out: Vec<(usize, usize)> = Vec::new();
+        for (index, link) in links.iter().enumerate() {
+            for (input, &from) in link.from.iter().enumerate() {
+                if from == item && ways[index][input] != Way::Side {
+                    out.push((index, input));
+                }
+            }
+        }
+        if out.is_empty() {
+            continue;
+        }
+        out.sort_by(|a, b| level[a.0].total_cmp(&level[b.0]).then(a.0.cmp(&b.0)));
+        let (mid, half, last) = (middle[lane[item]], size(item).1 / 2.0 - 6.0, out.len() - 1);
+        let mut pitch = if last > 0 {
+            (2.0 * half / last as f64).min(9.0)
+        } else {
+            0.0
+        };
+        let first = match out
+            .iter()
+            .position(|&(index, input)| ways[index][input] == Way::Straight)
+        {
+            Some(anchor) => {
+                let line = level[out[anchor].0];
+                if anchor > 0 {
+                    pitch = pitch.min((line - (mid - half)) / anchor as f64);
+                }
+                if anchor < last {
+                    pitch = pitch.min((mid + half - line) / (last - anchor) as f64);
+                }
+                pitch = pitch.max(0.0);
+                line - pitch * anchor as f64
+            }
+            None => mid - pitch * last as f64 / 2.0,
+        };
+        for (place, &(index, input)) in out.iter().enumerate() {
+            leave[index][input] = first + pitch * place as f64;
+        }
+    }
+    // One turn per transformation in each gap it turns in. Runs that go farther turn nearer their source, so turns nest.
+    let mut turns: Vec<Vec<usize>> = vec![Vec::new(); depth];
+    for (index, link) in links.iter().enumerate() {
+        for (input, &from) in link.from.iter().enumerate() {
+            if ways[index][input] == Way::Exit && !turns[rank[from]].contains(&index) {
+                turns[rank[from]].push(index);
+            }
+        }
+    }
+    for (gap, set) in turns.iter_mut().enumerate() {
+        let key = |index: usize| {
+            let from: Vec<f64> = links[index]
+                .from
+                .iter()
+                .enumerate()
+                .filter(|&(input, &from)| rank[from] == gap && ways[index][input] == Way::Exit)
+                .map(|(input, _)| leave[index][input])
+                .collect();
+            if level[index] < from.iter().sum::<f64>() / from.len().max(1) as f64 {
+                (0, level[index])
+            } else {
+                (1, -level[index])
+            }
+        };
+        set.sort_by(|&a, &b| {
+            let (x, y) = (key(a), key(b));
+            x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)).then(a.cmp(&b))
+        });
+    }
+    // Each gap holds its turns, then the labels and arrowheads of what enters the next rank.
+    let mut band = vec![0.0f64; depth];
+    for item in 0..count {
+        band[rank[item]] = band[rank[item]].max(size(item).0);
+    }
+    let mut start = vec![PAD; depth];
+    for r in 1..depth {
+        let turning = if turns[r - 1].is_empty() {
+            0.0
+        } else {
+            12.0 + TRACK * (turns[r - 1].len() - 1) as f64
+        };
+        let labels = (0..count)
+            .filter(|&item| rank[item] == r)
+            .map(|item| zone[item])
+            .fold(0.0, f64::max);
+        start[r] = start[r - 1] + band[r - 1] + (turning + 16.0 + labels).max(28.0);
+    }
+    let length = if depth == 0 {
+        2.0 * PAD
+    } else {
+        start[depth - 1] + band[depth - 1] + PAD
+    };
+    let track = |gap: usize, index: usize| {
+        start[gap]
+            + band[gap]
+            + 10.0
+            + TRACK
+                * turns[gap]
+                    .iter()
+                    .position(|&other| other == index)
+                    .unwrap_or(0) as f64
+    };
+    let boxes: Vec<Area> = (0..count)
+        .map(|item| {
+            (
+                start[rank[item]],
+                middle[lane[item]] - size(item).1 / 2.0,
+                size(item).0,
+                size(item).1,
+            )
+        })
+        .collect();
+    // Ports on the two sides across the flow; a run that goes farther leaves nearer the back, so side exits nest too.
+    for item in 0..count {
+        for toward in [false, true] {
+            let mut out: Vec<(usize, usize)> = Vec::new();
+            for (index, link) in links.iter().enumerate() {
+                for (input, &from) in link.from.iter().enumerate() {
+                    if from == item
+                        && ways[index][input] == Way::Side
+                        && (lane[link.to] > lane[item]) == toward
+                    {
+                        out.push((index, input));
+                    }
+                }
+            }
+            out.sort_by_key(|&(index, _)| {
+                (
+                    std::cmp::Reverse(lane[links[index].to].abs_diff(lane[item])),
+                    index,
+                )
+            });
+            for (place, &(index, input)) in out.iter().enumerate() {
+                along[index][input] =
+                    boxes[item].0 + boxes[item].2 * (place + 1) as f64 / (out.len() + 1) as f64;
+            }
+        }
+    }
+    let (mut runs, mut tips, mut spots) = (
+        Vec::with_capacity(links.len()),
+        Vec::with_capacity(links.len()),
+        Vec::with_capacity(links.len()),
+    );
+    for (index, link) in links.iter().enumerate() {
+        let (to, line) = (boxes[link.to], level[index]);
+        // Every input reaches the level of its port; the earliest arrival carries the run to the target.
+        let mut reach: Vec<Vec<(f64, f64)>> = link
+            .from
+            .iter()
+            .enumerate()
+            .map(|(input, &from)| {
+                let (own, port) = (boxes[from], leave[index][input]);
+                match ways[index][input] {
+                    Way::Straight => vec![(own.0 + own.2, line)],
+                    Way::Side => vec![
+                        (
+                            along[index][input],
+                            if line > own.1 { own.1 + own.3 } else { own.1 },
+                        ),
+                        (along[index][input], line),
+                    ],
+                    Way::Exit => {
+                        let at = track(rank[from], index);
+                        vec![(own.0 + own.2, port), (at, port), (at, line)]
+                    }
+                    Way::Back => {
+                        let (out, rail, back) =
+                            (own.0 + own.2 + 8.0, breadth - 1.0, to.0 - HEAD - 2.0);
+                        vec![
+                            (own.0 + own.2, port),
+                            (out, port),
+                            (out, rail),
+                            (back, rail),
+                            (back, line),
+                        ]
+                    }
+                }
+            })
+            .collect();
+        let spine = (0..reach.len())
+            .min_by(|&a, &b| {
+                reach[a]
+                    .last()
+                    .map_or(0.0, |point| point.0)
+                    .total_cmp(&reach[b].last().map_or(0.0, |point| point.0))
+            })
+            .unwrap_or(0);
+        let mut order: Vec<usize> = (0..reach.len()).collect();
+        order.sort_by(|&a, &b| {
+            (a != spine)
+                .cmp(&(b != spine))
+                .then(
+                    (leave[index][a] - line)
+                        .abs()
+                        .total_cmp(&(leave[index][b] - line).abs()),
+                )
+                .then(a.cmp(&b))
+        });
+        // Shared parts are drawn once, so a dashed run stays dashed: later inputs stop where they meet what is drawn.
+        let mut covered: Vec<(usize, f64, f64)> = Vec::new();
+        let mut lines: Vec<Vec<(f64, f64)>> = Vec::with_capacity(reach.len());
+        for input in order {
+            let mut points = std::mem::take(&mut reach[input]);
+            let (gap, port) = (rank[link.from[input]], leave[index][input]);
+            if input == spine {
+                if ways[index][input] == Way::Exit {
+                    covered.push((gap, port.min(line), port.max(line)));
+                }
+                points.push((to.0 - 2.0, line));
+            } else {
+                match ways[index][input] {
+                    Way::Exit => match covered.iter_mut().find(|part| part.0 == gap) {
+                        Some(part) => {
+                            points.pop();
+                            let at = points.last().map_or(0.0, |point| point.0);
+                            if port < part.1 - 0.5 {
+                                points.push((at, part.1));
+                                part.1 = port;
+                            } else if port > part.2 + 0.5 {
+                                points.push((at, part.2));
+                                part.2 = port;
+                            } else {
+                                points.push((at, port + (line - port).clamp(-6.0, 6.0)));
+                            }
+                        }
+                        None => {
+                            covered.push((gap, port.min(line), port.max(line)));
+                            let at = points.last().map_or(0.0, |point| point.0);
+                            points.push((at + 6.0, line));
+                        }
+                    },
+                    Way::Side => {
+                        let at = points.last().map_or(0.0, |point| point.0);
+                        points.push((at + 6.0, line));
+                    }
+                    Way::Straight => continue,
+                    Way::Back => points.push((to.0 - 2.0, line)),
+                }
+            }
+            lines.push(points);
+        }
+        runs.push(lines);
+        tips.push((to.0, line));
+        let (long, across) = tag(index);
+        spots.push((
+            to.0 - HEAD - 2.0 - queue[index] - long,
+            line - across / 2.0,
+            long,
+            across,
+        ));
+    }
+    // What makes a figure hard to trace, heaviest first: a run through a chip, a label
+    // in the way, runs that share a line or cross, turns, length, then size and order.
+    let mut cost = 1e4 * blocked as f64 + 0.04 * breadth + 0.01 * length;
+    let mut segments: Vec<(usize, f64, f64, f64, f64)> = Vec::new();
+    for (index, lines) in runs.iter().enumerate() {
+        for points in lines {
+            cost += 6.0 * points.len().saturating_sub(2) as f64;
+            for pair in points.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                cost += 0.02 * ((a.0 - b.0).abs() + (a.1 - b.1).abs());
+                segments.push((
+                    index,
+                    a.0.min(b.0),
+                    a.1.min(b.1),
+                    a.0.max(b.0),
+                    a.1.max(b.1),
+                ));
+            }
+        }
+    }
+    let over = |part: &(usize, f64, f64, f64, f64), area: &Area| {
+        part.1 < area.0 + area.2 - 1.0
+            && area.0 + 1.0 < part.3
+            && part.2 < area.1 + area.3 - 1.0
+            && area.1 + 1.0 < part.4
+    };
+    for part in &segments {
+        cost += 2000.0 * boxes.iter().filter(|area| over(part, area)).count() as f64;
+        cost += 400.0
+            * spots
+                .iter()
+                .enumerate()
+                .filter(|(index, area)| *index != part.0 && over(part, area))
+                .count() as f64;
+    }
+    for (index, spot) in spots.iter().enumerate() {
+        let others: Vec<Area> = boxes.iter().chain(&spots[index + 1..]).copied().collect();
+        if !clear(spot, &others) {
+            cost += 400.0;
+        }
+    }
+    for (at, a) in segments.iter().enumerate() {
+        for b in &segments[at + 1..] {
+            if a.0 == b.0 {
+                continue;
+            }
+            let (flat_a, flat_b) = (a.2 == a.4, b.2 == b.4);
+            if flat_a != flat_b {
+                let (flat, tall) = if flat_a { (a, b) } else { (b, a) };
+                if tall.1 > flat.1 - 0.5
+                    && tall.1 < flat.3 + 0.5
+                    && flat.2 > tall.2 - 0.5
+                    && flat.2 < tall.4 + 0.5
+                {
+                    cost += 60.0;
+                }
+            } else if flat_a {
+                if (a.2 - b.2).abs() < 2.0 && a.1 < b.3 - 1.0 && b.1 < a.3 - 1.0 {
+                    cost += 250.0;
+                }
+            } else if (a.1 - b.1).abs() < 2.0 && a.2 < b.4 - 1.0 && b.2 < a.4 - 1.0 {
+                cost += 250.0;
+            }
+        }
+    }
+    for a in 0..count {
+        for b in 0..count {
+            if rank[a] == rank[b] && turn[a] < turn[b] && lane[a] > lane[b] {
+                cost += 4.0;
+            }
+        }
+    }
+    // A chain reads as one line: a target stays in line with the first input that is itself produced.
+    for (index, link) in links.iter().enumerate() {
+        if let Some(input) = link
+            .from
+            .iter()
+            .position(|&from| links.iter().any(|other| other.to == from))
+            && ways[index][input] != Way::Straight
+        {
+            cost += 10.0;
+        }
+    }
+    Plan {
+        cost,
+        extent: (length, breadth),
+        boxes,
+        runs,
+        tips,
+        spots,
+    }
+}
+/// The connected part every chip belongs to, named by its lowest chip.
+fn parts(count: usize, links: &[Link<'_>]) -> Vec<usize> {
+    let mut part: Vec<usize> = (0..count).collect();
+    for _ in 0..count {
+        for link in links {
+            for &from in &link.from {
+                let low = part[from].min(part[link.to]);
+                part[from] = low;
+                part[link.to] = low;
+            }
+        }
+    }
+    part
+}
+/// A first placement: each connected part takes its own lanes in declared order,
+/// starting over in each band; a chip sits in line with what first feeds it,
+/// siblings below it in relation order, and a chip nothing feeds sits just above
+/// the input its target is in line with.
+fn seed(
+    links: &[Link<'_>],
+    rank: &[usize],
+    turn: &[usize],
+    part: &[usize],
+    band: &[usize],
+) -> Vec<i32> {
+    const UNSET: i32 = i32::MIN;
+    let count = rank.len();
+    let fed: Vec<bool> = (0..count)
+        .map(|item| links.iter().any(|link| link.to == item))
+        .collect();
+    let mut order: Vec<usize> = (0..count).collect();
+    order.sort_by_key(|&item| (turn[item], item));
+    let mut groups: Vec<usize> = Vec::new();
+    for &item in &order {
+        if !groups.contains(&part[item]) {
+            groups.push(part[item]);
+        }
+    }
+    order.sort_by_key(|&item| (rank[item], turn[item], item));
+    let mut lane = vec![UNSET; count];
+    let (mut base, mut within) = (0i32, usize::MAX);
+    for group in groups {
+        let members: Vec<usize> = order
+            .iter()
+            .copied()
+            .filter(|&item| part[item] == group)
+            .collect();
+        if members.first().is_some_and(|&item| band[item] != within) {
+            base = 0;
+            within = band[members[0]];
+        }
+        let taken = |lane: &[i32], item: usize, at: i32| {
+            members
+                .iter()
+                .any(|&other| other != item && rank[other] == rank[item] && lane[other] == at)
+        };
+        for &item in &members {
+            if !fed[item] && rank[item] > rank[members[0]] {
+                continue;
+            }
+            let mut at = links
+                .iter()
+                .filter(|link| link.to == item)
+                .flat_map(|link| link.from.iter())
+                .map(|&from| lane[from])
+                .find(|&known| known != UNSET)
+                .unwrap_or(base);
+            while taken(&lane, item, at) {
+                at += 1;
+            }
+            lane[item] = at;
+        }
+        for &item in members.iter().rev() {
+            if lane[item] != UNSET {
+                continue;
+            }
+            let mut at = links
+                .iter()
+                .find(|link| link.from.contains(&item))
+                .map(|link| lane[link.to])
+                .filter(|&known| known != UNSET)
+                .map_or(base, |known| known - 1);
+            while taken(&lane, item, at) {
+                at -= 1;
+            }
+            lane[item] = at;
+        }
+        let low = members.iter().map(|&item| lane[item]).min().unwrap_or(base);
+        for &item in &members {
+            lane[item] += base - low;
+        }
+        base = members.iter().map(|&item| lane[item]).max().unwrap_or(base) + 1;
+    }
+    lane
+}
+/// The seed placement, then single moves and swaps across the flow while they make the figure easier to trace.
+fn settle(
+    chips: &[Chip<'_>],
+    links: &[Link<'_>],
+    rank: &[usize],
+    turn: &[usize],
+    part: &[usize],
+    band: &[usize],
+    down: bool,
+) -> Plan {
+    let count = chips.len();
+    let mut lanes = seed(links, rank, turn, part, band);
+    let mut best = route(chips, links, rank, &lanes, turn, down);
+    for _ in 0..6 {
+        let mut better = false;
+        for item in 0..count {
+            let (low, high) = (
+                lanes.iter().copied().min().unwrap_or(0) - 1,
+                lanes.iter().copied().max().unwrap_or(0) + 1,
+            );
+            for lane in low..=high {
+                if lane == lanes[item] {
+                    continue;
+                }
+                let mut trial = lanes.clone();
+                if let Some(other) =
+                    (0..count).find(|&other| rank[other] == rank[item] && trial[other] == lane)
+                {
+                    trial[other] = trial[item];
+                }
+                trial[item] = lane;
+                let plan = route(chips, links, rank, &trial, turn, down);
+                if plan.cost + 1e-6 < best.cost {
+                    best = plan;
+                    lanes = trial;
+                    better = true;
+                }
+            }
+        }
+        if !better {
+            break;
+        }
+    }
+    best
+}
+/// Layers along the flow, left to right or top down. Top-down layers wider than
+/// a small frame wrap: connected parts that do not fit beside the first move
+/// below it as a further band.
+fn layered(chips: &[Chip<'_>], links: &[Link<'_>], down: bool) -> Drawing {
+    const BAND: f64 = 600.0;
+    let count = chips.len();
+    let (mut rank, turn, part) = (
+        ranks(count, links),
+        turns(count, links),
+        parts(count, links),
+    );
+    let mut band = vec![0usize; count];
+    let mut best = settle(chips, links, &rank, &turn, &part, &band, down);
+    let mut groups: Vec<usize> = Vec::new();
+    let mut order: Vec<usize> = (0..count).collect();
+    order.sort_by_key(|&item| (turn[item], item));
+    for &item in &order {
+        if !groups.contains(&part[item]) {
+            groups.push(part[item]);
+        }
+    }
+    if down && best.extent.1 > BAND && groups.len() > 1 {
+        let span = |group: usize| {
+            let own = (0..count)
+                .filter(|&item| part[item] == group)
+                .map(|item| best.boxes[item]);
+            own.clone().map(|b| b.1 + b.3).fold(0.0, f64::max)
+                - own.map(|b| b.1).fold(f64::INFINITY, f64::min)
+        };
+        let limit = groups.iter().map(|&group| span(group)).fold(BAND, f64::max);
+        let (mut at, mut filled, mut offset, mut deep) = (0usize, 0.0f64, 0usize, 0usize);
+        for &group in &groups {
+            let wide = span(group);
+            if filled > 0.0 && filled + 16.0 + wide > limit {
+                at += 1;
+                filled = 0.0;
+                offset += deep;
+                deep = 0;
+            }
+            filled += wide + if filled > 0.0 { 16.0 } else { 0.0 };
+            for item in (0..count).filter(|&item| part[item] == group) {
+                band[item] = at;
+                deep = deep.max(rank[item] + 1);
+                rank[item] += offset;
+            }
+        }
+        best = settle(chips, links, &rank, &turn, &part, &band, down);
+    }
+    let flip = |(along, across): (f64, f64)| {
+        if down {
+            (across, along)
+        } else {
+            (along, across)
+        }
+    };
+    let area = |a: Area| if down { (a.1, a.0, a.3, a.2) } else { a };
+    let edges = best
+        .runs
+        .iter()
+        .zip(&best.tips)
+        .zip(&best.spots)
+        .map(|((lines, &tip), &spot)| {
+            let path: String = lines
+                .iter()
+                .map(|points| stroke(&points.iter().map(|&point| flip(point)).collect::<Vec<_>>()))
+                .collect();
+            let (x, y) = flip(tip);
+            // Arrowheads stop just short of the chip they point at.
+            (
+                path,
+                if down {
+                    format!("M{x:.1} {:.1}l-4.5 -8h9z", y - 1.0)
+                } else {
+                    format!("M{:.1} {y:.1}l-8 -4.5v9z", x - 1.0)
+                },
+                area(spot),
+            )
+        })
+        .collect();
+    let (width, height) = flip(best.extent);
+    Drawing {
+        width,
+        height,
+        boxes: best.boxes.iter().map(|&b| area(b)).collect(),
+        edges,
+        entry: order.first().copied(),
+    }
+}
+/// The same transformations as an indented tree for frames too narrow for
+/// layers: each chip on its own row under what produces it, siblings at one
+/// indent, the verb directly above its target. A chip that nothing feeds takes
+/// the row just above its target. Runs a tree cannot draw as an elbow from the
+/// row above use a short rail in the left margin.
+fn tree(chips: &[Chip<'_>], links: &[Link<'_>]) -> Drawing {
+    const INDENT: f64 = 24.0;
+    let count = chips.len();
+    let depth = ranks(count, links);
+    let late: Vec<bool> = (0..count)
+        .map(|item| depth[item] > 0 && !links.iter().any(|link| link.to == item))
+        .collect();
+    // Rows follow the transformations: a chip appears once everything feeding it has.
+    let mut waiting = vec![0usize; count];
+    for link in links {
+        waiting[link.to] += link.from.iter().filter(|&&from| !late[from]).count();
+    }
+    let (mut rows, mut stack): (Vec<usize>, Vec<usize>) = (
+        Vec::with_capacity(count),
+        (0..count)
+            .rev()
+            .filter(|&item| waiting[item] == 0 && !late[item])
+            .collect(),
+    );
+    let mut seen = vec![false; count];
+    while rows.len() < count {
+        let item = match stack.pop() {
+            Some(item) => item,
+            None => match (0..count).find(|&item| !seen[item]) {
+                Some(item) => item,
+                None => break,
+            },
+        };
+        if seen[item] {
+            continue;
+        }
+        for link in links.iter().filter(|link| link.to == item) {
+            for &from in &link.from {
+                if late[from] && !seen[from] {
+                    seen[from] = true;
+                    rows.push(from);
+                }
+            }
+        }
+        seen[item] = true;
+        rows.push(item);
+        for link in links.iter().rev().filter(|link| link.from.contains(&item)) {
+            waiting[link.to] = waiting[link.to].saturating_sub(1);
+            if waiting[link.to] == 0 && !seen[link.to] {
+                stack.push(link.to);
+            }
+        }
+    }
+    let mut row = vec![0usize; count];
+    for (index, &item) in rows.iter().enumerate() {
+        row[item] = index;
+    }
+    // One input directly above, with only its own descendants between, is the tree parent.
+    let parent: Vec<Option<usize>> = links
+        .iter()
+        .map(|link| match link.from.as_slice() {
+            &[from]
+                if row[from] < row[link.to]
+                    && rows[row[from] + 1..row[link.to]]
+                        .iter()
+                        .all(|&between| depth[between] > depth[from]) =>
+            {
+                Some(from)
+            }
+            _ => None,
+        })
+        .collect();
+    let mut spans: Vec<(usize, usize, usize)> = links
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| parent[*index].is_none())
+        .map(|(index, link)| {
+            let ends = link
+                .from
+                .iter()
+                .map(|&from| row[from])
+                .chain([row[link.to]]);
+            (
+                index,
+                ends.clone().min().unwrap_or(0),
+                ends.max().unwrap_or(0),
+            )
+        })
+        .collect();
+    spans.sort_by_key(|span| span.2 - span.1);
+    let mut rails: Vec<Vec<(usize, usize)>> = Vec::new();
+    let mut rail_of = BTreeMap::new();
+    for &(index, low, high) in &spans {
+        let lane = rails
+            .iter()
+            .position(|taken| taken.iter().all(|&(a, b)| high < a || b < low))
+            .unwrap_or(rails.len());
+        if lane == rails.len() {
+            rails.push(Vec::new());
+        }
+        rails[lane].push((low, high));
+        rail_of.insert(index, lane);
+    }
+    let pad = 4.0;
+    let margin = pad
+        + if rails.is_empty() {
+            0.0
+        } else {
+            6.0 + 12.0 * rails.len() as f64
+        };
+    let mut top = vec![pad; count];
+    for index in 1..rows.len() {
+        top[rows[index]] = top[rows[index - 1]]
+            + CHIP_HEIGHT
+            + links
+                .iter()
+                .filter(|link| link.to == rows[index])
+                .map(|link| rise(link) + 12.0)
+                .fold(14.0, f64::max);
+    }
+    let boxes: Vec<Area> = (0..count)
+        .map(|item| {
+            (
+                margin + depth[item] as f64 * INDENT,
+                top[item],
+                chips[item].width,
+                CHIP_HEIGHT,
+            )
+        })
+        .collect();
+    let mut queue: Vec<f64> = (0..count).map(|item| boxes[item].0).collect();
+    let mut width = boxes.iter().map(|b| b.0 + b.2).fold(0.0, f64::max);
+    let mut edges = Vec::with_capacity(links.len());
+    let (mut left, mut hung) = (vec![0usize; count], vec![0.0f64; count]);
+    for (index, link) in links.iter().enumerate() {
+        let to = boxes[link.to];
+        let (level, arrive) = (to.1 + to.3 / 2.0, to.0 - 2.0);
+        let mut path = String::new();
+        if let Some(from) = parent[index] {
+            // Siblings hang from one trunk; each draws only the part below the sibling above, in its own outcome.
+            let trunk = boxes[from].0 + 12.0;
+            let hang = if hung[from] > 0.0 && hung[from] < level - 6.0 {
+                hung[from]
+            } else {
+                boxes[from].1 + boxes[from].3
+            };
+            hung[from] = level - 6.0;
+            path.push_str(&format!(
+                "M{trunk:.1} {hang:.1}V{:.1}Q{trunk:.1} {level:.1} {:.1} {level:.1}H{arrive:.1}",
+                level - 6.0,
+                trunk + 6.0
+            ));
+        } else {
+            let rail = margin - 8.0 - 12.0 * rail_of.get(&index).copied().unwrap_or(0) as f64;
+            // The input farthest from the target draws the rail; the others join it with a stub.
+            let far = link.from.iter().copied().max_by(|&a, &b| {
+                (boxes[a].1 - level)
+                    .abs()
+                    .total_cmp(&(boxes[b].1 - level).abs())
+            });
+            for &from in &link.from {
+                // A chip's left side gives each run its own port: the arrow that enters keeps the middle.
+                let turn = if level > boxes[from].1 + boxes[from].3 / 2.0 {
+                    6.0
+                } else {
+                    -6.0
+                };
+                let start = boxes[from].1
+                    + boxes[from].3 / 2.0
+                    + 1.5
+                        * turn
+                        * (left[from] + usize::from(links.iter().any(|other| other.to == from)))
+                            as f64;
+                left[from] += 1;
+                if Some(from) == far {
+                    path.push_str(&format!("M{:.1} {start:.1}H{:.1}Q{rail:.1} {start:.1} {rail:.1} {:.1}V{:.1}Q{rail:.1} {level:.1} {:.1} {level:.1}H{arrive:.1}", boxes[from].0, rail + 6.0, start + turn, level - turn, rail + 6.0));
+                } else {
+                    path.push_str(&format!("M{:.1} {start:.1}H{rail:.1}", boxes[from].0));
+                }
+            }
+        }
+        let spot = (
+            queue[link.to],
+            to.1 - 6.0 - rise(link),
+            pill(link),
+            rise(link),
+        );
+        queue[link.to] = spot.0 + spot.2 + 6.0;
+        width = width.max(spot.0 + spot.2);
+        edges.push((
+            path,
+            format!("M{:.1} {level:.1}l-8 -4.5v9z", to.0 - 1.0),
+            spot,
+        ));
+    }
+    Drawing {
+        width: width + pad,
+        height: rows
+            .last()
+            .map_or(pad, |&item| boxes[item].1 + boxes[item].3)
+            + pad,
+        boxes,
+        edges,
+        entry: rows.first().copied(),
+    }
+}
+
+/// Render inline UTF-8 artifacts and host-owned external artifact declarations.
+/// Inline digests bind exact content, not producer claims. The host captures and
+/// inventory-binds external bytes; this component never reads or validates them.
+pub fn render_fragment(
+    source: &[u8],
+    scope: &str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    render_fragment_with_palette(source, scope, None, limits, cancel)
+}
+
+/// As [`render_fragment`]. A supplied `regen.diagram-palette/1` is admitted and
+/// validated; the lineage itself stays neutral and paints only check outcomes,
+/// which hosts restyle through the `--rgs-*` custom properties.
+pub fn render_fragment_with_palette(
+    source: &[u8],
+    scope: &str,
+    palette: Option<&[u8]>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    render(source, scope, palette, None, limits, cancel)
+}
+
+/// Render a showcase whose explorer trace is supplied separately from the control
+/// document. Its external artifact must bind these exact bytes; no href is read.
+///
+/// # Errors
+/// Returns an error for an invalid showcase, an unbound trace or a resource outside the selected limits.
+pub fn render_fragment_with_trace(
+    source: &[u8],
+    scope: &str,
+    trace: &[u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    render(source, scope, None, Some(trace), limits, cancel)
+}
+
+fn render(
+    source: &[u8],
+    scope: &str,
+    palette: Option<&[u8]>,
+    external_trace: Option<&[u8]>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    // Relations that share a target and a verb are one transformation with several inputs.
+    struct Step<'a> {
+        from: Vec<usize>,
+        to: usize,
+        label: &'a str,
+        check: Option<&'a Check>,
+    }
+    impl Step<'_> {
+        fn outcome(&self) -> Outcome {
+            self.check.map_or(Outcome::Unchecked, |check| check.outcome)
+        }
+        fn title(&self) -> &str {
+            self.check.map_or(self.label, |check| check.title.as_str())
+        }
+        fn summary(&self) -> &str {
+            self.check
+                .map_or("No check was computed for this transformation.", |check| {
+                    check.summary.as_str()
+                })
+        }
+        /// "30 of 30 typed values, reversible to the byte", as far as the producer assessed.
+        fn assessed(&self) -> String {
+            let Some(check) = self.check else {
+                return String::new();
+            };
+            check
+                .measure
+                .iter()
+                .map(|measure| {
+                    format!(
+                        "{} of {} {}",
+                        grouped(measure.covered),
+                        grouped(measure.total),
+                        escape(&measure.unit)
+                    )
+                })
+                .chain(
+                    check
+                        .reversible
+                        .iter()
+                        .map(|turn| turn.word().to_lowercase()),
+                )
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+        /// The first three omitted parts by name, then a count of the rest; reasons stay in the record.
+        fn omitted(&self) -> String {
+            let parts: Vec<&Part> = self
+                .check
+                .iter()
+                .flat_map(|check| &check.parts)
+                .filter(|part| part.state == Carried::Omitted)
+                .collect();
+            if parts.is_empty() {
+                return String::new();
+            }
+            let mut text = format!(
+                "Omitted: {}",
+                parts
+                    .iter()
+                    .take(3)
+                    .map(|part| escape(&part.part))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            if parts.len() > 3 {
+                text.push_str(&format!(", +{} more", parts.len() - 3));
+            }
+            text
+        }
+    }
+    limits.validate()?;
+    super::check(cancel)?;
+    if !regen_core::valid_id(scope) || source.len() as u64 > limits.control_bytes {
+        return Err(Error::invalid(
+            "showcase",
+            "invalid scope or oversized source",
+        ));
+    }
+    if let Some(palette) = palette {
+        if palette.len() > 65_536 {
+            return Err(Error::invalid(
+                "showcase_palette",
+                "lineage palette exceeds 64KiB",
+            ));
+        }
+        regen_formats::json::Document::parse_with_cancel(palette, limits, cancel)?;
+        let palette: super::diagram::palette::Palette = serde_json::from_slice(palette)
+            .map_err(|e| Error::invalid("showcase_palette", e.to_string()))?;
+        super::diagram::validate_palette(&palette)?;
+    }
+    regen_formats::json::Document::parse_with_cancel(source, limits, cancel)?;
+    let case: Showcase =
+        serde_json::from_slice(source).map_err(|e| Error::invalid("showcase", e.to_string()))?;
+    if case.format != FORMAT
+        || case.title.is_empty()
+        || case.artifacts.is_empty()
+        || case.artifacts.len() > 32
+        || case.relations.len() > 12
+        || case.notes.len() > 32
+    {
+        return Err(Error::invalid(
+            "showcase",
+            "invalid format or artifact/relation/note population",
+        ));
+    }
+    let mut ids = BTreeMap::new();
+    let mut positions = BTreeMap::new();
+    for (position, artifact) in case.artifacts.iter().enumerate() {
+        super::check(cancel)?;
+        let bytes = artifact.byte_len()?;
+        if !regen_core::valid_id(&artifact.id)
+            || artifact.label.is_empty()
+            || !regen_core::valid_digest(&artifact.sha256)
+            || bytes > limits.input_resource_bytes
+            || artifact
+                .content
+                .as_deref()
+                .is_some_and(|content| artifact.sha256 != sha256(content.as_bytes()))
+            || artifact
+                .href
+                .as_deref()
+                .is_some_and(|href| !local_href(href))
+        {
+            return Err(Error::invalid(
+                "showcase_artifact",
+                "duplicate/unsafe identity, invalid digest/body size or nonlocal download",
+            ));
+        }
+        match ids.entry(artifact.id.as_str()) {
+            Entry::Vacant(entry) => {
+                entry.insert(sha256(artifact.id.as_bytes()));
+            }
+            Entry::Occupied(_) => {
+                return Err(Error::invalid(
+                    "showcase_artifact",
+                    "duplicate artifact identity",
+                ));
+            }
+        }
+        positions.insert(artifact.id.as_str(), position);
+    }
+    let primary = |position: usize| case.artifacts[position].role.group() == "representation";
+    let mut steps: Vec<Step<'_>> = Vec::new();
+    let mut evidence: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); case.artifacts.len()];
+    for relation in &case.relations {
+        if !ids.contains_key(relation.from.as_str())
+            || !ids.contains_key(relation.to.as_str())
+            || relation.from == relation.to
+            || relation.label.is_empty()
+            || relation.label.chars().count() > 14
+        {
+            return Err(Error::invalid(
+                "showcase_relation",
+                "relation must name distinct retained artifacts with a label of 1–14 characters",
+            ));
+        }
+        let (from, to) = (
+            positions[relation.from.as_str()],
+            positions[relation.to.as_str()],
+        );
+        for (near, far) in [(from, to), (to, from)] {
+            if matches!(case.artifacts[far].role, Role::Evidence | Role::Trace) {
+                evidence[near].insert(far);
+            }
+        }
+        if let Some(check) = &relation.check {
+            if !bounded(&check.title, 64)
+                || !bounded(&check.summary, 280)
+                || check.facts.len() > 6
+                || check
+                    .facts
+                    .iter()
+                    .any(|fact| !bounded(&fact.label, 40) || !bounded(&fact.value, 120))
+            {
+                return Err(Error::invalid(
+                    "showcase_check",
+                    "check needs a title of 1–64 characters, a summary of 1–280 and at most six bounded facts",
+                ));
+            }
+            if check.counts.len() > 8
+                || check.counts.iter().any(|row| {
+                    !bounded(&row.title, 40)
+                        || !matches!(row.outcome, None | Some(Outcome::Held | Outcome::Failed))
+                })
+                || (!check.counts.is_empty()
+                    && (check.measure.is_some()
+                        || check.reversible.is_some()
+                        || check.outcome
+                            != if check
+                                .counts
+                                .iter()
+                                .any(|row| row.outcome == Some(Outcome::Failed))
+                            {
+                                Outcome::Failed
+                            } else if check.counts.iter().any(|row| row.outcome.is_some()) {
+                                Outcome::Held
+                            } else {
+                                Outcome::Unchecked
+                            }))
+                || check.groups.len() > 16
+                || check.groups.iter().any(|group| {
+                    !bounded(&group.title, 80)
+                        || group.fields.is_empty()
+                        || group.fields.len() > 24
+                        || group
+                            .fields
+                            .iter()
+                            .any(|field| !bounded(&field.label, 40) || !bounded(&field.value, 120))
+                })
+            {
+                return Err(Error::invalid(
+                    "showcase_check",
+                    "use bounded field groups and counted claims; the step holds when every counted claim holds",
+                ));
+            }
+            if check.measure.as_ref().is_some_and(|measure| {
+                measure.total == 0 || measure.covered > measure.total || !bounded(&measure.unit, 24)
+            }) {
+                return Err(Error::invalid(
+                    "showcase_check",
+                    "measure needs covered ≤ total, a total of at least 1 and a unit of 1–24 characters",
+                ));
+            }
+            if check.parts.len() > 64
+                || check.parts.iter().any(|part| {
+                    !bounded(&part.part, 80)
+                        || part.detail.chars().count() > 160
+                        || part.detail.chars().any(char::is_control)
+                })
+            {
+                return Err(Error::invalid(
+                    "showcase_check",
+                    "check lists at most 64 parts, each named in 1–80 characters with a detail of at most 160",
+                ));
+            }
+            if let Some(record) = &check.evidence {
+                let Some(&record) = positions.get(record.as_str()) else {
+                    return Err(Error::invalid(
+                        "showcase_check",
+                        "check evidence must name a retained artifact",
+                    ));
+                };
+                for end in [from, to] {
+                    if end != record {
+                        evidence[end].insert(record);
+                    }
+                }
+            }
+        }
+        match steps
+            .iter_mut()
+            .find(|step| step.to == to && step.label == relation.label)
+        {
+            Some(step) => {
+                if !step.from.contains(&from) {
+                    step.from.push(from);
+                }
+                match (step.check, &relation.check) {
+                    (Some(known), Some(check)) if known != check => {
+                        return Err(Error::invalid(
+                            "showcase_check",
+                            "relations that share a target and a label are one transformation and may carry one check; give a separately checked relation its own label",
+                        ));
+                    }
+                    (None, Some(check)) => step.check = Some(check),
+                    _ => {}
+                }
+            }
+            None => steps.push(Step {
+                from: vec![from],
+                to,
+                label: &relation.label,
+                check: relation.check.as_ref(),
+            }),
+        }
+    }
+    // A check may open a view of its transformation; views lead on to further views.
+    let levels = drill::Levels::new(
+        scope,
+        &case.views,
+        &steps
+            .iter()
+            .map(|step| step.check.and_then(|check| check.view.as_deref()))
+            .collect::<Vec<_>>(),
+    )?;
+    let opens = |check: Option<&Check>| {
+        check
+            .and_then(|check| check.view.as_deref())
+            .and_then(|view| levels.opens(view))
+    };
+    // Coverage explorer (explorer.rs): where the showcase names its records, their scene travels with the
+    // lineage and the lineage offers one entry. Without `explore` nothing below writes a byte.
+    if let Some(bytes) = external_trace {
+        // A trace expands into a typed scene in memory, unlike an opaque download.
+        if bytes.len() as u64 > limits.memory_bytes / 256 {
+            return Err(Error::limit(
+                "external showcase trace exceeds the selected attachment budget",
+            ));
+        }
+        let trace = case.explore.as_ref().and_then(|e| e.trace.as_ref());
+        if !case.artifacts.iter().any(|a| {
+            Some(&a.id) == trace && a.bytes == Some(bytes.len() as u64) && a.sha256 == sha256(bytes)
+        }) {
+            return Err(Error::invalid(
+                "showcase_explore",
+                "supply the bytes bound by the external trace artifact",
+            ));
+        }
+    }
+    let scene = match &case.explore {
+        Some(explore) => {
+            let record = |id: &Option<String>| match id {
+                Some(id) => case
+                    .artifacts
+                    .iter()
+                    .find(|artifact| artifact.id == *id)
+                    .and_then(|artifact| {
+                        artifact.content.as_deref().map(str::as_bytes).or_else(|| {
+                            external_trace.filter(|_| explore.trace.as_ref() == Some(id))
+                        })
+                    })
+                    .map(Some)
+                    .ok_or_else(|| {
+                        Error::invalid(
+                            "showcase_explore",
+                            "explore names a retained artifact with inline content",
+                        )
+                    }),
+                None => Ok(None),
+            };
+            let checks: Vec<super::explorer::Check> = steps
+                .iter()
+                .filter_map(|step| step.check)
+                .filter_map(|check| {
+                    Some(super::explorer::Check {
+                        view: check.view.clone()?,
+                        outcome: match check.outcome {
+                            Outcome::Held => super::explorer::Outcome::Held,
+                            Outcome::Refused => super::explorer::Outcome::Refused,
+                            Outcome::Failed => super::explorer::Outcome::Failed,
+                            Outcome::Unchecked => super::explorer::Outcome::Unchecked,
+                        },
+                        title: check.title.clone(),
+                        summary: check.summary.clone(),
+                        reversible: check.reversible.map(|turn| match turn {
+                            Reversible::Bytes => super::explorer::Reversible::Bytes,
+                            Reversible::Values => super::explorer::Reversible::Values,
+                            Reversible::None => super::explorer::Reversible::None,
+                        }),
+                    })
+                })
+                .collect();
+            // A step shows the count its check states on the page, so the scene and the lineage never disagree.
+            let counts: Vec<(String, super::explorer::Headline)> = steps
+                .iter()
+                .filter_map(|step| step.check)
+                .filter_map(|check| {
+                    Some((
+                        check.view.clone()?,
+                        check
+                            .measure
+                            .as_ref()
+                            .map(|measure| super::explorer::Headline {
+                                value: measure.covered,
+                                of: measure.total,
+                                unit: measure.unit.clone(),
+                            })?,
+                    ))
+                })
+                .collect();
+            super::explorer::from_records(
+                record(&explore.trace)?,
+                record(&explore.metrics)?,
+                &checks,
+            )?
+            .map(|scene| scene.with_headlines(&counts))
+            .map(|scene| {
+                scene
+                    .embedded()
+                    .map(|block| format!("{block}{}", scene.tables()))
+            })
+            .transpose()?
+        }
+        None => None,
+    };
+    // Every transformation is listed and drawn, in declared order.
+    let shown: Vec<usize> = (0..steps.len()).collect();
+    let anchor = |position: usize| format!("{scope}-{}", case.artifacts[position].id);
+    let key = |position: usize| ids[case.artifacts[position].id.as_str()].as_str();
+    let names = |members: &[usize]| {
+        let labels: Vec<String> = members
+            .iter()
+            .map(|&position| escape(&case.artifacts[position].label))
+            .collect();
+        match labels.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            _ => labels.concat(),
+        }
+    };
+    let plain = |position: usize| {
+        let artifact = &case.artifacts[position];
+        Ok::<_, Error>(format!(
+            "{}, {}, {}",
+            artifact.role.label(),
+            escape(&format_word(&artifact.media_type)),
+            size_words(artifact.byte_len()?)
+        ))
+    };
+    let mut out = regen_core::BoundedBytes::new(limits.output_bytes.min(limits.memory_bytes / 8));
+    // Checked transformations take one row each, in flow order; the rest share one quiet line.
+    let (rows, rest): (Vec<usize>, Vec<usize>) = shown
+        .iter()
+        .partition(|&&index| steps[index].outcome() != Outcome::Unchecked);
+    let mut results = Vec::new();
+    for &index in &rows {
+        let step = steps
+            .get(index)
+            .ok_or_else(|| Error::missing("result step"))?;
+        match step.check {
+            Some(check) if !check.counts.is_empty() => {
+                results.extend(
+                    check
+                        .counts
+                        .iter()
+                        .map(|row| (index, row.outcome, Some(row))),
+                );
+            }
+            _ => results.push((index, Some(step.outcome()), None)),
+        }
+    }
+    let listed: Vec<_> = results
+        .iter()
+        .filter_map(|&(_, outcome, _)| outcome)
+        .chain(std::iter::repeat_n(Outcome::Unchecked, rest.len()))
+        .collect();
+    write!(
+        out,
+        "<section class=\"regen-showcase\" data-regen-showcase id=\"{scope}\" aria-label=\"{}\"><div class=\"rgs-layout\"><header data-rgs-part=\"header\"><h2>{}</h2><p>{}</p>",
+        escape(&case.title),
+        escape(&case.title),
+        escape(&case.summary)
+    )?;
+    if !shown.is_empty() {
+        // The meter repeats the list order: rows first, then the unchecked.
+        write!(
+            out,
+            "<p class=\"rgs-coverage\" data-rgs-checked=\"{}\" data-rgs-total=\"{}\"><svg class=\"rgs-meter\" viewBox=\"0 0 {} 8\" width=\"{}\" height=\"8\" role=\"img\" aria-label=\"{}\" focusable=\"false\">",
+            listed.len() - rest.len(),
+            listed.len(),
+            listed.len() * 26 - 2,
+            listed.len() * 26 - 2,
+            listed
+                .iter()
+                .map(|outcome| outcome.word())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )?;
+        for (slot, outcome) in listed.iter().enumerate() {
+            write!(
+                out,
+                "<rect data-rgs-outcome=\"{}\" x=\"{}\" width=\"24\" height=\"8\" rx=\"2\"/>",
+                outcome.key(),
+                slot * 26
+            )?;
+        }
+        let mut tally: Vec<(Outcome, usize)> = Vec::new();
+        for &outcome in &listed {
+            match tally.iter_mut().find(|entry| entry.0 == outcome) {
+                Some(entry) => entry.1 += 1,
+                None => tally.push((outcome, 1)),
+            }
+        }
+        write!(
+            out,
+            "</svg><span><strong>{}</strong></span></p>",
+            tally
+                .iter()
+                .map(|(outcome, count)| format!("{count} {}", outcome.word().to_lowercase()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )?;
+    }
+    write!(
+        out,
+        "</header><div class=\"rgs-reader\"><div class=\"rgs-viewport\" data-rgs-part=\"drawing\">"
+    )?;
+    let mut meanings: Vec<(String, &str)> = Vec::new();
+    if !steps.is_empty() {
+        // One figure of every related artifact, placed natively in up to three arrangements.
+        let mut members: Vec<usize> = Vec::new();
+        for step in &steps {
+            for &end in step.from.iter().chain([&step.to]) {
+                if !members.contains(&end) {
+                    members.push(end);
+                }
+            }
+        }
+        members.sort_unstable();
+        if members
+            .iter()
+            .any(|&position| case.artifacts[position].label.chars().count() > 80)
+        {
+            return Err(Error::invalid(
+                "showcase_artifact",
+                "a related artifact label exceeds 80 characters",
+            ));
+        }
+        // A kind icon is drawn only where kinds differ, so it always tells two chips apart.
+        let kinds: Vec<Option<Kind>> = members
+            .iter()
+            .map(|&position| {
+                Kind::of(
+                    case.artifacts[position].role,
+                    &case.artifacts[position].media_type,
+                    steps
+                        .iter()
+                        .any(|step| step.to == position && step.outcome() == Outcome::Refused),
+                )
+            })
+            .collect();
+        let mixed = kinds.iter().any(|kind| *kind != kinds[0]);
+        let chips: Vec<Chip<'_>> = members
+            .iter()
+            .zip(&kinds)
+            .map(|(&position, &kind)| {
+                let (label, kind) = (
+                    case.artifacts[position].label.as_str(),
+                    kind.filter(|_| mixed),
+                );
+                let (lines, wide) = wrapped(label);
+                Chip {
+                    key: key(position),
+                    target: anchor(position),
+                    quiet: !primary(position),
+                    label,
+                    lines,
+                    kind,
+                    width: (wide + 24.0 + if kind.is_some() { 20.0 } else { 0.0 })
+                        .ceil()
+                        .max(64.0),
+                }
+            })
+            .collect();
+        let place = |position: &usize| {
+            members
+                .iter()
+                .position(|member| member == position)
+                .ok_or_else(|| Error::invalid("showcase_relation", "flow closure"))
+        };
+        let mut links = Vec::with_capacity(steps.len());
+        for (index, step) in steps.iter().enumerate() {
+            links.push(Link {
+                step: index,
+                from: step.from.iter().map(place).collect::<Result<Vec<_>>>()?,
+                to: place(&step.to)?,
+                verb: step.label,
+                outcome: step.outcome(),
+                target: format!("{scope}~relation-{index}"),
+                caption: format!("{scope}~caption-{index}"),
+                share: step
+                    .check
+                    .and_then(|check| check.measure.as_ref())
+                    .map(|measure| (measure.covered, measure.total)),
+                turn: step.check.and_then(|check| check.reversible),
+                into: opens(step.check),
+                spoken: format!(
+                    "{}: {} to {}. {}, {}{}",
+                    step.label,
+                    names(&step.from),
+                    names(&[step.to]),
+                    step.title(),
+                    step.outcome().word(),
+                    if step.assessed().is_empty() {
+                        String::new()
+                    } else {
+                        format!(". {}", step.assessed())
+                    }
+                ),
+            });
+        }
+        super::check(cancel)?;
+        // Layers left to right, layers top down, then the single-column tree. An arrangement
+        // is kept only when it is clearly narrower than the one before it.
+        let mut drawings: Vec<(&str, Drawing)> = vec![("wide", layered(&chips, &links, false))];
+        for (name, drawing) in [
+            ("mid", layered(&chips, &links, true)),
+            ("tall", tree(&chips, &links)),
+        ] {
+            if drawings
+                .last()
+                .is_some_and(|kept| drawing.width + 24.0 < kept.1.width)
+            {
+                drawings.push((name, drawing));
+            }
+        }
+        let title = "Every transformation between the retained artifacts";
+        write!(
+            out,
+            "<div class=\"rgs-flows\"{}><figure class=\"rgs-flow\">",
+            if levels.any() { " data-rgs-levels" } else { "" }
+        )?;
+        for (name, drawing) in &drawings {
+            draw(&mut out, name, title, &chips, &links, drawing)?;
+        }
+        write!(out, "</figure><style>")?;
+        // The widest arrangement whose names and verbs render at 12px or more shows. Each grows
+        // with its frame up to 15.6px; the narrowest never shrinks below 12px and scrolls instead.
+        for (index, (name, drawing)) in drawings.iter().enumerate().rev() {
+            let rule = format!(
+                "[id=\"{scope}\"] [data-rgs-arrangement=\"{name}\"]{{display:block;width:min(100cqi - var(--rgs-gutter),{:.0}px){}}}",
+                (drawing.width * TEXT_CEILING).floor(),
+                if index + 1 == drawings.len() {
+                    format!(";min-width:{:.0}px", (drawing.width * TEXT_FLOOR).ceil())
+                } else {
+                    String::new()
+                }
+            );
+            if index + 1 == drawings.len() {
+                write!(out, "{rule}")?;
+            } else {
+                write!(
+                    out,
+                    "@container rgs-flows (min-width:{}px){{{rule}[id=\"{scope}\"] [data-rgs-arrangement=\"{}\"]{{display:none}}}}",
+                    (drawing.width * TEXT_FLOOR).ceil() + 26.0,
+                    drawings[index + 1].0
+                )?;
+            }
+            // Size the page slot before enhancement from the arrangement that will open.
+            let size = format!(
+                "[id=\"{scope}\"] .rgs-reader{{--rgs-map-height:{:.0}px}}",
+                (drawing.height * TEXT_FLOOR).ceil()
+            );
+            if index + 1 == drawings.len() {
+                write!(out, "{size}")?;
+            } else {
+                write!(
+                    out,
+                    "@container rgs (min-width:{}px){{{size}}}",
+                    (drawing.width * TEXT_FLOOR).ceil() + 26.0
+                )?;
+            }
+        }
+        levels.styles(&mut out)?;
+        write!(out, "</style>")?;
+        write!(
+            out,
+            "</div><dialog class=\"rgs-over\" data-rgs-over id=\"{scope}~over\" aria-label=\"Transformation\"></dialog>"
+        )?;
+        // What each mark means, for the marks that occur, with the reading notes.
+        for outcome in Outcome::ALL {
+            if listed.contains(&outcome) || steps.iter().any(|step| step.outcome() == outcome) {
+                meanings.push((
+                    format!("{}{}", outcome.icon(), outcome.word()),
+                    outcome.meaning(),
+                ));
+            }
+        }
+        for turn in Reversible::ALL {
+            if steps
+                .iter()
+                .any(|step| step.check.and_then(|check| check.reversible) == Some(turn))
+            {
+                meanings.push((format!("{}{}", turn.icon(), turn.word()), turn.meaning()));
+            }
+        }
+        if links.iter().any(|link| link.share.is_some()) {
+            meanings.push((
+                "30/30".to_owned(),
+                "The share of this transformation's input units that it carried.",
+            ));
+        }
+        for kind in Kind::ALL {
+            if chips.iter().any(|chip| chip.kind == Some(kind)) {
+                meanings.push((
+                    format!(
+                        "{}{}",
+                        kind.mark().svg("rgs-icon rgs-kind", "", 16),
+                        kind.word()
+                    ),
+                    kind.meaning(),
+                ));
+            }
+        }
+    }
+    write!(
+        out,
+        "<dialog class=\"rgs-sheet\" data-rgs-detail id=\"{scope}~detail\" aria-label=\"Detail\"></dialog></div>"
+    )?;
+    if !steps.is_empty() {
+        write!(
+            out,
+            "<ul class=\"rgs-legend\" data-rgs-part=\"key\" aria-label=\"Marks in this figure\">"
+        )?;
+        for outcome in Outcome::ALL {
+            if listed.contains(&outcome) || steps.iter().any(|step| step.outcome() == outcome) {
+                write!(
+                    out,
+                    "<li title=\"{}\">{}{}</li>",
+                    outcome.meaning(),
+                    outcome.icon(),
+                    outcome.word()
+                )?;
+            }
+        }
+        for turn in Reversible::ALL {
+            if steps
+                .iter()
+                .any(|step| step.check.and_then(|check| check.reversible) == Some(turn))
+            {
+                let label = match turn {
+                    Reversible::Bytes => "Bytes back",
+                    Reversible::Values => "Values back",
+                    Reversible::None => "One-way",
+                };
+                write!(
+                    out,
+                    "<li title=\"{}\">{}{label}</li>",
+                    turn.word(),
+                    turn.icon()
+                )?;
+            }
+        }
+        write!(out, "</ul>")?;
+    }
+    write!(
+        out,
+        "<p class=\"rgs-switch\" data-rgs-part=\"tools\">{}<button type=\"button\" data-rgs-trace aria-label=\"Trace raw bytes\" title=\"Trace raw bytes\" aria-pressed=\"false\" hidden>{}</button></p></div>",
+        if scene.is_some() {
+            super::explorer::ENTRY
+        } else {
+            ""
+        },
+        icons::DOCUMENT.svg("rgs-icon", "", 16)
+    )?;
+    if !shown.is_empty() {
+        write!(
+            out,
+            "<div class=\"rgs-outcomes\" data-rgs-part=\"results\">"
+        )?;
+        if !rows.is_empty() {
+            // A unit shows only where the rows of this lineage count different things; one shared unit needs no word beside each count.
+            let units: BTreeSet<&str> = rows
+                .iter()
+                .filter_map(|&index| {
+                    steps[index]
+                        .check
+                        .and_then(|check| check.measure.as_ref())
+                        .map(|measure| measure.unit.trim())
+                })
+                .collect();
+            write!(
+                out,
+                "<ol class=\"rgs-results\"{} aria-label=\"Transformation results\">",
+                if units.len() > 1 {
+                    " data-rgs-units"
+                } else {
+                    ""
+                }
+            )?;
+            for &(index, outcome, row) in &results {
+                let step = &steps[index];
+                // A terse row: outcome icon, claim, covered/total and one ink mark per assessed property. The outcome
+                // word, the unit and the reversibility follow the claim in the row's name: out of sight on screen, where
+                // the detail the row opens states them, and printed on paper; the compact cells repeat them for the eye
+                // only. Reversibility is the one typed property a check carries beside its measure; evidence, parts and
+                // a view are references that open on request.
+                write!(
+                    out,
+                    "<li><a class=\"rgs-result\" href=\"#{scope}~relation-{index}\" data-rgs-select=\"relation:{index}\" data-rgs-outcome=\"{}\" aria-describedby=\"{scope}~caption-{index}\">{}<span class=\"rgs-result-title\">{}</span> <span class=\"rgs-said\">{}{}</span>",
+                    outcome.map_or("count", Outcome::key),
+                    outcome.map_or_else(|| "<span></span>".into(), Outcome::icon),
+                    escape(row.map_or_else(|| step.title(), |r| r.title.as_str())),
+                    outcome.map_or("", Outcome::word),
+                    if step.assessed().is_empty() {
+                        String::new()
+                    } else {
+                        format!(". {}", step.assessed())
+                    }
+                )?;
+                if let Some(row) = row {
+                    write!(
+                        out,
+                        "<span class=\"rgs-count\">{}</span>",
+                        grouped(row.value)
+                    )?;
+                }
+                if let Some(measure) = step.check.and_then(|check| check.measure.as_ref()) {
+                    write!(
+                        out,
+                        "<span class=\"rgs-count\" aria-hidden=\"true\"><span>{}</span><span>/{}</span></span>",
+                        grouped(measure.covered),
+                        grouped(measure.total)
+                    )?;
+                    if units.len() > 1 {
+                        write!(
+                            out,
+                            "<span class=\"rgs-unit\" aria-hidden=\"true\">{}</span>",
+                            escape(measure.unit.trim())
+                        )?;
+                    }
+                }
+                if let Some(turn) = step.check.and_then(|check| check.reversible) {
+                    write!(out, "<span class=\"rgs-marks\">{}</span>", turn.icon())?;
+                }
+                write!(out, "</a></li>")?;
+            }
+            write!(out, "</ol>")?;
+        }
+        if !rest.is_empty() {
+            write!(
+                out,
+                "<p class=\"rgs-unchecked\" data-rgs-outcome=\"unchecked\">{}<span>{}:</span> ",
+                Outcome::Unchecked.icon(),
+                Outcome::Unchecked.word()
+            )?;
+            for (place, &index) in rest.iter().enumerate() {
+                let step = &steps[index];
+                // A repeated verb is told apart by the artifacts it connects.
+                let name = if rest
+                    .iter()
+                    .filter(|&&other| steps[other].title() == step.title())
+                    .count()
+                    == 1
+                {
+                    escape(step.title())
+                } else {
+                    format!("{} → {}", names(&step.from), names(&[step.to]))
+                };
+                write!(
+                    out,
+                    "{}<a class=\"rgs-quiet\" href=\"#{scope}~relation-{index}\" data-rgs-select=\"relation:{index}\">{name}</a>",
+                    if place == 0 { "" } else { ", " }
+                )?;
+            }
+            write!(out, "</p>")?;
+        }
+        write!(out, "</div>")?;
+    }
+    if levels.any() {
+        write!(out, "<div class=\"rgs-levels\" data-rgs-part=\"levels\">")?;
+        levels.blocks(&mut out)?;
+        write!(out, "</div>")?;
+    }
+    write!(out, "</div>")?;
+    if let Some(scene) = &scene {
+        write!(out, "{scene}")?;
+    }
+    write!(
+        out,
+        "<details class=\"rgs-browse\" data-rgs-browse data-rgs-traced><summary>All {} retained artifacts</summary>",
+        case.artifacts.len()
+    )?;
+    for (role, heading) in [
+        (Role::Input, "Inputs"),
+        (Role::Output, "Outputs"),
+        (Role::Reconstruction, "Reconstructions"),
+        (Role::Evidence, "Evidence"),
+        (Role::Trace, "Traces"),
+        (Role::Configuration, "Configuration"),
+        (Role::Source, "Sources"),
+    ] {
+        let members: Vec<usize> = (0..case.artifacts.len())
+            .filter(|&position| case.artifacts[position].role.key() == role.key())
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        write!(out, "<h3>{heading}</h3><ul>")?;
+        for position in members {
+            let artifact = &case.artifacts[position];
+            write!(
+                out,
+                "<li><a href=\"#{}\" data-rgs-select=\"artifact:{}\">{}</a><span>{}, {}</span><code class=\"rgs-digest\">{}</code>",
+                escape(&anchor(position)),
+                key(position),
+                escape(&artifact.label),
+                escape(&format_word(&artifact.media_type)),
+                size_words(artifact.byte_len()?),
+                artifact.sha256
+            )?;
+            if let Some(href) = &artifact.href {
+                write!(
+                    out,
+                    "<a href=\"{}\" download aria-label=\"Download {}\">Download</a>",
+                    escape(href),
+                    escape(&artifact.label)
+                )?;
+            }
+            write!(out, "</li>")?;
+        }
+        write!(out, "</ul>")?;
+    }
+    write!(
+        out,
+        "</details><details class=\"rgs-notes\" data-rgs-traced><summary>How to read these results</summary><p>With an artifact focused, arrow keys follow the flow. Escape closes the detail.</p>"
+    )?;
+    if !meanings.is_empty() {
+        write!(out, "<dl class=\"rgs-glossary\">")?;
+        for (mark, meaning) in &meanings {
+            write!(out, "<dt>{mark}</dt><dd>{meaning}</dd>")?;
+        }
+        write!(out, "</dl>")?;
+    }
+    if !case.notes.is_empty() {
+        write!(out, "<ul>")?;
+        for note in &case.notes {
+            write!(out, "<li>{}</li>", escape(note))?;
+        }
+        write!(out, "</ul>")?;
+    }
+    write!(
+        out,
+        "</details><div class=\"rgs-records\" data-rgs-records>"
+    )?;
+    for (index, step) in steps.iter().enumerate() {
+        // The verb names the step in the overlay's breadcrumb where the step has no view of its own.
+        write!(
+            out,
+            "<section class=\"rgs-record\" data-rgs-record=\"relation:{index}\" data-rgs-outcome=\"{}\" id=\"{scope}~relation-{index}\" data-rgs-verb=\"{}\"><h3 tabindex=\"-1\">{}{}</h3><p class=\"rgs-line\"><span class=\"rgs-word\">{}</span>. {}: ",
+            step.outcome().key(),
+            escape(step.label),
+            step.outcome().icon(),
+            escape(step.title()),
+            step.outcome().word(),
+            escape(step.label)
+        )?;
+        for (place, &end) in step.from.iter().chain([&step.to]).enumerate() {
+            write!(
+                out,
+                "{}<a href=\"#{}\" data-rgs-select=\"artifact:{}\">{}</a>",
+                if place == 0 {
+                    ""
+                } else if place == step.from.len() {
+                    " → "
+                } else {
+                    ", "
+                },
+                escape(&anchor(end)),
+                key(end),
+                escape(&case.artifacts[end].label)
+            )?;
+        }
+        write!(
+            out,
+            "</p><p class=\"rgs-summary\" id=\"{scope}~caption-{index}\">{}</p>",
+            escape(step.summary())
+        )?;
+        if !step.omitted().is_empty() {
+            write!(out, "<p class=\"rgs-omitted\">{}</p>", step.omitted())?;
+        }
+        if let Some(level) = opens(step.check) {
+            write!(
+                out,
+                "<p><a class=\"rgs-into\" href=\"#{}\" data-rgs-into=\"{}\">Open {}</a></p>",
+                escape(&level),
+                escape(&level),
+                escape(step.label)
+            )?;
+        }
+        if !step.assessed().is_empty() {
+            write!(out, "<p class=\"rgs-assessed\">{}</p>", step.assessed())?;
+        }
+        if let Some(check) = step.check.filter(|check| !check.parts.is_empty()) {
+            write!(
+                out,
+                "<table class=\"rgs-parts\"><thead><tr><th scope=\"col\">Part</th><th scope=\"col\">State</th><th scope=\"col\">Detail</th></tr></thead><tbody>"
+            )?;
+            for part in &check.parts {
+                write!(
+                    out,
+                    "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    escape(&part.part),
+                    if part.state == Carried::Carried {
+                        "Carried"
+                    } else {
+                        "Omitted"
+                    },
+                    escape(&part.detail)
+                )?;
+            }
+            write!(out, "</tbody></table>")?;
+        }
+        if let Some(check) = step.check {
+            if !check.facts.is_empty() || !check.counts.is_empty() {
+                write!(out, "<dl class=\"rgs-facts\">")?;
+                for row in &check.counts {
+                    write!(
+                        out,
+                        "<dt>{}</dt><dd>{}{}</dd>",
+                        escape(&row.title),
+                        grouped(row.value),
+                        row.outcome
+                            .map_or_else(String::new, |result| format!(" ({})", result.word()))
+                    )?;
+                }
+                for fact in &check.facts {
+                    write!(
+                        out,
+                        "<dt>{}</dt><dd>{}</dd>",
+                        escape(&fact.label),
+                        escape(&fact.value)
+                    )?;
+                }
+                write!(out, "</dl>")?;
+            }
+            for group in &check.groups {
+                write!(
+                    out,
+                    "<h4>{}</h4><dl class=\"rgs-facts\">",
+                    escape(&group.title)
+                )?;
+                for field in &group.fields {
+                    write!(
+                        out,
+                        "<dt>{}</dt><dd>{}</dd>",
+                        escape(&field.label),
+                        escape(&field.value)
+                    )?;
+                }
+                write!(out, "</dl>")?;
+            }
+            if let Some(record) = check.evidence.as_deref().map(|record| positions[record]) {
+                write!(
+                    out,
+                    "<p><a href=\"#{}\" data-rgs-select=\"artifact:{}\">Evidence: {}</a></p>",
+                    escape(&anchor(record)),
+                    key(record),
+                    escape(&case.artifacts[record].label)
+                )?;
+            }
+        }
+        write!(out, "</section>")?;
+    }
+    for (position, artifact) in case.artifacts.iter().enumerate() {
+        super::check(cancel)?;
+        write!(
+            out,
+            "<section class=\"rgs-record\" data-rgs-record=\"artifact:{}\" data-rgs-role=\"{}\" data-showcase-artifact=\"{}\" data-showcase-body=\"{}\" id=\"{}\"><h3 tabindex=\"-1\">{}</h3><p class=\"rgs-line\">{}</p><p class=\"rgs-digest-line\"><span>SHA-256</span> <code class=\"rgs-digest\">{}</code></p>",
+            key(position),
+            artifact.role.key(),
+            escape(&artifact.id),
+            if artifact.content.is_some() {
+                "inline"
+            } else {
+                "external"
+            },
+            escape(&anchor(position)),
+            escape(&artifact.label),
+            plain(position)?,
+            artifact.sha256
+        )?;
+        if let Some(href) = &artifact.href {
+            write!(
+                out,
+                "<p class=\"rgs-actions\"><a href=\"{}\" download>Download exact artifact</a></p>",
+                escape(href)
+            )?;
+        }
+        let (comes, leads): (Vec<usize>, Vec<usize>) = (
+            (0..steps.len())
+                .filter(|&index| steps[index].to == position)
+                .collect(),
+            (0..steps.len())
+                .filter(|&index| steps[index].from.contains(&position))
+                .collect(),
+        );
+        if !comes.is_empty() || !leads.is_empty() {
+            write!(out, "<dl class=\"rgs-links\">")?;
+            for (title, members, inward) in
+                [("Comes from", &comes, true), ("Leads to", &leads, false)]
+            {
+                if members.is_empty() {
+                    continue;
+                }
+                write!(out, "<dt>{title}</dt>")?;
+                for &index in members.iter() {
+                    let step = &steps[index];
+                    write!(out, "<dd>")?;
+                    for (place, &other) in (if inward {
+                        step.from.as_slice()
+                    } else {
+                        std::slice::from_ref(&step.to)
+                    })
+                    .iter()
+                    .enumerate()
+                    {
+                        write!(
+                            out,
+                            "{}<a href=\"#{}\" data-rgs-select=\"artifact:{}\">{}</a>",
+                            if place == 0 { "" } else { ", " },
+                            escape(&anchor(other)),
+                            key(other),
+                            escape(&case.artifacts[other].label)
+                        )?;
+                    }
+                    write!(
+                        out,
+                        " <a class=\"rgs-via\" href=\"#{scope}~relation-{index}\" data-rgs-select=\"relation:{index}\">{}{}, {}</a></dd>",
+                        step.outcome().icon(),
+                        escape(step.label),
+                        escape(if step.check.is_some() {
+                            step.title()
+                        } else {
+                            step.outcome().word()
+                        })
+                    )?;
+                }
+            }
+            write!(out, "</dl>")?;
+        }
+        if !evidence[position].is_empty() {
+            write!(
+                out,
+                "<details class=\"rgs-evidence\"><summary>Evidence ({})</summary><ul>",
+                evidence[position].len()
+            )?;
+            for &record in &evidence[position] {
+                write!(
+                    out,
+                    "<li><a href=\"#{}\" data-rgs-select=\"artifact:{}\">{}</a><span>{}</span></li>",
+                    escape(&anchor(record)),
+                    key(record),
+                    escape(&case.artifacts[record].label),
+                    plain(record)?
+                )?;
+            }
+            write!(out, "</ul></details>")?;
+        }
+        write!(
+            out,
+            "<details class=\"rgs-content\"><summary>Exact content</summary><div data-showcase-reading>"
+        )?;
+        if let Some(content) = &artifact.content {
+            if artifact.media_type == "text/html" {
+                let document = super::html::parse(
+                    content.as_bytes(),
+                    &artifact.id,
+                    &super::html::ParsePolicy::document_recovery(),
+                    limits,
+                    cancel,
+                )?;
+                let preview = super::html::inert::render(
+                    &document,
+                    &super::html::inert::Policy::TextOnlyV1,
+                    limits,
+                    cancel,
+                )?;
+                write!(
+                    out,
+                    "<p>Reading view; original HTML and excluded markup remain available in the full record.</p><div class=\"regen-showcase-preview\">"
+                )?;
+                // Only renderer-owned provenance identifies explanatory markup.
+                // An authored string resembling an explanation remains content.
+                let mut cursor = 0;
+                for record in preview.provenance().iter().filter(|record| {
+                    matches!(
+                        record.representation,
+                        super::html::inert::Representation::ExplainedSubtree
+                    )
+                }) {
+                    out.write_all(&preview.bytes()[cursor..record.output.start])
+                        .map_err(|error| Error::limit(error.to_string()))?;
+                    cursor = record.output.end;
+                }
+                out.write_all(&preview.bytes()[cursor..])
+                    .map_err(|error| Error::limit(error.to_string()))?;
+                let lineage = super::json(
+                    &json!({"source":preview.source(),"policy":preview.policy_binding(),
+                    "output_sha256":sha256(preview.bytes()),"output_bytes":preview.bytes().len(),
+                    "reading":"The reading view omits explained_subtree output ranges. The complete bound native projection is retained separately.",
+                    "losses":preview.losses(),"provenance":preview.provenance(),"native_diagnostics":preview.native_diagnostic_count()}),
+                    limits.report_bytes,
+                )?;
+                write!(
+                    out,
+                    "</div></div><details data-showcase-source><summary>Exact original HTML</summary><pre tabindex=\"0\" aria-label=\"{} exact content\">{}</pre></details><details><summary>Native projection and excluded markup</summary><pre tabindex=\"0\"><code>{}</code></pre></details><details><summary>Reading projection lineage and losses</summary><pre tabindex=\"0\"><code>{}</code></pre></details>",
+                    escape(&artifact.label),
+                    exact_code(&artifact.media_type, content),
+                    escape(
+                        std::str::from_utf8(preview.bytes()).map_err(|_| Error::invalid(
+                            "showcase",
+                            "non-UTF-8 reading projection"
+                        ))?
+                    ),
+                    escape(
+                        std::str::from_utf8(&lineage).map_err(|_| Error::invalid(
+                            "showcase",
+                            "non-UTF-8 projection lineage"
+                        ))?
+                    )
+                )?;
+            } else {
+                write!(
+                    out,
+                    "<pre tabindex=\"0\" aria-label=\"{} exact content\">{}</pre></div>",
+                    escape(&artifact.label),
+                    exact_code(&artifact.media_type, content)
+                )?;
+            }
+        } else {
+            write!(
+                out,
+                "<p>Body not embedded. Exact artifact available as a download. The producing host captures and inventory-binds its bytes; this component does not fetch or validate external content.</p></div>"
+            )?;
+        }
+        write!(
+            out,
+            "<dl class=\"rgs-identity\"><dt>MIME</dt><dd>{}</dd><dt>Binding</dt><dd>{}</dd></dl></details></section>",
+            escape(&artifact.media_type),
+            if artifact.content.is_some() {
+                "Native-verified exact inline UTF-8 content"
+            } else {
+                "Host-declared external bytes; not validated by this component"
+            }
+        )?;
+    }
+    write!(out, "</div></section>")?;
+    Ok(out.into_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn source() -> serde_json::Value {
+        json!({"format":"regen.static-showcase/1","title":"Exact input","summary":"Native records",
+        "artifacts":[{"id":"input","label":"Input","role":"input","media_type":"text/plain","content":"<script>\r\n","sha256":sha256(b"<script>\r\n")}],"relations":[],"notes":[]})
+    }
+    fn attempt(case: &serde_json::Value) -> Result<Vec<u8>> {
+        render_fragment(
+            &serde_json::to_vec(case).unwrap(),
+            "case-1",
+            &Limits::bounded(),
+            &regen_core::NeverCancel,
+        )
+    }
+    fn render(case: &serde_json::Value) -> String {
+        String::from_utf8(attempt(case).unwrap()).unwrap()
+    }
+    fn lineage() -> serde_json::Value {
+        let artifact = |id: &str, label: &str, role: &str| {
+            json!({"id":id,"label":label,"role":role,
+            "media_type":"application/json","content":id,"sha256":sha256(id.as_bytes())})
+        };
+        json!({"format":"regen.static-showcase/1","title":"Lineage","summary":"Declared relations",
+            "artifacts":[artifact("in","Input","input"),artifact("out","Output","output"),artifact("back","Rebuilt","reconstruction"),
+                artifact("report","Report","output"),artifact("null","Null input","input"),artifact("check","Check","evidence"),
+                artifact("refusal","Refusal","evidence"),artifact("template","Template","source"),artifact("spare","Spare","trace")],
+            "relations":[{"from":"in","to":"out","label":"Convert"},
+                {"from":"out","to":"back","label":"Reconstruct","check":{"outcome":"held","title":"Reversible","summary":"Every value matches the original.",
+                    "evidence":"check","facts":[{"label":"Values equal","value":"yes"},{"label":"Bytes identical","value":"no"}]}},
+                {"from":"back","to":"report","label":"Render"},
+                {"from":"null","to":"refusal","label":"Refuse null","check":{"outcome":"refused","title":"Refused as declared","summary":"TOML has no null; no output is produced."}},
+                {"from":"back","to":"check","label":"Compare"},
+                {"from":"template","to":"report","label":"Template"}],"notes":["Read me"]})
+    }
+    fn between<'a>(html: &'a str, start: &str, end: &str) -> &'a str {
+        html.split_once(start).unwrap().1.split_once(end).unwrap().0
+    }
+    #[test]
+    fn exact_content_is_escaped_and_bound() {
+        let html = render(&source());
+        assert!(html.contains("&lt;script&gt;\r\n"));
+        assert!(!html.contains("<script>"));
+        let reading = between(&html, "<div data-showcase-reading>", "</div>");
+        assert!(reading.contains("&lt;script&gt;\r\n") && !reading.contains("SHA-256"));
+        // Exact bytes stay behind one closed disclosure with their identity.
+        assert!(html.contains("<details class=\"rgs-content\"><summary>Exact content</summary><div data-showcase-reading><pre"));
+        assert!(html.contains("<p class=\"rgs-line\">Input, Plain text, 10 bytes</p>"));
+        let mut bad = source();
+        bad["artifacts"][0]["content"] = json!("changed");
+        assert!(attempt(&bad).is_err());
+    }
+    #[cfg(feature = "highlight")]
+    #[test]
+    fn exact_content_is_classified_by_media_type_without_changing_a_byte() {
+        // The text of a classified element is its content, escaped once.
+        let text = |code: &str| {
+            code.replace("</span>", "")
+                .split("<span class=\"tk-")
+                .enumerate()
+                .map(|(index, part)| {
+                    if index == 0 {
+                        part
+                    } else {
+                        part.split_once("\">").unwrap().1
+                    }
+                })
+                .collect::<String>()
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&amp;", "&")
+        };
+        for (media, syntax, content, run) in [
+            (
+                "application/json",
+                "json",
+                "{\"name\": \"<b>\",\r\n \"on\": [true, 1.5]}",
+                "<span class=\"tk-key\">&quot;name&quot;</span>: <span class=\"tk-str\">&quot;&lt;b&gt;&quot;</span>",
+            ),
+            (
+                "application/toml",
+                "toml",
+                "[site]\nname = 'it''s' # note\n",
+                "[<span class=\"tk-section\">site</span>]\n<span class=\"tk-key\">name</span> <span class=\"tk-op\">=</span>",
+            ),
+            (
+                "text/x-tera",
+                "tera",
+                "<p class=\"a\">{{ page.title | safe }}</p>\n",
+                "{{ <span class=\"tk-var\">page</span>.<span class=\"tk-var\">title</span> <span class=\"tk-op\">|</span> <span class=\"tk-fn\">safe</span> }}",
+            ),
+        ] {
+            let mut case = source();
+            case["artifacts"][0]["media_type"] = json!(media);
+            case["artifacts"][0]["content"] = json!(content);
+            case["artifacts"][0]["sha256"] = json!(sha256(content.as_bytes()));
+            let html = render(&case);
+            let code = between(
+                &html,
+                &format!(
+                    "<pre tabindex=\"0\" aria-label=\"Input exact content\"><code data-syntax=\"{syntax}\">"
+                ),
+                "</code></pre>",
+            );
+            assert!(code.contains(run), "{media}: {code}");
+            assert_eq!(text(code), content);
+        }
+        // An original HTML document is classified too; plain text stays as it was.
+        let mut case = source();
+        let original = "<!doctype html><title>Report</title><p id=\"a\">Actual &amp; exact</p>";
+        case["artifacts"][0]["media_type"] = json!("text/html");
+        case["artifacts"][0]["content"] = json!(original);
+        case["artifacts"][0]["sha256"] = json!(sha256(original.as_bytes()));
+        let html = render(&case);
+        let code = between(
+            &html,
+            "<summary>Exact original HTML</summary><pre tabindex=\"0\" aria-label=\"Input exact content\"><code data-syntax=\"html\">",
+            "</code></pre>",
+        );
+        assert!(code.contains("&lt;<span class=\"tk-tag\">p</span> <span class=\"tk-attr\">id</span><span class=\"tk-op\">=</span><span class=\"tk-str\">&quot;a&quot;</span>&gt;Actual <span class=\"tk-esc\">&amp;amp;</span> exact"));
+        assert_eq!(text(code), original);
+        assert!(render(&source()).contains("<pre tabindex=\"0\" aria-label=\"Input exact content\"><code>&lt;script&gt;\r\n</code></pre>"));
+    }
+    #[test]
+    fn records_keep_full_artifact_ids_and_stable_presentation_bindings() {
+        let original = format!("input.v1:/{}", "x".repeat(118));
+        let mut case = source();
+        case["artifacts"][0]["id"] = json!(&original);
+        case["artifacts"].as_array_mut().unwrap().push(json!({
+            "id":"output.v1","label":"Output","role":"output","media_type":"text/plain",
+            "content":"out","sha256":sha256(b"out")
+        }));
+        case["relations"] = json!([{"from":&original,"to":"output.v1","label":"Derive"}]);
+        let node = sha256(original.as_bytes());
+        for reverse in [false, true] {
+            if reverse {
+                case["artifacts"].as_array_mut().unwrap().reverse();
+            }
+            let html = String::from_utf8(
+                render_fragment(
+                    &serde_json::to_vec(&case).unwrap(),
+                    "case:catalog/1",
+                    &Limits::bounded(),
+                    &regen_core::NeverCancel,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+            assert!(html.contains(&format!("data-showcase-artifact=\"{original}\"")));
+            assert!(html.contains(&format!("data-rgs-record=\"artifact:{node}\"")));
+            // Each arrangement of the flow carries the same binding on its chip.
+            assert_eq!(html.matches(&format!("<a class=\"rgs-chip\" href=\"#case:catalog/1-{original}\" data-rgs-select=\"artifact:{node}\"")).count(), html.matches("<svg class=\"rgs-svg\"").count());
+        }
+    }
+    #[test]
+    fn unknown_controls_and_remote_downloads_refuse() {
+        let mut bad = source();
+        bad["execute"] = json!("anything");
+        assert!(attempt(&bad).is_err());
+        let mut bad = source();
+        bad["artifacts"][0]["href"] = json!("https://example.com/input");
+        assert!(attempt(&bad).is_err());
+    }
+    #[test]
+    fn html_reading_projection_never_imports_active_browser_content() {
+        let original = "<!doctype html><html><head><title>Report</title></head><body><h1 id=\"report\" onclick=\"alert('no')\">Actual report</h1><p>Authored [removed subtree: keep this text]</p><script>alert('no')</script><img src=\"https://example.invalid/private\"></body></html>";
+        let mut case = source();
+        case["artifacts"][0]["media_type"] = json!("text/html");
+        case["artifacts"][0]["content"] = json!(original);
+        case["artifacts"][0]["sha256"] = json!(sha256(original.as_bytes()));
+        let html = render(&case);
+        assert!(html.contains("<h1>Actual report</h1>"));
+        assert!(!html.contains("<script>") && !html.contains("<img ") && !html.contains("srcdoc="));
+        // Highlighting is optional; neither presentation imports the original script.
+        let escaped_script = if cfg!(feature = "highlight") {
+            "&lt;<span class=\"tk-tag\">script</span>&gt;"
+        } else {
+            "&lt;script&gt;"
+        };
+        assert!(html.contains(escaped_script) && html.contains("output_sha256"));
+        let reading = between(
+            &html,
+            "<div data-showcase-reading>",
+            "<details data-showcase-source>",
+        );
+        assert!(
+            reading.contains("<h1>Actual report</h1>")
+                && !reading.contains("id=\"report\"")
+                && !reading.contains("onclick=\"")
+        );
+        assert!(!reading.contains("output_sha256"));
+        assert!(reading.contains("Authored [removed subtree: keep this text]"));
+        assert!(!reading.contains("alert('no')") && !reading.contains("example.invalid/private"));
+    }
+    #[test]
+    fn external_body_keeps_host_metadata_without_loading_or_implying_validation() {
+        let mut case = source();
+        case["artifacts"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("content");
+        case["artifacts"][0]["bytes"] = json!(721684);
+        case["artifacts"][0]["href"] = json!("../assets/exact-trace.json");
+        let html = render(&case);
+        assert!(!html.contains("721684") && html.contains("data-showcase-body=\"external\""));
+        assert!(html.contains("<p class=\"rgs-line\">Input, Plain text, 721,684 bytes</p>"));
+        assert!(html.contains(
+            "<a href=\"../assets/exact-trace.json\" download>Download exact artifact</a>"
+        ));
+        assert!(!html.contains("<pre") && !html.contains("&lt;script&gt;"));
+        let reading = between(&html, "<div data-showcase-reading>", "</div>");
+        assert!(reading.contains("Body not embedded") && !reading.contains("SHA-256"));
+    }
+    #[test]
+    fn an_external_explorer_trace_must_match_its_bound_bytes() -> Result<()> {
+        let mut model = source();
+        model
+            .as_object_mut()
+            .ok_or_else(|| Error::missing("test showcase"))?
+            .insert("explore".to_owned(), json!({"trace":"trace"}));
+        model
+            .get_mut("artifacts")
+            .and_then(serde_json::Value::as_array_mut)
+            .ok_or_else(|| Error::missing("test artifacts"))?
+            .push(json!({"id":"trace","role":"trace","label":"Trace",
+            "media_type":"application/json","bytes":2,"sha256":sha256(b"{}"),"href":"trace.json"}));
+        let refuses = |model: &serde_json::Value| -> Result<()> {
+            let source =
+                serde_json::to_vec(model).map_err(|e| Error::invalid("test", e.to_string()))?;
+            let result = render_fragment_with_trace(
+                &source,
+                "case-1",
+                b"[]",
+                &Limits::bounded(),
+                &regen_core::NeverCancel,
+            );
+            assert!(result.is_err_and(|e| {
+                e.code == "showcase_explore"
+                    && e.message
+                        .contains("bytes bound by the external trace artifact")
+            }));
+            Ok(())
+        };
+        refuses(&model)?;
+        let artifacts = model
+            .get_mut("artifacts")
+            .and_then(serde_json::Value::as_array_mut)
+            .ok_or_else(|| Error::missing("test artifacts"))?;
+        let trace = artifacts
+            .last_mut()
+            .ok_or_else(|| Error::missing("test trace"))?;
+        trace["sha256"] = json!(sha256(b"[]"));
+        trace["bytes"] = json!(3);
+        refuses(&model)?;
+        let artifacts = model
+            .get_mut("artifacts")
+            .and_then(serde_json::Value::as_array_mut)
+            .ok_or_else(|| Error::missing("test artifacts"))?;
+        artifacts.push(json!({"id":"other","role":"trace","label":"Other",
+            "media_type":"application/json","bytes":2,"sha256":sha256(b"[]"),"href":"other.json"}));
+        refuses(&model)?;
+        Ok(())
+    }
+    #[test]
+    fn external_active_documents_have_only_download_links() {
+        let mut case = source();
+        let artifact = case["artifacts"][0].as_object_mut().unwrap();
+        let content = artifact.remove("content").unwrap();
+        artifact.insert("bytes".into(), json!(content.as_str().unwrap().len()));
+        artifact.insert("media_type".into(), json!("text/html"));
+        artifact.insert("href".into(), json!("payload.html"));
+        let html = render(&case);
+        let anchors: Vec<_> = html
+            .split("<a ")
+            .skip(1)
+            .map(|rest| rest.split_once('>').unwrap().0)
+            .collect();
+        // Same-page fragment links move between records; they never open captured bytes.
+        assert!(
+            anchors
+                .iter()
+                .all(|attributes| attributes.contains(" download")
+                    || attributes.contains("href=\"#case-1-")),
+            "captured active documents must not become ordinary navigation"
+        );
+        assert_eq!(
+            anchors
+                .iter()
+                .filter(|attributes| attributes.contains(" download"))
+                .count(),
+            2
+        );
+    }
+    #[test]
+    fn body_forms_are_exclusive_and_missing_external_bindings_refuse() {
+        let mut external = source();
+        external["artifacts"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("content");
+        external["artifacts"][0]["bytes"] = json!(0);
+        external["artifacts"][0]["href"] = json!("empty.txt");
+        for (field, value) in [
+            ("content", json!("invented preview")),
+            ("content", serde_json::Value::Null),
+            ("bytes", serde_json::Value::Null),
+            ("bytes", json!(-1)),
+            ("href", json!("/absolute")),
+            ("href", json!("https://example.invalid/trace")),
+            ("href", json!("a%2fb")),
+            ("href", serde_json::Value::Null),
+            ("sha256", json!("invalid")),
+            ("bytes", json!(1073741825_u64)),
+        ] {
+            let mut bad = external.clone();
+            bad["artifacts"][0][field] = value;
+            assert!(attempt(&bad).is_err());
+        }
+        let mut bad = external;
+        bad["artifacts"][0].as_object_mut().unwrap().remove("bytes");
+        assert!(attempt(&bad).is_err());
+    }
+    #[test]
+    fn results_list_every_transformation_with_its_declared_outcome() {
+        let html = render(&lineage());
+        let results = between(&html, "<ol class=\"rgs-results\"", "</ol>");
+        // Checked transformations take a row each; the rest share one quiet line. Evidence and source relations count too.
+        assert_eq!(results.matches("<li>").count(), 2);
+        // A row is one line: icon and claim. The outcome word is the row's tip and part of its name; its sentence is in the record it is described by.
+        assert!(results.contains("data-rgs-select=\"relation:1\" data-rgs-outcome=\"held\" aria-describedby=\"case-1~caption-1\"><svg class=\"rgs-icon\" data-rgs-outcome=\"held\"")
+            && results.contains("</svg><span class=\"rgs-result-title\">Reversible</span> <span class=\"rgs-said\">Held</span></a></li>"));
+        assert!(results.contains("<span class=\"rgs-result-title\">Refused as declared</span> <span class=\"rgs-said\">Refused</span></a></li>") && !results.contains("Every value matches") && !results.contains("→"));
+        assert!(html.contains("4 not checked</strong></span></p></header>"));
+        assert!(html.contains("</ol><p class=\"rgs-unchecked\""));
+        assert!(!html.contains("rgs-caption") && !html.contains("<figcaption>"));
+        assert!(!html.contains("data-rgs-lead"));
+        assert!(
+            between(&html, "data-rgs-part=\"header\">", "</header>")
+                .contains("<h2>Lineage</h2><p>Declared relations</p>")
+        );
+        assert!(between(&html, "data-rgs-record=\"relation:1\"", "</section>").contains("<p class=\"rgs-summary\" id=\"case-1~caption-1\">Every value matches the original.</p>"));
+        assert!(html.contains("data-rgs-record=\"relation:1\" data-rgs-outcome=\"held\" id=\"case-1~relation-1\" data-rgs-verb=\"Reconstruct\"><h3 tabindex=\"-1\">"));
+        assert!(between(&html, "data-rgs-record=\"relation:0\"", "</section>").contains("<p class=\"rgs-summary\" id=\"case-1~caption-0\">No check was computed for this transformation.</p>"));
+        // The overlay that shows a selected step is one empty dialog after the figure's frame.
+        assert_eq!(html.matches("</div><dialog class=\"rgs-over\" data-rgs-over id=\"case-1~over\" aria-label=\"Transformation\"></dialog>").count(), 1);
+        let quiet = between(
+            &html,
+            "<p class=\"rgs-unchecked\" data-rgs-outcome=\"unchecked\">",
+            "</p>",
+        );
+        assert!(quiet.contains("<span>Not checked:</span> <a class=\"rgs-quiet\" href=\"#case-1~relation-0\" data-rgs-select=\"relation:0\">Convert</a>, ") && quiet.matches("<a ").count() == 4);
+        // A tally by outcome in list order replaces a coverage ratio; the meter repeats that order as text.
+        assert!(
+            html.contains("<p class=\"rgs-coverage\" data-rgs-checked=\"2\" data-rgs-total=\"6\">")
+                && html.contains("<strong>1 held, 1 refused, 4 not checked</strong>")
+        );
+        // The tally stands alone: no boundary sentence beside it.
+        assert!(
+            html.contains("<strong>1 held, 1 refused, 4 not checked</strong></span></p>")
+                && !html.contains("rgs-boundary")
+                && !html.contains("A person still decides")
+        );
+        assert!(html.contains("role=\"img\" aria-label=\"Held, Refused, Not checked, Not checked, Not checked, Not checked\""));
+        // One legend line names what occurs; there is no disclosure of meanings beside it.
+        let legend = between(&html, "<ul class=\"rgs-legend\"", "</ul>");
+        assert!(
+            legend.contains("Held</li>")
+                && legend.contains("Refused</li>")
+                && legend.contains("Not checked</li>")
+                && !legend.contains("Not held")
+        );
+        assert!(!html.contains("rgs-meanings") && !html.contains("What the marks mean"));
+        // The reading notes, shown while raw bytes are traced, explain the marks that occur: outcomes, then kinds of artifact.
+        let meanings = between(&html, "<dl class=\"rgs-glossary\">", "</dl>");
+        assert!(
+            meanings.matches("<dt>").count() == 6
+                && meanings.contains("Not checked</dt>")
+                && !meanings.contains("Not held</dt>")
+                && !meanings.contains("One-way</dt>")
+                && !meanings.contains("30/30")
+                && meanings.contains("Evidence</dt>")
+                && meanings.contains("Refusal record</dt>")
+                && !meanings.contains("Template</dt>")
+        );
+        let record = between(&html, "data-rgs-record=\"relation:1\"", "</section>");
+        assert!(record.contains("Reversible</h3>") && record.contains("<dl class=\"rgs-facts\"><dt>Values equal</dt><dd>yes</dd><dt>Bytes identical</dt><dd>no</dd></dl>"));
+        assert!(record.contains(&format!(
+            "data-rgs-select=\"artifact:{}\">Evidence: Check</a>",
+            sha256(b"check")
+        )));
+        // A property that did not hold is a finding about the material, never a failure of the tool.
+        let mut failed = lineage();
+        failed["relations"][1]["check"]["outcome"] = json!("failed");
+        let html = render(&failed);
+        assert!(
+            html.contains("<strong>1 not held, 1 refused, 4 not checked</strong>")
+                && html.contains("Not held</li>")
+        );
+        assert!(
+            html.contains("Reversible</span> <span class=\"rgs-said\">Not held</span>")
+                && html.contains("<span class=\"rgs-word\">Not held</span>. Reconstruct:")
+                && !html.contains("Failed")
+        );
+        let mut single = lineage();
+        single["relations"] = json!([{"from":"back","to":"report","label":"Render"}]);
+        let html = render(&single);
+        assert!(!html.contains("rgs-results") && html.contains("<span>Not checked:</span> <a class=\"rgs-quiet\" href=\"#case-1~relation-0\" data-rgs-select=\"relation:0\">Render</a></p>"));
+        assert!(html.contains("data-rgs-part=\"results\"><p class=\"rgs-unchecked\""));
+        let mut repeated = lineage();
+        repeated["relations"] = json!([{"from":"in","to":"out","label":"Copy"},{"from":"null","to":"back","label":"Copy"}]);
+        assert!(render(&repeated).contains(">Input → Output</a>, <a class=\"rgs-quiet\" href=\"#case-1~relation-1\" data-rgs-select=\"relation:1\">Null input → Rebuilt</a>"));
+        let mut none = lineage();
+        none["relations"] = json!([]);
+        let html = render(&none);
+        assert!(
+            !html.contains("rgs-results")
+                && !html.contains("rgs-flow")
+                && html.contains("All 9 retained artifacts")
+        );
+    }
+    #[test]
+    fn assessments_show_on_rows_edges_and_records_and_stay_closed() {
+        let mut case = lineage();
+        case["relations"][1]["check"]["measure"] =
+            json!({"covered":30,"total":30,"unit":"typed values"});
+        case["relations"][1]["check"]["reversible"] = json!("bytes");
+        case["relations"][2]["check"] = json!({"outcome":"held","title":"Rendered","summary":"Most parts reach the report.","reversible":"none",
+            "measure":{"covered":9,"total":11,"unit":"parts"},"parts":[{"part":"title","state":"carried","detail":"heading"},
+                {"part":"a","state":"omitted","detail":"unused"},{"part":"b","state":"omitted"},{"part":"c","state":"omitted","detail":""},{"part":"d","state":"omitted","detail":"empty"}]});
+        let html = render(&case);
+        // A row shows the share as covered/total and one ink mark for its reversibility. Every word stays in the row's
+        // name as its tip; the compact cells are for the eye only. These rows count different things, so each keeps its unit.
+        let results = between(&html, "<ol class=\"rgs-results\"", "</ol>");
+        assert!(results.contains(&format!("Reversible</span> <span class=\"rgs-said\">Held. 30 of 30 typed values, reversible to the byte</span><span class=\"rgs-count\" aria-hidden=\"true\"><span>30</span><span>/30</span></span><span class=\"rgs-unit\" aria-hidden=\"true\">typed values</span><span class=\"rgs-marks\">{}</span></a></li>", Reversible::Bytes.icon())));
+        assert!(results.contains(&format!("<span class=\"rgs-said\">Held. 9 of 11 parts, one-way</span><span class=\"rgs-count\" aria-hidden=\"true\"><span>9</span><span>/11</span></span><span class=\"rgs-unit\" aria-hidden=\"true\">parts</span><span class=\"rgs-marks\">{}</span></a></li>", Reversible::None.icon())));
+        assert!(html.contains(
+            "Most parts reach the report.</p><p class=\"rgs-omitted\">Omitted: a, b, c, +1 more</p>"
+        ));
+        // A row without a measure or a reversibility has no compact cell for it, and nothing in a row is a word but its claim.
+        assert!(
+            results.contains(
+                "Refused as declared</span> <span class=\"rgs-said\">Refused</span></a></li>"
+            ) && !results.contains("rgs-word")
+                && !results.contains("rgs-assessed")
+        );
+        // Every mark a row uses is named exactly once in the legend line, and the legend names only marks that occur.
+        let legend = between(&html, "<ul class=\"rgs-legend\"", "</ul>");
+        for outcome in Outcome::ALL {
+            assert_eq!(
+                legend.matches(&outcome.icon()).count(),
+                usize::from(outcome != Outcome::Failed),
+                "{}",
+                outcome.key()
+            );
+            assert!(
+                outcome == Outcome::Failed
+                    || outcome == Outcome::Unchecked
+                    || results.contains(&outcome.icon()),
+                "{}",
+                outcome.key()
+            );
+        }
+        for turn in Reversible::ALL {
+            assert_eq!(
+                legend.matches(&turn.icon()).count(),
+                results.matches(&turn.icon()).count(),
+                "{}",
+                turn.key()
+            );
+        }
+        // Where every measured row counts the same thing, the unit leaves the rows and stays in each name.
+        let mut uniform = case.clone();
+        uniform["relations"][2]["check"]["measure"]["unit"] = json!("typed values");
+        let same = render(&uniform);
+        let same = between(&same, "<ol class=\"rgs-results\"", "</ol>");
+        assert!(html.contains("<ol class=\"rgs-results\" data-rgs-units aria-label=\"Transformation results\">") && !render(&uniform).contains("data-rgs-units") && !same.contains("rgs-unit") && same.contains("<span class=\"rgs-said\">Held. 9 of 11 typed values, one-way</span><span class=\"rgs-count\" aria-hidden=\"true\"><span>9</span><span>/11</span></span><span class=\"rgs-marks\">"));
+        // Each verb carries its share and reversibility mark in every arrangement; only a partial share draws the bar.
+        let drawn = html.matches("<svg class=\"rgs-svg\"").count();
+        assert_eq!(html.matches("<text class=\"rgs-share\"").count(), 2 * drawn);
+        assert!(html.contains(">30/30</text>") && html.contains(">9/11</text>"));
+        assert_eq!(html.matches("<rect class=\"rgs-bar\"").count(), drawn);
+        assert_eq!(
+            html.matches("<svg class=\"rgs-glyph rgs-turn\"").count(),
+            2 * drawn
+        );
+        let figure = between(&html, "<figure class=\"rgs-flow\">", "</figure>");
+        assert!(
+            figure.contains(&format!("{}</svg>", icons::ARROWS_HORIZONTAL.body))
+                && figure.contains(&format!("{}</svg>", icons::ARROW_RIGHT.body))
+                && !figure.contains(icons::UNDO.body)
+        );
+        assert!(
+            legend.contains("Bytes back</li>")
+                && legend.contains("One-way</li>")
+                && !legend.contains("Values recoverable")
+        );
+        // The record lists every part, carried or omitted.
+        let record = between(&html, "data-rgs-record=\"relation:2\"", "</section>");
+        assert!(
+            record.contains("<p class=\"rgs-assessed\">9 of 11 parts, one-way</p>")
+                && record.contains("<tr><td>title</td><td>Carried</td><td>heading</td></tr>")
+                && record.matches("<td>Omitted</td>").count() == 4
+        );
+        for (field, value) in [
+            ("measure", json!({"covered":31,"total":30,"unit":"values"})),
+            ("measure", json!({"covered":0,"total":0,"unit":"values"})),
+            ("measure", json!({"covered":1,"total":2,"unit":""})),
+            (
+                "measure",
+                json!({"covered":1,"total":2,"unit":"x".repeat(25)}),
+            ),
+            ("measure", json!({"covered":1,"total":2})),
+            (
+                "measure",
+                json!({"covered":1,"total":2,"unit":"v","ratio":0.5}),
+            ),
+            ("measure", json!({"covered":-1,"total":2,"unit":"v"})),
+            ("reversible", json!("lossless")),
+            ("reversible", json!(true)),
+            ("parts", json!([{"part":"a","state":"dropped"}])),
+            ("parts", json!([{"part":"","state":"carried"}])),
+            (
+                "parts",
+                json!([{"part":"a","state":"carried","detail":"x".repeat(161)}]),
+            ),
+            ("parts", json!([{"part":"a","state":"carried","why":"x"}])),
+            (
+                "parts",
+                json!(vec![json!({"part":"a","state":"carried"}); 65]),
+            ),
+        ] {
+            let mut bad = lineage();
+            bad["relations"][1]["check"][field] = value;
+            assert!(attempt(&bad).is_err(), "{field}");
+        }
+    }
+    #[test]
+    fn schema_declares_the_same_closed_check_contract() {
+        let schema: serde_json::Value = serde_json::from_slice(SCHEMA).unwrap();
+        let check = &schema["$defs"]["check"];
+        assert_eq!(
+            check["properties"]["outcome"]["enum"],
+            json!(Outcome::ALL.map(Outcome::key))
+        );
+        assert_eq!(check["required"], json!(["outcome", "title", "summary"]));
+        assert_eq!(check["additionalProperties"], false);
+        assert_eq!(
+            (
+                &check["properties"]["title"]["maxLength"],
+                &check["properties"]["summary"]["maxLength"],
+                &check["properties"]["facts"]["maxItems"]
+            ),
+            (&json!(64), &json!(280), &json!(6))
+        );
+        assert_eq!(
+            schema["$defs"]["fact"]["properties"]["value"]["maxLength"],
+            120
+        );
+        assert_eq!(
+            check["properties"]["reversible"]["enum"],
+            json!(Reversible::ALL.map(Reversible::key))
+        );
+        assert_eq!(
+            (
+                &check["properties"]["measure"]["required"],
+                &check["properties"]["measure"]["properties"]["unit"]["maxLength"],
+                &check["properties"]["measure"]["properties"]["total"]["minimum"]
+            ),
+            (&json!(["covered", "total", "unit"]), &json!(24), &json!(1))
+        );
+        assert_eq!(
+            (
+                &check["properties"]["parts"]["maxItems"],
+                &check["properties"]["parts"]["items"]["properties"]["state"]["enum"],
+                &check["properties"]["parts"]["items"]["properties"]["detail"]["maxLength"]
+            ),
+            (&json!(64), &json!(["carried", "omitted"]), &json!(160))
+        );
+        // The check is optional: earlier inputs remain valid.
+        assert_eq!(
+            schema["$defs"]["relation"]["required"],
+            json!(["from", "to", "label"])
+        );
+        assert_eq!(
+            schema["$defs"]["relation"]["properties"]["check"]["$ref"],
+            "#/$defs/check"
+        );
+    }
+    #[test]
+    fn checks_are_closed_and_bound_to_retained_artifacts() {
+        let mut explicit = lineage();
+        explicit["relations"][0]["check"] = json!({"outcome":"unchecked","title":"Awaiting check","summary":"Not computed in this build."});
+        assert!(render(&explicit).contains("data-rgs-select=\"relation:0\">Awaiting check</a>, "));
+        for (pointer, value) in [
+            ("/outcome", json!("passed")),
+            ("/outcome", serde_json::Value::Null),
+            ("/title", json!("")),
+            ("/title", json!("x".repeat(65))),
+            ("/summary", json!(" ")),
+            ("/summary", json!("x".repeat(281))),
+            ("/evidence", json!("absent")),
+            ("/accepted", json!(true)),
+            ("/facts", json!(vec![json!({"label":"a","value":"b"}); 7])),
+            ("/facts", json!([{"label":"a"}])),
+            ("/facts", json!([{"label":"a","value":"b","unit":"c"}])),
+            ("/facts", json!([{"label":"","value":"b"}])),
+        ] {
+            let mut bad = lineage();
+            let check = bad["relations"][1]["check"].as_object_mut().unwrap();
+            check.insert(pointer[1..].to_owned(), value);
+            assert!(attempt(&bad).is_err(), "{pointer}");
+        }
+        let mut bad = lineage();
+        bad["relations"][1]["check"]
+            .as_object_mut()
+            .unwrap()
+            .remove("summary");
+        assert!(attempt(&bad).is_err());
+    }
+    #[test]
+    fn relations_sharing_a_target_and_verb_are_one_transformation() {
+        let mut joined = lineage();
+        joined["relations"] = json!([{"from":"in","to":"out","label":"Prepare"},{"from":"null","to":"out","label":"Prepare"},
+            {"from":"out","to":"back","label":"Rebuild","check":{"outcome":"held","title":"Reversible","summary":"Every value matches."}}]);
+        let html = render(&joined);
+        // One row or quiet entry, one coverage unit, one verb in each arrangement, both inputs named.
+        assert!(html.contains("data-rgs-checked=\"1\" data-rgs-total=\"2\"") && html.contains("<span>Not checked:</span> <a class=\"rgs-quiet\" href=\"#case-1~relation-0\" data-rgs-select=\"relation:0\">Prepare</a></p>"));
+        assert_eq!(
+            html.matches(">Prepare</text>").count(),
+            html.matches("<svg class=\"rgs-svg\"").count()
+        );
+        assert!(html.contains(&format!(
+            "data-rgs-from=\"{} {}\" data-rgs-to=\"{}\"",
+            sha256(b"in"),
+            sha256(b"null"),
+            sha256(b"out")
+        )));
+        let record = between(&html, "data-rgs-record=\"relation:0\"", "</section>");
+        assert!(
+            record.contains(">Input</a>, <a ")
+                && record.contains(">Null input</a> → <a ")
+                && record.contains(">Output</a></p>")
+        );
+        assert_eq!(
+            html.matches("<section class=\"rgs-record\" data-rgs-record=\"relation:")
+                .count(),
+            2
+        );
+        // The same check on every member is one check; two different checks are refused by name.
+        let check = json!({"outcome":"held","title":"Complete","summary":"Nothing is missing."});
+        joined["relations"][0]["check"] = check.clone();
+        assert!(render(&joined).contains("data-rgs-checked=\"2\" data-rgs-total=\"2\""));
+        joined["relations"][1]["check"] = check;
+        assert!(render(&joined).contains("data-rgs-checked=\"2\" data-rgs-total=\"2\""));
+        joined["relations"][1]["check"]["title"] = json!("Partial");
+        assert!(
+            attempt(&joined)
+                .unwrap_err()
+                .to_string()
+                .contains("may carry one check")
+        );
+    }
+    /// The drawings of one figure by arrangement name, widest first.
+    fn drawings(html: &str) -> Vec<(&str, &str)> {
+        between(html, "<figure class=\"rgs-flow\">", "</figure>")
+            .split("<svg class=\"rgs-svg\" data-rgs-arrangement=\"")
+            .skip(1)
+            .map(|drawing| drawing.split_once('"').unwrap())
+            .collect()
+    }
+    fn areas(drawing: &str, marker: &str) -> Vec<Area> {
+        drawing
+            .split(marker)
+            .skip(1)
+            .map(|rest| {
+                let rect = rest.split_once("<rect ").unwrap().1;
+                let value = |name: &str| {
+                    rect.split_once(&format!("{name}=\""))
+                        .unwrap()
+                        .1
+                        .split_once('"')
+                        .unwrap()
+                        .0
+                        .parse::<f64>()
+                        .unwrap()
+                };
+                (value("x"), value("y"), value("width"), value("height"))
+            })
+            .collect()
+    }
+    /// Every run of every transformation in a layered drawing, as its points; a corner is the middle point of each `Q`.
+    fn runs(drawing: &str) -> Vec<Vec<Vec<(f64, f64)>>> {
+        drawing
+            .split("<path class=\"rgs-line\" d=\"")
+            .skip(1)
+            .map(|rest| {
+                rest.split_once('"')
+                    .unwrap()
+                    .0
+                    .split('M')
+                    .skip(1)
+                    .map(|run| {
+                        let numbers: Vec<f64> = run
+                            .split([' ', 'L', 'Q'])
+                            .filter(|number| !number.is_empty())
+                            .map(|number| number.parse().unwrap())
+                            .collect();
+                        numbers.chunks(2).map(|pair| (pair[0], pair[1])).collect()
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+    /// Checks that layered runs are orthogonal with at most two bends,
+    /// that none crosses a chip or another transformation's label, and that labels touch neither chips nor other labels.
+    fn traceable(drawing: &str) {
+        let (verbs, chips) = (
+            areas(drawing, "<g class=\"rgs-verb\">"),
+            areas(drawing, "<a class=\"rgs-chip"),
+        );
+        for (index, verb) in verbs.iter().enumerate() {
+            let others: Vec<Area> = verbs
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != index)
+                .map(|(_, area)| *area)
+                .chain(chips.iter().copied())
+                .collect();
+            assert!(clear(verb, &others), "{verb:?}");
+        }
+        let lines = drawing
+            .split("<path class=\"rgs-line\" d=\"")
+            .skip(1)
+            .map(|rest| rest.split_once('"').unwrap().0);
+        for (index, (line, parts)) in lines.zip(runs(drawing)).enumerate() {
+            assert!(
+                line.split('M')
+                    .skip(1)
+                    .all(|run| run.matches('Q').count() <= 2),
+                "{line}"
+            );
+            for points in parts {
+                for pair in points.windows(2) {
+                    let (a, b) = (pair[0], pair[1]);
+                    assert!(
+                        (a.0 - b.0).abs() < 0.11 || (a.1 - b.1).abs() < 0.11,
+                        "{line}"
+                    );
+                    let inside = |area: &Area| {
+                        a.0.min(b.0) < area.0 + area.2 - 1.0
+                            && area.0 + 1.0 < a.0.max(b.0)
+                            && a.1.min(b.1) < area.1 + area.3 - 1.0
+                            && area.1 + 1.0 < a.1.max(b.1)
+                    };
+                    assert!(
+                        !chips.iter().any(inside)
+                            && !verbs
+                                .iter()
+                                .enumerate()
+                                .any(|(other, area)| other != index && inside(area)),
+                        "{line}"
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn figure_draws_every_related_artifact_in_each_arrangement() {
+        let html = render(&lineage());
+        let figure = between(&html, "<figure class=\"rgs-flow\">", "</figure>");
+        // Layers left to right, layers top down and the tree; nothing switches views.
+        assert_eq!(
+            drawings(&html)
+                .iter()
+                .map(|drawing| drawing.0)
+                .collect::<Vec<_>>(),
+            ["wide", "mid", "tall"]
+        );
+        // Eight related artifacts and six transformations, once per arrangement.
+        assert_eq!(figure.matches("<a class=\"rgs-chip").count(), 24);
+        assert_eq!(figure.matches("<a class=\"rgs-edge\"").count(), 18);
+        assert!(!html.contains("data-rgs-view") && !html.contains("data-rgs-toggle"));
+        // Evidence and source chips are marked as supporting; representations are not.
+        assert_eq!(
+            figure.matches("<a class=\"rgs-chip rgs-support\"").count(),
+            9
+        );
+        assert!(
+            figure.contains(">Check</text>")
+                && figure.contains(">Refusal</text>")
+                && figure.contains(">Template</text>")
+        );
+        // Kinds differ here, so each chip carries its kind icon; the name stays the accessible name.
+        assert_eq!(figure.matches("<svg class=\"rgs-kind\"").count(), 24);
+        assert!(
+            figure.contains(" aria-label=\"Null input\"><rect ")
+                && figure.contains(&format!("{}</svg><text", icons::LIST_CHECKED.body))
+        );
+        // Raw bytes are traced on request: one control, off by default, and both disclosures belong to it.
+        assert!(html.contains("data-rgs-trace aria-label=\"Trace raw bytes\" title=\"Trace raw bytes\" aria-pressed=\"false\" hidden>"));
+        assert_eq!(html.matches(" data-rgs-traced>").count(), 2);
+        // One rule per wider arrangement; the narrowest shows by default and never shrinks below 12px.
+        assert_eq!(html.matches("@container rgs-flows (min-width:").count(), 2);
+        assert!(html.contains("<style>[id=\"case-1\"] [data-rgs-arrangement=\"tall\"]{display:block;width:min(100cqi - var(--rgs-gutter),") && html.contains("px);min-width:"));
+        assert_eq!(html.matches(" data-rgs-entry ").count(), 3);
+        // Unrelated records never enter the figure; they stay in the list of all artifacts.
+        assert!(
+            !figure.contains(">Spare<")
+                && between(&html, "<details class=\"rgs-browse\"", "</details>")
+                    .contains(">Spare</a><span>JSON, 5 bytes</span>")
+        );
+        // Chips of one kind carry no icon: it would tell nothing apart.
+        let plain = render(&fans());
+        assert!(
+            !plain.contains("rgs-kind")
+                && !between(&plain, "<dl class=\"rgs-glossary\">", "</dl>").contains("Data</dt>")
+        );
+        let mut long = lineage();
+        long["artifacts"][0]["label"] = json!("x".repeat(81));
+        assert!(attempt(&long).is_err());
+    }
+
+    /// Four inputs prepared into one packet, three examinations out of it, one analysis each.
+    fn fans() -> serde_json::Value {
+        let artifact = |id: &str, label: &str, role: &str| json!({"id":id,"label":label,"role":role,"media_type":"application/json","content":id,"sha256":sha256(id.as_bytes())});
+        let finding = |title: String| json!({"outcome":"failed","title":title,"summary":"The record lists what is missing."});
+        let mut artifacts: Vec<_> = [
+            ("intent", "Intent"),
+            ("candidate", "Candidate"),
+            ("baseline", "Baseline"),
+            ("planned", "Planned checks"),
+        ]
+        .into_iter()
+        .map(|(id, label)| artifact(id, label, "input"))
+        .collect();
+        let mut relations: Vec<_> = ["intent", "candidate", "baseline", "planned"]
+            .into_iter()
+            .map(|input| json!({"from":input,"to":"packet","label":"Prepare"}))
+            .collect();
+        artifacts.push(artifact("packet", "Review packet", "output"));
+        for state in ["Unexamined", "Partial", "Complete"] {
+            let (examination, analysis) = (
+                format!("{}-examination", state.to_lowercase()),
+                format!("{}-analysis", state.to_lowercase()),
+            );
+            artifacts.push(artifact(
+                &examination,
+                &format!("{state} examination"),
+                "output",
+            ));
+            artifacts.push(artifact(&analysis, &format!("{state} analysis"), "output"));
+            relations.push(json!({"from":"packet","to":examination,"label":"Examine","check":finding(format!("{state}: fully examined"))}));
+            relations.push(json!({"from":examination,"to":analysis,"label":"Analyze","check":finding(format!("{state}: obligations met"))}));
+        }
+        json!({"format":"regen.static-showcase/1","title":"Fans","summary":"Fan-in, fan-out and parallel runs","artifacts":artifacts,"relations":relations,"notes":[]})
+    }
+    #[test]
+    fn fans_merge_at_the_target_and_leave_by_distinct_ports() {
+        let html = render(&fans());
+        assert_eq!(
+            between(&html, "<ol class=\"rgs-results\"", "</ol>")
+                .matches("<span class=\"rgs-said\">Not held</span>")
+                .count(),
+            6
+        );
+        assert!(html.contains("<span>Not checked:</span> <a class=\"rgs-quiet\" href=\"#case-1~relation-0\" data-rgs-select=\"relation:0\">Prepare</a></p>"));
+        assert!(
+            html.contains("<strong>6 not held, 1 not checked</strong>")
+                && html
+                    .contains("<span class=\"rgs-result-title\">Unexamined: fully examined</span>")
+        );
+        let shown = drawings(&html);
+        assert_eq!(
+            shown.iter().map(|drawing| drawing.0).collect::<Vec<_>>(),
+            ["wide", "mid", "tall"]
+        );
+        let middle = |area: &Area| area.1 + area.3 / 2.0;
+        let centre = |area: &Area| area.0 + area.2 / 2.0;
+        for (name, drawing) in &shown {
+            let (verbs, chips) = (
+                areas(drawing, "<g class=\"rgs-verb\">"),
+                areas(drawing, "<a class=\"rgs-chip"),
+            );
+            assert_eq!((verbs.len(), chips.len()), (7, 11));
+            if *name == "tall" {
+                // No verb touches another verb or a chip.
+                for (index, verb) in verbs.iter().enumerate() {
+                    let others: Vec<Area> = verbs
+                        .iter()
+                        .enumerate()
+                        .filter(|(other, _)| *other != index)
+                        .map(|(_, area)| *area)
+                        .chain(chips.iter().copied())
+                        .collect();
+                    assert!(clear(verb, &others), "{verb:?}");
+                }
+                continue;
+            }
+            traceable(drawing);
+            // Along the flow the position is x in layers left to right and y in layers top down; across it the other.
+            let wide = *name == "wide";
+            let along = |area: &Area| if wide { area.0 } else { area.1 };
+            let across = |area: &Area| if wide { middle(area) } else { centre(area) };
+            let lines = runs(drawing);
+            // The four inputs are one transformation: one verb in line with the packet, and their runs end on one shared line before it.
+            assert!(
+                (across(&verbs[0]) - across(&chips[4])).abs() < 0.6
+                    && along(&verbs[0]) > along(&chips[3])
+                    && along(&verbs[0]) < along(&chips[4])
+            );
+            assert_eq!(lines[0].len(), 4);
+            // Each examination leaves the packet by its own port, in target order, and its verb sits in line with its target.
+            let ports: Vec<f64> = (0..3)
+                .map(|state| {
+                    let first = lines[1 + 2 * state][0][0];
+                    if wide { first.1 } else { first.0 }
+                })
+                .collect();
+            assert!(
+                ports[0] + 3.0 < ports[1] && ports[1] + 3.0 < ports[2],
+                "{ports:?}"
+            );
+            for state in 0..3 {
+                let (examine, examination, analysis) = (
+                    &verbs[1 + 2 * state],
+                    &chips[5 + 2 * state],
+                    &chips[6 + 2 * state],
+                );
+                assert!(
+                    (across(examine) - across(examination)).abs() < 0.6
+                        && along(examine) < along(examination)
+                );
+                // An analysis is in line with its examination and joined by one straight run.
+                assert!(
+                    (across(examination) - across(analysis)).abs() < 0.6
+                        && lines[2 + 2 * state].len() == 1
+                        && lines[2 + 2 * state][0].len() == 2
+                );
+            }
+            // Siblings keep relation order across the flow.
+            assert!(across(&chips[5]) < across(&chips[7]) && across(&chips[7]) < across(&chips[9]));
+        }
+        // Tree: siblings share an indent, children sit one indent under their parent, and each verb sits directly above its target.
+        let tall = shown[2].1;
+        let (verbs, chips) = (
+            areas(tall, "<g class=\"rgs-verb\">"),
+            areas(tall, "<a class=\"rgs-chip"),
+        );
+        assert!(
+            chips[..4].iter().all(|chip| chip.0 == chips[0].0) && chips[4].0 == chips[0].0 + 24.0
+        );
+        for state in 0..3 {
+            assert!(
+                chips[5 + 2 * state].0 == chips[4].0 + 24.0
+                    && chips[6 + 2 * state].0 == chips[4].0 + 48.0
+            );
+            let (verb, target) = (&verbs[1 + 2 * state], &chips[5 + 2 * state]);
+            assert!(
+                verb.0 == target.0
+                    && verb.1 + verb.3 <= target.1
+                    && target.1 - (verb.1 + verb.3) < 8.0
+            );
+        }
+        assert!(chips[5].1 < chips[7].1 && chips[7].1 < chips[9].1);
+        let natural = |drawing: &str| {
+            drawing
+                .split_once("width=\"")
+                .unwrap()
+                .1
+                .split_once('"')
+                .unwrap()
+                .0
+                .parse::<f64>()
+                .unwrap()
+        };
+        assert!(natural(tall) * 12.0 / 13.0 <= 288.0, "{}", natural(tall));
+        // A wider arrangement shows only while names and verbs stay at 12px or more, and grows to 15.6px at most.
+        for (name, drawing) in &shown[..2] {
+            assert!(html.contains(&format!("@container rgs-flows (min-width:{}px){{[id=\"case-1\"] [data-rgs-arrangement=\"{name}\"]{{display:block;width:min(100cqi - var(--rgs-gutter),{:.0}px)}}", (natural(drawing) * 12.0 / 13.0).ceil() + 26.0, (natural(drawing) * 1.2).floor())), "{name}");
+        }
+    }
+
+    /// A chain, a join with two late sources, a comparison that reaches back over two ranks, and a separate refusal.
+    fn chain() -> serde_json::Value {
+        let artifact = |id: &str, label: &str, role: &str, media: &str| json!({"id":id,"label":label,"role":role,"media_type":media,"content":id,"sha256":sha256(id.as_bytes())});
+        let held = |title: &str, turn: &str| json!({"outcome":"held","title":title,"summary":"Every value arrives.","measure":{"covered":32,"total":32,"unit":"typed values"},"reversible":turn});
+        json!({"format":"regen.static-showcase/1","title":"Chain","summary":"A chain, a join, a long comparison and a refusal",
+            "artifacts":[artifact("input","Original JSON","input","application/json"),artifact("formatted","Formatted JSON","output","application/json"),artifact("toml","Converted TOML","output","application/toml"),
+                artifact("back","Reconstructed JSON","reconstruction","application/json"),artifact("checks","Reconstruction checks","evidence","application/json"),artifact("null","JSON containing null","input","application/json"),
+                artifact("refusal","Null conversion refused","evidence","application/json"),artifact("report","Generated report","output","text/html"),
+                artifact("template","Report template","source","text/x-tera"),artifact("summary","Reusable summary template","source","text/x-tera")],
+            "relations":[{"from":"input","to":"formatted","label":"Format","check":held("All values kept","values")},{"from":"formatted","to":"toml","label":"Convert","check":held("All values carried","values")},
+                {"from":"toml","to":"back","label":"Reconstruct","check":held("All values carried","bytes")},
+                {"from":"back","to":"report","label":"Render","check":{"outcome":"failed","title":"All values rendered","summary":"One value is left out.","measure":{"covered":11,"total":12,"unit":"scalar values"},"reversible":"none",
+                    "parts":[{"part":"/owner","state":"omitted","detail":"No template expression reads this value."}]}},
+                {"from":"template","to":"report","label":"Render"},{"from":"summary","to":"report","label":"Render"},
+                {"from":"null","to":"refusal","label":"Refuse null","check":{"outcome":"refused","title":"Refused as declared","summary":"TOML has no null value."}},
+                {"from":"formatted","to":"checks","label":"Compare","check":{"outcome":"held","title":"Round trip reversible","summary":"Every value returns.","reversible":"values"}},
+                {"from":"back","to":"checks","label":"Compare"}],"notes":[]})
+    }
+    #[test]
+    fn layers_keep_a_chain_straight_and_join_close_to_the_target() {
+        let html = render(&chain());
+        let shown = drawings(&html);
+        assert_eq!(
+            shown.iter().map(|drawing| drawing.0).collect::<Vec<_>>(),
+            ["wide", "mid", "tall"]
+        );
+        for (name, drawing) in &shown[..2] {
+            traceable(drawing);
+            let (chips, lines) = (areas(drawing, "<a class=\"rgs-chip"), runs(drawing));
+            let across = |area: &Area| {
+                if *name == "wide" {
+                    area.1 + area.3 / 2.0
+                } else {
+                    area.0 + area.2 / 2.0
+                }
+            };
+            let along = |area: &Area| if *name == "wide" { area.0 } else { area.1 };
+            // Original, formatted, TOML, reconstruction and report share one line, in order, joined by straight runs.
+            let story = [0, 1, 2, 3, 7];
+            assert!(
+                story
+                    .windows(2)
+                    .all(
+                        |pair| (across(&chips[pair[0]]) - across(&chips[pair[1]])).abs() < 0.6
+                            && along(&chips[pair[0]]) < along(&chips[pair[1]])
+                    ),
+                "{name}"
+            );
+            assert!(
+                lines[..3]
+                    .iter()
+                    .all(|runs| runs.len() == 1 && runs[0].len() == 2),
+                "{name}"
+            );
+            // Both templates sit beside the reconstruction they join, and turn once into the run that carries the verb.
+            assert!(
+                along(&chips[8]) == along(&chips[3])
+                    && along(&chips[9]) == along(&chips[3])
+                    && lines[3].len() == 3
+            );
+            // The comparison reaches back over two ranks on a lane of its own; the nearer input drops onto that run.
+            assert!(
+                (across(&chips[4]) - across(&chips[0])).abs() > 40.0
+                    && lines[5].len() == 2
+                    && lines[5].iter().all(|run| run.len() == 5)
+            );
+            // The refusal is its own line, apart from the story; top-down layers wider than a small frame move it below.
+            assert!(
+                (across(&chips[5]) - across(&chips[6])).abs() < 0.6
+                    && lines[4].len() == 1
+                    && lines[4][0].len() == 2
+            );
+            assert!(*name == "wide" || along(&chips[5]) > along(&chips[7]) + 46.0);
+        }
+        // A long name takes two lines in a chip of the common height.
+        let wide = shown[0].1;
+        assert!(
+            wide.contains(" aria-label=\"Reconstructed JSON\"><rect ")
+                && wide.contains(">Reconstructed<tspan ")
+                && wide.contains(" dy=\"16\">JSON</tspan></text>")
+                && wide.contains(">Original JSON</text>")
+        );
+        assert!(
+            areas(wide, "<a class=\"rgs-chip")
+                .iter()
+                .all(|chip| chip.3 == 46.0)
+        );
+        // Data, document, template, evidence and refusal record each carry their own icon, explained once.
+        for icon in [
+            icons::DATA_BASE,
+            icons::DOCUMENT,
+            icons::TEMPLATE,
+            icons::LIST_CHECKED,
+            icons::ERROR_OUTLINE,
+        ] {
+            assert!(
+                wide.contains("<svg class=\"rgs-kind\"") && wide.contains(icon.body),
+                "{}",
+                icon.name
+            );
+        }
+        let meanings = between(&html, "<dl class=\"rgs-glossary\">", "</dl>");
+        for kind in Kind::ALL {
+            assert!(
+                meanings.contains(&format!("{}</dt><dd>{}</dd>", kind.word(), kind.meaning())),
+                "{}",
+                kind.word()
+            );
+        }
+        assert!(
+            meanings.contains("<dt>30/30</dt>")
+                && meanings.contains(
+                    "Not held</dt><dd>The producer computed this property and it does not hold."
+                )
+        );
+        // The finding's record carries its sentence and the part it left out.
+        assert!(
+            html.contains("One value is left out.</p><p class=\"rgs-omitted\">Omitted: /owner</p>")
+        );
+        // The tree keeps each late source on the row just above the report it feeds.
+        let rows = areas(shown[2].1, "<a class=\"rgs-chip");
+        assert!(
+            rows[8].1 < rows[9].1
+                && rows[9].1 < rows[7].1
+                && rows[7].1 - rows[9].1 < 120.0
+                && rows[3].1 < rows[8].1
+        );
+    }
+    #[test]
+    fn output_without_script_holds_every_transformation_and_artifact() {
+        let html = render(&lineage());
+        assert_eq!(
+            html.matches("<section class=\"rgs-record\" data-rgs-record=\"relation:")
+                .count(),
+            6
+        );
+        assert_eq!(
+            html.matches("<section class=\"rgs-record\" data-rgs-record=\"artifact:")
+                .count(),
+            9
+        );
+        // Only the script-owned trace control starts hidden; the overlay and the detail sheet are closed dialogs.
+        assert_eq!(html.matches(" hidden").count(), 1);
+        assert!(html.contains("<dialog class=\"rgs-sheet\" data-rgs-detail id=\"case-1~detail\" aria-label=\"Detail\"></dialog>") && html.contains("<div class=\"rgs-records\" data-rgs-records>"));
+        assert!(html.contains(&format!("<p class=\"rgs-digest-line\"><span>SHA-256</span> <code class=\"rgs-digest\">{}</code></p>", sha256(b"back"))) && !html.contains(" bytes</dd>"));
+        // The outcome mark sits on the verb, after the artifact it connects.
+        let rebuilt = between(
+            &html,
+            &format!("data-rgs-record=\"artifact:{}\"", sha256(b"back")),
+            "</section>",
+        );
+        assert!(rebuilt.contains("<dt>Comes from</dt><dd><a href=\"#case-1-out\"") && rebuilt.contains(">Output</a> <a class=\"rgs-via\" href=\"#case-1~relation-1\" data-rgs-select=\"relation:1\"><svg class=\"rgs-icon\" data-rgs-outcome=\"held\""));
+        assert!(
+            rebuilt.contains("Reconstruct, Reversible</a></dd>")
+                && rebuilt.contains("<dt>Leads to</dt>")
+                && rebuilt.contains("Render, Not checked</a>")
+        );
+        assert!(
+            rebuilt.contains("<details class=\"rgs-evidence\"><summary>Evidence (1)</summary>")
+                && rebuilt.contains(">Check</a><span>Evidence, JSON, 5 bytes</span>")
+        );
+        assert!(
+            between(
+                &html,
+                &format!("data-rgs-record=\"artifact:{}\"", sha256(b"out")),
+                "</section>"
+            )
+            .contains("<summary>Evidence (1)</summary>")
+        );
+        let help = between(
+            &html,
+            "<details class=\"rgs-notes\" data-rgs-traced><summary>How to read these results</summary>",
+            "</details>",
+        );
+        assert!(
+            help.contains("arrow keys follow the flow")
+                && help.ends_with("<ul><li>Read me</li></ul>")
+        );
+        let browse = between(&html, "<details class=\"rgs-browse\"", "</details>");
+        assert!(
+            browse.contains("<summary>All 9 retained artifacts</summary><h3>Inputs</h3>")
+                && browse.contains("<h3>Traces</h3>")
+                && !browse.contains("<h3>Configuration</h3>")
+                && browse.contains(&format!(
+                    "<span>JSON, 2 bytes</span><code class=\"rgs-digest\">{}</code>",
+                    sha256(b"in")
+                ))
+        );
+    }
+    #[test]
+    fn supplied_palette_is_validated_and_the_lineage_stays_neutral() {
+        let source = serde_json::to_vec(&lineage()).unwrap();
+        let palette = br##"{"format":"regen.diagram-palette/1","id":"host","title":"Host","design":{"kind":"literal","colors":["#385F86"]},"by":"type","tint":10,"swatches":[],"rules":[],"manual":[]}"##;
+        let html = render_fragment_with_palette(
+            &source,
+            "case-1",
+            Some(palette),
+            &Limits::bounded(),
+            &regen_core::NeverCancel,
+        )
+        .unwrap();
+        assert_eq!(html, attempt(&lineage()).unwrap());
+        assert!(!String::from_utf8(html).unwrap().contains("#385F86"));
+        for bad in [&b"{}"[..], &br##"{"format":"regen.diagram-palette/1","id":"host","title":"Host","design":{"kind":"literal","colors":["red"]},"by":"type","tint":10,"swatches":[],"rules":[],"manual":[]}"##[..]] {
+            assert!(render_fragment_with_palette(&source, "case-1", Some(bad), &Limits::bounded(), &regen_core::NeverCancel).is_err());
+        }
+    }
+}

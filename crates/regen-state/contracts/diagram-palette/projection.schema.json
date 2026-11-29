@@ -1,0 +1,415 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:diagram-studio:projection:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "revision",
+    "configuration",
+    "export_json",
+    "preview_html",
+    "preview_svg",
+    "mapping",
+    "products",
+    "controls"
+  ],
+  "properties": {
+    "format": {
+      "const": "regen.diagram-studio-projection/1"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "configuration": {
+      "$ref": "urn:regen:diagram:config:1"
+    },
+    "export_json": {
+      "type": "string",
+      "maxLength": 131072
+    },
+    "preview_html": {
+      "type": "string",
+      "maxLength": 4194304
+    },
+    "preview_svg": {"type": "string", "maxLength": 4194304},
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "palette_id",
+        "palette_title",
+        "by",
+        "view",
+        "selection",
+        "appearance",
+        "swatches",
+        "elements",
+        "paints",
+        "reasons",
+        "unmatched_manual",
+        "colors",
+        "viewport"
+      ],
+      "properties": {
+        "format": {
+          "const": "regen.diagram-preview/1"
+        },
+        "palette_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "palette_title": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "by": {
+          "enum": [
+            "type",
+            "state",
+            "assignment",
+            "cluster",
+            "layer",
+            "selection",
+            "vicinity",
+            "relation"
+          ]
+        },
+        "view": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "selection": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "id"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "node",
+                    "edge"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              }
+            }
+          ]
+        },
+        "appearance": {
+          "enum": [
+            "light",
+            "dark"
+          ]
+        },
+        "swatches": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "slot",
+              "label",
+              "color"
+            ],
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "color": {
+                "type": "string",
+                "maxLength": 7
+              }
+            }
+          }
+        },
+        "elements": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 28,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "id"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "node",
+                  "edge"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 128
+              }
+            }
+          }
+        },
+        "paints": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 28,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16383
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 28,
+          "items": {
+            "type": "string",
+            "maxLength": 32768
+          }
+        },
+        "unmatched_manual": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "view",
+              "target",
+              "id"
+            ],
+            "properties": {
+              "view": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "target": {
+                "enum": [
+                  "node",
+                  "edge",
+                  "both"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 128
+              }
+            }
+          }
+        },
+        "colors": {"$ref": "urn:regen:diagram:colors:1"},
+        "viewport": {
+          "type": "object", "additionalProperties": false,
+          "required": ["width", "height", "box_unit", "targets", "selection_boxes", "options"],
+          "properties": {
+            "width": {"type": "integer", "minimum": 160, "maximum": 8192},
+            "height": {"type": "integer", "minimum": 160, "maximum": 8192},
+            "box_unit": {"const": "hundredth_px"},
+            "targets": {
+              "type": "array", "maxItems": 21,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["node", "boxes"],
+                "properties": {
+                  "node": {"$ref": "urn:regen:contract:common:1#/$defs/Id"},
+                  "boxes": {"$ref": "#/$defs/boxes"}
+                }
+              }
+            },
+            "selection_boxes": {"$ref": "#/$defs/boxes"},
+            "options": {
+              "type": "object", "additionalProperties": false,
+              "required": ["labels", "relations", "minimap", "inspector", "framing", "expanded"],
+              "properties": {
+                "labels": {"enum": ["compact", "full"]}, "relations": {"type": "boolean"},
+                "minimap": {"type": "boolean"}, "inspector": {"type": "boolean"},
+                "framing": {"enum": ["overview", "focus"]}, "expanded": {"type": "boolean"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "products": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+      }
+    },
+    "controls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemes",
+        "dimensions",
+        "views",
+        "elements",
+        "swatches"
+      ],
+      "properties": {
+        "schemes": {
+          "type": "array",
+          "minItems": 9,
+          "maxItems": 9,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 256
+              }
+            }
+          }
+        },
+        "dimensions": {
+          "type": "array",
+          "minItems": 8,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 256
+              }
+            }
+          }
+        },
+        "views": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 256
+              }
+            }
+          }
+        },
+        "elements": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 28,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "id",
+              "label"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "node",
+                  "edge"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 256
+              }
+            }
+          }
+        },
+        "swatches": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "slot",
+              "label",
+              "color"
+            ],
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "color": {
+                "type": "string",
+                "maxLength": 7
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  ,"$defs": {
+    "boxes": {
+      "type": "array", "maxItems": 64,
+      "items": {
+        "type": "array", "minItems": 4, "maxItems": 4,
+        "items": {"type": "integer", "minimum": 0, "maximum": 819200}
+      }
+    }
+  }
+}

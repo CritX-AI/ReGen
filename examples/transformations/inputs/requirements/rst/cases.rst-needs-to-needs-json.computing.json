@@ -1,0 +1,15 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST to needs.json: a computing configuration",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "config-computed",
+   "input": "inputs/requirements/rst/refused/config-computed.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_config_computed"
+   }
+  }
+ ]
+}

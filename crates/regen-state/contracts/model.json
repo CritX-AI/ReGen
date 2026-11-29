@@ -1,0 +1,1 @@
+{"id":"regen.example.two-channel","version":"1.0.0","state":"two signed bounded integer channels and an authored title","commands":["set","rename","capture","select"],"projection":"exact integer sum and difference; no floating point","snapshots":"channel-specific dependency revisions; preview and explicit selection; no acceptance or action"}

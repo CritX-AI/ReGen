@@ -1,0 +1,9 @@
+{
+  "format": "regen.project/1",
+  "kind": "site",
+  "config": "site.json",
+  "input": null,
+  "template": null,
+  "resources": {"presentation.js.html": "presentation.js"},
+  "output": "public"
+}

@@ -1,0 +1,21 @@
+Jan Toennemann <jt@critx.ai> holds the rights to the CritX symbol, site icons and guide share picture listed below. It is not under the Apache-2.0 license for ReGen code and documentation. See the root NOTICE for permitted use.
+
+SHA-256 | packaged file
+849273f476695b2caf46f2097bde873b7c1472d41931bd8e0f1d103190a75d36 | brand-tokens.css
+28a205e175fe77b197f42d42a5e078df40c0b03a17b7f30a84bbe388652f3279 | type-set.css
+bb3343f6ed1421e337c1817ff0c3b5a89f374e4847e39578a6bac590290ee207 | r1.svg
+7c5e866e8d030c2cf98c42a9d4ef9a2264335418bff5ebcc1fcb42d588261df5 | r1-paper.svg
+0c8e7c1fd34c30081d792bca7cbb6f92e52d6cfde067b2985926411ef4a7a14d | r1-tile.svg
+6deecac654b4c799d640606f877c500d45ea465c57244ed6dad4639592e3078f | favicon.ico
+1f01b1827558145f095e220dbe8481afa534921ce04bd6c88685bf2c7f4298ee | touch.png
+9051039bc93df793d4cea0501f9219857b5ddf6e57a154dd3e81bfc9e14cf4d8 | social-preview.png
+da0c3f304fa909ff063101893dfd8691113d920df3e2ec7814a8a214ea3d64ed | fonts/terminess-nerd-font-mono-regular.woff2
+
+Jan Toennemann <jt@critx.ai> rendered the silver square profile (r1-tile.svg) without changing its artwork.
+
+See crates/regen-render/NOTICE for the SHA-256 of each packaged font and companion file. The font above is the complete source master, not the rendered subset.
+
+The documentation shell declares its fonts in docs.css. The native diagram renderer and Diagram Studio use the Space Grotesk and Exo 2 masters in crates/regen-render/src/fonts/.
+IBM Plex Sans: Copyright 2017 IBM Corp. with Reserved Font Name "Plex"; SIL OFL 1.1. Complete upstream normal variable master (weight 100-700, width 85-100), byte-for-byte from IBM/plex commit 1da12f02587b630c07e92692d21492d722f53614, package @ibm/plex-sans 1.1.0. The CSS family name is a stylesheet alias for the internal family IBM Plex Sans Var.
+Terminess Nerd Font Mono Regular: Terminus Font, Copyright 2010 Dimitar Toshkov Zhekov, Reserved Font Name "Terminus Font"; Terminus (TTF), Copyright 2011-2021 Tilman Blumenbach, Reserved Font Name "Terminus (TTF)"; SIL OFL 1.1. Patched and renamed upstream by Nerd Fonts 3.5.1 (ryanoasis/nerd-fonts commit b894ea7803af6aade63d60a4381e006098ec9c4d, source TTF SHA-256 1f0b30594e217a4771770dbdcae90ecbf1620b8b15429d01a23481865cce4de8); the only local change is lossless whole-font WOFF2 compression in the source tree. The patched face carries third-party glyph sets under their own terms. See companion-fonts-NOTICES.txt and companion-provenance.json in crates/regen-render/src/fonts for the complete notices and sources (Reserved Font Names: Plex, Terminus Font, Terminus (TTF), Pomicons).
+No IBM, Terminus or Nerd Fonts endorsement is implied. Font licenses grant no right in the ReGen artwork or the silver CritX symbol.

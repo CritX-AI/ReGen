@@ -1,0 +1,82 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "ReqIF definitions to a Sphinx-Needs configuration: every rule",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "lock",
+   "input": "inputs/requirements/lock.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "rich",
+   "label": "rich",
+   "input": "inputs/requirements/witness/rich.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "fragment",
+   "label": "fragment",
+   "input": "inputs/requirements/witness/fragment.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "plain-attribute",
+   "label": "plain attr",
+   "input": "inputs/requirements/witness/plain-attribute.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "link",
+   "label": "link",
+   "input": "inputs/requirements/witness/link.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "nonfinite",
+   "label": "nonfinite",
+   "input": "inputs/requirements/reqif/nonfinite.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "reqif_needs_config_nonfinite"
+   }
+  },
+  {
+   "id": "name",
+   "label": "name",
+   "input": "inputs/requirements/witness/spaced-type.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "reqif_needs_config_name"
+   }
+  },
+  {
+   "id": "default",
+   "label": "default",
+   "input": "inputs/requirements/reqif/full.reqif",
+   "expect": {
+    "outcome": "refused",
+    "code": "reqif_needs_config_default"
+   }
+  },
+  {
+   "id": "list-default",
+   "label": "List default",
+   "input": "inputs/requirements/witness/list-default.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  }
+ ]
+}

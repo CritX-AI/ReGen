@@ -1,0 +1,224 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:regen:formats:requirements-view:1",
+ "title": "ReGen requirements view",
+ "description": "The JSON shape the three profiles' JSON conversions write and read: items by identifier, links by type, source and target, documents with an outline. A member named reqif, rst, needs or sysml holds what only that format has; every other member has one meaning in all of them. An address is the JSON pointer: /items/ID/text is the text of one requirement in every format.",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "items": {
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/item"
+   }
+  },
+  "links": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/link"
+     }
+    }
+   },
+   "description": "Link type, then source identifier, then target identifier."
+  },
+  "documents": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/document"
+   }
+  },
+  "reqif": {},
+  "rst": {},
+  "needs": {},
+  "sysml": {}
+ },
+ "$defs": {
+  "node": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "object",
+     "required": [
+      "e"
+     ],
+     "properties": {
+      "e": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "c": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/node"
+       }
+      }
+     },
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   ]
+  },
+  "text": {
+   "type": "array",
+   "items": {
+    "allOf": [
+     {
+      "$ref": "#/$defs/node"
+     },
+     {
+      "type": "object"
+     }
+    ]
+   },
+   "description": "Blocks; a bare string stands only inside c."
+  },
+  "value": {
+   "anyOf": [
+    {
+     "type": [
+      "string",
+      "number",
+      "boolean",
+      "null"
+     ]
+    },
+    {
+     "type": "array",
+     "items": {
+      "type": [
+       "string",
+       "number",
+       "boolean"
+      ]
+     }
+    },
+    {
+     "$ref": "#/$defs/text"
+    }
+   ]
+  },
+  "item": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/text"
+      }
+     ]
+    },
+    "text": {
+     "$ref": "#/$defs/text"
+    },
+    "attributes": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/value"
+     }
+    },
+    "reqif": {},
+    "rst": {},
+    "needs": {},
+    "sysml": {}
+   }
+  },
+  "link": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "condition": {
+     "type": "string"
+    },
+    "reqif": {},
+    "rst": {},
+    "needs": {},
+    "sysml": {}
+   }
+  },
+  "outline": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/outline_node"
+   }
+  },
+  "outline_node": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "item": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "heading": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "body": {
+     "$ref": "#/$defs/text"
+    },
+    "opaque": {
+     "type": "string"
+    },
+    "outline": {
+     "$ref": "#/$defs/outline"
+    },
+    "reqif": {},
+    "rst": {},
+    "needs": {},
+    "sysml": {}
+   },
+   "description": "Exactly one of item, heading, body, opaque; native validation checks it."
+  },
+  "document": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "outline"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "title": {
+     "type": "string"
+    },
+    "type": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "outline": {
+     "$ref": "#/$defs/outline"
+    },
+    "reqif": {},
+    "rst": {},
+    "needs": {},
+    "sysml": {}
+   }
+  }
+ }
+}

@@ -1,0 +1,22 @@
+{
+  "format": "regen.order-config/1",
+  "keys": [
+    {
+      "path": [
+        {
+          "kind": "key",
+          "key": "rank"
+        }
+      ],
+      "direction": "ascending",
+      "missing": "last",
+      "nulls": "first",
+      "comparison": {
+        "id": "json-rfc8259-unique-utf8",
+        "version": "1.0.0",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    }
+  ],
+  "stable": true
+}

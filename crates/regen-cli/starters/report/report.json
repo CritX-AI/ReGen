@@ -1,0 +1,17 @@
+{
+  "title": "Release readiness review",
+  "summary": "A readable record of what changed, what was observed, and what still needs a decision.",
+  "status": "Illustrative report, not qualification evidence",
+  "owner": "Local project team",
+  "sections": [
+    {"heading": "What changed", "paragraphs": ["The candidate assembles the selected local project into a portable HTML document. Replace this illustrative content with your actual observations before sharing."]},
+    {"heading": "What was observed", "paragraphs": ["No product tests or domain checks are represented by this sample. Record the exact command, selected input, delivered output, and result for each real observation."]},
+    {"heading": "Decision still required", "paragraphs": ["The responsible reviewer decides whether the evidence supports the intended use. A rendered report does not grant approval or permission to publish."]}
+  ],
+  "details": [
+    {"name": "Edit content", "value": "Update report.json. Preserve valid JSON; numbers, lists and prose remain your authored source."},
+    {"name": "Render", "value": "Run regen run from this project directory. The generated document is public/index.html and its native observations are public/regen-render.json."},
+    {"name": "Preview", "value": "Run regen preview and open the printed loopback URL. Bad edits retain the last good document. Press Enter to stop."},
+    {"name": "Share", "value": "Share only the public directory. Review its content first; ReGen does not infer privacy or external publication authority."}
+  ]
+}

@@ -1,0 +1,595 @@
+{
+ "format": "regen.element-list/1",
+ "profile": "rst-needs",
+ "artifact_sha256": "bd92d59a7fe43beb36f359eded7bd9d27a18031a435fb5b4e2fb0cc74010b2cc",
+ "supplied_by": "examples/transformations/inputs/requirements, from a hand-written view",
+ "elements": [
+  {
+   "address": "",
+   "role": "document",
+   "kind": "document",
+   "class": "document"
+  },
+  {
+   "address": "",
+   "role": "value",
+   "kind": "rst/root",
+   "class": "map"
+  },
+  {
+   "address": "/items",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "items"
+  },
+  {
+   "address": "/items",
+   "role": "value",
+   "kind": "rst/items",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R01",
+   "role": "name",
+   "kind": "rst/item-id",
+   "class": "name",
+   "value": "LOCK-R01"
+  },
+  {
+   "address": "/items/LOCK-R01",
+   "role": "value",
+   "kind": "rst/item",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R01/type",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "type"
+  },
+  {
+   "address": "/items/LOCK-R01/type",
+   "role": "value",
+   "kind": "rst/type-ref",
+   "class": "string",
+   "value": "req"
+  },
+  {
+   "address": "/items/LOCK-R01/text",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "text"
+  },
+  {
+   "address": "/items/LOCK-R01/text",
+   "role": "value",
+   "kind": "rst/text",
+   "class": "sequence"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0",
+   "role": "value",
+   "kind": "rst/text-node",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0/e",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "e"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0/e",
+   "role": "value",
+   "kind": "rst/text-tag",
+   "class": "string",
+   "value": "p"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0/c",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "c"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0/c",
+   "role": "value",
+   "kind": "rst/text-children",
+   "class": "sequence"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0/c/0",
+   "role": "value",
+   "kind": "rst/text-run",
+   "class": "string",
+   "value": "The controller shall engage the lock within 200 ms of a lock command."
+  },
+  {
+   "address": "/items/LOCK-R01/attributes",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "attributes"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes",
+   "role": "value",
+   "kind": "rst/attributes",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes/status",
+   "role": "name",
+   "kind": "rst/attribute-name",
+   "class": "name",
+   "value": "status"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes/status",
+   "role": "value",
+   "kind": "rst/string",
+   "class": "string",
+   "value": "approved"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes/scope",
+   "role": "name",
+   "kind": "rst/attribute-name",
+   "class": "name",
+   "value": "scope"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes/scope",
+   "role": "value",
+   "kind": "rst/string",
+   "class": "string",
+   "value": "host-tested; target qualification open"
+  },
+  {
+   "address": "/items/LOCK-R02",
+   "role": "name",
+   "kind": "rst/item-id",
+   "class": "name",
+   "value": "LOCK-R02"
+  },
+  {
+   "address": "/items/LOCK-R02",
+   "role": "value",
+   "kind": "rst/item",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R02/type",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "type"
+  },
+  {
+   "address": "/items/LOCK-R02/type",
+   "role": "value",
+   "kind": "rst/type-ref",
+   "class": "string",
+   "value": "req"
+  },
+  {
+   "address": "/items/LOCK-R02/title",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "title"
+  },
+  {
+   "address": "/items/LOCK-R02/title",
+   "role": "value",
+   "kind": "rst/title",
+   "class": "string",
+   "value": "Lock state report"
+  },
+  {
+   "address": "/items/LOCK-R02/text",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "text"
+  },
+  {
+   "address": "/items/LOCK-R02/text",
+   "role": "value",
+   "kind": "rst/text",
+   "class": "sequence"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0",
+   "role": "value",
+   "kind": "rst/text-node",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/e",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "e"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/e",
+   "role": "value",
+   "kind": "rst/text-tag",
+   "class": "string",
+   "value": "p"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "c"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c",
+   "role": "value",
+   "kind": "rst/text-children",
+   "class": "sequence"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/0",
+   "role": "value",
+   "kind": "rst/text-run",
+   "class": "string",
+   "value": "The controller shall report the lock state "
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1",
+   "role": "value",
+   "kind": "rst/text-node",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1/e",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "e"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1/e",
+   "role": "value",
+   "kind": "rst/text-tag",
+   "class": "string",
+   "value": "strong"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1/c",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "c"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1/c",
+   "role": "value",
+   "kind": "rst/text-children",
+   "class": "sequence"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1/c/0",
+   "role": "value",
+   "kind": "rst/text-run",
+   "class": "string",
+   "value": "once"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/2",
+   "role": "value",
+   "kind": "rst/text-run",
+   "class": "string",
+   "value": " per cycle."
+  },
+  {
+   "address": "/items/LOCK-R02/attributes",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "attributes"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes",
+   "role": "value",
+   "kind": "rst/attributes",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes/status",
+   "role": "name",
+   "kind": "rst/attribute-name",
+   "class": "name",
+   "value": "status"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes/status",
+   "role": "value",
+   "kind": "rst/string",
+   "class": "string",
+   "value": "draft"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes/priority",
+   "role": "name",
+   "kind": "rst/attribute-name",
+   "class": "name",
+   "value": "priority"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes/priority",
+   "role": "value",
+   "kind": "rst/integer",
+   "class": "number",
+   "value": "2"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms",
+   "role": "name",
+   "kind": "rst/item-id",
+   "class": "name",
+   "value": "test_lock_engages_within_200_ms"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms",
+   "role": "value",
+   "kind": "rst/item",
+   "class": "map"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/type",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "type"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/type",
+   "role": "value",
+   "kind": "rst/type-ref",
+   "class": "string",
+   "value": "test"
+  },
+  {
+   "address": "/links",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "links"
+  },
+  {
+   "address": "/links",
+   "role": "value",
+   "kind": "rst/link-map",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies",
+   "role": "name",
+   "kind": "rst/link-type",
+   "class": "name",
+   "value": "verifies"
+  },
+  {
+   "address": "/links/verifies",
+   "role": "value",
+   "kind": "rst/link-map",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms",
+   "role": "name",
+   "kind": "rst/link-source",
+   "class": "name",
+   "value": "test_lock_engages_within_200_ms"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms",
+   "role": "value",
+   "kind": "rst/link-map",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R01",
+   "role": "name",
+   "kind": "rst/link-target",
+   "class": "name",
+   "value": "LOCK-R01"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R01",
+   "role": "value",
+   "kind": "rst/link",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R02",
+   "role": "name",
+   "kind": "rst/link-target",
+   "class": "name",
+   "value": "LOCK-R02"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R02",
+   "role": "value",
+   "kind": "rst/link",
+   "class": "map"
+  },
+  {
+   "address": "/documents",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "documents"
+  },
+  {
+   "address": "/documents",
+   "role": "value",
+   "kind": "rst/documents",
+   "class": "sequence"
+  },
+  {
+   "address": "/documents/0",
+   "role": "value",
+   "kind": "rst/doc",
+   "class": "map"
+  },
+  {
+   "address": "/documents/0/id",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "id"
+  },
+  {
+   "address": "/documents/0/id",
+   "role": "value",
+   "kind": "rst/doc-id",
+   "class": "string",
+   "value": "LOCK-SRS"
+  },
+  {
+   "address": "/documents/0/title",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "title"
+  },
+  {
+   "address": "/documents/0/title",
+   "role": "value",
+   "kind": "rst/title",
+   "class": "string",
+   "value": "Lock requirements"
+  },
+  {
+   "address": "/documents/0/outline",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "outline"
+  },
+  {
+   "address": "/documents/0/outline",
+   "role": "value",
+   "kind": "rst/outline",
+   "class": "sequence"
+  },
+  {
+   "address": "/documents/0/outline/0",
+   "role": "value",
+   "kind": "rst/node",
+   "class": "map"
+  },
+  {
+   "address": "/documents/0/outline/0/item",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "item"
+  },
+  {
+   "address": "/documents/0/outline/0/item",
+   "role": "value",
+   "kind": "rst/node-item",
+   "class": "string",
+   "value": "LOCK-R01"
+  },
+  {
+   "address": "/documents/0/outline/1",
+   "role": "value",
+   "kind": "rst/node",
+   "class": "map"
+  },
+  {
+   "address": "/documents/0/outline/1/item",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "item"
+  },
+  {
+   "address": "/documents/0/outline/1/item",
+   "role": "value",
+   "kind": "rst/node-item",
+   "class": "string",
+   "value": "LOCK-R02"
+  },
+  {
+   "address": "/documents/1",
+   "role": "value",
+   "kind": "rst/doc",
+   "class": "map"
+  },
+  {
+   "address": "/documents/1/id",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "id"
+  },
+  {
+   "address": "/documents/1/id",
+   "role": "value",
+   "kind": "rst/doc-id",
+   "class": "string",
+   "value": "LOCK-VER"
+  },
+  {
+   "address": "/documents/1/title",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "title"
+  },
+  {
+   "address": "/documents/1/title",
+   "role": "value",
+   "kind": "rst/title",
+   "class": "string",
+   "value": "Lock verification"
+  },
+  {
+   "address": "/documents/1/outline",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "outline"
+  },
+  {
+   "address": "/documents/1/outline",
+   "role": "value",
+   "kind": "rst/outline",
+   "class": "sequence"
+  },
+  {
+   "address": "/documents/1/outline/0",
+   "role": "value",
+   "kind": "rst/node",
+   "class": "map"
+  },
+  {
+   "address": "/documents/1/outline/0/item",
+   "role": "name",
+   "kind": "rst/member",
+   "class": "name",
+   "value": "item"
+  },
+  {
+   "address": "/documents/1/outline/0/item",
+   "role": "value",
+   "kind": "rst/node-item",
+   "class": "string",
+   "value": "test_lock_engages_within_200_ms"
+  }
+ ]
+}

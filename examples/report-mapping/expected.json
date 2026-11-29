@@ -1,0 +1,109 @@
+{
+  "format": "regen.mapped-report/1",
+  "dialect": "sarif@2.1.0",
+  "rows": [
+    {
+      "bytes": {
+        "start": 0,
+        "end": 1980
+      },
+      "fields": {
+        "rule": {
+          "value": "clippy::needless_bool",
+          "bytes": {
+            "start": 1935,
+            "end": 1958
+          }
+        },
+        "level": {
+          "value": "warning",
+          "bytes": {
+            "start": 1513,
+            "end": 1522
+          }
+        },
+        "text": {
+          "value": "this if-then-else expression returns a bool literal",
+          "bytes": {
+            "start": 1533,
+            "end": 1586
+          }
+        },
+        "package": {
+          "value": "path+file:///example/latch#latch@0.1.0",
+          "bytes": {
+            "start": 42,
+            "end": 82
+          }
+        },
+        "target": {
+          "value": "latch",
+          "bytes": {
+            "start": 181,
+            "end": 188
+          }
+        }
+      },
+      "locations": [
+        {
+          "file": {
+            "value": "src/lib.rs",
+            "bytes": {
+              "start": 1689,
+              "end": 1701
+            }
+          },
+          "byte_start": {
+            "value": 40,
+            "bytes": {
+              "start": 1624,
+              "end": 1626
+            }
+          },
+          "byte_end": {
+            "value": 72,
+            "bytes": {
+              "start": 1608,
+              "end": 1610
+            }
+          }
+        }
+      ],
+      "result": {
+        "ruleId": "clippy::needless_bool",
+        "level": "warning",
+        "message": {
+          "text": "this if-then-else expression returns a bool literal"
+        },
+        "locations": [
+          {
+            "physicalLocation": {
+              "artifactLocation": {
+                "uri": "src/lib.rs"
+              },
+              "region": {
+                "byteOffset": 40,
+                "byteLength": 32
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "completion": {
+    "value": true,
+    "bytes": {
+      "start": 2516,
+      "end": 2520
+    }
+  },
+  "limits": {
+    "mapping_bytes": 65536,
+    "report_bytes": 4194304,
+    "rows": 100000,
+    "steps": 64,
+    "output_bytes": 8388608,
+    "work": 16000000
+  }
+}

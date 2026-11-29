@@ -1,0 +1,23 @@
+{
+  "format": "regen.grammar-profiles/1",
+  "profiles": [
+    {
+      "id": "whatwg-html-body-fragment-utf8-noscript",
+      "version": "1.0.0",
+      "package": "regen-formats",
+      "feature": "html-convert",
+      "grammar": "WHATWG HTML fragment tree construction by html5ever/0.40.1-regen.1 on valid UTF-8, in an HTML body context with no attributes, scripting disabled and no form ancestor",
+      "comparison_policy": "Compare the parsed tree, including namespaces, decoded text, whitespace and comments. Attribute order is insignificant. Significant trivia also requires equal source bytes.",
+      "boundaries": ["No encoding sniffing, script execution, resource fetching or sanitization", "No canonical HTML writer", "The reader differs from the pinned html5lib suite in 14 runs. With scripting off, selectedcontent cloning differs in webkit02 cases 45 to 48. See crates/regen-render/tests/upstream/html5lib/divergences.json."],
+      "lexical_population": ["start and end tags", "comments and declarations", "attribute spellings", "literal text intervals between tokens"],
+      "supported_construct_population": ["fragment tree nodes with namespaces", "decoded text runs", "element attributes", "implied nodes without source positions"],
+      "limits_profile": "regen.generic.bounded/1",
+      "implementation_requirements": [
+        "The selected capacity limits input in UTF-8 bytes (stream_bytes and input_resource_bytes) and accounted storage in bytes (memory_bytes), not process RSS.",
+        "Bound native work and retained units by units, nesting levels by depth and diagnostic count by diagnostics. Honor cancellation.",
+        "Report half-open source byte ranges for observed tokens and attributes. Implied structure has no authored range."
+      ],
+      "operations": ["source_units", "compare", "commonmark-to-html-checked", "html-to-commonmark-checked"]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "format": "regen.index-config/1",
+  "key": [
+    {
+      "kind": "key",
+      "key": "id"
+    }
+  ],
+  "duplicate": "reject",
+  "missing": "reject"
+}

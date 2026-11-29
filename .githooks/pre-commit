@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+[ "$(git symbolic-ref --quiet --short HEAD || :)" = main ] || exit 0
+git diff --cached --check
+if [ -f Cargo.toml ]; then cargo fmt --all -- --check; fi

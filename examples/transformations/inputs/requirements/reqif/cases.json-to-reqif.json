@@ -1,0 +1,78 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "JSON to ReqIF: authored views and one witness a refusal",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "input": "inputs/requirements/lock.reqif.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "minimal",
+   "input": "inputs/requirements/reqif/minimal.json",
+   "reference": "inputs/requirements/reqif/minimal.canonical.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "values",
+   "input": "inputs/requirements/reqif/values.json",
+   "reference": "inputs/requirements/reqif/values.canonical.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "rich",
+   "input": "inputs/requirements/reqif/rich.json",
+   "reference": "inputs/requirements/reqif/rich.canonical.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "json-reqif-shape",
+   "input": "inputs/requirements/reqif/refused/json_reqif_shape.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_reqif_shape"
+   }
+  },
+  {
+   "id": "json-reqif-value",
+   "input": "inputs/requirements/reqif/refused/json_reqif_value.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_reqif_value"
+   }
+  },
+  {
+   "id": "json-reqif-identifier",
+   "input": "inputs/requirements/reqif/refused/json_reqif_identifier.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_reqif_identifier"
+   }
+  },
+  {
+   "id": "json-reqif-reference",
+   "input": "inputs/requirements/reqif/refused/json_reqif_reference.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_reqif_reference"
+   }
+  },
+  {
+   "id": "json-reqif-null",
+   "input": "inputs/requirements/reqif/refused/json_reqif_null.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_reqif_null"
+   }
+  }
+ ]
+}

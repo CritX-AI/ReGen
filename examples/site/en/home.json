@@ -1,0 +1,23 @@
+{
+  "title": "Home",
+  "description": "A small website in two languages. Built locally, with no JavaScript and no internet connection needed to read it.",
+  "data": {
+    "heading": "A website from your own files.",
+    "sections": [
+      {
+        "heading": "Start here",
+        "paragraphs": [
+          "This example has a home page and an editing guide, each in German and English. Use the page navigation to reach the guide. The language links take you to the translation of the page you are reading.",
+          "Every local link points to a generated HTML file. Open the site directly in your browser, copy it to another folder or print a page. You do not need a web server."
+        ]
+      },
+      {
+        "heading": "Small enough to understand",
+        "paragraphs": [
+          "Content lives in JSON files. One shared HTML template sets the structure; one CSS file sets the styling. There is no theme to install, account to create or extra service to connect.",
+          "Start by changing a paragraph, then build the site again. The editing guide shows which files to use and the command to run."
+        ]
+      }
+    ]
+  }
+}

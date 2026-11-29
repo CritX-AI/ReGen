@@ -1,0 +1,228 @@
+{
+  "format": "regen.case-manifest/1",
+  "case_matching": {
+    "population": "every csvs/*.csv and corresponding json/*.json",
+    "upstream_cases": 12,
+    "selected_cases": 12,
+    "not_selected": []
+  },
+  "cases": [
+    {
+      "id": "csv-spectrum/comma_in_quotes",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/comma_in_quotes.csv",
+        "bytes": 68,
+        "sha256": "f7654bf8e69586c8fe7f7f89392d2ed551be0e468e7101187bb482357d9a7815"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/comma_in_quotes.json",
+        "bytes": 127,
+        "sha256": "16c8dcfbf3b27414f80ee72ecbb161d7818c01cb5eb508da11f3f8ae5d237a9f"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    },
+    {
+      "id": "csv-spectrum/empty",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/empty.csv",
+        "bytes": 19,
+        "sha256": "f868c0f521228d5afc2c21eac9ad98729d2db969b98126105be844856d9b952a"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/empty.json",
+        "bytes": 72,
+        "sha256": "baa93a741b6e9a2c3c5bc4e18b546725afdc363d6f225ee5c3d40529e2b9a454"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    },
+    {
+      "id": "csv-spectrum/empty_crlf",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/empty_crlf.csv",
+        "bytes": 21,
+        "sha256": "c9ef9588cef5c3e7045d99ebdd24726f06d080e04029078823e81cf9e77fe324"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/empty_crlf.json",
+        "bytes": 72,
+        "sha256": "baa93a741b6e9a2c3c5bc4e18b546725afdc363d6f225ee5c3d40529e2b9a454"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    },
+    {
+      "id": "csv-spectrum/escaped_quotes",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/escaped_quotes.csv",
+        "bytes": 25,
+        "sha256": "a0d378e3045aefd50a6eacb40d8ab488a2f3cadcbb79f1cfd727eba95bbb0ca3"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/escaped_quotes.json",
+        "bytes": 85,
+        "sha256": "e1ad20457e46530776f16c1f06a3d1db864ef1ec266f71d53a3e815e7dfc7896"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    },
+    {
+      "id": "csv-spectrum/json",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/json.csv",
+        "bytes": 65,
+        "sha256": "27bebe48687aa0cc5858692c49e390f129b79063cd032caf8e329ca8b5ded355"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/json.json",
+        "bytes": 93,
+        "sha256": "d0566a17a81e67c8be87942458254d45548b2a01c7e9f0a00a9ae566c87a63ca"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    },
+    {
+      "id": "csv-spectrum/location_coordinates",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/location_coordinates.csv",
+        "bytes": 117,
+        "sha256": "0c68aedc167b8fbc748240ac08e628e972c454bfb69d5c530afd5bfbe8992a9f"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/location_coordinates.json",
+        "bytes": 155,
+        "sha256": "14396e271553834be353ec6e89bdd441680e2d9b130906671a86312ffd28db03"
+      },
+      "expected_disposition": "invalid_input",
+      "source": {
+        "upstream_expectation": "JSON records",
+        "profile_restriction": "csv_quote: a quote occurs in an unquoted coordinate field"
+      }
+    },
+    {
+      "id": "csv-spectrum/newlines",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/newlines.csv",
+        "bytes": 42,
+        "sha256": "7d05c17ec14367b2cf0dc4777861b575b6ccc2a1d5145194f2dba4a1b8d9056f"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/newlines.json",
+        "bytes": 170,
+        "sha256": "b876afb9f37001d11d86b2603507d0f733e976b6c4906b944bb0e1e1599a9efe"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    },
+    {
+      "id": "csv-spectrum/newlines_crlf",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/newlines_crlf.csv",
+        "bytes": 47,
+        "sha256": "20e00691b31630d2413c3972d7ca63303ee51a178675bbccac99c5359a8c03b4"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/newlines_crlf.json",
+        "bytes": 172,
+        "sha256": "35e78174ab9e73bc5019738f038adbaf3d3c7f024264b792e20bb6607e070c93"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    },
+    {
+      "id": "csv-spectrum/quotes_and_newlines",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/quotes_and_newlines.csv",
+        "bytes": 27,
+        "sha256": "f4d99e9a37ab4e7384c494f75a1f252e5e13efed0b7de0dc00050f3517930c2f"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/quotes_and_newlines.json",
+        "bytes": 89,
+        "sha256": "c04f04cb012bc2e52495d08b21240178d303cc04209189c940e69146bd8e8c5a"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    },
+    {
+      "id": "csv-spectrum/simple",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/simple.csv",
+        "bytes": 12,
+        "sha256": "9284ed4fd7fe1346904656f329db6cc49c0e7ae5b8279bff37f96bc6eb59baad"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/simple.json",
+        "bytes": 53,
+        "sha256": "e01f3b7e0cbcad56aa952d681dad6916c35762edfe686d121a09303cef14eb18"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    },
+    {
+      "id": "csv-spectrum/simple_crlf",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/simple_crlf.csv",
+        "bytes": 14,
+        "sha256": "fe0afb18aea1a3b389fdf84827d7aa7615ad9296626fb75e83c072021a6a41a7"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/simple_crlf.json",
+        "bytes": 52,
+        "sha256": "8d78548d186a80a58ab7ce2844e550e332d93a7cab82db4356d47bf70ea2bb49"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    },
+    {
+      "id": "csv-spectrum/utf8",
+      "profile": "csv-rfc4180-header-utf8",
+      "input": {
+        "path": "csv-spectrum/csvs/utf8.csv",
+        "bytes": 18,
+        "sha256": "a447760d8150d2113d66002a62d1d1cb8f9d390c4c5af6cf2d0ee50b28a8b217"
+      },
+      "oracle": {
+        "path": "csv-spectrum/json/utf8.json",
+        "bytes": 103,
+        "sha256": "1fcba25c42f756469271db973dd43039e5d2f4c621cf8e4db29dd444449ea319"
+      },
+      "expected_disposition": "completed",
+      "source": {
+        "upstream_expectation": "JSON records"
+      }
+    }
+  ]
+}

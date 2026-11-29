@@ -1,0 +1,72 @@
+{
+ "format": "regen.records-mapping/1",
+ "sets": [
+  {
+   "records": "/requirements",
+   "type": "req",
+   "id": "id",
+   "text": "text",
+   "links": {
+    "verification": {
+     "type": "verifies",
+     "direction": "incoming",
+     "endpoints": {
+      "mint": "test"
+     }
+    }
+   },
+   "attributes": {
+    "scope": "string",
+    "status": "string"
+   },
+   "document": {
+    "id": "RT-SRS",
+    "title": "Software requirements"
+   }
+  },
+  {
+   "records": "/runs",
+   "type": "run",
+   "id": "project",
+   "attributes": {
+    "domain": "string",
+    "started_utc": "date",
+    "completed_utc": "date",
+    "exit_code": "integer",
+    "status": "string"
+   },
+   "links": {
+    "passed_tests": {
+     "type": "passed",
+     "direction": "incoming",
+     "endpoints": {
+      "mint": "test"
+     }
+    }
+   },
+   "exclude": [
+    "command",
+    "working_directory",
+    "source_hashes",
+    "source_changed_during_run",
+    "host_build_artifact_hashes",
+    "schema_errors",
+    "stdout",
+    "stderr",
+    "requirements"
+   ],
+   "document": {
+    "id": "RT-EVD",
+    "title": "Recorded runs"
+   }
+  }
+ ],
+ "minted": {
+  "test": {
+   "document": {
+    "id": "RT-VER",
+    "title": "Verification cases"
+   }
+  }
+ }
+}

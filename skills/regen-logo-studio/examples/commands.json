@@ -1,0 +1,11 @@
+{
+  "format": "regen-skill-commands/1",
+  "commands": [],
+  "not_run": {
+    "Build the native model example": "a routine Cargo build through the workspace's validation guard",
+    "Prepare the model bundle": "it needs the native example and the WASM library built first",
+    "Assemble the Studio page": "it needs a prepared model bundle and an authorized brand source",
+    "Serve the assembled page": "it serves a page for a person to open",
+    "Run the logo regressions": "a routine Cargo test through the workspace's validation guard"
+  }
+}

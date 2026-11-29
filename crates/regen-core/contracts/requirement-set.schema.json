@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:requirement-set:1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "regen.requirement-set/1"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bytes"
+      },
+      "minItems": 1
+    },
+    "mapping": {
+      "$ref": "#/$defs/bytes"
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^REQ-[A-Z][A-Z0-9]*-[1-9][0-9]*$"
+          },
+          "shall": {
+            "type": "string",
+            "minLength": 1
+          },
+          "acceptance": {
+            "type": "string",
+            "minLength": 1
+          },
+          "strength": {
+            "enum": [
+              "V1",
+              "V2",
+              "V3",
+              "V4",
+              "V5"
+            ]
+          },
+          "domain": {
+            "type": "string",
+            "minLength": 1
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "property": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "record": {
+                "$ref": "#/$defs/record"
+              },
+              "element_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "record",
+              "element_id"
+            ]
+          },
+          "mapped_claims": {
+            "enum": [["acceptance"], ["strength"], ["acceptance", "strength"]]
+          }
+        },
+        "required": [
+          "id",
+          "shall",
+          "acceptance",
+          "strength"
+        ]
+      }
+    }
+  },
+  "anyOf": [
+    {"required": ["mapping"]},
+    {"properties": {"requirements": {"items": {"not": {"required": ["mapped_claims"]}}}}}
+  ],
+  "required": [
+    "format",
+    "sources",
+    "requirements"
+  ],
+  "$defs": {
+    "bytes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "byte_len": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "key",
+        "byte_len",
+        "sha256"
+      ]
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "byte_len": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "format": {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "pattern": "[\\u0000-\\u0020\\u007f-\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+          },
+          "anyOf": [
+            {
+              "not": {
+                "pattern": "^critx\\."
+              }
+            },
+            {
+              "pattern": "^critx\\.[a-z][a-z0-9]*(-[a-z0-9]+)*/[1-9][0-9]*$"
+            },
+            {
+              "const": "critx.native-test.lab-enrollment/1"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "byte_len",
+        "sha256",
+        "format"
+      ]
+    },
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": "(^[A-Za-z]:|[\\\\\\u0000-\\u001f\\u007f-\\u009f]|(^|/)(\\.{1,2}|)(/|$))"
+      }
+    }
+  }
+}

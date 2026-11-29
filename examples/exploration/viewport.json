@@ -1,0 +1,80 @@
+{
+  "format": "regen.exploration/1",
+  "id": "viewport-boundary",
+  "title": "Synthetic viewport boundary",
+  "summary": "A square canvas with a shallow authored crop and two qualitative overlays.",
+  "boundary": "Synthetic geometry only. Coordinates test presentation, not physical measurements, risk or assurance.",
+  "scene": {
+    "label": "Synthetic square canvas",
+    "width": 100,
+    "height": 100,
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\" viewBox=\"0,0,100,100\"><rect width=\"100\" height=\"25\" fill=\"#d9e5e2\"/><circle cx=\"25\" cy=\"0\" r=\"2\"/><g data-risk-layer=\"first\" style=\"display:none\"><path d=\"M0 10H100\" stroke=\"#a84c36\"/></g><g data-risk-layer=\"second\" style=\"display:none\"><path d=\"M0 20H100\" stroke=\"#225f59\"/></g></svg>\n",
+    "source": {
+      "path": "examples/exploration/viewport.svg",
+      "bytes": 351,
+      "sha256": "271f164d9fc93bba50eec3b3830fdfadb9019ee07f512884286578d26c73a9da"
+    },
+    "phases": [
+      {
+        "id": "base",
+        "label": "Base"
+      }
+    ],
+    "layers": [
+      {
+        "id": "first",
+        "label": "First illustrative overlay"
+      },
+      {
+        "id": "second",
+        "label": "Second illustrative overlay"
+      }
+    ],
+    "anchors": [
+      {
+        "id": "edge",
+        "label": "Top-edge point",
+        "point": [
+          25,
+          0
+        ],
+        "crop": [
+          0,
+          0,
+          100,
+          25
+        ],
+        "states": [
+          {
+            "phase": "base",
+            "title": "Shallow authored crop",
+            "body": "A 100 by 25 crop of a 100 by 100 source viewport.",
+            "observation": "The point is one quarter across the top edge.",
+            "uncertainty": "No physical or operational meaning is established."
+          }
+        ]
+      }
+    ]
+  },
+  "moments": [
+    {
+      "id": "whole",
+      "title": "Read the whole scene",
+      "brief": "The original viewBox uses comma separators.",
+      "detail": "The source also declares square intrinsic width and height. Whole-scene markers follow the original canvas.",
+      "clue": "The top-edge point starts at 25% of the image width."
+    },
+    {
+      "id": "crop",
+      "title": "Read the shallow crop",
+      "brief": "The source-owned crop is four times wider than it is high.",
+      "detail": "The derived SVG viewport must follow the crop, not retain the source square intrinsic aspect ratio.",
+      "clue": "The point remains on the image top edge.",
+      "phase": "base",
+      "anchor": "edge",
+      "layer": "first"
+    }
+  ],
+  "exercises": [],
+  "comparisons": []
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:formats:conversion:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "mode"],
+  "properties": {
+    "format": {"const": "regen.format-conversion/1", "type": "string"},
+    "mode": {"enum": ["same-profile", "json-to-toml-checked", "yaml-to-json-checked", "toml-to-json-checked",
+      "json-to-yaml-checked", "yaml-to-toml-checked", "toml-to-yaml-checked", "jsonl-to-json-checked", "json-to-jsonl-checked",
+      "csv-to-json-checked", "csv-to-jsonl-checked", "jsonl-to-csv-checked",
+      "commonmark-to-html-checked", "html-to-commonmark-checked",
+      "xml-to-json-checked", "json-to-xml-checked", "xml-to-xhtml-checked", "xhtml-to-xml-checked",
+      "reqif-to-json-checked", "json-to-reqif-checked", "rst-needs-to-json-checked", "json-to-rst-needs-checked", 
+      "sysml-json-to-json-checked", "json-to-sysml-json-checked", "sysml-json-to-sysml", "sysml-to-sysml-json", "sysml-json-to-reqif", "reqif-to-sysml-json", "sysml-json-to-rst-needs", "rst-needs-to-sysml-json",
+      "sysml-to-json-checked", "json-to-sysml-checked", "reqif-to-rst-needs", "rst-needs-to-reqif", "reqif-to-sysml", "sysml-to-reqif", "rst-needs-to-sysml", "sysml-to-rst-needs", "rst-needs-to-needs-json", "needs-json-to-rst-needs", "reqif-to-needs-config", "json-records-to-requirements", "requirements-to-json-records"], "type": "string"}
+  }
+}

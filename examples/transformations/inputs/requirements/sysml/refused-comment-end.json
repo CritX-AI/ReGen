@@ -1,0 +1,1 @@
+{"items":{"R1":{"type":"requirement","text":[{"e":"p","c":["The register shall read 0x2A */ after reset."]}]}},"documents":[{"id":"D","outline":[{"item":"R1"}]}]}

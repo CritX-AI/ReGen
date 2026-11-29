@@ -1,0 +1,14 @@
+{
+  "format": "regen.project-config/1",
+  "fields": [
+    {"name":"first","source":[{"kind":"key","key":"filtered"},{"kind":"key","key":"nodes"},{"kind":"index","index":0},{"kind":"key","key":"id"}],"missing":"reject"},
+    {"name":"second","source":[{"kind":"key","key":"filtered"},{"kind":"key","key":"nodes"},{"kind":"index","index":1},{"kind":"key","key":"id"}],"missing":"reject"},
+    {"name":"third","source":[{"kind":"key","key":"filtered"},{"kind":"key","key":"nodes"},{"kind":"index","index":2},{"kind":"key","key":"id"}],"missing":"reject"},
+    {"name":"hidden","source":[{"kind":"key","key":"filtered"},{"kind":"key","key":"hidden_nodes"}],"missing":"reject"},
+    {"name":"required","source":[{"kind":"key","key":"path"},{"kind":"key","key":"required_occurrences"}],"missing":"reject"},
+    {"name":"unavailable","source":[{"kind":"key","key":"path"},{"kind":"key","key":"unavailable"},{"kind":"index","index":0},{"kind":"key","key":"occurrence"}],"missing":"reject"},
+    {"name":"coverage","source":[{"kind":"key","key":"graph"},{"kind":"key","key":"edges"},{"kind":"index","index":1},{"kind":"key","key":"evidence"},{"kind":"index","index":0},{"kind":"key","key":"finding"}],"missing":"reject"},
+    {"name":"roundtrip","source":[{"kind":"key","key":"graph"},{"kind":"key","key":"edges"},{"kind":"index","index":2},{"kind":"key","key":"evidence"},{"kind":"index","index":0},{"kind":"key","key":"finding"}],"missing":"reject"}
+  ],
+  "unselected": "explicit_exclusion"
+}

@@ -1,0 +1,25 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST to ReqIF: refusals of no loss",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "role",
+   "label": "role",
+   "input": "inputs/requirements/witness/role.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_reqif_text_construct"
+   }
+  },
+  {
+   "id": "outside",
+   "label": "outside",
+   "input": "inputs/requirements/witness/rich.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_loss_unselected"
+   }
+  }
+ ]
+}

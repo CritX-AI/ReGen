@@ -1,0 +1,22 @@
+[graph]
+all-features = true
+
+[advisories]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "warn"
+
+[licenses]
+allow = ["Apache-2.0", "MIT", "BSD-3-Clause", "Unicode-3.0", "Zlib"]
+
+exceptions = [
+    { crate = "regen-cli", allow = ["OFL-1.1"] },
+    { crate = "regen-render", allow = ["OFL-1.1"] },
+]
+
+# Workspace members and bundled forks are path dependencies. No git sources.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

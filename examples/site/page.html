@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="{{ language.code }}" dir="{{ language.direction }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{ page.description }}">
+  <title>{{ project.title }}: {{ page.title }}</title>
+  <link rel="canonical" href="{{ canonical_url }}">
+  {% for alternate in alternates %}
+  <link rel="alternate" hreflang="{{ alternate.code }}" href="{{ alternate.url }}">
+  {% endfor %}
+  {% if assets["site.css"] is defined %}
+  <link rel="stylesheet" href="{{ assets['site.css'] }}">
+  {% endif %}
+  {% if assets["fonts.css"] is defined %}<link rel="stylesheet" href="{{ assets['fonts.css'] }}">{% endif %}
+</head>
+<body>
+  <a class="skip-link" href="#content">{{ site.skip_label | default(value="Skip to content") }}</a>
+  {% if site.navigation_label is defined %}
+  <header class="site-header">
+    <p class="site-title">{{ project.title }}</p>
+    <nav aria-label="{{ site.navigation_label }}">
+      <ul>
+        {% for item in navigation %}
+        <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    <nav class="language-navigation" aria-label="{{ site.language_label }}">
+      <ul>
+        {% for alternate in alternates %}
+        <li><a href="{{ alternate.path }}" lang="{{ alternate.code }}" hreflang="{{ alternate.code }}"{% if alternate.code == language.code %} aria-current="true"{% endif %}>{{ alternate.name }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </header>
+  {% endif %}
+  <main id="content" tabindex="-1">
+    <h1>{{ page.data.heading }}</h1>
+    <p class="lead">{{ page.description }}</p>
+    {% for section in page.data.sections %}
+    <section>
+      <h2>{{ section.heading }}</h2>
+      {% for paragraph in section.paragraphs %}
+      <p>{{ paragraph }}</p>
+      {% endfor %}
+      {% if section.command is defined %}
+      <pre><code>{{ section.command }}</code></pre>
+      {% endif %}
+      {% if section.after is defined %}
+      <p>{{ section.after }}</p>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </main>
+  {% if site.example_note is defined %}
+  <footer>
+    <p>{{ site.example_note }}</p>
+    <p>{{ site.source_label }}: <code>{{ shared.source_directory }}</code></p>
+    {% if assets["font-notices.txt"] is defined %}<p><a href="{{ assets['font-notices.txt'] }}">Font licenses</a></p>{% endif %}
+  </footer>
+  {% endif %}
+</body>
+</html>

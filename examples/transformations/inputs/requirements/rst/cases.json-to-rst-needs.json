@@ -1,0 +1,55 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "JSON to Sphinx-Needs RST: fixtures",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "brake",
+   "input": "inputs/requirements/rst/brake.json",
+   "reference": "inputs/requirements/rst/brake.normal.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "trace",
+   "input": "inputs/requirements/rst/trace.json",
+   "reference": "inputs/requirements/rst/trace.normal.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "shape",
+   "input": "inputs/requirements/rst/refused/shape.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_rst_shape"
+   }
+  },
+  {
+   "id": "configuration",
+   "input": "inputs/requirements/rst/refused/configuration.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_rst_configuration"
+   }
+  },
+  {
+   "id": "text",
+   "input": "inputs/requirements/rst/refused/text.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_rst_text"
+   }
+  },
+  {
+   "id": "null",
+   "input": "inputs/requirements/rst/refused/null.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_rst_null"
+   }
+  }
+ ]
+}

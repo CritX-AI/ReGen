@@ -1,0 +1,39 @@
+{
+  "format": "regen-skill-commands/1",
+  "commands": [
+    {"id": "operations", "arguments": ["capabilities", "--select", "operations"], "run_in": ".", "exit": 0,
+     "expect": {"/view": "select", "/cite/operation": "regen.capabilities"}, "prints": ["\"id\":\"regen.site\"", "\"cli\":\"regen init|run|site\""]},
+    {"id": "init-site", "arguments": ["init", "--kind", "site", "--output", "my-site"], "scratch": "site", "exit": 0,
+     "prints": ["Created site project in my-site."], "writes": ["my-site/regen.project.json", "my-site/site.json", "my-site/page.html"]},
+    {"id": "init-again", "arguments": ["init", "--kind", "site", "--output", "my-site"], "scratch": "site", "exit": 2, "writes": ["my-site/regen.project.json"]},
+    {"id": "run-site", "arguments": ["run", "--root", "my-site"], "scratch": "site", "exit": 0,
+     "prints": ["Installed public/index.html."], "writes": ["my-site/public/index.html", "my-site/public/regen-site.json", "my-site/public/sitemap.xml"]},
+    {"id": "run-quick", "arguments": ["run", "--root", "my-site", "--mode", "quick"], "scratch": "site", "exit": 0,
+     "prints": ["Tailored build (--mode quick): not a complete build; do not verify, assemble or publish it"], "writes": ["my-site/public/regen-tailored-build.txt"]},
+    {"id": "init-report", "arguments": ["init", "--kind", "report", "--output", "my-report"], "scratch": "report", "exit": 0,
+     "prints": ["Created report project in my-report."], "writes": ["my-report/report.json", "my-report/report.html"]},
+    {"id": "run-report", "arguments": ["run", "--root", "my-report"], "scratch": "report", "exit": 0,
+     "prints": ["Installed public/index.html."], "writes": ["my-report/public/index.html", "my-report/public/regen-render.json"]},
+    {"id": "render", "arguments": ["render", "--input", "data.json", "--template", "page.html", "--source", "components.html=components.html", "--source", "theme.html=theme.html", "--source", "reader.js=reader.js", "--output", "build-report"],
+     "scratch": "render", "copy": {"data.json": "examples/build-report/data.json", "page.html": "examples/build-report/page.html",
+                                  "components.html": "examples/build-report/components.html", "theme.html": "examples/build-report/theme.html", "reader.js": "crates/regen-render/src/graph/reader.js"},
+     "exit": 0, "prints": ["Installed build-report/index.html"], "writes": ["build-report/index.html", "build-report/regen-render.json"]},
+    {"id": "render-refused", "arguments": ["render", "--input", "theme.html", "--template", "page.html", "--output", "refused", "--json"], "scratch": "render", "exit": 2,
+     "expect": {"/disposition": "invalid_input", "/installation": "not_attempted", "/diagnostics/0/code": "original_format_validity"}},
+    {"id": "site", "arguments": ["site", "--config", "site.json", "--output", "built"],
+     "scratch": "site-config", "copy": {"site.json": "examples/site/site.json", "shared.json": "examples/site/shared.json", "page.html": "examples/site/page.html", "site.css": "examples/site/site.css",
+       "fonts.css": "examples/site/fonts.css", "font-notices.txt": "examples/site/font-notices.txt", "en/site.json": "examples/site/en/site.json", "en/home.json": "examples/site/en/home.json",
+       "en/edit.json": "examples/site/en/edit.json", "de/site.json": "examples/site/de/site.json", "de/home.json": "examples/site/de/home.json", "de/edit.json": "examples/site/de/edit.json"},
+     "exit": 0, "prints": ["Installed built/index.html"], "writes": ["built/index.html", "built/sitemap.xml", "built/regen-site.json", "built/en", "built/bearbeiten"]},
+    {"id": "diagram", "arguments": ["diagram", "--input", "deployment.json", "--output", "diagram"],
+     "scratch": "diagram", "copy": {"deployment.json": "examples/diagrams/structured/deployment.json"}, "exit": 0,
+     "prints": ["Installed diagram/index.html"], "writes": ["diagram/index.html", "diagram/diagram-data.json", "diagram/regen-diagram.json"]},
+    {"id": "watch", "arguments": ["watch", "--input", "data.json", "--template", "page.html", "--output", "watched", "--ticks", "1"],
+     "scratch": "watch", "copy": {"data.json": "examples/document/data.json", "page.html": "examples/document/page.html"}, "exit": 0,
+     "prints": ["Installed watched/current/index.html", "Watch stopped; the last installed files are retained."], "writes": ["watched/current/index.html"]}
+  ],
+  "not_run": {
+    "regen.graph": "it needs the feature graph, outside the default build, and graph data from the graph_consumer producer",
+    "regen.documentation": "it reads prepared inputs that docs-dev or the assembler wrote for a whole guide"
+  }
+}

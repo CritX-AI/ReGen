@@ -1,0 +1,248 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "requirements-to-json-records",
+ "source": "json-rfc8259-unique-utf8",
+ "target": "json-rfc8259-unique-utf8",
+ "rules": [
+  {
+   "universe": "typed_values",
+   "source": [],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": []
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "item, as a record",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "items, as the array of records",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "array"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "list attribute",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "array"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "identifier, link endpoint",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "attribute name",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "attribute or plain text",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "member name of the view",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "container of the view",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "text and outline containers",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "number"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "number"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "boolean"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "boolean"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "content the mapping excludes",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "content without a mapping entry",
+   "effect": {
+    "kind": "refused",
+    "code": "requirements_records_unmapped"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "text that is not one plain run",
+   "effect": {
+    "kind": "refused",
+    "code": "requirements_records_text"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "null"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "refused",
+    "code": "requirements_records_null"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "not the requirements view",
+   "effect": {
+    "kind": "refused",
+    "code": "requirements_records_shape"
+   }
+  },
+  {
+   "universe": "syntax",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "lexical_trivia",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "source_bytes",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  }
+ ],
+ "held_by": [
+  {
+   "test": "tables_are_held_to_the_conversions",
+   "file": "crates/regen-formats/tests/requirements.rs",
+   "corpus": "records.view.json, the four example projects and one witness a refusal"
+  }
+ ]
+}

@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-trace:2",
+  "title": "Follow every element through a transformation",
+  "description": "Trace one transformation (regen_measure inputs) or steps reading successive outputs. Layers hold elements; steps link, start or end them by rule. Select an element to follow it.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "from": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "to": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "source": {
+      "$ref": "#/$defs/artifact"
+    },
+    "candidate": {
+      "$ref": "#/$defs/artifact"
+    },
+    "source_elements": {
+      "$ref": "#/$defs/artifact"
+    },
+    "candidate_elements": {
+      "$ref": "#/$defs/artifact"
+    },
+    "rules": {
+      "$ref": "#/$defs/artifact"
+    },
+    "rule_trace": {
+      "$ref": "#/$defs/artifact"
+    },
+    "source_model": {
+      "$ref": "#/$defs/artifact"
+    },
+    "target_model": {
+      "$ref": "#/$defs/artifact"
+    },
+    "inverse": {
+      "type": "boolean"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "source": {
+            "$ref": "#/$defs/artifact",
+            "description": "Required on the first step."
+          },
+          "candidate": {
+            "$ref": "#/$defs/artifact"
+          }
+        }
+      },
+      "description": "A chain, without the members of one transformation."
+    },
+    "max_elements": {
+      "type": "integer",
+      "minimum": 16,
+      "maximum": 4096,
+      "description": "Listed elements a layer; default 2048."
+    },
+    "needs_config": {
+      "$ref": "#/$defs/artifact"
+    },
+    "mapping": {
+      "$ref": "#/$defs/artifact"
+    },
+    "loss": {
+      "$ref": "#/$defs/artifact"
+    },
+    "capacity": {
+      "enum": [
+        "bounded",
+        "large"
+      ]
+    },
+    "records": {
+      "enum": [
+        "auto",
+        "compact"
+      ]
+    },
+    "conversion": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "detail": {
+      "enum": [
+        "summary",
+        "full"
+      ]
+    },
+    "select": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "description": "address:PREFIX, kind:KIND, ended, layers, steps, listing"
+    },
+    "max_result_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 8388608
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string",
+          "maxLength": 4194304
+        },
+        "content_base64": {
+          "type": "string",
+          "maxLength": 5592408
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "from": "json",
+      "to": "toml",
+      "source": {
+        "content": "{\"port\":8080}"
+      },
+      "select": [
+        "address:/port"
+      ]
+    }
+  ]
+}

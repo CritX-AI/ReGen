@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:formats:rule-trace:1",
+  "title": "ReGen candidate rule trace",
+  "description": "The /1 shape may change between releases. A candidate adapter's own account of the rule it applied to source elements, supplied beside a pair so that the rules of the candidate's own table (regen.adapter-rules/1) can be counted as exercised. One claim names a source element by address and role and a rule by its position in the table: the carrying rule for an element the candidate wrote, an excluding rule for one it wrote nothing for. The host counts a claim only where it fits what the table and the pair show: the rule is a typed_values rule whose source kind is the element's kind (or any), and it carries to the kind found at the element's address in the candidate, or excludes an element that has no counterpart there; one claim an element. Claims that do not fit are counted and named, and fire nothing. A claim that fits is still the candidate's statement: exercise.rules computed from a trace has checked_by producer and the record carries producer_asserted_mapping. Without a trace exercise.rules is unsupported for a candidate's table. table_sha256 binds the trace to its table: the digest of the table's bytes as supplied, or of its canonical serialization as regen rules --check prints it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "table_sha256", "supplied_by", "claims"],
+  "properties": {
+    "format": {"const": "regen.rule-trace/1"},
+    "table_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "supplied_by": {"type": "string", "minLength": 1, "maxLength": 96},
+    "claims": {"type": "array", "maxItems": 65536, "items": {
+      "type": "object", "additionalProperties": false, "required": ["address", "role", "rule"],
+      "properties": {
+        "address": {"type": "string", "maxLength": 256},
+        "role": {"enum": ["document", "value", "name"]},
+        "rule": {"type": "integer", "minimum": 0, "maximum": 63, "description": "Position of the rule in the table."}
+      }}}
+  }
+}

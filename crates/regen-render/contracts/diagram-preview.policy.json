@@ -1,0 +1,19 @@
+{
+  "format": "regen.diagram-preview-policy/1",
+  "profile": "regen.diagram-preview/1",
+  "scope": "one-explicit-view",
+  "selection": "native-precomputed",
+  "media_types": ["text/html", "image/svg+xml"],
+  "image_geometry": "native-world-pixels-and-hundredth-pixel-target-bounds",
+  "appearance": [
+    "light",
+    "dark"
+  ],
+  "scripts": false,
+  "active_links": false,
+  "forms": false,
+  "remote_resources": false,
+  "css": "inline-source-owned",
+  "fonts": "exact-inline-local-licensed-data",
+  "source_semantics": "authored-presentation-not-runtime-evidence"
+}

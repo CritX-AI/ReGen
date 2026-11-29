@@ -1,0 +1,1207 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* ReGen 2.0 documentation shell on the CritX.AI 2026 system.
+   Sections: faces, identity tokens, type, reading base, code and syntax,
+   tables, component recipes, state signals, shell layout, landing, materials,
+   then narrow, motion, print and forced-colour media, and the generated Carbon
+   symbols. Component recipes follow that system's components/theme.css; only
+   the families this shell uses are present. Icons, rules, plates and light are
+   drawn by the stylesheet, so a guide page gains no elements. */
+
+/* 0. Faces ------------------------------------------------------------------
+   IBM Plex Sans carries everything read or operated; Terminess carries machine
+   text. The Plex master sits beside its licence in newbrand/fonts/; the Terminess
+   subset is declared by regen-fonts.css (regen_render::fonts), which loads it from
+   one content-addressed directory, local or shared. */
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("newbrand/fonts/ibm-plex-sans-normal-variable.woff2") format("woff2");
+  font-style: normal; font-weight: 100 700; font-stretch: 85% 100%; font-display: swap;
+}
+@property --light-x { syntax: "<percentage>"; inherits: true; initial-value: 50%; }
+@property --light-y { syntax: "<percentage>"; inherits: true; initial-value: 50%; }
+@property --attention { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --seam-at { syntax: "<percentage>"; inherits: true; initial-value: 100%; }
+
+/* 1. Identity ------------------------------------------------------------
+   Shell aliases resolve through the shared token names, so one set of rules
+   serves the default palette and ReGen's own Cobalt and Oxide. */
+:root.cx-brand[data-documentation-reading] {
+  --rg-ink: var(--void); --rg-plane: var(--surface); --rg-raised: var(--raised);
+  --rg-text: var(--ink); --rg-muted: var(--cx-muted-ink); --rg-line: var(--line);
+  --rg-accent: var(--context-ink); --rg-hot: var(--focus);
+  --link-hover: color-mix(in srgb, var(--context-ink) 68%, var(--ink));
+  /* The two hues of the active identity: seam, etching, weave and two-ink artwork. */
+  --identity-first: var(--fluorite-bright); --identity-second: var(--verdigris-bright);
+  --identity-second-ink: var(--verdigris-ink);
+  --seam-mid: var(--silver);
+  --etch-cut: color-mix(in srgb, var(--raised) 28%, #000); --etch-edge: var(--silver);
+  --cx-target: 44px; --cx-ui-duration: 120ms;
+  /* Faces and their roles. Width and weight build the hierarchy inside one family. */
+  --cx-content: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --cx-heading: var(--cx-content);
+  --cx-code: "Terminess Nerd Font Mono", "Terminus", "Terminus (TTF)", ui-monospace, "DejaVu Sans Mono", monospace;
+  --cx-label-stretch: 88%;
+  /* Machine sizes keep Terminess on whole-pixel advances at the default root:
+     16px in blocks and beside 14px text, 18px beside 16px prose, 14px in dense
+     interface rows, 12px for state words. */
+  --cx-code-block: 1rem; --cx-code-prose: 1.125rem; --cx-code-dense: .875rem; --cx-code-tag: .75rem;
+  /* Half ink sits between ink and muted ink: the only quiet tone allowed on glass. */
+  --half-ink: color-mix(in srgb, var(--cx-muted-ink) 50%, var(--ink));
+  /* Signal: the one live mark for location and state. */
+  --signal: var(--context-ink);
+  /* Glass: a ground-coloured plate over whatever scrolls beneath it. */
+  --header-block: 4.375rem;
+  --plate: color-mix(in srgb, var(--void) 78%, transparent);
+  --plate-sheet: color-mix(in srgb, var(--surface) 90%, transparent);
+  --plate-blur: 14px;
+  --plate-edge: color-mix(in srgb, var(--line) 70%, transparent);
+  /* Syntax: structure in the first hue, values in the second, glue in neutrals.
+     Each family has its pure step and a near-ink step mixed halfway to ink. */
+  --tk-structure: var(--identity-first-ink, var(--context-ink));
+  --tk-structure-ink: color-mix(in srgb, var(--tk-structure) 50%, var(--ink));
+  --tk-value: var(--identity-second-ink);
+  --tk-value-ink: color-mix(in srgb, var(--tk-value) 50%, var(--ink));
+  --tk-glue: var(--cx-muted-ink); --tk-plain: var(--ink); --tk-quiet: var(--half-ink);
+  font-family: var(--cx-content); font-size: 100%;
+  accent-color: var(--context-bright); caret-color: var(--context-ink);
+  scrollbar-color: var(--line-strong) var(--void);
+  overflow-x: clip;
+}
+:root.cx-brand[data-documentation-reading][data-theme="light"] {
+  --seam-mid: var(--line-strong);
+  --etch-cut: color-mix(in srgb, var(--raised) 55%, #fff); --etch-edge: var(--line-strong);
+}
+
+/* ReGen 2.0: Cobalt is the signal, Oxide the sparing second hue. Every value
+   has a role: ground, a
+   plane at 6% and 12% Cobalt tint, ink, muted ink and incision edge, each
+   accent shaped to 4.5:1 on the 12% plane. Light mirrors the derivation with
+   the fixed anchors swapped. Outcome hues are reserved for lineage outcomes. */
+:root.cx-brand[data-documentation-reading][data-identity="regen"] {
+  color-scheme: dark;
+  --cobalt: #7ca5f4; --oxide: #e78f78;
+  --void: #181c23; --surface: #1e2430; --raised: #242c3c;
+  --ink: #f5f7fa; --cx-muted-ink: #8c98b1; --dim: #8c98b1;
+  --line: #42557b; --line-strong: #677796;
+  --focus: var(--cobalt); --on-bright: #080b0f;
+  --context-ink: var(--cobalt); --context-bright: var(--cobalt); --context-hue: var(--cobalt);
+  /* Tinted planes are the derived ones, on which both accents keep 4.5:1. */
+  --context-plane: var(--surface); --context-hover: var(--raised); --context-rule: var(--line);
+  --action: var(--cobalt); --action-hover: #9abaf6; --action-ink: #080b0f;
+  --info-ink: var(--cobalt); --info-plane: var(--raised); --info-line: var(--line);
+  --warning-ink: var(--oxide); --warning-plane: color-mix(in srgb, var(--oxide) 6%, var(--void)); --warning-line: color-mix(in srgb, var(--oxide) 45%, var(--void));
+  --identity-first: var(--cobalt); --identity-second: var(--oxide); --identity-second-ink: var(--oxide);
+  /* The glass of the wordmark's eGen, for the release number beside it: face gradient from foot to head, and how much of it shows. Its lit edge is half ink, its bevel ink. */
+  --mark-face-low: #55617a; --mark-face-mid: #8490aa; --mark-face-high: #c0c8d6; --mark-face-opacity: .72; --mark-bevel-opacity: .7;
+  /* Diagram, viewport and lineage components read these. */
+  --rgd-paper: var(--void); --rgd-paper-2: var(--surface); --rgd-surface: var(--surface);
+  --rgd-ink: var(--ink); --rgd-muted: var(--cx-muted-ink); --rgd-soft: var(--cx-muted-ink);
+  --rgd-rule: var(--line); --rgd-rule-solid: var(--line-strong);
+  --rgd-accent: var(--cobalt); --rgd-accent-tint: var(--raised); --rgd-link: var(--cobalt); --rgd-on-accent: var(--on-bright);
+  --rgd-name-font: var(--cx-content); --rgd-prose-font: var(--cx-content); --rgd-mono-font: var(--cx-code);
+  --rgs-held: #068c77; --rgs-refused: #a57616; --rgs-failed: #c249be;
+}
+:root.cx-brand[data-documentation-reading][data-identity="regen"][data-theme="light"] {
+  color-scheme: light;
+  --cobalt: #4069b8; --oxide: #a9513a;
+  --void: #f5f7fa; --surface: #eef2fa; --raised: #e6edf9;
+  --ink: #181c23; --cx-muted-ink: #5e6b84; --dim: #5e6b84;
+  --line: #aec0e3; --line-strong: #7888a6;
+  --on-bright: #f5f7fa; --action-hover: #365693; --action-ink: #f5f7fa;
+  --mark-face-low: #4a5670; --mark-face-mid: #66748f; --mark-face-high: #8fa0c0; --mark-face-opacity: .6; --mark-bevel-opacity: .45;
+  --rgs-held: #059790; --rgs-refused: #968904; --rgs-failed: #8b3486;
+}
+
+/* 2. Type -------------------------------------------------------------------
+   One family. Reading text runs at full width and weight 400; display type
+   goes light and tight; interface labels narrow to 88% and gain weight. Digits
+   share one advance at full width, so numbers align without a feature. */
+.cx-type {
+  --cx-display-size: clamp(2.5rem, 1.45rem + 3.5vw, 4.5rem);
+  --cx-section-size: 1.5rem; --cx-subheading-size: 1.1875rem;
+  --cx-body-size: 1rem; --cx-lead-size: 1.25rem; --cx-label-size: .8125rem; --cx-measure: 68ch;
+  font-family: var(--cx-content); font-size: var(--cx-body-size); font-weight: 400; font-stretch: 100%; line-height: 1.65;
+  font-synthesis: none; font-kerning: normal; font-variant-ligatures: common-ligatures contextual; font-optical-sizing: auto;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+.cx-type :where(h1, h2, h3, h4, h5, h6) { font-family: var(--cx-heading); font-stretch: 100%; text-wrap: balance; }
+.cx-type h1 { max-width: 24ch; font-size: clamp(2rem, 1.45rem + 1.9vw, 2.75rem); font-weight: 300; line-height: 1.1; letter-spacing: -.022em; }
+.cx-type h2 { font-size: var(--cx-section-size); font-weight: 500; line-height: 1.25; letter-spacing: -.012em; }
+.cx-type h3, .cx-type article h3 { font-size: var(--cx-subheading-size); font-weight: 600; line-height: 1.35; letter-spacing: -.006em; }
+.cx-type h4, .cx-type article h4 { font-size: 1rem; font-weight: 600; line-height: 1.5; letter-spacing: 0; }
+.cx-type article :is(h5, h6) { font-size: .875rem; font-weight: 600; font-stretch: var(--cx-label-stretch); line-height: 1.5; letter-spacing: .012em; }
+.cx-type :where(p, li) { text-wrap: pretty; overflow-wrap: anywhere; }
+.cx-type :where(strong, b) { font-weight: 600; }
+/* The supplied Plex master is upright only: emphasis is a synthesized oblique. */
+.cx-type :where(em, i, cite, dfn, var) { font-synthesis: style; }
+.cx-type :where(button, input, select, textarea) { font: inherit; }
+.cx-type .type-lead { font-size: var(--cx-lead-size); font-weight: 300; line-height: 1.45; letter-spacing: -.004em; }
+.cx-type .type-label { font-size: var(--cx-label-size); font-weight: 600; font-stretch: var(--cx-label-stretch); line-height: 1.4; letter-spacing: .012em; }
+.cx-type .type-numeric { font-stretch: 100%; font-variant-numeric: lining-nums tabular-nums; font-feature-settings: "zero" 1; }
+
+/* 3. Reading base ---------------------------------------------------------- */
+html:has(.site-header:not(.lead-plate)) { scroll-padding-block-start: calc(var(--header-block) + 1.25rem); }
+body { max-width: 88rem; }
+/* The landing's body spans the window, so its lead plate runs from edge to
+   edge. The plate's content, the main column and the footer keep the content
+   grid of every page: 88rem at most, inside the page gutter. */
+:root { --page-gutter: clamp(1rem, 4vw, 3rem); --page-gap: clamp(1.5rem, 3vw, 3rem); }
+@media screen {
+  body:has(> .lead-plate) { max-width: none; padding-inline: 0; }
+  body:has(> .lead-plate) > :is(main, footer) { max-width: 88rem; margin-inline: auto; padding-inline: var(--page-gutter); }
+  body:has(> .lead-plate) > footer::before, body:has(> .lead-plate) > footer::after { inset-inline: var(--page-gutter); }
+}
+::selection { color: var(--on-bright); background: var(--context-bright); }
+a { color: var(--context-ink); text-decoration-thickness: 1px; text-underline-offset: .2em; }
+a:hover { color: var(--link-hover); text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+main { min-width: 0; width: 100%; max-width: none; padding-top: 2.5rem; }
+article { max-width: none; }
+article > :is(p, ul, ol, blockquote), main > :is(p, ul, ol) { max-width: 74ch; }
+.cx-type article :is(h2, h3, h4, h5, h6) { scroll-margin-top: 1.5rem; }
+article ul, article ol { padding-inline-start: 1.5rem; }
+article li { margin-bottom: .5rem; }
+article li > p { margin-bottom: .5rem; }
+article li::marker { color: var(--cx-muted-ink); font-variant-numeric: tabular-nums; }
+article input[type="checkbox"] { inline-size: 1.125rem; block-size: 1.125rem; margin-inline-end: .5rem; vertical-align: -.15em; }
+img { max-width: 100%; height: auto; }
+/* The controlled header owns identity; suppress duplicate README marks here. */
+article img[src$="/regen-v3-rendezvous.svg"], article img[src$="/regen-v3-rendezvous-light.svg"] { display: none; }
+/* README screenshots follow the reader's theme, as set in reading options. */
+article img[src*="/assets/readme/"][src$="-light.png"] { display: none; }
+:root[data-theme="light"] article img[src*="/assets/readme/"][src$="-light.png"] { display: inline; }
+:root[data-theme="light"] article img[src*="/assets/readme/"][src$="-dark.png"] { display: none; }
+/* A quotation in a guide is a quiet note: plane and fine edge, no side stripe. */
+blockquote { margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid var(--context-rule); border-radius: var(--radius-panel); background: var(--context-plane); }
+blockquote > :last-child { margin-bottom: 0; }
+:root[data-reading-spacing="relaxed"] main { line-height: 1.95; letter-spacing: .02em; word-spacing: .08em; }
+:root[data-reading-spacing="relaxed"] main p { margin-bottom: 1.8rem; }
+:root[data-reading-spacing="relaxed"] code, :root[data-reading-spacing="relaxed"] pre { letter-spacing: normal; word-spacing: normal; }
+
+/* A section opens on the dissolving seam: solid where the text begins, fading
+   at its free end. The first 1.5rem is a 2px index tick in the signal hue. */
+article > h2 { position: relative; margin-top: 3rem; padding-top: 1.5rem; }
+article > h2::before, .site-header::after, .page-pager::before, .source-note::before {
+  content: ""; position: absolute; inset: 0 0 auto; block-size: 1px; pointer-events: none;
+  background: linear-gradient(110deg, var(--identity-first), var(--seam-mid) 48%, var(--identity-second));
+  mask-image: linear-gradient(to right, #000 calc(100% - min(24%, 8rem)), transparent);
+}
+article > h2::before {
+  block-size: 2px;
+  background: linear-gradient(var(--signal) 0 0) 0 0 / 1.5rem 2px no-repeat, linear-gradient(110deg, var(--identity-first), var(--seam-mid) 48%, var(--identity-second)) 0 0 / 100% 1px no-repeat;
+}
+
+/* 4. Code and syntax ----------------------------------------------------------
+   Machine text is Terminess on the quiet plane. One face, one master: weight
+   is a double strike and slant a skew, as a terminal draws them. */
+code, kbd, samp { line-height: 1; }
+code, kbd, samp, pre, tt { font-family: var(--cx-code); font-size: var(--cx-code-prose); font-weight: 400; font-stretch: 100%; font-variant-ligatures: none; font-feature-settings: normal; letter-spacing: 0; font-synthesis: weight style; }
+main :where(p, li, td, th, dd, dt, summary, figcaption) > code { padding: 0 .3125rem; border-radius: var(--radius-control); background: var(--context-plane); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+/* Beside smaller text the face drops a step, so x-heights keep level. */
+:is(table, .caption, .source-note, .docs-navigation, .page-contents, footer, .alert-compact, .page-tools) code { font-size: var(--cx-code-block); }
+:is(h1, h2, h3, h4, h5, h6) code { font-size: 1em; padding: 0; background: none; }
+main :where(p, li, dd, dt, summary, figcaption) > code[data-whole] { white-space: nowrap; }
+pre {
+  position: relative; isolation: isolate; margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); color: var(--tk-plain);
+  font-size: var(--cx-code-block); line-height: 1.5; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+pre code { padding: 0; background: none; font-size: inherit; line-height: inherit; }
+pre ::selection, code ::selection, code::selection { color: var(--on-bright); background: var(--context-bright); }
+
+/* Token colours and cues: regen-syntax.css (regen_render::syntax::STYLESHEET) reads the
+   seven --tk-* colours set above. */
+
+/* The language is etched into the top edge of its block. With scripting the
+   same edge carries the copy control and the state word. */
+pre > code[data-syntax]::after, .code-tools {
+  position: absolute; inset-block-start: 0; inset-inline-end: .75rem; translate: 0 -50%; display: inline-flex; align-items: center; gap: .5rem;
+  block-size: 1.5rem; padding-inline: .5rem; background: var(--void); color: var(--cx-muted-ink);
+  font: 400 var(--cx-code-tag)/1.5rem var(--cx-code); letter-spacing: 0; white-space: nowrap; -webkit-user-select: none; user-select: none;
+}
+pre > code[data-syntax]::after { content: attr(data-syntax); }
+pre[data-code-tools] > code[data-syntax]::after { content: none; }
+.code-tools > button {
+  position: relative; min-block-size: 0; block-size: 1.5rem; padding: 0 .5rem; border: 1px solid var(--line-strong); border-radius: var(--radius-control);
+  background: var(--void); color: var(--ink); font: 600 var(--cx-label-size)/1 var(--cx-content); font-stretch: var(--cx-label-stretch); letter-spacing: .012em; cursor: pointer;
+  min-inline-size: 9em;
+}
+/* The visible control is compact; its target is not. */
+.code-tools > button::after { content: ""; position: absolute; inset: -.625rem -.25rem; }
+.code-tools > button:hover { color: var(--context-ink); border-color: var(--context-ink); background: var(--surface); }
+.code-tools > [role=status] { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.code-tools > [role=status][data-error] { position: static; inline-size: auto; block-size: auto; clip-path: none; color: var(--ink); }
+/* A copied or linked line is banded on the raised plane, barred in the signal
+   hue at its start and named on the block's edge: plane, bar and word. */
+pre[data-code-mark]::before {
+  content: ""; position: absolute; z-index: -1; inset-inline: 0; inset-block-start: var(--mark-top, 0); block-size: var(--mark-size, 100%); pointer-events: none;
+  background: var(--raised); box-shadow: inset 2px 0 0 var(--signal);
+}
+pre[data-code-mark] { border-color: var(--line-strong); }
+
+/* 5. Tables --------------------------------------------------------------------
+   A column is never narrower than its longest word: cells break between words,
+   so short key columns keep their words whole and headings wrap in balance.
+   Scripting adds three refinements: short key columns stay on one line,
+   numeric columns align right, and a table that cannot fit a phone becomes
+   labelled rows. */
+table { width: 100%; border-collapse: collapse; font-size: .875rem; line-height: 1.55; font-stretch: 100%; font-variant-numeric: lining-nums tabular-nums; }
+th, td { padding: .75rem 1rem .75rem 0; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: break-word; hyphens: manual; }
+th { color: var(--ink); font-weight: 600; }
+thead th { vertical-align: bottom; font-size: var(--cx-label-size); font-stretch: var(--cx-label-stretch); line-height: 1.35; letter-spacing: .012em; text-wrap: balance; border-bottom-color: var(--line-strong); }
+tbody :is(th, td):first-child { color: var(--ink); font-weight: 500; text-wrap: balance; }
+/* Long machine strings may break anywhere, except where they are the row's key. */
+td code { overflow-wrap: anywhere; }
+:is(th, td):first-child code, td code[data-whole] { overflow-wrap: break-word; }
+:is(th, td):is([align="right"], [style*="text-align: right"], [style*="text-align:right"], [data-numeric]) { text-align: end; font-feature-settings: "zero" 1; white-space: nowrap; }
+:is(th, td):is([align="center"], [style*="text-align: center"], [style*="text-align:center"]) { text-align: center; }
+table[data-key-column] :is(th, td):first-child { white-space: nowrap; }
+.table-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; margin: 1.5rem 0; border: 1px solid var(--line); border-radius: var(--radius-panel); scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.table-scroll:focus-visible { outline-offset: 2px; }
+.table-scroll > table :is(th, td) { padding: .75rem 1.25rem; }
+.table-scroll > table :is(th, td) + :is(th, td) { padding-inline-start: .25rem; }
+.table-scroll > table thead th { padding-block: .625rem; background: var(--surface); }
+.table-scroll > table :is(tbody, tfoot) > tr:last-child > :is(th, td) { border-bottom: 0; }
+@media (hover: hover) { .table-scroll > table tbody tr:hover > :is(th, td) { background: color-mix(in srgb, var(--surface) 60%, transparent); } }
+/* Labelled rows: each cell names its column. Roles are restated by the script. */
+table[data-layout="rows"] { display: block; }
+table[data-layout="rows"] thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+table[data-layout="rows"] :is(tbody, tr) { display: block; }
+table[data-layout="rows"] tr { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+table[data-layout="rows"] tr:last-child { border-bottom: 0; }
+/* The label floats into the cell's own start padding, so mixed text and code keep one flow beside it. */
+.table-scroll > table[data-layout="rows"] :is(th, td), table[data-layout="rows"] :is(th, td) { --row-label: 6.25rem; display: flow-root; padding: .3125rem .875rem .3125rem calc(var(--row-label) + 1.625rem); border: 0; text-align: start; white-space: normal; background: none; }
+table[data-layout="rows"] :is(th, td)::before { content: attr(data-label); float: left; float: inline-start; inline-size: var(--row-label); margin-inline-start: calc(-.75rem - var(--row-label)); color: var(--cx-muted-ink); font-size: var(--cx-label-size); font-weight: 600; font-stretch: var(--cx-label-stretch); line-height: 1.7; letter-spacing: .012em; overflow-wrap: break-word; }
+table[data-layout="rows"] :is(th, td):first-child { padding-block-start: .5rem; font-weight: 600; }
+
+/* 6. Component recipes ------------------------------------------------------
+   From the CritX component theme, scoped to .cx-ui: flow, caption, buttons,
+   artwork, field, native select and choice, disclosure, alert, badge and
+   resource link. */
+.cx-ui :where(button, input, select, textarea, summary) { letter-spacing: inherit; text-transform: none; }
+.cx-ui :where(.btn, .input, .select, .choice, .resource-link, summary, .badge) { overflow-wrap: anywhere; font-synthesis: none; -webkit-tap-highlight-color: transparent; }
+.cx-ui :where(.btn, .input, .resource-link, .badge, summary, [tabindex]):focus-visible,
+.cx-ui .choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+/* Flow supplies rhythm, not layout; site margins reset so the scale is exact. */
+.cx-ui :where(.cx-flow) { --cx-flow-space: 1.5rem; }
+.cx-ui :where(.cx-flow > *) { margin-block: 0; }
+.cx-ui :where(.cx-flow > * + *) { margin-block-start: var(--cx-flow-space); }
+.cx-ui :where(.cx-flow > p + p) { margin-block-start: 1rem; }
+.cx-ui :where(.cx-flow > * + :is(h2, h3, h4, h5, h6)) { margin-block-start: 2rem; }
+.cx-ui :where(.cx-flow > :is(h2, h3, h4, h5, h6) + *) { margin-block-start: .5rem; }
+.cx-ui .cx-flow > pre { margin-block-end: 0; }
+.cx-ui .cx-flow > * + pre:has(> code[data-syntax]), .cx-ui .cx-flow > * + pre[data-code-tools] { margin-block-start: 1.75rem; }
+
+.cx-ui .caption {
+  margin: 0; color: var(--cx-muted-ink); font-family: var(--cx-content); font-size: var(--cx-label-size); font-weight: 400;
+  line-height: 1.55; font-variant-numeric: lining-nums tabular-nums; text-align: start;
+}
+
+.cx-ui .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .625rem;
+  min-block-size: var(--cx-target); min-inline-size: 0; max-inline-size: 100%; padding: .625rem 1.125rem;
+  border: 1px solid var(--action); border-radius: var(--radius-control); background-color: var(--action); color: var(--action-ink);
+  font: 600 .9375rem/1.4 var(--cx-content); font-feature-settings: "case" 1; letter-spacing: 0;
+  text-decoration: none; white-space: normal; text-align: center; cursor: pointer;
+}
+.cx-ui .btn-secondary { color: var(--ink); background-color: var(--surface); border-color: var(--line-strong); font-weight: 500; }
+.cx-ui .btn-ghost { color: var(--cx-muted-ink); background-color: transparent; border-color: transparent; font-weight: 500; }
+@media (hover: hover) {
+  .cx-ui .btn:hover:not(:disabled, [aria-disabled=true]) { color: var(--action-ink); border-color: var(--action-hover); }
+  .cx-ui :is(.btn-secondary, .btn-ghost):hover:not(:disabled, [aria-disabled=true]) { color: var(--context-ink); border-color: var(--context-ink); }
+}
+.cx-ui .btn:active:not(:disabled, [aria-disabled=true]) { background-color: var(--action-hover); }
+.cx-ui :is(.btn-secondary, .btn-ghost):active:not(:disabled, [aria-disabled=true]) { color: var(--context-ink); background-color: var(--context-hover); }
+/* A pressed button is a choice: ink and real weight, no painted box. */
+.cx-ui .btn:is([aria-pressed], .repository-link) { padding: .625rem .5rem; color: var(--half-ink); background-color: transparent; border-color: transparent; font-weight: 500; }
+.cx-ui .btn:is([aria-pressed], .repository-link):is(:hover, :active):not(:disabled) { color: var(--ink); background-color: transparent; border-color: transparent; }
+.cx-ui .btn[aria-pressed=true] { color: var(--ink); font-weight: 650; }
+.cx-ui .btn:is(:disabled, [aria-disabled=true]) { color: var(--dim); background: var(--surface); border-color: var(--line); border-style: dashed; cursor: not-allowed; }
+
+/* Carbon artwork: unchanged geometry painted through a mask in the current
+   text colour. data-icon leads its host, data-icon-end trails it; a .cx-art
+   or .cx-pictogram-art element is the artwork itself. Decorative: every host
+   keeps its text label. */
+.cx-ui :is(.cx-art, .cx-pictogram-art), .cx-ui [data-icon]:not(.cx-art, .cx-pictogram-art)::before, .cx-ui [data-icon-end]::after {
+  content: ""; display: inline-block; flex: none; inline-size: var(--cx-art-size, 1.25rem); block-size: var(--cx-art-size, 1.25rem);
+  background-color: currentColor; vertical-align: -.2em;
+  -webkit-mask: var(--cx-icon) center / contain no-repeat; mask: var(--cx-icon) center / contain no-repeat;
+}
+.cx-ui :is(.btn, .resource-link, .badge) { --cx-art-size: 1.125rem; }
+.cx-ui .cx-pictogram-art { --cx-art-size: 4.5rem; display: block; color: var(--cx-art-color, var(--context-ink)); }
+.cx-ui .cx-pictogram-art[data-art-paint=gradient] { background: linear-gradient(135deg, var(--cx-art-start, var(--context-ink)), var(--cx-art-end, var(--identity-second-ink))); }
+
+/* Field, native select and native choice: real controls, an inset native arrow. */
+.cx-ui .field { display: grid; gap: .5rem; margin: 0; font-size: var(--cx-label-size); font-weight: 600; font-stretch: var(--cx-label-stretch); line-height: 1.5; letter-spacing: .012em; }
+.cx-ui .field > label { display: block; margin: 0; }
+.cx-ui .field-hint { margin: 0; color: var(--cx-muted-ink); font-size: var(--cx-label-size); font-weight: 400; font-stretch: 100%; line-height: 1.55; letter-spacing: 0; }
+.cx-ui .input:not([type=checkbox], [type=radio]) {
+  display: block; inline-size: 100%; min-inline-size: 0; min-block-size: 44px; padding: .5rem .875rem;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-control); background-color: var(--void); color: var(--ink);
+  font: 400 max(1rem, 16px)/1.5 var(--cx-content); font-stretch: 100%; letter-spacing: 0; box-shadow: none;
+}
+.cx-ui .input::placeholder { color: var(--cx-muted-ink); opacity: 1; }
+.cx-ui .cx-native-select { display: block; inline-size: 100%; min-inline-size: 0; padding-inline-end: .75rem; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--void); color: var(--ink); }
+.cx-ui .cx-native-select > select.select { appearance: auto; inline-size: 100%; min-block-size: 42px; padding-inline: .875rem .25rem; border: 0; border-radius: inherit; background: transparent; color: inherit; font: 400 max(1rem, 16px)/1.5 var(--cx-content); font-stretch: 100%; letter-spacing: 0; box-shadow: none; }
+.cx-ui .cx-native-select:has(> select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.cx-ui .cx-native-select > select:focus-visible { outline: none; }
+.cx-ui .input:is([type=checkbox], [type=radio]) { inline-size: 1.125rem; block-size: 1.125rem; min-block-size: 0; flex: none; margin: 0; padding: 0; accent-color: var(--context-bright); }
+.cx-ui .choice {
+  display: inline-flex; align-items: flex-start; gap: .625rem; min-block-size: var(--cx-target); max-inline-size: 100%;
+  padding: .625rem .25rem; border: 1px solid transparent; border-radius: var(--radius-control);
+  color: var(--half-ink); cursor: pointer; font-size: .9375rem; line-height: 1.5; font-weight: 500; font-feature-settings: "case" 1;
+}
+.cx-ui .choice > input { margin-block-start: max(0px, calc((1lh - 1.125rem) / 2)); }
+.cx-ui .choice:has(input:checked) { color: var(--ink); font-weight: 650; }
+.cx-ui .choice .input:focus-visible { outline: none; }
+@media (hover: hover) { .cx-ui .choice:hover { color: var(--ink); } }
+
+/* Disclosure: native details, the real marker, open state in ink and weight. */
+.cx-ui :is(.source-path > li > details, .source-note, .guide-packages, .guide-agents, .page-contents) > summary {
+  min-block-size: var(--cx-target); border-radius: var(--radius-control); color: var(--ink); cursor: pointer;
+  font-weight: 550; line-height: 1.5; font-feature-settings: "case" 1;
+}
+.cx-ui :is(.source-path > li > details, .source-note, .guide-packages, .guide-agents)[open] > summary { color: var(--ink); font-weight: 650; }
+.cx-ui summary:not(.btn)[data-icon]::before { margin-inline: .25rem .5rem; }
+.cx-ui summary::marker { color: var(--cx-muted-ink); }
+
+/* Feedback and labels. Tone marks icon, title and edge; prose stays in ink. */
+.cx-ui :is(.alert, .badge) { --cx-tone-ink: var(--context-ink); --cx-tone-plane: var(--context-plane); --cx-tone-line: var(--context-rule); }
+.cx-ui :is(.alert, .badge)[data-tone=info] { --cx-tone-ink: var(--info-ink); --cx-tone-plane: var(--info-plane); --cx-tone-line: var(--info-line); }
+.cx-ui :is(.alert, .badge)[data-tone=warning] { --cx-tone-ink: var(--warning-ink); --cx-tone-plane: var(--warning-plane); --cx-tone-line: var(--warning-line); }
+.cx-ui .alert {
+  position: relative; inline-size: 100%; margin: 0; padding: 1.5rem; border: 1px solid var(--cx-tone-line); border-radius: var(--radius-panel);
+  color: var(--ink); background: var(--cx-tone-plane); line-height: 1.6;
+}
+.cx-ui .alert[data-icon] { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); gap: .5rem .75rem; align-items: start; }
+.cx-ui .alert[data-icon]::before { margin-block-start: max(0px, calc((1lh - 1.25rem) / 2)); color: var(--cx-tone-ink); vertical-align: baseline; }
+.cx-ui .alert :is(strong, [data-title]) { color: var(--cx-tone-ink); font-weight: 650; }
+.cx-ui .alert.alert-compact { padding: .875rem 1.125rem; font-size: .875rem; line-height: 1.55; }
+.cx-ui .badge {
+  display: inline-flex; align-items: center; gap: .375rem; max-inline-size: 100%; padding: .25rem .5rem;
+  border: 1px solid var(--cx-tone-line); border-radius: var(--radius-control); color: var(--cx-tone-ink); background: var(--cx-tone-plane);
+  font-size: var(--cx-label-size); line-height: 1.5; font-weight: 600; font-stretch: var(--cx-label-stretch); letter-spacing: .012em;
+}
+.cx-ui .resource-link {
+  display: inline-flex; align-items: center; gap: .75rem; min-block-size: var(--cx-target); max-inline-size: 100%;
+  padding: .75rem 1.125rem; border-radius: var(--radius-control); color: var(--context-ink); font-weight: 550; line-height: 1.5; text-decoration: none;
+}
+.cx-ui .resource-link:hover { color: var(--link-hover); }
+
+/* 7. State signals -------------------------------------------------------------
+   One mark, the 6px signal square, says "you are here": the current page, the
+   section being read and a deep-linked target. Each also changes ink and
+   weight, so the square is never the only cue. Selection in the lineage is the
+   component's 2px ink outline; focus is the 2px signal outline; hover moves
+   ink. Actions answer the pointer with a pool of light. */
+.docs-navigation a, .page-contents a {
+  background: linear-gradient(var(--signal) 0 0) 0 50% / 0 6px no-repeat;
+}
+.docs-navigation a[aria-current="page"], .page-contents a[aria-current="location"] { background-size: 6px 6px; }
+/* A deep-linked heading or stage carries the square in the margin and a full signal rule. */
+article :is(h2, h3, h4, h5, h6):target, .source-path :target > summary { position: relative; }
+article :is(h2, h3, h4, h5, h6):target::after {
+  content: ""; position: absolute; inset-inline-start: -1rem; inset-block-start: calc(var(--target-pad, 0px) + .5lh - 3px); inline-size: 6px; block-size: 6px; background: var(--signal);
+}
+article > h2:target { --target-pad: 1.5rem; }
+article > h2:target::before { background: linear-gradient(var(--signal) 0 0) 0 0 / 100% 2px no-repeat; mask-image: none; }
+article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal); text-underline-offset: .3em; }
+/* Light: a pool under the pointer, centred under keyboard focus. The pool only
+   ever moves a surface toward its own hover colour, so contrast rises. */
+.cx-ui :is(.btn, .page-pager a, .code-tools > button) {
+  --light-color: var(--context-ink); --light-share: 14%;
+  background-image: radial-gradient(ellipse 70% 130% at var(--light-x) var(--light-y), color-mix(in srgb, var(--light-color) calc(var(--attention) * var(--light-share)), transparent), transparent 76%);
+}
+.cx-ui .btn:not(.btn-secondary, .btn-ghost, .repository-link, [aria-pressed]) { --light-color: var(--action-hover); --light-share: 100%; }
+.cx-ui :is(.btn, .page-pager a, .code-tools > button):is(:hover, :focus-visible):not(:disabled, [aria-disabled=true]) { --attention: 1; }
+
+/* 8. Shell ----------------------------------------------------------------- */
+/* The header is a ground-coloured plate that stays while the page moves under
+   it: corporate mark, the Rendezvous figure at header size, the guide filter,
+   reading options and the repository link. Two faint pools of light in the
+   identity hues rest at its ends and the seam closes its lower edge. Only ink
+   and half ink sit on glass. */
+.site-header { position: relative; justify-content: space-between; border-bottom: 0; }
+.site-header:not(.lead-plate) { position: sticky; inset-block-start: 0; z-index: 6; flex-wrap: nowrap; gap: .5rem .75rem; min-block-size: var(--header-block); padding-block: .375rem; isolation: isolate; }
+.site-header:not(.lead-plate)::before {
+  content: ""; position: absolute; z-index: -1; inset-block: 0; inset-inline: calc(50% - 50vw); pointer-events: none;
+  background:
+    radial-gradient(ellipse 24rem 220% at calc(50% - 34rem) 0, color-mix(in srgb, var(--identity-first) 16%, transparent), transparent 92%),
+    radial-gradient(ellipse 24rem 220% at calc(50% + 34rem) 0, color-mix(in srgb, var(--identity-second) 11%, transparent), transparent 92%),
+    var(--plate);
+  -webkit-backdrop-filter: blur(var(--plate-blur)) saturate(1.4); backdrop-filter: blur(var(--plate-blur)) saturate(1.4);
+}
+.site-header::after { inset: auto 0 0; mask-image: linear-gradient(to right, transparent, #000 min(24%, 8rem), #000 calc(100% - min(24%, 8rem)), transparent); }
+.site-header > p { margin: 0 auto 0 0; color: var(--half-ink); font-size: .875rem; }
+.documentation-brand { min-height: 44px; min-width: 0; max-width: 100%; }
+.brand-link { display: inline-flex; align-items: center; gap: .25rem .875rem; min-block-size: 44px; min-inline-size: 0; max-width: 100%; color: var(--ink); text-decoration: none; }
+.site-header:not(.lead-plate) > .brand-link { margin-inline-end: auto; }
+/* One lockup at two sizes: the wordmark and the release number are one mark,
+   and the header plays the same figure as the landing. --mark-size is the
+   wordmark's width; the number takes 205 of the lockup's 709 units, so both
+   parts keep one height and one baseline at every size. The number is real
+   text in the reading face at its heaviest, as tall as the wordmark's
+   lowercase, in the glass of eGen: the same face gradient, lit edge and bevel. */
+.brand-lockup { --mark-size: 10.5rem; display: grid; grid-template-columns: 504fr 205fr; align-items: start; flex: none; inline-size: calc(var(--mark-size) * 709 / 504); max-inline-size: 100%; }
+.brand-lockup picture { display: block; min-inline-size: 0; }
+.brand-link img { display: block; width: 100%; height: auto; }
+.brand-version { display: block; inline-size: 100%; block-size: auto; overflow: visible; font: 700 115px/1 var(--cx-content); font-stretch: 100%; letter-spacing: 0; }
+.brand-version-face { fill-opacity: var(--mark-face-opacity); stroke: var(--half-ink); stroke-width: .65px; }
+.brand-version-bevel { fill: var(--ink); opacity: var(--mark-bevel-opacity); }
+.brand-version stop:nth-child(1) { stop-color: var(--mark-face-low); }
+.brand-version stop:nth-child(2) { stop-color: var(--mark-face-mid); }
+.brand-version stop:nth-child(3) { stop-color: var(--mark-face-high); }
+/* The silver CritX symbol keeps its fixed dark field in both appearances. */
+.corporate-mark { display: inline-flex; flex: none; align-items: center; min-height: 44px; min-width: 44px; padding: .25rem; background: var(--anthracite, #171b20); border-radius: var(--radius-control); }
+.corporate-mark img { width: 2.25rem; height: 2.25rem; }
+
+/* The guide filter sits in the header, directly before reading options. Its
+   name is the field's own prompt; the mark and the key that focuses it are
+   drawn inside the field. */
+.guide-search { position: relative; flex: 0 1 15rem; min-inline-size: 7rem; margin: 0; }
+.guide-search > label { position: absolute; inset: 0 auto 0 .75rem; display: flex; align-items: center; pointer-events: none; color: var(--cx-muted-ink); --cx-art-size: 1rem; }
+.guide-search > label > span, .site-header summary.btn > span:where(.site-header:not(.lead-plate) *) { overflow-wrap: normal; }
+.guide-search > label > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cx-ui .guide-search .input { min-block-size: 2.75rem; padding: .375rem 2rem .375rem 2.25rem; background-color: color-mix(in srgb, var(--void) 55%, transparent); font-size: max(.9375rem, 16px); }
+.guide-search::after { content: "/"; position: absolute; inset-block-start: 50%; inset-inline-end: .625rem; translate: 0 -50%; padding-inline: .375rem; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--cx-muted-ink); font: 400 var(--cx-code-tag)/1.25rem var(--cx-code); pointer-events: none; }
+.guide-search:focus-within::after { display: none; }
+.cx-ui .guide-search .field-hint { position: absolute; inset: calc(100% + .625rem) 0 auto auto; z-index: 5; inline-size: max-content; max-inline-size: min(22rem, calc(100vw - 2rem)); padding: .5rem .75rem; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--plate-sheet); -webkit-backdrop-filter: blur(var(--plate-blur)); backdrop-filter: blur(var(--plate-blur)); color: var(--ink); }
+.cx-ui .guide-search .field-hint:empty { display: none; }
+
+/* Reading options open from the header row as one sheet of glass. */
+.cx-ui .site-header summary.btn { padding: .5rem .75rem; list-style: none; color: var(--half-ink); white-space: nowrap; }
+.site-header summary.btn::-webkit-details-marker { display: none; }
+.cx-ui .site-header details[open] > summary.btn { margin-bottom: 0; color: var(--ink); font-weight: 650; }
+.reading-options form, .docs-navigation > nav {
+  background: var(--plate-sheet); -webkit-backdrop-filter: blur(var(--plate-blur)) saturate(1.4); backdrop-filter: blur(var(--plate-blur)) saturate(1.4);
+}
+.reading-options form {
+  position: absolute; inset-inline: auto 0; top: calc(100% + .5rem); z-index: 4;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2rem; align-items: start;
+  width: min(100%, 40rem); padding: 1.5rem; border: 1px solid var(--line-strong); border-radius: var(--radius-panel);
+  box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in srgb, #000 55%, transparent);
+}
+.reading-options label.field { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5rem; color: var(--ink); }
+.reading-options label.field > .cx-native-select { grid-column: 1 / -1; font-stretch: 100%; }
+.reading-options label.field::before { color: var(--half-ink); }
+/* The appearance mark shows the appearance in use. */
+:root[data-theme="dark"] .reading-options [data-icon="light"] { --cx-icon: var(--carbon-asleep); }
+.reading-options .btn { grid-column: 1 / -1; justify-self: start; }
+.reading-options .caption { grid-column: 1 / -1; color: var(--half-ink); }
+.reading-options .caption:empty { display: none; }
+:root[data-reading-focus="true"] .docs-navigation { display: none; }
+:root[data-reading-focus="true"] .docs-layout { grid-template-columns: minmax(0, 1fr); }
+:root[data-reading-focus="true"] .docs-layout > :is(main, footer), :root[data-reading-focus="true"] .docs-layout > .page-contents { grid-column: 1; }
+:root[data-reading-focus="true"] main { margin-inline: auto; max-width: 74ch; }
+/* The footer keeps the article's width: the same 74ch, measured at the article's size (the footer is set at 13/16 of it). */
+:root[data-reading-focus="true"] .docs-layout > footer { inline-size: 100%; margin-inline: auto; max-width: calc(74ch / .8125); }
+
+/* Three columns of one grid: navigation, article, outline. The navigation
+   lives in the header element and hangs below it into the first column, so it
+   is simply present on wide screens and one control away on narrow ones. The
+   footer is a row of the article column. */
+.docs-layout { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: 0 clamp(2rem, 4vw, 4.5rem); align-items: start; }
+.docs-layout > main { grid-column: 2; grid-row: 2; }
+.docs-layout > footer { grid-column: 2; grid-row: 3; }
+.docs-navigation { font-size: .875rem; line-height: 1.4; }
+.docs-navigation > nav { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (width > 54rem) {
+  .docs-navigation { position: absolute; inset: 100% auto auto 0; inline-size: 15.5rem; max-block-size: calc(100dvh - var(--header-block)); overflow-y: auto; padding: 2.25rem .6rem 2.5rem 0; scrollbar-width: thin; }
+  /* Always open: the control belongs to narrow screens. Without scripting the content is shown through the disclosure. */
+  .cx-ui .docs-navigation[open] > summary { display: none; }
+  @supports selector(::details-content) {
+    .docs-navigation::details-content { display: block; content-visibility: visible; block-size: auto; }
+    .cx-ui .docs-navigation > summary { display: none; }
+  }
+}
+.docs-navigation ul { display: block; margin: 0; padding: 0; list-style: none; }
+.docs-navigation li { margin-bottom: 0; }
+/* Navigation selects with the signal square, ink and weight; no painted box. */
+.docs-navigation a { display: block; align-content: center; padding: .375rem .5rem .375rem .875rem; color: var(--half-ink); text-decoration: none; border-radius: var(--radius-control); }
+.docs-navigation a:hover { color: var(--ink); }
+.docs-navigation a[aria-current="page"] { color: var(--ink); font-weight: 600; text-decoration: none; }
+/* Groups stay visible and follow the story: a reader sees where they are before opening anything. */
+.nav-group { display: flex; align-items: center; gap: .5rem; margin: 1.25rem 0 .25rem; padding-inline: .25rem; color: var(--ink); font: 600 var(--cx-label-size)/1.5 var(--cx-content); font-stretch: var(--cx-label-stretch); letter-spacing: .012em; }
+.nav-group, .docs-navigation nav summary { --cx-art-size: 1rem; }
+.nav-group::before, .docs-navigation nav summary::before { color: var(--cx-muted-ink); }
+.docs-navigation nav > .nav-group:first-of-type { margin-top: 0; }
+/* The agent track is a second register: ruled off, named, and collapsed until
+   a reader or an agent's page opens it. */
+.guide-agents { position: relative; margin-top: 1.5rem; padding-top: .375rem; }
+.guide-agents::before { content: ""; position: absolute; inset: 0 0 auto; block-size: 1px; background: linear-gradient(90deg, var(--line-strong), var(--line) 60%, transparent); }
+.guide-agents > summary, .guide-packages > summary { padding: .625rem .25rem; font-size: var(--cx-label-size); font-stretch: var(--cx-label-stretch); letter-spacing: .012em; }
+.guide-agents > .caption { padding-inline: .25rem; margin-block-end: .5rem; }
+.guide-agents > ul a::first-letter { text-transform: uppercase; }
+.guide-packages { margin-top: .75rem; }
+/* Its inner rule dissolves at the free end like the one above the group. */
+.guide-notes { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-image: linear-gradient(90deg, color-mix(in srgb, var(--line) 55%, transparent) 60%, transparent) 1; }
+/* Both lists scroll on their own, so the focus ring sits inside the row. */
+.docs-navigation nav :focus-visible, .page-contents :focus-visible { outline-offset: -2px; }
+
+/* A guide page opens like the landing, at reading scale: a still pool of light
+   behind the title and a lead paragraph in the light weight. */
+.docs-layout > main { position: relative; isolation: isolate; }
+.docs-layout > main::before {
+  content: ""; position: absolute; z-index: -1; inset: -1rem -2rem auto -8rem; block-size: 18rem; pointer-events: none;
+  background: radial-gradient(ellipse 34% 48% at 34% 50%, color-mix(in srgb, var(--identity-first) 15%, transparent), transparent), radial-gradient(ellipse 26% 44% at 74% 44%, color-mix(in srgb, var(--identity-second) 9%, transparent), transparent);
+}
+:root[data-theme="light"] .docs-layout > main::before { opacity: .6; }
+.cx-type .docs-layout article > h1 + p { max-width: 64ch; color: var(--half-ink); font-size: var(--cx-lead-size); font-weight: 300; line-height: 1.45; letter-spacing: -.004em; }
+.docs-layout article > h1 + p > code { font-size: 1.25rem; }
+.page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-bottom: 1.25rem; font-size: .875rem; }
+.source-tools, .feature-tools { display: flex; flex-wrap: wrap; align-items: center; gap: inherit; }
+.feature-tools { flex: 1 1 0; justify-content: flex-end; gap: .25rem; }
+.page-tools .feature-badge {
+  --feature-ink: var(--cobalt); display: inline-grid; place-items: center; box-sizing: border-box;
+  min-block-size: 24px; min-inline-size: 24px; padding: 0 .45rem; border-radius: 999px;
+  color: var(--on-bright); background: var(--feature-ink); white-space: nowrap; text-decoration: none;
+  font-size: .8125rem; line-height: 1.125rem; font-weight: 550;
+}
+.feature-badge[data-feature="graph"] { --feature-ink: var(--verdigris-ink); }
+.feature-badge[data-feature="executable"] { --feature-ink: var(--oxide); }
+.feature-badge:hover { text-decoration: underline; }
+.feature-badge:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.page-tools .resource-link { padding: .5rem .25rem; gap: .5rem; font-weight: 500; }
+.page-tools .resource-link:hover { color: var(--link-hover); }
+@media (min-width: 48rem) {
+  .page-tools:has(.feature-badge:nth-child(5)) .resource-link { min-inline-size: 44px; justify-content: center; }
+  .page-tools:has(.feature-badge:nth-child(5)) .resource-link span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.cx-ui .badge[data-track="agent"] { color: var(--ink); border-color: var(--line-strong); border-style: dashed; }
+/* A pointer to a tool: explanation, then the one action. */
+.cx-ui .studio-pointer { grid-template-columns: 1.25rem minmax(0, 1fr); max-width: 74ch; margin-bottom: 2rem; }
+.cx-ui .studio-pointer > .btn { grid-column: 2; justify-self: start; }
+
+/* One page outline: a disclosure above the article, and from 82rem a rail
+   beside it that is always open and marks the section being read. The rule
+   under the disclosure dissolves at its free end as the seams do. */
+.page-contents { grid-column: 2; grid-row: 1; margin-top: 1rem; border-bottom: 1px solid var(--line); border-image: linear-gradient(to right, var(--line) calc(100% - min(24%, 8rem)), transparent) 1; font-size: .875rem; line-height: 1.4; }
+.page-contents > summary { padding: .625rem .25rem; font-size: var(--cx-label-size); font-stretch: var(--cx-label-stretch); letter-spacing: .012em; --cx-art-size: 1rem; }
+.page-contents > summary::before { color: var(--cx-muted-ink); }
+.page-contents ul { display: block; margin: 0 0 1rem; padding: 0; list-style: none; }
+.page-contents li { margin: 0; }
+.page-contents a { display: block; padding: .375rem .5rem .375rem .875rem; color: var(--half-ink); text-decoration: none; }
+.page-contents a:hover { color: var(--ink); }
+.page-contents a[aria-current="location"] { color: var(--ink); font-weight: 600; }
+@media (min-width: 82rem) {
+  .docs-layout { grid-template-columns: 15.5rem minmax(0, 1fr) 13.5rem; gap: 0 clamp(2rem, 3vw, 3.5rem); }
+  .docs-layout > main { grid-row: 1; }
+  .docs-layout > footer { grid-row: 2; }
+  .page-contents { grid-column: 3; grid-row: 1 / span 2; align-self: start; position: sticky; top: calc(var(--header-block) + 1rem); max-height: calc(100dvh - var(--header-block) - 2rem); overflow-y: auto; margin: 0; padding: 2.5rem 0; border: 0; font-size: var(--cx-label-size); scrollbar-width: thin; }
+  /* The rail is always open: its summary is a label, not a control. */
+  .page-contents::details-content { display: block; content-visibility: visible; block-size: auto; }
+  .cx-ui .page-contents > summary { min-block-size: 0; padding: 0 .25rem .5rem; color: var(--ink); font-weight: 600; }
+  .cx-ui .page-contents[open] > summary { pointer-events: none; list-style: none; }
+  .page-contents[open] > summary::-webkit-details-marker { display: none; }
+  .page-contents ul { margin: 0; border-inline-start: 1px solid var(--line); }
+  .page-contents a { margin-inline-start: -1px; padding-inline-start: 1rem; }
+  :root[data-reading-focus="true"] .docs-layout { grid-template-columns: minmax(0, 1fr) 13.5rem; }
+  :root[data-reading-focus="true"] .docs-layout > main { grid-column: 1; }
+  :root[data-reading-focus="true"] .docs-layout > .page-contents { grid-column: 2; }
+}
+
+.page-pager { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-top: 3.5rem; padding-top: 1.5rem; }
+.page-pager a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .125rem .875rem; min-height: 44px; padding: .875rem 1rem; color: var(--ink); text-decoration: none; font-weight: 600; border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.page-pager a:hover { color: var(--ink); border-color: var(--context-ink); }
+.page-pager a::before, .page-pager a::after { grid-row: 1 / span 2; color: var(--context-ink); }
+.page-pager span { display: block; color: var(--cx-muted-ink); font-size: var(--cx-label-size); font-weight: 600; font-stretch: var(--cx-label-stretch); letter-spacing: .012em; }
+.page-pager span[data-guide-group] { --cx-art-size: 1em; }
+.page-pager span[data-icon-end]::after { margin-inline-start: .35em; }
+.page-pager span[data-icon]::before { margin-inline-end: .35em; }
+.page-pager a.page-pager-next { grid-template-columns: minmax(0, 1fr) auto; text-align: end; }
+.page-pager a.page-pager-next::after { grid-column: 2; }
+.page-pager-next:only-child { grid-column: -2; }
+
+/* Source path: an ordered group of native disclosures. */
+.source-note { position: relative; margin-top: 3rem; padding-top: .5rem; color: var(--cx-muted-ink); font-size: .875rem; }
+.source-note > summary { padding: .625rem .25rem; }
+.source-note > .alert { margin-block: .5rem 1rem; max-width: 74ch; }
+.explorer-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
+.source-path { margin: 0; padding-inline-start: 1.75rem; border-block: 1px solid var(--line); }
+.source-path > li { margin: 0; }
+.source-path > li::marker { color: var(--cx-muted-ink); font-variant-numeric: tabular-nums; }
+.source-path > li + li { position: relative; }
+.source-path > li + li::before { content: ""; position: absolute; inset: 0 0 auto -1.75rem; border-top: 1px solid var(--line); }
+.source-path > li > details > summary { padding: .875rem .5rem; }
+.source-path > li > details > :not(summary) { margin-inline: .5rem; }
+.source-path > li > details > :last-child { margin-bottom: 1.5rem; }
+.source-path code { overflow-wrap: anywhere; color: var(--ink); }
+
+/* The page closes on an interlaced pause across the article column. */
+footer { position: relative; margin-top: 3rem; padding: 5rem 0 2.5rem; border-top: 0; font-size: var(--cx-label-size); line-height: 1.55; }
+.docs-layout > main:has(+ .guide-end) { padding-block-end: 0; }
+.docs-layout > .guide-end { margin-top: 1.5rem; padding: 0 0 4rem; }
+footer::before, footer::after {
+  content: ""; position: absolute; inset: 0 0 auto; block-size: 4rem; pointer-events: none;
+  background: var(--identity-first); -webkit-mask: var(--interlace-first) center / 100% 100% no-repeat; mask: var(--interlace-first) center / 100% 100% no-repeat;
+}
+footer::after { background: var(--identity-second); -webkit-mask-image: var(--interlace-second); mask-image: var(--interlace-second); }
+footer p { max-width: none; margin: 0 0 .75rem; }
+.assembly-list li { margin-bottom: .75rem; }
+
+/* Component overlays take the same glass: the lineage detail sheet and its bar. */
+.cx-ui .rgs-sheet { background: var(--plate-sheet); -webkit-backdrop-filter: blur(var(--plate-blur)) saturate(1.4); backdrop-filter: blur(var(--plate-blur)) saturate(1.4); }
+.cx-ui .rgs-sheet-bar { background: transparent; }
+.cx-ui .rgs-sheet:modal::backdrop { background: color-mix(in srgb, var(--void) 62%, transparent); }
+/* Technical labels in a diagram step up to a whole-pixel Terminess size. */
+.cx-ui .rgd-svg :is(.rgd-technical, .rgd-label) { font-size: 12px; }
+
+/* 9. Landing --------------------------------------------------------------- */
+/* The lead plate: light, weave and etching in that order from the back, with
+   an open centre for the lockup. It heads the page from edge to edge;
+   --lead-gutter is the distance from its edge to the content grid. --lead-mark
+   is the wordmark's width, and --lead-open the centre it keeps clear: weave
+   and etching begin where the lockup ends and are whole a little further out. */
+.lead-plate { --lead-gutter: max(var(--page-gutter), calc(50% - 44rem + var(--page-gutter))); --lead-mark: clamp(16rem, 34vw, 26rem); --lead-open: radial-gradient(ellipse calc(var(--lead-mark) * 1.005 + 1.1rem) 58% at 50% 50%, transparent 70%, #000 100%); container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: normal; place-items: center; min-height: 17rem; padding: 2.5rem var(--lead-gutter); overflow: hidden; isolation: isolate; background: var(--raised); border: 0; }
+.lead-plate::after { inset: auto 0 0; block-size: 2px; mask-image: none; background: linear-gradient(90deg, var(--identity-first), var(--identity-second)); }
+.lead-plate .documentation-brand--lead { display: grid; justify-items: center; gap: .75rem; }
+.lead-plate .brand-link { display: grid; justify-items: center; gap: .75rem; }
+/* The lockup never outgrows the content grid: on a phone it takes the grid's width and the wordmark follows. */
+.documentation-brand--lead .brand-lockup { --mark-size: var(--lead-mark); inline-size: min(calc(var(--mark-size) * 709 / 504), 100cqi); }
+/* The corporate mark holds the top left corner of the content grid, the repository link its top right. */
+.lead-plate .corporate-mark { position: absolute; inset: 1rem auto auto var(--lead-gutter); justify-content: center; padding: 0; }
+.lead-plate .repository-link { position: absolute; inset: 1rem var(--lead-gutter) auto auto; }
+.cx-ui .btn.repository-link { flex: none; inline-size: var(--cx-target); min-block-size: var(--cx-target); padding: 0; color: var(--half-ink); }
+.cx-ui .lead-plate :is(.corporate-mark, .repository-link) { inline-size: var(--cx-target); block-size: var(--cx-target); border: 1px solid var(--plate-edge); border-radius: var(--radius-glass, 10px); background-color: var(--plate); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: var(--ink); }
+/* The opaque paper profile keeps its own ground, including in forced colours. */
+:root[data-theme="light"] .cx-ui .corporate-mark { background-color: #edf0f2; }
+:root[data-theme="light"] .corporate-mark img { content: url("newbrand/r1-paper.svg"); }
+.cx-ui .lead-plate .btn.repository-link:is(:hover, :active):not(:disabled) { background-color: var(--plate); border-color: var(--ink); }
+
+/* The landing's column ends with its last section: the footer follows one section gap later. */
+.documentation-landing { padding-block: 2.5rem 0; }
+.documentation-landing .regen-showcase { margin-block-start: 3rem; }
+.documentation-landing [data-rgs-part="header"] h2 { font-size: var(--cx-section-size); }
+@media screen { @container rgs (min-width: 46rem) {
+  .cx-type .documentation-landing [data-rgs-part="header"] > p:not(.rgs-coverage) { max-width: 54ch; margin-block-start: .75rem; color: var(--half-ink); font-size: var(--cx-lead-size); font-weight: 300; line-height: 1.45; letter-spacing: -.004em; }
+} }
+/* The title is the page's one overdriven moment. It runs the full content width
+   as real text over two still pools of light. With scripting it converts between
+   the reading face and the machine face at a seam of light: one pass there and
+   back on arrival, then wherever a fine pointer rests on it. */
+.lead-stage { position: relative; isolation: isolate; container-type: inline-size; padding-block: clamp(.25rem, 1.5vw, 1.5rem) 0; }
+.lead-stage::before {
+  content: ""; position: absolute; z-index: -1; inset: -2.5rem calc(50% - 50vw) 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 36% 90% at 20% 34%, color-mix(in srgb, var(--identity-first) 22%, transparent), transparent 92%),
+    radial-gradient(ellipse 32% 84% at 82% 44%, color-mix(in srgb, var(--identity-second) 16%, transparent), transparent 92%);
+  -webkit-mask-image: linear-gradient(#000 35%, transparent 92%); mask-image: linear-gradient(#000 35%, transparent 92%);
+}
+:root[data-theme="light"] .lead-stage::before { opacity: .6; }
+.cx-type .documentation-landing .lead-title {
+  position: relative; display: grid; align-items: baseline; inline-size: fit-content; max-inline-size: 100%; max-width: 100%; margin: 0;
+  /* The seam's light ends at the title's edges, so a pass never widens the page. */
+  overflow-x: clip;
+  /* 13.75em is the line's advance at this weight and tracking: one line fills the stage, and below 48rem the longest word does. */
+  font-size: clamp(min(3.5rem, 100cqi / 7), 100cqi / 13.75, 6.125rem); font-weight: 300; line-height: 1.04; letter-spacing: -.03em; text-wrap: balance;
+}
+.lead-title > span { grid-area: 1 / 1; }
+.lead-title > span { clip-path: inset(-.3em calc(100% - var(--seam-at)) -.3em -.1em); }
+.lead-title > .lead-machine {
+  display: none; contain: inline-size; font-family: var(--cx-code); font-size: var(--machine-size); font-weight: 400; letter-spacing: 0; white-space: nowrap;
+  clip-path: inset(-.3em -.1em -.3em var(--seam-at)); -webkit-user-select: none; user-select: none; pointer-events: none;
+}
+.lead-title[style*="--machine-size"] > .lead-machine { display: block; }
+.lead-machine > span { display: block; width: max-content; transform-origin: left; }
+.lead-title::before {
+  content: ""; position: absolute; z-index: -1; inset-block: -.14em; inset-inline-start: var(--seam-at); inline-size: 14rem; translate: -50% 0; pointer-events: none; display: none;
+  background:
+    linear-gradient(var(--identity-first), var(--identity-second)) 50% 0 / 2px 100% no-repeat,
+    radial-gradient(ellipse 50% 50% at 50% 50%, color-mix(in srgb, var(--identity-first) 32%, transparent), transparent 96%);
+}
+.lead-title[data-seam]::before { display: block; }
+.lead-title[data-seam="pass"] { animation: lead-seam-pass 2.8s cubic-bezier(.65, 0, .35, 1) .5s both; }
+@keyframes lead-seam-pass { 0%, 100% { --seam-at: 100%; } 44%, 56% { --seam-at: 0%; } }
+/* The slogan sets to the same width: one line of 53em under the title where the stage allows 20px or more. */
+.cx-type .documentation-landing .type-lead { max-width: none; margin: 1rem 0 0; color: var(--half-ink); font-size: clamp(1.25rem, 100cqi / 53, 1.875rem); line-height: 1.35; letter-spacing: -.012em; text-wrap: pretty; }
+/* Three quiet cards, each on four of the page's twelve columns: the quiet
+   plane and a fine edge, the material of the figures further down. A card has
+   two lines that the row shares: pictogram with title, then the sentence. So
+   the titles level, the sentences start together and the cards are as tall as
+   the tallest. The links read as part of the sentences. */
+.lead-points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--page-gap); max-width: none; margin: 2.5rem 0; padding: 0; list-style: none; }
+.lead-points > li { grid-row: span 2; display: grid; grid-template-rows: subgrid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem 1rem; align-items: center; margin: 0; padding: 1.25rem 1.5rem 1.5rem; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.cx-ui .lead-points .cx-pictogram-art { --cx-art-size: 3.5rem; }
+.lead-points strong { color: var(--ink); font: 500 1.375rem/1.3 var(--cx-content); letter-spacing: -.012em; }
+.lead-points p { grid-column: 1 / -1; align-self: start; max-width: 30rem; margin: 0; color: var(--cx-muted-ink); font-size: .9375rem; line-height: 1.55; }
+.lead-points p a { color: inherit; text-underline-offset: .15em; }
+/* Each figure is a miniature of what its page produces. */
+.explore { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 var(--page-gap); margin-block: 1.5rem -3rem; }
+/* Figure, title and note share rows across an entry pair, so titles level. An entry's foot is the space to the
+   next row; the list gives the last row's back, so the page closes one section gap after it. */
+.explore-entry { grid-column: span 5; grid-row: span 3; display: grid; grid-template-rows: subgrid; min-height: 0; padding: 0 0 3rem; color: var(--ink); text-decoration: none; border-radius: var(--radius-panel); }
+.explore-entry--wide { grid-column: span 7; }
+/* The chain of three files needs a row of its own. */
+.explore-entry--full { grid-column: 1 / -1; }
+.explore-entry:hover { color: var(--ink); }
+.cx-ui .explore-entry:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px; }
+.explore-figure {
+  --light-color: var(--context-ink); container-type: inline-size; display: grid; place-items: center; min-block-size: 16rem; padding: 2rem 1.5rem; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--radius-panel); background-color: var(--surface);
+  background-image: radial-gradient(ellipse 60% 90% at var(--light-x) var(--light-y), color-mix(in srgb, var(--light-color) calc(var(--attention) * 12%), transparent), transparent 78%);
+}
+.explore-entry:is(:hover, :focus-visible) { --attention: 1; }
+.explore-entry:is(:hover, :focus-visible) .explore-figure { border-color: var(--context-ink); }
+.explore-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block-start: 1rem; font: 500 1.375rem/1.3 var(--cx-content); letter-spacing: -.012em; text-wrap: balance; }
+.cx-ui .explore-title::after { color: var(--context-ink); }
+.explore-note { margin-block-start: .25rem; max-inline-size: 56ch; color: var(--cx-muted-ink); font-size: .9375rem; line-height: 1.55; }
+/* Figure parts. Machine text is Terminess at whole-pixel advances; tokens take the syntax scheme. */
+.fig-stack { display: grid; gap: 1.5rem; justify-items: stretch; inline-size: 100%; max-inline-size: 40rem; }
+.fig-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 1rem; inline-size: 100%; max-inline-size: 42rem; }
+.fig-pair--diagram { grid-template-columns: max-content auto minmax(0, 1fr); }
+.fig-chain { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: clamp(.5rem, 1vw, 1rem); inline-size: 100%; max-inline-size: 72rem; }
+.fig-chain > .fig-pane { padding-inline: .625rem; }
+.fig-records { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .25rem 1.25rem; margin-block-start: -.75rem; color: var(--cx-muted-ink); font: 400 var(--cx-code-tag)/1.5 var(--cx-code); }
+.fig-records > i { font-style: normal; }
+.fig-records > i::before { content: "+ "; color: var(--identity-second); }
+.fig-pane { position: relative; display: block; min-inline-size: 0; padding: 1.125rem 1rem .875rem; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--void); }
+.fig-pane::before { content: attr(data-name); position: absolute; inset-block-start: 0; inset-inline-start: .625rem; translate: 0 -50%; padding-inline: .375rem; background: var(--void); color: var(--cx-muted-ink); font: 400 var(--cx-code-tag)/1.5 var(--cx-code); white-space: nowrap; }
+.fig-code { display: block; color: var(--tk-plain); font: 400 var(--cx-code-dense)/1.5 var(--cx-code); font-synthesis: weight; white-space: pre; }
+.fig-code :is(i, b) { font-style: normal; white-space: nowrap; }
+.fig-code .k { color: var(--tk-structure); }
+.fig-code .s { color: var(--tk-value-ink); }
+.fig-code .n { color: var(--tk-value); }
+.fig-code .q { color: var(--tk-glue); }
+.fig-step { position: relative; display: block; min-inline-size: 3.5rem; min-block-size: 9px; padding-block-end: 1rem; text-align: center; }
+.fig-step:empty { padding: 0; }
+.fig-step > .fig-code { font-size: var(--cx-code-tag); color: var(--tk-quiet); }
+.fig-step::after { content: ""; position: absolute; inset: auto 0 0; block-size: 9px; background: linear-gradient(var(--identity-first) 0 0) 0 50% / calc(100% - 6px) 1.5px no-repeat, conic-gradient(from -116.5deg at 100% 50%, var(--identity-first) 53deg, transparent 0) 100% 50% / 9px 9px no-repeat; }
+.fig { display: block; inline-size: 100%; max-inline-size: 34rem; block-size: auto; overflow: visible; }
+.fig text { fill: var(--ink); font: 500 12px var(--cx-content); }
+.fig .m { font: 400 12px var(--cx-code); }
+.fig .q { fill: var(--cx-muted-ink); }
+.fig .c { fill: var(--void); stroke: var(--line-strong); }
+.fig .sel { stroke: var(--identity-first); stroke-width: 1.5; }
+.fig :is(.e, .e0, .e1, .e2) { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.fig .e0 { stroke: var(--line-strong); }
+.fig .e1 { stroke: var(--identity-first); }
+.fig .e2 { stroke: var(--identity-second); }
+.fig .a0 { fill: var(--line-strong); }
+.fig .a1 { fill: var(--identity-first); }
+.fig .a2 { fill: var(--identity-second); }
+.fig .band { fill: var(--raised); }
+.fig .bar { fill: var(--signal); }
+@media (max-width: 80rem) {
+  .explore-entry, .explore-entry--wide { grid-column: 1 / -1; }
+  .explore-figure { min-block-size: 0; }
+}
+/* The model row needs room for three panes and both step labels. */
+@container (max-width: 53.5rem) {
+  .fig-chain { max-inline-size: 13rem; grid-template-columns: minmax(0, 1fr); justify-items: stretch; gap: 1.25rem; }
+  .fig-chain > .fig-step { justify-self: center; min-block-size: 2rem; padding: 0 1.25rem 0 0; text-align: start; }
+  .fig-chain > .fig-step::after { inset: 0 0 0 auto; inline-size: 9px; block-size: auto; background: linear-gradient(var(--identity-first) 0 0) 50% 0 / 1.5px calc(100% - 6px) no-repeat, conic-gradient(from -26.5deg at 50% 100%, var(--identity-first) 53deg, transparent 0) 50% 100% / 9px 9px no-repeat; }
+}
+@container (max-width: 36rem) {
+  .fig-pair { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 1.25rem; }
+  .fig-pair > .fig-pane { justify-self: stretch; }
+  .fig-records { justify-content: flex-start; }
+  .fig-step, .fig-step:empty { min-block-size: 2rem; padding: 0 1.25rem 0 0; }
+  .fig-step::after { inset: 0 0 0 auto; inline-size: 9px; block-size: auto; background: linear-gradient(var(--identity-first) 0 0) 50% 0 / 1.5px calc(100% - 6px) no-repeat, conic-gradient(from -26.5deg at 50% 100%, var(--identity-first) 53deg, transparent 0) 50% 100% / 9px 9px no-repeat; }
+  .fig-code { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+/* The landing's foot is one quiet line of small print: the exact sources behind
+   the page in a closed disclosure, and the link to licenses and notices. */
+.foot-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 2rem; }
+.foot-sources { flex: 1 1 24rem; min-inline-size: 0; }
+.cx-ui .foot-sources > summary { inline-size: fit-content; max-inline-size: 100%; min-block-size: var(--cx-target); margin: 0; padding: .625rem .25rem; border-radius: var(--radius-control); color: var(--half-ink); cursor: pointer; font-weight: 500; font-stretch: var(--cx-label-stretch); line-height: 1.5; letter-spacing: .012em; --cx-art-size: 1rem; }
+.cx-ui .foot-sources > summary:hover, .cx-ui .foot-sources[open] > summary { color: var(--ink); }
+.foot-sources > summary::before { color: var(--cx-muted-ink); }
+.foot-sources > ul { columns: 2 24rem; column-gap: clamp(2rem, 4vw, 4.5rem); margin: .5rem 0 1rem; padding: 0 .25rem; list-style: none; }
+.foot-sources li { margin: 0 0 .5rem; break-inside: avoid; }
+.foot-line > a { display: inline-flex; align-items: center; min-block-size: var(--cx-target); }
+/* A landing section opens where the seam runs into a short interlace that dissolves at both ends. */
+.documentation-landing article > h2 { padding-inline-end: min(40%, 15rem); }
+.documentation-landing article > h2::after {
+  content: ""; position: absolute; inset: -.625rem 0 auto auto; inline-size: min(36%, 13.5rem); aspect-ratio: 600 / 64; pointer-events: none;
+  background: linear-gradient(90deg, var(--identity-first), var(--identity-second)); -webkit-mask: var(--interlace-all) center / 100% 100% no-repeat; mask: var(--interlace-all) center / 100% 100% no-repeat;
+}
+.documentation-landing article > h2::before { mask-image: linear-gradient(to right, #000 calc(100% - min(36%, 13.5rem)), transparent calc(100% - min(18%, 6.75rem))); }
+
+/* 10. Materials ---------------------------------------------------------------
+   Atmosphere belongs to the lead plate and to edges. Nothing here sits behind
+   reading text, code, a diagram or the lineage. */
+/* Light: two pools in the identity hues behind the linework. This layer alone
+   carries the one ambient rhythm, as a compositor-only drift. */
+.lead-plate::before {
+  content: ""; position: absolute; z-index: -3; inset: -8%; pointer-events: none; opacity: .9;
+  background:
+    radial-gradient(ellipse 34% 62% at 22% 38%, color-mix(in srgb, var(--identity-first) 30%, transparent), transparent 92%),
+    radial-gradient(ellipse 32% 58% at 80% 66%, color-mix(in srgb, var(--identity-second) 24%, transparent), transparent 92%);
+  animation: lead-light 96s ease-in-out infinite; animation-play-state: paused;
+}
+:root[data-theme="light"] .lead-plate::before { opacity: .55; }
+:root[data-ambient="running"] .lead-plate::before, :root[data-ambient="running"] .lead-weave > svg { animation-play-state: running; }
+@keyframes lead-light {
+  0%, 100% { opacity: .78; transform: translate3d(-1.2%, -.6%, 0) scale(1.02); }
+  50% { opacity: 1; transform: translate3d(1.2%, .6%, 0) scale(1.05); }
+}
+/* Weave: three route families of fine strands, each on its own layer so the
+   shared rhythm moves them without repainting. Still by default. */
+.lead-weave { position: absolute; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; -webkit-mask-image: var(--lead-open); mask-image: var(--lead-open); }
+.lead-weave > svg { position: absolute; inset: -4% -2%; inline-size: 104%; block-size: 108%; overflow: visible; animation: lead-weave-a 96s ease-in-out infinite; animation-play-state: paused; }
+.lead-weave > svg:nth-child(2) { animation-name: lead-weave-b; }
+.lead-weave > svg:nth-child(3) { animation-name: lead-weave-c; }
+.lead-weave path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.lead-weave use { fill: none; stroke-width: .75px; stroke-opacity: .5; }
+.lead-weave .weave-ridge { stroke-width: 1.05px; stroke-opacity: .74; }
+.lead-weave .weave-silver { stroke: color-mix(in srgb, var(--etch-edge) 46%, var(--identity-first)); stroke-width: .55px; stroke-opacity: .6; }
+.lead-weave .weave-cut { stroke: #000; stroke-width: 26px; vector-effect: none; }
+.lead-weave .weave-stop-first { stop-color: var(--identity-first); }
+.lead-weave .weave-stop-middle { stop-color: var(--seam-mid); }
+.lead-weave .weave-stop-last { stop-color: var(--identity-second); }
+@keyframes lead-weave-a { 0%, 100% { transform: translate3d(-.5%, .9%, 0); } 50% { transform: translate3d(.5%, -.9%, 0); } }
+@keyframes lead-weave-b { 0%, 100% { transform: translate3d(.45%, -.8%, 0); } 50% { transform: translate3d(-.45%, .8%, 0); } }
+@keyframes lead-weave-c { 0%, 100% { transform: translate3d(-.3%, -.5%, 0); } 50% { transform: translate3d(.3%, .5%, 0); } }
+/* Etching is a still field at the edges of the lead plate. */
+.etch-art { position: absolute; inset: 0; z-index: -1; display: block; inline-size: 100%; block-size: 100%; overflow: hidden; pointer-events: none; -webkit-mask-image: var(--lead-open); mask-image: var(--lead-open); }
+.etch-art path { fill: none; vector-effect: non-scaling-stroke; }
+.etch-art .etch-cut { stroke: var(--etch-cut); stroke-width: 1.7px; opacity: .88; }
+.etch-art .etch-edge { stroke: var(--etch-edge); stroke-width: .65px; opacity: .43; }
+.etch-art .etch-quiet { stroke: var(--line); stroke-width: .55px; opacity: .25; }
+.etch-art .etch-light { stroke: var(--identity-first); stroke-width: .9px; opacity: .84; }
+.etch-art .etch-secondary { stroke: var(--identity-second); stroke-width: .7px; opacity: .8; }
+.etch-art .etch-current { stroke-width: 1.05px; opacity: .78; }
+.etch-art .etch-stop-primary { stop-color: var(--identity-first); }
+.etch-art .etch-stop-secondary { stop-color: var(--identity-second); }
+/* Interlaced pause: the system's three routes at 600:64, dissolving at both free ends. */
+:root {
+  --interlace-first: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 64' preserveAspectRatio='none' fill='none'%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x2='600'%3E%3Cstop stop-opacity='0'/%3E%3Cstop offset='.24'/%3E%3Cstop offset='.76'/%3E%3Cstop offset='1' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cpath stroke='url(%23f)' vector-effect='non-scaling-stroke' d='M0 42C140 42 180 10 300 26S460 50 600 22'/%3E%3Cpath stroke='url(%23f)' stroke-opacity='.5' vector-effect='non-scaling-stroke' d='M0 46C140 46 180 14 300 30S460 54 600 26'/%3E%3C/svg%3E");
+  --interlace-second: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 64' preserveAspectRatio='none' fill='none'%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x2='600'%3E%3Cstop stop-opacity='0'/%3E%3Cstop offset='.24'/%3E%3Cstop offset='.76'/%3E%3Cstop offset='1' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cpath stroke='url(%23f)' vector-effect='non-scaling-stroke' d='M0 20C140 20 185 49 300 34S460 12 600 42'/%3E%3C/svg%3E");
+  --interlace-all: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 64' preserveAspectRatio='none' fill='none'%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x2='600'%3E%3Cstop stop-opacity='0'/%3E%3Cstop offset='.3'/%3E%3Cstop offset='.82'/%3E%3Cstop offset='1' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cpath stroke='url(%23f)' vector-effect='non-scaling-stroke' d='M0 42C140 42 180 10 300 26S460 50 600 22'/%3E%3Cpath stroke='url(%23f)' stroke-opacity='.5' vector-effect='non-scaling-stroke' d='M0 46C140 46 180 14 300 30S460 54 600 26'/%3E%3Cpath stroke='url(%23f)' vector-effect='non-scaling-stroke' d='M0 20C140 20 185 49 300 34S460 12 600 42'/%3E%3C/svg%3E");
+}
+
+/* 11. Narrow ---------------------------------------------------------------- */
+@media (max-width: 54rem) {
+  .docs-layout { display: block; }
+  .page-contents { margin-top: 0; }
+  /* Two rows: identity above, tools below. Only the tools row stays at the top
+     of the window; the identity row scrolls away with the page. */
+  :root.cx-brand[data-documentation-reading] { --header-block: 3.25rem; --header-brand-row: 3rem; }
+  .site-header:not(.lead-plate) { flex-wrap: wrap; gap: 0 .5rem; padding-block: .25rem; inset-block-start: calc(-1 * var(--header-brand-row)); }
+  .site-header:not(.lead-plate) .brand-lockup { --mark-size: 7.75rem; }
+  .site-header:not(.lead-plate) > .repository-link { order: 1; }
+  .site-header:not(.lead-plate) > :is(.guide-search, .reading-options, .docs-navigation) { order: 2; margin-block-start: .25rem; }
+  .guide-search { flex: 1 1 calc(100% - 10.5rem); }
+  /* Reading options keep their mark and drop the words; the guides control keeps both. */
+  .reading-options > summary.btn > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cx-ui .site-header .reading-options > summary.btn { inline-size: var(--cx-target); padding-inline: 0; }
+  .cx-ui .site-header .docs-navigation > summary.btn { padding-inline: .625rem; color: var(--ink); }
+  .reading-options form, .docs-navigation > nav { position: absolute; inset: calc(100% + .5rem) 0 auto; z-index: 4; width: auto; max-height: calc(100dvh - var(--header-block) - 1.5rem); overflow-y: auto; padding: 1.25rem 1rem; border: 1px solid var(--line-strong); border-radius: var(--radius-panel); box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in srgb, #000 55%, transparent); }
+  .reading-options form { grid-template-columns: minmax(0, 1fr); }
+  .docs-navigation > nav { background: var(--plate-sheet); -webkit-backdrop-filter: blur(var(--plate-blur)) saturate(1.4); backdrop-filter: blur(var(--plate-blur)) saturate(1.4); }
+  main { padding-top: 1.25rem; }
+  .docs-layout > main::before { inset-inline: -1rem; }
+  .lead-plate { --lead-mark: 18rem; min-height: 13rem; padding-block: 4.25rem 1.5rem; }
+  .lead-points { grid-template-columns: minmax(0, 1fr); margin-block: 2rem; }
+  .lead-points > li + li { margin-block-start: 1rem; }
+  .table-scroll > table :is(th, td) { padding: .625rem .875rem; }
+  article :is(h2, h3, h4, h5, h6):target::after { inset-inline-start: -.75rem; }
+}
+@media (max-width: 30rem) {
+  .page-tools { gap: .125rem .75rem; }
+  .page-tools:has(.feature-tools) { row-gap: 0; margin-bottom: 0; }
+  .source-tools { row-gap: .125rem; }
+  .feature-tools { flex-basis: 100%; min-block-size: 24px; }
+  /* Prose-size machine text steps down with the narrower measure. */
+  :root.cx-brand[data-documentation-reading] { --cx-code-prose: 1rem; }
+  pre { padding: .875rem 1rem; }
+  .documentation-landing article > h2 { padding-inline-end: 0; }
+  .documentation-landing article > h2::after { inset-block-start: -1.5rem; inline-size: 9rem; }
+}
+
+@media (max-width: 22.5rem) {
+  .site-header:not(.lead-plate) .brand-lockup { --mark-size: 7rem; }
+}
+
+/* 12. Motion, transparency, print and forced colours ------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  .cx-ui :is(.btn, .input, .choice, .resource-link, summary), .docs-navigation a, .page-contents a, .page-pager a, .code-tools > button {
+    transition: color var(--cx-ui-duration) var(--ease-out), background-color var(--cx-ui-duration) var(--ease-out), border-color var(--cx-ui-duration) var(--ease-out), background-size var(--cx-ui-duration) var(--ease-out), --attention 280ms var(--ease-out), --light-x 480ms var(--ease-out), --light-y 480ms var(--ease-out);
+  }
+  pre[data-code-mark]::before { transition: inset-block-start 180ms var(--ease-out), block-size 180ms var(--ease-out); }
+  .lead-title { transition: --seam-at 320ms var(--ease-out); }
+  .explore-figure { transition: border-color var(--cx-ui-duration) var(--ease-out), --attention 280ms var(--ease-out), --light-x 480ms var(--ease-out), --light-y 480ms var(--ease-out); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lead-plate::before, .lead-weave > svg, .lead-title { animation: none; }
+  .lead-title::before, .cx-type .lead-title[data-machine] > .lead-machine { display: none; }
+  .lead-title > span { clip-path: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root.cx-brand[data-documentation-reading] { --plate: var(--void); --plate-sheet: var(--surface); --plate-blur: 0px; }
+}
+@media print {
+  :root.cx-brand[data-documentation-reading]:is([data-theme], :not([data-theme])), :root.cx-brand[data-documentation-reading][data-identity="regen"]:is([data-theme], :not([data-theme])) {
+    color-scheme: light;
+    --void: #fff; --surface: #fff; --raised: #fff; --ink: #111; --cx-muted-ink: #333; --dim: #444;
+    --line: #999; --line-strong: #777; --focus: #111; --on-bright: #fff;
+    --context-ink: #111; --context-bright: #111; --context-plane: #fff; --context-hover: #fff; --context-rule: #777;
+    --action: #fff; --action-hover: #fff; --action-ink: #111;
+    --info-ink: #111; --info-plane: #fff; --info-line: #777; --warning-ink: #111; --warning-plane: #fff; --warning-line: #777;
+    --identity-first: #777; --identity-second: #777; --identity-second-ink: #111; --seam-mid: #777;
+    --plate: #fff; --plate-sheet: #fff; --plate-blur: 0px; --signal: #111;
+    --tk-structure: #111; --tk-structure-ink: #111; --tk-value: #111; --tk-value-ink: #111; --tk-glue: #444; --tk-plain: #111; --tk-quiet: #222;
+    font-size: 10.5pt;
+  }
+  .reading-options, .explorer-controls, .corporate-mark, .repository-link, .etch-art, .lead-weave, .lead-plate::before, .code-tools, footer::before, footer::after,
+  .docs-navigation, .guide-search, .page-contents, .page-pager, .page-tools, .studio-pointer, .source-note summary, .documentation-landing article > h2::after,
+  .lead-stage::before, .lead-title::before, .cx-type .lead-title[data-machine] > .lead-machine, .docs-layout > main::before, .explore-figure, .cx-ui .explore-title::after { display: none; }
+  .lead-title > span { clip-path: none; }
+  .explore { display: block; margin-block-end: 0; }
+  .explore-entry { display: block; padding-block-end: .75rem; }
+  .explore-title { margin: 0; font-size: 12pt; }
+  .cx-type h1, .cx-type .documentation-landing h1 { font-size: 24pt; font-weight: 400; }
+  .docs-layout { display: block; }
+  .site-header, .site-header:not(.lead-plate) { display: flex; position: relative; }
+  .site-header:not(.lead-plate)::before { display: none; }
+  .lead-plate { display: block; min-height: 0; margin: 0; padding: 0 0 .5rem; background: none; border: 0; }
+  .lead-plate::after { block-size: 1px; background: #777; }
+  /* On paper the lockup is one ink, like its monochrome wordmark. */
+  .brand-version-face { fill: #000; fill-opacity: 1; stroke: none; }
+  .brand-version-bevel { display: none; }
+  .lead-points { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
+  /* Paper keeps the labels; a masked shape prints with a raster edge, so the decorative marks stay off it. */
+  .cx-ui :is(.cx-art, .cx-pictogram-art), .cx-ui [data-icon]:not(.cx-art, .cx-pictogram-art)::before, .cx-ui [data-icon-end]::after { display: none; }
+  .cx-ui .alert[data-icon] { display: block; }
+  .lead-points > li, .lead-points > li + li { display: block; margin: 0; padding: 0; border: 0; background: none; }
+  .lead-points strong { display: block; }
+  /* Paper shows the foot's sources as a labelled list. */
+  .cx-ui .foot-sources > summary { min-block-size: 0; padding: 0; color: inherit; list-style: none; }
+  .foot-sources > summary::-webkit-details-marker { display: none; }
+  .foot-sources > ul { columns: auto; margin-block: .25rem .5rem; padding: 0; }
+  /* Paper is a light plane: outcomes take their light values. */
+  :root.cx-brand[data-documentation-reading][data-identity="regen"]:is([data-theme], :not([data-theme])) { --rgs-held: #059790; --rgs-refused: #968904; --rgs-failed: #8b3486; }
+  article { max-width: none; }
+  article > h2 { padding-top: .75rem; }
+  article > h2::before, .site-header::after, .source-note::before { block-size: 1px; background: #999; mask-image: none; }
+  article :is(h2, h3, h4, h5, h6):target::after { display: none; }
+  article :is(h3, h4, h5, h6):target { text-decoration: none; }
+  .documentation-landing article > h2 { padding-inline-end: 0; }
+  .source-note { color: #333; }
+  footer { margin-top: 1rem; padding-top: 1rem; }
+  .docs-layout > .guide-end { display: none; }
+  .table-scroll { overflow: visible; }
+  .table-scroll > table thead th { background: none; }
+  .cx-ui .alert, pre, tr { break-inside: avoid; }
+  pre { border-color: #999; }
+  pre[data-code-mark]::before { display: none; }
+  pre > code[data-syntax]::after { background: #fff; color: #444; }
+  table { font-size: 9pt; }
+  article details::details-content, .source-note::details-content, .source-note details::details-content, .foot-sources::details-content { display: block; content-visibility: visible; }
+}
+@media (forced-colors: active) {
+  :root.cx-brand[data-documentation-reading]:is([data-theme], :not([data-theme])), :root.cx-brand[data-documentation-reading][data-identity="regen"]:is([data-theme], :not([data-theme])) {
+    --void: Canvas; --surface: Canvas; --raised: Canvas; --ink: CanvasText; --cx-muted-ink: CanvasText; --dim: GrayText;
+    --line: CanvasText; --line-strong: CanvasText; --focus: Highlight; --on-bright: HighlightText;
+    --context-ink: LinkText; --context-bright: Highlight; --context-plane: Canvas; --context-hover: Canvas; --context-rule: CanvasText;
+    --action: ButtonFace; --action-hover: ButtonFace; --action-ink: ButtonText;
+    --info-ink: CanvasText; --info-plane: Canvas; --info-line: CanvasText; --warning-ink: CanvasText; --warning-plane: Canvas; --warning-line: CanvasText;
+    --identity-first: CanvasText; --identity-second: CanvasText; --identity-second-ink: CanvasText; --seam-mid: CanvasText;
+    --rg-accent: LinkText; --rg-hot: Highlight;
+    --plate: Canvas; --plate-sheet: Canvas; --plate-blur: 0px; --half-ink: CanvasText; --signal: Highlight;
+    --tk-structure: CanvasText; --tk-structure-ink: CanvasText; --tk-value: CanvasText; --tk-value-ink: CanvasText; --tk-glue: CanvasText; --tk-plain: CanvasText; --tk-quiet: CanvasText;
+  }
+  .etch-art, .lead-weave, .lead-plate::before, .documentation-landing article > h2::after, .lead-stage::before, .lead-title::before, .cx-type .lead-title[data-machine] > .lead-machine, .docs-layout > main::before { display: none; }
+  .lead-title > span { clip-path: none; }
+  .explore-figure, .fig-pane { border-color: CanvasText; background-image: none; }
+  .fig-step::after { forced-color-adjust: none; background: linear-gradient(CanvasText 0 0) 0 50% / 100% 1.5px no-repeat; }
+  .site-header:not(.lead-plate)::before { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; border-block-end: 1px solid CanvasText; }
+  .reading-options form, .cx-ui .rgs-sheet, .cx-ui .lead-plate :is(.corporate-mark, .repository-link), .docs-navigation > nav, .cx-ui .guide-search .field-hint { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  article > h2::before, .site-header::after, .page-pager::before, .source-note::before, .lead-plate::after, .guide-agents::before { background: CanvasText; mask-image: none; block-size: 1px; }
+  .page-contents, .guide-notes { border-image: none; }
+  /* The lockup in one system colour. The wordmark is painted through its monochrome artwork as a mask, so it does
+     not depend on a media query inside an image. */
+  .brand-version-face { fill: CanvasText; fill-opacity: 1; stroke: none; }
+  .brand-version-bevel { display: none; }
+  .brand-lockup picture { forced-color-adjust: none; background: CanvasText; -webkit-mask: url("brand/regen-v3-mono.svg") center / 100% 100% no-repeat; mask: url("brand/regen-v3-mono.svg") center / 100% 100% no-repeat; }
+  .brand-lockup img { visibility: hidden; }
+  :focus-visible, .cx-ui :where(.btn, .input, .resource-link, .badge, summary, [tabindex]):focus-visible, .cx-ui .choice:has(input:focus-visible), .cx-ui .cx-native-select:has(> select:focus-visible) { outline: 3px solid Highlight; outline-offset: 3px; }
+  .cx-ui :is(.btn, .badge, .alert, .input, .cx-native-select) { border-color: ButtonText; }
+  .cx-ui :is(.btn, .page-pager a, .code-tools > button) { background-image: none; }
+  /* A mask paints with a background, which forced colours would replace: name the system colour. */
+  .cx-ui :is(.cx-art, .cx-pictogram-art), .cx-ui .cx-pictogram-art[data-art-paint=gradient], .cx-ui [data-icon]:not(.cx-art, .cx-pictogram-art)::before, .cx-ui [data-icon-end]::after, footer::before, footer::after { forced-color-adjust: none; background: CanvasText; }
+  .cx-ui a[data-icon]::before, .cx-ui a[data-icon-end]::after { background: LinkText; }
+  .cx-ui button[data-icon]::before { background: ButtonText; }
+  /* The signal square is a painted mark too; weight and underline restate it. */
+  .docs-navigation a, .page-contents a, article :is(h2, h3, h4, h5, h6):target::after { forced-color-adjust: none; }
+  .docs-navigation a, .page-contents a { background-image: linear-gradient(Highlight 0 0); }
+  .cx-ui .choice:has(input:checked), .cx-ui .btn[aria-pressed=true], .docs-navigation a[aria-current="page"], .page-contents a[aria-current="location"] { color: CanvasText; font-weight: 700; text-decoration: underline; }
+  article :is(h2, h3, h4, h5, h6):target::after { background: Highlight; }
+  article :is(h2, h3, h4, h5, h6):target { text-decoration: underline 2px; }
+  pre[data-code-mark]::before { forced-color-adjust: none; background: Canvas; box-shadow: inset 4px 0 0 Highlight; }
+  pre[data-code-mark] { outline: 2px solid Highlight; outline-offset: -2px; }
+  pre .tk-comment { font-style: italic; }
+  .cx-ui .input:is([type=checkbox], [type=radio]) { accent-color: auto; }
+}
+
+/* carbon:begin generated by carbon/build-kit.mjs from carbon/symbols-source.json; do not edit between the markers.
+   Carbon Design System curated vectors. Copyright IBM Corp. 2016, 2023.
+   Licensed under Apache-2.0; see LICENSE.txt, NOTICE.txt and provenance.json.
+   Generated from symbols-source.json; exact published child geometry retained.
+   MODIFIED by Jan Toennemann <jt@critx.ai>: standalone wrappers converted to named SVG symbols.
+   Upstream commit 571cd549545dd156e11f06fd046eb14efa6a61c3. No IBM endorsement or certification. */
+:root {
+  --carbon-arrow-right: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M14 4 12.9 5.1 18.9 11.2 2 11.2 2 12.8 18.9 12.8 12.9 18.9 14 20 22 12z%22/%3E%3C/svg%3E");
+  --carbon-arrow-left: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M14 26 15.41 24.59 7.83 17 28 17 28 15 7.83 15 15.41 7.41 14 6 4 16 14 26z%22/%3E%3C/svg%3E");
+  --carbon-download: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M26,24v4H6V24H4v4H4a2,2,0,0,0,2,2H26a2,2,0,0,0,2-2h0V24Z%22/%3E%3Cpath d=%22M26 14 24.59 12.59 17 20.17 17 2 15 2 15 20.17 7.41 12.59 6 14 16 24 26 14z%22/%3E%3C/svg%3E");
+  --carbon-list-checked: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16 22H30V24H16z%22/%3E%3Cpath d=%22M14 19.4 12.6 18 6 24.6 3.4 22 2 23.4 6 27.4z%22/%3E%3Cpath d=%22M16 8H30V10H16z%22/%3E%3Cpath d=%22M14 5.4 12.6 4 6 10.6 3.4 8 2 9.4 6 13.4z%22/%3E%3C/svg%3E");
+  --carbon-document: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M25.7,9.3l-7-7C18.5,2.1,18.3,2,18,2H8C6.9,2,6,2.9,6,4v24c0,1.1,0.9,2,2,2h16c1.1,0,2-0.9,2-2V10C26,9.7,25.9,9.5,25.7,9.3&%239;z M18,4.4l5.6,5.6H18V4.4z M24,28H8V4h8v6c0,1.1,0.9,2,2,2h6V28z%22/%3E%3Cpath d=%22M10 22H22V24H10z%22/%3E%3Cpath d=%22M10 16H22V18H10z%22/%3E%3C/svg%3E");
+  --carbon-information: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M17 22 17 14 13 14 13 16 15 16 15 22 12 22 12 24 20 24 20 22 17 22z%22/%3E%3Cpath d=%22M16,8a1.5,1.5,0,1,0,1.5,1.5A1.5,1.5,0,0,0,16,8Z%22/%3E%3Cpath d=%22M16,30A14,14,0,1,1,30,16,14,14,0,0,1,16,30ZM16,4A12,12,0,1,0,28,16,12,12,0,0,0,16,4Z%22/%3E%3C/svg%3E");
+  --carbon-search: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M29,27.5859l-7.5521-7.5521a11.0177,11.0177,0,1,0-1.4141,1.4141L27.5859,29ZM4,13a9,9,0,1,1,9,9A9.01,9.01,0,0,1,4,13Z%22/%3E%3C/svg%3E");
+  --carbon-menu: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M3 18H21V19.5H3z%22/%3E%3Cpath d=%22M3 13.5H21V15H3z%22/%3E%3Cpath d=%22M3 9H21V10.5H3z%22/%3E%3Cpath d=%22M3 4.5H21V6H3z%22/%3E%3C/svg%3E");
+  --carbon-flag: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M6,30H4V2H28l-5.8,9L28,20H6ZM6,18H24.33L19.8,11l4.53-7H6Z%22/%3E%3C/svg%3E");
+  --carbon-book: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M19 10H26V12H19z%22/%3E%3Cpath d=%22M19 15H26V17H19z%22/%3E%3Cpath d=%22M19 20H26V22H19z%22/%3E%3Cpath d=%22M6 10H13V12H6z%22/%3E%3Cpath d=%22M6 15H13V17H6z%22/%3E%3Cpath d=%22M6 20H13V22H6z%22/%3E%3Cpath d=%22M28,5H4A2.002,2.002,0,0,0,2,7V25a2.002,2.002,0,0,0,2,2H28a2.002,2.002,0,0,0,2-2V7A2.002,2.002,0,0,0,28,5ZM4,7H15V25H4ZM17,25V7H28V25Z%22/%3E%3C/svg%3E");
+  --carbon-cube: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M28.5039,8.1362l-12-7a1,1,0,0,0-1.0078,0l-12,7A1,1,0,0,0,3,9V23a1,1,0,0,0,.4961.8638l12,7a1,1,0,0,0,1.0078,0l12-7A1,1,0,0,0,29,23V9A1,1,0,0,0,28.5039,8.1362ZM16,3.1577,26.0156,9,16,14.8423,5.9844,9ZM5,10.7412l10,5.833V28.2588L5,22.4258ZM17,28.2588V16.5742l10-5.833V22.4258Z%22/%3E%3C/svg%3E");
+  --carbon-table-of-contents: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M4 6H22V8H4z%22/%3E%3Cpath d=%22M4 12H22V14H4z%22/%3E%3Cpath d=%22M4 18H22V20H4z%22/%3E%3Cpath d=%22M4 24H22V26H4z%22/%3E%3Cpath d=%22M26 6H28V8H26z%22/%3E%3Cpath d=%22M26 12H28V14H26z%22/%3E%3Cpath d=%22M26 18H28V20H26z%22/%3E%3Cpath d=%22M26 24H28V26H26z%22/%3E%3C/svg%3E");
+  --carbon-flow-data: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M20,23H11.86a4.17,4.17,0,0,0-.43-1L22,11.43A3.86,3.86,0,0,0,24,12a4,4,0,1,0-3.86-5H11.86a4,4,0,1,0,0,2h8.28a4.17,4.17,0,0,0,.43,1L10,20.57A3.86,3.86,0,0,0,8,20a4,4,0,1,0,3.86,5H20v3h8V20H20ZM8,10a2,2,0,1,1,2-2A2,2,0,0,1,8,10ZM24,6a2,2,0,1,1-2,2A2,2,0,0,1,24,6ZM8,26a2,2,0,1,1,2-2A2,2,0,0,1,8,26Zm14-4h4v4H22Z%22/%3E%3C/svg%3E");
+  --carbon-settings-adjust: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M30,8h-4.1c-0.5-2.3-2.5-4-4.9-4s-4.4,1.7-4.9,4H2v2h14.1c0.5,2.3,2.5,4,4.9,4s4.4-1.7,4.9-4H30V8z M21,12c-1.7,0-3-1.3-3-3&%239;s1.3-3,3-3s3,1.3,3,3S22.7,12,21,12z%22/%3E%3Cpath d=%22M2,24h4.1c0.5,2.3,2.5,4,4.9,4s4.4-1.7,4.9-4H30v-2H15.9c-0.5-2.3-2.5-4-4.9-4s-4.4,1.7-4.9,4H2V24z M11,20c1.7,0,3,1.3,3,3&%239;s-1.3,3-3,3s-3-1.3-3-3S9.3,20,11,20z%22/%3E%3C/svg%3E");
+  --carbon-text-line-spacing: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M17 6H30V8H17z%22/%3E%3Cpath d=%22M17 12H27V14H17z%22/%3E%3Cpath d=%22M17 18H30V20H17z%22/%3E%3Cpath d=%22M17 24H27V26H17z%22/%3E%3Cpath d=%22M11.59 13.41 8 9.83 8 9.83 4.41 13.42 3 12 8 7 13 12 11.59 13.41z%22/%3E%3Cpath d=%22M11.59 18.59 8 22.17 8 22.17 4.41 18.58 3 20 8 25 13 20 11.59 18.59z%22/%3E%3C/svg%3E");
+  --carbon-asleep: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M13.5025,5.4136A15.0755,15.0755,0,0,0,25.096,23.6082a11.1134,11.1134,0,0,1-7.9749,3.3893c-.1385,0-.2782.0051-.4178,0A11.0944,11.0944,0,0,1,13.5025,5.4136M14.98,3a1.0024,1.0024,0,0,0-.1746.0156A13.0959,13.0959,0,0,0,16.63,28.9973c.1641.006.3282,0,.4909,0a13.0724,13.0724,0,0,0,10.702-5.5556,1.0094,1.0094,0,0,0-.7833-1.5644A13.08,13.08,0,0,1,15.8892,4.38,1.0149,1.0149,0,0,0,14.98,3Z%22/%3E%3C/svg%3E");
+  --carbon-light: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16,12a4,4,0,1,1-4,4,4.0045,4.0045,0,0,1,4-4m0-2a6,6,0,1,0,6,6,6,6,0,0,0-6-6Z%22 transform=%22translate(0 .005)%22/%3E%3Cpath d=%22M6.854 5.375H8.854V10.333H6.854z%22 transform=%22rotate(-45 7.86 7.856)%22/%3E%3Cpath d=%22M2 15.005H7V17.005000000000003H2z%22/%3E%3Cpath d=%22M5.375 23.147H10.333V25.147H5.375z%22 transform=%22rotate(-45 7.86 24.149)%22/%3E%3Cpath d=%22M15 25.005H17V30.005H15z%22/%3E%3Cpath d=%22M23.147 21.668H25.147V26.625999999999998H23.147z%22 transform=%22rotate(-45 24.152 24.149)%22/%3E%3Cpath d=%22M25 15.005H30V17.005000000000003H25z%22/%3E%3Cpath d=%22M21.668 6.854H26.625999999999998V8.854H21.668z%22 transform=%22rotate(-45 24.152 7.856)%22/%3E%3Cpath d=%22M15 2.005H17V7.005H15z%22/%3E%3C/svg%3E");
+  --carbon-reset: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M18,28A12,12,0,1,0,6,16v6.2L2.4,18.6,1,20l6,6,6-6-1.4-1.4L8,22.2V16H8A10,10,0,1,1,18,26Z%22/%3E%3C/svg%3E");
+  --carbon-logo-github: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill-rule=%22evenodd%22 d=%22M16,2a14,14,0,0,0-4.43,27.28c.7.13,1-.3,1-.67s0-1.21,0-2.38c-3.89.84-4.71-1.88-4.71-1.88A3.71,3.71,0,0,0,6.24,22.3c-1.27-.86.1-.85.1-.85A2.94,2.94,0,0,1,8.48,22.9a3,3,0,0,0,4.08,1.16,2.93,2.93,0,0,1,.88-1.87c-3.1-.36-6.37-1.56-6.37-6.92a5.4,5.4,0,0,1,1.44-3.76,5,5,0,0,1,.14-3.7s1.17-.38,3.85,1.43a13.3,13.3,0,0,1,7,0c2.67-1.81,3.84-1.43,3.84-1.43a5,5,0,0,1,.14,3.7,5.4,5.4,0,0,1,1.44,3.76c0,5.38-3.27,6.56-6.39,6.91a3.33,3.33,0,0,1,.95,2.59c0,1.87,0,3.38,0,3.84s.25.81,1,.67A14,14,0,0,0,16,2Z%22/%3E%3C/svg%3E");
+  --carbon-terminal: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M26,4H6A2,2,0,0,0,4,6V26a2,2,0,0,0,2,2H26a2,2,0,0,0,2-2V6A2,2,0,0,0,26,4Zm0,2v4H6V6ZM6,26V12H26V26Z%22 transform=%22translate(0 .01)%22/%3E%3Cpath d=%22M10.76 16.18 13.58 19.01 10.76 21.84 12.17 23.25 16.41 19.01 12.17 14.77 10.76 16.18z%22/%3E%3C/svg%3E");
+  --carbon-pictogram-conversion: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M31,31.36H19c-0.199,0-0.36-0.161-0.36-0.36v-1.639H7c-0.199,0-0.36-0.161-0.36-0.36v-5.64H1&%239;c-0.199,0-0.36-0.161-0.36-0.36v-14c0-0.199,0.161-0.36,0.36-0.36h5.645v-5.64c0-0.199,0.161-0.36,0.36-0.36H18.64V1&%239;c0-0.199,0.161-0.36,0.36-0.36h12c0.199,0,0.36,0.161,0.36,0.36v4c0,0.199-0.161,0.36-0.36,0.36H19c-0.199,0-0.36-0.161-0.36-0.36&%239;V3.361H7.364v5.28H13c0.199,0,0.36,0.161,0.36,0.36v6.641h5.28v-1.641c0-0.199,0.161-0.36,0.36-0.36h12&%239;c0.199,0,0.36,0.161,0.36,0.36v4c0,0.199-0.161,0.36-0.36,0.36H19c-0.199,0-0.36-0.161-0.36-0.36v-1.639h-5.28v6.639&%239;c0,0.199-0.161,0.36-0.36,0.36H7.36v5.279h11.28V27c0-0.199,0.161-0.36,0.36-0.36h12c0.199,0,0.36,0.161,0.36,0.36v4&%239;C31.36,31.199,31.199,31.36,31,31.36z M19.36,30.64h11.28v-3.28H19.36V30.64z M1.36,22.641h11.28V9.361H1.36V22.641z M19.36,17.641&%239;h11.28v-3.279H19.36V17.641z M19.36,4.64h11.28V1.36H19.36V4.64z M11.004,19.361h-8V18.64h8V19.361z M11.004,16.36h-8v-0.72h8V16.36&%239;z M11.004,13.361h-8v-0.72h8V13.361z%22/%3E%3C/svg%3E");
+  --carbon-pictogram-trace: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16,31.36C7.53,31.36,0.64,24.47,0.64,16&%239;c0-5.103,2.501-9.632,6.342-12.427c0.486-0.388,1.015-0.727,1.576-1.007C10.764,1.339,13.302,0.64,16,0.64&%239;c8.47,0,15.36,6.89,15.36,15.36S24.47,31.36,16,31.36z M4.244,7.284C2.433,9.721,1.36,12.738,1.36,16&%239;c0,8.072,6.567,14.64,14.64,14.64c2.436,0,4.734-0.598,6.757-1.654l-6.143-10.64c-1.23,0.647-2.63,1.015-4.114,1.015&%239;c-4.885,0-8.86-3.975-8.86-8.86C3.64,9.366,3.854,8.282,4.244,7.284z M17.237,17.984l6.149,10.651&%239;C27.723,26.092,30.64,21.38,30.64,16c0-8.073-6.567-14.64-14.64-14.64c-1.008,0-1.992,0.103-2.943,0.297&%239;c3.642,0.227,6.695,2.665,7.83,5.983H24v0.72h-2.901c0.171,0.686,0.262,1.402,0.262,2.14c0,1.105-0.204,2.164-0.575,3.14H24v0.72&%239;h-3.525C19.751,15.848,18.624,17.104,17.237,17.984z M7.418,4.146C5.555,5.639,4.36,7.933,4.36,10.5c0,4.488,3.652,8.14,8.14,8.14&%239;c3.093,0,5.788-1.733,7.165-4.28H10v-0.72h10.01c0.3-0.714,0.501-1.48,0.585-2.28H8v-0.72h12.639&%239;c0.001-0.047,0.001-0.093,0.001-0.14c0-0.74-0.099-1.458-0.285-2.14H10V7.64h10.121c-1.16-3.082-4.139-5.28-7.621-5.28&%239;c-1.294,0-2.52,0.304-3.607,0.844C8.382,3.489,7.889,3.804,7.418,4.146z%22/%3E%3C/svg%3E");
+  --carbon-pictogram-round-trip: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M4.746,31.255L0.491,27l4.255-4.255l0.509,0.51L1.869,26.64H29c0.904,0,1.64-0.735,1.64-1.64v-9h0.721v9 c0,1.302-1.059,2.36-2.36,2.36H1.869l3.385,3.385L4.746,31.255z M1.36,16H0.64V7c0-1.301,1.059-2.36,2.36-2.36h27.131l-3.386-3.386 l0.51-0.509L31.509,5l-4.254,4.254l-0.51-0.509l3.386-3.386H3C2.096,5.36,1.36,6.096,1.36,7V16z%22/%3E%3C/svg%3E");
+}
+[data-icon="arrow-right"], [data-icon-end="arrow-right"] { --cx-icon: var(--carbon-arrow-right); }
+[data-icon="arrow-left"], [data-icon-end="arrow-left"] { --cx-icon: var(--carbon-arrow-left); }
+[data-icon="download"], [data-icon-end="download"] { --cx-icon: var(--carbon-download); }
+[data-icon="list-checked"], [data-icon-end="list-checked"] { --cx-icon: var(--carbon-list-checked); }
+[data-icon="document"], [data-icon-end="document"] { --cx-icon: var(--carbon-document); }
+[data-icon="information"], [data-icon-end="information"] { --cx-icon: var(--carbon-information); }
+[data-icon="search"], [data-icon-end="search"] { --cx-icon: var(--carbon-search); }
+[data-icon="menu"], [data-icon-end="menu"] { --cx-icon: var(--carbon-menu); }
+[data-icon="flag"], [data-icon-end="flag"] { --cx-icon: var(--carbon-flag); }
+[data-icon="book"], [data-icon-end="book"] { --cx-icon: var(--carbon-book); }
+[data-icon="cube"], [data-icon-end="cube"] { --cx-icon: var(--carbon-cube); }
+[data-icon="table-of-contents"], [data-icon-end="table-of-contents"] { --cx-icon: var(--carbon-table-of-contents); }
+[data-icon="flow-data"], [data-icon-end="flow-data"] { --cx-icon: var(--carbon-flow-data); }
+[data-icon="settings-adjust"], [data-icon-end="settings-adjust"] { --cx-icon: var(--carbon-settings-adjust); }
+[data-icon="text-line-spacing"], [data-icon-end="text-line-spacing"] { --cx-icon: var(--carbon-text-line-spacing); }
+[data-icon="asleep"], [data-icon-end="asleep"] { --cx-icon: var(--carbon-asleep); }
+[data-icon="light"], [data-icon-end="light"] { --cx-icon: var(--carbon-light); }
+[data-icon="reset"], [data-icon-end="reset"] { --cx-icon: var(--carbon-reset); }
+[data-icon="logo-github"], [data-icon-end="logo-github"] { --cx-icon: var(--carbon-logo-github); }
+[data-icon="terminal"], [data-icon-end="terminal"] { --cx-icon: var(--carbon-terminal); }
+[data-icon="pictogram-conversion"], [data-icon-end="pictogram-conversion"] { --cx-icon: var(--carbon-pictogram-conversion); }
+[data-icon="pictogram-trace"], [data-icon-end="pictogram-trace"] { --cx-icon: var(--carbon-pictogram-trace); }
+[data-icon="pictogram-round-trip"], [data-icon-end="pictogram-round-trip"] { --cx-icon: var(--carbon-pictogram-round-trip); }
+/* carbon:end */
+
+/* Page state supplies the outline and place; destinations select their own ink. */
+[data-guide-group="transform"] { --rail: var(--context-ink); }
+[data-guide-group="check"] { --rail: var(--verdigris-ink); }
+[data-guide-group="requirements"] { --rail: var(--fluorite-ink); }
+[data-guide-group="build"] { --rail: var(--identity-second-ink); }
+[data-guide-group="inside"], [data-guide-group="lookup"] { --rail: var(--half-ink); }
+@media screen and (forced-colors: none) {
+  .nav-group[data-guide-group]::before,
+  .nav-group[data-guide-group]:has(+ ul a[aria-current]),
+  .cx-ui .group-place,
+  .page-pager [data-guide-group]::before, .page-pager [data-guide-group]::after,
+  .cx-ui .explore-title[data-guide-group]::after { color: var(--rail); }
+  .cx-ui .group-place { background: none; border-color: var(--line); }
+  .docs-navigation ul[data-guide-group]:has(a:is([aria-current], :hover, :focus-visible)) {
+    background: linear-gradient(var(--rail) 0 0) 2.5px center / 1px calc(100% - 1.25rem) no-repeat;
+  }
+  :root[data-guide-group] :is(.docs-navigation, .page-contents) a[aria-current] {
+    background-image: linear-gradient(var(--rail) 0 0);
+  }
+}
+@media print { [data-guide-group] { --rail: currentColor; } }
+@media (forced-colors: active) { [data-guide-group] { --rail: CanvasText; } }
+
+/* Guide route map. The trunk turns below its last station and feeds both
+   branches. Reference districts have stops but no connecting line. */
+.route-map {
+  --pin: .52rem;
+  position: relative; padding-block-end: 3rem;
+  border-block-end: 1px solid var(--line); font: 400 .875rem/1.25 var(--cx-content);
+}
+.map-routes, .map-districts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; }
+.route-map :is(ol, ul) { display: block; margin: 0; padding: 0; list-style: none; }
+.route-map li { margin: 0; }
+.route-map .map-group h2 {
+  display: flex; align-items: center; gap: .5rem; margin: 0; padding: .25rem 0;
+  font: 600 1rem/1.25 var(--cx-content); color: var(--rail); --cx-art-size: 1rem;
+}
+.route-map a {
+  display: flex; align-items: center; position: relative; min-height: 1.5rem;
+  padding: .18rem .25rem .18rem 1.55rem; color: var(--ink); text-decoration: none;
+}
+.route-map a::before {
+  content: ""; position: absolute; inset-inline-start: var(--pin); top: 50%;
+  width: .47rem; height: .47rem; box-sizing: border-box; border: 2px solid var(--rail);
+  border-radius: 50%; background: var(--void); transform: translate(-50%, -50%); z-index: 1;
+}
+.map-routes a::after {
+  content: ""; position: absolute; inset: 0 auto 0 var(--pin); border-inline-start: 2px solid var(--rail); margin-left: -1px;
+}
+.map-transform li:first-child a::after { top: 50%; }
+.map-branches li:last-child a::after { bottom: 50%; }
+.route-map a[aria-current] { font-weight: 600; }
+.route-map a[aria-current]::before { background: var(--rail); }
+.route-map a:is(:hover, :focus-visible) { color: var(--rail); text-decoration: underline; background: var(--context-plane); }
+.route-map a:is(:hover, :focus-visible)::before { width: .65rem; height: .65rem; background: var(--rail); }
+.map-branches { display: grid; grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: auto 1fr; }
+.map-branches > .map-group { grid-column: 2; }
+.map-branches h2 { position: relative; }
+.map-trunk { display: flex; flex-direction: column; }
+.map-trunk .map-check { flex: 1; display: flex; flex-direction: column; }
+.map-trunk .map-check::after { content: ""; flex: 1; margin-inline-start: calc(var(--pin) - 1px); border-inline-start: 2px solid var(--rail); }
+.route-map :is(.map-check, .map-build) h2 { margin-top: .375rem; }
+.map-trunk::after, .map-branches::before {
+  content: ""; pointer-events: none; border: solid var(--rail);
+}
+.map-trunk::after {
+  margin: 0 -1rem 0 calc(var(--pin) - 1px); height: .75rem; border-width: 0 0 2px 2px; border-bottom-left-radius: .5rem;
+}
+.map-branches::before {
+  grid-area: 1 / 1 / span 2; margin: .85rem 0 0 -1.125rem; width: 1rem; border-width: 2px 0 0 2px; border-top-left-radius: .5rem;
+}
+.map-build h2::after { content: ""; position: absolute; left: -1.125rem; width: 1rem; border-top: 2px solid var(--rail); }
+.map-districts { grid-template-columns: 3fr 2fr; gap: 1.25rem; margin-top: 1rem; padding-top: .5rem; border-top: 1px solid var(--line); }
+.map-districts .map-group h2 { font-size: .9375rem; }
+.map-districts ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.map-inside ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.map-districts a { font-size: .8125rem; padding-inline-start: 1rem; }
+.map-districts a::before { --pin: .3rem; border-width: 1px; width: .35rem; height: .35rem; }
+.map-outcome {
+  visibility: hidden; position: absolute; inset: auto 0 0; height: 2.75rem; box-sizing: border-box; align-content: center;
+  padding: .25rem .5rem; color: var(--ink); background: var(--surface); font-size: .875rem; pointer-events: none;
+}
+.route-map a:focus-visible + .map-outcome, .route-map:not(:has(a:focus-visible)) a:hover + .map-outcome { visibility: visible; }
+/* The map is the page outline. Keep the utility links but give the space
+   above the map to its title rather than a second navigation disclosure. */
+.docs-map > .page-contents { display: none; }
+.docs-map > main { padding-top: 1rem; }
+.cx-type .docs-map article > h1 { margin-block: .5rem; }
+.cx-type .docs-map article > h1 + p { margin-top: .25rem; }
+.cx-type article > .route-map { margin-top: 1rem; }
+@media screen and (max-width: 40rem), screen and (54rem < width <= 60rem) {
+  .map-outcome { position: fixed; z-index: 3; padding-inline: 1rem; height: 4rem; }
+  .map-routes, .map-districts, .map-districts ul { display: block; }
+  .map-trunk { padding-bottom: 0; }
+  .map-trunk::after { display: none; }
+  .map-branches { margin-left: 1.75rem; }
+  .map-branches::before { grid-row: 1; margin: 0 0 -.85rem calc(var(--pin) - 1.75rem - 1px); width: 0; border-width: 0 0 0 2px; }
+  .map-branches h2::after { content: ""; position: absolute; left: calc(var(--pin) - 1.75rem); width: 1rem; border-top: 2px solid var(--rail); }
+  .route-map a { min-height: 44px; font-size: .9375rem; scroll-margin-block-end: 4.5rem; }
+  .map-lookup { margin-top: 1rem; }
+}
+@media print {
+  .route-map, .map-routes, .map-districts, .map-districts ul, .map-trunk, .map-branches { display: block; border: 0; padding: 0; }
+  .route-map { columns: 2; column-gap: 1.5rem; }
+  .route-map .map-group { break-inside: avoid; margin-bottom: .75rem; }
+  .route-map :is(ul, ol) { padding-left: 1.5rem; list-style: revert; }
+  .route-map li { break-inside: avoid; }
+  .route-map a { display: inline; padding: 0; }
+  .route-map ::before, .route-map ::after { display: none; }
+  .map-outcome { position: static; visibility: visible; display: block; height: auto; padding: 0; background: none; color: #222; }
+}
+@media (forced-colors: active) {
+  .route-map a::before { background: Canvas; border-color: LinkText; }
+  .route-map a[aria-current]::before { background: Highlight; }
+}

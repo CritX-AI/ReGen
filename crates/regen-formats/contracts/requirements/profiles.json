@@ -1,0 +1,61 @@
+{
+ "format": "regen.requirements-profiles/1",
+ "profiles": [
+  {
+   "cli": "reqif",
+   "id": "reqif12-xsd20110401-utf8",
+   "feature": "reqif",
+   "media_type": "application/x-reqif",
+   "extension": "reqif",
+   "value_relation": "reqif-values",
+   "model": "reqif.model.json"
+  },
+  {
+   "cli": "rst",
+   "id": "rst-docutils023-blocks",
+   "feature": "rst",
+   "media_type": "text/x-rst",
+   "extension": "rst",
+   "value_relation": "rst-values",
+   "model": "rst-needs.model.json",
+   "note": "rst-needs with an empty configuration: every directive is carried uninterpreted"
+  },
+  {
+   "cli": "rst-needs",
+   "id": "rst-sphinx-needs92",
+   "feature": "rst",
+   "media_type": "text/x-rst",
+   "extension": "rst",
+   "value_relation": "rst-needs-values",
+   "model": "rst-needs.model.json",
+   "resource": "needs configuration (TOML, [needs])"
+  },
+  {
+   "cli": "needs-json",
+   "id": "needs-json-format1",
+   "feature": "rst",
+   "media_type": "application/json",
+   "extension": "json",
+   "value_relation": "needs-json-values",
+   "model": "needs-json.model.json"
+  },
+  {
+   "cli": "sysml",
+   "id": "sysml20-textual-requirements",
+   "feature": "sysml",
+   "media_type": "text/x-sysml",
+   "extension": "sysml",
+   "value_relation": "sysml-values",
+   "model": "sysml.model.json"
+  },
+  {
+   "cli": "sysml-json",
+   "id": "sysml20-api-20250201-elements",
+   "feature": "sysml-json",
+   "media_type": "application/json",
+   "extension": "json",
+   "value_relation": "sysml-json-values",
+   "model": "sysml-json.model.json"
+  }
+ ]
+}

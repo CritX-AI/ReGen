@@ -1,0 +1,17 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST to JSON: seed",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "Lock",
+   "input": "inputs/requirements/lock.rst",
+   "candidate": "inputs/requirements/lock.rst.json",
+   "input_elements": "inputs/requirements/lock.rst-needs.elements.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  }
+ ]
+}

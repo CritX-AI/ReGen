@@ -1,0 +1,153 @@
+{
+  "format": "regen.upstream-pins/1",
+  "materializer": "scripts/materialize_upstream.py",
+  "suites": [
+    {
+      "suite": "json",
+      "name": "JSONTestSuite",
+      "repository": "https://github.com/nst/JSONTestSuite",
+      "revision": "1ef36fa01286573e846ac449e8683f8833c5b26a",
+      "license": "MIT",
+      "attribution": "Copyright (c) 2016 Nicolas Seriot; MIT.",
+      "license_file": {
+        "path": "json/LICENSE",
+        "bytes": 1071,
+        "sha256": "8bd0e0578be788c617ea01d18b2a8146e3746ae50bddadc65a5f9d3aad08ad49"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/nst/JSONTestSuite/tar.gz/1ef36fa01286573e846ac449e8683f8833c5b26a",
+          "bytes": 63179698,
+          "sha256": "32ab2fb37cc26679dbd9164dbb7053bcef10134643d53cb0cef45de7680dcdcc"
+        }
+      ],
+      "selection": "LICENSE, README.md (materialized as README.upstream) and all 318 test_parsing/*.json files.",
+      "files": "json/files.json",
+      "cases": "json/cases.json"
+    },
+    {
+      "suite": "yaml",
+      "name": "yaml-test-suite data",
+      "repository": "https://github.com/yaml/yaml-test-suite",
+      "revision": "6ad3d2c62885d82fc349026c136ef560838fdf3d",
+      "license": "MIT",
+      "attribution": "Copyright (c) 2016-2020 Ingy döt Net; MIT. The license text is the same project's main source at da267a5c4782e7361e82889e76c0dc7df0e1e870 because the data branch omits it.",
+      "license_file": {
+        "path": "yaml/LICENSE",
+        "bytes": 1075,
+        "sha256": "c9562189164244554a69ab3f29d2d93ed9492c165723aaaa5fffc932cdbbfc85"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/yaml/yaml-test-suite/tar.gz/6ad3d2c62885d82fc349026c136ef560838fdf3d",
+          "bytes": 99745,
+          "sha256": "797af50e3f9321f9fd40f8457f8f12f56108c1580653456dca2064cd3c298a8a"
+        },
+        {
+          "id": "license",
+          "kind": "file",
+          "url": "https://raw.githubusercontent.com/yaml/yaml-test-suite/da267a5c4782e7361e82889e76c0dc7df0e1e870/License",
+          "bytes": 1075,
+          "sha256": "c9562189164244554a69ab3f29d2d93ed9492c165723aaaa5fffc932cdbbfc85"
+        }
+      ],
+      "selection": "Every regular file of every data-branch case directory that has an in.yaml, numbered variants included: 402 cases.",
+      "files": "yaml/files.json",
+      "cases": "yaml/cases.json"
+    },
+    {
+      "suite": "toml",
+      "name": "toml-test",
+      "repository": "https://github.com/toml-lang/toml-test",
+      "revision": "08ed8697864548b3cdb4b8decbf496bef47e1c82",
+      "tag": "v2.1.0",
+      "license": "MIT",
+      "attribution": "Copyright (c) 2018 TOML authors; MIT.",
+      "license_file": {
+        "path": "toml/LICENSE",
+        "bytes": 1079,
+        "sha256": "01ef58ee6449fa01a284c10808e27800d66bfea271bc29281125ff8e5642b86f"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/toml-lang/toml-test/tar.gz/08ed8697864548b3cdb4b8decbf496bef47e1c82",
+          "bytes": 98350,
+          "sha256": "2293a0b80a673c6dcc5c74eceb930d99f8396d2adf42afd61f26dd4fae6e144d"
+        }
+      ],
+      "selection": "LICENSE, README.md (materialized as README.upstream), tests/files-toml-1.1.0, the 680 .toml inputs it lists and the typed .json oracle of each valid input.",
+      "files": "toml/files.json",
+      "cases": "toml/cases.json"
+    },
+    {
+      "suite": "commonmark",
+      "name": "CommonMark specification",
+      "repository": "https://github.com/commonmark/commonmark-spec",
+      "revision": "9103e341a973013013bb1a80e13567007c5cef6f",
+      "tag": "0.31.2",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "Copyright (C) 2014-16 John MacFarlane; CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Changes made by materialization: the 652 example pairs are extracted from spec.txt with the visible arrow U+2192 decoded to TAB, as in the upstream test extractor. No candidate-produced HTML.",
+      "license_file": {
+        "path": "commonmark/LICENSE",
+        "bytes": 2792,
+        "sha256": "3e4806ba6f20073e8ce40da5a0c4b59f7f44287965f538e195a4d734d833557b"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/commonmark/commonmark-spec/tar.gz/9103e341a973013013bb1a80e13567007c5cef6f",
+          "bytes": 75286,
+          "sha256": "ff2a2dfbda6132fb6ae619f09e22a783f652a9f439eb413e13bc7d2154fa8e63"
+        }
+      ],
+      "selection": "LICENSE and spec.txt; the Markdown and expected-HTML bodies of all 652 examples are derived from spec.txt.",
+      "files": "commonmark/files.json",
+      "cases": "commonmark/cases.json"
+    },
+    {
+      "suite": "csv-spectrum",
+      "name": "csv-spectrum",
+      "repository": "https://github.com/max-mapper/csv-spectrum",
+      "revision": "d30e80f8b99d2eecb3778f1d7b9ed1cb425502ec",
+      "license": "BSD-2-Clause",
+      "attribution": "Max Ogden; package.json declares BSD-2-Clause.",
+      "license_file": {
+        "path": "csv-spectrum/package.json",
+        "bytes": 475,
+        "sha256": "d3f24d28af40679704bcb13e0c99078ecf0860619325f1cb27c858d72c64a5c2"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/max-mapper/csv-spectrum/tar.gz/d30e80f8b99d2eecb3778f1d7b9ed1cb425502ec",
+          "bytes": 3013,
+          "sha256": "5b8ddb407b11fc44cf363041a5372c003adc801f13078a279ba726e81850a7ed"
+        }
+      ],
+      "selection": "All twelve CSV files and their JSON expectations; package.json for the licence declaration.",
+      "files": "csv-spectrum/files.json",
+      "cases": "csv-spectrum/cases.json"
+    },
+    {
+      "suite": "xml",
+      "name": "W3C XML Conformance Test Suite",
+      "repository": "https://www.w3.org/XML/Test/",
+      "release": "20130923",
+      "license": "Collection terms in the original W3C suite; XMLTEST terms in readme.html and IBM terms in ibm_oasis_readme.txt.",
+      "attribution": "Copyright (C) 1998 James Clark; the W3C suite also includes Sun Microsystems, Fuji Xerox, OASIS/NIST, IBM and Edinburgh contributors. Individual files retain their notices.",
+      "license_file": {"path":"xml/readme.html","bytes":1952,"sha256":"177d19f580f2ca934e32de21116a5aa3ff48f381591c23991039aa1a1ed2e981"},
+      "archives": [{"id":"xmlts","kind":"tar.gz","url":"https://www.w3.org/XML/Test/xmlts20130923.tar.gz","bytes":641522,"sha256":"9b61db9f5dbffa545f4b8d78422167083a8568c59bd1129f94138f936cf6fc1f"}],
+      "selection": "Mandatory namespace-enabled XML 1.0 Fifth Edition and Namespaces 1.0 cases whose document entity determines well-formedness without reading an external resource. Internal subsets, incompatible encodings and references to externally declared entities are counted separately as boundary controls. The case manifest accounts for the remaining catalog entries by collection and reason.",
+      "files": "xml/files.json",
+      "cases": "xml/cases.json"
+    }
+  ]
+}

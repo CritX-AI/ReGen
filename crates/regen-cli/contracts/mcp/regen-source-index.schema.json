@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-source-index:1",
+  "title": "Source index",
+  "description": "Node addresses, kinds and byte spans bound to the source digest. Formats: json, yaml, toml, jsonl, commonmark, yaml-frontmatter, toml-frontmatter, csv (csv feature).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "source"],
+  "properties": {
+    "format": {"type": "string", "maxLength": 32},
+    "source": {"$ref": "#/$defs/artifact"},
+    "max_result_bytes": {"type": "integer", "minimum": 1024, "maximum": 8388608}
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content": {"type": "string", "maxLength": 4194304},
+        "content_base64": {"type": "string", "maxLength": 5592408},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    }
+  },
+  "examples": [{"format": "json", "source": {"content": "{\"n\":1}"}}]
+}

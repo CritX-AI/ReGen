@@ -1,0 +1,183 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:regen:formats:requirements-mapping:1",
+ "title": "ReGen requirements mapping",
+ "description": "What a conversion between two requirements formats cannot take from its source: names that differ between the formats, and the values a target format requires and the source does not hold. Supplied as a resource and bound by digest; an absent member means names are carried unchanged, and a required value that is absent refuses the conversion.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format"
+ ],
+ "properties": {
+  "format": {
+   "const": "regen.requirements-mapping/1"
+  },
+  "identity": {
+   "enum": [
+    "identifier",
+    "foreign-id"
+   ],
+   "description": "identifier: an item's key is its ReqIF IDENTIFIER, need id or SysML short name. foreign-id: the key of a ReqIF item is its ReqIF.ForeignID value."
+  },
+  "reqif": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "timestamp": {
+     "type": "string",
+     "description": "The xsd:dateTime written as LAST-CHANGE of every element and as CREATION-TIME."
+    },
+    "source_tool": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "foreign_id": {
+     "enum": [
+      "write",
+      "omit"
+     ]
+    },
+    "string_max_length": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "integer_min": {
+     "type": "integer"
+    },
+    "integer_max": {
+     "type": "integer"
+    },
+    "real_min": {
+     "type": "number"
+    },
+    "real_max": {
+     "type": "number"
+    },
+    "real_accuracy": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "text_attribute": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "title_attribute": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "heading_attribute": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "types": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "links": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "attributes": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    }
+   }
+  },
+  "needs": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "types": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "links": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "fields": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    }
+   }
+  },
+  "sysml": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "types": {
+     "type": "object",
+     "additionalProperties": {
+      "enum": [
+       "requirement",
+       "requirement def",
+       "verification",
+       "verification def",
+       "part",
+       "part def",
+       null
+      ]
+     }
+    },
+    "links": {
+     "type": "object",
+     "additionalProperties": {
+      "enum": [
+       "satisfy",
+       "verify",
+       "derive",
+       "refine",
+       "dependency",
+       null
+      ]
+     }
+    },
+    "attributes": {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   },
+   "description": "null excludes the items of a type, a link type or an attribute; the exclusion is recorded under the policy mapping-exclusion."
+  }
+ }
+}

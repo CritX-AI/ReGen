@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:formats:measure-cases:1",
+  "title": "ReGen measurement cases",
+  "description": "The /1 shape may change between releases. A frozen population for regen measure --cases: every case with its input and, optionally, a candidate output measured instead of running the adapter, a reference, and the outcome expected of it. Paths are relative to the authorized root. The population is frozen by its digest (members with their source and reference digests and, for a source this build cannot read, the digest of the element list supplied for it); a caller passes the expected digest to refuse a changed set. A case with a candidate is measured as a pair: the two formats need no conversion of this build, and a side it cannot read is measured from input_elements or candidate_elements. Expected outputs and expectations are written before the candidate runs and are never produced or refreshed by it. Native validation additionally checks that ids are unique and that element lists, a rule trace and a reconstruction belong to a case with a candidate.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "title", "cases"],
+  "properties": {
+    "format": {"const": "regen.measure-cases/1"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 80},
+    "reference_origin": {"type": "string", "minLength": 1, "maxLength": 104, "description": "authored, engine:NAME or suite:NAME; where the references came from."},
+    "cases": {"type": "array", "minItems": 1, "maxItems": 256, "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "input"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 14},
+        "input": {"type": "string", "minLength": 1, "maxLength": 512},
+        "candidate": {"type": "string", "minLength": 1, "maxLength": 512, "description": "A supplied output to measure instead of running the adapter (pair mode)."},
+        "input_elements": {"type": "string", "minLength": 1, "maxLength": 512, "description": "The element list (regen.element-list/1) of an input this build cannot read. Its digest is part of the population digest."},
+        "candidate_elements": {"type": "string", "minLength": 1, "maxLength": 512, "description": "The element list (regen.element-list/1) of a candidate in a format this build cannot read."},
+        "rule_trace": {"type": "string", "minLength": 1, "maxLength": 512, "description": "The candidate's own account of the rule each element followed (regen.rule-trace/1), for the table --rules supplies."},
+        "inverse_candidate": {"type": "string", "minLength": 1, "maxLength": 512, "description": "The candidate's own reconstruction of the input from its output, for the round-trip laws."},
+        "reference": {"type": "string", "minLength": 1, "maxLength": 512},
+        "expect": {"type": "object", "additionalProperties": false, "required": ["outcome"],
+          "properties": {"outcome": {"enum": ["completed", "refused"]}, "code": {"type": "string", "minLength": 1, "maxLength": 64, "description": "The refusal code, for a refused outcome."}}},
+        "hold": {"type": "string", "minLength": 1, "maxLength": 200, "description": "A recorded reason to hold the case: it runs, and its outcome is counted as held."}
+      }}}
+  }
+}

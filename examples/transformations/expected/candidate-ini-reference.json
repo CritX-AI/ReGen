@@ -1,0 +1,6 @@
+[
+  {"id": "exercise.rules", "state": "unsupported"},
+  {"id": "agreement.bytes", "value": 0, "of": 1, "checked_by": "host"},
+  {"id": "agreement.values", "value": 0, "of": 1, "checked_by": "comparator"},
+  {"id": "agreement.elements", "value": 14, "of": 16, "checked_by": "host"}
+]

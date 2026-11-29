@@ -1,0 +1,79 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "JSON to SysML v2: authored fixtures",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "Lock",
+   "input": "inputs/requirements/sysml/lock.json",
+   "reference": "inputs/requirements/sysml/lock.sysml",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "trace",
+   "label": "Relations",
+   "input": "inputs/requirements/sysml/trace.json",
+   "reference": "inputs/requirements/sysml/trace.canonical.sysml",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "carried",
+   "label": "Carried",
+   "input": "inputs/requirements/sysml/carried.json",
+   "reference": "inputs/requirements/sysml/carried.canonical.sysml",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "refused-shape",
+   "label": "Not placed",
+   "input": "inputs/requirements/sysml/refused-shape.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_sysml_shape"
+   }
+  },
+  {
+   "id": "refused-name",
+   "label": "Unprintable",
+   "input": "inputs/requirements/sysml/refused-name.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_sysml_name"
+   }
+  },
+  {
+   "id": "refused-opaque",
+   "label": "No token",
+   "input": "inputs/requirements/sysml/refused-opaque.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_sysml_opaque"
+   }
+  },
+  {
+   "id": "refused-null",
+   "label": "Null",
+   "input": "inputs/requirements/sysml/refused-null.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "json_sysml_null"
+   }
+  },
+  {
+   "id": "refused-comment-end",
+   "label": "Comment end",
+   "input": "inputs/requirements/sysml/refused-comment-end.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_sysml_text_comment_end"
+   }
+  }
+ ]
+}

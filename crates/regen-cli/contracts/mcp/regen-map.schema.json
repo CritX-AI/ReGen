@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-map:1",
+  "title": "Map a report",
+  "description": "Map Clippy JSON Lines, SARIF 2.1.0 or JUnit XML (xml feature) with a supplied TOML mapping. Fields address the original report; bind analyzed files in sources for source ranges.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "source": {
+      "$ref": "#/$defs/artifact"
+    },
+    "mapping": {
+      "$ref": "#/$defs/artifact"
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 254,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["uri", "artifact"],
+        "properties": {
+          "uri": {"type": "string"},
+          "artifact": {"$ref": "#/$defs/artifact"}
+        }
+      }
+    },
+    "max_result_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 8388608
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mapping_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4194304
+        },
+        "report_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4194304
+        },
+        "output_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8388608
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "work": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16000000
+        }
+      }
+    }
+  },
+  "required": [
+    "source",
+    "mapping"
+  ],
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string",
+          "maxLength": 4194304
+        },
+        "content_base64": {
+          "type": "string",
+          "maxLength": 5592408
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "mapping": {
+        "content": "source='json'\ndialect='junit'\nrows='$'\n[fields]\ncase='name:string'"
+      },
+      "source": {
+        "content": "[{\"name\":\"example\"}]"
+      }
+    }
+  ]
+}

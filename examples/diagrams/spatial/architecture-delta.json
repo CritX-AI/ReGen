@@ -1,0 +1,30 @@
+{
+  "format": "regen.diagram/1",
+  "id": "teaching-architecture-delta",
+  "title": "Teaching comparison: introduce a work queue",
+  "description": "Invented before/after snapshots demonstrate comparison semantics. They are not a report of an actual migration, an execution record, or a migration plan.",
+  "root": "comparison",
+  "views": [{
+    "id": "comparison",
+    "title": "Direct dispatch and queued dispatch",
+    "description": "The same stable identities and union slots are compared. The renderer computes additions, removals, semantic edits, an explicit move, and a relationship rewire from these typed snapshots.",
+    "size": "fit",
+    "layout": {"kind": "architecture_delta", "before": "Illustrative direct dispatch", "after": "Illustrative queued dispatch"},
+    "nodes": [
+      {"id":"storefront","label":"Storefront","data":{"kind":"delta","before":{"label":"Storefront","role":"input","version":"v1","position":{"column":0,"row":0}},"after":{"label":"Storefront","role":"input","version":"v1","position":{"column":0,"row":0}}}},
+      {"id":"api","label":"Order API","focal":true,"description":"A synthetic implementation change, not an observed deployment.","data":{"kind":"delta","before":{"label":"Order API","version":"v1","properties":[{"name":"mode","value":"direct"}],"position":{"column":0,"row":1}},"after":{"label":"Order API","version":"v2","properties":[{"name":"mode","value":"enqueue"}],"position":{"column":0,"row":1}}}},
+      {"id":"dispatcher","label":"Legacy dispatcher","data":{"kind":"delta","before":{"label":"Legacy dispatcher","version":"v1","position":{"column":1,"row":0}},"after":null}},
+      {"id":"queue","label":"Work queue","data":{"kind":"delta","before":null,"after":{"label":"Work queue","role":"store","version":"v1","position":{"column":1,"row":0}}}},
+      {"id":"worker","label":"Fulfilment worker","data":{"kind":"delta","before":{"label":"Fulfilment worker","version":"v1","position":{"column":1,"row":1}},"after":{"label":"Fulfilment worker","version":"v1","position":{"column":1,"row":2}}}},
+      {"id":"orders","label":"Order store","data":{"kind":"delta","before":{"label":"Order store","role":"store","version":"schema1","position":{"column":0,"row":2}},"after":{"label":"Order store","role":"store","version":"schema1","position":{"column":0,"row":2}}}}
+    ],
+    "edges": [
+      {"id":"request","before":{"from":"storefront","to":"api","label":"CREATE"},"after":{"from":"storefront","to":"api","label":"CREATE"}},
+      {"id":"submission","before":{"from":"api","to":"dispatcher","label":"SUBMIT"},"after":{"from":"api","to":"queue","label":"SUBMIT"}},
+      {"id":"legacy-work","before":{"from":"dispatcher","to":"worker","label":"DISPATCH"},"after":null},
+      {"id":"queued-work","before":null,"after":{"from":"queue","to":"worker","label":"CONSUME"}},
+      {"id":"persist","before":{"from":"worker","to":"orders","label":"WRITE"},"after":{"from":"worker","to":"orders","label":"WRITE"}}
+    ],
+    "notes": ["Seven exact changes are computed; no authored status field is accepted.","The explicit worker slot change is presentation movement, not proof of host relocation."]
+  }]
+}

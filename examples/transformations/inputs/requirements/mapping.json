@@ -1,0 +1,25 @@
+{
+ "format": "regen.requirements-mapping/1",
+ "identity": "identifier",
+ "reqif": {
+  "timestamp": "2026-11-11T09:00:00Z",
+  "source_tool": "hand-made example",
+  "title": "Door lock controller",
+  "string_max_length": 4000,
+  "foreign_id": "write"
+ },
+ "needs": {
+  "types": {},
+  "links": {},
+  "fields": {}
+ },
+ "sysml": {
+  "types": {
+   "req": "requirement",
+   "test": "verification"
+  },
+  "links": {
+   "verifies": "verify"
+  }
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "needs.json to Sphinx-Needs RST: titles required, residue refused",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "title-missing",
+   "input": "inputs/requirements/rst/refused/title-missing.needs.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_needs_title_missing"
+   }
+  },
+  {
+   "id": "residue",
+   "input": "inputs/requirements/rst/built.needs.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_residue_refused"
+   }
+  }
+ ]
+}

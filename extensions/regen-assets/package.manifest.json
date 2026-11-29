@@ -1,0 +1,22 @@
+{
+  "format": "regen.extension-source-package/1",
+  "package": "regen-assets",
+  "version": "2.0.0",
+  "original_source_license": "Apache-2.0",
+  "default_features": [],
+  "features": {"native": "Explicit process-backed engine only; no acquisition, compilation, installation or trust registration"},
+  "rust_dependencies": {"regen-core":"../../crates/regen-core", "regen-formats":{"path":"../../crates/regen-formats","default_features":false,"features":["json"]},"serde":"workspace","serde_json":"workspace"},
+  "profiles": ["asset-inventory-and-opaque-copy", "css-pinned-asset-transform", "javascript-pinned-asset-transform"],
+  "provider_selections": ["opaque", "css", "javascript-script", "javascript-module", "scss", "sass"],
+  "upstream_sources": [
+    {"name":"esbuild","version":"0.28.2","commit":"609683d892977362a0f99026cb74b96263d728a9","url":"https://github.com/evanw/esbuild/tree/609683d892977362a0f99026cb74b96263d728a9","license":"MIT","vendored":false},
+    {"name":"dart-sass","version":"1.106.1","commit":"811ecc67bc5ed16d410d76e8bde343d9770f08c0","url":"https://github.com/sass/dart-sass/tree/811ecc67bc5ed16d410d76e8bde343d9770f08c0","license":"MIT","vendored":false}
+  ],
+  "selected_compiler_recipe": {"go":"official 1.27.3","dart":"official SDK 3.13.7","sass_runtime":"full VM/JIT, not AOT or official stock snapshot","dependency_resolution":"explicit locked offline Go/Dart production dependencies; the provider does not resolve them"},
+  "source_recipe": ["native/source_tree.py", "native/prepare_sources.py", "native/esbuild/instrument.go", "native/esbuild/main.go", "native/esbuild/observe.go", "native/sass/prepare.py", "native/sass/instrument.py", "native/sass/main.dart", "native/sass/observe.dart"],
+  "runtime_identity": "Ordinary regen.local-executable/2 registration binds actual exact executable/argv, selected address_space_bytes and its listed runtime-read member bytes. Full original/patched source, SDK/compiler/package/config/build-receipt custody is retained separately; the runtime hash does not transitively bind that unlisted population. Linux/macOS require explicit bounded AS; Windows requires explicit null. Instrumented identities differ from stock artifacts. A parent-selected raw-worker package descriptor is not generic AdapterDescriptor/HELLO admission, package authentication or trust registration; those bindings remain separate. NativeEngine retains SHA256 of the exact ordered serde_json Registration vector; internal workers stay in the same closure and do not extend host framing or installation authority.",
+  "notice_boundary": "Retain original upstream and actual transitive compiler/runtime/package rights. Source notice association is not distribution; final host inventory must bind separately owned ordinary opaque-copy notice outputs. No private or upstream source has been relabeled Apache-original.",
+  "conformance": {"seeds":"conformance/grammar-seeds.json","complete_obligations":"conformance/obligations.json","consumer_examples":["examples/ordinary_host.rs","examples/ordinary_host/scenario.rs"],"consumer_tests":["tests/inventory.rs","tests/provider.rs","tests/native.rs","tests/ordinary_host.rs"],"execution_results":[]},
+  "native_targets": [{"target":"x86_64-unknown-linux-gnu","qualification":"not_run"},{"target":"x86_64-pc-windows-msvc","qualification":"not_run"},{"target":"aarch64-apple-darwin","qualification":"not_run"}],
+  "authority": {"claim_established":false,"domain_acceptance":false,"external_action_authorized":false}
+}

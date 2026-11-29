@@ -1,0 +1,19 @@
+{
+  "format": "regen.adapter-rules/1",
+  "id": "ini-to-json-candidate",
+  "source": "ini",
+  "target": "json-rfc8259-unique-utf8",
+  "rules": [
+    {"universe": "typed_values", "source": [], "when": "", "effect": {"kind": "mapped", "target": []}},
+    {"universe": "typed_values", "source": ["ini", "file"], "when": "", "effect": {"kind": "mapped", "target": ["json", "object"]}},
+    {"universe": "typed_values", "source": ["ini", "section-name"], "when": "", "effect": {"kind": "mapped", "target": ["json", "string-key"]}},
+    {"universe": "typed_values", "source": ["ini", "section"], "when": "", "effect": {"kind": "mapped", "target": ["json", "object"]}},
+    {"universe": "typed_values", "source": ["ini", "key"], "when": "value present", "effect": {"kind": "mapped", "target": ["json", "string-key"]}},
+    {"universe": "typed_values", "source": ["ini", "string"], "when": "", "effect": {"kind": "mapped", "target": ["json", "string"]}},
+    {"universe": "typed_values", "source": ["ini", "integer"], "when": "", "effect": {"kind": "mapped", "target": ["json", "number"]}},
+    {"universe": "typed_values", "source": ["ini", "float"], "when": "", "effect": {"kind": "mapped", "target": ["json", "number"]}},
+    {"universe": "typed_values", "source": ["ini", "boolean"], "when": "", "effect": {"kind": "mapped", "target": ["json", "boolean"]}},
+    {"universe": "typed_values", "source": ["ini", "empty"], "when": "", "effect": {"kind": "excluded"}},
+    {"universe": "typed_values", "source": ["ini", "key"], "when": "value empty", "effect": {"kind": "excluded"}}
+  ]
+}

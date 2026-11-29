@@ -1,0 +1,17 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "ReqIF to JSON: seed",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "Lock",
+   "input": "inputs/requirements/lock.reqif",
+   "candidate": "inputs/requirements/lock.reqif.json",
+   "input_elements": "inputs/requirements/lock.reqif.elements.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  }
+ ]
+}

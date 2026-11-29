@@ -1,0 +1,43 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "SysML v2 to JSON: authored fixtures",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "Lock",
+   "input": "inputs/requirements/sysml/lock.sysml",
+   "reference": "inputs/requirements/sysml/lock.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "lock-as-written",
+   "label": "Lock by hand",
+   "input": "inputs/requirements/lock.sysml",
+   "reference": "inputs/requirements/sysml/lock.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "trace",
+   "label": "Relations",
+   "input": "inputs/requirements/sysml/trace.sysml",
+   "reference": "inputs/requirements/sysml/trace.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "carried",
+   "label": "Carried",
+   "input": "inputs/requirements/sysml/carried.sysml",
+   "reference": "inputs/requirements/sysml/carried.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  }
+ ]
+}

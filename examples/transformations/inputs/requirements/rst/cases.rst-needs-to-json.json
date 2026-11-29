@@ -1,0 +1,44 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST to JSON: fixtures",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "brake",
+   "input": "inputs/requirements/rst/brake.rst",
+   "reference": "inputs/requirements/rst/brake.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "trace",
+   "input": "inputs/requirements/rst/trace.rst",
+   "reference": "inputs/requirements/rst/trace.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "computed",
+   "input": "inputs/requirements/rst/computed.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "values",
+   "input": "inputs/requirements/rst/values.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "manual",
+   "input": "inputs/requirements/rst/manual.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  }
+ ]
+}

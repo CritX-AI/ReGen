@@ -1,0 +1,647 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:regen:coverage-scene:1",
+ "title": "ReGen coverage scene",
+ "description": "A transformation chain as the coverage explorer draws it: one layer per artifact with its listed elements as cells, one step per transformation with its rules and its links between cells. A loader fills the scene from a regen.element-trace/1 and a regen.transformation-metrics/1 record or set that a measuring host computed; the browser component draws, traces and highlights it and computes nothing about the run. A cell whose count is above one stands for elements or units the trace names only together: the explorer says group of n and traces the group. A scene with tracing false comes from metrics alone: its layers hold no cells and each link is the ribbon of one rule that fired. Every measure is a metric as recorded, with what kind of statement it is (basis), what it speaks about (scope) and who produced the number (checked_by); none is restated with a wider scope and there is no composite score. Native validation additionally checks unique identities, that a link joins cells of its step's layers under a rule of matching effect (carried from one cell to another, ended with a source alone, begun with a target alone), that a container is declared before its content, and that a measure holds what its form requires.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "title",
+  "summary",
+  "tracing",
+  "layers",
+  "steps",
+  "measures"
+ ],
+ "properties": {
+  "format": {
+   "const": "regen.coverage-scene/1"
+  },
+  "title": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 200
+  },
+  "summary": {
+   "type": "string",
+   "maxLength": 600
+  },
+  "tracing": {
+   "type": "boolean",
+   "description": "Whether single elements can be followed. false: metrics alone, no cells, one ribbon per rule that fired."
+  },
+  "listing": {
+   "$ref": "#/$defs/listing"
+  },
+  "layers": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 16,
+   "items": {
+    "$ref": "#/$defs/layer"
+   }
+  },
+  "steps": {
+   "type": "array",
+   "maxItems": 16,
+   "items": {
+    "$ref": "#/$defs/step"
+   }
+  },
+  "measures": {
+   "type": "array",
+   "maxItems": 96,
+   "items": {
+    "$ref": "#/$defs/measure"
+   },
+   "description": "Metrics about the whole set of transformations."
+  }
+ },
+ "$defs": {
+  "id": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+  },
+  "cell_id": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 200,
+   "pattern": "^\\S+$",
+   "description": "Unique in the scene. It is the address of the element in a link to the explorer."
+  },
+  "count": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "listing": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "mode",
+    "elements_listed",
+    "elements_total",
+    "links_listed",
+    "links_total"
+   ],
+   "description": "How the listed elements and links were chosen where the trace totals more than it lists. The explorer states it wherever listed elements show. Selection is deterministic.",
+   "properties": {
+    "mode": {
+     "enum": [
+      "complete",
+      "grouped",
+      "sampled"
+     ]
+    },
+    "method": {
+     "type": "string",
+     "maxLength": 80
+    },
+    "per_stratum": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "elements_listed": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "elements_total": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "links_listed": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "links_total": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
+  "layer": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "label",
+    "place",
+    "rank",
+    "lane",
+    "unit",
+    "cells"
+   ],
+   "description": "One artifact as a plane of cells.",
+   "properties": {
+    "id": {
+     "$ref": "#/$defs/id"
+    },
+    "label": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "kind": {
+     "enum": [
+      "data",
+      "document",
+      "template",
+      "evidence"
+     ]
+    },
+    "place": {
+     "enum": [
+      "chain",
+      "support",
+      "branch"
+     ],
+     "description": "chain: on the main axis from the first source to the last target. support: a further input of a step. branch: on a side branch."
+    },
+    "rank": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 31,
+     "description": "Position along the main axis, counted from the first source."
+    },
+    "lane": {
+     "type": "integer",
+     "minimum": -15,
+     "maximum": 15,
+     "description": "0 on the axis, negative above it, positive below."
+    },
+    "unit": {
+     "type": "string",
+     "maxLength": 40,
+     "description": "What its elements are counted in, for example typed values; may be empty."
+    },
+    "total": {
+     "$ref": "#/$defs/count",
+     "description": "Exact number of elements, whatever is listed."
+    },
+    "bytes": {
+     "$ref": "#/$defs/count"
+    },
+    "cells": {
+     "type": "array",
+     "maxItems": 8192,
+     "items": {
+      "$ref": "#/$defs/cell"
+     }
+    }
+   }
+  },
+  "cell": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "label",
+    "kind",
+    "count"
+   ],
+   "description": "One listed element, or count elements or units the trace names only together.",
+   "properties": {
+    "id": {
+     "$ref": "#/$defs/cell_id"
+    },
+    "label": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "kind": {
+     "type": "string",
+     "maxLength": 80,
+     "description": "Its type in the artifact's format, in a reader's words; may be empty."
+    },
+    "count": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "address": {
+     "type": "string",
+     "maxLength": 400,
+     "description": "A JSON pointer, or a byte range for report ranges and template nodes."
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "within": {
+     "$ref": "#/$defs/cell_id",
+     "description": "The cell that contains this one, declared before it in the same layer."
+    },
+    "holds": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "total",
+      "listed"
+     ],
+     "description": "For a container: the exact number of elements inside and how many of them are listed as cells.",
+     "properties": {
+      "total": {
+       "$ref": "#/$defs/count"
+      },
+      "listed": {
+       "$ref": "#/$defs/count"
+      }
+     }
+    }
+   }
+  },
+  "step": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "label",
+    "from",
+    "outcome",
+    "title",
+    "summary",
+    "adapter",
+    "rules",
+    "links",
+    "measures"
+   ],
+   "description": "One transformation.",
+   "properties": {
+    "id": {
+     "$ref": "#/$defs/id"
+    },
+    "label": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80
+    },
+    "from": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 8,
+     "items": {
+      "$ref": "#/$defs/id"
+     },
+     "description": "The measured source first, then further inputs."
+    },
+    "to": {
+     "$ref": "#/$defs/id",
+     "description": "Absent where the step wrote no target, as a refusal."
+    },
+    "outcome": {
+     "enum": [
+      "held",
+      "refused",
+      "failed",
+      "unchecked"
+     ]
+    },
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "summary": {
+     "type": "string",
+     "maxLength": 600
+    },
+    "reversible": {
+     "enum": [
+      "bytes",
+      "values",
+      "none"
+     ]
+    },
+    "headline": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "value",
+      "of",
+      "unit"
+     ],
+     "description": "The count the showcase's own check states for this step; the scene shows it on the step so that scene and lineage never disagree.",
+     "properties": {
+      "value": {
+       "$ref": "#/$defs/count"
+      },
+      "of": {
+       "$ref": "#/$defs/count"
+      },
+      "unit": {
+       "type": "string",
+       "maxLength": 40
+      }
+     }
+    },
+    "adapter": {
+     "type": "string",
+     "maxLength": 120
+    },
+    "scope": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "universe",
+      "measured",
+      "outside",
+      "reason"
+     ],
+     "description": "What the step measured. A unit outside is neither carried nor lost and is never drawn as an end.",
+     "properties": {
+      "universe": {
+       "type": "string",
+       "maxLength": 40
+      },
+      "measured": {
+       "$ref": "#/$defs/count"
+      },
+      "outside": {
+       "$ref": "#/$defs/count"
+      },
+      "reason": {
+       "type": "string",
+       "maxLength": 600
+      }
+     }
+    },
+    "totals": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "links",
+      "carried",
+      "ended",
+      "started"
+     ],
+     "description": "Exact totals from the complete records.",
+     "properties": {
+      "links": {
+       "$ref": "#/$defs/count"
+      },
+      "carried": {
+       "$ref": "#/$defs/count"
+      },
+      "ended": {
+       "$ref": "#/$defs/count"
+      },
+      "started": {
+       "$ref": "#/$defs/count"
+      }
+     }
+    },
+    "rules": {
+     "type": "array",
+     "maxItems": 64,
+     "items": {
+      "$ref": "#/$defs/rule"
+     }
+    },
+    "links": {
+     "type": "array",
+     "maxItems": 16384,
+     "items": {
+      "$ref": "#/$defs/link"
+     }
+    },
+    "measures": {
+     "type": "array",
+     "maxItems": 96,
+     "items": {
+      "$ref": "#/$defs/measure"
+     }
+    }
+   }
+  },
+  "rule": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "label",
+    "effect",
+    "basis",
+    "when",
+    "count"
+   ],
+   "description": "One rule of the adapter's table, or one this run supplied. A rule the run did not exercise is present with count 0.",
+   "properties": {
+    "label": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "effect": {
+     "enum": [
+      "mapped",
+      "excluded",
+      "refused",
+      "silent"
+     ]
+    },
+    "basis": {
+     "enum": [
+      "table",
+      "run"
+     ],
+     "description": "table: a rule of the adapter's general table. run: a rule this run supplied, such as one template expression."
+    },
+    "when": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "code": {
+     "type": "string",
+     "maxLength": 80
+    },
+    "general": {
+     "type": "string",
+     "maxLength": 200,
+     "description": "The general rule a run rule instantiates."
+    },
+    "site": {
+     "$ref": "#/$defs/cell_id",
+     "description": "The cell where a run rule is written."
+    },
+    "count": {
+     "$ref": "#/$defs/count"
+    }
+   }
+  },
+  "link": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "state",
+    "count",
+    "reason"
+   ],
+   "description": "count units between two cells. Without to they end at the step; without from they begin at it. Where nothing is traced a link names no cell and is the ribbon of its rule.",
+   "properties": {
+    "from": {
+     "$ref": "#/$defs/cell_id"
+    },
+    "to": {
+     "$ref": "#/$defs/cell_id"
+    },
+    "rule": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 63
+    },
+    "state": {
+     "enum": [
+      "mapped",
+      "excluded",
+      "omitted",
+      "refused",
+      "not_written",
+      "consumed",
+      "failed",
+      "unknown",
+      "generated",
+      "template",
+      "normalized"
+     ],
+     "description": "mapped: carried. excluded to unknown: ended at the step. generated, template, normalized: begun at it."
+    },
+    "count": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "reason": {
+     "type": "string",
+     "maxLength": 600
+    },
+    "outside_elements": {
+     "type": "boolean",
+     "description": "True when this end counts units outside the source elements. The source cell's kind names the unit."
+    },
+    "same": {
+     "type": "array",
+     "maxItems": 4,
+     "items": {
+      "enum": [
+       "value",
+       "class",
+       "address",
+       "lexeme"
+      ]
+     },
+     "description": "What the host found unchanged across a carried link."
+    }
+   }
+  },
+  "measure": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "question",
+    "form",
+    "unit",
+    "basis",
+    "scope",
+    "checked_by"
+   ],
+   "description": "One entry of a metrics record, as recorded.",
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80
+    },
+    "question": {
+     "type": "string",
+     "maxLength": 40
+    },
+    "form": {
+     "enum": [
+      "count",
+      "share",
+      "verdict",
+      "grade"
+     ]
+    },
+    "value": {
+     "$ref": "#/$defs/count"
+    },
+    "of": {
+     "$ref": "#/$defs/count"
+    },
+    "unit": {
+     "type": "string",
+     "maxLength": 80
+    },
+    "word": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 40,
+     "description": "A verdict's state or a grade, in the record's word."
+    },
+    "reason": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 600,
+     "description": "Why the metric stands as it does, in the record's words. An unsupported verdict always carries one."
+    },
+    "basis": {
+     "enum": [
+      "observation",
+      "table",
+      "specification"
+     ],
+     "description": "observation: about the bound inputs only. table: read from the adapter's rule table. specification: read from a declared inventory."
+    },
+    "scope": {
+     "enum": [
+      "input",
+      "set",
+      "adapter",
+      "format"
+     ]
+    },
+    "checked_by": {
+     "enum": [
+      "host",
+      "comparator",
+      "producer",
+      "declared"
+     ]
+    },
+    "headline": {
+     "type": "boolean",
+     "description": "The producer named it among the step's headline metrics."
+    },
+    "parts": {
+     "type": "array",
+     "maxItems": 64,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "key"
+      ],
+      "properties": {
+       "key": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 280
+       },
+       "value": {
+        "$ref": "#/$defs/count"
+       },
+       "of": {
+        "$ref": "#/$defs/count"
+       },
+       "word": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,10 @@
+{
+  "format": "regen.project-config/1",
+  "fields": [
+    {"name":"heading","source":[{"kind":"key","key":"heading"}],"missing":"reject"},
+    {"name":"name","source":[{"kind":"key","key":"name"}],"missing":"reject"},
+    {"name":"opening","source":[{"kind":"key","key":"opening"}],"missing":"reject"},
+    {"name":"sections","source":[{"kind":"key","key":"sections"}],"missing":"reject"}
+  ],
+  "unselected": "explicit_exclusion"
+}

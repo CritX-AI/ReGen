@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:diagram-studio:snapshots:1",
+  "type": "null",
+  "description": "Snapshot and ClassifyChange are explicitly unsupported; no snapshot document is admitted."
+}

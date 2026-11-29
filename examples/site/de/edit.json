@@ -1,0 +1,31 @@
+{
+  "title": "Seiten bearbeiten",
+  "description": "Text ändern, die Website neu erzeugen und das Ergebnis im Browser öffnen. Die Quelldateien bleiben der Ausgangspunkt.",
+  "data": {
+    "heading": "Vom ersten Absatz zur eigenen Seite.",
+    "sections": [
+      {
+        "heading": "Text anpassen",
+        "paragraphs": [
+          "Öffne examples/site/de/home.json und ändere einen Absatz in data.sections. title ist der kurze Seitentitel für Navigation und Browser-Tab. description ist die sichtbare Einleitung. data.heading steht als große Überschrift auf der Seite.",
+          "Die englische Fassung liegt in examples/site/en/home.json. Beide Fassungen werden unabhängig bearbeitet; ReGen übersetzt keine Texte automatisch. Bewahre beim Bearbeiten die gültige JSON-Struktur."
+        ]
+      },
+      {
+        "heading": "Neu erzeugen",
+        "paragraphs": [
+          "Führe diesen Befehl im Repository-Hauptverzeichnis mit einer aus dem Quellcode gebauten regen-Version mit site-Feature aus. Die Bauanleitung steht in der README des Repositorys. Verwende einen eigenen Ausgabeordner: Sein bisheriger Inhalt wird vollständig ersetzt."
+        ],
+        "command": "regen site --config examples/site/site.json --output target/site-example",
+        "after": "Öffne danach target/site-example/index.html im Browser und lade eine bereits geöffnete Seite neu. Bearbeite die Quelldateien, nicht die erzeugten HTML-Dateien: Der nächste Build ersetzt die Ausgabe."
+      },
+      {
+        "heading": "Aufbau und Gestaltung ändern",
+        "paragraphs": [
+          "examples/site/page.html ist die einzige Vorlage. Sie liest die Texte aus dem page-Kontext und erzeugt die Seitennavigation und Sprachauswahl. examples/site/site.css enthält die Gestaltung für Bildschirm und Druck.",
+          "In examples/site/site.json stehen Sprachen, Seiten und lokale Dateiverweise. Gleichnamige translation_id-Werte verbinden die Übersetzungen. Jede Sprache braucht dieselben Seiten und genau eine Startseite mit leerem slug. Die Dateiverweise werden relativ zu site.json aufgelöst."
+        ]
+      }
+    ]
+  }
+}

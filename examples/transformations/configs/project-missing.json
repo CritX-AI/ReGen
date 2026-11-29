@@ -1,0 +1,16 @@
+{
+  "format": "regen.project-config/1",
+  "fields": [
+    {
+      "name": "required",
+      "source": [
+        {
+          "kind": "key",
+          "key": "absent"
+        }
+      ],
+      "missing": "reject"
+    }
+  ],
+  "unselected": "explicit_exclusion"
+}

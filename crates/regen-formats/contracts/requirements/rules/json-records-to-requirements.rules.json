@@ -1,0 +1,259 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "json-records-to-requirements",
+ "source": "json-rfc8259-unique-utf8",
+ "target": "json-rfc8259-unique-utf8",
+ "rules": [
+  {
+   "universe": "typed_values",
+   "source": [],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": []
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "record, as an item",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "array of records, as items",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "object"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "list attribute",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "array"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "identifier, link endpoint",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string"
+   ],
+   "when": "attribute or text",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "attribute member",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "string-key"
+   ],
+   "when": "member the mapping consumes",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "object"
+   ],
+   "when": "container above the records",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "array"
+   ],
+   "when": "array of link endpoints",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "number"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "number"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "boolean"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "json",
+     "boolean"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "member the mapping excludes",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "member the mapping does not name",
+   "effect": {
+    "kind": "refused",
+    "code": "records_member_unmapped"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "value not of the declared kind",
+   "effect": {
+    "kind": "refused",
+    "code": "records_value_kind"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "identifier missing or repeated",
+   "effect": {
+    "kind": "refused",
+    "code": "records_identifier"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "json",
+    "null"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "refused",
+    "code": "records_null"
+   }
+  },
+  {
+   "universe": "syntax",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "lexical_trivia",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "source_bytes",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  }
+ ],
+ "round_trip": {
+  "inverse": "requirements-to-json-records",
+  "preformatted": "bytes",
+  "otherwise": "json-values",
+  "except": "a link member written as one string returns as an array of one, and the ends of a link member return in the order of the items they name"
+ },
+ "held_by": [
+  {
+   "test": "tables_are_held_to_the_conversions",
+   "file": "crates/regen-formats/tests/requirements.rs",
+   "corpus": "records.json, the four example projects and one witness a refusal"
+  },
+  {
+   "test": "round_trips_hold_as_declared",
+   "file": "crates/regen-formats/tests/requirements.rs",
+   "corpus": "records.json, the four example projects and one witness a refusal"
+  }
+ ]
+}

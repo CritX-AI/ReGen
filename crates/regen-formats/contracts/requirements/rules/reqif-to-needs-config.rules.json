@@ -1,0 +1,684 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "reqif-to-needs-config",
+ "source": "reqif12-xsd20110401-utf8",
+ "target": "toml11",
+ "rules": [
+  {
+   "universe": "typed_values",
+   "source": [],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": []
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "root"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "toml",
+     "table"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta"
+   ],
+   "when": "type, attribute or link type",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "toml",
+     "table"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta"
+   ],
+   "when": "any other definition",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-key"
+   ],
+   "when": "name of a type or attribute",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "toml",
+     "string-key"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-key"
+   ],
+   "when": "name of an enumeration value",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "toml",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-key"
+   ],
+   "when": "any other key",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-list"
+   ],
+   "when": "enumeration values",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "toml",
+     "array"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-list"
+   ],
+   "when": "any other list",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-string"
+   ],
+   "when": "kind, default or description",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "toml",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-string"
+   ],
+   "when": "any other string",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-number"
+   ],
+   "when": "integer bound or length",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "toml",
+     "integer"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-number"
+   ],
+   "when": "finite real bound",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "toml",
+     "finite-float"
+    ],
+    "value": "rewritten"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-number"
+   ],
+   "when": "enumeration key, accuracy",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-boolean"
+   ],
+   "when": "multi-valued",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "toml",
+     "boolean"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "meta-boolean"
+   ],
+   "when": "access flag or multi-valued",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "time"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "opaque"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "member"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "items"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "item-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "type-ref"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "title"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "attributes"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "attribute-name"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "string"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "integer"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "real"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "boolean"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "link-map"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "link-type"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "link-source"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "link-target"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "link"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "documents"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "doc"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "doc-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "outline"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "node"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "node-item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "text"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "text-run"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "text-node"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "text-tag"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "text-children"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "plain"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "date"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "enum"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "enum-set"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "text-attr-name"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "reqif",
+    "text-attr"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "infinite minimum or maximum",
+   "effect": {
+    "kind": "refused",
+    "code": "reqif_needs_config_nonfinite"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "name no option can spell",
+   "effect": {
+    "kind": "refused",
+    "code": "reqif_needs_config_name"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "default with XHTML markup",
+   "effect": {
+    "kind": "refused",
+    "code": "reqif_needs_config_default"
+   }
+  },
+  {
+   "universe": "syntax",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "lexical_trivia",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "source_bytes",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  }
+ ],
+ "held_by": [
+  {
+   "test": "tables_are_held_to_the_conversions",
+   "file": "crates/regen-formats/tests/requirements.rs",
+   "corpus": "lock.reqif, the ReqIF fixtures and one witness a refusal"
+  }
+ ]
+}

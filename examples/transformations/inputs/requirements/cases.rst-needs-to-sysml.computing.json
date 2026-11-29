@@ -1,0 +1,16 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST to SysML v2: computing configuration",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "config-computed",
+   "label": "config",
+   "input": "inputs/requirements/lock.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_config_computed"
+   }
+  }
+ ]
+}

@@ -1,0 +1,324 @@
+{
+  "format": "regen.diagram/1",
+  "id": "palette-mappings",
+  "title": "Authored palette mappings",
+  "description": "Illustrative source metadata and deterministic topology facts. No state, assignment, cluster or layer is an observed runtime finding.",
+  "root": "overview",
+  "palette": {
+    "format": "regen.diagram-palette/1",
+    "id": "authored-mappings",
+    "title": "Authored mappings, not runtime evidence",
+    "design": {
+      "kind": "seeded",
+      "base": [
+        "#BB4D35",
+        "#416D8C",
+        "#697D49",
+        "#927042",
+        "#795E91",
+        "#287D78",
+        "#A25571",
+        "#626A77"
+      ],
+      "seed": "Mineral / authored Δ",
+      "amplitude": 18
+    },
+    "by": "vicinity",
+    "tint": 14,
+    "swatches": [
+      {
+        "slot": 0,
+        "color": "#385F86",
+        "label": "Manual mineral blue"
+      }
+    ],
+    "rules": [
+      {
+        "id": "type",
+        "label": "Type is the real component subtype",
+        "target": "node",
+        "when": {
+          "op": "all",
+          "conditions": [
+            {
+              "op": "eq",
+              "field": "id",
+              "value": "type"
+            },
+            {
+              "op": "eq",
+              "field": "type",
+              "value": "input"
+            }
+          ]
+        },
+        "paint": {
+          "kind": "slot",
+          "slot": 0
+        }
+      },
+      {
+        "id": "state",
+        "label": "Only an authored component state",
+        "target": "node",
+        "when": {
+          "op": "all",
+          "conditions": [
+            {
+              "op": "eq",
+              "field": "id",
+              "value": "state"
+            },
+            {
+              "op": "eq",
+              "field": "state",
+              "value": "illustrative-wait"
+            }
+          ]
+        },
+        "paint": {
+          "kind": "slot",
+          "slot": 1
+        }
+      },
+      {
+        "id": "assignment",
+        "label": "Explicit authored assignment",
+        "target": "node",
+        "when": {
+          "op": "all",
+          "conditions": [
+            {
+              "op": "eq",
+              "field": "id",
+              "value": "assignment"
+            },
+            {
+              "op": "eq",
+              "field": "assignment",
+              "value": "design-team"
+            }
+          ]
+        },
+        "paint": {
+          "kind": "slot",
+          "slot": 2
+        }
+      },
+      {
+        "id": "cluster",
+        "label": "Explicit cluster metadata",
+        "target": "node",
+        "when": {
+          "op": "all",
+          "conditions": [
+            {
+              "op": "eq",
+              "field": "id",
+              "value": "cluster"
+            },
+            {
+              "op": "eq",
+              "field": "cluster",
+              "value": "authoring"
+            }
+          ]
+        },
+        "paint": {
+          "kind": "slot",
+          "slot": 3
+        }
+      },
+      {
+        "id": "layer",
+        "label": "Explicit layer metadata",
+        "target": "node",
+        "when": {
+          "op": "all",
+          "conditions": [
+            {
+              "op": "eq",
+              "field": "id",
+              "value": "layer"
+            },
+            {
+              "op": "eq",
+              "field": "layer",
+              "value": "presentation"
+            }
+          ]
+        },
+        "paint": {
+          "kind": "slot",
+          "slot": 4
+        }
+      },
+      {
+        "id": "selection",
+        "label": "Current reader edge selection",
+        "target": "edge",
+        "when": {
+          "op": "eq",
+          "field": "selected",
+          "value": true
+        },
+        "paint": {
+          "kind": "slot",
+          "slot": 5
+        }
+      },
+      {
+        "id": "vicinity",
+        "label": "Reader graph distance, not execution",
+        "target": "node",
+        "when": {
+          "op": "compare",
+          "field": "vicinity",
+          "comparison": "lte",
+          "value": 1
+        },
+        "paint": {
+          "kind": "slot",
+          "slot": 6
+        }
+      },
+      {
+        "id": "relation",
+        "label": "Actual incident reference relation",
+        "target": "both",
+        "when": {
+          "op": "eq",
+          "field": "relation",
+          "value": "reference"
+        },
+        "paint": {
+          "kind": "slot",
+          "slot": 7
+        }
+      }
+    ],
+    "manual": [
+      {
+        "view": "overview",
+        "target": "node",
+        "id": "layer",
+        "paint": {
+          "kind": "color",
+          "color": "#76538C"
+        }
+      },
+      {
+        "view": null,
+        "target": "node",
+        "id": "not-in-this-book",
+        "paint": {
+          "kind": "slot",
+          "slot": 7
+        }
+      }
+    ]
+  },
+  "views": [
+    {
+      "id": "overview",
+      "title": "Color mappings and reader context",
+      "description": "Six authored components, with manual paint precedence and a deliberately unmatched reusable manual target.",
+      "size": "fit",
+      "layout": {
+        "kind": "architecture",
+        "direction": "right"
+      },
+      "nodes": [
+        {
+          "id": "type",
+          "label": "Typed input",
+          "data": {
+            "kind": "component",
+            "role": "input"
+          },
+          "metadata": {
+            "attributes": {
+              "priority": 3
+            }
+          }
+        },
+        {
+          "id": "state",
+          "label": "Authored waiting",
+          "metadata": {
+            "state": "illustrative-wait",
+            "attributes": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "id": "assignment",
+          "label": "Assigned authoring",
+          "metadata": {
+            "assignments": [
+              "design-team"
+            ]
+          }
+        },
+        {
+          "id": "cluster",
+          "label": "Authored cluster",
+          "metadata": {
+            "cluster": "authoring"
+          }
+        },
+        {
+          "id": "layer",
+          "label": "Manual final paint",
+          "metadata": {
+            "layer": "presentation"
+          }
+        },
+        {
+          "id": "nearby",
+          "label": "Reader's nearby context",
+          "description": "No unconditional rule claims this component. Its vicinity rule responds to the reader's actual graph selection, not an observed workflow condition."
+        }
+      ],
+      "edges": [
+        {
+          "id": "input-state",
+          "from": "type",
+          "to": "state",
+          "label": "DESCRIPTION"
+        },
+        {
+          "id": "state-owner",
+          "from": "state",
+          "to": "assignment",
+          "label": "ASSIGNMENT"
+        },
+        {
+          "id": "owner-cluster",
+          "from": "assignment",
+          "to": "cluster",
+          "label": "REFERENCE",
+          "relation": "reference"
+        },
+        {
+          "id": "cluster-layer",
+          "from": "cluster",
+          "to": "layer",
+          "label": "PRESENTATION"
+        },
+        {
+          "id": "state-nearby",
+          "from": "state",
+          "to": "nearby",
+          "label": "NEIGHBOR"
+        }
+      ],
+      "notes": [
+        "Select a node or relationship to change compiled selection/vicinity frames. Selection is a reader choice, not a workflow status.",
+        "Rules are bounded data in first-match order. The layer component has a final literal manual override. The absent reusable target remains visible in unmatched_manual.",
+        "Switch the reusable palette by field among type, state, assignment, cluster, layer, selection, vicinity and relation to inspect all automatic mappings. Computed cluster/rank origins are presentation topology, not deployment observations."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,181 @@
+{
+  "brand": "ReGen / Build report",
+  "title": "Reusable build report: synthetic example",
+  "description": "A self-contained report rendered through ReGen using supplied data, reusable macros and includes.",
+  "heading": "A build sequence you can inspect.",
+  "summary": "A synthetic three-packet example of a reusable progress report. Its statuses illustrate the presentation; they do not describe a real release.",
+  "observed_at": "Synthetic example: no execution timestamp",
+  "scope_label": "Three nodes / two dependencies",
+  "authority_note": "Supplied status is authored data. A successful render does not verify it or authorize a release.",
+  "findings": [
+    {
+      "title": "Keep implementation and qualification separate",
+      "body": "A consumer can work before the complete acceptance population is qualified. Use each packet’s evidence and remaining-work fields."
+    },
+    {
+      "title": "Render reusable source, not copied output",
+      "body": "The page imports graph and evidence macros, includes a shared theme and reads its direct JSON context. Regenerate after editing source."
+    }
+  ],
+  "graph_introduction": "Arrows preserve the supplied prerequisite relation. Geometry is explicit data; this example does not add a graph-layout engine to ReGen.",
+  "graphs": [
+    {
+      "id": "sample-sequence",
+      "title": "Synthetic product sequence",
+      "node_count": 3,
+      "edge_count": 2,
+      "note": "Three fictional packets demonstrate the reusable layout. Replace both the topology and the evidence with your own authorized source data.",
+      "viewbox": "0 0 1000 560",
+      "width": 1000,
+      "height": 560,
+      "description": "Define the interface, then build its consumer, then qualify the release.",
+      "edges": [
+        {
+          "id": "S01--S02",
+          "from": "S01",
+          "to": "S02",
+          "path": "M500 150V200",
+          "arrow": "M495 200L500 210L505 200Z"
+        },
+        {
+          "id": "S02--S03",
+          "from": "S02",
+          "to": "S03",
+          "path": "M500 330V380",
+          "arrow": "M495 380L500 390L505 380Z"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "S01",
+          "title": "Define the interface",
+          "status": "evidence",
+          "implementation_label": "Interface authored",
+          "qualification_label": "Example evidence",
+          "outline": "M380 30H620V150H380Z",
+          "cx": 500,
+          "id_y": 54,
+          "lines": [
+            {
+              "y": 80,
+              "text": "Define the interface"
+            }
+          ],
+          "impl_y": 108,
+          "qual_y": 130,
+          "scope": "Synthetic illustration of a prerequisite build packet. This is not an actual product status.",
+          "implementation": "Authored example data, not an execution or release claim.",
+          "evidence": "No real qualification evidence is asserted by this fixture.",
+          "remaining": "In the fictional project, retain the reviewed interface.",
+          "dependencies": [],
+          "members": [
+            "S01"
+          ]
+        },
+        {
+          "id": "S02",
+          "title": "Build the consumer",
+          "status": "partial",
+          "implementation_label": "Consumer implemented",
+          "qualification_label": "Example partial check",
+          "outline": "M380 210H620V330H380Z",
+          "cx": 500,
+          "id_y": 234,
+          "lines": [
+            {
+              "y": 260,
+              "text": "Build the consumer"
+            }
+          ],
+          "impl_y": 288,
+          "qual_y": 310,
+          "scope": "Synthetic illustration of a prerequisite build packet. This is not an actual product status.",
+          "implementation": "Authored example data, not an execution or release claim.",
+          "evidence": "No real qualification evidence is asserted by this fixture.",
+          "remaining": "In the fictional project, exercise malformed and missing inputs.",
+          "dependencies": [
+            "S01"
+          ],
+          "members": [
+            "S02"
+          ]
+        },
+        {
+          "id": "S03",
+          "title": "Qualify the release",
+          "status": "hold",
+          "implementation_label": "Release not approved",
+          "qualification_label": "Example held gate",
+          "outline": "M380 390H620V510H380Z",
+          "cx": 500,
+          "id_y": 414,
+          "lines": [
+            {
+              "y": 440,
+              "text": "Qualify the release"
+            }
+          ],
+          "impl_y": 468,
+          "qual_y": 490,
+          "scope": "Synthetic illustration of a prerequisite build packet. This is not an actual product status.",
+          "implementation": "Authored example data, not an execution or release claim.",
+          "evidence": "No real qualification evidence is asserted by this fixture.",
+          "remaining": "In the fictional project, qualify the original population before release.",
+          "dependencies": [
+            "S02"
+          ],
+          "members": [
+            "S03"
+          ]
+        }
+      ],
+      "original_edges": [
+        {
+          "from": "S01",
+          "to": "S02"
+        },
+        {
+          "from": "S02",
+          "to": "S03"
+        }
+      ],
+      "fidelity": "No folding: all three synthetic nodes and both original edges are displayed."
+    }
+  ],
+  "increments": [
+    {
+      "owner": "Synthetic project",
+      "change": "Illustrate source-owned report composition.",
+      "check": "Example only; no product qualification claimed.",
+      "commit": "Not a release record"
+    }
+  ],
+  "population_note": "Replace this fictional denominator with the complete population from your own approved specification.",
+  "populations": [
+    {
+      "id": "SYNTHETIC-CASES",
+      "count": 3,
+      "status": "Not executed; demonstration data"
+    }
+  ],
+  "deferred_note": "Do not convert an omitted case into a passing exclusion.",
+  "resource_note": "Use your environment’s actual containment policy. These example statements do not configure the host.",
+  "resource_controls": [
+    {
+      "name": "Selected memory budget",
+      "value": "Owner-supplied",
+      "reason": "Contain the entire process tree; record the observed setting."
+    },
+    {
+      "name": "Selected concurrency",
+      "value": "Owner-supplied",
+      "reason": "Keep feature and case selections unchanged when adjusting scheduling."
+    }
+  ],
+  "generation_note": "ReGen renders this HTML and its inline SVG from page.html, components.html and theme.html. No post-generation HTML assembly or raw-HTML trust is required.",
+  "generation_command": "regen render --input examples/build-report/data.json \\\n  --template examples/build-report/page.html \\\n  --source components.html=examples/build-report/components.html \\\n  --source theme.html=examples/build-report/theme.html \\\n  --output target/build-report --json",
+  "generation_limit": "Native template observations and output inventory are retained separately. They describe rendering, not the truth of the supplied progress claims.",
+  "sources_note": "Bind your actual architecture and evidence here. This public synthetic fixture contains no private source paths or qualification records.",
+  "sources": [],
+  "footer": "Source-owned ReGen example. Supplied data is not release authority."
+}

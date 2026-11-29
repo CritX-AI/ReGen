@@ -1,0 +1,11 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:regen:four-part:snapshots:1",
+ "type":"object","additionalProperties":false,"required":["format","model","revision","snapshots"],
+ "properties":{"format":{"const":"regen.four-part-snapshots/1"},"model":{"$ref":"urn:regen:four-part:projection:1#/$defs/identity"},"revision":{"$ref":"urn:regen:four-part:state:1#/$defs/revision"},"snapshots":{"type":"array","maxItems":32,"items":{"$ref":"#/$defs/snapshot"}}},
+ "$defs":{
+ "basis":{"type":"object","additionalProperties":false,"required":["model","state_document","state_bytes","state","context"],"properties":{"model":{"$ref":"urn:regen:four-part:projection:1#/$defs/identity"},"state_document":{"$ref":"urn:regen:contract:common:1#/$defs/BoundDocument"},"state_bytes":{"type":"string","description":"Exact admitted UTF-8 bytes; independently checked against document digest/length and decoded state, no undeclared historical read"},"state":{"$ref":"urn:regen:four-part:state:1"},"context":{"enum":["artwork","export"]}}},
+ "payload":{"oneOf":[{"type":"object","additionalProperties":false,"required":["kind","svgs"],"properties":{"kind":{"const":"artwork"},"svgs":{"$ref":"urn:regen:four-part:projection:1#/$defs/svgs"}}},{"type":"object","additionalProperties":false,"required":["kind","projection"],"properties":{"kind":{"const":"export"},"projection":{"$ref":"urn:regen:four-part:projection:1"}}}]},
+ "snapshot":{"type":"object","additionalProperties":false,"required":["id","context","authored_revision","basis","dependency_digest","selection","payload"],"properties":{"id":{"type":"string","minLength":1},"context":{"enum":["artwork","export"]},"authored_revision":{"$ref":"urn:regen:four-part:state:1#/$defs/revision"},"basis":{"$ref":"#/$defs/basis"},"dependency_digest":{"$ref":"urn:regen:four-part:projection:1#/$defs/digest"},"selection":{"enum":["preview","selected"]},"payload":{"$ref":"#/$defs/payload"}}}
+ },
+ "description":"Compiled validation requires unique IDs, at most one selection, exact captured basis/model/schema/source identity and dependency digest, and independently rederived payload equality. Artwork excludes title and equivalent-color seed spelling; export includes complete palette recipe and title."
+}

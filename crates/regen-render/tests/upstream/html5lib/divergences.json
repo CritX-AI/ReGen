@@ -1,0 +1,16 @@
+[
+  {"file":"tree-construction/scripted/adoption01.dat","case":1,"mode":"script-on","reason":"script execution is not implemented"},
+  {"file":"tree-construction/scripted/ark.dat","case":1,"mode":"script-on","reason":"script execution is not implemented"},
+  {"file":"tree-construction/scripted/webkit01.dat","case":1,"mode":"script-on","reason":"document.write execution is not implemented"},
+  {"file":"tree-construction/scripted/webkit01.dat","case":2,"mode":"script-on","reason":"document.write execution is not implemented"},
+  {"file":"tree-construction/tests_innerHTML_1.dat","case":76,"mode":"script-off","reason":"input handling in a select fragment diverges"},
+  {"file":"tree-construction/tests_innerHTML_1.dat","case":76,"mode":"script-on","reason":"input handling in a select fragment diverges"},
+  {"file":"tree-construction/webkit02.dat","case":45,"mode":"script-off","reason":"selectedcontent option cloning diverges"},
+  {"file":"tree-construction/webkit02.dat","case":45,"mode":"script-on","reason":"selectedcontent option cloning diverges"},
+  {"file":"tree-construction/webkit02.dat","case":46,"mode":"script-off","reason":"selectedcontent option cloning diverges"},
+  {"file":"tree-construction/webkit02.dat","case":46,"mode":"script-on","reason":"selectedcontent option cloning diverges"},
+  {"file":"tree-construction/webkit02.dat","case":47,"mode":"script-off","reason":"selectedcontent option cloning diverges"},
+  {"file":"tree-construction/webkit02.dat","case":47,"mode":"script-on","reason":"selectedcontent option cloning diverges"},
+  {"file":"tree-construction/webkit02.dat","case":48,"mode":"script-off","reason":"selectedcontent option cloning diverges"},
+  {"file":"tree-construction/webkit02.dat","case":48,"mode":"script-on","reason":"selectedcontent option cloning diverges"}
+]

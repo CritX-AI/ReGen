@@ -1,0 +1,443 @@
+{
+  "limits": {
+    "mapping_bytes": 65536,
+    "report_bytes": 4194304,
+    "steps": 64,
+    "rows": 100000,
+    "work": 16000000,
+    "output_bytes": 8388608
+  },
+  "sources": [
+    {
+      "uri": "file:///C:/work/sample.txt",
+      "sha256": "664f3178e51a59524407b5db616b9138c537f1e7a388d59dd0cbcd00cf6706d1",
+      "length": 25
+    }
+  ],
+  "column_units": [
+    {
+      "value": "unicodeCodePoints",
+      "bytes": {
+        "start": 120,
+        "end": 139
+      }
+    },
+    "unit_independent"
+  ],
+  "newline_rules": [
+    "default_with_caution",
+    "default_with_caution"
+  ],
+  "format": "regen.mapped-report/1",
+  "dialect": "sarif@2.1.0",
+  "rows": [
+    {
+      "run_index": 0,
+      "bytes": {
+        "start": 168,
+        "end": 829
+      },
+      "fields": {
+        "arguments": {
+          "value": [
+            "café"
+          ],
+          "bytes": {
+            "start": 444,
+            "end": 453
+          },
+          "member_bytes": {
+            "/0": {
+              "start": 445,
+              "end": 452
+            }
+          }
+        },
+        "baselineState": {
+          "value": "unchanged",
+          "bytes": {
+            "start": 249,
+            "end": 260
+          }
+        },
+        "driver": {
+          "value": "Example text check",
+          "bytes": {
+            "start": 76,
+            "end": 96
+          }
+        },
+        "level": {
+          "value": "warning",
+          "bytes": {
+            "start": 211,
+            "end": 220
+          }
+        },
+        "rule": {
+          "value": "spelling",
+          "bytes": {
+            "start": 190,
+            "end": 200
+          }
+        },
+        "suppressions": {
+          "value": [
+            {
+              "kind": "inSource",
+              "status": "accepted",
+              "justification": "Quoted spelling."
+            }
+          ],
+          "bytes": {
+            "start": 288,
+            "end": 369
+          },
+          "member_bytes": {
+            "/0/justification": {
+              "start": 349,
+              "end": 367
+            },
+            "/0/kind": {
+              "start": 298,
+              "end": 308
+            },
+            "/0/status": {
+              "start": 320,
+              "end": 330
+            }
+          }
+        },
+        "text": {
+          "value": "Check {0} and its heading.",
+          "bytes": {
+            "start": 401,
+            "end": 429
+          }
+        }
+      },
+      "locations": [
+        {
+          "basis": {
+            "value": "lines",
+            "bytes": {
+              "start": 584,
+              "end": 664
+            }
+          },
+          "byte_end": {
+            "value": 17,
+            "bytes": {
+              "start": 584,
+              "end": 664
+            }
+          },
+          "byte_start": {
+            "value": 12,
+            "bytes": {
+              "start": 584,
+              "end": 664
+            }
+          },
+          "file": {
+            "value": "file:///C:/work/sample.txt",
+            "bytes": {
+              "start": 543,
+              "end": 571
+            }
+          },
+          "reported_region": {
+            "value": {
+              "startLine": 2,
+              "startColumn": 3,
+              "endColumn": 7
+            },
+            "bytes": {
+              "start": 584,
+              "end": 664
+            },
+            "member_bytes": {
+              "/endColumn": {
+                "start": 632,
+                "end": 633
+              },
+              "/startColumn": {
+                "start": 616,
+                "end": 617
+              },
+              "/startLine": {
+                "start": 598,
+                "end": 599
+              }
+            }
+          }
+        },
+        {
+          "basis": {
+            "value": "bytes",
+            "bytes": {
+              "start": 771,
+              "end": 805
+            }
+          },
+          "byte_end": {
+            "value": 6,
+            "bytes": {
+              "start": 771,
+              "end": 805
+            }
+          },
+          "byte_start": {
+            "value": 0,
+            "bytes": {
+              "start": 771,
+              "end": 805
+            }
+          },
+          "file": {
+            "value": "file:///C:/work/sample.txt",
+            "bytes": {
+              "start": 730,
+              "end": 758
+            }
+          },
+          "reported_region": {
+            "value": {
+              "byteOffset": 0,
+              "byteLength": 6
+            },
+            "bytes": {
+              "start": 771,
+              "end": 805
+            },
+            "member_bytes": {
+              "/byteLength": {
+                "start": 803,
+                "end": 804
+              },
+              "/byteOffset": {
+                "start": 786,
+                "end": 787
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "ruleId": "spelling",
+        "level": "warning",
+        "baselineState": "unchanged",
+        "suppressions": [
+          {
+            "kind": "inSource",
+            "status": "accepted",
+            "justification": "Quoted spelling."
+          }
+        ],
+        "message": {
+          "text": "Check {0} and its heading.",
+          "arguments": [
+            "café"
+          ]
+        },
+        "locations": [
+          {
+            "physicalLocation": {
+              "artifactLocation": {
+                "uri": "file:///C:/work/sample.txt"
+              },
+              "region": {
+                "startLine": 2,
+                "startColumn": 3,
+                "endColumn": 7
+              }
+            }
+          },
+          {
+            "physicalLocation": {
+              "artifactLocation": {
+                "uri": "file:///C:/work/sample.txt"
+              },
+              "region": {
+                "byteOffset": 0,
+                "byteLength": 6
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "run_index": 0,
+      "bytes": {
+        "start": 839,
+        "end": 1000
+      },
+      "fields": {
+        "driver": {
+          "value": "Example text check",
+          "bytes": {
+            "start": 76,
+            "end": 96
+          }
+        },
+        "kind": {
+          "value": "pass",
+          "bytes": {
+            "start": 848,
+            "end": 854
+          }
+        },
+        "text": {
+          "value": "The file check passed.",
+          "bytes": {
+            "start": 876,
+            "end": 900
+          }
+        }
+      },
+      "locations": [
+        {
+          "basis": {
+            "value": "artifact",
+            "bytes": {
+              "start": 917,
+              "end": 998
+            }
+          },
+          "byte_end": {
+            "value": 25,
+            "bytes": {
+              "start": 917,
+              "end": 998
+            }
+          },
+          "byte_start": {
+            "value": 0,
+            "bytes": {
+              "start": 917,
+              "end": 998
+            }
+          },
+          "file": {
+            "value": "file:///C:/work/sample.txt",
+            "bytes": {
+              "start": 967,
+              "end": 995
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "pass",
+        "message": {
+          "text": "The file check passed."
+        },
+        "locations": [
+          {
+            "physicalLocation": {
+              "artifactLocation": {
+                "uri": "file:///C:/work/sample.txt"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "run_index": 1,
+      "bytes": {
+        "start": 1109,
+        "end": 1351
+      },
+      "fields": {
+        "driver": {
+          "value": "Example footer check",
+          "bytes": {
+            "start": 1056,
+            "end": 1078
+          }
+        },
+        "rule": {
+          "value": "footer",
+          "bytes": {
+            "start": 1131,
+            "end": 1139
+          }
+        },
+        "text": {
+          "value": "Check the footer.",
+          "bytes": {
+            "start": 1161,
+            "end": 1180
+          }
+        }
+      },
+      "locations": [
+        {
+          "basis": {
+            "value": "lines",
+            "bytes": {
+              "start": 1311,
+              "end": 1327
+            }
+          },
+          "byte_end": {
+            "value": 24,
+            "bytes": {
+              "start": 1311,
+              "end": 1327
+            }
+          },
+          "byte_start": {
+            "value": 18,
+            "bytes": {
+              "start": 1311,
+              "end": 1327
+            }
+          },
+          "file": {
+            "value": "file:///C:/work/sample.txt",
+            "bytes": {
+              "start": 1270,
+              "end": 1298
+            }
+          },
+          "reported_region": {
+            "value": {
+              "startLine": 3
+            },
+            "bytes": {
+              "start": 1311,
+              "end": 1327
+            },
+            "member_bytes": {
+              "/startLine": {
+                "start": 1325,
+                "end": 1326
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "ruleId": "footer",
+        "message": {
+          "text": "Check the footer."
+        },
+        "locations": [
+          {
+            "physicalLocation": {
+              "artifactLocation": {
+                "uri": "file:///C:/work/sample.txt"
+              },
+              "region": {
+                "startLine": 3
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

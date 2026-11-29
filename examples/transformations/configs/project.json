@@ -1,0 +1,16 @@
+{
+  "format": "regen.project-config/1",
+  "fields": [
+    {"name":"flag","source":[{"kind":"key","key":"a/b"},{"kind":"key","key":"~tag"},{"kind":"key","key":"01"},{"kind":"index","index":0}],"missing":"reject"},
+    {"name":"unset","source":[{"kind":"key","key":"a/b"},{"kind":"key","key":"~tag"},{"kind":"key","key":"01"},{"kind":"index","index":1}],"missing":"reject"},
+    {"name":"text","source":[{"kind":"key","key":"a/b"},{"kind":"key","key":"~tag"},{"kind":"key","key":"01"},{"kind":"index","index":2}],"missing":"reject"},
+    {"name":"items","source":[{"kind":"key","key":"a/b"},{"kind":"key","key":"~tag"},{"kind":"key","key":"01"},{"kind":"index","index":3}],"missing":"reject"},
+    {"name":"object","source":[{"kind":"key","key":"a/b"},{"kind":"key","key":"~tag"},{"kind":"key","key":"01"},{"kind":"index","index":4}],"missing":"reject"},
+    {"name":"large","source":[{"kind":"key","key":"a/b"},{"kind":"key","key":"~tag"},{"kind":"key","key":"01"},{"kind":"index","index":5}],"missing":"reject"},
+    {"name":"zero","source":[{"kind":"key","key":"a/b"},{"kind":"key","key":"~tag"},{"kind":"key","key":"01"},{"kind":"index","index":6}],"missing":"reject"},
+    {"name":"decimal","source":[{"kind":"key","key":"a/b"},{"kind":"key","key":"~tag"},{"kind":"key","key":"01"},{"kind":"index","index":7}],"missing":"reject"},
+    {"name":"exponent","source":[{"kind":"key","key":"a/b"},{"kind":"key","key":"~tag"},{"kind":"key","key":"01"},{"kind":"index","index":8}],"missing":"reject"},
+    {"name":"absent","source":[{"kind":"key","key":"absent"}],"missing":"omit_with_disposition"}
+  ],
+  "unselected": "explicit_exclusion"
+}

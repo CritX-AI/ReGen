@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:formats:element-list:1",
+  "title": "ReGen supplied element list",
+  "description": "The /1 shape may change between releases. The typed values of one artifact in a format the measuring build cannot read, as a caller lists them, so that a candidate adapter for that format can be measured in pair mode. It is the caller's declaration of the source units: the host produced none of it. Elements stand in document order: the document first, then the root value, each container before what it holds; a member name and its value share one JSON pointer and differ by role. The host checks only what the bytes allow: artifact_sha256 is the digest of the bound artifact; address and role are unique; every element but the document and the root value sits under a container listed before it; a leaf states its canonical value and a container none; a span lies inside the artifact; the bytes at the span of a number or a datetime are its stated value; a boolean is stated as true or false and a null as null. It counts, and reports under accounting.reconciled, the leaves that state a span, the other leaves whose stated value stands verbatim at their span, and the artifact bytes inside a listed leaf. It cannot check that a string which is not verbatim decodes to its stated value, that kinds and classes are right, or that no element is left out. A record measured over a list says denominators supplied, names the list by digest and supplied_by under evidence, states every metric that rests on it as checked_by declared, and keeps accounting.reconciled unknown. In a case set the list's digest is part of the frozen population digest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "profile", "artifact_sha256", "supplied_by", "elements"],
+  "properties": {
+    "format": {"const": "regen.element-list/1"},
+    "profile": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$", "description": "The caller's name for the artifact's format; the measuring command is given the same name."},
+    "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The artifact the list describes, by the digest of its bytes."},
+    "supplied_by": {"type": "string", "minLength": 1, "maxLength": 96, "description": "Who or what produced the list, as stated; it is recorded and not verified."},
+    "elements": {"type": "array", "minItems": 1, "maxItems": 65536, "items": {
+      "type": "object", "additionalProperties": false, "required": ["address", "role", "kind", "class"],
+      "properties": {
+        "address": {"type": "string", "maxLength": 256, "description": "JSON pointer (RFC 6901) of the element in its artifact, the empty string for the document and for the root value. Elements of two artifacts correspond where address and role are equal."},
+        "role": {"enum": ["document", "value", "name"]},
+        "kind": {"type": "string", "minLength": 1, "maxLength": 64, "description": "Type path joined by /, for example ini/section; document for the document. At most 8 parts of at most 32 characters, as in a rule table."},
+        "class": {"enum": ["document", "map", "sequence", "name", "string", "number", "boolean", "null", "datetime", "markup", "other"], "description": "The format-neutral class of the kind, as the format model declares it."},
+        "value": {"type": "string", "maxLength": 65536, "description": "A leaf's value in canonical text: the decoded text of a string or a name; true, false or null; the exact lexeme of a number or a datetime. Absent for the document and for a map or sequence. Two leaves hold the same value where class and canonical text are equal."},
+        "span": {"type": "object", "additionalProperties": false, "required": ["start", "end"], "description": "UTF-8 byte offsets of the element's own bytes in the artifact, end exclusive.",
+          "properties": {"start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 0}}}
+      }}}
+  }
+}

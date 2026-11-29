@@ -1,0 +1,150 @@
+{
+  "format": "regen.icon-provenance/1",
+  "module": "crates/regen-render/src/icons.rs",
+  "upstream": {
+    "name": "Carbon Design System",
+    "repository": "https://github.com/carbon-design-system/carbon",
+    "release": "v11.119.0",
+    "commit": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+    "license": "Apache-2.0",
+    "license_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/LICENSE",
+    "license_sha256": "037b3e9eaff51477b270e9082f54b99175e4dd893548654f00995045b68294b8",
+    "copyright": [
+      "Copyright 2015 IBM Corp.",
+      "Copyright IBM Corp. 2016, 2023"
+    ],
+    "notice_file": "None is supplied in the pinned repository root or in the published package archive."
+  },
+  "distribution": {
+    "package": "@carbon/icons",
+    "version": "11.91.0",
+    "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+    "archive_url": "https://registry.npmjs.org/@carbon/icons/-/icons-11.91.0.tgz",
+    "archive_sha256": "77260d43016148438bb6ae2553e708573b5a81f47d3bbb03faa6e71e2103d804"
+  },
+  "modification": "Each body is the child markup of the published 32-unit descriptor, serialized element by element with its attributes unchanged. The standalone svg wrapper (xmlns, viewBox, fill, width, height) is supplied by the renderer. No path, transform or other geometry is redrawn, rescaled or restyled.",
+  "digests": "upstream_sha256 is the source SVG at the pinned commit; descriptor_sha256 is the published descriptor file in the archive; body_sha256 is the UTF-8 body string embedded in the module.",
+  "icons": [
+    {
+      "name": "checkmark",
+      "constant": "CHECKMARK",
+      "upstream_path": "packages/icons/src/svg/32/checkmark.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/checkmark.svg",
+      "upstream_sha256": "1bce0b53b148774d879c2e7a7eeae074d2696a67f02add629e47bf78d21b1c84",
+      "descriptor": "package/es/checkmark/32.js",
+      "descriptor_sha256": "17179e9b33918a2dcb4a36ae856d8eb283952003a26f4997674dffc4fcd5537a",
+      "view_box": "0 0 32 32",
+      "body_sha256": "49449a52f81f814c60bb8992325fbbb39a890eb2996d2ad31abf16c82099b677"
+    },
+    {
+      "name": "close",
+      "constant": "CLOSE",
+      "upstream_path": "packages/icons/src/svg/32/close.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/close.svg",
+      "upstream_sha256": "2dcd41fffb7be7ed16dd41017800a07c6163d9200aef261ab820ce93a14e1f91",
+      "descriptor": "package/es/close/32.js",
+      "descriptor_sha256": "bcd18ab44b80d538b855e35d7530091bbeb5b0c6cdae28a2834fdba865d81746",
+      "view_box": "0 0 32 32",
+      "body_sha256": "6bce9bbf0d2948862c07ba7055d0e25321245c08769f7ad15bb6c9a36b94b5ee"
+    },
+    {
+      "name": "error--outline",
+      "constant": "ERROR_OUTLINE",
+      "upstream_path": "packages/icons/src/svg/32/error--outline.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/error--outline.svg",
+      "upstream_sha256": "21f8dc28d7631dbfb6c0ae786a4518bfca010ad1bfe53a10acb28c1ca6177e7e",
+      "descriptor": "package/es/error--outline/32.js",
+      "descriptor_sha256": "eb75cdc566f5971d37e12335ba839250bc00b20283ecce00d3629f62f7c84898",
+      "view_box": "0 0 32 32",
+      "body_sha256": "a22f0f109701115901409432ea7ff906750387849be6e4a44c2aa48b048ec7e3"
+    },
+    {
+      "name": "circle-dash",
+      "constant": "CIRCLE_DASH",
+      "upstream_path": "packages/icons/src/svg/32/circle-dash.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/circle-dash.svg",
+      "upstream_sha256": "c0f9071e94d1bdb51ba5df42227e766ba42987060f6f562d58b3395aa9da5d11",
+      "descriptor": "package/es/circle-dash/32.js",
+      "descriptor_sha256": "e0d070261d06628d421364f354962dc8907e70ef536f3087c60a1ac87b0306ed",
+      "view_box": "0 0 32 32",
+      "body_sha256": "75230ea1eaf8ceccf82befd6076c62664b1ab3c7644d3c08b847de9e6fd4f2cf"
+    },
+    {
+      "name": "arrows--horizontal",
+      "constant": "ARROWS_HORIZONTAL",
+      "upstream_path": "packages/icons/src/svg/32/arrows--horizontal.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/arrows--horizontal.svg",
+      "upstream_sha256": "35583cd4a68361ba2273a799195de37df69c29868f2857055e84eabc07b8f1df",
+      "descriptor": "package/es/arrows--horizontal/32.js",
+      "descriptor_sha256": "50bb260b473619fbf66937c9115736324bc3e686b7f74f98cab1b7ed0719b45e",
+      "view_box": "0 0 32 32",
+      "body_sha256": "7885e2ab000e8105883e706960eed5289a18f0d526365028ae1d28baf579ef95"
+    },
+    {
+      "name": "undo",
+      "constant": "UNDO",
+      "upstream_path": "packages/icons/src/svg/32/undo.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/undo.svg",
+      "upstream_sha256": "f73359585f8b674cf3a894074961ca55582c3cc05cfa91c6ade0ae67a3c33894",
+      "descriptor": "package/es/undo/32.js",
+      "descriptor_sha256": "225e24365e6221c4d6aa9ac8c33dac17b2ebe79b62510060a5a6594deff41cee",
+      "view_box": "0 0 32 32",
+      "body_sha256": "970e15cfddaf47ae292f9e1e2e3b1b8f7959e097e738141d47416606b639cc2a"
+    },
+    {
+      "name": "arrow--right",
+      "constant": "ARROW_RIGHT",
+      "upstream_path": "packages/icons/src/svg/32/arrow--right.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/arrow--right.svg",
+      "upstream_sha256": "37185e4c451ae4bbb18e34a7caa229239b77ed4cbf5af5d4394bc516fa3c60c1",
+      "descriptor": "package/es/arrow--right/32.js",
+      "descriptor_sha256": "28ee7b249a4b62584492bb5253fb64c796798493bcc3978a3720e3d94b7f4090",
+      "view_box": "0 0 32 32",
+      "body_sha256": "d19aeac1c6895b4a9248ded361c67d2a5bcfb5a9c3e68e99035da1d3ec81311e"
+    },
+    {
+      "name": "data--base",
+      "constant": "DATA_BASE",
+      "upstream_path": "packages/icons/src/svg/32/data--base.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/data--base.svg",
+      "upstream_sha256": "c2cd841ab99505d73aa324e21cf56e664d4dc6aedfec4326a2c76d3ba4498685",
+      "descriptor": "package/es/data--base/32.js",
+      "descriptor_sha256": "b4ba2e85e250f47034d9d0ea284ffbcf253dd21291087e3c2ed72a09b5e4b7e5",
+      "view_box": "0 0 32 32",
+      "body_sha256": "494401c38d8d37583d383cb8aaa50bce63649624387695136f2cc56109c0513a"
+    },
+    {
+      "name": "document",
+      "constant": "DOCUMENT",
+      "upstream_path": "packages/icons/src/svg/32/document.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/document.svg",
+      "upstream_sha256": "5b947a8c5a2a30bcb2c574d2d53c35b5bef2e2aae83fb2da557946fbc8156b7e",
+      "descriptor": "package/es/document/32.js",
+      "descriptor_sha256": "e3dac84b4bdb6e85ad212c66acb47c4043f37dcdcea45280f5ce41cbf8e3c8c5",
+      "view_box": "0 0 32 32",
+      "body_sha256": "32ce943d36b5024d5ebe773fc945dda4e3cf36a96553f8d01082a2eaaff6a2d7"
+    },
+    {
+      "name": "template",
+      "constant": "TEMPLATE",
+      "upstream_path": "packages/icons/src/svg/32/template.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/template.svg",
+      "upstream_sha256": "953df805471238ffd5e62f5f0d1e7b862e7384f61f91a2ba7261bde83e1b519c",
+      "descriptor": "package/es/template/32.js",
+      "descriptor_sha256": "2d4c63aaa9d8d26dbef52f3a62a4a6d426359dbf01babe4f9be343fbe259aaba",
+      "view_box": "0 0 32 32",
+      "body_sha256": "95eabeabbbfc2758ee994669d75d3b0f88f8116bc91242dcd9f504cda4ba7ddf"
+    },
+    {
+      "name": "list--checked",
+      "constant": "LIST_CHECKED",
+      "upstream_path": "packages/icons/src/svg/32/list--checked.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/list--checked.svg",
+      "upstream_sha256": "6734ab20737d79f6c9fcf83d4b012a48c42f2d21103c8c7316836b6a5465f978",
+      "descriptor": "package/es/list--checked/32.js",
+      "descriptor_sha256": "1e3e70daab94bfcd78e8e8ca7604d6b0e01218794ada562613b15a5a512ca35a",
+      "view_box": "0 0 32 32",
+      "body_sha256": "692217feaf02bb61c713969acbc15b6c77c0d2506959e9edf1a2128c450a5059"
+    }
+  ]
+}

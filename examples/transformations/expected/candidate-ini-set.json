@@ -1,0 +1,5 @@
+[
+  {"id": "acceptance.inputs", "value": 2, "of": 2},
+  {"id": "refusal.expected", "value": 2, "of": 2},
+  {"id": "agreement.elements", "value": 14, "of": 16}
+]

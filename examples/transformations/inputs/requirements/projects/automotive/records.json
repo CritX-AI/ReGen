@@ -1,0 +1,272 @@
+{
+ "requirements": [
+  {
+   "id": "AUTO-SW-001",
+   "text": "Accept healthy authenticated primary and fallback packets from the approved schema and boot epochs.",
+   "verification": "nominal",
+   "scope": "host-component",
+   "status": "implemented"
+  },
+  {
+   "id": "AUTO-SW-002",
+   "text": "Accept age 30 ms and reject age 31 ms without advancing replay state.",
+   "verification": "freshness_boundary",
+   "scope": "host-component",
+   "status": "implemented"
+  },
+  {
+   "id": "AUTO-SW-003",
+   "text": "Reject duplicate, backward and forward sequence jumps above 16 while accepting a forward jump of 16.",
+   "verification": "replay_and_sequence_window",
+   "scope": "host-component",
+   "status": "implemented"
+  },
+  {
+   "id": "AUTO-SW-004",
+   "text": "Reject failed authentication, unhealthy paths, unexpected schemas and unapproved epochs without initializing replay state.",
+   "verification": "contract_rejection",
+   "scope": "host-component",
+   "status": "implemented"
+  },
+  {
+   "id": "AUTO-SW-005",
+   "text": "Handle bounded modular time and sequence wrap and reject future capture time.",
+   "verification": "modular_counters",
+   "scope": "host-component",
+   "status": "implemented"
+  },
+  {
+   "id": "AUTO-SW-006",
+   "text": "Latch MRM on a primary contract failure and latch emergency request on subsequent fallback failure.",
+   "verification": "failover_and_latch",
+   "scope": "host-component",
+   "status": "implemented"
+  },
+  {
+   "id": "AUTO-SW-007",
+   "text": "Latch primary-channel MRM on fallback loss; request emergency only if the selected survivor, both paths or supervisor state are unavailable.",
+   "verification": "fallback_loss_with_good_primary",
+   "scope": "host-component",
+   "status": "implemented"
+  },
+  {
+   "id": "AUTO-SW-008",
+   "text": "Reject unauthenticated fresh-sequence input without advancing primary replay state across 1024 independent histories.",
+   "verification": "repeated_fault_injection",
+   "scope": "host-component",
+   "status": "implemented"
+  }
+ ],
+ "integration": {
+  "synthetic": true,
+  "release_authorized": false,
+  "contracts": [
+   {
+    "id": "MCU-SM-01",
+    "supplier_manual": "Synthetic MCU safety manual v3",
+    "assumption": "External watchdog and bounded ECC handling; fallback independence cannot rely on identical shared clock and supply.",
+    "allocation": [
+     "hardware power and clock",
+     "software watchdog task"
+    ],
+    "owner": "hardware safety integrator",
+    "verification": "Schematic, FMEDA and injected stuck-CPU/ECC faults",
+    "status": "open-target-evidence"
+   },
+   {
+    "id": "HSM-SM-02",
+    "supplier_manual": "Synthetic HSM safety/security manual v2",
+    "assumption": "Authenticated boot epoch and verification within 3 ms under bounded queue load.",
+    "allocation": [
+     "HSM",
+     "gateway admission control",
+     "middleware metadata"
+    ],
+    "owner": "cybersecurity integrator",
+    "verification": "Target timing under traffic saturation and key/reset/replay tests",
+    "status": "open-target-evidence"
+   },
+   {
+    "id": "RTOS-SM-03",
+    "supplier_manual": "Synthetic RTOS safety manual v4",
+    "assumption": "Memory and time isolation includes interrupts DMA and shared bus interference.",
+    "allocation": [
+     "OS partitions",
+     "MPU/IOMMU",
+     "task and interrupt budgets"
+    ],
+    "owner": "software platform integrator",
+    "verification": "WCET and response-time analysis plus interference injection",
+    "status": "open-target-evidence"
+   },
+   {
+    "id": "BRAKE-SM-04",
+    "supplier_manual": "Synthetic actuator safety manual v5",
+    "assumption": "Command and power paths remain available for the validated MRM duration.",
+    "allocation": [
+     "vehicle power architecture",
+     "redundant actuator paths",
+     "fallback ODD"
+    ],
+    "owner": "vehicle safety owner",
+    "verification": "Dependent failure analysis, brownout and loaded-vehicle stopping trials",
+    "status": "open-target-evidence"
+   }
+  ]
+ },
+ "runs": [
+  {
+   "project": "automotive",
+   "domain": "automotive",
+   "command": [
+    "bash",
+    "run.sh"
+   ],
+   "working_directory": "automotive",
+   "started_utc": "2026-11-06T19:32:19.817809+00:00",
+   "completed_utc": "2026-11-06T19:32:19.940150+00:00",
+   "exit_code": 0,
+   "status": "passed",
+   "source_hashes": {
+    "automotive/README.md": "0126d9e3497338b6a7bbadddb4048036017ba82175fd6dfe866982a5bc432a7e",
+    "automotive/integration_contracts.json": "2962e013c979a614d3df64f1a18fe5e398705c9ede8ae9a957661fd32997b051",
+    "automotive/requirements.json": "4b24eb4f60b40c9763b9ae2f28b0cf4b77b71d8dd46fcb425a3bfa007d963ad3",
+    "automotive/run.sh": "757eaf9c4062d86ad8d0def34dffac6958cf943922c9c653f58406a80092819e",
+    "automotive/scenario.md": "ecd0b2f61626cacfd189064591272d2c5d4bf1a514aaea2203532527304bb462",
+    "automotive/sources.json": "04a250d5950ffc31b46bca4a757cd16b5e964bbc42b62c5330b911079c5141f5",
+    "automotive/supervisor.c": "259addf77ecbeff8ef8da69659749af0b89d95ed1c3e4ac6907aaf180333f147",
+    "automotive/supervisor.h": "d6442dc6d834487b0957d94c2491337e195bd5d8b7b2e5ca446b613c35464406",
+    "automotive/test_supervisor.c": "c887e59ca1f2c16489350cf76821e6820726f3253c2dda0a2a4891bd73e6dcad"
+   },
+   "source_changed_during_run": [],
+   "host_build_artifact_hashes": {
+    "automotive/build/test_supervisor": "fee39cad250c35681ced147e4ad2365c067e26628e05eb4c3a5d1d24498f2942"
+   },
+   "schema_errors": [],
+   "passed_tests": [
+    "contract_rejection",
+    "failover_and_latch",
+    "fallback_loss_with_good_primary",
+    "freshness_boundary",
+    "modular_counters",
+    "nominal",
+    "repeated_fault_injection",
+    "replay_and_sequence_window"
+   ],
+   "stdout": {
+    "file": "automotive.stdout.txt",
+    "sha256": "4139447058dd032a1aa49085527606d21c612c693e030b7b091b450ce083872c"
+   },
+   "stderr": {
+    "file": "automotive.stderr.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "requirements": [
+    {
+     "requirement_id": "AUTO-SW-001",
+     "text": "Accept healthy authenticated primary and fallback packets from the approved schema and boot epochs.",
+     "domain": "automotive",
+     "scope": "host-component",
+     "declared_status": "implemented",
+     "tests": [
+      "nominal"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AUTO-SW-002",
+     "text": "Accept age 30 ms and reject age 31 ms without advancing replay state.",
+     "domain": "automotive",
+     "scope": "host-component",
+     "declared_status": "implemented",
+     "tests": [
+      "freshness_boundary"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AUTO-SW-003",
+     "text": "Reject duplicate, backward and forward sequence jumps above 16 while accepting a forward jump of 16.",
+     "domain": "automotive",
+     "scope": "host-component",
+     "declared_status": "implemented",
+     "tests": [
+      "replay_and_sequence_window"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AUTO-SW-004",
+     "text": "Reject failed authentication, unhealthy paths, unexpected schemas and unapproved epochs without initializing replay state.",
+     "domain": "automotive",
+     "scope": "host-component",
+     "declared_status": "implemented",
+     "tests": [
+      "contract_rejection"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AUTO-SW-005",
+     "text": "Handle bounded modular time and sequence wrap and reject future capture time.",
+     "domain": "automotive",
+     "scope": "host-component",
+     "declared_status": "implemented",
+     "tests": [
+      "modular_counters"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AUTO-SW-006",
+     "text": "Latch MRM on a primary contract failure and latch emergency request on subsequent fallback failure.",
+     "domain": "automotive",
+     "scope": "host-component",
+     "declared_status": "implemented",
+     "tests": [
+      "failover_and_latch"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AUTO-SW-007",
+     "text": "Latch primary-channel MRM on fallback loss; request emergency only if the selected survivor, both paths or supervisor state are unavailable.",
+     "domain": "automotive",
+     "scope": "host-component",
+     "declared_status": "implemented",
+     "tests": [
+      "fallback_loss_with_good_primary"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AUTO-SW-008",
+     "text": "Reject unauthenticated fresh-sequence input without advancing primary replay state across 1024 independent histories.",
+     "domain": "automotive",
+     "scope": "host-component",
+     "declared_status": "implemented",
+     "tests": [
+      "repeated_fault_injection"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    }
+   ]
+  }
+ ]
+}

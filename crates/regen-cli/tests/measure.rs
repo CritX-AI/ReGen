@@ -1,0 +1,2266 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `regen rules`, `regen model` and `regen measure` through the built binary,
+//! against the W0 fixtures (`regen-core/contracts/fixtures/measure`). The
+//! fixtures were derived from the retained records of one landing generation
+//! by a script that shares no code with the product; here the same inputs go
+//! through the evaluator again and the installed records are compared member
+//! by member. Every difference is named below with the decision that resolves
+//! it. A fixture is never rewritten to make this pass.
+#[path = "../../regen-core/tests/support/measure_check.rs"]
+mod check;
+#[path = "support/portable.rs"]
+mod portable;
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::PathBuf,
+    process::{Command, Output},
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+static NEXT: AtomicU64 = AtomicU64::new(0);
+struct Directory(PathBuf);
+impl Directory {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "regen-measure-cli-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+    fn write(&self, name: &str, bytes: &[u8]) {
+        fs::write(self.0.join(name), bytes).unwrap();
+    }
+    fn read(&self, name: &str) -> Vec<u8> {
+        fs::read(self.0.join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+    fn json(&self, name: &str) -> Value {
+        serde_json::from_slice(&self.read(name)).unwrap()
+    }
+    fn exists(&self, name: &str) -> bool {
+        self.0.join(name).exists()
+    }
+    fn run(&self, command: &str, options: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_regen"))
+            .current_dir(&self.0)
+            .arg(command)
+            .args(options)
+            .output()
+            .unwrap()
+    }
+    fn files(&self, directory: &str) -> Vec<String> {
+        fn visit(root: &std::path::Path, path: &std::path::Path, found: &mut Vec<String>) {
+            for entry in fs::read_dir(path).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    visit(root, &path, found);
+                } else {
+                    found.push(portable::relative_name(path.strip_prefix(root).unwrap()));
+                }
+            }
+        }
+        let (root, mut found) = (self.0.join(directory), Vec::new());
+        visit(&root, &root, &mut found);
+        found.sort();
+        found
+    }
+    /// The first step of the landing chain needs only JSON.
+    fn format_landing(&self) {
+        self.write(
+            "input.json",
+            &file("examples/documentation/showcase/deployment.json"),
+        );
+        self.write(
+            "null.json",
+            &file("examples/transformations/inputs/null.json"),
+        );
+        success(self.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "json",
+                "--input",
+                "input.json",
+                "--output",
+                "format",
+                "--json",
+            ],
+        ));
+    }
+    #[cfg(feature = "toml")]
+    fn landing(&self) {
+        self.format_landing();
+        success(self.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "format/result.json",
+                "--output",
+                "convert",
+                "--inverse",
+                "--trace",
+                "--json",
+            ],
+        ));
+    }
+}
+impl Drop for Directory {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+fn file(path: &str) -> Vec<u8> {
+    fs::read(format!("{ROOT}/{path}")).unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+fn fixture(name: &str) -> Value {
+    serde_json::from_slice(&file(&format!(
+        "crates/regen-core/contracts/fixtures/measure/{name}"
+    )))
+    .unwrap()
+}
+fn success(output: Output) -> Value {
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+fn failure(output: Output, code: i32, diagnostic: &str) -> String {
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.status.code(), Some(code), "{text}");
+    assert!(text.contains(diagnostic), "expected {diagnostic} in {text}");
+    text
+}
+fn named<'a>(items: &'a Value, key: &str, id: &str) -> &'a Value {
+    items
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item[key] == id)
+        .unwrap_or_else(|| panic!("no {key} {id}"))
+}
+/// A metric's breakdown; decision: the product omits an empty one, the fixtures write `[]`.
+fn parts(metric: &Value) -> Option<&Value> {
+    metric
+        .get("parts")
+        .filter(|parts| parts.as_array().is_some_and(|parts| !parts.is_empty()))
+}
+fn metrics_schema() -> Value {
+    serde_json::from_slice(regen_core::TRANSFORMATION_METRICS_SCHEMA_BYTES).unwrap()
+}
+fn trace_schema() -> Value {
+    serde_json::from_slice(regen_core::ELEMENT_TRACE_SCHEMA_BYTES).unwrap()
+}
+fn holds(record: &Value) {
+    check::conforms(&metrics_schema(), record).unwrap();
+    check::metrics_document_holds(record).unwrap();
+}
+/// The law metrics: computed from a comparison record in the landing chain, from the two artifacts by the command.
+const LAWS: [&str; 5] = [
+    "fidelity.bytes",
+    "normalize.idempotent",
+    "roundtrip.source_restored",
+    "roundtrip.target_restored",
+    "roundtrip.grade",
+];
+/// Compare a record the product installed with the fixture's record of the same transformation.
+/// `absent` names fixture metrics this command does not compute, each with its decision at the call.
+fn equals_fixture(found: &Value, wanted: &Value, absent: &[&str]) {
+    for metric in wanted["metrics"].as_array().unwrap() {
+        let id = metric["id"].as_str().unwrap();
+        if absent.contains(&id) {
+            assert!(
+                found["metrics"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|other| other["id"] != id),
+                "{id} is now computed: compare it"
+            );
+            continue;
+        }
+        let product = named(&found["metrics"], "id", id);
+        // Every value and declaration. Decisions: the anchor names this command's step and layers (the landing chain has its own ids);
+        // a law's `from` is the two artifacts here and the producer's comparison record there.
+        for member in [
+            "form",
+            "question",
+            "value",
+            "of",
+            "unit",
+            "state",
+            "grade",
+            "relation",
+            "basis",
+            "scope",
+            "checked_by",
+        ] {
+            assert_eq!(product.get(member), metric.get(member), "{id}: {member}");
+        }
+        if !LAWS.contains(&id) {
+            assert_eq!(product["from"], metric["from"], "{id}: from");
+        }
+        match id {
+            // Decision: the fixture could not re-extract syntax units (state not_run); the product re-reads them with the profile's own extractor and says how many it found.
+            "accounting.reconciled" => {
+                assert_eq!(
+                    product["parts"].as_array().unwrap()[..2],
+                    metric["parts"].as_array().unwrap()[..2],
+                    "{id}"
+                );
+                assert_eq!(
+                    (
+                        product["parts"][2]["key"].clone(),
+                        product["parts"][2]["state"].as_str(),
+                        metric["parts"][2]["state"].as_str()
+                    ),
+                    (
+                        metric["parts"][2]["key"].clone(),
+                        Some("pass"),
+                        Some("not_run")
+                    )
+                );
+                assert_eq!(product["parts"][2]["value"], product["parts"][2]["of"]);
+            }
+            // Decision: the landing chain compares the reconstruction with an earlier form of the input as well; one command has one input (the library takes the earlier form, see regen-formats/tests/measure.rs).
+            "roundtrip.source_restored" => assert_eq!(
+                product["parts"],
+                json!([{"key":"input: bytes","state":"pass"},{"key":"input: json-values","state":"pass"}])
+            ),
+            _ => assert_eq!(parts(product), parts(metric), "{id}: parts"),
+        }
+    }
+    assert_eq!(found["kinds"], wanted["kinds"]);
+    assert_eq!(found["rules"], wanted["rules"]);
+    assert_eq!(
+        (
+            &found["operation"],
+            &found["disposition"],
+            &found["conversion"],
+            &found["measured"]
+        ),
+        (
+            &wanted["operation"],
+            &wanted["disposition"],
+            &wanted["conversion"],
+            &wanted["measured"]
+        )
+    );
+    for (product, artifact) in [
+        (&found["inputs"][0], &wanted["inputs"][0]),
+        (&found["output"], &wanted["output"]),
+    ] {
+        for member in ["role", "profile", "media_type", "bytes", "sha256"] {
+            assert_eq!(product.get(member), artifact.get(member), "{member}");
+        }
+    }
+    // Decision: the product reads both artifacts with the adapter's own parser and says so on every record; the fixture's reader was independent.
+    let mut caveats: Vec<Value> = wanted["caveats"].as_array().unwrap().clone();
+    caveats.push(json!("correlated_parser"));
+    for caveat in found["caveats"].as_array().unwrap() {
+        assert!(
+            caveats.contains(caveat) || caveat == "listing_grouped" || caveat == "listing_sampled",
+            "{caveat}"
+        );
+    }
+    assert_eq!(
+        found["caveats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|caveat| caveats.contains(caveat))
+            .count(),
+        caveats.len()
+    );
+    // The retained records have the fixture's sizes, and the dispositions record its digest. Decision: the provenance
+    // record names the package digest of the executable that ran, so its digest is bound to this build.
+    for evidence in found["evidence"].as_array().unwrap() {
+        let retained = named(
+            &wanted["evidence"],
+            "role",
+            evidence["role"].as_str().unwrap(),
+        );
+        assert_eq!(evidence["bytes"], retained["bytes"], "{}", evidence["role"]);
+        if evidence["role"] == "dispositions" {
+            assert_eq!(evidence["sha256"], retained["sha256"]);
+        }
+    }
+    assert_eq!(
+        (
+            found["implementation"]["adapter_id"].clone(),
+            found["implementation"]["version"].clone()
+        ),
+        (
+            wanted["implementation"]["adapter_id"].clone(),
+            wanted["implementation"]["version"].clone()
+        )
+    );
+}
+
+#[test]
+fn the_landing_normalization_equals_the_fixture() {
+    let (directory, landing, trace) = (
+        Directory::new(),
+        fixture("example.landing.metrics-set.json"),
+        fixture("example.landing.element-trace.json"),
+    );
+    directory.format_landing();
+    let layer = |id: &str| named(&trace["layers"], "id", id);
+    assert_eq!(
+        json!(regen_core::sha256(&directory.read("format/result.json"))),
+        layer("formatted")["artifact"]["sha256"]
+    );
+    // Format: every metric the fixture holds, with the laws of a same-profile step.
+    let format = directory.json("format/regen-metrics.json");
+    holds(&format);
+    equals_fixture(&format, named(&landing["records"], "id", "format"), &[]);
+    assert_eq!(
+        directory.files("format"),
+        [
+            "format-dispositions.json",
+            "format-inventory.json",
+            "format-provenance.json",
+            "regen-metrics.json",
+            "result.json"
+        ]
+    );
+}
+#[cfg(feature = "toml")]
+#[test]
+fn the_landing_conversions_equal_the_fixtures() {
+    let (directory, landing, trace) = (
+        Directory::new(),
+        fixture("example.landing.metrics-set.json"),
+        fixture("example.landing.element-trace.json"),
+    );
+    directory.landing();
+    let layer = |id: &str| named(&trace["layers"], "id", id);
+    assert_eq!(
+        json!(regen_core::sha256(&directory.read("convert/result.toml"))),
+        layer("toml")["artifact"]["sha256"]
+    );
+    assert_eq!(
+        directory.read("convert/inverse/result.json"),
+        directory.read("format/result.json")
+    );
+    // Convert with its declared inverse: the round-trip laws, and the element trace of both steps.
+    let convert = directory.json("convert/regen-metrics.json");
+    holds(&convert);
+    equals_fixture(&convert, named(&landing["records"], "id", "convert"), &[]);
+    assert_eq!(
+        named(&convert["metrics"], "id", "normalize.canonical_output")["state"],
+        "pass",
+        "beyond the fixture: the adapter writes the TOML writer's own spelling"
+    );
+    assert_eq!(
+        directory.files("convert"),
+        [
+            "format-dispositions.json",
+            "format-inventory.json",
+            "format-provenance.json",
+            "inverse/format-dispositions.json",
+            "inverse/format-inventory.json",
+            "inverse/format-provenance.json",
+            "inverse/result.json",
+            "regen-metrics.json",
+            "regen-trace.json",
+            "result.toml"
+        ]
+    );
+    let traced = directory.json("convert/regen-trace.json");
+    check::conforms(&trace_schema(), &traced).unwrap();
+    check::trace_holds(&traced).unwrap();
+    assert_eq!(traced["listing"]["mode"], "complete");
+    for (step, wanted, source, target) in [
+        (&traced["steps"][0], "convert", "formatted", "toml"),
+        (&traced["steps"][1], "reconstruct", "toml", "rebuilt"),
+    ] {
+        let expected = named(&trace["steps"], "id", wanted);
+        // Links, ends, starts, rule counts and totals: what the disposition and provenance records state, element for element.
+        for member in [
+            "links",
+            "ends",
+            "starts",
+            "rules",
+            "totals",
+            "scope",
+            "adapter",
+            "disposition",
+        ] {
+            assert_eq!(step[member], expected[member], "{wanted}: {member}");
+        }
+        for (product, id) in [
+            (
+                named(
+                    &traced["layers"],
+                    "id",
+                    step["sources"][0].as_str().unwrap(),
+                ),
+                source,
+            ),
+            (
+                named(&traced["layers"], "id", step["target"].as_str().unwrap()),
+                target,
+            ),
+        ] {
+            for member in ["elements", "groups", "totals", "universe", "unit"] {
+                assert_eq!(
+                    product[member],
+                    layer(id)[member],
+                    "{wanted}: layer {id}: {member}"
+                );
+            }
+            assert_eq!(
+                product["artifact"]["sha256"],
+                layer(id)["artifact"]["sha256"]
+            );
+        }
+    }
+    // Reconstruct alone. Decision: toml-to-json-checked declares no inverse, so the command computes no round-trip law for it;
+    // the landing chain attaches them through the library from its reconversion.
+    success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "toml",
+            "--to",
+            "json",
+            "--input",
+            "convert/result.toml",
+            "--output",
+            "reconstruct",
+            "--json",
+        ],
+    ));
+    let reconstruct = directory.json("reconstruct/regen-metrics.json");
+    holds(&reconstruct);
+    equals_fixture(
+        &reconstruct,
+        named(&landing["records"], "id", "reconstruct"),
+        &["roundtrip.source_restored", "roundtrip.grade"],
+    );
+    failure(
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "toml",
+                "--to",
+                "json",
+                "--input",
+                "convert/result.toml",
+                "--output",
+                "again",
+                "--inverse",
+                "--json",
+            ],
+        ),
+        3,
+        "inverse_undeclared",
+    );
+    // The result line states comparable parts as counts and installs through the ordinary installer.
+    let human = directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--input",
+            "format/result.json",
+            "--output",
+            "line",
+        ],
+    );
+    assert_eq!(
+        String::from_utf8(human.stdout).unwrap(),
+        "Convert: 12 of 12 values, 13 of 13 names, 6 of 6 containers carried; 25 of 25 same value, 32 of 32 same class, 32 of 32 same place, 6 of 6 in order, 25 of 25 same spelling; 299 units not carried; 11 of 16 rules exercised. Installed line/regen-metrics.json.\n"
+    );
+    // Without timing a record is reproducible to the byte.
+    assert_eq!(directory.read("line/regen-metrics.json"), {
+        success(directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "format/result.json",
+                "--output",
+                "line-again",
+                "--json",
+            ],
+        ));
+        directory.read("line-again/regen-metrics.json")
+    });
+}
+#[cfg(feature = "toml")]
+#[test]
+fn a_refused_input_installs_nothing_and_its_failure_carries_the_record() {
+    let (directory, landing) = (
+        Directory::new(),
+        fixture("example.landing.metrics-set.json"),
+    );
+    directory.landing();
+    let before = directory.read("convert/regen-metrics.json");
+    // As convert: exit 3, nothing installed, prior output kept.
+    let refused = directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--input",
+            "null.json",
+            "--output",
+            "convert",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        refused.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    assert_eq!(directory.read("convert/regen-metrics.json"), before);
+    let document: Value = serde_json::from_slice(&refused.stdout).unwrap();
+    assert_eq!(
+        (
+            document["disposition"].as_str(),
+            document["installation"].as_str()
+        ),
+        (Some("unsupported"), Some("not_attempted"))
+    );
+    // The failure document carries the refusal's metrics record: the refused unit failed, the others unknown, nothing excluded.
+    let (record, expected) = (
+        &document["metrics"],
+        named(&landing["records"], "id", "refuse-null"),
+    );
+    holds(record);
+    for member in [
+        "kinds",
+        "rules",
+        "disposition",
+        "output",
+        "measured",
+        "conversion",
+    ] {
+        assert_eq!(record[member], expected[member], "{member}");
+    }
+    for metric in expected["metrics"].as_array().unwrap() {
+        let product = named(&record["metrics"], "id", metric["id"].as_str().unwrap());
+        // Decision: the anchor names this command's step id, not the landing chain's.
+        for member in [
+            "form",
+            "value",
+            "of",
+            "unit",
+            "state",
+            "basis",
+            "scope",
+            "checked_by",
+            "from",
+        ] {
+            assert_eq!(
+                product.get(member),
+                metric.get(member),
+                "{}: {member}",
+                metric["id"]
+            );
+        }
+        assert_eq!(parts(product), parts(metric), "{}", metric["id"]);
+    }
+    failure(
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "null.json",
+                "--output",
+                "fresh",
+            ],
+        ),
+        3,
+        "json_toml_null",
+    );
+    assert!(!directory.exists("fresh"));
+}
+#[test]
+fn measure_usage_and_invalid_json_install_nothing() {
+    let directory = Directory::new();
+    directory.write("input.json", b"{}");
+    let run = |option, value| {
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "json",
+                "--input",
+                "input.json",
+                "--output",
+                "none",
+                option,
+                value,
+            ],
+        )
+    };
+    failure(run("--time", "0"), 2, "--time");
+    failure(run("--max-elements", "64"), 2, "--max-elements");
+    failure(run("--score", "1"), 2, "unknown argument");
+    directory.write("input.json", b"{\"a\":");
+    failure(
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "json",
+                "--input",
+                "input.json",
+                "--output",
+                "none",
+                "--json",
+            ],
+        ),
+        2,
+        "\"disposition\":\"invalid_input\"",
+    );
+    assert!(!directory.exists("none"));
+}
+#[cfg(feature = "toml")]
+#[test]
+fn pair_mode_gives_the_links_of_run_mode_on_the_same_bytes() {
+    let directory = Directory::new();
+    directory.landing();
+    let report = success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--input",
+            "format/result.json",
+            "--candidate",
+            "convert/result.toml",
+            "--output",
+            "pair",
+            "--trace",
+            "--json",
+        ],
+    ));
+    assert_eq!(report["mode"], "pair");
+    // No adapter ran: no output copy and no format records are installed, and the record names no implementation.
+    assert_eq!(
+        directory.files("pair"),
+        ["regen-metrics.json", "regen-trace.json"]
+    );
+    let (pair, run) = (
+        directory.json("pair/regen-trace.json"),
+        directory.json("convert/regen-trace.json"),
+    );
+    check::conforms(&trace_schema(), &pair).unwrap();
+    check::trace_holds(&pair).unwrap();
+    assert_eq!(pair["steps"][0]["links"], run["steps"][0]["links"]);
+    for index in 0..2 {
+        assert_eq!(
+            pair["layers"][index]["elements"],
+            run["layers"][index]["elements"]
+        );
+    }
+    let (record, ran) = (
+        directory.json("pair/regen-metrics.json"),
+        directory.json("convert/regen-metrics.json"),
+    );
+    holds(&record);
+    assert_eq!(
+        (
+            &record["implementation"],
+            record["evidence"].as_array().unwrap().len()
+        ),
+        (&Value::Null, 0)
+    );
+    for id in [
+        "fidelity.value",
+        "fidelity.type",
+        "fidelity.structure",
+        "fidelity.order",
+        "fidelity.lexeme",
+        "bytes.source_carried",
+        "bytes.target_from_source",
+    ] {
+        let (found, wanted) = (
+            named(&record["metrics"], "id", id),
+            named(&ran["metrics"], "id", id),
+        );
+        assert_eq!(
+            (&found["value"], &found["of"], found.get("parts")),
+            (&wanted["value"], &wanted["of"], wanted.get("parts")),
+            "{id}"
+        );
+    }
+    assert!(
+        record["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|metric| metric["checked_by"] != "producer"),
+        "nothing in pair mode is a producer's claim"
+    );
+    // A candidate that drops a member and changes a value is measured as that, by the host.
+    let changed = String::from_utf8(directory.read("convert/result.toml"))
+        .unwrap()
+        .replace("8443", "8444")
+        .replace("\"enabled\" = false\n", "");
+    directory.write("changed.toml", changed.as_bytes());
+    success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--input",
+            "format/result.json",
+            "--candidate",
+            "changed.toml",
+            "--output",
+            "changed",
+            "--json",
+        ],
+    ));
+    let record = directory.json("changed/regen-metrics.json");
+    let share = |id: &str| {
+        let metric = named(&record["metrics"], "id", id);
+        (
+            metric["value"].as_u64().unwrap(),
+            metric["of"].as_u64().unwrap(),
+        )
+    };
+    assert_eq!(
+        (
+            share("coverage.typed_values"),
+            share("coverage.scalars"),
+            share("coverage.names"),
+            share("fidelity.value")
+        ),
+        ((30, 32), (11, 12), (12, 13), (22, 23))
+    );
+    // A candidate the target format rejects is invalid input; timing a candidate that is not run is a usage error.
+    directory.write("broken.toml", b"= 1\n");
+    failure(
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "format/result.json",
+                "--candidate",
+                "broken.toml",
+                "--output",
+                "none",
+                "--json",
+            ],
+        ),
+        2,
+        "invalid_input",
+    );
+    failure(
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "format/result.json",
+                "--candidate",
+                "convert/result.toml",
+                "--output",
+                "none",
+                "--time",
+                "2",
+            ],
+        ),
+        2,
+        "--time",
+    );
+    assert!(!directory.exists("none"));
+}
+#[cfg(feature = "toml")]
+#[test]
+fn cases_are_a_frozen_population_and_refusals_are_counted_outcomes() {
+    let (directory, expected) = (Directory::new(), fixture("example.cases.metrics-set.json"));
+    directory.landing();
+    directory.write("cases.json", br#"{"format":"regen.measure-cases/1","title":"JSON to TOML: one accepted input, one refused","cases":[
+        {"id":"convert","label":"Convert","input":"format/result.json","expect":{"outcome":"completed"}},
+        {"id":"refuse-null","label":"Refuse null","input":"null.json","expect":{"outcome":"refused","code":"json_toml_null"}}]}"#);
+    let population = expected["population"]["manifest_sha256"].as_str().unwrap();
+    // The fixture's population digest is this manifest's: the same ids and the same input digests.
+    let report = success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--cases",
+            "cases.json",
+            "--output",
+            "set",
+            "--inverse",
+            "--expect-population",
+            population,
+            "--json",
+        ],
+    ));
+    assert_eq!(report["population"], expected["population"]);
+    assert_eq!(
+        directory.files("set"),
+        [
+            "members/convert.metrics.json",
+            "members/refuse-null.metrics.json",
+            "regen-metrics-set.json"
+        ]
+    );
+    let set = directory.json("set/regen-metrics-set.json");
+    holds(&set);
+    assert_eq!(set["population"], expected["population"]);
+    assert_eq!(
+        (&set["title"], set["members"].as_array().unwrap().len()),
+        (&expected["title"], 2)
+    );
+    for (member, wanted) in set["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(expected["members"].as_array().unwrap())
+    {
+        for name in ["id", "label", "adapter", "disposition"] {
+            assert_eq!(member[name], wanted[name]);
+        }
+        // Decision: the product states each record's digest; the fixture left it null. It is the digest of the installed member record.
+        assert_eq!(
+            member["record_sha256"],
+            json!(regen_core::sha256(&directory.read(&format!(
+                "set/members/{}.metrics.json",
+                member["id"].as_str().unwrap()
+            ))))
+        );
+        assert_eq!(
+            member["headline"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|metric| metric["id"].clone())
+                .collect::<Vec<_>>(),
+            wanted["headline"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|metric| metric["id"].clone())
+                .collect::<Vec<_>>()
+        );
+    }
+    // The adapter: its table, and how the set exercised it (12 of 16 rules, the null refusal by one input).
+    let (adapter, wanted) = (&set["adapters"][0], &expected["adapters"][0]);
+    assert_eq!(
+        (
+            &adapter["id"],
+            &adapter["rules"],
+            &adapter["table"]["round_trip"],
+            &adapter["table"]["held_by"]
+        ),
+        (
+            &wanted["id"],
+            &wanted["rules"],
+            &wanted["table"]["round_trip"],
+            &wanted["table"]["held_by"]
+        )
+    );
+    for id in [
+        "table.rules",
+        "table.source_kinds",
+        "table.kind_collapses",
+        "exercise.rules",
+    ] {
+        let (mut found, mut expected) = (
+            named(&adapter["metrics"], "id", id).clone(),
+            named(&wanted["metrics"], "id", id).clone(),
+        );
+        for metric in [&mut found, &mut expected] {
+            if parts(metric).is_none() {
+                metric.as_object_mut().unwrap().remove("parts");
+            }
+        }
+        assert_eq!(found, expected, "{id}");
+    }
+    // Decision: this build declares the TOML model, so the target kinds are a share (9 of 15) where the fixture could only count 9 with state unknown.
+    let (written, counted) = (
+        named(&adapter["metrics"], "id", "table.target_kinds"),
+        named(&wanted["metrics"], "id", "table.target_kinds"),
+    );
+    assert_eq!(
+        (
+            written["value"].as_u64(),
+            written["of"].as_u64(),
+            counted["value"].as_u64(),
+            counted["state"].as_str()
+        ),
+        (Some(9), Some(15), Some(9), Some("unknown"))
+    );
+    // Set metrics: the same values. Decisions: both cases state an expectation here (the fixture's unit counted the refusal alone);
+    // the law verdicts carry this command's layers and sources.
+    for metric in expected["metrics"].as_array().unwrap() {
+        let (id, product) = (
+            metric["id"].as_str().unwrap(),
+            named(&set["metrics"], "id", metric["id"].as_str().unwrap()),
+        );
+        if id == "refusal.expected" {
+            assert_eq!(
+                (
+                    product["value"].as_u64(),
+                    product["of"].as_u64(),
+                    metric["value"].as_u64(),
+                    metric["of"].as_u64()
+                ),
+                (Some(2), Some(2), Some(1), Some(1))
+            );
+            continue;
+        }
+        for member in [
+            "form",
+            "value",
+            "of",
+            "state",
+            "relation",
+            "basis",
+            "scope",
+            "checked_by",
+        ] {
+            assert_eq!(product.get(member), metric.get(member), "{id}: {member}");
+        }
+        assert_eq!(parts(product), parts(metric), "{id}: parts");
+    }
+    assert_eq!(
+        named(&set["metrics"], "id", "determinism.repeat")["state"],
+        "pass"
+    );
+    assert_eq!(
+        named(&set["metrics"], "id", "spec.constructs_tested")["state"],
+        "unsupported"
+    );
+    // A changed population is refused before anything runs; a changed input is a different population.
+    failure(
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--cases",
+                "cases.json",
+                "--output",
+                "other",
+                "--expect-population",
+                &"0".repeat(64),
+                "--json",
+            ],
+        ),
+        2,
+        "population_changed",
+    );
+    directory.write("null.json", b"{\"nested\":[null,null]}\n");
+    failure(
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--cases",
+                "cases.json",
+                "--output",
+                "other",
+                "--expect-population",
+                population,
+                "--json",
+            ],
+        ),
+        2,
+        "population_changed",
+    );
+    assert!(!directory.exists("other"));
+    // A missing input stays in the denominator; a held case runs and is counted as held.
+    directory.write("more.json", br#"{"format":"regen.measure-cases/1","title":"Missing and held","cases":[
+        {"id":"present","input":"format/result.json","expect":{"outcome":"completed"}},{"id":"gone","input":"absent.json","expect":{"outcome":"completed"}},
+        {"id":"held","input":"null.json","hold":"expectation under review"}]}"#);
+    success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--cases",
+            "more.json",
+            "--output",
+            "more",
+            "--json",
+        ],
+    ));
+    let more = directory.json("more/regen-metrics-set.json");
+    holds(&more);
+    assert_eq!(
+        more["population"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(name, _)| *name != "manifest_sha256")
+            .map(|(name, count)| (name.as_str(), count.as_u64().unwrap()))
+            .filter(|(_, count)| *count > 0)
+            .collect::<std::collections::BTreeMap<_, _>>(),
+        [("cases", 3), ("completed", 1), ("held", 1), ("missing", 1)]
+            .into_iter()
+            .collect()
+    );
+    let share = |id: &str| {
+        let metric = named(&more["metrics"], "id", id);
+        (
+            metric["value"].as_u64().unwrap(),
+            metric["of"].as_u64().unwrap(),
+        )
+    };
+    assert_eq!(
+        (share("acceptance.inputs"), share("refusal.expected")),
+        ((1, 3), (1, 2))
+    );
+    // Closed manifests: duplicate ids, unknown members and oversize sets are refused.
+    for (name, text) in [("twice.json", r#"{"format":"regen.measure-cases/1","title":"t","cases":[{"id":"a","input":"null.json"},{"id":"a","input":"null.json"}]}"#.to_owned()),
+        ("extra.json", r#"{"format":"regen.measure-cases/1","title":"t","cases":[{"id":"a","input":"null.json","command":"sh"}]}"#.to_owned()),
+        ("many.json", format!(r#"{{"format":"regen.measure-cases/1","title":"t","cases":[{}]}}"#, (0..257).map(|index| format!(r#"{{"id":"c{index}","input":"null.json"}}"#)).collect::<Vec<_>>().join(",")))] {
+        directory.write(name, text.as_bytes());
+        failure(directory.run("measure", &["--from", "json", "--to", "toml", "--cases", name, "--output", "other", "--json"]), 2, "measure_cases");
+    }
+    failure(
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--cases",
+                "cases.json",
+                "--output",
+                "other",
+                "--trace",
+                "--json",
+            ],
+        ),
+        2,
+        "usage",
+    );
+}
+#[cfg(feature = "toml")]
+#[test]
+fn a_reference_adds_agreement_and_is_never_the_candidate() {
+    let directory = Directory::new();
+    directory.landing();
+    let respelled = String::from_utf8(directory.read("convert/result.toml"))
+        .unwrap()
+        .replace("\"title\" = ", "title = ");
+    directory.write("reference.toml", respelled.as_bytes());
+    let measure = |reference: &str, origin: Option<&str>, output: &str| {
+        let mut options = vec![
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--input",
+            "format/result.json",
+            "--reference",
+            reference,
+            "--output",
+            output,
+            "--json",
+        ];
+        if let Some(origin) = origin {
+            options.extend(["--reference-origin", origin]);
+        }
+        directory.run("measure", &options)
+    };
+    success(measure(
+        "reference.toml",
+        Some("engine:tomlkit 0.13"),
+        "agreed",
+    ));
+    let record = directory.json("agreed/regen-metrics.json");
+    holds(&record);
+    let share = |id: &str| {
+        let metric = named(&record["metrics"], "id", id);
+        (
+            metric["value"].as_u64().unwrap(),
+            metric["of"].as_u64().unwrap(),
+        )
+    };
+    assert_eq!(
+        (
+            share("agreement.bytes"),
+            share("agreement.values"),
+            share("agreement.elements")
+        ),
+        ((0, 1), (1, 1), (32, 32))
+    );
+    // The adapter that wrote the output and the host that read the reference share this build's TOML reader: the record says so.
+    assert_eq!(
+        (&record["reference"], &record["measured"]["oracle"]),
+        (
+            &json!({"kind":"engine","origin":"tomlkit 0.13","independence":"correlated","cases":1}),
+            &json!("correlated")
+        )
+    );
+    assert_eq!(record["inputs"][1]["role"], "reference");
+    // A reference whose stated origin is the candidate is refused; one that equals the output with no stated origin is flagged.
+    failure(
+        measure("convert/result.toml", Some("candidate"), "refused"),
+        2,
+        "reference_origin",
+    );
+    failure(
+        measure("convert/result.toml", Some("engine:regen"), "refused"),
+        2,
+        "reference_origin",
+    );
+    assert!(!directory.exists("refused"));
+    success(measure("convert/result.toml", None, "unstated"));
+    let unstated = directory.json("unstated/regen-metrics.json");
+    assert!(
+        unstated["caveats"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("reference_origin_not_stated"))
+            && unstated["reference"]["kind"] == "not_stated"
+    );
+    success(measure("convert/result.toml", Some("authored"), "authored"));
+    assert!(
+        !directory.json("authored/regen-metrics.json")["caveats"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("reference_origin_not_stated"))
+    );
+    // In a set: references regenerated from the output on every case, with no origin, are flagged; one differing reference lifts the flag.
+    directory.write("copied.json", br#"{"format":"regen.measure-cases/1","title":"References","cases":[{"id":"one","input":"format/result.json","reference":"convert/result.toml"}]}"#);
+    success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--cases",
+            "copied.json",
+            "--output",
+            "copied",
+            "--json",
+        ],
+    ));
+    let copied = directory.json("copied/regen-metrics-set.json");
+    holds(&copied);
+    assert!(
+        copied["caveats"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("reference_origin_not_stated"))
+    );
+    assert_eq!(
+        (
+            copied["reference"]["kind"].as_str(),
+            named(&copied["metrics"], "id", "agreement.bytes")["value"].as_u64()
+        ),
+        (Some("not_stated"), Some(1))
+    );
+    directory.write("stated.json", br#"{"format":"regen.measure-cases/1","title":"References","reference_origin":"candidate","cases":[{"id":"one","input":"format/result.json","reference":"convert/result.toml"}]}"#);
+    failure(
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--cases",
+                "stated.json",
+                "--output",
+                "stated",
+                "--json",
+            ],
+        ),
+        2,
+        "reference_origin",
+    );
+}
+#[cfg(feature = "xhtml")]
+#[test]
+fn xml_tables_agree_with_measured_values_and_inversion() {
+    let d = Directory::new();
+    let mut note = b"\xef\xbb\xbf".to_vec();
+    let worked = file("examples/transformations/inputs/note.xml");
+    note.extend(
+        String::from_utf8_lossy(&worked)
+            .replace("<note ", "<note xmlns='' ")
+            .bytes(),
+    );
+    d.write("note", &note);
+    d.write(
+        "html",
+        b"\xef\xbb\xbf<?xml version='1.0'?><!DOCTYPE html><html xmlns='http://www.w3.org/1999/xhtml' xmlns:xml='http://www.w3.org/XML/1998/namespace' title='&nbsp;'><!--c--><?p d?>&Alpha;</html>",
+    );
+    d.write("xml-html", b"\xef\xbb\xbf<?xml version='1.0'?><!DOCTYPE html><html xmlns='http://www.w3.org/1999/xhtml' xmlns:xml='http://www.w3.org/XML/1998/namespace' title='a'><!--c--><?p d?>a</html>");
+    for (from, to, input) in [
+        ("xml", "json", "note"),
+        ("json", "xml", "xml-json/result.json"),
+        ("xhtml", "xml", "html"),
+        ("xml", "xhtml", "xml-html"),
+        ("xml", "xml", "note"),
+        ("xhtml", "xhtml", "html"),
+    ] {
+        let output = format!("{from}-{to}");
+        let mut flags = vec![
+            "--from", from, "--to", to, "--input", input, "--output", &output, "--json",
+        ];
+        if from != to {
+            flags.push("--inverse");
+        }
+        success(d.run("measure", &flags));
+        let record = d.json(&format!("{output}/regen-metrics.json"));
+        let metric = |id| named(record.get("metrics").unwrap_or(&Value::Null), "id", id);
+        assert_eq!(
+            metric("exercise.undeclared")
+                .get("value")
+                .and_then(Value::as_u64),
+            Some(0),
+            "{output}"
+        );
+        for rule in record
+            .get("rules")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if rule.get("effect").and_then(Value::as_str) != Some("refused") {
+                assert!(
+                    rule.get("fired")
+                        .and_then(Value::as_u64)
+                        .is_some_and(|n| n > 0),
+                    "{output}: {rule}"
+                );
+            }
+        }
+        let dispositions = d.json(&format!("{output}/format-dispositions.json"));
+        for row in dispositions.as_array().into_iter().flatten().filter(|r| {
+            r.get("unit")
+                .and_then(|u| u.get("universe"))
+                .and_then(Value::as_str)
+                == Some("typed_values")
+        }) {
+            assert!(
+                matches!(
+                    row.get("disposition").and_then(Value::as_str),
+                    Some("mapped" | "excluded")
+                ),
+                "{output}: {row}"
+            );
+        }
+        if from == "json" && to == "xml" {
+            let typed = metric("coverage.typed_values");
+            assert_eq!(
+                (
+                    typed.get("value").and_then(Value::as_u64),
+                    typed.get("of").and_then(Value::as_u64)
+                ),
+                (Some(24), Some(71)),
+                "JSON scaffolding stays in the source denominator"
+            );
+        }
+        if from == "xml" && to == "json" {
+            let typed = metric("coverage.typed_values");
+            assert_eq!(typed.get("value"), typed.get("of"));
+            assert_eq!(
+                metric("roundtrip.source_restored")
+                    .get("state")
+                    .and_then(Value::as_str),
+                Some("pass")
+            );
+        }
+    }
+}
+
+#[cfg(all(feature = "sysml-json", feature = "reqif", feature = "rst"))]
+#[test]
+fn sysml_json_tables_agree_with_the_project_conversions() {
+    let d = Directory::new();
+    for name in [
+        "delivery.reqif",
+        "software-requirements.rst",
+        "acquisition-gate.sysml",
+        "mapping.json",
+        "ubproject.toml",
+        "loss.json",
+    ] {
+        d.write(
+            name,
+            &file(&format!(
+                "examples/transformations/inputs/requirements/projects/medical/{name}"
+            )),
+        );
+    }
+    for (from, to, input) in [
+        ("reqif", "sysml-json", "delivery.reqif"),
+        ("sysml-json", "reqif", "reqif-sysml-json/result.sysml.json"),
+        ("rst-needs", "sysml-json", "software-requirements.rst"),
+        (
+            "sysml-json",
+            "rst-needs",
+            "rst-needs-sysml-json/result.sysml.json",
+        ),
+        ("sysml", "sysml-json", "acquisition-gate.sysml"),
+        ("sysml-json", "sysml", "sysml-sysml-json/result.sysml.json"),
+        ("sysml-json", "json", "sysml-sysml-json/result.sysml.json"),
+        ("json", "sysml-json", "sysml-json-json/result.json"),
+    ] {
+        let output = format!("{from}-{to}");
+        success(d.run(
+            "measure",
+            &[
+                "--from",
+                from,
+                "--to",
+                to,
+                "--input",
+                input,
+                "--output",
+                &output,
+                "--mapping",
+                "mapping.json",
+                "--loss",
+                "loss.json",
+                "--needs-config",
+                "ubproject.toml",
+                "--json",
+            ],
+        ));
+        let record = d.json(&format!("{output}/regen-metrics.json"));
+        let undeclared = named(
+            record.get("metrics").unwrap_or(&Value::Null),
+            "id",
+            "exercise.undeclared",
+        );
+        assert_eq!(
+            undeclared.get("value").and_then(Value::as_u64),
+            Some(0),
+            "{output}"
+        );
+        assert!(
+            record
+                .get("kinds")
+                .and_then(Value::as_array)
+                .is_some_and(|kinds| !kinds.is_empty()
+                    && kinds.iter().all(|k| ["failed", "unknown"]
+                        .iter()
+                        .all(|key| k.get(key).and_then(Value::as_u64) == Some(0)))),
+            "{output}: {:?}",
+            record.get("kinds")
+        );
+    }
+}
+
+#[cfg(feature = "xml")]
+#[test]
+fn xml_comment_links_its_source_bytes_to_the_exchange_string() {
+    let d = Directory::new();
+    d.write("input.xml", b"<r><!--c--><?p d?></r>");
+    success(d.run(
+        "measure",
+        &[
+            "--from",
+            "xml",
+            "--to",
+            "json",
+            "--input",
+            "input.xml",
+            "--output",
+            "out",
+            "--trace",
+            "--json",
+        ],
+    ));
+    let trace = d.json("out/regen-trace.json");
+    let links = trace.pointer("/steps/0/links").and_then(Value::as_array);
+    assert!(links.into_iter().flatten().any(|link| {
+        let element = |layer: usize, side: &str| {
+            let id = link.get(side)?.as_u64()?;
+            trace.pointer(&format!("/layers/{layer}/elements/{id}"))
+        };
+        let (Some(source), Some(target)) = (element(0, "from"), element(1, "to")) else {
+            return false;
+        };
+        source.get("kind") == Some(&json!("comment"))
+            && source.get("span") == Some(&json!({"start":3,"end":11}))
+            && target.get("address") == Some(&json!("/children/0/children/0/comment"))
+            && target.get("text") == Some(&json!("\"c\""))
+    }));
+}
+
+#[test]
+fn rules_and_model_print_what_this_build_declares() {
+    let directory = Directory::new();
+    let tables = success(directory.run("rules", &[]));
+    // The base tables, then any requirements conversions compiled into this build.
+    let listed: Vec<[&str; 3]> = tables["tables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            ["id", "source", "target"].map(|member| entry["table"][member].as_str().unwrap())
+        })
+        .collect();
+    use Profile::{Csv, Json, Jsonl, Toml, Yaml};
+    use regen_formats::Profile;
+    let mut expected: Vec<_> = [
+        ("same-profile", Json, Json),
+        ("json-to-toml-checked", Json, Toml),
+        ("toml-to-json-checked", Toml, Json),
+        ("json-to-yaml-checked", Json, Yaml),
+        ("yaml-to-json-checked", Yaml, Json),
+        ("toml-to-yaml-checked", Toml, Yaml),
+        ("yaml-to-toml-checked", Yaml, Toml),
+        ("json-to-jsonl-checked", Json, Jsonl),
+        ("jsonl-to-json-checked", Jsonl, Json),
+        ("same-profile", Jsonl, Jsonl),
+        ("same-profile", Yaml, Yaml),
+        ("same-profile", Toml, Toml),
+        ("same-profile", Csv, Csv),
+        ("csv-to-jsonl-checked", Csv, Jsonl),
+        ("csv-to-json-checked", Csv, Json),
+        ("jsonl-to-csv-checked", Jsonl, Csv),
+        (
+            "commonmark-to-html-checked",
+            Profile::CommonMark,
+            Profile::Html,
+        ),
+        (
+            "html-to-commonmark-checked",
+            Profile::Html,
+            Profile::CommonMark,
+        ),
+        ("same-profile", Profile::Xml, Profile::Xml),
+        ("xml-to-json-checked", Profile::Xml, Json),
+        ("json-to-xml-checked", Json, Profile::Xml),
+        ("same-profile", Profile::Xhtml, Profile::Xhtml),
+        ("xhtml-to-xml-checked", Profile::Xhtml, Profile::Xml),
+        ("xml-to-xhtml-checked", Profile::Xml, Profile::Xhtml),
+    ]
+    .into_iter()
+    .filter(|(_, from, to)| from.available() && to.available())
+    .map(|(mode, from, to)| [mode, from.id(), to.id()])
+    .collect();
+    expected.extend(
+        regen_formats::rules::all()
+            .iter()
+            .filter(|t| {
+                regen_formats::is_requirements(t.source)
+                    || regen_formats::is_requirements(t.target)
+                    || regen_formats::REQUIREMENTS_MODES.contains(&t.id)
+            })
+            .map(|t| [t.id, t.source.id(), t.target.id()]),
+    );
+    assert_eq!(listed, expected);
+    let available = Profile::CommonMark.available();
+    failure(
+        directory.run("rules", &["--from", "commonmark", "--to", "commonmark"]),
+        3,
+        if available {
+            "rule_table_undeclared"
+        } else {
+            "format_feature"
+        },
+    );
+    failure(
+        directory.run("model", &["--format", "commonmark"]),
+        3,
+        if available {
+            "format_model_undeclared"
+        } else {
+            "format_feature"
+        },
+    );
+    // Conversions without a rule table are listed: their rule metrics are unsupported. A build with the Markdown
+    // profiles enabled lists their same-profile normalizations as well.
+    let without: Vec<String> = tables["without_table"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            format!(
+                "{} {}>{}",
+                entry["conversion"].as_str().unwrap(),
+                entry["from"].as_str().unwrap(),
+                entry["to"].as_str().unwrap()
+            )
+        })
+        .filter(|entry| !entry.contains("commonmark") && !entry.contains("frontmatter"))
+        .collect();
+    assert!(without.is_empty(), "{without:?}");
+    assert!(
+        tables["without_table"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["rule_metrics"] == "unsupported"
+                && entry["reason"]
+                    .as_str()
+                    .is_some_and(|reason| reason.starts_with("no rule table is declared")))
+    );
+    let yaml_enabled = Yaml.available();
+    let yaml_rules = directory.run("rules", &["--from", "yaml", "--to", "json"]);
+    if yaml_enabled {
+        success(yaml_rules);
+    } else {
+        failure(yaml_rules, 3, "format_feature");
+    }
+    failure(directory.run("rules", &["--from", "json"]), 2, "usage");
+    directory.write("open.json", br#"{"format":"regen.adapter-rules/1","id":"x","source":"a","target":"b","rules":[{"universe":"syntax","source":null,"when":"","effect":{"kind":"excluded"}}],"run":"sh"}"#);
+    failure(
+        directory.run("rules", &["--check", "open.json"]),
+        2,
+        "rule_table",
+    );
+    // Models: the kinds with their classes and the checked conversions that read or write the format.
+    let json_model = success(directory.run("model", &["--format", "json"]));
+    // Requirements conversions are in addition to the base tables that read or write JSON.
+    let of_json = json_model["conversions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|conversion| {
+            !regen_formats::REQUIREMENTS_MODES.contains(&conversion["id"].as_str().unwrap())
+        })
+        .count();
+    assert_eq!(
+        (
+            json_model["model"]["format"].as_str(),
+            json_model["model"]["kinds"].as_array().unwrap().len(),
+            of_json
+        ),
+        (
+            Some("regen.format-model/1"),
+            8,
+            1 + regen_formats::data_conversions()
+                .filter(|(_, a, b)| (*a == Json || *b == Json) && a.available() && b.available())
+                .count()
+        )
+    );
+    let yaml_model = directory.run("model", &["--format", "yaml"]);
+    if yaml_enabled {
+        success(yaml_model);
+    } else {
+        failure(yaml_model, 3, "format_feature");
+    }
+    failure(
+        directory.run("model", &["--format", "json", "--output", "x"]),
+        2,
+        "usage",
+    );
+}
+#[cfg(feature = "toml")]
+#[test]
+fn toml_rules_and_model_match_the_checked_conversion() {
+    let directory = Directory::new();
+    let one = success(directory.run("rules", &["--from", "json", "--to", "toml"]));
+    let entry = &one["tables"][0];
+    assert_eq!(
+        (
+            one["tables"].as_array().unwrap().len(),
+            entry["table"]["format"].as_str(),
+            entry["table"]["rules"].as_array().unwrap().len(),
+            entry["conflicts"].as_array().unwrap().len()
+        ),
+        (1, Some("regen.adapter-rules/1"), 16, 0)
+    );
+    assert_eq!(
+        entry["sha256"],
+        json!(regen_core::sha256(
+            &serde_json::to_vec(&entry["table"]).unwrap()
+        )),
+        "the digest is of the table as printed"
+    );
+    let metric = |id: &str| named(&entry["metrics"], "id", id);
+    assert_eq!(
+        (
+            metric("table.rules")["value"].as_u64(),
+            metric("table.source_kinds")["value"].as_u64(),
+            metric("table.source_kinds")["of"].as_u64(),
+            metric("table.kind_collapses")["value"].as_u64(),
+            metric("spec.constructs_ruled")["state"].as_str()
+        ),
+        (Some(16), Some(8), Some(8), Some(0), Some("unsupported"))
+    );
+    assert!(
+        entry["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|metric| metric["scope"] == "adapter"
+                && (metric["basis"] == "table" || metric["basis"] == "specification"))
+    );
+    // A candidate table: analysed against the declared models, refused when two carried rules share source and target.
+    let mut candidate = entry["table"].clone();
+    directory.write("table.json", &serde_json::to_vec(&candidate).unwrap());
+    let checked = success(directory.run("rules", &["--check", "table.json"]));
+    assert_eq!(
+        (
+            checked["accepted"].as_bool(),
+            checked["tables"][0]["metrics"].clone()
+        ),
+        (Some(true), entry["metrics"].clone())
+    );
+    let rules = candidate["rules"].as_array_mut().unwrap();
+    rules.push(rules[5].clone());
+    directory.write("twice.json", &serde_json::to_vec(&candidate).unwrap());
+    let refused = directory.run("rules", &["--check", "twice.json"]);
+    let text = failure(refused, 2, "rule_conflict");
+    assert!(
+        text.contains("\"accepted\":false") && text.contains("duplicate_carried"),
+        "{text}"
+    );
+    // Deleting the null refusal leaves json/null unaddressed: 7 of 8 source kinds.
+    let mut pruned = entry["table"].clone();
+    pruned["rules"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|rule| rule["effect"]["code"] != "json_toml_null");
+    directory.write("pruned.json", &serde_json::to_vec(&pruned).unwrap());
+    let kinds = named(
+        &success(directory.run("rules", &["--check", "pruned.json"]))["tables"][0]["metrics"],
+        "id",
+        "table.source_kinds",
+    )
+    .clone();
+    assert_eq!(
+        (kinds["value"].as_u64(), kinds["of"].as_u64()),
+        (Some(7), Some(8))
+    );
+    let json_model = success(directory.run("model", &["--format", "json"]));
+    assert_eq!(
+        named(&json_model["conversions"], "id", "json-to-toml-checked")["refusals"],
+        json!([
+            "json_toml_null",
+            "json_toml_integer",
+            "json_toml_float",
+            "json_toml_root"
+        ])
+    );
+    assert_eq!(
+        success(directory.run("model", &["--format", "toml"]))["model"]["kinds"]
+            .as_array()
+            .unwrap()
+            .len(),
+        15
+    );
+}
+#[cfg(feature = "toml")]
+#[test]
+fn timing_and_trace_budgets_are_explicit_extras() {
+    let directory = Directory::new();
+    directory.landing();
+    // Timing: present only when asked, with its clock, span and repeats; the repeats also state determinism.
+    assert!(
+        directory
+            .json("convert/regen-metrics.json")
+            .get("timing")
+            .is_none()
+    );
+    success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--input",
+            "format/result.json",
+            "--output",
+            "timed",
+            "--time",
+            "3",
+            "--json",
+        ],
+    ));
+    let timed = directory.json("timed/regen-metrics.json");
+    holds(&timed);
+    assert_eq!(
+        (
+            timed["timing"]["clock"].as_str(),
+            timed["timing"]["span"].as_str(),
+            timed["timing"]["repeats"].as_u64()
+        ),
+        (Some("monotonic"), Some("evaluation"), Some(3))
+    );
+    assert!(
+        timed["timing"]["nanos_min"].as_u64() <= timed["timing"]["nanos_median"].as_u64()
+            && timed["timing"]["nanos_median"].as_u64() <= timed["timing"]["nanos_max"].as_u64()
+    );
+    let repeat = named(&timed["metrics"], "id", "determinism.repeat");
+    assert_eq!(
+        (repeat["state"].as_str(), repeat["value"].as_u64()),
+        (Some("pass"), Some(3))
+    );
+    // Everything but timing equals the untimed record of the same input.
+    let (mut left, mut right) = (timed.clone(), directory.json("convert/regen-metrics.json"));
+    for record in [&mut left, &mut right] {
+        record.as_object_mut().unwrap().remove("timing");
+        record["metrics"].as_array_mut().unwrap().retain(|metric| {
+            ![
+                "determinism.repeat",
+                "roundtrip.source_restored",
+                "roundtrip.target_restored",
+                "roundtrip.grade",
+                "normalize.canonical_output",
+            ]
+            .contains(&metric["id"].as_str().unwrap())
+        });
+        record["caveats"] = json!([]);
+        record["measured"]["relation"] = Value::Null;
+    }
+    assert_eq!(left, right);
+    // A small listing budget: the trace is sampled by rule, its totals stay exact, and the record says the listing is sampled.
+    success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--input",
+            "format/result.json",
+            "--output",
+            "small",
+            "--trace",
+            "--max-elements",
+            "28",
+            "--json",
+        ],
+    ));
+    let (small, full) = (
+        directory.json("small/regen-trace.json"),
+        directory.json("convert/regen-trace.json"),
+    );
+    check::conforms(&trace_schema(), &small).unwrap();
+    check::trace_holds(&small).unwrap();
+    assert_eq!(
+        (
+            small["listing"]["mode"].as_str(),
+            small["listing"]["per_stratum"].as_u64(),
+            &small["steps"][0]["totals"]
+        ),
+        (Some("sampled"), Some(8), &full["steps"][0]["totals"])
+    );
+    assert!(
+        small["layers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|layer| layer["elements"].as_array().unwrap().len() <= 28
+                && layer["totals"]["elements"] == 32)
+    );
+    assert!(
+        directory.json("small/regen-metrics.json")["caveats"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("listing_sampled"))
+    );
+    #[cfg(feature = "diagram")]
+    {
+        // --explore writes a self-contained page from the two records with the explorer's own renderer: the scene, its static tables, style and script, nothing fetched.
+        success(directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "format/result.json",
+                "--output",
+                "explored",
+                "--inverse",
+                "--trace",
+                "--explore",
+                "--json",
+            ],
+        ));
+        let page = String::from_utf8(directory.read("explored/explore.html")).unwrap();
+        assert!(
+            page.starts_with("<!doctype html>")
+                && page.contains("data-rgx-scene")
+                && page.contains("data-rgx-entry")
+                && page.contains("Explore coverage")
+                && page.contains("12 of 12 scalar values"),
+            "{}",
+            &page[..400.min(page.len())]
+        );
+        assert!(
+            !page.contains("src=\"")
+                && !page.contains("<link")
+                && page.contains("default-src 'none'"),
+            "the page fetches nothing"
+        );
+        // Without a trace the page is the metrics-only explorer: one ribbon per rule and the tables; a set gets the same.
+        success(directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "format/result.json",
+                "--output",
+                "ribbons",
+                "--explore",
+                "--json",
+            ],
+        ));
+        assert!(
+            String::from_utf8(directory.read("ribbons/explore.html"))
+                .unwrap()
+                .contains("data-rgx-scene")
+                && !directory.exists("ribbons/regen-trace.json")
+        );
+    }
+    failure(
+        directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "commonmark",
+                "--input",
+                "format/result.json",
+                "--output",
+                "none",
+            ],
+        ),
+        3,
+        if regen_formats::Profile::CommonMark.available() {
+            "conversion_profile"
+        } else {
+            "format_feature"
+        },
+    );
+    assert!(!directory.exists("none"));
+}
+#[cfg(all(feature = "yaml", feature = "jsonl"))]
+#[test]
+fn missing_table_explains_unsupported_candidate_metrics() -> Result<(), Box<dyn std::error::Error>>
+{
+    let dir = Directory::new();
+    dir.write("s.yaml", b"a: 1");
+    dir.write("s.jsonl", br#"{"a":1}"#);
+    success(dir.run(
+        "measure",
+        &[
+            "--from",
+            "yaml",
+            "--to",
+            "jsonl",
+            "--input",
+            "s.yaml",
+            "--candidate",
+            "s.jsonl",
+            "--output",
+            "out",
+            "--json",
+        ],
+    ));
+    let record = dir.json("out/regen-metrics.json");
+    for id in ["exercise.rules", "exercise.undeclared"] {
+        let m = named(record.get("metrics").ok_or("missing metrics")?, "id", id);
+        assert_eq!(m["state"], "unsupported");
+        assert_eq!(
+            m["reason"],
+            "this build declares no conversion between the two formats and no rule table was supplied"
+        );
+    }
+    if regen_formats::Profile::CommonMark.available() {
+        dir.write("readme.md", b"# Heading");
+        failure(
+            dir.run(
+                "measure",
+                &[
+                    "--from",
+                    "commonmark",
+                    "--to",
+                    "commonmark",
+                    "--input",
+                    "readme.md",
+                    "--output",
+                    "md",
+                    "--json",
+                ],
+            ),
+            3,
+            "measure_profile",
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "yaml")]
+#[test]
+fn yaml_conversion_records_exercised_rules() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = Directory::new();
+    // The table describes every observed mapping.
+    directory.write("list.yaml", b"name: a\nitems:\n  - 1\n  - two\n");
+    success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "yaml",
+            "--to",
+            "json",
+            "--input",
+            "list.yaml",
+            "--output",
+            "yaml",
+            "--trace",
+            "--json",
+        ],
+    ));
+    let yaml = directory.json("yaml/regen-metrics.json");
+    holds(&yaml);
+    let metrics = yaml.get("metrics").ok_or("missing metrics")?;
+    let count = |id: &str, field: &str| named(metrics, "id", id).get(field).and_then(Value::as_u64);
+    assert!(count("exercise.rules", "value").is_some_and(|n| n > 0));
+    assert_eq!(count("exercise.undeclared", "value"), Some(0));
+    assert_eq!(
+        (
+            count("coverage.scalars", "value"),
+            count("coverage.scalars", "of")
+        ),
+        (Some(3), Some(3))
+    );
+    assert!(
+        yaml.get("rules")
+            .and_then(Value::as_array)
+            .is_some_and(|rows| !rows.is_empty())
+    );
+    check::trace_holds(&directory.json("yaml/regen-trace.json"))?;
+    Ok(())
+}
+#[cfg(any(feature = "reqif", feature = "rst", feature = "sysml"))]
+#[test]
+fn a_conversion_named_between_documents_of_one_format_is_measured_as_a_conversion() {
+    // The record conversions read and write JSON: named, the step converts and the record names the conversion.
+    let directory = Directory::new();
+    let project = "examples/transformations/inputs/requirements/projects/satellite";
+    for name in ["records.json", "records-mapping.json"] {
+        directory.write(name, &fs::read(format!("{ROOT}/{project}/{name}")).unwrap());
+    }
+    success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "json",
+            "--conversion",
+            "json-records-to-requirements",
+            "--input",
+            "records.json",
+            "--mapping",
+            "records-mapping.json",
+            "--output",
+            "records",
+            "--json",
+        ],
+    ));
+    let record = directory.json("records/regen-metrics.json");
+    assert_eq!(
+        (
+            record["id"].as_str(),
+            record["label"].as_str(),
+            record["conversion"].as_str()
+        ),
+        (
+            Some("convert"),
+            Some("Convert"),
+            Some("json-records-to-requirements")
+        )
+    );
+    // Without a conversion named, one format's own normalization normalizes.
+    directory.write("plain.json", b"{\"a\": 1}");
+    success(directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "json",
+            "--input",
+            "plain.json",
+            "--output",
+            "plain",
+            "--json",
+        ],
+    ));
+    assert_eq!(
+        directory.json("plain/regen-metrics.json")["label"].as_str(),
+        Some("Normalize")
+    );
+}
+
+#[cfg(feature = "csv")]
+#[test]
+fn csv_measurements_agree_with_the_tables_on_all_accepted_kinds()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    dir.write("table", b"\xef\xbb\xbfid,note\r\n001,\"read, write\"\r\n");
+    dir.write(
+        "lines",
+        b"{ \"id\": \"001\", \"note\": \"read, write\" }\r\n",
+    );
+    for (source, target, input) in [
+        ("csv", "csv", "table"),
+        ("csv", "jsonl", "table"),
+        ("csv", "json", "table"),
+        ("jsonl", "csv", "lines"),
+    ] {
+        success(dir.run(
+            "measure",
+            &[
+                "--from", source, "--to", target, "--input", input, "--output", "out", "--json",
+            ],
+        ));
+        let record = dir.json("out/regen-metrics.json");
+        let metrics = record
+            .get("metrics")
+            .and_then(Value::as_array)
+            .ok_or("missing metrics")?;
+        let metric = |id| {
+            metrics
+                .iter()
+                .find(|m| m.get("id").and_then(Value::as_str) == Some(id))
+                .ok_or("missing metric")
+        };
+        assert_eq!(metric("exercise.undeclared")?.get("value"), Some(&json!(0)));
+        let coverage = metric("coverage.typed_values")?;
+        assert_eq!(coverage.get("value"), Some(&json!(7)));
+        assert_eq!(coverage.get("of"), Some(&json!(7)));
+        for rule in record
+            .get("rules")
+            .and_then(Value::as_array)
+            .ok_or("missing rules")?
+        {
+            if rule
+                .get("source")
+                .and_then(Value::as_str)
+                .is_some_and(|s| s.ends_with("no-terminal-lf"))
+            {
+                assert_eq!(rule.get("fired").and_then(Value::as_u64), Some(0));
+            } else if rule.get("effect").and_then(Value::as_str) != Some("refused") {
+                assert!(
+                    rule.get("fired")
+                        .and_then(Value::as_u64)
+                        .is_some_and(|n| n > 0),
+                    "{source} to {target}: {rule}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html-convert")]
+#[test]
+fn raw_block_and_destination_are_carried_without_sanitization()
+-> Result<(), Box<dyn std::error::Error>> {
+    let directory = Directory::new();
+    let source = b"<script>\n/* sample */\n</script>\n\n[link](javascript:sample \"note\")\n";
+    directory.write("input", source);
+    let result = directory.run(
+        "convert",
+        &[
+            "--from",
+            "commonmark",
+            "--to",
+            "html",
+            "--input",
+            "input",
+            "--output",
+            "out",
+            "--json",
+        ],
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: Value = serde_json::from_slice(&result.stdout)?;
+    assert_eq!(
+        report.pointer("/convenience/raw_pieces"),
+        Some(&json!({"carried":4,"unknown":0}))
+    );
+    let rows = directory.json("out/format-dispositions.json");
+    let html = directory.read("out/result.html");
+    for (kind, expected) in [
+        ("destination", b"href=\"javascript:sample\"".as_slice()),
+        ("title", b"title=\"note\""),
+    ] {
+        let row = rows
+            .as_array()
+            .ok_or("missing dispositions")?
+            .iter()
+            .find(|row| row.pointer("/unit/path/1").and_then(Value::as_str) == Some(kind))
+            .ok_or("missing value")?;
+        assert_eq!(
+            row.get("disposition").and_then(Value::as_str),
+            Some("mapped")
+        );
+        let offset = |path| -> Result<usize, Box<dyn std::error::Error>> {
+            Ok(usize::try_from(
+                row.pointer(path)
+                    .and_then(Value::as_u64)
+                    .ok_or("missing attribute offset")?,
+            )?)
+        };
+        assert_eq!(
+            html.get(offset("/outputs/0/span/start")?..offset("/outputs/0/span/end")?),
+            Some(expected)
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html-convert")]
+#[test]
+fn markup_trace_binds_repeated_labels_to_their_own_tags() -> Result<(), Box<dyn std::error::Error>>
+{
+    let directory = Directory::new();
+    let source = b"# Same\n\n[Same](x) and [Same](y).\n\n~~~rust\nx\n~~~\n";
+    directory.write("input", source);
+    let mut args = vec![
+        "--from",
+        "commonmark",
+        "--to",
+        "html",
+        "--input",
+        "input",
+        "--output",
+        "measured",
+        "--trace",
+        "--inverse",
+        "--json",
+    ];
+    if cfg!(feature = "diagram") {
+        args.push("--explore");
+    }
+    success(directory.run("measure", &args));
+    let record = directory.json("measured/regen-trace.json");
+    let output = directory.read("measured/result.html");
+    let rows = |path| {
+        record
+            .pointer(path)
+            .and_then(Value::as_array)
+            .ok_or("missing trace population")
+    };
+    let from = rows("/layers/0/elements")?;
+    let to = rows("/layers/1/elements")?;
+    let mut pairs = Vec::new();
+    let interval = |element: &Value| -> Option<std::ops::Range<usize>> {
+        Some(
+            usize::try_from(element.pointer("/span/start")?.as_u64()?).ok()?
+                ..usize::try_from(element.pointer("/span/end")?.as_u64()?).ok()?,
+        )
+    };
+    for link in rows("/steps/0/links")? {
+        let element = |side: &[Value], field: &str| -> Option<usize> {
+            let index = usize::try_from(link.get(field)?.as_u64()?).ok()?;
+            (index < side.len()).then_some(index)
+        };
+        let a = from
+            .get(element(from, "from").ok_or("missing source index")?)
+            .ok_or("source index")?;
+        let b = to
+            .get(element(to, "to").ok_or("missing target index")?)
+            .ok_or("target index")?;
+        let Some(raw) = interval(a).and_then(|r| source.get(r)) else {
+            continue;
+        };
+        let Some(tag) = interval(b).and_then(|r| output.get(r)) else {
+            continue;
+        };
+        if [
+            b"<h1>".as_slice(),
+            b"<a href=\"x\">",
+            b"<a href=\"y\">",
+            b"<pre>",
+        ]
+        .contains(&tag)
+        {
+            pairs.push((raw, tag));
+        }
+    }
+    assert_eq!(pairs.len(), 4);
+    for (raw, tag) in [
+        (b"# Same".as_slice(), b"<h1>".as_slice()),
+        (b"[Same](x)", b"<a href=\"x\">"),
+        (b"[Same](y)", b"<a href=\"y\">"),
+        (b"~~~rust\nx\n~~~", b"<pre>"),
+    ] {
+        assert!(
+            pairs
+                .iter()
+                .any(|(span, actual)| span.starts_with(raw) && *actual == tag),
+            "{raw:?}"
+        );
+    }
+    if cfg!(feature = "diagram") {
+        assert!(directory.exists("measured/explore.html"));
+    }
+    Ok(())
+}

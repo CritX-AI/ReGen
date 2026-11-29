@@ -1,0 +1,39 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:regen:formats:requirements-loss:1",
+ "title": "ReGen requirements loss selection",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "residue",
+  "text",
+  "computed"
+ ],
+ "properties": {
+  "format": {
+   "const": "regen.requirements-loss/1"
+  },
+  "residue": {
+   "enum": [
+    "exclude",
+    "refuse"
+   ],
+   "description": "exclude records what only the source format has under format-residue-loss; refuse stops at the first such unit."
+  },
+  "text": {
+   "enum": [
+    "refuse",
+    "reduce"
+   ],
+   "description": "reduce keeps text runs and excludes constructs the target cannot spell under rich-text-reduction."
+  },
+  "computed": {
+   "enum": [
+    "refuse",
+    "authored-only"
+   ],
+   "description": "authored-only converts the values written in the source where its configuration or definitions compute others, under authored-values-only."
+  }
+ }
+}

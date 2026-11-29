@@ -1,0 +1,22 @@
+{
+ "format": "regen.requirements-mapping/1",
+ "identity": "identifier",
+ "reqif": {
+  "timestamp": "2026-11-06T19:32:20.134430+00:00",
+  "source_tool": "CritX example projects 0.4.0-rc.2",
+  "title": "Acquisition quality gate",
+  "string_max_length": 4000,
+  "foreign_id": "write"
+ },
+ "sysml": {
+  "types": {
+   "req": "requirement",
+   "test": "verification",
+   "run": null
+  },
+  "links": {
+   "verifies": "verify",
+   "passed": null
+  }
+ }
+}

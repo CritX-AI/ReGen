@@ -1,0 +1,469 @@
+{
+ "format": "regen.glossary-vectors/1",
+ "about": "Inputs of the shared matcher vectors; tests/terms.rs computes vectors.json from them with regen_render::terms, and component.test.mjs checks the browser matcher against that file.",
+ "glossary": {
+  "format": "regen.glossary/1",
+  "id": "vectors",
+  "title": "Matcher vectors",
+  "language": "en",
+  "domains": [
+   {
+    "id": "handoff",
+    "label": "The handoff",
+    "description": "What one team gives another: the packet and what it holds."
+   },
+   {
+    "id": "use",
+    "label": "Using it safely",
+    "description": "What a recipient must make true before relying on a packet."
+   },
+   {
+    "id": "argument",
+    "label": "Arguments",
+    "description": "Why the evidence supports the claims."
+   }
+  ],
+  "protected": [
+   "trust roots"
+  ],
+  "entries": [
+   {
+    "id": "packet",
+    "term": "packet",
+    "forms": {
+     "plural": [
+      "packets"
+     ]
+    },
+    "match": "auto",
+    "definition": "One closed manifest and the files it names, handed over as a whole.",
+    "body": "A packet is examined as a whole: every file it names is bound by its length and its SHA-256 digest, so a missing or changed file is found before anything relies on it.\n\nSee the [handoff guide](index.md) for a worked example.",
+    "domains": [
+     "handoff"
+    ],
+    "level": "basic",
+    "related": [
+     "manifest",
+     "root"
+    ],
+    "source": {
+     "label": "Handoff guide",
+     "href": "index.md"
+    }
+   },
+   {
+    "id": "manifest",
+    "term": "manifest",
+    "forms": {
+     "plural": [
+      "manifests"
+     ]
+    },
+    "match": "auto",
+    "definition": "The JSON file of a [[packet|packet]], `packet.json`, that names every file by length and digest.",
+    "domains": [
+     "handoff"
+    ],
+    "level": "intermediate",
+    "related": [
+     "packet"
+    ]
+   },
+   {
+    "id": "root",
+    "term": "root",
+    "qualifier": "of a packet",
+    "forms": {
+     "plural": [
+      "roots"
+     ]
+    },
+    "match": "auto",
+    "definition": "A file the manifest lists as a starting point; everything it rests on is checked with it.",
+    "domains": [
+     "handoff"
+    ],
+    "level": "specialist",
+    "related": [
+     "manifest"
+    ]
+   },
+   {
+    "id": "element",
+    "term": "element",
+    "qualifier": "of a JSON file",
+    "forms": {
+     "plural": [
+      "elements"
+     ]
+    },
+    "match": "auto",
+    "contexts": [
+     "!case/**"
+    ],
+    "definition": "A part of a JSON file named by a JSON pointer, reviewed on its own.",
+    "domains": [
+     "handoff"
+    ],
+    "level": "specialist",
+    "related": [
+     "element-of-an-argument"
+    ]
+   },
+   {
+    "id": "element-of-an-argument",
+    "term": "element",
+    "qualifier": "of an argument",
+    "forms": {
+     "plural": [
+      "elements"
+     ]
+    },
+    "match": "auto",
+    "contexts": [
+     "case/**"
+    ],
+    "definition": "A goal, strategy, context or solution of an assurance case.",
+    "domains": [
+     "argument"
+    ],
+    "level": "intermediate",
+    "related": [
+     "element",
+     "assurance-case"
+    ]
+   },
+   {
+    "id": "assurance-case",
+    "term": "assurance case",
+    "forms": {
+     "plural": [
+      "assurance cases"
+     ]
+    },
+    "match": "auto",
+    "definition": "A structured argument, with evidence, that a system is acceptable for its use.",
+    "domains": [
+     "argument"
+    ],
+    "level": "intermediate",
+    "related": [
+     "gsn",
+     "element-of-an-argument"
+    ]
+   },
+   {
+    "id": "gsn",
+    "term": "goal structuring notation",
+    "forms": {
+     "abbreviations": [
+      "GSN"
+     ]
+    },
+    "match": "auto",
+    "definition": "A graphical notation for assurance cases: goals, strategies, contexts and solutions.",
+    "domains": [
+     "argument"
+    ],
+    "level": "specialist",
+    "related": [
+     "assurance-case"
+    ],
+    "source": {
+     "label": "GSN Community Standard",
+     "href": "https://scsc.uk/gsn"
+    }
+   },
+   {
+    "id": "assumption-of-use",
+    "term": "assumption of use",
+    "forms": {
+     "plural": [
+      "assumptions of use"
+     ],
+     "abbreviations": [
+      "AoU"
+     ],
+     "abbreviation_plurals": [
+      "AoUs"
+     ]
+    },
+    "match": "auto",
+    "definition": "A condition the recipient must make true before relying on a result; the result says nothing where it does not hold.",
+    "body": "Assumptions of use are numbered. A recipient checks each one against their own setup before relying on the packet; one that does not hold is a reason to stop, not a detail.",
+    "domains": [
+     "use"
+    ],
+    "level": "basic",
+    "related": [
+     "packet"
+    ]
+   },
+   {
+    "id": "aou-1",
+    "term": "AoU-1",
+    "match": "auto",
+    "case": "sensitive",
+    "definition": "The recipient examines the packet with trust roots they obtained themselves, not ones the packet supplies.",
+    "domains": [
+     "use"
+    ],
+    "level": "specialist",
+    "instance_of": "assumption-of-use"
+   },
+   {
+    "id": "aou-2",
+    "term": "AoU-2",
+    "match": "auto",
+    "case": "sensitive",
+    "definition": "Every file the [[manifest|manifest]] names is present and unchanged when the packet is examined.",
+    "domains": [
+     "use"
+    ],
+    "level": "specialist",
+    "instance_of": "assumption-of-use"
+   },
+   {
+    "id": "critic",
+    "term": "critic",
+    "qualifier": "of a mission",
+    "forms": {
+     "plural": [
+      "critics"
+     ]
+    },
+    "match": "explicit",
+    "definition": "The independent reviewer who judges a frozen mission contract before the work starts.",
+    "domains": [],
+    "level": "intermediate",
+    "related": []
+   },
+   {
+    "id": "overview",
+    "term": "Übersicht",
+    "forms": {},
+    "match": "auto",
+    "definition": "About Übersicht.",
+    "domains": [],
+    "level": "basic",
+    "related": []
+   },
+   {
+    "id": "cafe",
+    "term": "cafe",
+    "forms": {},
+    "match": "auto",
+    "definition": "About cafe.",
+    "domains": [],
+    "level": "basic",
+    "related": []
+   },
+   {
+    "id": "istanbul",
+    "term": "İstanbul",
+    "forms": {},
+    "match": "auto",
+    "definition": "About İstanbul.",
+    "domains": [],
+    "level": "basic",
+    "related": []
+   },
+   {
+    "id": "sisyphus",
+    "term": "Σίσυφος",
+    "forms": {},
+    "match": "auto",
+    "definition": "About Σίσυφος.",
+    "domains": [],
+    "level": "basic",
+    "related": []
+   },
+   {
+    "id": "wire-invariant",
+    "term": "wire invariant",
+    "forms": {
+     "plural": [
+      "wire invariants"
+     ]
+    },
+    "match": "auto",
+    "definition": "About wire invariant.",
+    "domains": [],
+    "level": "intermediate",
+    "related": []
+   },
+   {
+    "id": "w1",
+    "term": "W1",
+    "forms": {},
+    "match": "auto",
+    "definition": "About W1.",
+    "domains": [],
+    "level": "specialist",
+    "related": [],
+    "case": "sensitive",
+    "instance_of": "wire-invariant"
+   },
+   {
+    "id": "w5",
+    "term": "W5",
+    "forms": {},
+    "match": "auto",
+    "definition": "About W5.",
+    "domains": [],
+    "level": "specialist",
+    "related": [],
+    "case": "sensitive",
+    "instance_of": "wire-invariant"
+   },
+   {
+    "id": "review-one",
+    "term": "review",
+    "forms": {},
+    "match": "auto",
+    "definition": "About review.",
+    "domains": [],
+    "level": "basic",
+    "related": [],
+    "contexts": [
+     "*a??????????????"
+    ]
+   },
+   {
+    "id": "review-two",
+    "term": "review",
+    "forms": {},
+    "match": "auto",
+    "definition": "About review.",
+    "domains": [],
+    "level": "basic",
+    "related": [],
+    "contexts": [
+     "*a??????????????*"
+    ]
+   },
+   {
+    "id": "trust-roots-anchor",
+    "term": "trust roots anchor",
+    "match": "auto",
+    "definition": "About trust roots anchor.",
+    "level": "basic"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "page": "index.md",
+   "text": "Packets, a packet and the PACKET; a subpacket or packetizer is not."
+  },
+  {
+   "page": "index.md",
+   "text": "AoU, aou, AOU, AoUs, AoU-1, aou-1, AoU-12 and AoU-2."
+  },
+  {
+   "page": "index.md",
+   "text": "Assumptions  of\nuse, an assurance case, its GSN and goal structuring notation (GSN)."
+  },
+  {
+   "page": "index.md",
+   "text": "Use trust roots, then the roots; TRUST  ROOTS too."
+  },
+  {
+   "page": "case/argument.md",
+   "text": "Each element of the argument; each Element."
+  },
+  {
+   "page": "index.md",
+   "text": "Each element; elements."
+  },
+  {
+   "page": "index.md",
+   "text": "<packet> & [[critic|the critic]] or [[aou-1|AoU-1]] \"quoted\" 'single'."
+  },
+  {
+   "page": "index.md",
+   "text": "Unknown [[nothing|x]] here."
+  },
+  {
+   "page": "index.md",
+   "text": "Malformed [[packet]] here."
+  },
+  {
+   "page": "index.md",
+   "text": "Die übersicht, ÜBERSICHT; Übersichten nicht."
+  },
+  {
+   "page": "index.md",
+   "text": "café au lait, cafe_x, cafe."
+  },
+  {
+   "page": "index.md",
+   "text": "İstanbul and istanbul."
+  },
+  {
+   "page": "index.md",
+   "text": "ΣΊΣΥΦΟΣ, Σίσυφος and σίσυφος."
+  },
+  {
+   "page": "a12345678901.md",
+   "text": "A review here, a review there."
+  },
+  {
+   "page": "index.md",
+   "text": "A review here."
+  },
+  {
+   "page": "index.md",
+   "text": "📦 packet 📦packet packet📦 épacket."
+  },
+  {
+   "page": "glossary.md",
+   "own": "packet",
+   "text": "A packet holds packets and a manifest."
+  },
+  {
+   "page": "index.md",
+   "text": ""
+  },
+  {
+   "page": "index.md",
+   "text": "assurance case, assurance  case, packet-level, the critic."
+  },
+  {
+   "page": "index.md",
+   "text": "W1, W5, W15, w5 and wire invariants."
+  },
+  {
+   "page": "index.md",
+   "text": "A closed ]] bracket."
+  },
+  {
+   "page": "index.md",
+   "text": "Plan [[\"elements:plan\", \"pass\"], [\"elements:case\", \"packet\"]] here."
+  },
+  {
+   "page": "index.md",
+   "text": "A [[packet|packet] typo."
+  },
+  {
+   "page": "index.md",
+   "text": "Pin the trust roots anchor, then the roots of TRUST ROOTS ANCHOR."
+  }
+ ],
+ "references": [
+  "See [[packet|the packet]] and [[aou-1|AoU-1]].",
+  "",
+  "plain",
+  "[[packet]]",
+  "[[packet|a|b]]",
+  "[[Packet|a]]",
+  "a ]] b",
+  "[[packet|a",
+  "[[a|[[b|c]]",
+  "[[packet| ]]",
+  "x [[w1|W1]]",
+  "[[\"elements:plan\", \"pass\"]]",
+  "[[[packet|it]]]",
+  "[[ x|y]]"
+ ]
+}

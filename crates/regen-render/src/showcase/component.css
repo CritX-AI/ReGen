@@ -1,0 +1,351 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Shared frame control */
+@media screen {
+ .rg-input-view {touch-action:pan-y pinch-zoom;overflow:hidden!important;overscroll-behavior:auto!important}
+ .rg-input-view[data-rg-engaged],:is([data-rg-full],[data-rgx-room]) .rg-input-view {touch-action:none;user-select:none;-webkit-user-select:none;outline:2px solid var(--rgs-focus,var(--rgd-accent,Highlight));outline-offset:-2px}
+}
+.rg-full-control {display:inline-grid;place-items:center;flex:none;min-width:44px;min-height:44px;padding:0;border:1px solid transparent;border-radius:4px;color:inherit;background:transparent;cursor:pointer}
+.rg-full-control:hover {border-color:currentColor}
+.rg-full-control:focus-visible {outline:2px solid currentColor;outline-offset:-3px}
+.rg-full-control svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75}
+@media screen {
+ html.rg-full-page {overflow:hidden!important;scrollbar-gutter:auto!important}
+ html.rg-full-page:not(.rg-full-gutter) {padding-inline-end:var(--rg-full-padding)!important}
+ html.rg-full-page.rg-full-gutter {scrollbar-gutter:stable!important}
+ .rg-full-dialog {color:inherit;font:inherit;border:0;padding:0}
+ .rg-full-dialog>.rgd-frame {display:grid;grid-template-rows:auto minmax(0,1fr)}
+ [data-rg-full] {position:fixed!important;inset:0!important;box-sizing:border-box;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0;border:0!important;overflow:hidden!important;z-index:2147483647;border-radius:0!important;background-color:var(--rgd-paper,var(--rge-paper,Canvas));color:var(--rgd-ink,var(--rge-ink,CanvasText))}
+ [data-rg-full="layer"] {width:var(--rg-full-width)!important}
+ .rgd-location>.rg-full-control {margin-inline-start:auto}
+ .rgv-workspace[data-rg-full] {--rgv-max-height:calc(100dvh - 5rem)}
+ .rgx-frame[data-rg-full],.rgs-reader[data-rg-full] {background-color:var(--rgd-paper,Canvas)}
+}
+@media print {.rg-full-control,.rg-full-slot {display:none!important}}
+/* End shared frame control */
+/* Outcome colors are reserved for check outcomes. Hosts may override them, and
+ * --rgs-unchecked or any --rgs-*-tint, on :root or on .regen-showcase. Every
+ * other color resolves through the --rgd-* set. */
+:root{--rgs-held:#2e8b62;--rgs-refused:#365fba;--rgs-failed:#9b1c3f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-rgd-appearance="light"]){--rgs-held:#67cfa7;--rgs-refused:#739ff5;--rgs-failed:#e57389}}
+:root[data-theme="dark"],:root[data-rgd-appearance="dark"]{--rgs-held:#67cfa7;--rgs-refused:#739ff5;--rgs-failed:#e57389}
+.regen-showcase{--rgs-ink:var(--rgd-ink,currentColor);--rgs-muted:var(--rgd-muted,currentColor);--rgs-rule:var(--rgd-rule,#c1bcc9);--rgs-line:var(--rgd-rule-solid,#7f748b);--rgs-paper:var(--rgd-paper,transparent);--rgs-plane:var(--rgd-surface,var(--rgd-paper-2,transparent));--rgs-focus:var(--rgd-accent,currentColor);--rgs-tone:var(--rgs-unchecked,var(--rgd-soft,#60576f));--rgs-tone-tint:transparent;container:rgs / inline-size;margin-block:2.5rem;min-width:0;max-width:100%;color:inherit}
+.regen-showcase [data-rgs-outcome="held"]{--rgs-tone:var(--rgs-held);--rgs-tone-tint:var(--rgs-held-tint,color-mix(in srgb,var(--rgs-held) 12%,var(--rgs-plane)))}
+.regen-showcase [data-rgs-outcome="refused"]{--rgs-tone:var(--rgs-refused);--rgs-tone-tint:var(--rgs-refused-tint,color-mix(in srgb,var(--rgs-refused) 12%,var(--rgs-plane)))}
+.regen-showcase [data-rgs-outcome="failed"]{--rgs-tone:var(--rgs-failed);--rgs-tone-tint:var(--rgs-failed-tint,color-mix(in srgb,var(--rgs-failed) 12%,var(--rgs-plane)))}
+.regen-showcase [data-rgs-outcome="unchecked"]{--rgs-tone:var(--rgs-unchecked,var(--rgd-soft,#60576f));--rgs-tone-tint:var(--rgs-unchecked-tint,transparent)}
+.rgs-layout{--rgs-layout:stack;display:grid;grid-template-columns:minmax(0,1fr);align-items:start;row-gap:1rem;overflow-anchor:none}
+.rgs-layout>[hidden],.rgs-layout>.rgs-levels:empty{display:none}
+.rgs-layout [data-rgs-part="header"] h2{font-size:clamp(1.3rem,2vw,1.8rem);line-height:1.35;text-wrap:balance;margin:0;padding:0;border:0}
+.rgs-layout [data-rgs-part="header"] p{margin-block:.5rem 0}
+@container rgs (min-width:46rem){.rgs-layout{--rgs-layout:var(--rgs-wide-layout,band)}}
+.rgs-layout[data-rgs-band]{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(1.5rem,5cqi,4rem)}
+.rgs-layout[data-rgs-band]>.rgs-reader,.rgs-layout[data-rgs-band]>.rgs-levels{grid-column:1 / -1}
+[data-rgs-layout="auto"]{--rgs-wide-layout:band}
+[data-rgs-layout="stack"]{--rgs-wide-layout:stack}
+.regen-showcase [hidden]{display:none!important}
+.regen-showcase :focus-visible{outline:2px solid var(--rgs-focus);outline-offset:2px}
+.regen-showcase a{text-underline-offset:.2em}
+.regen-showcase ::selection{background:var(--rgs-ink);color:var(--rgs-paper)}
+/* Icons are Carbon shapes filled with the outcome tone; reversibility and kind marks stay in ink. */
+.rgs-icon{flex:none;width:1rem;height:1rem;fill:var(--rgs-tone)}
+.rgs-glyph{fill:var(--rgs-tone)}
+.rgs-icon.rgs-turn,.rgs-glyph.rgs-turn{fill:var(--rgs-ink)}
+.rgs-icon.rgs-kind,.rgs-kind{fill:var(--rgs-muted)}
+/* Results: one terse row per transformation. Outcome icon, claim, the share as covered/total, a unit only
+ * where the rows count different things, then one ink mark per assessed property. The words are in the row's
+ * name and in the detail the row opens. */
+.rgs-results{list-style:none;margin:0;padding:0;border-block-start:1px solid var(--rgs-rule)}
+.rgs-results li{margin:0;max-width:none;border-block-end:1px solid var(--rgs-rule)}
+.rgs-result{position:relative;display:grid;grid-template-columns:2rem minmax(0,1fr) repeat(4,auto);align-content:center;align-items:baseline;box-sizing:border-box;width:100%;min-height:44px;padding:.375rem .5rem;font:inherit;line-height:1.4;text-align:start;text-decoration:none;color:inherit;background:transparent;border:0;border-radius:6px;cursor:pointer}
+.rgs-result:hover{background:color-mix(in srgb,var(--rgs-ink) 6%,transparent)}
+.rgs-result[aria-current] .rgs-result-title{text-decoration:underline double;text-underline-offset:.2em}
+.rgs-result>*{grid-row:1}
+.rgs-result>.rgs-icon{grid-column:1;place-self:center}
+.rgs-result-title{grid-column:2;padding-inline-start:.75rem;font-family:var(--rgd-name-font,inherit);font-weight:600;overflow-wrap:anywhere}
+@media screen{@container rgs-results (min-width:24rem){
+ .rgs-result-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}}
+/* Counts meet at the slash in tabular figures; marks keep a column of their own. */
+.rgs-count{grid-column:3 / span 2;padding-inline-start:1.25rem;font-size:.9375rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rgs-unit{grid-column:5;padding-inline-start:.5rem;font:400 .8125rem/1.4 var(--rgd-prose-font,inherit);color:var(--rgs-muted);white-space:nowrap}
+.rgs-marks{grid-column:6;display:flex;gap:.375rem;align-self:center;padding-inline-start:1rem}
+@supports (grid-template-columns:subgrid){
+ .rgs-results{display:grid;grid-template-columns:2rem minmax(0,1fr) repeat(4,max-content)}
+ .rgs-results li,.rgs-result{display:grid;grid-template-columns:subgrid;grid-column:1 / -1}
+ .rgs-count{display:contents}
+ .rgs-count>span{grid-row:1}
+ .rgs-count>span:first-child{grid-column:3;justify-self:end;padding-inline-start:1.25rem}
+ .rgs-count>span:last-child{grid-column:4}
+}
+/* The words a row leaves out: outcome, measure with its unit, reversibility. They are part of the row's name,
+ * out of sight on screen, where the detail a row opens states them, and print in place of the compact cells. */
+.rgs-said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* Size the rows for their own column, not for the entire band. */
+.rgs-outcomes{container:rgs-results / inline-size;min-width:0}
+@media screen{@container rgs-results (max-width:24rem){
+ .rgs-results[data-rgs-units],.rgs-results[data-rgs-units] li{display:block}
+ .rgs-results[data-rgs-units] .rgs-result{grid-template-columns:2rem auto minmax(0,1fr) auto}
+ .rgs-results[data-rgs-units] .rgs-result-title{grid-column:2 / span 2}
+ .rgs-results[data-rgs-units] .rgs-count{display:block;grid-area:2 / 2;padding-inline-start:.75rem}
+ .rgs-results[data-rgs-units] .rgs-count>span{padding:0}
+ .rgs-results[data-rgs-units] .rgs-unit{grid-area:2 / 3}
+ .rgs-results[data-rgs-units] .rgs-marks{grid-area:1 / 4 / span 2}
+}}
+/* Transformations without a check share one quiet line under the rows. */
+.rgs-unchecked{margin:0;padding:0 .5rem;max-width:none;font-size:.9375rem;color:var(--rgs-muted);border-block:1px solid var(--rgs-rule)}
+.rgs-results+.rgs-unchecked{margin-block-start:0;border-block-start:0}
+.rgs-unchecked>.rgs-icon{margin-inline:.5rem 1.25rem;vertical-align:middle}
+.rgs-quiet{display:inline-flex;align-items:center;min-height:44px;color:var(--rgs-ink)}
+.rgs-quiet[aria-current]{text-decoration-thickness:2px}
+.rgs-coverage{display:flex;align-items:center;gap:.5rem;margin:.5rem 0 0;font-size:.875rem;max-width:none}
+.rgs-meter{min-width:0;max-width:30%;overflow:visible}
+.rgs-meter rect{fill:var(--rgs-tone)}
+.rgs-meter rect[data-rgs-outcome="unchecked"]{fill:transparent;stroke:var(--rgs-tone);stroke-width:1;stroke-dasharray:2 2}
+.rgs-coverage strong{font-variant-numeric:tabular-nums}
+/* Flow: name chips and verb labels, placed natively in up to three arrangements;
+ * the rule that picks one by frame width is written with each showcase. */
+.rgs-flows{container:rgs-flows / inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 1rem;margin:1.5rem 0 0}
+.rgs-flow,.rgs-frame{--rgs-gutter:calc(1.5rem + 2px);grid-column:1 / -1;box-sizing:border-box;width:fit-content;max-width:100%;min-width:0;margin:0;padding:.75rem;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--rgs-line) transparent;border:1px solid var(--rgs-rule);border-radius:8px;background:var(--rgs-paper)}
+@container rgs-flows (max-width:26rem){.rgs-flow,.rgs-frame{--rgs-gutter:calc(1rem + 2px);padding:.5rem}}
+.rgs-svg,.rgs-map{display:none;max-width:100%;height:auto;margin:0}
+/* Levels: a transformation opens as two models with one run per rule, its adapter one step further.
+ * Without script and in print each level is a figure of its own after the lineage, in order. With
+ * script a level waits out of sight and shows in the overlay; the figure keeps its box. */
+.rgs-level{grid-column:1 / -1;min-width:0;margin:1.5rem 0 0}
+.rgs-level-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 1rem;margin:-.5rem 0 .25rem;font-size:.875rem}
+.rgs-crumbs ol{display:flex;flex-wrap:wrap;align-items:center;gap:0 .5rem;margin:0;padding:0;list-style:none}
+.rgs-crumbs li{display:inline-flex;align-items:center;gap:.5rem;margin:0;max-width:none}
+.rgs-crumbs li+li::before{content:"/";color:var(--rgs-muted)}
+.rgs-crumbs :is(a,span),.rgs-level-bar>.rgs-into{display:inline-flex;align-items:center;min-height:44px}
+.rgs-crumbs [aria-current]{font-weight:700}
+.rgs-crumbs [aria-current]:focus{outline:0}
+.rgs-crumbs [aria-current]:focus-visible{outline:2px solid var(--rgs-focus);outline-offset:2px}
+.rgs-into{font-weight:500;white-space:nowrap}
+/* In a sentence the link keeps the line height and still offers a 44px target. */
+.rgs-tell .rgs-into{padding-block:.75rem;margin-block:-.75rem}
+.rgs-tells{grid-column:1 / -1;list-style:none;margin:.75rem 0 0;padding:0;font-size:.9375rem;line-height:1.5}
+.rgs-tell{display:grid;grid-template-columns:2rem minmax(0,72ch);gap:0 .75rem;align-items:start;margin:0;max-width:none;padding:.25rem .5rem}
+.rgs-tell>.rgs-icon{justify-self:center;margin-block-start:.2rem}
+.rgs-tell>span{grid-column:2}
+.rgs-tell strong{margin-inline-end:.375rem;font-family:var(--rgd-name-font,inherit);font-weight:600}
+.rgs-map text{fill:var(--rgs-ink);stroke:none;font:500 13px var(--rgd-prose-font,sans-serif);text-anchor:start}
+.rgs-model>rect{fill:var(--rgs-plane);stroke:var(--rgs-line);stroke-width:1}
+.rgs-model>path{fill:none;stroke:var(--rgs-rule);stroke-width:1}
+.rgs-model>text{font:600 13px var(--rgd-name-font,sans-serif)}
+.rgs-rule{cursor:pointer;text-decoration:none}
+.rgs-row{fill:var(--rgs-plane);stroke:none}
+.rgs-map[data-rgs-map="tall"] .rgs-row{stroke:var(--rgs-line);stroke-width:1}
+.rgs-map .rgs-sort{fill:var(--rgs-muted);font-size:12px;text-anchor:end}
+.rgs-run{fill:none;stroke:var(--rgs-line);stroke-width:1.5;stroke-linecap:round}
+.rgs-tip{fill:var(--rgs-line);stroke:var(--rgs-line);stroke-width:1;stroke-linejoin:round}
+.rgs-pill{fill:var(--rgs-paper);stroke:var(--rgs-rule);stroke-width:1}
+.rgs-map .rgs-share{fill:var(--rgs-muted);font-variant-numeric:tabular-nums}
+/* A part that does not arrive: a dashed run that ends at its rule. A refusal takes the refused tone. */
+.rgs-rule:is([data-rgs-state="excluded"],[data-rgs-state="omitted"]) .rgs-run{stroke-dasharray:5 4}
+.rgs-rule[data-rgs-state="refused"] .rgs-run{stroke:var(--rgs-tone)}
+.rgs-rule[data-rgs-into] .rgs-name,.rgs-edge[data-rgs-into] .rgs-verb>text:first-of-type{text-decoration:underline;text-underline-offset:.2em}
+/* Hovering, focusing or selecting a rule marks its part, the rule and the counterpart together. */
+.rgs-rule:is(:hover,:focus-visible,[aria-current]) .rgs-row{fill:color-mix(in srgb,var(--rgs-ink) 10%,var(--rgs-plane))}
+.rgs-rule:is(:hover,:focus-visible,[aria-current]) .rgs-run{stroke-width:3}
+.rgs-rule:is(:hover,:focus-visible,[aria-current]) .rgs-pill{stroke:var(--rgs-ink)}
+.rgs-rule[aria-current] .rgs-pill{stroke-width:2}
+.rgs-rule[aria-current] text:not(.rgs-sort,.rgs-share){font-weight:700}
+.rgs-level[data-rgs-picked] .rgs-rule:not([aria-current]){opacity:.45}
+.rgs-scripted .rgs-level{display:none}
+.rgs-scripted .rgs-tells{display:grid}
+.rgs-scripted .rgs-tell{grid-area:1 / 1;visibility:hidden}
+.rgs-scripted .rgs-level[data-rgs-on] .rgs-tell[data-rgs-on]{visibility:visible}
+/* The viewport owns one surface at a time. Metadata is ordinary page content. */
+@media screen and (scripting: enabled){
+ .rgs-reader{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;column-gap:1rem;align-items:start;min-width:0}
+ .rgs-reader>.rgs-viewport{grid-column:1 / -1}
+ .rgs-reader>.rgs-switch{grid-column:2}
+ @container rgs (max-width:38rem){.rgs-reader>.rgs-legend,.rgs-reader>.rgs-switch{grid-column:1 / -1}.rgs-reader>.rgs-switch{justify-self:start}}
+ .rgs-viewport{min-width:0;min-height:0;box-sizing:border-box;overflow:auto;overflow-anchor:none}
+ .rgs-viewport:has(.rgs-flows,.rgs-sheet[open]),.rgs-standalone:has(.rgx-dialog[open]){block-size:min(max(18rem,calc(var(--rgs-map-height,24rem) + 7rem)),80svh)}
+ .rgs-reader[data-rg-full]>.rgs-viewport{block-size:100%}
+ .rgs-reader[data-rg-full]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto}
+ .rgs-reader[data-rg-full]>.rgs-legend{grid-column:1;gap:.25rem .75rem;margin:0;padding:.25rem .75rem}
+ .rgs-reader[data-rg-full]>.rgs-legend li{flex:none;white-space:nowrap}
+ .rgs-reader[data-rg-full]>.rgs-switch{grid-column:1;justify-self:end}
+ .rgs-viewport>.rgs-flows{height:100%;margin:0;display:block}
+ .rgs-viewport .rgs-flow{width:100%;height:round(down,100%,1px);overflow:auto;overscroll-behavior-x:contain}
+ .rgs-viewport .rgs-flow>.rgs-svg{height:100%;min-height:var(--rgs-floor-height);margin-inline:auto;transform:scale(var(--rgs-zoom,1));transform-origin:top left}
+ .rgs-viewport:has(>dialog[open])>.rgs-flows,.rgs-viewport:has(>.rgx-dialog[open])>dialog:not(.rgx-dialog){display:none}
+ .rgs-reader:has(.rgx-dialog[open])>.rgs-switch{visibility:hidden}
+ /* Icon tracks do not resize on press or when the explorer borrows full screen. */
+ .rgs-scripted .rgs-switch{--rgs-square:2rem;display:grid;grid-template-columns:repeat(2,var(--rgs-square));min-height:var(--rgs-square)}
+ .rgs-scripted .rgs-switch:has([data-rgx-entry]:not([hidden])){grid-template-columns:auto repeat(2,var(--rgs-square))}
+ .rgs-switch:has(button:not([hidden])){align-items:center}
+ .rgs-reader .rgs-switch>button:not([hidden]){display:inline-flex;align-items:center;justify-content:center;height:2rem;min-height:2rem;min-width:2rem;padding:0 .5rem;line-height:1}
+ .rgs-reader .rgs-switch>:is([data-rgs-trace],.rg-full-control):not([hidden]){padding:0}
+ .rgs-reader .rgs-switch>.rg-full-control{grid-column:-2}
+ @media(pointer:coarse){.rgs-reader .rgs-switch>button:not([hidden]){min-width:44px;min-height:44px}.rgs-scripted .rgs-switch{--rgs-square:44px}}
+}
+@media screen{.rgs-scripted>[data-rgs-traced]{display:none}}
+.rgs-over,.rgs-sheet{position:static;box-sizing:border-box;margin:0;min-width:0;width:100%;height:100%;max-width:100%;max-height:100%;overflow:auto;scrollbar-width:thin;border:1px solid var(--rgs-rule);background:var(--rgd-paper,Canvas);color:var(--rgs-ink)}
+.rgs-over,.rgs-sheet,.rgs-record pre,.rgs-over .rgs-frame{overscroll-behavior:contain}
+.rgs-over{padding:0 1rem 1rem}
+.rgs-over-bar,.rgs-sheet-bar{display:flex;align-items:center;gap:.25rem;padding:.125rem .375rem;border-block-end:1px solid var(--rgs-rule);font-size:.875rem}
+.rgs-over-bar{margin-inline:-1rem}
+.rgs-over-bar>.rgs-crumbs,.rgs-sheet-bar>.rgs-status{margin-inline-end:auto}
+.rgs-verdict,.rgs-verdict .rgs-count{display:inline-flex;align-items:center;font-variant-numeric:tabular-nums}
+.rgs-verdict{gap:.25rem}
+.regen-showcase .rgs-viewport :is(.rgs-sheet-bar,.rgs-over-bar) :is(button,a){display:inline-flex;align-items:center;justify-content:center;min-width:2rem;min-height:2rem;height:auto;padding:.25rem;border:0}
+.rgs-over-bar .rgs-crumbs span{min-height:2rem}
+.rgs-over-bar .rgs-crumbs li:nth-child(2)::before{content:none}
+.rgs-verdict .rgs-count,.rgs-verdict .rgs-count>span{padding:0}
+@media(pointer:coarse){.regen-showcase .rgs-viewport :is(.rgs-sheet-bar,.rgs-over-bar) :is(button,a){min-height:44px;min-width:44px}}
+.regen-showcase button.rgs-over-close{flex:none;border-color:transparent;color:var(--rgs-muted)}
+.regen-showcase button.rgs-over-close:hover{color:var(--rgs-ink)}
+.rgs-step{display:grid;grid-template-columns:2rem minmax(0,72ch);gap:0 .75rem;align-items:start;margin:.75rem 0 0;padding:0 .5rem;font-size:.9375rem}
+.rgs-step>.rgs-icon{justify-self:center;margin-block-start:.2rem}
+.rgs-step>span{grid-column:2}
+.rgs-step strong{margin-inline-end:.375rem;font-family:var(--rgd-name-font,inherit);font-weight:600}
+.rgs-omitted{display:block;font-size:.8125rem;color:var(--rgs-muted)}
+.rgs-step .rgs-assessed{display:block;margin-block-start:.25rem;font-size:.8125rem}
+.rgs-record .rgs-omitted{margin-block-start:.25rem}
+.rgs-over-body{container:rgs-flows / inline-size;margin:.5rem 0 0}
+.rgs-over-body:empty{display:none}
+.rgs-over .rgs-level{display:block;margin:0}
+.rgs-over .rgs-frame{--rgs-gutter:0px;width:auto;padding:0;border:0;border-radius:0;background:transparent}
+.rgs-over .rgs-level-bar{display:none}
+@media screen{
+ .rgs-over:not([data-rgs-info]) :is(.rgs-step,.rgs-tells):not(:focus-within),.rgs-sheet:not([data-rgs-info]) .rgs-record>p:not(:has(a)):not(:focus-within){
+   position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);padding:0;margin:0
+ }
+}
+.rgs-svg text{fill:var(--rgs-ink);stroke:none}
+.rgs-chip{cursor:pointer;text-decoration:none}
+.rgs-chip rect{fill:var(--rgs-plane);stroke:var(--rgs-line);stroke-width:1}
+.rgs-chip text{font:600 13px var(--rgd-name-font,sans-serif);text-anchor:middle}
+.rgs-chip[aria-current] .rgs-kind{fill:var(--rgs-ink)}
+/* Evidence, sources and configuration support the story: lighter weight and a dotted outline. */
+.rgs-chip.rgs-support rect{stroke-dasharray:2 3}
+.rgs-chip.rgs-support text{font-weight:500}
+.rgs-chip:hover rect{stroke:var(--rgs-ink)}
+.rgs-chip[aria-current] rect{stroke:var(--rgs-ink);stroke-width:2}
+.rgs-chip[aria-current] text{font-weight:700}
+.rgs-edge{cursor:pointer;text-decoration:none}
+.rgs-hit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke}
+.rgs-line{fill:none;stroke:var(--rgs-tone);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.rgs-edge[data-rgs-outcome="unchecked"] .rgs-line{stroke-dasharray:5 4}
+.rgs-head{fill:var(--rgs-tone);stroke:var(--rgs-tone);stroke-width:1;stroke-linejoin:round}
+.rgs-verb>rect:first-child{fill:var(--rgs-paper);stroke:none}
+.rgs-verb text{font:500 13px var(--rgd-prose-font,sans-serif);text-anchor:start}
+.rgs-verb .rgs-share{font-variant-numeric:tabular-nums}
+/* A partial share: an open bar with its carried part filled. */
+.rgs-bar{fill:none;stroke:var(--rgs-tone);stroke-width:1}
+.rgs-bar-part{fill:var(--rgs-tone);stroke:none}
+/* Selection lights what takes part. Rows keep full contrast and gain a ground; the rest of the figure recedes. */
+.regen-showcase[data-rgs-focused] :is(.rgs-chip,.rgs-edge):not([data-rgs-lit]){opacity:.45}
+.rgs-result[data-rgs-lit]{background:color-mix(in srgb,var(--rgs-ink) 6%,transparent)}
+.rgs-result:is(:hover,[data-rgs-lit]) .rgs-unit{color:var(--rgs-ink)}
+.rgs-quiet[data-rgs-lit]{text-decoration-thickness:2px}
+.rgs-edge[data-rgs-lit] .rgs-line{stroke-width:3}
+.rgs-edge:hover .rgs-line,.rgs-edge[aria-current] .rgs-line{stroke-width:3}
+.rgs-edge[aria-current] .rgs-verb>rect:first-child{stroke:var(--rgs-ink);stroke-width:2}
+.rgs-edge[aria-current] .rgs-verb text{font-weight:700}
+.rgs-legend{display:flex;flex-wrap:wrap;gap:.25rem .75rem;margin:.75rem 0 0;padding:0;list-style:none;font-size:.8125rem;color:var(--rgs-muted)}
+.rgs-levels{container:rgs-flows / inline-size}
+.rgs-legend li{display:inline-flex;align-items:center;gap:.4rem;margin:0}
+.rgs-switch{display:flex;flex-wrap:wrap;gap:.5rem;margin:.75rem 0 0;justify-self:end}
+.rgs-notes .rgs-glossary{margin-block:0 .75rem;max-width:62ch;font-size:.875rem}
+.rgs-parts{width:100%;margin:.75rem 0 0;border-collapse:collapse;font-size:.875rem}
+.rgs-parts :is(th,td){padding:.375rem .75rem .375rem 0;text-align:start;vertical-align:top;border-block-end:1px solid var(--rgs-rule);overflow-wrap:anywhere}
+.rgs-parts th{font-weight:600;color:var(--rgs-muted)}
+.rgs-status{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.regen-showcase button:not(.rgs-result){box-sizing:border-box;min-height:44px;padding:0 .875rem;font:inherit;font-size:.875rem;font-weight:500;color:inherit;background:transparent;border:1px solid var(--rgs-line);border-radius:6px;cursor:pointer}
+.regen-showcase [data-rgs-trace][aria-pressed="true"]{border-color:var(--rgs-ink);border-width:2px;font-weight:700}
+.regen-showcase button:not(.rgs-result):hover{border-color:var(--rgs-ink);background:color-mix(in srgb,var(--rgs-ink) 6%,transparent)}
+.rgs-sheet{padding:0}
+.rgs-sheet-bar .rgs-status{position:static;clip-path:none;overflow:visible;width:auto;height:auto;margin-block:0}
+.rgs-sheet-body{padding:0 1.25rem 1.5rem}
+.rgs-sheet .rgs-record pre{max-height:none}
+/* Host manuals restyle pre and code; exact content still wraps inside the component. */
+.regen-showcase .rgs-record pre,.regen-showcase .rgs-record pre code{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal}
+.rgs-record{min-width:0;scroll-margin-block:2rem}
+.rgs-records>.rgs-record{padding-block:1.25rem;border-block-start:1px solid var(--rgs-rule)}
+.rgs-record h3{display:flex;align-items:center;gap:.5rem;margin:0;padding:0;border:0;font-size:1.125rem;line-height:1.3;overflow-wrap:anywhere}
+.rgs-record h3:focus{outline:0}
+.rgs-record p{margin:.5rem 0 0;max-width:72ch;overflow-wrap:anywhere}
+.rgs-record .rgs-line{margin-block-start:.25rem;font-size:.875rem;color:var(--rgs-muted)}
+.rgs-record .rgs-word{font-weight:600;color:var(--rgs-ink)}
+.rgs-assessed{font:400 .875rem/1.4 var(--rgd-prose-font,inherit);font-variant-numeric:tabular-nums;color:var(--rgs-muted)}
+/* Host manuals style dt and dd; inside the component they are plain grid cells. */
+.regen-showcase :is(.rgs-links,.rgs-facts,.rgs-identity,.rgs-glossary)>:is(dt,dd){margin:0;padding:0;border:0;font:inherit;color:inherit;float:none;width:auto}
+.rgs-links,.rgs-facts,.rgs-identity,.rgs-glossary{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:0 1rem;margin:.75rem 0 0}
+.regen-showcase .rgs-glossary>dt{display:inline-flex;align-items:center;gap:.4rem;font-weight:600}
+.regen-showcase .rgs-glossary>:is(dt,dd){padding-block:.25rem}
+.rgs-notes>p{max-width:62ch;margin:.75rem 0}
+.rgs-digest-line{font-size:.8125rem;color:var(--rgs-muted)}
+.rgs-digest{font-size:.75rem;overflow-wrap:anywhere}
+.rgs-browse .rgs-digest{display:none}
+.regen-showcase :is(.rgs-links,.rgs-facts,.rgs-identity)>dt{grid-column:1;align-self:center;font-size:.875rem;font-weight:600;color:var(--rgs-muted)}
+.regen-showcase :is(.rgs-links,.rgs-facts,.rgs-identity,.rgs-glossary)>dd{grid-column:2;overflow-wrap:anywhere}
+.regen-showcase .rgs-links>dd{display:flex;flex-wrap:wrap;align-items:center;gap:0 .5rem;min-height:44px}
+.rgs-links dd>a,.rgs-record p>a,.rgs-evidence li>a,.rgs-browse li>a{display:inline-flex;align-items:center;min-height:44px}
+.rgs-links .rgs-via{font-size:.8125rem;color:var(--rgs-muted)}
+.regen-showcase :is(.rgs-facts,.rgs-identity)>dd{padding-block:.25rem;font-variant-numeric:tabular-nums}
+.regen-showcase details>summary{min-height:44px;padding:0;align-content:center;font-weight:500;cursor:pointer}
+.rgs-record details{margin-block-start:.25rem}
+.rgs-record pre{box-sizing:border-box;width:100%;max-height:25rem;margin:.5rem 0 0;padding:1rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;scrollbar-width:thin;scrollbar-color:var(--rgs-line) transparent;border:1px solid var(--rgs-rule);border-radius:4px;background:var(--rgs-paper);font-size:.8125rem;line-height:1.6}
+.regen-showcase-preview{max-height:28rem;overflow:auto;padding-block:.5rem;border-block:1px solid var(--rgs-rule);scrollbar-width:thin;scrollbar-color:var(--rgs-line) transparent}
+.regen-showcase-preview h1{font-size:1.5rem}.regen-showcase-preview h2{font-size:1.2rem}
+.regen-showcase-digest code{font-size:.75rem}
+.rgs-evidence ul,.rgs-browse ul{margin:0;padding:0;list-style:none}
+.rgs-evidence li,.rgs-browse li{display:flex;flex-wrap:wrap;align-items:center;gap:0 1rem;min-height:44px;margin:0;max-width:none;border-block-start:1px solid var(--rgs-rule)}
+.rgs-evidence li>span,.rgs-browse li>span{font-size:.875rem;color:var(--rgs-muted)}
+/* Everything retained, on request. */
+.rgs-browse,.rgs-notes{margin:1.5rem 0 0;border-block-start:1px solid var(--rgs-rule)}
+.rgs-notes{margin-block-start:0;border-block-end:1px solid var(--rgs-rule)}
+.rgs-browse h3{margin:1rem 0 .25rem;padding:0;border:0;font-size:.875rem;line-height:1.4;font-weight:600;color:var(--rgs-muted)}
+.rgs-browse li>a:first-child{flex:1 1 12rem;min-width:0;font-weight:500}
+.rgs-browse li>span{flex:0 1 auto}
+.rgs-browse>ul:last-child{margin-block-end:1rem}
+.rgs-notes ul{max-width:72ch;margin:0 0 1rem;padding-inline-start:1.25rem}
+.rgs-notes li{margin-block:.5rem}
+.regen-showcase [download]{display:inline-flex;align-items:center;min-height:44px}
+/* Coverage records: what the explorer shows, as tables where no script runs and on paper. */
+.rgx-tables{margin:1.5rem 0 0}
+.rgx-tables caption{padding-block:.5rem .25rem;text-align:start;font-weight:600}
+.rgx-wide{overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--rgs-line) transparent}
+.rgx-wide>table{width:max-content;min-width:100%;margin-block-start:0}
+.rgx-wide :is(th,td){max-width:24rem;overflow-wrap:normal}
+.rgx-wide td:first-child{white-space:nowrap}
+.rgx-tables code{font-size:.75rem;color:var(--rgs-muted)}
+.rgx-tables details{border-block-start:1px solid var(--rgs-rule)}
+.rgs-scripted .rgx-tables{display:none}
+@media (forced-colors:active){
+ .regen-showcase [data-rgs-outcome]{--rgs-tone:CanvasText;--rgs-tone-tint:Canvas}
+ .rgs-over{border:2px solid CanvasText;box-shadow:none;background:Canvas;color:CanvasText}.rgs-over-bar{background:Canvas}
+ .rgs-chip rect,.rgs-model>rect,.rgs-row,.rgs-pill{fill:Canvas;stroke:CanvasText}.rgs-run{stroke:CanvasText}.rgs-tip{fill:CanvasText;stroke:CanvasText}.rgs-map text,.rgs-svg text,.rgs-icon,.rgs-glyph,.rgs-kind{fill:CanvasText}.rgs-verb>rect:first-child{fill:Canvas}
+ .rgs-chip[aria-current] rect,.rgs-edge[aria-current] .rgs-verb>rect:first-child,.rgs-rule:is(:hover,:focus-visible,[aria-current]) .rgs-pill{stroke:Highlight}
+}
+@media print{
+ .rgs-scripted .rgx-tables{display:block}.rgx-wide{overflow:visible}.rgx-wide>table{width:100%}.rgx-wide :is(th,td){max-width:none;overflow-wrap:anywhere}.rgx-wide td:first-child{white-space:normal}
+ .rgx-tables details::details-content{display:block;content-visibility:visible}.rgx-tables details>:not(summary){display:revert!important}
+ /* Heading, figure, legend, results, levels and retained records. Bodies stay with the downloads. */
+ .rgs-sheet,.rgs-over,.rgs-switch,.rgs-notes,.rgs-records>[data-rgs-record^="artifact:"],.rgs-browse [download]{display:none!important}
+ .regen-showcase .rgs-records[hidden]{display:block!important}
+ .regen-showcase[data-rgs-focused] :is(.rgs-chip,.rgs-edge){opacity:1!important}.rgs-result[data-rgs-lit]{background:none}
+ /* A selection made on screen does not print. */
+ .rgs-result[aria-current] .rgs-result-title{text-decoration:none;font-weight:600}
+ /* Paper has no pointer: every row prints its words in place of the compact cells. */
+ .rgs-outcomes{width:auto;max-width:none}.rgs-results,.rgs-results li{display:block}
+ .rgs-result{display:grid;grid-template-columns:2rem minmax(0,20rem) minmax(0,1fr)}
+ .rgs-count,.rgs-unit,.rgs-marks{display:none}
+ .rgs-said{position:static;grid-column:3;width:auto;height:auto;margin:0;padding:0 0 0 .75rem;overflow:visible;clip-path:none;white-space:normal;font:400 .875rem/1.4 var(--rgd-prose-font,inherit)}
+ .rgs-chip[aria-current] rect{stroke:var(--rgs-line);stroke-width:1}.rgs-chip[aria-current] text{font-weight:600}.rgs-chip.rgs-support[aria-current] text{font-weight:500}
+ .rgs-edge .rgs-verb>rect:first-child{stroke:none!important}.rgs-edge .rgs-line{stroke-width:1.5!important}.rgs-edge[aria-current] .rgs-verb text{font-weight:500}
+ .rgs-flow,.rgs-frame{overflow:visible;break-inside:avoid}
+ /* Every level prints as its own figure with its sentences, in order; nothing stays selected. */
+ .rgs-scripted .rgs-level{display:block}.rgs-scripted .rgs-tells{display:block}.rgs-scripted .rgs-tell{visibility:visible}
+ .rgs-level[data-rgs-picked] .rgs-rule{opacity:1!important}.rgs-level-bar>.rgs-into,.rgs-tell .rgs-into,.rgs-record p:has(>.rgs-into:only-child){display:none}
+ .rgs-svg a,.rgs-svg text{text-decoration:none}
+ .regen-showcase .rgs-browse[hidden]{display:block!important}
+ .rgs-browse>summary{list-style:none}.rgs-browse>summary::-webkit-details-marker{display:none}
+ .rgs-browse::details-content{display:block;content-visibility:visible}
+ .rgs-browse>:not(summary){display:revert!important}
+ .rgs-browse .rgs-digest{display:block;flex-basis:100%;color:#000}
+}

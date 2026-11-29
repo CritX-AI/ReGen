@@ -1,0 +1,24 @@
+{
+  "format": "regen.project-config/1",
+  "fields": [
+    {
+      "name": "number",
+      "source": [
+        {"kind": "key", "key": "records"},
+        {"kind": "index", "index": 0},
+        {"kind": "key", "key": "number"}
+      ],
+      "missing": "reject"
+    },
+    {
+      "name": "enabled",
+      "source": [
+        {"kind": "key", "key": "records"},
+        {"kind": "index", "index": 0},
+        {"kind": "key", "key": "enabled"}
+      ],
+      "missing": "reject"
+    }
+  ],
+  "unselected": "explicit_exclusion"
+}

@@ -1,0 +1,1187 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<REQ-IF xmlns="http://www.omg.org/spec/ReqIF/20110401/reqif.xsd" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <THE-HEADER>
+    <REQ-IF-HEADER IDENTIFIER="header">
+      <CREATION-TIME>2026-11-06T19:32:20.134430+00:00</CREATION-TIME>
+      <REQ-IF-TOOL-ID>regen</REQ-IF-TOOL-ID>
+      <REQ-IF-VERSION>1.0</REQ-IF-VERSION>
+      <SOURCE-TOOL-ID>CritX example projects 0.4.0-rc.2</SOURCE-TOOL-ID>
+      <TITLE>Automotive supervisor example</TITLE>
+    </REQ-IF-HEADER>
+  </THE-HEADER>
+  <CORE-CONTENT>
+    <REQ-IF-CONTENT>
+      <DATATYPES>
+        <DATATYPE-DEFINITION-STRING IDENTIFIER="dt.string" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00" MAX-LENGTH="4000"/>
+        <DATATYPE-DEFINITION-XHTML IDENTIFIER="dt.xhtml" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00"/>
+        <DATATYPE-DEFINITION-DATE IDENTIFIER="dt.date" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00"/>
+        <DATATYPE-DEFINITION-INTEGER IDENTIFIER="dt.integer" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00" MAX="255" MIN="0"/>
+        <DATATYPE-DEFINITION-ENUMERATION IDENTIFIER="dt.enum.scope" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SPECIFIED-VALUES>
+            <ENUM-VALUE IDENTIFIER="ev.scope.0" LONG-NAME="host-component" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="0" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+          </SPECIFIED-VALUES>
+        </DATATYPE-DEFINITION-ENUMERATION>
+        <DATATYPE-DEFINITION-ENUMERATION IDENTIFIER="dt.enum.status" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SPECIFIED-VALUES>
+            <ENUM-VALUE IDENTIFIER="ev.status.0" LONG-NAME="implemented" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="0" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.status.1" LONG-NAME="open-target-evidence" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="1" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.status.2" LONG-NAME="passed" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="2" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+          </SPECIFIED-VALUES>
+        </DATATYPE-DEFINITION-ENUMERATION>
+        <DATATYPE-DEFINITION-ENUMERATION IDENTIFIER="dt.enum.allocation" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SPECIFIED-VALUES>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.0" LONG-NAME="hardware power and clock" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="0" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.1" LONG-NAME="software watchdog task" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="1" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.2" LONG-NAME="HSM" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="2" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.3" LONG-NAME="gateway admission control" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="3" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.4" LONG-NAME="middleware metadata" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="4" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.5" LONG-NAME="OS partitions" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="5" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.6" LONG-NAME="MPU/IOMMU" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="6" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.7" LONG-NAME="task and interrupt budgets" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="7" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.8" LONG-NAME="vehicle power architecture" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="8" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.9" LONG-NAME="redundant actuator paths" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="9" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.allocation.10" LONG-NAME="fallback ODD" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <PROPERTIES>
+                <EMBEDDED-VALUE KEY="10" OTHER-CONTENT=""/>
+              </PROPERTIES>
+            </ENUM-VALUE>
+          </SPECIFIED-VALUES>
+        </DATATYPE-DEFINITION-ENUMERATION>
+      </DATATYPES>
+      <SPEC-TYPES>
+        <SPEC-OBJECT-TYPE IDENTIFIER="ot.req" LONG-NAME="req" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SPEC-ATTRIBUTES>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.req.ReqIF.ForeignID" LONG-NAME="ReqIF.ForeignID" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-STRING-REF>dt.string</DATATYPE-DEFINITION-STRING-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-XHTML IDENTIFIER="ad.req.ReqIF.Text" LONG-NAME="ReqIF.Text" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-XHTML-REF>dt.xhtml</DATATYPE-DEFINITION-XHTML-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-XHTML>
+            <ATTRIBUTE-DEFINITION-ENUMERATION IDENTIFIER="ad.req.scope" LONG-NAME="scope" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00" MULTI-VALUED="false">
+              <TYPE>
+                <DATATYPE-DEFINITION-ENUMERATION-REF>dt.enum.scope</DATATYPE-DEFINITION-ENUMERATION-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-ENUMERATION>
+            <ATTRIBUTE-DEFINITION-ENUMERATION IDENTIFIER="ad.req.status" LONG-NAME="status" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00" MULTI-VALUED="false">
+              <TYPE>
+                <DATATYPE-DEFINITION-ENUMERATION-REF>dt.enum.status</DATATYPE-DEFINITION-ENUMERATION-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-ENUMERATION>
+          </SPEC-ATTRIBUTES>
+        </SPEC-OBJECT-TYPE>
+        <SPEC-OBJECT-TYPE IDENTIFIER="ot.contract" LONG-NAME="contract" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SPEC-ATTRIBUTES>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.contract.ReqIF.ForeignID" LONG-NAME="ReqIF.ForeignID" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-STRING-REF>dt.string</DATATYPE-DEFINITION-STRING-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.contract.supplier_manual" LONG-NAME="supplier_manual" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-STRING-REF>dt.string</DATATYPE-DEFINITION-STRING-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.contract.assumption" LONG-NAME="assumption" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-STRING-REF>dt.string</DATATYPE-DEFINITION-STRING-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-ENUMERATION IDENTIFIER="ad.contract.allocation" LONG-NAME="allocation" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00" MULTI-VALUED="true">
+              <TYPE>
+                <DATATYPE-DEFINITION-ENUMERATION-REF>dt.enum.allocation</DATATYPE-DEFINITION-ENUMERATION-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-ENUMERATION>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.contract.owner" LONG-NAME="owner" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-STRING-REF>dt.string</DATATYPE-DEFINITION-STRING-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.contract.verification" LONG-NAME="verification" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-STRING-REF>dt.string</DATATYPE-DEFINITION-STRING-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-ENUMERATION IDENTIFIER="ad.contract.status" LONG-NAME="status" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00" MULTI-VALUED="false">
+              <TYPE>
+                <DATATYPE-DEFINITION-ENUMERATION-REF>dt.enum.status</DATATYPE-DEFINITION-ENUMERATION-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-ENUMERATION>
+          </SPEC-ATTRIBUTES>
+        </SPEC-OBJECT-TYPE>
+        <SPEC-OBJECT-TYPE IDENTIFIER="ot.run" LONG-NAME="run" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SPEC-ATTRIBUTES>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.run.ReqIF.ForeignID" LONG-NAME="ReqIF.ForeignID" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-STRING-REF>dt.string</DATATYPE-DEFINITION-STRING-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.run.domain" LONG-NAME="domain" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-STRING-REF>dt.string</DATATYPE-DEFINITION-STRING-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-DATE IDENTIFIER="ad.run.started_utc" LONG-NAME="started_utc" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-DATE-REF>dt.date</DATATYPE-DEFINITION-DATE-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-DATE>
+            <ATTRIBUTE-DEFINITION-DATE IDENTIFIER="ad.run.completed_utc" LONG-NAME="completed_utc" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-DATE-REF>dt.date</DATATYPE-DEFINITION-DATE-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-DATE>
+            <ATTRIBUTE-DEFINITION-INTEGER IDENTIFIER="ad.run.exit_code" LONG-NAME="exit_code" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-INTEGER-REF>dt.integer</DATATYPE-DEFINITION-INTEGER-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-INTEGER>
+            <ATTRIBUTE-DEFINITION-ENUMERATION IDENTIFIER="ad.run.status" LONG-NAME="status" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00" MULTI-VALUED="false">
+              <TYPE>
+                <DATATYPE-DEFINITION-ENUMERATION-REF>dt.enum.status</DATATYPE-DEFINITION-ENUMERATION-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-ENUMERATION>
+          </SPEC-ATTRIBUTES>
+        </SPEC-OBJECT-TYPE>
+        <SPEC-OBJECT-TYPE IDENTIFIER="ot.test" LONG-NAME="test" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SPEC-ATTRIBUTES>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.test.ReqIF.ForeignID" LONG-NAME="ReqIF.ForeignID" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <TYPE>
+                <DATATYPE-DEFINITION-STRING-REF>dt.string</DATATYPE-DEFINITION-STRING-REF>
+              </TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+          </SPEC-ATTRIBUTES>
+        </SPEC-OBJECT-TYPE>
+        <SPEC-RELATION-TYPE IDENTIFIER="rt.verifies" LONG-NAME="verifies" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00"/>
+        <SPEC-RELATION-TYPE IDENTIFIER="rt.passed" LONG-NAME="passed" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00"/>
+        <SPECIFICATION-TYPE IDENTIFIER="st.specification" LONG-NAME="specification" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00"/>
+        <RELATION-GROUP-TYPE IDENTIFIER="gt.group" LONG-NAME="group" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00"/>
+      </SPEC-TYPES>
+      <SPEC-OBJECTS>
+        <SPEC-OBJECT IDENTIFIER="AUTO-SW-001" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="AUTO-SW-001">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.req.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-XHTML>
+              <THE-VALUE><xhtml:div>Accept healthy authenticated primary and fallback packets from the approved schema and boot epochs.</xhtml:div></THE-VALUE>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-XHTML-REF>ad.req.ReqIF.Text</ATTRIBUTE-DEFINITION-XHTML-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.scope</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.scope.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.req</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="AUTO-SW-002" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="AUTO-SW-002">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.req.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-XHTML>
+              <THE-VALUE><xhtml:div>Accept age 30 ms and reject age 31 ms without advancing replay state.</xhtml:div></THE-VALUE>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-XHTML-REF>ad.req.ReqIF.Text</ATTRIBUTE-DEFINITION-XHTML-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.scope</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.scope.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.req</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="AUTO-SW-003" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="AUTO-SW-003">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.req.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-XHTML>
+              <THE-VALUE><xhtml:div>Reject duplicate, backward and forward sequence jumps above 16 while accepting a forward jump of 16.</xhtml:div></THE-VALUE>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-XHTML-REF>ad.req.ReqIF.Text</ATTRIBUTE-DEFINITION-XHTML-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.scope</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.scope.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.req</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="AUTO-SW-004" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="AUTO-SW-004">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.req.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-XHTML>
+              <THE-VALUE><xhtml:div>Reject failed authentication, unhealthy paths, unexpected schemas and unapproved epochs without initializing replay state.</xhtml:div></THE-VALUE>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-XHTML-REF>ad.req.ReqIF.Text</ATTRIBUTE-DEFINITION-XHTML-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.scope</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.scope.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.req</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="AUTO-SW-005" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="AUTO-SW-005">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.req.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-XHTML>
+              <THE-VALUE><xhtml:div>Handle bounded modular time and sequence wrap and reject future capture time.</xhtml:div></THE-VALUE>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-XHTML-REF>ad.req.ReqIF.Text</ATTRIBUTE-DEFINITION-XHTML-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.scope</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.scope.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.req</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="AUTO-SW-006" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="AUTO-SW-006">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.req.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-XHTML>
+              <THE-VALUE><xhtml:div>Latch MRM on a primary contract failure and latch emergency request on subsequent fallback failure.</xhtml:div></THE-VALUE>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-XHTML-REF>ad.req.ReqIF.Text</ATTRIBUTE-DEFINITION-XHTML-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.scope</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.scope.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.req</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="AUTO-SW-007" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="AUTO-SW-007">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.req.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-XHTML>
+              <THE-VALUE><xhtml:div>Latch primary-channel MRM on fallback loss; request emergency only if the selected survivor, both paths or supervisor state are unavailable.</xhtml:div></THE-VALUE>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-XHTML-REF>ad.req.ReqIF.Text</ATTRIBUTE-DEFINITION-XHTML-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.scope</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.scope.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.req</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="AUTO-SW-008" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="AUTO-SW-008">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.req.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-XHTML>
+              <THE-VALUE><xhtml:div>Reject unauthenticated fresh-sequence input without advancing primary replay state across 1024 independent histories.</xhtml:div></THE-VALUE>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-XHTML-REF>ad.req.ReqIF.Text</ATTRIBUTE-DEFINITION-XHTML-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.scope</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.scope.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.req.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.0</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.req</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="MCU-SM-01" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="MCU-SM-01">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Synthetic MCU safety manual v3">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.supplier_manual</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="External watchdog and bounded ECC handling; fallback independence cannot rely on identical shared clock and supply.">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.assumption</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.contract.allocation</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.allocation.0</ENUM-VALUE-REF>
+                <ENUM-VALUE-REF>ev.allocation.1</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="hardware safety integrator">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.owner</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Schematic, FMEDA and injected stuck-CPU/ECC faults">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.verification</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.contract.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.1</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.contract</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="HSM-SM-02" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="HSM-SM-02">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Synthetic HSM safety/security manual v2">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.supplier_manual</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Authenticated boot epoch and verification within 3 ms under bounded queue load.">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.assumption</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.contract.allocation</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.allocation.2</ENUM-VALUE-REF>
+                <ENUM-VALUE-REF>ev.allocation.3</ENUM-VALUE-REF>
+                <ENUM-VALUE-REF>ev.allocation.4</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="cybersecurity integrator">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.owner</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Target timing under traffic saturation and key/reset/replay tests">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.verification</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.contract.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.1</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.contract</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="RTOS-SM-03" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="RTOS-SM-03">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Synthetic RTOS safety manual v4">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.supplier_manual</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Memory and time isolation includes interrupts DMA and shared bus interference.">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.assumption</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.contract.allocation</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.allocation.5</ENUM-VALUE-REF>
+                <ENUM-VALUE-REF>ev.allocation.6</ENUM-VALUE-REF>
+                <ENUM-VALUE-REF>ev.allocation.7</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="software platform integrator">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.owner</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="WCET and response-time analysis plus interference injection">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.verification</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.contract.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.1</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.contract</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="BRAKE-SM-04" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="BRAKE-SM-04">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Synthetic actuator safety manual v5">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.supplier_manual</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Command and power paths remain available for the validated MRM duration.">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.assumption</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.contract.allocation</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.allocation.8</ENUM-VALUE-REF>
+                <ENUM-VALUE-REF>ev.allocation.9</ENUM-VALUE-REF>
+                <ENUM-VALUE-REF>ev.allocation.10</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="vehicle safety owner">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.owner</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Dependent failure analysis, brownout and loaded-vehicle stopping trials">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.contract.verification</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.contract.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.1</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.contract</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="automotive" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="automotive">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.run.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="automotive">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.run.domain</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-DATE THE-VALUE="2026-11-06T19:32:19.817809+00:00">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-DATE-REF>ad.run.started_utc</ATTRIBUTE-DEFINITION-DATE-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-DATE>
+            <ATTRIBUTE-VALUE-DATE THE-VALUE="2026-11-06T19:32:19.940150+00:00">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-DATE-REF>ad.run.completed_utc</ATTRIBUTE-DEFINITION-DATE-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-DATE>
+            <ATTRIBUTE-VALUE-INTEGER THE-VALUE="0">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-INTEGER-REF>ad.run.exit_code</ATTRIBUTE-DEFINITION-INTEGER-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-INTEGER>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.run.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+              </DEFINITION>
+              <VALUES>
+                <ENUM-VALUE-REF>ev.status.2</ENUM-VALUE-REF>
+              </VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.run</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="nominal" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="nominal">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.test.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.test</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="freshness_boundary" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="freshness_boundary">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.test.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.test</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="replay_and_sequence_window" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="replay_and_sequence_window">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.test.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.test</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="contract_rejection" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="contract_rejection">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.test.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.test</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="modular_counters" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="modular_counters">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.test.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.test</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="failover_and_latch" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="failover_and_latch">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.test.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.test</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="fallback_loss_with_good_primary" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="fallback_loss_with_good_primary">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.test.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.test</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="repeated_fault_injection" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="repeated_fault_injection">
+              <DEFINITION>
+                <ATTRIBUTE-DEFINITION-STRING-REF>ad.test.ReqIF.ForeignID</ATTRIBUTE-DEFINITION-STRING-REF>
+              </DEFINITION>
+            </ATTRIBUTE-VALUE-STRING>
+          </VALUES>
+          <TYPE>
+            <SPEC-OBJECT-TYPE-REF>ot.test</SPEC-OBJECT-TYPE-REF>
+          </TYPE>
+        </SPEC-OBJECT>
+      </SPEC-OBJECTS>
+      <SPEC-RELATIONS>
+        <SPEC-RELATION IDENTIFIER="rel.verifies.nominal.AUTO-SW-001" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>nominal</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>AUTO-SW-001</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.verifies</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.verifies.freshness_boundary.AUTO-SW-002" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>freshness_boundary</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>AUTO-SW-002</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.verifies</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.verifies.replay_and_sequence_window.AUTO-SW-003" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>replay_and_sequence_window</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>AUTO-SW-003</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.verifies</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.verifies.contract_rejection.AUTO-SW-004" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>contract_rejection</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>AUTO-SW-004</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.verifies</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.verifies.modular_counters.AUTO-SW-005" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>modular_counters</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>AUTO-SW-005</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.verifies</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.verifies.failover_and_latch.AUTO-SW-006" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>failover_and_latch</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>AUTO-SW-006</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.verifies</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.verifies.fallback_loss_with_good_primary.AUTO-SW-007" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>fallback_loss_with_good_primary</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>AUTO-SW-007</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.verifies</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.verifies.repeated_fault_injection.AUTO-SW-008" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>repeated_fault_injection</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>AUTO-SW-008</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.verifies</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.passed.nominal.automotive" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>nominal</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>automotive</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.passed</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.passed.freshness_boundary.automotive" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>freshness_boundary</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>automotive</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.passed</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.passed.replay_and_sequence_window.automotive" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>replay_and_sequence_window</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>automotive</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.passed</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.passed.contract_rejection.automotive" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>contract_rejection</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>automotive</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.passed</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.passed.modular_counters.automotive" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>modular_counters</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>automotive</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.passed</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.passed.failover_and_latch.automotive" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>failover_and_latch</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>automotive</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.passed</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.passed.fallback_loss_with_good_primary.automotive" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>fallback_loss_with_good_primary</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>automotive</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.passed</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel.passed.repeated_fault_injection.automotive" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE>
+            <SPEC-OBJECT-REF>repeated_fault_injection</SPEC-OBJECT-REF>
+          </SOURCE>
+          <TARGET>
+            <SPEC-OBJECT-REF>automotive</SPEC-OBJECT-REF>
+          </TARGET>
+          <TYPE>
+            <SPEC-RELATION-TYPE-REF>rt.passed</SPEC-RELATION-TYPE-REF>
+          </TYPE>
+        </SPEC-RELATION>
+      </SPEC-RELATIONS>
+      <SPECIFICATIONS>
+        <SPECIFICATION IDENTIFIER="AUTO-SRS" LONG-NAME="Software requirements" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <CHILDREN>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SRS.n.0" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>AUTO-SW-001</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SRS.n.1" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>AUTO-SW-002</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SRS.n.2" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>AUTO-SW-003</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SRS.n.3" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>AUTO-SW-004</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SRS.n.4" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>AUTO-SW-005</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SRS.n.5" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>AUTO-SW-006</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SRS.n.6" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>AUTO-SW-007</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SRS.n.7" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>AUTO-SW-008</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+          </CHILDREN>
+          <TYPE>
+            <SPECIFICATION-TYPE-REF>st.specification</SPECIFICATION-TYPE-REF>
+          </TYPE>
+        </SPECIFICATION>
+        <SPECIFICATION IDENTIFIER="AUTO-SUP" LONG-NAME="Supplier contracts" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <CHILDREN>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SUP.n.0" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>MCU-SM-01</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SUP.n.1" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>HSM-SM-02</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SUP.n.2" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>RTOS-SM-03</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-SUP.n.3" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>BRAKE-SM-04</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+          </CHILDREN>
+          <TYPE>
+            <SPECIFICATION-TYPE-REF>st.specification</SPECIFICATION-TYPE-REF>
+          </TYPE>
+        </SPECIFICATION>
+        <SPECIFICATION IDENTIFIER="AUTO-EVD" LONG-NAME="Recorded runs" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <CHILDREN>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-EVD.n.0" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>automotive</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+          </CHILDREN>
+          <TYPE>
+            <SPECIFICATION-TYPE-REF>st.specification</SPECIFICATION-TYPE-REF>
+          </TYPE>
+        </SPECIFICATION>
+        <SPECIFICATION IDENTIFIER="AUTO-VER" LONG-NAME="Verification cases" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <CHILDREN>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-VER.n.0" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>nominal</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-VER.n.1" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>freshness_boundary</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-VER.n.2" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>replay_and_sequence_window</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-VER.n.3" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>contract_rejection</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-VER.n.4" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>modular_counters</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-VER.n.5" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>failover_and_latch</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-VER.n.6" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>fallback_loss_with_good_primary</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="AUTO-VER.n.7" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+              <OBJECT>
+                <SPEC-OBJECT-REF>repeated_fault_injection</SPEC-OBJECT-REF>
+              </OBJECT>
+            </SPEC-HIERARCHY>
+          </CHILDREN>
+          <TYPE>
+            <SPECIFICATION-TYPE-REF>st.specification</SPECIFICATION-TYPE-REF>
+          </TYPE>
+        </SPECIFICATION>
+      </SPECIFICATIONS>
+      <SPEC-RELATION-GROUPS>
+        <RELATION-GROUP IDENTIFIER="rg.AUTO-VER.AUTO-SRS" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE-SPECIFICATION>
+            <SPECIFICATION-REF>AUTO-VER</SPECIFICATION-REF>
+          </SOURCE-SPECIFICATION>
+          <SPEC-RELATIONS>
+            <SPEC-RELATION-REF>rel.verifies.nominal.AUTO-SW-001</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.verifies.freshness_boundary.AUTO-SW-002</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.verifies.replay_and_sequence_window.AUTO-SW-003</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.verifies.contract_rejection.AUTO-SW-004</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.verifies.modular_counters.AUTO-SW-005</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.verifies.failover_and_latch.AUTO-SW-006</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.verifies.fallback_loss_with_good_primary.AUTO-SW-007</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.verifies.repeated_fault_injection.AUTO-SW-008</SPEC-RELATION-REF>
+          </SPEC-RELATIONS>
+          <TARGET-SPECIFICATION>
+            <SPECIFICATION-REF>AUTO-SRS</SPECIFICATION-REF>
+          </TARGET-SPECIFICATION>
+          <TYPE>
+            <RELATION-GROUP-TYPE-REF>gt.group</RELATION-GROUP-TYPE-REF>
+          </TYPE>
+        </RELATION-GROUP>
+        <RELATION-GROUP IDENTIFIER="rg.AUTO-VER.AUTO-EVD" LAST-CHANGE="2026-11-06T19:32:20.134430+00:00">
+          <SOURCE-SPECIFICATION>
+            <SPECIFICATION-REF>AUTO-VER</SPECIFICATION-REF>
+          </SOURCE-SPECIFICATION>
+          <SPEC-RELATIONS>
+            <SPEC-RELATION-REF>rel.passed.nominal.automotive</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.passed.freshness_boundary.automotive</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.passed.replay_and_sequence_window.automotive</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.passed.contract_rejection.automotive</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.passed.modular_counters.automotive</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.passed.failover_and_latch.automotive</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.passed.fallback_loss_with_good_primary.automotive</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel.passed.repeated_fault_injection.automotive</SPEC-RELATION-REF>
+          </SPEC-RELATIONS>
+          <TARGET-SPECIFICATION>
+            <SPECIFICATION-REF>AUTO-EVD</SPECIFICATION-REF>
+          </TARGET-SPECIFICATION>
+          <TYPE>
+            <RELATION-GROUP-TYPE-REF>gt.group</RELATION-GROUP-TYPE-REF>
+          </TYPE>
+        </RELATION-GROUP>
+      </SPEC-RELATION-GROUPS>
+    </REQ-IF-CONTENT>
+  </CORE-CONTENT>
+</REQ-IF>

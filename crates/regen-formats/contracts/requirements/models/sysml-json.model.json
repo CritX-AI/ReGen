@@ -1,0 +1,186 @@
+{
+ "format": "regen.format-model/1",
+ "profile": "sysml20-api-20250201-elements",
+ "kinds": [
+  {
+   "kind": "document",
+   "class": "document",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/root",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/member",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/items",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/item-id",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/item",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/type-ref",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/title",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/attributes",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/attribute-name",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/string",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/integer",
+   "class": "number",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/real",
+   "class": "number",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/boolean",
+   "class": "boolean",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/link-map",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/link-type",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/link-source",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/link-target",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/link",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/documents",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/doc",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/doc-id",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/outline",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/node",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/node-item",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/text",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/text-run",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/text-node",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/text-tag",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/text-children",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/node-heading",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/meta",
+   "class": "map",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/meta-list",
+   "class": "sequence",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/meta-key",
+   "class": "name",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/meta-string",
+   "class": "string",
+   "universe": "typed_values"
+  },
+  {
+   "kind": "sysml/meta-boolean",
+   "class": "boolean",
+   "universe": "typed_values"
+  }
+ ]
+}

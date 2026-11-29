@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="{{ language.code }}" dir="{{ language.direction }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ project.title }}: {{ page.title }}</title>
+{% for name in ["guide.css", "regen-viewport.css", "regen-explorer.css", "regen-showcase.css", "regen-diagram.css", "regen-exploration.css", "regen-terms.css"] %}{% if assets[name] %}<link rel="stylesheet" href="{{ assets[name] }}">{% endif %}{% endfor %}
+{% for name in ["regen-viewport.js", "regen-explorer.js", "regen-showcase.js", "regen-diagram.js", "regen-exploration.js", "regen-terms-data.js", "regen-terms.js"] %}{% if assets[name] %}<script defer src="{{ assets[name] }}"></script>{% endif %}{% endfor %}</head>
+<body><a href="#content">Skip to content</a><header><a href="{{ site_root }}index.html">{{ project.title }}</a></header>
+<nav aria-label="Guide"><details><summary>Contents</summary><ul>{% for item in navigation %}<li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>{% endfor %}</ul></details></nav>
+<main id="content" tabindex="-1"{% if page.data.terms %} data-regen-terms-glossary="{{ page.data.terms.glossary }}" data-regen-terms-exclude="{{ page.data.terms.exclude }}"{% endif %}><article>{{ page.data.body | safe }}</article></main>
+<footer><a href="{{ page.data.source_url }}">Original Markdown</a></footer></body></html>

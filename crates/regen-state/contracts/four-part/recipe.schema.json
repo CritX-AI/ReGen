@@ -1,0 +1,13 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:regen:four-part:recipe:1",
+ "type":"object","additionalProperties":false,
+ "required":["format","specimen","svg_template","css_template","template_policy","svg_namespace","views","material","source_map","svg_policy","css_policy"],
+ "properties":{"format":{"const":"regen.four-part-projection-recipe/1"},"specimen":{"$ref":"urn:regen:four-part:state:1#/$defs/binding"},"svg_template":{"$ref":"#/$defs/resource"},"css_template":{"$ref":"#/$defs/resource"},"template_policy":{"$ref":"#/$defs/resource"},"svg_namespace":{"$ref":"urn:regen:four-part:state:1#/$defs/safe_id"},"views":{"type":"array","minItems":7,"maxItems":7,"items":{"type":"object","additionalProperties":false,"required":["view","instance_id"],"properties":{"view":{"$ref":"#/$defs/view"},"instance_id":{"$ref":"urn:regen:four-part:state:1#/$defs/safe_id"}}}},"material":{"$ref":"#/$defs/material"},"source_map":{"$ref":"#/$defs/resource"},"svg_policy":{"$ref":"#/$defs/resource"},"css_policy":{"$ref":"#/$defs/resource"}},
+ "$defs":{
+ "resource":{"type":"object","additionalProperties":false,"required":["logical_id","binding"],"properties":{"logical_id":{"type":"string","minLength":1},"binding":{"$ref":"urn:regen:four-part:state:1#/$defs/binding"}}},
+ "view":{"enum":["silver","all","mono","role-0","role-1","role-2","role-3"]},
+ "color":{"type":"string","pattern":"^#[0-9A-Fa-f]{6}$"},"opacity":{"type":"integer","minimum":0,"maximum":1000},
+ "material":{"type":"object","additionalProperties":false,"required":["mono_ink","silver","surface","detail","signal","surface_opacity","detail_opacity","signal_opacity","gradient_start_opacity","gradient_end_opacity"],"properties":{"mono_ink":{"$ref":"#/$defs/color"},"silver":{"type":"array","minItems":4,"maxItems":4,"items":{"$ref":"#/$defs/color"}},"surface":{"$ref":"#/$defs/color"},"detail":{"$ref":"#/$defs/color"},"signal":{"$ref":"#/$defs/color"},"surface_opacity":{"$ref":"#/$defs/opacity"},"detail_opacity":{"$ref":"#/$defs/opacity"},"signal_opacity":{"$ref":"#/$defs/opacity"},"gradient_start_opacity":{"$ref":"#/$defs/opacity"},"gradient_end_opacity":{"$ref":"#/$defs/opacity"}}}
+ },
+ "description":"All seven views and instance IDs independently unique; explicit namespace prefixes <=97 bytes. Template policy must be exact admitted PlainText, trusted_safe=false, empty environment, Deny attributes. Exact shipped static SVG/CSS policy bytes required by projector."
+}

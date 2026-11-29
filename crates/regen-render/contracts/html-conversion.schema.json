@@ -1,0 +1,5 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:regen:render:html-conversion:1",
+ "type":"object","additionalProperties":false,"required":["format","mode","parse"],
+ "properties":{"format":{"const":"regen.html-conversion/1"},"mode":{"const":"source_preserving"},"parse":{"$ref":"urn:regen:render:html-policy:1"}}
+}

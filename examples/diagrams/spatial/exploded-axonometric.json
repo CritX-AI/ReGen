@@ -1,0 +1,32 @@
+{
+  "format":"regen.diagram/1",
+  "id":"teaching-sensor-parts",
+  "title":"Teaching teardown: a simple sensor enclosure",
+  "description":"Invented physical parts demonstrate a static exploded enclosure and a nested circuit-board assembly. Dimensions are illustrative model units, not a fabrication specification.",
+  "root":"sensor-parts",
+  "views":[{
+    "id":"sensor-parts",
+    "title":"Three parts, one vertical explode axis",
+    "description":"The base, circuit board and cover retain their assembled plan coordinates and lift along one axis. Open the circuit board to inspect its three-part physical subassembly.",
+    "size":"fit",
+    "layout":{"kind":"exploded_axonometric"},
+    "nodes":[
+      {"id":"base","label":"Base plate","technical":"240 × 160, t16","description":"Illustrative solid lower plate, level zero.","data":{"kind":"part","footprint":{"x":0,"y":0,"width":240,"depth":160,"radius":12},"thickness":16,"level":0}},
+      {"id":"board","label":"Circuit board","technical":"208 × 128, t8","description":"Open the illustrative board assembly to see its substrate, sensor module and protective sheet. No implied execution or manufacturing evidence.","child":"board-detail","focal":true,"data":{"kind":"part","footprint":{"x":16,"y":16,"width":208,"depth":128,"radius":4},"thickness":8,"level":1}},
+      {"id":"cover","label":"Top cover","technical":"240 × 160, t12","description":"Illustrative solid cover; this example does not model a hollow container.","data":{"kind":"part","footprint":{"x":0,"y":0,"width":240,"depth":160,"radius":12},"thickness":12,"level":2}}
+    ],
+    "notes":["The gap is derived from footprint height, thickness and leader clearance rather than shrinking text or compressing parts.","A 2:1 dimetric projection is used for every vertex and every rounded corner. This is a complete static frame, not an assembly instruction."]
+  },{
+    "id":"board-detail",
+    "title":"Circuit board: substrate, sensor module and shield",
+    "description":"A closer exploded physical assembly of the selected circuit board. The sensor module sits above its substrate, under an illustrative protective sheet; this is teaching data, not a circuit or fabrication design.",
+    "size":"fit",
+    "layout":{"kind":"exploded_axonometric"},
+    "nodes":[
+      {"id":"substrate","label":"Board substrate","technical":"208 × 128, t8","description":"The same illustrative board footprint as the enclosure overview; copper traces and electrical connections are not specified.","data":{"kind":"part","footprint":{"x":0,"y":0,"width":208,"depth":128,"radius":4},"thickness":8,"level":0}},
+      {"id":"sensor-module","label":"Sensor module","technical":"72 × 56, t12","description":"An invented packaged sensing component, positioned on the board. Its footprint conveys physical placement only.","focal":true,"data":{"kind":"part","footprint":{"x":40,"y":32,"width":72,"depth":56,"radius":4},"thickness":12,"level":1}},
+      {"id":"protective-sheet","label":"Protective sheet","technical":"104 × 88, t4","description":"An illustrative solid sheet above the module, not a hollow shield or a claim of electrical protection.","data":{"kind":"part","footprint":{"x":24,"y":16,"width":104,"depth":88,"radius":4},"thickness":4,"level":2}}
+    ],
+    "notes":["This detail decomposes the board selected in sensor-parts; returning to the enclosure preserves the authored source.","Parts retain their plan positions along the same vertical explode axis. No wiring, tolerances, thermal performance or assembly instructions are asserted."]
+  }]
+}

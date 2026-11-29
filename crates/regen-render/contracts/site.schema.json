@@ -1,0 +1,30 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "$id":"urn:regen:site:config:1",
+ "type":"object","additionalProperties":false,
+ "required":["format","site_id","site","languages","pages","shared","assets","mode","adapted_origins"],
+ "properties":{
+  "format":{"const":"regen.site-config/1"},
+  "site_id":{"$ref":"urn:regen:contract:common:1#/$defs/Id"},
+  "site":{"type":"object","additionalProperties":false,"required":["title","base_url","default_language"],"properties":{"title":{"$ref":"#/$defs/text"},"base_url":{"type":"string","maxLength":4096},"default_language":{"$ref":"#/$defs/name"}}},
+  "languages":{"type":"array","minItems":1,"maxItems":1000000,"items":{"$ref":"#/$defs/language"}},
+  "pages":{"type":"array","minItems":1,"maxItems":4096,"items":{"type":"object","additionalProperties":false,"required":["translation_id","language","slug","template","data"],"properties":{"translation_id":{"$ref":"urn:regen:contract:common:1#/$defs/Id"},"language":{"$ref":"#/$defs/name"},"slug":{"type":"string","maxLength":4096},"template":{"$ref":"#/$defs/name"},"data":{"$ref":"#/$defs/name"},"file":{"type":"string","minLength":1,"maxLength":255,"pattern":"^[A-Za-z0-9_-][A-Za-z0-9._-]*$"},"media_type":{"type":"string","minLength":3,"maxLength":255}}}},
+  "shared":{"$ref":"#/$defs/name"},
+  "assets":{"type":"array","maxItems":4096,"items":{"type":"object","additionalProperties":false,"required":["resource","destination"],"properties":{"resource":{"$ref":"#/$defs/name"},"destination":{"$ref":"#/$defs/name"}}}},
+  "mode":{"enum":["deployed","offline"]},
+  "root_context":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/name"}]},
+  "trusted_safe_inputs":{"type":"array","maxItems":1024,"uniqueItems":true,"items":{"$ref":"urn:regen:contract:common:1#/$defs/Id"}},
+  "static_inventory":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/name"}]},
+  "mount":{"type":"string","maxLength":4096},
+  "serving_base_url":{"oneOf":[{"type":"null"},{"type":"string","minLength":1,"maxLength":4096}]},
+  "external_navigation":{"type":"array","maxItems":1024,"uniqueItems":true,"items":{"$ref":"#/$defs/name"}},
+  "data_formats":{"type":"object","maxProperties":4096,"additionalProperties":{"enum":["json","toml","yaml"]}},
+  "adapted_origins":{"type":"array","maxItems":1000000,"items":{"type":"object","additionalProperties":false,"required":["data","pointer","source","start","end","source_pointer","adapter"],"properties":{"data":{"$ref":"#/$defs/name"},"pointer":{"$ref":"#/$defs/text"},"source":{"$ref":"#/$defs/name"},"start":{"$ref":"#/$defs/count"},"end":{"$ref":"#/$defs/count"},"source_pointer":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/text"}]},"adapter":{"$ref":"urn:regen:contract:common:1#/$defs/Binding"}}}}
+ },
+ "$defs":{
+  "count":{"type":"integer","minimum":0,"maximum":1073741824},
+  "text":{"type":"string","maxLength":16777216},
+  "name":{"type":"string","minLength":1,"maxLength":4096},
+  "language":{"type":"object","additionalProperties":false,"required":["code","name","direction","data"],"properties":{"code":{"$ref":"#/$defs/name"},"name":{"$ref":"#/$defs/text"},"direction":{"enum":["ltr","rtl"]},"data":{"$ref":"#/$defs/name"}}}
+ }
+}

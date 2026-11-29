@@ -1,0 +1,140 @@
+{
+  "profile": "expanded native worker output; no minification, bundling, target lowering, ambient imports or custom host functions",
+  "pins": "sources.json",
+  "material": "Pinned, not carried: python3 scripts/materialize_upstream.py --suite esbuild --suite sass-spec writes the upstream files into .regen-upstream/; notice and materialized paths below are relative to that directory.",
+  "sources": [
+    {
+      "suite": "esbuild",
+      "url": "https://github.com/evanw/esbuild",
+      "revision": "609683d892977362a0f99026cb74b96263d728a9",
+      "version": "0.28.2",
+      "license": "MIT",
+      "notice": "esbuild/LICENSE",
+      "case_count": 24
+    },
+    {
+      "suite": "sass-spec",
+      "url": "https://github.com/sass/sass-spec",
+      "revision": "1e2e5ddafe02d81dfc589d15c5218478672892fd",
+      "license": "MIT",
+      "notice": "sass-spec/LICENSE",
+      "case_count": 11,
+      "engine": "Dart Sass 1.106.1 at 811ecc67bc5ed16d410d76e8bde343d9770f08c0"
+    }
+  ],
+  "esbuild_cases": "esbuild-cases.json",
+  "sass_archives": [
+    {
+      "upstream_path": "spec/parser/indentation.hrx",
+      "file": "indentation.hrx",
+      "sha256": "1ede3b914c41d171b73df58394d1d97f6bc230c5245d28c71dace90c03143b4f",
+      "materialized": "sass-spec/spec/parser/indentation.hrx"
+    },
+    {
+      "upstream_path": "spec/variables/normalize.hrx",
+      "file": "normalize.hrx",
+      "sha256": "c1c99251f9a289653b0f71659e4dbe278a5dd3f77f2d4704079ee708f50f1f5a",
+      "materialized": "sass-spec/spec/variables/normalize.hrx"
+    },
+    {
+      "upstream_path": "spec/variables/semicolon.hrx",
+      "file": "semicolon.hrx",
+      "sha256": "5031752660ef855da0157b24b8a69e469fc6d47d0399109b8159bb1eb5630abb",
+      "materialized": "sass-spec/spec/variables/semicolon.hrx"
+    }
+  ],
+  "sass_cases": [
+    {
+      "archive": "indentation.hrx",
+      "prefix": "empty_line/after_indented",
+      "language": "sass",
+      "expected_disposition": "completed",
+      "reason": "empty lines preserve nested selector indentation"
+    },
+    {
+      "archive": "indentation.hrx",
+      "prefix": "multiline_indent_level/none",
+      "language": "sass",
+      "expected_disposition": "completed",
+      "reason": "multiline selector indentation"
+    },
+    {
+      "archive": "indentation.hrx",
+      "prefix": "multiline_indent_level/same",
+      "language": "sass",
+      "expected_disposition": "completed",
+      "reason": "multiline selector indentation"
+    },
+    {
+      "archive": "indentation.hrx",
+      "prefix": "multiline_indent_level/more",
+      "language": "sass",
+      "expected_disposition": "completed",
+      "reason": "multiline selector indentation"
+    },
+    {
+      "archive": "indentation.hrx",
+      "prefix": "error/mixed_syntax/block",
+      "language": "sass",
+      "expected_disposition": "invalid_input",
+      "reason": "SCSS braces rejected in indented syntax"
+    },
+    {
+      "archive": "indentation.hrx",
+      "prefix": "error/semicolon_multiple_same_line",
+      "language": "sass",
+      "expected_disposition": "invalid_input",
+      "reason": "multiple same-line statements reject in indented syntax"
+    },
+    {
+      "archive": "normalize.hrx",
+      "prefix": "definition/direct",
+      "language": "scss",
+      "expected_disposition": "completed",
+      "reason": "escaped identifiers and underscore/hyphen variable normalization"
+    },
+    {
+      "archive": "normalize.hrx",
+      "prefix": "definition/escape",
+      "language": "scss",
+      "expected_disposition": "completed",
+      "reason": "escaped identifiers and underscore/hyphen variable normalization"
+    },
+    {
+      "archive": "normalize.hrx",
+      "prefix": "use/direct",
+      "language": "scss",
+      "expected_disposition": "completed",
+      "reason": "escaped identifiers and underscore/hyphen variable normalization"
+    },
+    {
+      "archive": "normalize.hrx",
+      "prefix": "use/escape",
+      "language": "scss",
+      "expected_disposition": "completed",
+      "reason": "escaped identifiers and underscore/hyphen variable normalization"
+    },
+    {
+      "archive": "semicolon.hrx",
+      "prefix": "sass",
+      "language": "sass",
+      "expected_disposition": "completed",
+      "reason": "trailing variable semicolon in indented syntax"
+    }
+  ],
+  "expectations": "esbuild: the upstream expectPrinted statement at the recorded line of the pinned source file, decoded at test time into its input/output pair; source file, statement, input and output are each bound by SHA-256. sass-spec: exact HRX members of the pinned archives; compare compileStringToResult CSS to upstream output.css with exactly one terminal fixture LF removed, matching the string API rather than the CLI file writer. Rejection cases assert native InvalidInput with observed events, not upstream CLI diagnostic formatting.",
+  "prerequisites": [
+    "materialized pinned upstream material: python3 scripts/materialize_upstream.py --suite esbuild --suite sass-spec",
+    "explicit genuine instrumented esbuild ordinary registration",
+    "explicit genuine full VM/JIT Dart Sass ordinary registration plus esbuild for Sass closure",
+    "no PATH discovery, stock engine fallback, mock engine, network acquisition or candidate-derived expected output"
+  ],
+  "gaps": [
+    "all unselected upstream files/cases",
+    "minification profile",
+    "JavaScript module mode, JSX and TypeScript",
+    "bundling, module resolution and browser execution",
+    "Sass imports/modules/custom host functions and unsupported effectful functions",
+    "upstream CLI error text/locations and warning formatting"
+  ]
+}

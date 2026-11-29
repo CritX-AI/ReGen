@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:formats:adapter-rules:1",
+  "title": "ReGen adapter rule table",
+  "description": "The /1 shape may change between releases. The general rules of one checked adapter, as data: what every kind of source unit becomes in the target format, whatever the input. A table is a declaration for readers and tools, never a second implementation. Compiled tables are held to their conversions by the tests named under held_by; whether those ran is a release receipt and never a member of this document. Native validation additionally refuses conflicting rules: two carried rules with the same source and target, rules that share a source without a condition on each, and a refusal code declared twice.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "source", "target", "rules"],
+  "properties": {
+    "format": {"const": "regen.adapter-rules/1"},
+    "id": {"type": "string", "minLength": 1, "maxLength": 64, "description": "The conversion mode this table describes."},
+    "source": {"type": "string", "minLength": 1, "maxLength": 64, "description": "Profile id of the source format."},
+    "target": {"type": "string", "minLength": 1, "maxLength": 64},
+    "rules": {"type": "array", "minItems": 1, "maxItems": 64, "items": {
+      "type": "object", "additionalProperties": false, "required": ["universe", "source", "effect"],
+      "properties": {
+        "universe": {"enum": ["typed_values", "syntax", "lexical_trivia", "source_bytes"]},
+        "source": {"anyOf": [{"type": "null"}, {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 32}}], "description": "Exact type path of the source unit; null covers every unit of the universe."},
+        "when": {"type": "string", "maxLength": 32, "description": "Which occurrences the rule covers where the type path does not say; empty otherwise."},
+        "effect": {"oneOf": [
+          {"type": "object", "additionalProperties": false, "required": ["kind", "target"], "properties": {"kind": {"const": "mapped"}, "target": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 32}},
+            "value": {"const": "rewritten", "description": "The rule writes another value on purpose (a tag or a type name mapped to another): a value that differs at the paired address is recorded as mapped, not failed, and value fidelity still counts the difference. Absent: the value is carried as it is, and a value that differs is failed."}}},
+          {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {"kind": {"const": "excluded"}}},
+          {"type": "object", "additionalProperties": false, "required": ["kind", "code"], "properties": {"kind": {"const": "refused"}, "code": {"type": "string", "minLength": 1, "maxLength": 64}}}
+        ]}
+      }}},
+    "round_trip": {"anyOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["inverse", "preformatted", "otherwise", "except"],
+      "properties": {"inverse": {"type": "string", "maxLength": 64}, "preformatted": {"type": "string", "maxLength": 32}, "otherwise": {"type": "string", "maxLength": 32}, "except": {"type": "string", "maxLength": 96}}}]},
+    "held_by": {"type": "array", "maxItems": 4, "items": {"type": "object", "additionalProperties": false, "required": ["test", "file"],
+      "properties": {"test": {"type": "string", "minLength": 1, "maxLength": 96}, "file": {"type": "string", "minLength": 1, "maxLength": 128}, "corpus": {"type": "string", "maxLength": 128}}}}
+  }
+}

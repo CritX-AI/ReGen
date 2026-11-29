@@ -1,0 +1,3 @@
+# A configuration under which every need has a title (no title_optional). Written for ReGen; no project's file.
+[needs]
+id_regex = "^[A-Za-z]"

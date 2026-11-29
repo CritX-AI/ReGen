@@ -1,0 +1,330 @@
+# Push the release commit to main and wait for CI. Dispatch rehearse from main.
+# Tag the checked commit v<version>, then dispatch publish from main.
+# Rehearsal leaves run artifacts only. Publication writes release assets, the image, then crates.
+# Re-run failed jobs to keep their commit and artifacts. A new dispatch rebuilds the
+# image and must match its published digest while main still points at the tag.
+# Published assets, images and crates cannot be withdrawn. Use a new version for
+# incomplete or mismatched published assets. Never move the tag.
+name: Release ReGen
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Workspace version without the v prefix
+        required: true
+        type: string
+      mode:
+        description: Rehearse or publish the release
+        required: true
+        type: choice
+        options: [rehearse, publish]
+        default: rehearse
+permissions:
+  contents: read
+concurrency:
+  group: release-crates
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+env:
+  UV_SHA: 5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
+  VERSION: ${{ inputs.version }}
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+jobs:
+  archives:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            uv_sha: 5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
+            runner: ubuntu-26.04
+            container: archlinux@sha256:97119fd9e21219b02b3c14ba256c9d3c0d031d07fc26c836c41ed793beeb5b74
+            rustup: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+            binstall: 6de9f8fef45a831a7a31e8829e8d73479a67cb6007964ac0b2aa651eebb1eefd
+            tool_ext: tgz
+            suffix: .tar.gz
+          - target: x86_64-pc-windows-msvc
+            uv_sha: 529e78a9cec6cd7e3e014f7ecd8bda0c113969d4ed0f2efeedb85c30943325b8
+            runner: windows-2025-vs2026
+            rustup: 38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db
+            binstall: 72b0b451ea85173c6b7d484913051dd53bfa2155f065fce8ee4494ff54d95aa4
+            tool_ext: zip
+            suffix: .zip
+          - target: aarch64-apple-darwin
+            uv_sha: 6b71028a6b904f2ae3340ef52e595512de807d06c0a20eaef2f692581b246558
+            runner: xcode-27
+            rustup: 63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f
+            binstall: e76299031c8240273cbb5d3244c133f6219f92b0d7704853759686c92345cda8
+            tool_ext: zip
+            suffix: .tar.gz
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 90
+    env:
+      UV_SHA: ${{ matrix.uv_sha }}
+      TARGET: ${{ matrix.target }}
+      RUSTUP_SHA: ${{ matrix.rustup }}
+      BINSTALL_SHA: ${{ matrix.binstall }}
+      TOOL_EXT: ${{ matrix.tool_ext }}
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    steps:
+      - name: Prepare Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          echo "Server = https://archive.archlinux.org/repos/2026/11/08/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
+          for attempt in {1..6}; do
+            if pacman -Sy --noconfirm --needed base-devel git jq; then break; fi
+            echo "Arch checkout tools installation attempt $attempt/6 failed."
+            if [[ $attempt == 6 ]]; then
+              echo '::error::Could not install Arch checkout tools after 6 attempts.'
+              exit 1
+            fi
+            sleep 30
+          done
+          test "$(getconf GNU_LIBC_VERSION)" = 'glibc 2.44'
+      - &checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - &uv
+        uses: astral-sh/setup-uv@681c641aba71e4a1c380be3ab5e12ad51f415867 # v7.1.6
+        id: uv
+        with:
+          version: '0.13.8'
+          checksum: ${{ env.UV_SHA }}
+          enable-cache: false
+      - &python
+        name: Select native Python
+        run: |
+          uv venv --managed-python --python 3.14.0 "$RUNNER_TEMP/venv"
+          if [[ $RUNNER_OS == Windows ]]; then bin=Scripts; else bin=bin; fi
+          echo "$RUNNER_TEMP/venv/$bin" >> "$GITHUB_PATH"
+      - name: Install pinned native tools
+        run: |
+          set -euo pipefail
+          export CARGO_HOME="$RUNNER_TEMP/cargo" RUSTUP_HOME="$RUNNER_TEMP/rustup"
+          bin="$CARGO_HOME/bin"; exe=''
+          if [[ $RUNNER_OS == Windows ]]; then bin=$(cygpath -u "$bin"); exe=.exe; fi
+          export PATH="$bin:$PATH"
+          cd "$RUNNER_TEMP"
+          asset="cargo-binstall-$TARGET.$TOOL_EXT"
+          curl -fsSLo "rustup-init$exe" "https://static.rust-lang.org/rustup/archive/1.29.3/$TARGET/rustup-init$exe"
+          curl -fsSLo "$asset" "https://github.com/cargo-bins/cargo-binstall/releases/download/v1.28.0/$asset"
+          if [[ $RUNNER_OS == macOS ]]; then sum=(shasum -a 256); else sum=(sha256sum); fi
+          printf '%s  %s\n' "$RUSTUP_SHA" "rustup-init$exe" "$BINSTALL_SHA" "$asset" | "${sum[@]}" -c -
+          chmod +x "rustup-init$exe"
+          "./rustup-init$exe" -y --default-toolchain none --no-modify-path
+          if [[ $RUNNER_OS == Windows ]]; then
+            /c/Windows/System32/tar.exe -xf "$asset" -C "$(cygpath -w "$bin")" cargo-binstall.exe
+          else
+            tar -xf "$asset" -C "$bin" cargo-binstall
+          fi
+          cd "$GITHUB_WORKSPACE"
+          rustup toolchain install
+          test "$(rustup show active-toolchain | cut -d' ' -f1)" = "1.100.0-$TARGET"
+          printf 'CARGO_HOME=%s\nRUSTUP_HOME=%s\n' "$CARGO_HOME" "$RUSTUP_HOME" >> "$GITHUB_ENV"
+          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
+      - name: Build and install the archive
+        run: |
+          set -euo pipefail
+          python ci/release.py order "$VERSION"
+          mkdir -p .cargo
+          { echo '[patch.crates-io]'
+            cargo metadata --locked --offline --no-deps --format-version 1 |
+              jq -r '.packages[] | "\(.name) = { path = \(.manifest_path | sub("[/\\\\]Cargo.toml$"; "") | @json) }"'
+          } > .cargo/config.toml
+          cargo fetch --locked
+          cargo build --locked --offline --release -p regen-cli --all-features
+          binary=target/release/regen
+          if [[ $RUNNER_OS == Windows ]]; then binary+=.exe; fi
+          python -B ci/dist.py package --binary "$binary" --target "$TARGET" --output dist
+          python -B ci/dist.py install --target "$TARGET" --output dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: archive-${{ matrix.target }}
+          path: |
+            dist/regen-${{ inputs.version }}-${{ matrix.target }}${{ matrix.suffix }}
+            dist/SHA256SUMS
+          if-no-files-found: error
+  rehearse:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      - *uv
+      - *python
+      - name: Test release contracts
+        run: |
+          python -B scripts/test_release.py
+          python -B scripts/test_release_workflow.py
+      - &toolchain
+        name: Install the pinned Rust toolchain
+        run: |
+          set -euo pipefail
+          export CARGO_HOME="$RUNNER_TEMP/cargo" RUSTUP_HOME="$RUNNER_TEMP/rustup"
+          export PATH="$CARGO_HOME/bin:$PATH"
+          cd "$RUNNER_TEMP"
+          curl -fsSLo rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init
+          echo 'b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55  rustup-init' | sha256sum -c -
+          chmod +x rustup-init
+          ./rustup-init -y --default-toolchain none --no-modify-path
+          cd "$GITHUB_WORKSPACE"
+          rustup toolchain install
+          pin=$(python -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          test "$(rustup show active-toolchain | cut -d' ' -f1)" = "$pin-x86_64-unknown-linux-gnu"
+          printf 'CARGO_HOME=%s\nRUSTUP_HOME=%s\n' "$CARGO_HOME" "$RUSTUP_HOME" >> "$GITHUB_ENV"
+          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
+      - name: Build from the crate archives
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ $MODE == publish ]]; then args+=(--for-publish); fi
+          python ci/release.py rehearse "$VERSION" "${args[@]}"
+  image:
+    timeout-minutes: 30
+    needs: [archives, rehearse]
+    runs-on: ubuntu-26.04
+    outputs:
+      record: ${{ steps.select.outputs.record }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - *checkout
+      - *uv
+      - *python
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: archive-*
+          path: built
+      - name: Select release assets
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B ci/release.py select-assets "$VERSION"
+      - name: Build and check the image
+        id: build
+        run: |
+          set -euo pipefail
+          python -B ci/image.py context selected context
+          image="ghcr.io/critx-ai/regen:v$VERSION"
+          builder=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+          docker buildx version >> "$GITHUB_STEP_SUMMARY"
+          echo "Builder image: $builder" >> "$GITHUB_STEP_SUMMARY"
+          docker buildx create --use --driver docker-container --driver-opt "image=$builder"
+          docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+            --build-arg SOURCE_DATE_EPOCH=0 --build-arg "REVISION=$GITHUB_SHA" --build-arg "VERSION=$VERSION" \
+            --tag "$image" --output type=oci,dest=image.tar,rewrite-timestamp=true --metadata-file metadata.json context
+          digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' metadata.json)
+          docker load -i image.tar
+          test "$(docker image inspect --format '{{.Descriptor.Digest}}' "$image")" = "$digest"
+          python -B ci/image.py check docker "$image" context/payload/regen "$GITHUB_SHA"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          printf 'Checked %s@%s.\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-assets
+          path: selected/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: checked-image
+          path: image.tar
+          if-no-files-found: error
+  publish-assets:
+    timeout-minutes: 15
+    if: inputs.mode == 'publish' && github.ref == 'refs/heads/main'
+    needs: image
+    environment: release
+    permissions:
+      contents: write
+    runs-on: ubuntu-26.04
+    steps:
+      - *checkout
+      - *uv
+      - *python
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-assets
+          path: selected
+      - name: Publish the checked release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELECTED_RECORD: ${{ needs.image.outputs.record }}
+        run: python -B ci/release.py publish-assets "$VERSION"
+  publish-image:
+    timeout-minutes: 15
+    if: inputs.mode == 'publish' && github.ref == 'refs/heads/main'
+    needs: [image, publish-assets]
+    environment: release
+    permissions:
+      packages: write
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: checked-image
+      - name: Push the checked image
+        env:
+          EXPECTED: ${{ needs.image.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$RUNNER_TEMP/registry"
+          mkdir -m 700 "$DOCKER_CONFIG"
+          printf %s "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/critx-ai/regen:v$VERSION"
+          inspect() { docker buildx imagetools inspect "$image" > remote.txt; }
+          check_digest() {
+            [[ $(awk '$1=="Digest:" {print $2; exit}' remote.txt) == "$EXPECTED" ]] || {
+              echo 'Existing image digest differs. Investigate and use a new version; never replace the tag.' >&2; exit 1;
+            }
+          }
+          if inspect 2> inspect.err; then
+            check_digest
+          elif grep -Eq '(: not found|manifest unknown|NAME_UNKNOWN|MANIFEST_UNKNOWN)$' inspect.err; then
+            docker load -i image.tar
+            test "$(docker image inspect --format '{{.Descriptor.Digest}}' "$image")" = "$EXPECTED"
+            docker push "$image"
+            inspect
+            check_digest
+          else
+            cat inspect.err >&2; exit 1
+          fi
+          printf 'Published %s@%s.\n' "$image" "$EXPECTED" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -m 700 "$RUNNER_TEMP/anonymous"
+          if DOCKER_CONFIG="$RUNNER_TEMP/anonymous" docker pull "$image@$EXPECTED"; then
+            echo 'Anonymous pull succeeded.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '::error::Anonymous pull failed. Make ghcr.io/critx-ai/regen public, then re-run the failed jobs.'
+            exit 1
+          fi
+      - name: Log out
+        if: always()
+        run: DOCKER_CONFIG="$RUNNER_TEMP/registry" docker logout ghcr.io
+  publish:
+    if: inputs.mode == 'publish' && github.ref == 'refs/heads/main'
+    needs: publish-image
+    environment: release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 330
+    steps:
+      - *checkout
+      - *uv
+      - *python
+      - *toolchain
+      - name: Publish missing versions
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
+          CRATES_IO_OWNER: ${{ vars.CRATES_IO_OWNER }}
+        run: |
+          set -euo pipefail
+          python ci/release.py publish "$VERSION"

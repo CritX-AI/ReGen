@@ -1,0 +1,31 @@
+{
+  "format": "regen.diagram/1",
+  "id": "publication-model",
+  "title": "Publication object model",
+  "description": "Illustrative authored class design, not extracted or verified source structure.",
+  "root": "classes",
+  "views": [{
+    "id": "classes",
+    "title": "Publication lifecycle types",
+    "description": "A publication realizes a rendering interface, extends a base document, owns sections and aggregates reusable assets.",
+    "size": "fit",
+    "layout": {"kind": "uml_class"},
+    "nodes": [
+      {"id": "renderable", "label": "Renderable", "data": {"kind": "class", "interface": true, "operations": ["+ render(context: Context): Html"]}},
+      {"id": "document", "label": "Document", "data": {"kind": "class", "abstract": true, "attributes": ["# title: String"], "operations": ["+ validate(): Result"]}},
+      {"id": "publication", "label": "Publication", "focal": true, "data": {"kind": "class", "attributes": ["- revision: Revision", "- language: Locale"], "operations": ["+ publish(target: Target): Release", "+ withdraw(reason: String): Result", "+ preview(): Html", "+ archive(): Result", "+ localize(locale: Locale): Publication", "+ compare(other: Publication): ChangeSet"]}},
+      {"id": "section", "label": "Section", "data": {"kind": "class", "attributes": ["- body: Markdown"], "operations": ["+ outline(): Headings"]}},
+      {"id": "asset", "label": "Asset", "data": {"kind": "class", "attributes": ["+ digest: Digest"], "operations": ["+ verify(): Result"]}},
+      {"id": "catalog", "label": "Catalog", "data": {"kind": "class", "operations": ["+ find(query: Query): Publications"]}}
+    ],
+    "edges": [
+      {"id": "implements", "from": "publication", "to": "renderable", "relation": "realization"},
+      {"id": "extends", "from": "publication", "to": "document", "relation": "inheritance"},
+      {"id": "owns", "from": "section", "to": "publication", "relation": "composition", "multiplicity": {"from": "1..*", "to": "1"}, "description": "The diamond is at the owner. Sections share the publication's lifecycle."},
+      {"id": "reuses", "from": "asset", "to": "publication", "relation": "aggregation", "multiplicity": {"from": "0..*", "to": "0..*"}, "description": "Assets remain independently reusable."},
+      {"id": "indexes", "from": "catalog", "to": "publication", "relation": "association", "multiplicity": {"from": "1", "to": "0..*"}},
+      {"id": "queries", "from": "publication", "to": "catalog", "relation": "dependency", "label": "LOOKUP"}
+    ],
+    "notes": ["Six operations are retained in the source/details; the class compartment explicitly shows five plus an omitted count.", "Ownership diamonds are at the target/owner end. This is a supplied design description, not an execution or evidence binding."]
+  }]
+}

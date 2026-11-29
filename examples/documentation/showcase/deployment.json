@@ -1,0 +1,15 @@
+{
+  "title": "Release routing",
+  "revision": 9007199254740993,
+  "enabled": false,
+  "owner": "platform-team",
+  "regions": ["eu-west", "ap-south"],
+  "service": {
+    "name": "ledger",
+    "port": 8443,
+    "routes": [
+      {"path": "/health", "method": "GET"},
+      {"path": "/events", "method": "POST"}
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{"items":{
+ "BBW-G01":{"type":"requirement def","title":"Brake command path","text":[{"e":"p","c":["The brake command shall reach the actuator on two independent channels."]},{"e":"p","c":["A single fault shall not remove both."]}],"attributes":{"asil":"D"}},
+ "BBW-R01":{"type":"requirement","title":"Latency","text":[{"e":"p","c":["The actuator shall apply 90 % of the commanded force within 150 ms."]}],"attributes":{"status":"approved","budget_ms":150,"margin":0.25,"offset":-3,"safety_related":true},"sysml":{"attribute_types":{"budget_ms":"ScalarValues::Integer"}}},
+ "BBW-R02":{"type":"requirement","text":[{"e":"p","c":["The pedal sensor shall report its position every 5 ms."]}]},
+ "BBW-R03":{"type":"requirement","title":"Channel A latency"},
+ "BBW-R04":{"type":"requirement","title":"Channel B latency"},
+ "BBW-P01":{"type":"part def","title":"Brake controller"},
+ "BBW-P02":{"type":"part","title":"actuator"},
+ "Architecture::pedal":{"type":"part","title":"pedal","sysml":{"key":"qualified-name"}},
+ "test_latency_hil":{"type":"verification","title":"Latency on the HIL rig"},
+ "test_pedal_rate":{"type":"verification def"}},
+"links":{
+ "satisfies":{"BBW-P01":{"BBW-R02":{}},"BBW-P02":{"BBW-R03":{}}},
+ "verifies":{"test_latency_hil":{"BBW-R03":{},"BBW-R04":{}},"test_pedal_rate":{"BBW-R02":{}}},
+ "derives":{"BBW-R03":{"BBW-R02":{}},"BBW-R04":{"BBW-R02":{"sysml":{"same_connection":true}}}},
+ "refines":{"BBW-R04":{"BBW-R02":{}}},
+ "dependency":{"Architecture::pedal":{"BBW-R01":{}}}},
+"documents":[
+ {"id":"BBW-SRS","title":"Brake requirements","outline":[{"item":"BBW-G01","outline":[{"item":"BBW-R01"}]},{"item":"BBW-R02"},{"heading":"Derived","outline":[{"item":"BBW-R03"},{"item":"BBW-R04"}]}]},
+ {"id":"BBW-ARCH","title":"Architecture","outline":[{"item":"BBW-P01"},{"item":"BBW-P02"},{"item":"Architecture::pedal"}]},
+ {"id":"BBW-VER","title":"Verification","outline":[{"item":"test_latency_hil"},{"item":"test_pedal_rate"}]}]}

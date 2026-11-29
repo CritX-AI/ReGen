@@ -1,0 +1,341 @@
+{
+ "format": "regen-skill-calls/1",
+ "calls": [
+  {
+   "id": "formats",
+   "tool": "regen_capabilities",
+   "server": "supplied",
+   "arguments": {
+    "select": [
+     "formats"
+    ]
+   },
+   "equals": "formats"
+  },
+  {
+   "id": "model",
+   "tool": "regen_model",
+   "server": "supplied",
+   "arguments": {
+    "format": "json"
+   },
+   "equals": "model"
+  },
+  {
+   "id": "model-check",
+   "tool": "regen_model",
+   "server": "rooted",
+   "arguments": {
+    "candidate": {
+     "file": "inputs/ini/ini.model.json"
+    },
+    "elements": {
+     "file": "inputs/ini/service.elements.json"
+    },
+    "source": {
+     "file": "inputs/ini/service.ini"
+    }
+   },
+   "equals": "model-check"
+  },
+  {
+   "id": "rules-check",
+   "tool": "regen_rules",
+   "server": "rooted",
+   "arguments": {
+    "candidate": {
+     "file": "inputs/ini/ini-to-json.rules.json"
+    },
+    "source_model": {
+     "file": "inputs/ini/ini.model.json"
+    }
+   },
+   "equals": "rules-check"
+  },
+  {
+   "id": "pair",
+   "tool": "regen_measure",
+   "server": "rooted",
+   "arguments": {
+    "from": "ini",
+    "to": "json",
+    "source": {
+     "file": "inputs/ini/service.ini"
+    },
+    "candidate": {
+     "file": "inputs/ini/service.json"
+    },
+    "source_elements": {
+     "file": "inputs/ini/service.elements.json"
+    },
+    "rules": {
+     "file": "inputs/ini/ini-to-json.rules.json"
+    },
+    "rule_trace": {
+     "file": "inputs/ini/service.rule-trace.json"
+    },
+    "source_model": {
+     "file": "inputs/ini/ini.model.json"
+    },
+    "reference": {
+     "file": "inputs/ini/service.reference.json"
+    },
+    "reference_origin": "authored",
+    "detail": "full",
+    "max_result_bytes": 8388608
+   },
+   "equals": "pair"
+  },
+  {
+   "id": "pair-summary",
+   "tool": "regen_measure",
+   "server": "rooted",
+   "arguments": {
+    "from": "ini",
+    "to": "json",
+    "source": {
+     "file": "inputs/ini/service.ini"
+    },
+    "candidate": {
+     "file": "inputs/ini/service.json"
+    },
+    "source_elements": {
+     "file": "inputs/ini/service.elements.json"
+    },
+    "rules": {
+     "file": "inputs/ini/ini-to-json.rules.json"
+    },
+    "rule_trace": {
+     "file": "inputs/ini/service.rule-trace.json"
+    },
+    "source_model": {
+     "file": "inputs/ini/ini.model.json"
+    },
+    "reference": {
+     "file": "inputs/ini/service.reference.json"
+    },
+    "reference_origin": "authored"
+   },
+   "equals": "pair-summary"
+  },
+  {
+   "id": "set",
+   "tool": "regen_measure_set",
+   "server": "rooted",
+   "arguments": {
+    "from": "ini",
+    "to": "json",
+    "title": "INI to JSON: a candidate for a format this build cannot read",
+    "reference_origin": "authored",
+    "rules": {
+     "file": "inputs/ini/ini-to-json.rules.json"
+    },
+    "source_model": {
+     "file": "inputs/ini/ini.model.json"
+    },
+    "cases": [
+     {
+      "id": "service",
+      "label": "Service",
+      "source": {
+       "file": "inputs/ini/service.ini"
+      },
+      "candidate": {
+       "file": "inputs/ini/service.json"
+      },
+      "source_elements": {
+       "file": "inputs/ini/service.elements.json"
+      },
+      "rule_trace": {
+       "file": "inputs/ini/service.rule-trace.json"
+      },
+      "reference": {
+       "file": "inputs/ini/service.reference.json"
+      },
+      "expect": {
+       "outcome": "completed"
+      }
+     },
+     {
+      "id": "limits",
+      "label": "Limits",
+      "source": {
+       "file": "inputs/ini/limits.ini"
+      },
+      "candidate": {
+       "file": "inputs/ini/limits.json"
+      },
+      "source_elements": {
+       "file": "inputs/ini/limits.elements.json"
+      },
+      "rule_trace": {
+       "file": "inputs/ini/limits.rule-trace.json"
+      },
+      "expect": {
+       "outcome": "completed"
+      }
+     }
+    ],
+    "detail": "full",
+    "max_result_bytes": 8388608
+   },
+   "equals": "set"
+  },
+  {
+   "id": "set-frozen",
+   "tool": "regen_measure_set",
+   "server": "rooted",
+   "arguments": {
+    "from": "ini",
+    "to": "json",
+    "title": "INI to JSON: a candidate for a format this build cannot read",
+    "reference_origin": "authored",
+    "rules": {
+     "file": "inputs/ini/ini-to-json.rules.json"
+    },
+    "source_model": {
+     "file": "inputs/ini/ini.model.json"
+    },
+    "cases": [
+     {
+      "id": "service",
+      "label": "Service",
+      "source": {
+       "file": "inputs/ini/service.ini"
+      },
+      "candidate": {
+       "file": "inputs/ini/service.json"
+      },
+      "source_elements": {
+       "file": "inputs/ini/service.elements.json"
+      },
+      "rule_trace": {
+       "file": "inputs/ini/service.rule-trace.json"
+      },
+      "reference": {
+       "file": "inputs/ini/service.reference.json"
+      },
+      "expect": {
+       "outcome": "completed"
+      }
+     },
+     {
+      "id": "limits",
+      "label": "Limits",
+      "source": {
+       "file": "inputs/ini/limits.ini"
+      },
+      "candidate": {
+       "file": "inputs/ini/limits.json"
+      },
+      "source_elements": {
+       "file": "inputs/ini/limits.elements.json"
+      },
+      "rule_trace": {
+       "file": "inputs/ini/limits.rule-trace.json"
+      },
+      "expect": {
+       "outcome": "completed"
+      }
+     }
+    ],
+    "expect_population": "ef64f144dbc395c3d3bab5239623b8c4cb124ec475d63f3149153bef6ec98362"
+   },
+   "equals": "set-frozen"
+  },
+  {
+   "id": "set-changed",
+   "tool": "regen_measure_set",
+   "server": "rooted",
+   "arguments": {
+    "from": "ini",
+    "to": "json",
+    "title": "INI to JSON: a candidate for a format this build cannot read",
+    "reference_origin": "authored",
+    "rules": {
+     "file": "inputs/ini/ini-to-json.rules.json"
+    },
+    "source_model": {
+     "file": "inputs/ini/ini.model.json"
+    },
+    "cases": [
+     {
+      "id": "service",
+      "label": "Service",
+      "source": {
+       "file": "inputs/ini/service.ini"
+      },
+      "candidate": {
+       "file": "inputs/ini/service.json"
+      },
+      "source_elements": {
+       "file": "inputs/ini/service.elements.json"
+      },
+      "rule_trace": {
+       "file": "inputs/ini/service.rule-trace.json"
+      },
+      "reference": {
+       "file": "inputs/ini/service.reference.json"
+      },
+      "expect": {
+       "outcome": "completed"
+      }
+     },
+     {
+      "id": "limits",
+      "label": "Limits",
+      "source": {
+       "file": "inputs/ini/limits.ini"
+      },
+      "candidate": {
+       "file": "inputs/ini/limits.json"
+      },
+      "source_elements": {
+       "file": "inputs/ini/limits.elements.json"
+      },
+      "rule_trace": {
+       "file": "inputs/ini/limits.rule-trace.json"
+      },
+      "expect": {
+       "outcome": "completed"
+      }
+     }
+    ],
+    "expect_population": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "equals": "set-changed"
+  },
+  {
+   "id": "trace",
+   "tool": "regen_trace",
+   "server": "rooted",
+   "arguments": {
+    "from": "ini",
+    "to": "json",
+    "source": {
+     "file": "inputs/ini/service.ini"
+    },
+    "candidate": {
+     "file": "inputs/ini/service.json"
+    },
+    "source_elements": {
+     "file": "inputs/ini/service.elements.json"
+    },
+    "rules": {
+     "file": "inputs/ini/ini-to-json.rules.json"
+    },
+    "rule_trace": {
+     "file": "inputs/ini/service.rule-trace.json"
+    },
+    "source_model": {
+     "file": "inputs/ini/ini.model.json"
+    },
+    "select": [
+     "ended"
+    ]
+   },
+   "equals": "trace"
+  }
+ ],
+ "not_called": {}
+}

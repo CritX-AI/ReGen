@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" data-view="{{ view }}"{% if export %} data-revision="{{ revision }}" data-state-sha256="{{ state_sha256 }}" data-model-sha256="{{ model_sha256 }}" data-specimen-sha256="{{ specimen_sha256 }}" data-recipe-sha256="{{ recipe_sha256 }}"{% endif %} role="img" aria-label="{{ title }}">
+<title>{{ title }}</title>
+<defs><linearGradient id="{{ prefix }}-metal" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="100"><stop offset="0" stop-color="{{ silver.0 }}"/><stop offset="0.5" stop-color="{{ silver.1 }}"/><stop offset="1" stop-color="{{ silver.2 }}"/></linearGradient></defs>
+<g data-segment="{{ parts.0.id }}" data-role="{{ parts.0.role }}"><rect x="5" y="5" width="40" height="40" fill="{{ parts.0.surface }}" opacity="{{ parts.0.surface_opacity }}"/></g>
+<g data-segment="{{ parts.1.id }}" data-role="{{ parts.1.role }}"><rect x="55" y="5" width="40" height="40" fill="{{ parts.1.surface }}" opacity="{{ parts.1.surface_opacity }}"/></g>
+<g data-segment="{{ parts.2.id }}" data-role="{{ parts.2.role }}"><rect x="55" y="55" width="40" height="40" fill="{{ parts.2.surface }}" opacity="{{ parts.2.surface_opacity }}"/></g>
+<g data-segment="{{ parts.3.id }}" data-role="{{ parts.3.role }}"><rect x="5" y="55" width="40" height="40" fill="{{ parts.3.surface }}" opacity="{{ parts.3.surface_opacity }}"/></g>
+</svg>

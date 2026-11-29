@@ -1,0 +1,136 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en" class="cx-brand cx-type" data-context="mineral" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>ReGen: Diagram Studio</title>
+  <link rel="icon" href="./brand-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./brand-tokens.css">
+  <link rel="stylesheet" href="./type-set.css">
+  <link rel="stylesheet" href="./regen-viewport.css">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./regen-viewport.js" defer></script>
+  <script type="module" src="./main.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#workbench">Skip to diagram workbench</a>
+  <header class="masthead">
+    <div class="home-links"><a class="brand" href="./index.html" aria-label="ReGen Diagram Studio home"><img src="./brand-mark.svg" width="40" height="40" alt=""><span>ReGen <strong>Diagram Studio</strong></span></a><!-- documentation-link --></div>
+    <button id="export-source" class="primary" type="button" disabled>Export diagram source</button>
+  </header>
+  <main id="workbench" tabindex="-1">
+    <div class="intro"><h1>Diagram workbench</h1></div>
+    <button id="discard-inputs" type="button" hidden>Restore valid controls</button>
+    <noscript><p>Enable JavaScript and WebAssembly to edit a diagram, or <a href="./model/initial-palette.json" download>download the initial palette</a>.</p></noscript>
+    <details id="diagram-gallery" open>
+      <summary id="browse-diagrams">Browse diagrams</summary>
+      <fieldset id="sample-controls" disabled>
+        <legend class="sr-only">Open a diagram</legend>
+        <label id="replacement-confirmation" class="confirmation" hidden><input id="confirm-replacement" type="checkbox">Replace the current diagram. Export a source or study first to keep my changes.</label>
+        <div class="diagram-gallery"><!-- diagram-gallery --></div>
+      </fieldset>
+    </details>
+    <div class="workbench">
+      <section class="preview-column" aria-labelledby="preview-heading" aria-describedby="preview-description">
+        <p id="preview-description" class="sr-only"><!-- preview-description --></p>
+        <div class="preview-heading"><div><h2 id="preview-heading">Diagram preview</h2><p id="preview-context" class="muted"></p></div><span id="preview-state" class="state-label" hidden>Last valid preview</span></div>
+        <fieldset id="preview-controls" class="preview-controls" disabled>
+          <legend class="sr-only">Reading context</legend>
+          <label>View<select id="view-select"></select></label>
+          <label>Preview selection<select id="element-select"><option value="">Whole view</option></select></label>
+          <label>Appearance<select id="appearance"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+          <label class="motion-choice" title="System reduced-motion settings take priority"><input id="navigation-motion" type="checkbox" checked> Navigation motion</label>
+        </fieldset>
+        <nav id="view-navigation" aria-label="Diagram nesting">
+          <button id="view-up" type="button" disabled hidden>Back to parent</button>
+          <ol id="view-breadcrumbs"></ol>
+          <button id="explore-child" type="button" disabled hidden>Explore child view</button>
+        </nav>
+        <div id="error" class="error" role="alert" hidden><p id="error-text"></p></div>
+        <div id="preview-stage" class="preview-stage"><iframe id="preview-frame" sandbox="" src="./previews/architecture-dark.svg" title="Prepared native diagram preview" referrerpolicy="no-referrer"></iframe></div>
+        <details class="mapping-explanation"><summary>Why these colors?</summary><pre id="mapping-record" tabindex="0"></pre></details>
+        <details id="preview-source-records"><summary>Complete native preview and source records</summary><button type="button" id="preview-return">Return to canvas</button><div id="preview-source"></div></details>
+      </section>
+      <section class="controls" aria-labelledby="studio-heading">
+        <h2 id="studio-heading">Diagram</h2>
+        <details>
+          <summary>Edit current view and selection</summary>
+          <fieldset id="structure-controls" disabled>
+            <legend class="sr-only">Diagram structure</legend>
+            <p id="structure-context" class="field-hint"></p>
+            <label>View title<input id="view-title" autocomplete="off"></label>
+            <label>View description<textarea id="view-description" rows="3"></textarea></label>
+            <div class="fine-controls">
+              <label>Size<select id="view-size"><option value="doc_inline">Document inline</option><option value="doc_wide">Document wide</option><option value="fit">Fit content</option></select></label>
+              <label id="direction-field">Direction<select id="view-direction"><option value="down">Down</option><option value="right">Right</option></select></label>
+            </div>
+            <div id="selected-fields" hidden>
+              <label>Element label<input id="element-label" autocomplete="off"></label>
+              <label>Element description<textarea id="element-description" rows="3"></textarea></label>
+              <label id="technical-field">Technical name<input id="element-technical" autocomplete="off"></label>
+            </div>
+            <div class="button-row"><button id="apply-structure" type="button">Apply fields</button><button id="restore-structure" type="button">Restore fields</button></div>
+          </fieldset>
+        </details>
+        <details>
+          <summary>Edit full diagram JSON</summary>
+          <fieldset id="source-controls" disabled>
+            <legend class="sr-only">Complete diagram source</legend>
+            <label>Diagram source JSON<textarea id="diagram-source" rows="18" spellcheck="false" autocomplete="off"></textarea></label>
+            <div class="button-row"><button id="apply-source" type="button">Apply source</button><button id="restore-source" type="button">Restore source</button></div>
+          </fieldset>
+        </details>
+        <h2 id="palette-heading" class="palette-heading">Palette</h2>
+        <fieldset id="palette-controls" disabled>
+          <legend class="sr-only">Palette design</legend>
+          <label>Name<input id="palette-title" maxlength="120" autocomplete="off"></label>
+          <label>Design<select id="design-select"></select></label>
+          <div id="base-color"></div>
+          <label>Color by<select id="color-by"></select></label>
+          <p id="mapping-hint" class="field-hint" hidden>Choose a preview element to see selection and vicinity mappings.</p>
+          <div id="palette-strip" class="palette-strip" aria-label="Native palette colors"></div>
+          <details>
+            <summary>Fine-tune the design</summary>
+            <div class="fine-controls">
+              <label id="count-field">Colors<input id="color-count" type="number" min="1" max="16" step="1" value="6"></label>
+              <label id="spread-field">Spread, degrees<input id="color-spread" type="number" min="0" max="180" step="1" value="60"></label>
+              <label>Fill strength, percent<input id="color-tint" type="range" min="0" max="40" step="1" value="16"><output id="tint-value">16%</output></label>
+              <div id="seed-fields" hidden><label>Exact seed<input id="palette-seed" maxlength="256" autocomplete="off" placeholder="Enter an explicit seed"></label><label>Variation amplitude<input id="seed-amplitude" type="number" min="0" max="255" step="1" value="24"></label></div>
+              <div id="literal-fields" hidden><label>Literal colors, one per line<textarea id="literal-colors" rows="5" spellcheck="false"></textarea></label></div>
+            </div>
+          </details>
+          <details>
+            <summary>Adjust individual tones</summary>
+            <p class="field-hint">Pinned tones stay unchanged when you adjust the design.</p>
+            <div id="swatch-controls"></div>
+            <button id="clear-swatches" type="button">Remove tone overrides</button>
+          </details>
+          <details>
+            <summary>Override an element</summary>
+            <p class="field-hint">Choose an element in the preview controls. An explicit element override wins over automatic mappings and rules.</p>
+            <p id="override-target">No element selected.</p><div id="override-color"></div>
+            <div class="button-row"><button id="apply-override" type="button" disabled>Apply override</button><button id="remove-override" type="button" disabled>Remove override</button></div>
+          </details>
+          <details>
+            <summary>Custom rules</summary>
+            <p class="field-hint">The first matching rule wins; manual overrides remain final.</p>
+            <label>Rule array<textarea id="rules" rows="10" spellcheck="false" autocomplete="off"></textarea></label>
+            <div class="button-row"><button id="apply-rules" type="button">Apply rules</button><button id="example-rule" type="button">Insert a state-rule example</button></div>
+            <details class="rule-help"><summary>Rule fields and operators</summary><p>Fields: <code>id</code>, <code>type</code>, <code>state</code>, <code>assignment</code>, <code>cluster</code>, <code>layer</code>, <code>selected</code>, <code>vicinity</code>, <code>relation</code> and <code>custom.name</code>. Operators: <code>eq</code>, <code>in</code>, <code>exists</code>, <code>compare</code>, <code>all</code>, <code>any</code> and <code>not</code>.</p><p id="rule-help-detail"></p></details>
+          </details>
+        </fieldset>
+      </section>
+    </div>
+    <section class="files" aria-labelledby="files-heading">
+      <h2 id="files-heading">Import and export</h2>
+      <div class="file-row"><label>Import diagram JSON<input id="import-diagram" type="file" accept=".json,application/json" disabled></label><label>Import palette configuration<input id="import-palette" type="file" accept=".json,application/json" disabled></label></div>
+      <p class="field-hint">Use an exported palette with <code>regen diagram --config palette.json</code>. To use the same palette with different books, set <code>view</code> to <code>null</code>.</p>
+      <details><summary>Native exports and study recovery</summary><p>SVG and static HTML contain only the selected view. Source JSON contains the whole book; a study retains both diagram and palette.</p><div class="file-row"><button id="export-svg" type="button" disabled>Export selected-view SVG</button><button id="export-html" type="button" disabled>Export selected-view static HTML</button><button id="export-palette" type="button" disabled>Export palette config</button><button id="export-study" type="button" disabled>Export recoverable study</button><label>Import study<input id="import-study" type="file" accept=".json,application/json" disabled></label></div><pre id="native-identity" tabindex="0"></pre></details>
+    </section>
+  </main>
+  <footer><nav aria-label="Original notices"><a href="./NOTICE.txt">Identity notice</a><a href="./fonts/space-grotesk-OFL.txt">Space Grotesk license</a><a href="./fonts/exo-2-OFL.txt">Exo 2 license</a><a href="./LICENSE.txt">Code license</a></nav></footer>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "format": "regen.db.profiles/1",
+  "version": "1.0.0",
+  "semantic_profiles": [
+    {"id": "regen.db.pg-relational/1", "engine": "PostgreSQL", "population": "17 logical ordinary relations; native minor, driver and locale bound by capture receipt"},
+    {"id": "regen.db.sqlite-relational/1", "engine": "SQLite", "population": "3.51.3 or fixed descendant; exact native build bound by capture receipt"},
+    {"id": "regen.db.common-relational/1", "feature": "common-relational", "selection": "explicit_only", "population": "ordinary tables; checked int64, exact text/binary, nullability and common primary/unique/foreign keys"}
+  ],
+  "layout": "regen.db.typed-text/1",
+  "canonicalization": "regen.db.canonical-json/1",
+  "schema": "urn:regen:contract:common:1",
+  "qualification": "ceilings_not_measured_capacity"
+}

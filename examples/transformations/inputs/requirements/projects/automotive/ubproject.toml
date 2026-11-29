@@ -1,0 +1,73 @@
+# The Sphinx-Needs configuration of the Automotive supervisor example requirement documents: the [needs] table that
+# Sphinx-Needs loads with needs_from_toml = "ubproject.toml". Synthetic example project.
+[needs]
+id_required = true
+id_regex = "^[A-Za-z][A-Za-z0-9_-]*$"
+title_optional = true
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.test]
+title = "Verification case"
+prefix = "T_"
+
+[needs.types.contract]
+title = "Supplier contract"
+prefix = "C_"
+
+[needs.types.run]
+title = "Recorded run"
+prefix = "E_"
+
+[needs.fields.status]
+schema = { enum = ["implemented", "open-target-evidence", "passed"] }
+
+[needs.fields.scope]
+nullable = true
+schema = { enum = ["host-component"] }
+
+[needs.fields.supplier_manual]
+nullable = true
+schema = { type = "string" }
+
+[needs.fields.assumption]
+nullable = true
+schema = { type = "string" }
+
+[needs.fields.owner]
+nullable = true
+schema = { type = "string" }
+
+[needs.fields.verification]
+nullable = true
+schema = { type = "string" }
+
+[needs.fields.allocation]
+nullable = true
+schema = { type = "array", items = { type = "string" } }
+
+[needs.fields.domain]
+nullable = true
+schema = { type = "string" }
+
+[needs.fields.started_utc]
+nullable = true
+schema = { type = "string", format = "date-time" }
+
+[needs.fields.completed_utc]
+nullable = true
+schema = { type = "string", format = "date-time" }
+
+[needs.fields.exit_code]
+nullable = true
+schema = { type = "integer", minimum = 0, maximum = 255 }
+
+[needs.links.verifies]
+incoming = "is verified by"
+outgoing = "verifies"
+
+[needs.links.passed]
+incoming = "recorded passes"
+outgoing = "passed in"

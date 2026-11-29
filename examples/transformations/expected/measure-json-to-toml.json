@@ -1,0 +1,22 @@
+[
+  {"id": "coverage.typed_values", "value": 8, "of": 8, "checked_by": "producer"},
+  {"id": "coverage.scalars", "value": 3, "of": 3},
+  {"id": "coverage.names", "value": 3, "of": 3},
+  {"id": "coverage.containers", "value": 1, "of": 1},
+  {"id": "accounting.reconciled", "state": "pass", "checked_by": "host"},
+  {"id": "fidelity.value", "value": 6, "of": 6, "checked_by": "host"},
+  {"id": "fidelity.type", "value": 8, "of": 8},
+  {"id": "fidelity.structure", "value": 8, "of": 8},
+  {"id": "fidelity.order", "value": 1, "of": 1},
+  {"id": "fidelity.lexeme", "value": 6, "of": 6},
+  {"id": "roundtrip.source_restored", "state": "pass", "relation": "bytes"},
+  {"id": "roundtrip.target_restored", "state": "pass"},
+  {"id": "roundtrip.grade", "grade": "bytes"},
+  {"id": "normalize.canonical_output", "state": "pass"},
+  {"id": "bytes.source_carried", "value": 51, "of": 59},
+  {"id": "bytes.target_from_source", "value": 51, "of": 63},
+  {"id": "exercise.rules", "value": 9, "of": 16, "scope": "input"},
+  {"id": "exercise.undeclared", "value": 0},
+  {"id": "size.source_bytes", "value": 59},
+  {"id": "size.target_bytes", "value": 63}
+]

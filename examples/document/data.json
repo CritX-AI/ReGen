@@ -1,0 +1,29 @@
+{
+  "name": "Ada",
+  "heading": "Keep a document simple",
+  "opening": "A reading note can start with ordinary JSON and one HTML template. Choose the fields that describe your content; a single document does not need a site configuration.",
+  "sections": [
+    {
+      "heading": "Write the data you need",
+      "paragraphs": [
+        "This example has a name, a heading, an opening paragraph and a list of sections. Those are authored fields, not a required document schema. There is no title, description or page wrapper in the input.",
+        "The template reads name directly as {{ name }}, and heading as {{ heading }}. Nested objects and lists keep the structure you give them. Ordinary text such as <draft> & notes is escaped when inserted into HTML, not treated as markup."
+      ]
+    },
+    {
+      "heading": "Keep presentation in the template",
+      "paragraphs": [
+        "The HTML source owns this document’s English language, browser title, structure and screen and print styles. It needs no JavaScript, font download, stylesheet file or network connection.",
+        "Edit data.json to change the reading note. Edit page.html to change the presentation. If you rename a field, update the template that reads it."
+      ]
+    },
+    {
+      "heading": "Regenerate from the source",
+      "paragraphs": [
+        "With the source-built ReGen CLI and its site feature enabled, run this command from the repository root:"
+      ],
+      "command": "regen render --input examples/document/data.json --template examples/document/page.html --output target/document-example",
+      "after": "Open target/document-example/index.html locally. To make another change, edit the source files and run the command again. The entire output directory is replaced, so keep unrelated files elsewhere."
+    }
+  ]
+}

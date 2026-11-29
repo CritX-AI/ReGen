@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:source:empty-inventories:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "artifact", "configuration", "universes"],
+  "properties": {
+    "format": {"const": "regen.empty-source-inventories/1"},
+    "artifact": {"$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"},
+    "configuration": {"$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"},
+    "universes": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["universe", "universe_version"],
+        "properties": {
+          "universe": {"enum": ["domain_obligations", "program_branches"]},
+          "universe_version": {"$ref": "urn:regen:contract:common:1#/$defs/Version"}
+        }
+      }
+    }
+  }
+}

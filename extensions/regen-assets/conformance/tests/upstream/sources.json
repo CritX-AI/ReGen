@@ -1,0 +1,57 @@
+{
+  "format": "regen.upstream-pins/1",
+  "materializer": "scripts/materialize_upstream.py",
+  "suites": [
+    {
+      "suite": "esbuild",
+      "name": "esbuild parser and printer tests",
+      "repository": "https://github.com/evanw/esbuild",
+      "revision": "609683d892977362a0f99026cb74b96263d728a9",
+      "tag": "v0.28.2",
+      "license": "MIT",
+      "attribution": "Copyright (c) 2020 Evan Wallace; MIT.",
+      "license_file": {
+        "path": "esbuild/LICENSE",
+        "bytes": 1069,
+        "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/evanw/esbuild/tar.gz/609683d892977362a0f99026cb74b96263d728a9",
+          "bytes": 2011018,
+          "sha256": "04cb2d38fb6af093577aa8bf174add7286099b65ef7854480cbbb8ff061cef1f"
+        }
+      ],
+      "selection": "LICENSE.md (materialized as LICENSE), internal/css_parser/css_parser_test.go and internal/js_parser/js_parser_test.go, verbatim; esbuild-cases.json names the 24 expectPrinted statements used, by source line.",
+      "files": "esbuild/files.json",
+      "cases": "esbuild-cases.json"
+    },
+    {
+      "suite": "sass-spec",
+      "name": "sass-spec",
+      "repository": "https://github.com/sass/sass-spec",
+      "revision": "1e2e5ddafe02d81dfc589d15c5218478672892fd",
+      "license": "MIT",
+      "attribution": "Copyright (c) 2007-2014 The Sass Authors; MIT.",
+      "license_file": {
+        "path": "sass-spec/LICENSE",
+        "bytes": 1088,
+        "sha256": "d51e586775405c2734ca4c0b39cd70c5184a9011f880339a15f84690f479a106"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/sass/sass-spec/tar.gz/1e2e5ddafe02d81dfc589d15c5218478672892fd",
+          "bytes": 1010593,
+          "sha256": "f4a427739f13fda895ee2605a464c8d9cc332a68039bd8c8da2c4de4a6be6c0b"
+        }
+      ],
+      "selection": "LICENSE, spec/parser/indentation.hrx, spec/variables/normalize.hrx and spec/variables/semicolon.hrx, verbatim; manifest.json names the 11 cases used, by HRX member prefix.",
+      "files": "sass-spec/files.json",
+      "cases": "manifest.json"
+    }
+  ]
+}

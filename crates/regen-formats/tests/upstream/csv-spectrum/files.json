@@ -1,0 +1,183 @@
+{
+  "format": "regen.upstream-files/1",
+  "suite": "csv-spectrum",
+  "count": 25,
+  "bytes": 2193,
+  "files": [
+    {
+      "path": "csv-spectrum/csvs/comma_in_quotes.csv",
+      "bytes": 68,
+      "sha256": "f7654bf8e69586c8fe7f7f89392d2ed551be0e468e7101187bb482357d9a7815",
+      "archive": "source",
+      "member": "csvs/comma_in_quotes.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/empty.csv",
+      "bytes": 19,
+      "sha256": "f868c0f521228d5afc2c21eac9ad98729d2db969b98126105be844856d9b952a",
+      "archive": "source",
+      "member": "csvs/empty.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/empty_crlf.csv",
+      "bytes": 21,
+      "sha256": "c9ef9588cef5c3e7045d99ebdd24726f06d080e04029078823e81cf9e77fe324",
+      "archive": "source",
+      "member": "csvs/empty_crlf.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/escaped_quotes.csv",
+      "bytes": 25,
+      "sha256": "a0d378e3045aefd50a6eacb40d8ab488a2f3cadcbb79f1cfd727eba95bbb0ca3",
+      "archive": "source",
+      "member": "csvs/escaped_quotes.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/json.csv",
+      "bytes": 65,
+      "sha256": "27bebe48687aa0cc5858692c49e390f129b79063cd032caf8e329ca8b5ded355",
+      "archive": "source",
+      "member": "csvs/json.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/location_coordinates.csv",
+      "bytes": 117,
+      "sha256": "0c68aedc167b8fbc748240ac08e628e972c454bfb69d5c530afd5bfbe8992a9f",
+      "archive": "source",
+      "member": "csvs/location_coordinates.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/newlines.csv",
+      "bytes": 42,
+      "sha256": "7d05c17ec14367b2cf0dc4777861b575b6ccc2a1d5145194f2dba4a1b8d9056f",
+      "archive": "source",
+      "member": "csvs/newlines.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/newlines_crlf.csv",
+      "bytes": 47,
+      "sha256": "20e00691b31630d2413c3972d7ca63303ee51a178675bbccac99c5359a8c03b4",
+      "archive": "source",
+      "member": "csvs/newlines_crlf.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/quotes_and_newlines.csv",
+      "bytes": 27,
+      "sha256": "f4d99e9a37ab4e7384c494f75a1f252e5e13efed0b7de0dc00050f3517930c2f",
+      "archive": "source",
+      "member": "csvs/quotes_and_newlines.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/simple.csv",
+      "bytes": 12,
+      "sha256": "9284ed4fd7fe1346904656f329db6cc49c0e7ae5b8279bff37f96bc6eb59baad",
+      "archive": "source",
+      "member": "csvs/simple.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/simple_crlf.csv",
+      "bytes": 14,
+      "sha256": "fe0afb18aea1a3b389fdf84827d7aa7615ad9296626fb75e83c072021a6a41a7",
+      "archive": "source",
+      "member": "csvs/simple_crlf.csv"
+    },
+    {
+      "path": "csv-spectrum/csvs/utf8.csv",
+      "bytes": 18,
+      "sha256": "a447760d8150d2113d66002a62d1d1cb8f9d390c4c5af6cf2d0ee50b28a8b217",
+      "archive": "source",
+      "member": "csvs/utf8.csv"
+    },
+    {
+      "path": "csv-spectrum/json/comma_in_quotes.json",
+      "bytes": 127,
+      "sha256": "16c8dcfbf3b27414f80ee72ecbb161d7818c01cb5eb508da11f3f8ae5d237a9f",
+      "archive": "source",
+      "member": "json/comma_in_quotes.json"
+    },
+    {
+      "path": "csv-spectrum/json/empty.json",
+      "bytes": 72,
+      "sha256": "baa93a741b6e9a2c3c5bc4e18b546725afdc363d6f225ee5c3d40529e2b9a454",
+      "archive": "source",
+      "member": "json/empty.json"
+    },
+    {
+      "path": "csv-spectrum/json/empty_crlf.json",
+      "bytes": 72,
+      "sha256": "baa93a741b6e9a2c3c5bc4e18b546725afdc363d6f225ee5c3d40529e2b9a454",
+      "archive": "source",
+      "member": "json/empty_crlf.json"
+    },
+    {
+      "path": "csv-spectrum/json/escaped_quotes.json",
+      "bytes": 85,
+      "sha256": "e1ad20457e46530776f16c1f06a3d1db864ef1ec266f71d53a3e815e7dfc7896",
+      "archive": "source",
+      "member": "json/escaped_quotes.json"
+    },
+    {
+      "path": "csv-spectrum/json/json.json",
+      "bytes": 93,
+      "sha256": "d0566a17a81e67c8be87942458254d45548b2a01c7e9f0a00a9ae566c87a63ca",
+      "archive": "source",
+      "member": "json/json.json"
+    },
+    {
+      "path": "csv-spectrum/json/location_coordinates.json",
+      "bytes": 155,
+      "sha256": "14396e271553834be353ec6e89bdd441680e2d9b130906671a86312ffd28db03",
+      "archive": "source",
+      "member": "json/location_coordinates.json"
+    },
+    {
+      "path": "csv-spectrum/json/newlines.json",
+      "bytes": 170,
+      "sha256": "b876afb9f37001d11d86b2603507d0f733e976b6c4906b944bb0e1e1599a9efe",
+      "archive": "source",
+      "member": "json/newlines.json"
+    },
+    {
+      "path": "csv-spectrum/json/newlines_crlf.json",
+      "bytes": 172,
+      "sha256": "35e78174ab9e73bc5019738f038adbaf3d3c7f024264b792e20bb6607e070c93",
+      "archive": "source",
+      "member": "json/newlines_crlf.json"
+    },
+    {
+      "path": "csv-spectrum/json/quotes_and_newlines.json",
+      "bytes": 89,
+      "sha256": "c04f04cb012bc2e52495d08b21240178d303cc04209189c940e69146bd8e8c5a",
+      "archive": "source",
+      "member": "json/quotes_and_newlines.json"
+    },
+    {
+      "path": "csv-spectrum/json/simple.json",
+      "bytes": 53,
+      "sha256": "e01f3b7e0cbcad56aa952d681dad6916c35762edfe686d121a09303cef14eb18",
+      "archive": "source",
+      "member": "json/simple.json"
+    },
+    {
+      "path": "csv-spectrum/json/simple_crlf.json",
+      "bytes": 52,
+      "sha256": "8d78548d186a80a58ab7ce2844e550e332d93a7cab82db4356d47bf70ea2bb49",
+      "archive": "source",
+      "member": "json/simple_crlf.json"
+    },
+    {
+      "path": "csv-spectrum/json/utf8.json",
+      "bytes": 103,
+      "sha256": "1fcba25c42f756469271db973dd43039e5d2f4c621cf8e4db29dd444449ea319",
+      "archive": "source",
+      "member": "json/utf8.json"
+    },
+    {
+      "path": "csv-spectrum/package.json",
+      "bytes": 475,
+      "sha256": "d3f24d28af40679704bcb13e0c99078ecf0860619325f1cb27c858d72c64a5c2",
+      "archive": "source",
+      "member": "package.json"
+    }
+  ]
+}

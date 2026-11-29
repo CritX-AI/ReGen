@@ -1,0 +1,4046 @@
+{
+  "format": "regen.case-manifest/1",
+  "case_matching": {
+    "population": "LICENSE; every .sysml file under sysml/src/examples, sysml/src/training and sysml/src/validation; the model libraries under sysml.library (.sysml and .kerml); kerml/src/examples (.kerml); bnf/SysML-textual-bnf.kebnf and bnf/KerML-textual-bnf.kebnf. Not selected: doc/ (specification PDFs under OMG terms, two presentations under CC-BY-4.0), install/, the graphical grammar and the XMI and KPAR libraries.",
+    "selected_cases": 310,
+    "groups": {
+      "library": 58,
+      "examples": 96,
+      "training": 100,
+      "validation": 56
+    },
+    "expectation": "none recorded: acceptance and refusals are reported by code as counts; only the needs.json corpus states what a reader must answer"
+  },
+  "cases": [
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Analysis/AnalysisTooling.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Analysis/AnalysisTooling.sysml",
+        "bytes": 798,
+        "sha256": "6f71246f2a3f71ebd88df71736d7dca89af0eac8a3e7db5ea7e7a1970a7f7fd6"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Analysis/AnalysisTooling.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Analysis/SampledFunctions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Analysis/SampledFunctions.sysml",
+        "bytes": 4021,
+        "sha256": "66f11d0475d46e5350dfaf0ecb3ee44018b1d5d279cba03aa04dd6a6a0a39e23"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Analysis/SampledFunctions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Analysis/StateSpaceRepresentation.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Analysis/StateSpaceRepresentation.sysml",
+        "bytes": 4264,
+        "sha256": "389a50e3eaa384d4f8d823335dd8acdacbdd139c8053b34829bc559984629005"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Analysis/StateSpaceRepresentation.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Analysis/TradeStudies.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Analysis/TradeStudies.sysml",
+        "bytes": 4754,
+        "sha256": "411d0b517d29218084683305770b360ac72fa068adefd9e67f2a4f0a52abcfdc"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Analysis/TradeStudies.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Cause and Effect/CausationConnections.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Cause and Effect/CausationConnections.sysml",
+        "bytes": 2650,
+        "sha256": "ad96c5282470e30d859582560225a75091b7c8058c0b949608e9dd07c130b661"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Cause and Effect/CausationConnections.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Cause and Effect/CauseAndEffect.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Cause and Effect/CauseAndEffect.sysml",
+        "bytes": 2441,
+        "sha256": "a2d39ed3e61477fde0273473a2c46d8eeb93ed81fcfdaeac5d48b9f942ac5403"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Cause and Effect/CauseAndEffect.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Geometry/ShapeItems.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Geometry/ShapeItems.sysml",
+        "bytes": 26661,
+        "sha256": "c9f2a10226e8d1a1280aee1ddb2d3e3ec5fe3a9c236c628a4330ee51e36f16a0"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Geometry/ShapeItems.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Geometry/SpatialItems.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Geometry/SpatialItems.sysml",
+        "bytes": 6129,
+        "sha256": "21f4b44f64212e7c4e5802b7d4deeaec26390fc7e4133be0793eee4f4d1c11aa"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Geometry/SpatialItems.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Metadata/ImageMetadata.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Metadata/ImageMetadata.sysml",
+        "bytes": 2099,
+        "sha256": "b7fa6baf2ee3e3c0708c2b5901abd0d51deeba8e61652909cac57069b4e06731"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Metadata/ImageMetadata.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Metadata/ModelingMetadata.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Metadata/ModelingMetadata.sysml",
+        "bytes": 2423,
+        "sha256": "bb6c664cfe65dc298827c6cca8fc21941965db3a40a0412ba211cf6ff1cc254d"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Metadata/ModelingMetadata.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Metadata/ParametersOfInterestMetadata.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Metadata/ParametersOfInterestMetadata.sysml",
+        "bytes": 1191,
+        "sha256": "f5c6da3be824a82a34482f00a3e43976787c03ea1d30cbda84b1be838c557876"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Metadata/ParametersOfInterestMetadata.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Metadata/RiskMetadata.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Metadata/RiskMetadata.sysml",
+        "bytes": 2085,
+        "sha256": "ee4f0734fa5995f435ca9c6144f48e3b7a10d422372a71c4396bba2401c14a6e"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Metadata/RiskMetadata.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQ.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQ.sysml",
+        "bytes": 2096,
+        "sha256": "1114a2f3556e757676768d05de2fbf8b1804fde5892d68c976e111db81117fda"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQ.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQAcoustics.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQAcoustics.sysml",
+        "bytes": 26006,
+        "sha256": "91ff456731559717295f3ad27e93a9b88787a264f1fa895fd4efec9632182557"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQAcoustics.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQAtomicNuclear.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQAtomicNuclear.sysml",
+        "bytes": 151607,
+        "sha256": "ffd8c8667874fd31e36102eeb239923ab08463316a7b228376da282b9ca3c5be"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQAtomicNuclear.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQBase.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQBase.sysml",
+        "bytes": 12219,
+        "sha256": "cc5dc730d2a7167e914431a6f12d0318f792a5c6e2a204a37df9ab33f5e98435"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQBase.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQCharacteristicNumbers.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQCharacteristicNumbers.sysml",
+        "bytes": 120115,
+        "sha256": "c35c40236af5dacc75f5a0882da4244d4bb8551ebe0c8df4218c9e302e75d64d"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQCharacteristicNumbers.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQChemistryMolecular.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQChemistryMolecular.sysml",
+        "bytes": 71443,
+        "sha256": "a6727de0079ffc45ccd020ba44e7202a9e59c4d148a9df8193037fee6da7711a"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQChemistryMolecular.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQCondensedMatter.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQCondensedMatter.sysml",
+        "bytes": 59985,
+        "sha256": "a0896bd6adf713243bd0009b3f09ea451a3e31cb772622b05f89a5404c229984"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQCondensedMatter.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQElectromagnetism.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQElectromagnetism.sysml",
+        "bytes": 115565,
+        "sha256": "3517d4c9a31dc4e0fb4a6900d7a2c03d4dec3fba410fa04085bfb995adb2fae7"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQElectromagnetism.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQInformation.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQInformation.sysml",
+        "bytes": 41979,
+        "sha256": "7b9e1e1b55e9b46556f822451515a6918d24cf61b018b01757cdad18c6856604"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQInformation.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQLight.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQLight.sysml",
+        "bytes": 100171,
+        "sha256": "a768a75b90bcae08d35662465331e96a7c785f4bf1df107663a2a6865604d643"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQLight.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQMechanics.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQMechanics.sysml",
+        "bytes": 73849,
+        "sha256": "eb60fe410815a67f24cddcef0e5562479fa1faea8347e7a7199478a6fc559c5b"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQMechanics.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQSpaceTime.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQSpaceTime.sysml",
+        "bytes": 54700,
+        "sha256": "47946e32f30110661ab586de2f851841d1fad0b35381e510c1eaabba039ecc39"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQSpaceTime.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQThermodynamics.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/ISQThermodynamics.sysml",
+        "bytes": 64628,
+        "sha256": "37ff9990c0b9485dd0e0c901be3bb979a62d22b4598b7b9007e746f4b24c8c3b"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/ISQThermodynamics.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/MeasurementRefCalculations.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/MeasurementRefCalculations.sysml",
+        "bytes": 1600,
+        "sha256": "51e15d389f3836df3782f87d6450a1d6a8ac08dfd9a2cfddef338ae56dd688dc"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/MeasurementRefCalculations.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/MeasurementReferences.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/MeasurementReferences.sysml",
+        "bytes": 21401,
+        "sha256": "32d25b13e96487f771b293ab8e9ca82a39ccd8da6553d944900ba3b500323bb8"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/MeasurementReferences.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/Quantities.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/Quantities.sysml",
+        "bytes": 4580,
+        "sha256": "6e59653fe439e721f707e00bc25f3843b4973180194eaf5d826b7e283600cd45"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/Quantities.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/QuantityCalculations.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/QuantityCalculations.sysml",
+        "bytes": 4218,
+        "sha256": "64e533c978cb73b29f0315e513af49f7ae488c1aa3c712cbf9443d9e07d009b4"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/QuantityCalculations.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/SI.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/SI.sysml",
+        "bytes": 30924,
+        "sha256": "8fa533350656ac42f9ce3e9a4068ec1251d54e074af08109cdafc47ac0b24288"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/SI.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/SIPrefixes.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/SIPrefixes.sysml",
+        "bytes": 3400,
+        "sha256": "90e604fcda40f8ec920114a457097cb2fed6d898d422c80277b4c8e9c3e70638"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/SIPrefixes.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/TensorCalculations.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/TensorCalculations.sysml",
+        "bytes": 2446,
+        "sha256": "bd58a683584fa725256d4687c9f6eb52c09fa17ea65e30d84c1313de1777b80c"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/TensorCalculations.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/Time.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/Time.sysml",
+        "bytes": 10429,
+        "sha256": "1eb02033463c740d35705d03a2dd7d64686d88c110ed7a30ef01e02bdb2dca47"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/Time.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/USCustomaryUnits.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/USCustomaryUnits.sysml",
+        "bytes": 30369,
+        "sha256": "aa5adac4685322aca75a9a144fbe5dc10f34ca4324e07393eb8ebfd324b34597"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/USCustomaryUnits.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Quantities and Units/VectorCalculations.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Quantities and Units/VectorCalculations.sysml",
+        "bytes": 3057,
+        "sha256": "1cf01f4cbcb0d26b443cd9efd9276224f35b8e18d18f3741dbbace8cd1f257be"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Quantities and Units/VectorCalculations.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Requirement Derivation/DerivationConnections.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Requirement Derivation/DerivationConnections.sysml",
+        "bytes": 2305,
+        "sha256": "40e8b13458c120bfa4f9a4059bfc4982ef959815e8580a6ac7f113bed36f55fc"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Requirement Derivation/DerivationConnections.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Domain Libraries/Requirement Derivation/RequirementDerivation.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Domain Libraries/Requirement Derivation/RequirementDerivation.sysml",
+        "bytes": 1269,
+        "sha256": "ee5bed2b7ad17e5c7505e6761d164e14de3d041d97e4bffc005853a130e09a20"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Domain Libraries/Requirement Derivation/RequirementDerivation.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Actions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Actions.sysml",
+        "bytes": 15183,
+        "sha256": "ac36c9404cac347a2c12d4a0cb067b1a9cebcba6a1a1853eaa1f5b3fdeb15693"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Actions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Allocations.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Allocations.sysml",
+        "bytes": 788,
+        "sha256": "0ad900a4c25d88eb96da3d57e365f6c38cd87019bcaac5ab91eee9523b5f0ed1"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Allocations.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/AnalysisCases.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/AnalysisCases.sysml",
+        "bytes": 1038,
+        "sha256": "2bb88f61178f2cefd5441600d2d980ed1e1a4ffc5cb7b3ca9207edee5c350f87"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/AnalysisCases.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Attributes.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Attributes.sysml",
+        "bytes": 626,
+        "sha256": "0ff9b0acc3f0a7bd68fefe6b110e9136f1911d0c483741804c3b8ca07f5f538d"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Attributes.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Calculations.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Calculations.sysml",
+        "bytes": 990,
+        "sha256": "19f5c2ac553c0a034550292de6bfa601e6948fc81d5af781b59c940eee2e5f72"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Calculations.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Cases.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Cases.sysml",
+        "bytes": 1619,
+        "sha256": "2c4c0cbaaa466f9f720ba69af3a019517ca0a7741a561f7880006bae946bf24f"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Cases.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Connections.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Connections.sysml",
+        "bytes": 2133,
+        "sha256": "7303b68d46ee3115e26efbd22d209640cd0f81a71b4c0f0f46f011011153b1c6"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Connections.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Constraints.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Constraints.sysml",
+        "bytes": 1263,
+        "sha256": "84dd65984abd0c35c37b75ef5766bfa63c836aa75a1c75a9d3eb5f4230fa8fdd"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Constraints.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Flows.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Flows.sysml",
+        "bytes": 5068,
+        "sha256": "68436f6c7c33d8bdbb1af34de730c297913f876cd28d63a72f5850f1e708afe3"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Flows.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Interfaces.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Interfaces.sysml",
+        "bytes": 3467,
+        "sha256": "62b5c3c2bc3960e8d25633231c3933a81e422b3a904dc9541b8787113d076c66"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Interfaces.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Items.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Items.sysml",
+        "bytes": 4121,
+        "sha256": "5a3b2c2d2eb3104186a5e200c40647d1d798685a62db0301ce4ca361651015b7"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Items.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Metadata.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Metadata.sysml",
+        "bytes": 884,
+        "sha256": "c86a68a1b7f8f33f287d812780d2446021aeefb3284f28b9c10dfe2b1a13ded6"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Metadata.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Parts.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Parts.sysml",
+        "bytes": 1882,
+        "sha256": "a22b926a7bbdcda20149200a61fd41c9f1e3924c8929ef7d68db529fb8e7bf51"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Parts.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Ports.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Ports.sysml",
+        "bytes": 1594,
+        "sha256": "febd6617c3bb9d0f93c77722b98874d89b4973f7b93ee88509097b2e80bc6995"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Ports.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Requirements.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Requirements.sysml",
+        "bytes": 5466,
+        "sha256": "c436a8fe2959b380ee3d8ae7c1c206311aa9c1215d13800b215f9952e1216632"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Requirements.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/StandardViewDefinitions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/StandardViewDefinitions.sysml",
+        "bytes": 6115,
+        "sha256": "b29882b0240e3cc2721b66c6bc9fd1d2d2431a34e80e170cd465911ff8d833a5"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/StandardViewDefinitions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/States.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/States.sysml",
+        "bytes": 3371,
+        "sha256": "1a84e28d41a8d76ff1cbce81312257dac97b47bcd545c31f8a34f73098ac13bc"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/States.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/SysML.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/SysML.sysml",
+        "bytes": 30789,
+        "sha256": "9712ed6aec59e2ff31c915c58ec8d42158c415c9309e96532626f6ee5f8f159c"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/SysML.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/UseCases.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/UseCases.sysml",
+        "bytes": 1271,
+        "sha256": "242e51944c32032215d76a9ff1fd967d8ba36efffd9d78da1c423a5b102a2cf6"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/UseCases.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/VerificationCases.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/VerificationCases.sysml",
+        "bytes": 2488,
+        "sha256": "dbee7255e16df9c5cf0bded96c43cb60b1e5026b6973c5fb1176316902ac47b9"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/VerificationCases.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml.library/Systems Library/Views.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "library",
+      "input": {
+        "path": "sysml/sysml.library/Systems Library/Views.sysml",
+        "bytes": 3973,
+        "sha256": "0bcf10afd49dd09c8c64844da97fc4c01a4a35fefd4e4a179a8bc0a8a261c8a8"
+      },
+      "source": {
+        "upstream_path": "sysml.library/Systems Library/Views.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Analysis Examples/AnalysisAnnotation.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Analysis Examples/AnalysisAnnotation.sysml",
+        "bytes": 959,
+        "sha256": "c7654db1f5406300514648b960bfd859a4ca0b2a809545e895d6f4965fb0c165"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Analysis Examples/AnalysisAnnotation.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Analysis Examples/Dynamics.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Analysis Examples/Dynamics.sysml",
+        "bytes": 2339,
+        "sha256": "ed5c0c0b23f75bcddd853797ab8e97c394689652e0fef7214aa80baf4452818a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Analysis Examples/Dynamics.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Analysis Examples/Turbojet Stage Analysis.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Analysis Examples/Turbojet Stage Analysis.sysml",
+        "bytes": 4250,
+        "sha256": "a7c04ba7f34884333923ac27509f94027f5612e5b2af40e75a6f16caf7d14752"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Analysis Examples/Turbojet Stage Analysis.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Analysis Examples/Vehicle Analysis Demo.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Analysis Examples/Vehicle Analysis Demo.sysml",
+        "bytes": 9023,
+        "sha256": "d5c73158eb4fb8da08819fb4b20b06fe0153ec017355c40996a56fca550dd612"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Analysis Examples/Vehicle Analysis Demo.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Arrowhead Framework Example/AHFCoreLib.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Arrowhead Framework Example/AHFCoreLib.sysml",
+        "bytes": 1620,
+        "sha256": "08c81e862f96e1799a7e1ced4abc6171105c546de208d4fc309e1d8e1011e102"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Arrowhead Framework Example/AHFCoreLib.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Arrowhead Framework Example/AHFNorwayTopics.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Arrowhead Framework Example/AHFNorwayTopics.sysml",
+        "bytes": 5102,
+        "sha256": "a7b02539744dd06758b5bde8b0a3047749d61d69d4d1d102483907a7eadec30b"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Arrowhead Framework Example/AHFNorwayTopics.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Arrowhead Framework Example/AHFProfileLib.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Arrowhead Framework Example/AHFProfileLib.sysml",
+        "bytes": 3442,
+        "sha256": "ad560b0ecbfe615c500d8884307e3676666ae3fe1fcc7bcb213d392b97519cd6"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Arrowhead Framework Example/AHFProfileLib.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Arrowhead Framework Example/AHFSequences.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Arrowhead Framework Example/AHFSequences.sysml",
+        "bytes": 4814,
+        "sha256": "33ccdda01ec89aab46f02610e495924e3842b8745e44447b9f4b9997cc01ab9d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Arrowhead Framework Example/AHFSequences.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Association Examples/ProductSelection_N_ary.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Association Examples/ProductSelection_N_ary.sysml",
+        "bytes": 596,
+        "sha256": "71b73c389b7826c5c435f50c63f1b8fd17d6dae6788b3c0d3b82ce6571c4e6d9"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Association Examples/ProductSelection_N_ary.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Association Examples/ProductSelection_OwnedEnds.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Association Examples/ProductSelection_OwnedEnds.sysml",
+        "bytes": 1260,
+        "sha256": "f826636f63fd9e3d78b6f173e668f09a11f159d20fda264dc8d32eed5c61d857"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Association Examples/ProductSelection_OwnedEnds.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Association Examples/ProductSelection_UnownedEnds.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Association Examples/ProductSelection_UnownedEnds.sysml",
+        "bytes": 879,
+        "sha256": "b4fb425c73770ecf2569b98886b021354ed96baf25c04564d782a85c7156a0d3"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Association Examples/ProductSelection_UnownedEnds.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Camera Example/Camera.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Camera Example/Camera.sysml",
+        "bytes": 238,
+        "sha256": "6ad1fad43c0fee8ca64ce01f7efb7b0477984711f4e59db85f801a8e56bd33bf"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Camera Example/Camera.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Camera Example/PictureTaking.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Camera Example/PictureTaking.sysml",
+        "bytes": 261,
+        "sha256": "355a83a27952516c71ff6eb5a4a56354cf2ae9433f0e2ae5cc272bf27c6656ed"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Camera Example/PictureTaking.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Cause and Effect Examples/CauseAndEffectExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Cause and Effect Examples/CauseAndEffectExample.sysml",
+        "bytes": 1197,
+        "sha256": "cea13bb56e7e25fac50f49ddd8f7a6b25c00921df71a9642d339b74a55cf12d5"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Cause and Effect Examples/CauseAndEffectExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Cause and Effect Examples/MedicalDeviceFailure.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Cause and Effect Examples/MedicalDeviceFailure.sysml",
+        "bytes": 491,
+        "sha256": "3e1e7a586016266015c25b2695b0c892b56adb2a7fc7cf0832dc6d5bccb895e7"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Cause and Effect Examples/MedicalDeviceFailure.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Comment Examples/Comments.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Comment Examples/Comments.sysml",
+        "bytes": 384,
+        "sha256": "de15fe494f97ea705fd70c00957c0b93d569fa372b2b85771276a8eab74a9d5b"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Comment Examples/Comments.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Flashlight Example/Flashlight Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Flashlight Example/Flashlight Example.sysml",
+        "bytes": 1245,
+        "sha256": "0b90c2fa75f7ff82495418c3bc366802c6646f8618878845af0bc3975286f8f9"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Flashlight Example/Flashlight Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Geometry Examples/CarWithEnvelopingShape.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Geometry Examples/CarWithEnvelopingShape.sysml",
+        "bytes": 330,
+        "sha256": "570301dc80454a8520ba205c31ef438b7e054614e7366562d208fc206b7df6f1"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Geometry Examples/CarWithEnvelopingShape.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Geometry Examples/CarWithShapeAndCSG.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Geometry Examples/CarWithShapeAndCSG.sysml",
+        "bytes": 2520,
+        "sha256": "2c6477586699165c00aa0f0ed4ce0f97478d1aa35ff72de5aa6225217cc2e4e2"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Geometry Examples/CarWithShapeAndCSG.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Geometry Examples/ExternalShapeRefExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Geometry Examples/ExternalShapeRefExample.sysml",
+        "bytes": 684,
+        "sha256": "666ab593484b975a36be6e6e33cbcb36d46f5729f445c6cff5e7637bf7249477"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Geometry Examples/ExternalShapeRefExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Geometry Examples/SimpleQuadcopter.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Geometry Examples/SimpleQuadcopter.sysml",
+        "bytes": 10751,
+        "sha256": "82e2de737e7ac1580a7f73cdebb81841a5f72851921c606059f41eaabd5af46e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Geometry Examples/SimpleQuadcopter.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Geometry Examples/VehicleGeometryAndCoordinateFrames.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Geometry Examples/VehicleGeometryAndCoordinateFrames.sysml",
+        "bytes": 5064,
+        "sha256": "e097b0f8a2094ed5b53275e5b1324a828d8769d7f4f4db41dabf9f643e462c24"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Geometry Examples/VehicleGeometryAndCoordinateFrames.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Import Tests/AliasImport.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Import Tests/AliasImport.sysml",
+        "bytes": 194,
+        "sha256": "b243243ba39ca49c9ad53521418513ea3111b4e6be864023dfa1bb921baf96e2"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Import Tests/AliasImport.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Import Tests/CircularImport.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Import Tests/CircularImport.sysml",
+        "bytes": 372,
+        "sha256": "3ed6813e219e43b737251c69aaa421d0e993219cbf35d3f78819de8b6eef70d4"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Import Tests/CircularImport.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Import Tests/PrivateImportTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Import Tests/PrivateImportTest.sysml",
+        "bytes": 591,
+        "sha256": "5111a800ab20f0018277bef5b4ed9d055327d03ac8afbdea2c2d3e5713113007"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Import Tests/PrivateImportTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Import Tests/QualifiedNameImportTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Import Tests/QualifiedNameImportTest.sysml",
+        "bytes": 242,
+        "sha256": "2720d3539f24ebfc294bec9dad4c7537af099e46df8b02b31a197aca51d7a1ed"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Import Tests/QualifiedNameImportTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Individuals Examples/AnalysisIndividualExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Individuals Examples/AnalysisIndividualExample.sysml",
+        "bytes": 2815,
+        "sha256": "d122c30c46a7a32d4ae513fa5afd12ce020f52bc03357d89b82ea3f2c7dca453"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Individuals Examples/AnalysisIndividualExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Individuals Examples/JohnIndividualExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Individuals Examples/JohnIndividualExample.sysml",
+        "bytes": 1431,
+        "sha256": "4a1c63acaa2f68177ba71936e7110a692b56bcc5acf240befc0b3124a4fbf4ad"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Individuals Examples/JohnIndividualExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceModel.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceModel.sysml",
+        "bytes": 1028,
+        "sha256": "32d2847af1ee7eae4e1eba8431673e54e469cd893f9b9a7d8fcb56cdb404ff88"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Interaction Sequencing Examples/ServerSequenceModel.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceModelOutside.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceModelOutside.sysml",
+        "bytes": 714,
+        "sha256": "9e77acbd7479aabaf309f0f5e01cada6859b38b582dec5335fd6d707f1a9e6bd"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Interaction Sequencing Examples/ServerSequenceModelOutside.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceOutsideRealization-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceOutsideRealization-2.sysml",
+        "bytes": 3259,
+        "sha256": "1c66e402fab39f0825b6b55f6ce2fcf346dfdbdf92a395cee45cb3fc91692145"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Interaction Sequencing Examples/ServerSequenceOutsideRealization-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceOutsideRealization-3.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceOutsideRealization-3.sysml",
+        "bytes": 5158,
+        "sha256": "9c0f256fd896b3e14e4641677b6c0090dc59336d3649be8d4996a5712767868d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Interaction Sequencing Examples/ServerSequenceOutsideRealization-3.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceRealization-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceRealization-2.sysml",
+        "bytes": 3235,
+        "sha256": "791b64162fb088a5a3ba1d7913c4d7bea6e5906b4b3230dd587aae98a0ea3f51"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Interaction Sequencing Examples/ServerSequenceRealization-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceRealization-3.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Interaction Sequencing Examples/ServerSequenceRealization-3.sysml",
+        "bytes": 4724,
+        "sha256": "415b2ac9e58d906039c420d366fa98c88dd03f2c0981c9a18a28520ad0dee25e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Interaction Sequencing Examples/ServerSequenceRealization-3.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Mass Roll-up Example/MassConstraintExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Mass Roll-up Example/MassConstraintExample.sysml",
+        "bytes": 1958,
+        "sha256": "2c09d516aba3653a210b8f99d509f392a9aeb46441a21e7c8ac62af7d3201b3d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Mass Roll-up Example/MassConstraintExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Mass Roll-up Example/MassRollup.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Mass Roll-up Example/MassRollup.sysml",
+        "bytes": 605,
+        "sha256": "380aab83552f64ed52a92d73c518d6b78aa227e1a6a2d7f60bad4583dcc9879d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Mass Roll-up Example/MassRollup.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Mass Roll-up Example/Vehicles.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Mass Roll-up Example/Vehicles.sysml",
+        "bytes": 683,
+        "sha256": "f5de0deb796dc8628a6e4036edf9d6480c46c84278012b75250dcf7887f8a7b4"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Mass Roll-up Example/Vehicles.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Metadata Examples/IssueMetadataExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Metadata Examples/IssueMetadataExample.sysml",
+        "bytes": 1116,
+        "sha256": "873d5de264c3f7c7f5df84a3b589d07fc6c5d59e99db0a3e8e73e7c2f0f3e696"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Metadata Examples/IssueMetadataExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Metadata Examples/RationaleMetadataExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Metadata Examples/RationaleMetadataExample.sysml",
+        "bytes": 833,
+        "sha256": "f780fdd76f6aeee7208a3f1a73634b8bc2290c6ecfb1838efdc5af9878ab72e9"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Metadata Examples/RationaleMetadataExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Metadata Examples/RequirementMetadataExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Metadata Examples/RequirementMetadataExample.sysml",
+        "bytes": 923,
+        "sha256": "dd1a5577b2b2a4ee435c882b8f1c533fa3968104148bcd28014fb1baac55869e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Metadata Examples/RequirementMetadataExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Metadata Examples/RiskMetadataExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Metadata Examples/RiskMetadataExample.sysml",
+        "bytes": 384,
+        "sha256": "cd50bcde1413b13e5aaee6854e4d42200dc2ca7d6c865ea868a4e5f9c5076799"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Metadata Examples/RiskMetadataExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Metadata Examples/VerificationMetadataExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Metadata Examples/VerificationMetadataExample.sysml",
+        "bytes": 368,
+        "sha256": "0c9ccc86dd459227164e54e6cb866795b1ef7ff212905ac9ba152fb3eb9bd631"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Metadata Examples/VerificationMetadataExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Packet Example/PacketUsage.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Packet Example/PacketUsage.sysml",
+        "bytes": 366,
+        "sha256": "571a03119991b8e385cfaf99d93fa8c84fc5f71a07bd0c130f210951104dfbaf"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Packet Example/PacketUsage.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Packet Example/Packets.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Packet Example/Packets.sysml",
+        "bytes": 996,
+        "sha256": "101eb4e3c9163d0aacaeb293fd03b16d94616abb79cc04f63a7b94eb9242403d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Packet Example/Packets.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Requirements Examples/HSUVRequirements.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Requirements Examples/HSUVRequirements.sysml",
+        "bytes": 1106,
+        "sha256": "6058165ce64aca5aab73b9a09eaeec7519942510c91fe71b3990f7bf612cdcae"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Requirements Examples/HSUVRequirements.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Requirements Examples/RequirementDerivationExample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Requirements Examples/RequirementDerivationExample.sysml",
+        "bytes": 772,
+        "sha256": "1575a8e09c008145ff619ef7d0ce7622d9e88c77811a6984578ef393d99e26c7"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Requirements Examples/RequirementDerivationExample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Requirements Examples/VehicleRequirementDerivation.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Requirements Examples/VehicleRequirementDerivation.sysml",
+        "bytes": 855,
+        "sha256": "aa7dcf0498eb967f539fc81ef63c6f924c691edfe26c279a875c1a3a0729a8e8"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Requirements Examples/VehicleRequirementDerivation.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Room Model/RoomModel.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Room Model/RoomModel.sysml",
+        "bytes": 2846,
+        "sha256": "da4c197311bfcb7b40c670a28dc8289adcc147bf0b1f9c4533a6803c213b7fa1"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Room Model/RoomModel.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/ActionTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/ActionTest.sysml",
+        "bytes": 809,
+        "sha256": "f25839d6ed3237bbe454d71533646a0a6748384455d9870995299ed4149c38b8"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/ActionTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/AliasTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/AliasTest.sysml",
+        "bytes": 372,
+        "sha256": "c919d53cfe77577ef1483a66d117533dfdc1a6c7bd769d616bc7f56c5c2835fb"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/AliasTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/AllocationTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/AllocationTest.sysml",
+        "bytes": 628,
+        "sha256": "0affe4f7d051a20476834783039e93ca9d77708a36b56d7428ebdddf6ffaa8be"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/AllocationTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/AnalysisTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/AnalysisTest.sysml",
+        "bytes": 488,
+        "sha256": "2bbbd6da0943b4204f84c495944b79a2b9f7a173c3a8a2ab93d1cf8fb3ffac73"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/AnalysisTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/AssignmentTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/AssignmentTest.sysml",
+        "bytes": 873,
+        "sha256": "7d4b3e64602856f6e7f9ce142f2e15535e1ae3d6e96852a50f86d838877e8976"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/AssignmentTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/CalculationTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/CalculationTest.sysml",
+        "bytes": 659,
+        "sha256": "7b174ccf61882a28d25fec84a4a48631556b6af38ce8e84731e85273ff50737c"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/CalculationTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/CommentTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/CommentTest.sysml",
+        "bytes": 751,
+        "sha256": "385dc71179075e64044e17ca0af4a4f81ca0ac96528a045ed8678d6bf2e52e7a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/CommentTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/ConjugationTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/ConjugationTest.sysml",
+        "bytes": 434,
+        "sha256": "68f8ce99b28425e0963dac05a35959d8e38b11a4a0b76a0aa40f7d335cdf80aa"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/ConjugationTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/ConnectionTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/ConnectionTest.sysml",
+        "bytes": 915,
+        "sha256": "8b0046d8d2e221923adba78cbed8359fbdacb85e623cf9ed1abd5ba3c0e3c2a7"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/ConnectionTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/ConstraintTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/ConstraintTest.sysml",
+        "bytes": 2477,
+        "sha256": "1a4aa4b5bc29e17c88dc5c2a5bec99960c40fe1633f96fd5591531b1ee291c77"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/ConstraintTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/ControlNodeTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/ControlNodeTest.sysml",
+        "bytes": 329,
+        "sha256": "050aa194cc74842aa286896db589ddbba00745ea799fb4bfcd987ff53ea6be75"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/ControlNodeTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/DecisionTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/DecisionTest.sysml",
+        "bytes": 312,
+        "sha256": "a7a0ad502d3b83de68c0b33f571bfe7a13b011fbcf7f6393343bdf777bf367b3"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/DecisionTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/DefaultValueTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/DefaultValueTest.sysml",
+        "bytes": 218,
+        "sha256": "43100bb21269c18d5cec91f4c18617124a14282c5c23f2384a858d5ff6521f1e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/DefaultValueTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/DependencyTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/DependencyTest.sysml",
+        "bytes": 344,
+        "sha256": "4fa7f0c7cc12999db50d15ede2aff38d2a049a62cff9503e66d0b3d7b7b54e01"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/DependencyTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/EnumerationTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/EnumerationTest.sysml",
+        "bytes": 1030,
+        "sha256": "f2c666064fcb7ac6bd1f32aef63982e4b2f17a85494878c37a3e1c23edb83e55"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/EnumerationTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/FeaturePathTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/FeaturePathTest.sysml",
+        "bytes": 493,
+        "sha256": "19d83b371973d6dcaa01b5dbde574415a968a69aa8016d4d1577e4a076bc595f"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/FeaturePathTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/ImportTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/ImportTest.sysml",
+        "bytes": 381,
+        "sha256": "a03a2e8a669ef2383a5e1246c465cc81979f1bc740d490dce840262cbf01d883"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/ImportTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/IndividualTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/IndividualTest.sysml",
+        "bytes": 593,
+        "sha256": "00aff4e95c78e1148bd366a446e4cb0380741373cfd822ef833e3ccc8ec4a1af"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/IndividualTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/InterfaceTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/InterfaceTest.sysml",
+        "bytes": 327,
+        "sha256": "a43e497c0c934f86c0a9e377f7ceca1b0f8c7bb935d480410f465c03f2066a16"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/InterfaceTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/ItemTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/ItemTest.sysml",
+        "bytes": 265,
+        "sha256": "0d6e175435b71d0cbebf2eabaadee50e068688542742c7786305d2652f13b410"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/ItemTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/MetadataTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/MetadataTest.sysml",
+        "bytes": 867,
+        "sha256": "db29263ceb3d7df48a96653dcbd981baf4e0ab20e73c253172477c9f09046edd"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/MetadataTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/MultiplicityTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/MultiplicityTest.sysml",
+        "bytes": 276,
+        "sha256": "71f079792d466a7f31cdb4bb3b019455beb3c6086a7ce68fb181a3260a92126f"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/MultiplicityTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/OccurrenceTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/OccurrenceTest.sysml",
+        "bytes": 515,
+        "sha256": "21841d0d2604b54a6a90cd8735b48ee2726166da824630a29680244e35ba82ae"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/OccurrenceTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/ParameterTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/ParameterTest.sysml",
+        "bytes": 340,
+        "sha256": "70e48bc2d2a98dc6e53c0ec6122136fa90ced0b881bb7064ab8c627bacf4de36"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/ParameterTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/PartTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/PartTest.sysml",
+        "bytes": 949,
+        "sha256": "b1d1c29bd91810e0b3a84624419b8eccb2c8f5d8671c0a3d2bc7c75d98184f50"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/PartTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/RequirementTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/RequirementTest.sysml",
+        "bytes": 609,
+        "sha256": "c6afa1b5e1bac6b032bfca6789be9ae43a46349a7edab3be8d51f2285e68fdda"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/RequirementTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/RootPackageTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/RootPackageTest.sysml",
+        "bytes": 137,
+        "sha256": "216198b63ebd9e7e9ff0b96b63a21d3efac19a628c4adce5bb7e14b6eedcc65a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/RootPackageTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/StateTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/StateTest.sysml",
+        "bytes": 840,
+        "sha256": "c1e55572d8366b744c14cc66dba8e484f0037369d975fc4e675ccfdc7709bfd4"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/StateTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/StructuredControlTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/StructuredControlTest.sysml",
+        "bytes": 532,
+        "sha256": "f423bf9c9453714041ff969a3ec8e47e07cbec54a3878b15c7d1504d7fb92b52"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/StructuredControlTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/TextualRepresentationTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/TextualRepresentationTest.sysml",
+        "bytes": 375,
+        "sha256": "25e576f71a09111faf1aa77d340b525fdd4f7fc809e3716e4a777c0e7a059f2a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/TextualRepresentationTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/TradeStudyTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/TradeStudyTest.sysml",
+        "bytes": 393,
+        "sha256": "20c36d1fb7d3bc3af2b36bdba30197946376750fa65238075aa657147630669b"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/TradeStudyTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/UseCaseTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/UseCaseTest.sysml",
+        "bytes": 557,
+        "sha256": "7059bbf738d26b673231af8f02dad7f83fd0fd6a56256b4b681f558e7c14231a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/UseCaseTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/VariabilityTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/VariabilityTest.sysml",
+        "bytes": 589,
+        "sha256": "1426e577c0980ed68b2cd34434936df1a59e894fdbb71f8890b0ee1e1f136633"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/VariabilityTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/VerificationTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/VerificationTest.sysml",
+        "bytes": 559,
+        "sha256": "502f31d3dd2dde0f0a2c1fac3351b699ece175decc3508ed2e270a2aa3d02000"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/VerificationTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Simple Tests/ViewTest.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Simple Tests/ViewTest.sysml",
+        "bytes": 583,
+        "sha256": "140b86c5c988bdd305d2980c68a18f1fd12a71df4f960c2e0f102284e13a67e2"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Simple Tests/ViewTest.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/State Space Representation Examples/CartSample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/State Space Representation Examples/CartSample.sysml",
+        "bytes": 1827,
+        "sha256": "285823caa3f6193e296fb9686e02f7b261f149c481b4475bc94c3fe180608a19"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/State Space Representation Examples/CartSample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/State Space Representation Examples/EVSample.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/State Space Representation Examples/EVSample.sysml",
+        "bytes": 11002,
+        "sha256": "4834675f798fb275b847887b53661bc351be8094b2f320ee4819d2bb4b71d3db"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/State Space Representation Examples/EVSample.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Timeslice and Snapshot Examples/TimeVaryingAttribute.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Timeslice and Snapshot Examples/TimeVaryingAttribute.sysml",
+        "bytes": 1397,
+        "sha256": "0f67453cd6604c15764d061da3c33bca1ac35a2f78c51c011f1220080c389c7d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Timeslice and Snapshot Examples/TimeVaryingAttribute.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Variability Examples/VehicleVariabilityModel.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Variability Examples/VehicleVariabilityModel.sysml",
+        "bytes": 4718,
+        "sha256": "14664c9e34155062f97bbbfef32bdb60ae7a8d35ce8fd19051882fd5fc222dcc"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Variability Examples/VehicleVariabilityModel.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Vehicle Example/SysML v2 Spec Annex A SimpleVehicleModel.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Vehicle Example/SysML v2 Spec Annex A SimpleVehicleModel.sysml",
+        "bytes": 73568,
+        "sha256": "77d7ee54951e01c885d69d19d7359242baf22c69dcfe2d4088b0b59d56ea578d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Vehicle Example/SysML v2 Spec Annex A SimpleVehicleModel.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Vehicle Example/VehicleDefinitions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Vehicle Example/VehicleDefinitions.sysml",
+        "bytes": 1051,
+        "sha256": "26aaac35d37d7298157ac6cbad7d4dbad5f638389561f4d0216975ff3ca0ffbd"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Vehicle Example/VehicleDefinitions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Vehicle Example/VehicleIndividuals.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Vehicle Example/VehicleIndividuals.sysml",
+        "bytes": 2826,
+        "sha256": "e77520c0faa9d8e2b54118c894593456419a83b39a9d6cf86992e03daae639a4"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Vehicle Example/VehicleIndividuals.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/Vehicle Example/VehicleUsages.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/Vehicle Example/VehicleUsages.sysml",
+        "bytes": 2446,
+        "sha256": "895344628a0a5c74147aba9a32acc143efda109bae3947e16a44e43cb623983d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/Vehicle Example/VehicleUsages.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/v1 Spec Examples/8.4.1 Wheel Hub Assembly/Wheel Package - Updated.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/v1 Spec Examples/8.4.1 Wheel Hub Assembly/Wheel Package - Updated.sysml",
+        "bytes": 1752,
+        "sha256": "62b1dbc8f228745b552e6435e4ce425400be232a2326120fe63ee31a07749498"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/v1 Spec Examples/8.4.1 Wheel Hub Assembly/Wheel Package - Updated.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/v1 Spec Examples/8.4.1 Wheel Hub Assembly/Wheel Package.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/v1 Spec Examples/8.4.1 Wheel Hub Assembly/Wheel Package.sysml",
+        "bytes": 1723,
+        "sha256": "480f4c74503436b67a2a2b64e89f74ac91ae9bf5b21327a276b603f8028a637e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/v1 Spec Examples/8.4.1 Wheel Hub Assembly/Wheel Package.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/v1 Spec Examples/8.4.5 Constraining Decomposition/Vehicle Decomposition - Updated.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/v1 Spec Examples/8.4.5 Constraining Decomposition/Vehicle Decomposition - Updated.sysml",
+        "bytes": 1194,
+        "sha256": "239730f56667232e7ac77e8e0739c96158166109aadc37f125b898352b246648"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/v1 Spec Examples/8.4.5 Constraining Decomposition/Vehicle Decomposition - Updated.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/v1 Spec Examples/8.4.5 Constraining Decomposition/Vehicle Decomposition.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/v1 Spec Examples/8.4.5 Constraining Decomposition/Vehicle Decomposition.sysml",
+        "bytes": 1092,
+        "sha256": "1058cbc3cf7c947c99e20a70606cec85290733caf4e8eea5d7bbe1fa7afd7517"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/v1 Spec Examples/8.4.5 Constraining Decomposition/Vehicle Decomposition.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/examples/v1 Spec Examples/D.4.7.8 Dynamics/HSUVDynamics.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "examples",
+      "input": {
+        "path": "sysml/sysml/src/examples/v1 Spec Examples/D.4.7.8 Dynamics/HSUVDynamics.sysml",
+        "bytes": 2451,
+        "sha256": "6ed6d95856f3e7eb7d0b51f9db6725040d3450b999a5b676a07ba2b7d54bced5"
+      },
+      "source": {
+        "upstream_path": "sysml/src/examples/v1 Spec Examples/D.4.7.8 Dynamics/HSUVDynamics.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/01. Packages/Comment Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/01. Packages/Comment Example.sysml",
+        "bytes": 566,
+        "sha256": "54a68a8df67c40693c5be341df3fceaed6714f7912eabc78b53ad01ba0ddec61"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/01. Packages/Comment Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/01. Packages/Documentation Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/01. Packages/Documentation Example.sysml",
+        "bytes": 307,
+        "sha256": "eb3c50cf3ac9cc4a90192688d103a2696cc2f912ead6c5a3c55b81f161e43ecf"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/01. Packages/Documentation Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/01. Packages/Package Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/01. Packages/Package Example.sysml",
+        "bytes": 226,
+        "sha256": "0d9011a7a0c393d434734fa3c615515ef0f12f70f5252856a4815e0c5df235ed"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/01. Packages/Package Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/02. Part Definitions/Part Definition Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/02. Part Definitions/Part Definition Example.sysml",
+        "bytes": 361,
+        "sha256": "521913a10985b6f0d8862f4e387ff844e9f2e862258e6f0bceeec1381da212b1"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/02. Part Definitions/Part Definition Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/03. Generalization/Generalization Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/03. Generalization/Generalization Example.sysml",
+        "bytes": 334,
+        "sha256": "876c1fc34d0d6cc4c95e3401ab15fd98e6cee5290ac83b70348e521621d911b8"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/03. Generalization/Generalization Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/04. Subsetting/Subsetting Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/04. Subsetting/Subsetting Example.sysml",
+        "bytes": 342,
+        "sha256": "3e984c2497701a640a18c27d98270f10bf91fdc5fd039acd7be61fd9c85529a6"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/04. Subsetting/Subsetting Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/05. Redefinition/Redefinition Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/05. Redefinition/Redefinition Example.sysml",
+        "bytes": 431,
+        "sha256": "2a58dadc33f5a752bd4601db23fad1c0396067dff9d0c48c69ea80e6eb8c7e8d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/05. Redefinition/Redefinition Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/06. Enumeration Definitions/Enumeration Definitions-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/06. Enumeration Definitions/Enumeration Definitions-1.sysml",
+        "bytes": 347,
+        "sha256": "d293a343a8957fbddcd4437fe7b576e10091a9d0c6a4c3cb718fbbd05a7f4149"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/06. Enumeration Definitions/Enumeration Definitions-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/06. Enumeration Definitions/Enumeration Definitions-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/06. Enumeration Definitions/Enumeration Definitions-2.sysml",
+        "bytes": 633,
+        "sha256": "30c8dd20e140e8e2c4d1e27e75e74f1cda233cd5c815da739b09963525bc25ec"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/06. Enumeration Definitions/Enumeration Definitions-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/07. Parts/Parts Example-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/07. Parts/Parts Example-1.sysml",
+        "bytes": 359,
+        "sha256": "390a2751034ecf5f75d7ebb5cf65119ce103e092c13114a80b15d2029afa3b89"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/07. Parts/Parts Example-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/07. Parts/Parts Example-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/07. Parts/Parts Example-2.sysml",
+        "bytes": 388,
+        "sha256": "9cf9a4c1c0d98cd972dcdc2f74f7a1703816cb69605114e5caf88cf6cd1fa215"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/07. Parts/Parts Example-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/08. Items/Items Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/08. Items/Items Example.sysml",
+        "bytes": 224,
+        "sha256": "a8f8cc4321933101c86bbc3651b4225b8a3f24a100a988f27bbef1d1738d68ca"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/08. Items/Items Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/09. Connections/Connections Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/09. Connections/Connections Example.sysml",
+        "bytes": 974,
+        "sha256": "b7e709dc11084c488177317dd04d95885b2d779f85efce0ad4c286c865796aad"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/09. Connections/Connections Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/10. Ports/Port Conjugation Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/10. Ports/Port Conjugation Example.sysml",
+        "bytes": 313,
+        "sha256": "0c7b995b29cc65d45817073688c73b4ac7004ab8000887311222d2b164082974"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/10. Ports/Port Conjugation Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/10. Ports/Port Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/10. Ports/Port Example.sysml",
+        "bytes": 435,
+        "sha256": "3676915bf0f659529710c70cec5b404d95da03979d3dac951583932182d314f7"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/10. Ports/Port Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/11. Interfaces/Interface Decomposition Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/11. Interfaces/Interface Decomposition Example.sysml",
+        "bytes": 453,
+        "sha256": "c0d2e8cbbc99607647548c2f769a598a845d411787402aaeb5e8ded9157fe492"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/11. Interfaces/Interface Decomposition Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/11. Interfaces/Interface Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/11. Interfaces/Interface Example.sysml",
+        "bytes": 408,
+        "sha256": "81c8f2930bd1bb6fef3162fb5ff01480c59af34a9f959ab646c4b91621771426"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/11. Interfaces/Interface Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/12. Binding Connectors/Binding Connectors Example-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/12. Binding Connectors/Binding Connectors Example-1.sysml",
+        "bytes": 596,
+        "sha256": "21108e56525e40539423821935378bba01e001a0cbd34ef8b67ddff7de22e919"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/12. Binding Connectors/Binding Connectors Example-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/12. Binding Connectors/Binding Connectors Example-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/12. Binding Connectors/Binding Connectors Example-2.sysml",
+        "bytes": 549,
+        "sha256": "c17da7fade4c5c1f6040f7fc8375bee5b9af3827a69e889bcfbec263e4fe0c4e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/12. Binding Connectors/Binding Connectors Example-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/13. Flows/Flow Definition Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/13. Flows/Flow Definition Example.sysml",
+        "bytes": 423,
+        "sha256": "4953942240e572a0bced3e6a481e7a0078ec5f1911f5d8d34c0e287037da224f"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/13. Flows/Flow Definition Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/13. Flows/Flow Interface Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/13. Flows/Flow Interface Example.sysml",
+        "bytes": 537,
+        "sha256": "1b2f2d51dd2bca13e5a20548080f6cab21a3862ba0d7850ac9e86489d10d6633"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/13. Flows/Flow Interface Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/13. Flows/Flow Usage Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/13. Flows/Flow Usage Example.sysml",
+        "bytes": 372,
+        "sha256": "3545248d2433ffdeef47d18b8b26ec06329c52b1dbfa4f19be4684b283118456"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/13. Flows/Flow Usage Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/14. Action Definitions/Action Definition Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/14. Action Definitions/Action Definition Example.sysml",
+        "bytes": 499,
+        "sha256": "6ba1e3a81b50e75330a5011eff2b48fc69e8b1db93d92caa7263d302f95ed9df"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/14. Action Definitions/Action Definition Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/14. Action Definitions/Action Shorthand Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/14. Action Definitions/Action Shorthand Example.sysml",
+        "bytes": 530,
+        "sha256": "40b3cc083d4e300526f4f4c11e5f416a34564ec4f42ee296ed89ca08d13256cd"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/14. Action Definitions/Action Shorthand Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/14. Action Definitions/Action Succession Example-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/14. Action Definitions/Action Succession Example-1.sysml",
+        "bytes": 549,
+        "sha256": "85b068216d5edf0b5ce0e2de30d2a928a46c5572a732f7c8f787199947d54ca9"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/14. Action Definitions/Action Succession Example-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/14. Action Definitions/Action Succession Example-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/14. Action Definitions/Action Succession Example-2.sysml",
+        "bytes": 529,
+        "sha256": "0fdb44f0efd3ae9f5c853652b2327d6f11f004fec90f605ad661001955ee64a6"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/14. Action Definitions/Action Succession Example-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/15. Actions/Action Decomposition.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/15. Actions/Action Decomposition.sysml",
+        "bytes": 582,
+        "sha256": "f9245d4c83cb9dba2778f83e686bdb65f29615550bc29a264a99283cf71901e9"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/15. Actions/Action Decomposition.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/16. Conditional Succession/Conditional Succession Example-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/16. Conditional Succession/Conditional Succession Example-1.sysml",
+        "bytes": 701,
+        "sha256": "7c998f285cc6ab602898fba85dacabcff0f5be7ef81ef9168fdd0b86a8f7259a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/16. Conditional Succession/Conditional Succession Example-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/16. Conditional Succession/Conditional Succession Example-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/16. Conditional Succession/Conditional Succession Example-2.sysml",
+        "bytes": 689,
+        "sha256": "14bccb577348cae5fe1b1773e1369243b44407b93419928d4610966f98bdaf63"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/16. Conditional Succession/Conditional Succession Example-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/17. Control/Camera.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/17. Control/Camera.sysml",
+        "bytes": 487,
+        "sha256": "cd59a9c6fc168afd3784e338367dfbd36bc1cc08a66b7a6c6884766ee048b6a9"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/17. Control/Camera.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/17. Control/Control Structures Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/17. Control/Control Structures Example.sysml",
+        "bytes": 599,
+        "sha256": "70fa8b06ad95b75e404a10b4b9284667333b511eff9832514c72e2022f9b3171"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/17. Control/Control Structures Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/17. Control/Decision Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/17. Control/Decision Example.sysml",
+        "bytes": 687,
+        "sha256": "b8c23e53e8e0f8042861955fe90f1929f00763e913dbb8758e6ef9d7dc6a0fd7"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/17. Control/Decision Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/17. Control/Fork Join Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/17. Control/Fork Join Example.sysml",
+        "bytes": 939,
+        "sha256": "ea5b086aaf26c14ca1f9dc03262d4b0d92e746d914f157d08c67dc20337c64b4"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/17. Control/Fork Join Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/17. Control/Merge Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/17. Control/Merge Example.sysml",
+        "bytes": 811,
+        "sha256": "26d52bf0415681390c96022df5badfe925d603e98abc6d0e7481589b645d1deb"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/17. Control/Merge Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/18. Action Performance/Action Performance Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/18. Action Performance/Action Performance Example.sysml",
+        "bytes": 359,
+        "sha256": "9cfed0dda2bd2cb1c1d775a2520abe8155725c5f159f9de45f531da45648c62c"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/18. Action Performance/Action Performance Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/19. Terminate Actions/Terminate Actions Example-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/19. Terminate Actions/Terminate Actions Example-1.sysml",
+        "bytes": 505,
+        "sha256": "68a22b8826dde8a1699c5357464dc060de22bb461d2bd2745ed5953fb82d7a79"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/19. Terminate Actions/Terminate Actions Example-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/19. Terminate Actions/Terminate Actions Example-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/19. Terminate Actions/Terminate Actions Example-2.sysml",
+        "bytes": 324,
+        "sha256": "518bd633e5987133c8a0ef7ab2a7ccdeb3da4f9c4b17ddc13b5093e59bb9d7a6"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/19. Terminate Actions/Terminate Actions Example-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/20. Assignment Actions/Assignment Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/20. Assignment Actions/Assignment Example.sysml",
+        "bytes": 1166,
+        "sha256": "e042634df4719f3e1b0c27950625557d5d243ad49710242a9fe227e005d4b1f9"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/20. Assignment Actions/Assignment Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/21. Asynchronous Messaging/Messaging Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/21. Asynchronous Messaging/Messaging Example.sysml",
+        "bytes": 665,
+        "sha256": "d977f1412a23475f45985227fda677da0223e80191043a4fe3900b5f0a373b2b"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/21. Asynchronous Messaging/Messaging Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/21. Asynchronous Messaging/Messaging with Ports.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/21. Asynchronous Messaging/Messaging with Ports.sysml",
+        "bytes": 779,
+        "sha256": "9afc396b62e3be85888f35feabb3327bfc068b1f95da2fd7f97f681840fcf582"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/21. Asynchronous Messaging/Messaging with Ports.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/22. Opaque Actions/Opaque Action Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/22. Opaque Actions/Opaque Action Example.sysml",
+        "bytes": 307,
+        "sha256": "989053be5cba648732bb1f02412a63e50c2b4a621f3adb22ef19367b0ad42472"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/22. Opaque Actions/Opaque Action Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/23. State Definitions/State Definition Example-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/23. State Definitions/State Definition Example-1.sysml",
+        "bytes": 513,
+        "sha256": "bb96a947ac4f3648c75cb74ee36d3bf3b120ce80a833ae9791a877051d6c2dd0"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/23. State Definitions/State Definition Example-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/23. State Definitions/State Definition Example-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/23. State Definitions/State Definition Example-2.sysml",
+        "bytes": 378,
+        "sha256": "52c1ac545553470358affce66a40de21a51876ae10718a1a086419c2b0e6ef40"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/23. State Definitions/State Definition Example-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/24. States/State Actions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/24. States/State Actions.sysml",
+        "bytes": 700,
+        "sha256": "38d8c51cde9cdf0aa774864e6dcc65d98aeb89e23ebe097704dfe8896bb36dd6"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/24. States/State Actions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/24. States/State Decomposition-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/24. States/State Decomposition-1.sysml",
+        "bytes": 413,
+        "sha256": "ee8f049bfd5bb23e324f7f08faead640419122b7f909e36ce281ce8342557f58"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/24. States/State Decomposition-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/24. States/State Decomposition-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/24. States/State Decomposition-2.sysml",
+        "bytes": 514,
+        "sha256": "197be1fb0cc100b13c9daa41e25450076779fb6edcb2b54cd09c93bbe7b78cc6"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/24. States/State Decomposition-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/25. Transitions/Change and Time Triggers.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/25. Transitions/Change and Time Triggers.sysml",
+        "bytes": 1064,
+        "sha256": "3633b959ba8b0c39f7bf22ff0bfcd8f5afdb133f444bf693423bbc6f30a708c6"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/25. Transitions/Change and Time Triggers.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/25. Transitions/Local Clock Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/25. Transitions/Local Clock Example.sysml",
+        "bytes": 586,
+        "sha256": "7c4652c10baeeeeea932071346b5297aed4cb09b1073d01d1a0f78f13586e3dc"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/25. Transitions/Local Clock Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/25. Transitions/Transition Actions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/25. Transitions/Transition Actions.sysml",
+        "bytes": 922,
+        "sha256": "0c2e7db0d37ca8489f911b567e1a41ed8a7a21216b4b5646db99d370562742ba"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/25. Transitions/Transition Actions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/26. State Exhibition/State Exhibition Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/26. State Exhibition/State Exhibition Example.sysml",
+        "bytes": 267,
+        "sha256": "c37cca84071070eae990d6f4733b789e22042a986cbc8a2616f04300d343e09d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/26. State Exhibition/State Exhibition Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/27. Occurrences/Event Occurrence Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/27. Occurrences/Event Occurrence Example.sysml",
+        "bytes": 573,
+        "sha256": "a0711b453e25f88d39383ba74dca22edf8e6fd3e08ca4b3d96abf9546e5dc7c3"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/27. Occurrences/Event Occurrence Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/27. Occurrences/Interaction Example-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/27. Occurrences/Interaction Example-1.sysml",
+        "bytes": 695,
+        "sha256": "d0fcda6e4b48ed7b0b57ee13152008d1fb4ee89343f48b0cc33fc484b4e3f39a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/27. Occurrences/Interaction Example-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/27. Occurrences/Interaction Example-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/27. Occurrences/Interaction Example-2.sysml",
+        "bytes": 800,
+        "sha256": "001245283d57f289a673c87e973c834d357dfcf819d251145649595a0dc70ad0"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/27. Occurrences/Interaction Example-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/27. Occurrences/Interaction Realization-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/27. Occurrences/Interaction Realization-1.sysml",
+        "bytes": 1827,
+        "sha256": "c7abccdd482f6001056d080562e1f5ce9a983c7d93ece5496f7e847e1d2bbebd"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/27. Occurrences/Interaction Realization-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/27. Occurrences/Interaction Realization-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/27. Occurrences/Interaction Realization-2.sysml",
+        "bytes": 2046,
+        "sha256": "fee96e42ba9bdd7c31c79fcf5057ded0008a5e6a7a12c5b4ba4463d9b9e61d94"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/27. Occurrences/Interaction Realization-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/27. Occurrences/Message Payload Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/27. Occurrences/Message Payload Example.sysml",
+        "bytes": 1141,
+        "sha256": "cb4a16abdc6e60f570b30ba2d838999f933d0efd9348cf4bf8404019fc9f1fe2"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/27. Occurrences/Message Payload Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/27. Occurrences/Time Slice and Snapshot Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/27. Occurrences/Time Slice and Snapshot Example.sysml",
+        "bytes": 442,
+        "sha256": "5ba8953e347346861fc549f871a41177d64409666424c23a69da92da8162cad3"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/27. Occurrences/Time Slice and Snapshot Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/28. Individuals/Individuals and Roles-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/28. Individuals/Individuals and Roles-1.sysml",
+        "bytes": 499,
+        "sha256": "60f6402e35fa411dff29755d441cc6f6954e647a41e225e80fedd892317379df"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/28. Individuals/Individuals and Roles-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/28. Individuals/Individuals and Snapshots Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/28. Individuals/Individuals and Snapshots Example.sysml",
+        "bytes": 466,
+        "sha256": "bc98281dd2d2b3066b936f13f77657237ddd30be6ff5f31f03ae79d76054a4a5"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/28. Individuals/Individuals and Snapshots Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/28. Individuals/Individuals and Time Slices.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/28. Individuals/Individuals and Time Slices.sysml",
+        "bytes": 473,
+        "sha256": "5768954807af2247983855032f5eb1adb3fda9c46ff3f98460b92bb0cc96deb0"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/28. Individuals/Individuals and Time Slices.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/29. Expressions/Car Mass Rollup Example 1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/29. Expressions/Car Mass Rollup Example 1.sysml",
+        "bytes": 709,
+        "sha256": "7f101db8137b93ae093870f23db4e7ede0a3912ff12bd170686db3836dd28f0f"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/29. Expressions/Car Mass Rollup Example 1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/29. Expressions/Car Mass Rollup Example 2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/29. Expressions/Car Mass Rollup Example 2.sysml",
+        "bytes": 675,
+        "sha256": "c83b5e531c4854406d9606f605fd911fb8159ca6273364583466bf5e2b70578d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/29. Expressions/Car Mass Rollup Example 2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/29. Expressions/MassRollup1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/29. Expressions/MassRollup1.sysml",
+        "bytes": 403,
+        "sha256": "289228badcbd9fd227ad6b0607cbcb5c351f58731d6747b1c0f08b40c592a7b6"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/29. Expressions/MassRollup1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/29. Expressions/MassRollup2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/29. Expressions/MassRollup2.sysml",
+        "bytes": 540,
+        "sha256": "da017e7651de908cd723278e2b454d41d1695509886905c219ac64b90a63ff53"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/29. Expressions/MassRollup2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/30. Calculations/Calculation Definitions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/30. Calculations/Calculation Definitions.sysml",
+        "bytes": 712,
+        "sha256": "c8b300bc5a70262107d067df1e868a59ecda60343ed6ebd36e780919ef635b77"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/30. Calculations/Calculation Definitions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/30. Calculations/Calculation Usages-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/30. Calculations/Calculation Usages-1.sysml",
+        "bytes": 830,
+        "sha256": "50d3f3d82c5eaa65f37c40a9462ea544ac44aa9dccd256667d54bd3bd9e91c24"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/30. Calculations/Calculation Usages-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/30. Calculations/Calculation Usages-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/30. Calculations/Calculation Usages-2.sysml",
+        "bytes": 758,
+        "sha256": "8b5b296fb4f4af5c7126264b20cac05b81242820c21e090bcbd5c78c90b4e7bc"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/30. Calculations/Calculation Usages-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/31. Constraints/Analytical Constraints.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/31. Constraints/Analytical Constraints.sysml",
+        "bytes": 969,
+        "sha256": "8d4d3f3184a508f975e1e07a075ec5885024f7136a69a7a79b236d8a520582f3"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/31. Constraints/Analytical Constraints.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/31. Constraints/Constraint Assertions-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/31. Constraints/Constraint Assertions-1.sysml",
+        "bytes": 653,
+        "sha256": "e74f69c3b8f4dd0011fd1799bf9f3450e7ad10cdec5875df0ff1eda20400e839"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/31. Constraints/Constraint Assertions-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/31. Constraints/Constraint Assertions-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/31. Constraints/Constraint Assertions-2.sysml",
+        "bytes": 739,
+        "sha256": "905418655ca8f68497ca2ff72a53ee4c5d67c975b451cce2dd2566110923fb26"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/31. Constraints/Constraint Assertions-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/31. Constraints/Constraints Example-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/31. Constraints/Constraints Example-1.sysml",
+        "bytes": 643,
+        "sha256": "7ef69d5f949ae62c9305410cf56a06f0ff72dd780f46c746bea9f31b62f6530e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/31. Constraints/Constraints Example-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/31. Constraints/Constraints Example-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/31. Constraints/Constraints Example-2.sysml",
+        "bytes": 671,
+        "sha256": "96627a47273a5762e6e1571517d67a6731b7b09b5c56b9d92574654fee38f39a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/31. Constraints/Constraints Example-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/31. Constraints/Derivation Constraints.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/31. Constraints/Derivation Constraints.sysml",
+        "bytes": 613,
+        "sha256": "aa73335f565d75f468997d843e60560df14279c92ad02a347ae0e4caf53ee799"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/31. Constraints/Derivation Constraints.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/31. Constraints/Time Constraints.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/31. Constraints/Time Constraints.sysml",
+        "bytes": 977,
+        "sha256": "3acc92ed706c8c1a352929df9b2eee27b7bb2459a49a19838121dade80bc1108"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/31. Constraints/Time Constraints.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/32. Requirements/Requirement Definitions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/32. Requirements/Requirement Definitions.sysml",
+        "bytes": 1218,
+        "sha256": "bbf6164994aed96f962710105ec6be8ce97022b3e627a64ffcf9e39c2785bf6d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/32. Requirements/Requirement Definitions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/32. Requirements/Requirement Groups.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/32. Requirements/Requirement Groups.sysml",
+        "bytes": 720,
+        "sha256": "a4946e78a8602eac6eef372575636cfadd26c4e5228ed4f90510918fc7267c56"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/32. Requirements/Requirement Groups.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/32. Requirements/Requirement Satisfaction.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/32. Requirements/Requirement Satisfaction.sysml",
+        "bytes": 568,
+        "sha256": "bf4f3f309b20a4e82c5f72ef4f4740de226142190a906d2d078e82b8b1f36032"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/32. Requirements/Requirement Satisfaction.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/32. Requirements/Requirement Usages.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/32. Requirements/Requirement Usages.sysml",
+        "bytes": 600,
+        "sha256": "cf926c7f8a7f2d8ffa70f2f8ed0c1f0ade16c7cbc1fa06a2dff7e6146df9ae70"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/32. Requirements/Requirement Usages.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/33. Analysis/Analysis Case Definition Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/33. Analysis/Analysis Case Definition Example.sysml",
+        "bytes": 2309,
+        "sha256": "58c782d8502c4d659c4c3000bc2831dc9abcaa823b3116cc80a52cfcf20d10a2"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/33. Analysis/Analysis Case Definition Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/33. Analysis/Analysis Case Usage Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/33. Analysis/Analysis Case Usage Example.sysml",
+        "bytes": 851,
+        "sha256": "8061f236770a23a365026fa3565bdad1af381058deca50486d03d5efbe4fe93e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/33. Analysis/Analysis Case Usage Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/33. Analysis/Trade Study Analysis Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/33. Analysis/Trade Study Analysis Example.sysml",
+        "bytes": 1357,
+        "sha256": "c4708fca54c75cdff1e054c152fd50a9109773bfb267d54c57b9bcf841953070"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/33. Analysis/Trade Study Analysis Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/34. Verification/Verification Case Definition Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/34. Verification/Verification Case Definition Example.sysml",
+        "bytes": 1287,
+        "sha256": "6c947e54087a4e5ab1719e4043e0480211112a2ee6fc62d9b18814f3ee8f0b5c"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/34. Verification/Verification Case Definition Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/34. Verification/Verification Case Usage Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/34. Verification/Verification Case Usage Example.sysml",
+        "bytes": 1177,
+        "sha256": "f18e2dbdd9078aa3b9a3c223e2ea0251d90f7b0d64aee1dea22546cdc0977a38"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/34. Verification/Verification Case Usage Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/35. Use Cases/Use Case Definition Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/35. Use Cases/Use Case Definition Example.sysml",
+        "bytes": 679,
+        "sha256": "46d70e36666f54f5025de1d60c976ef24b56126a4a4a8f913cda8dacb1d7ad13"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/35. Use Cases/Use Case Definition Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/35. Use Cases/Use Case Usage Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/35. Use Cases/Use Case Usage Example.sysml",
+        "bytes": 1062,
+        "sha256": "abaaebced5d4f1d137ad5d8e7307a5d159a04d08a926e1ce11d59ee4f7ee1252"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/35. Use Cases/Use Case Usage Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/36. Variability/Variation Configuration.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/36. Variability/Variation Configuration.sysml",
+        "bytes": 390,
+        "sha256": "00475547ef422bd1264740ba8e281d39968af27d6e640be592e9b63f82dab3f1"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/36. Variability/Variation Configuration.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/36. Variability/Variation Definitions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/36. Variability/Variation Definitions.sysml",
+        "bytes": 717,
+        "sha256": "d175901cc5f3c382e2e0bd894c3bf433b055b7a62203c14f097423dad584b7bf"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/36. Variability/Variation Definitions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/36. Variability/Variation Usages.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/36. Variability/Variation Usages.sysml",
+        "bytes": 602,
+        "sha256": "00a622b19bd0c0f0199e7a281676ea7dba1ac9f31276fe3f394d4859f90c86cd"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/36. Variability/Variation Usages.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/37. Dependencies/Dependency Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/37. Dependencies/Dependency Example.sysml",
+        "bytes": 488,
+        "sha256": "a67c6c5d00849b16f6a4f5f0a6867c94833fad77be9cf9afb28cdd4395dbcd9c"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/37. Dependencies/Dependency Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/38. Allocation/Allocation Definition Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/38. Allocation/Allocation Definition Example.sysml",
+        "bytes": 827,
+        "sha256": "01b3fd07fd12885dda5f7af570db6f52a60dbd4a891fc2c5de53183e3ddba741"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/38. Allocation/Allocation Definition Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/38. Allocation/Allocation Usage Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/38. Allocation/Allocation Usage Example.sysml",
+        "bytes": 683,
+        "sha256": "b3ffeaefc73bf13ae8f9c56e19e95a30e7e4140e1fa26aa6f1557a31c6bc4312"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/38. Allocation/Allocation Usage Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/39. Metadata/Metadata Example-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/39. Metadata/Metadata Example-1.sysml",
+        "bytes": 612,
+        "sha256": "7854ed2310900fb26ba5422d79e10b8fccc784fa3f012b75e2ddbf86c85dbf5e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/39. Metadata/Metadata Example-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/39. Metadata/Metadata Example-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/39. Metadata/Metadata Example-2.sysml",
+        "bytes": 659,
+        "sha256": "ab8f3ccc569c562876187629b7486207ff1a2aded1d2a35b88df599e78ce45b5"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/39. Metadata/Metadata Example-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/40. Filtering/Filtering Example-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/40. Filtering/Filtering Example-1.sysml",
+        "bytes": 824,
+        "sha256": "6e8dc71d4f3bf124d78300aebda432dfb48617d36442137edb0aa131bc7689bd"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/40. Filtering/Filtering Example-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/40. Filtering/Filtering Example-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/40. Filtering/Filtering Example-2.sysml",
+        "bytes": 806,
+        "sha256": "95fc48884d4b7baaa421692146126a6955e376d2337770e93663a0661bdf2c8f"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/40. Filtering/Filtering Example-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/41. Language Extension/Model Library Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/41. Language Extension/Model Library Example.sysml",
+        "bytes": 867,
+        "sha256": "0e994cf5d207ca1bcb6832956504f807fde3ac976f2325f7e983290446743b1a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/41. Language Extension/Model Library Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/41. Language Extension/Semantic Metadata Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/41. Language Extension/Semantic Metadata Example.sysml",
+        "bytes": 615,
+        "sha256": "3dee1f7403f9e8a9c7e450032ce66d85734fd1cd78a08d2d2e3dec4fa928030b"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/41. Language Extension/Semantic Metadata Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/41. Language Extension/User Keyword Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/41. Language Extension/User Keyword Example.sysml",
+        "bytes": 651,
+        "sha256": "e0d44dbd4fdeb997810ab18fc8bff5c447a32334242efdbaf09646af5f83be7a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/41. Language Extension/User Keyword Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/42. Views/Viewpoint Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/42. Views/Viewpoint Example.sysml",
+        "bytes": 974,
+        "sha256": "93dac2797ea78074199d9b7956e01f7ef0456c85fa2000f5a3b99a3cba4a96ad"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/42. Views/Viewpoint Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/training/42. Views/Views Example.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "training",
+      "input": {
+        "path": "sysml/sysml/src/training/42. Views/Views Example.sysml",
+        "bytes": 779,
+        "sha256": "ad1e0b92f7084f8b864b852aa4938f01d4676ab31733e60088d4117f30a90f99"
+      },
+      "source": {
+        "upstream_path": "sysml/src/training/42. Views/Views Example.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/01-Parts Tree/1a-Parts Tree.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/01-Parts Tree/1a-Parts Tree.sysml",
+        "bytes": 3110,
+        "sha256": "68adac5f5b2a0f7d8d2ca2bb6ce4aca3d636317b74a3d2036f1df95379e3e514"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/01-Parts Tree/1a-Parts Tree.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/01-Parts Tree/1c-Parts Tree Redefinition.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/01-Parts Tree/1c-Parts Tree Redefinition.sysml",
+        "bytes": 2231,
+        "sha256": "ee3fd9b693eee0eda5543ba146b1c672dacc06ec913bd3da5da12c240ef6f13e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/01-Parts Tree/1c-Parts Tree Redefinition.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/01-Parts Tree/1d-Parts Tree with Reference.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/01-Parts Tree/1d-Parts Tree with Reference.sysml",
+        "bytes": 1344,
+        "sha256": "f2762576cfb1564605ce162a2326f2b5e00f9a6eb25879831adbf854db3e4689"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/01-Parts Tree/1d-Parts Tree with Reference.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/02-Parts Interconnection/2a-Parts Interconnection.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/02-Parts Interconnection/2a-Parts Interconnection.sysml",
+        "bytes": 5072,
+        "sha256": "9fc597156787d6bfa04c6c06b30026b0a6b99240e43320aeb0b4b1c5d5f7ed8f"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/02-Parts Interconnection/2a-Parts Interconnection.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/02-Parts Interconnection/2c-Parts Interconnection-Multiple Decompositions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/02-Parts Interconnection/2c-Parts Interconnection-Multiple Decompositions.sysml",
+        "bytes": 1343,
+        "sha256": "2d6e1789531ef65d4a7e221eae51fff7adafd739abe47c073f9f3cc7c27f187f"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/02-Parts Interconnection/2c-Parts Interconnection-Multiple Decompositions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/03-Function-based Behavior/3a-Function-based Behavior-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/03-Function-based Behavior/3a-Function-based Behavior-1.sysml",
+        "bytes": 4170,
+        "sha256": "e4093071e6c613cb5e66e79be116cc90e2732c141ef85ffd10ada7fc71dd4ce1"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/03-Function-based Behavior/3a-Function-based Behavior-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/03-Function-based Behavior/3a-Function-based Behavior-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/03-Function-based Behavior/3a-Function-based Behavior-2.sysml",
+        "bytes": 2526,
+        "sha256": "1fd798b584fcf8294bb179e6ad09bb231a860b7f06c0ac3ebf7d5c326b81355b"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/03-Function-based Behavior/3a-Function-based Behavior-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/03-Function-based Behavior/3a-Function-based Behavior-3.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/03-Function-based Behavior/3a-Function-based Behavior-3.sysml",
+        "bytes": 1982,
+        "sha256": "ee405fc045e2325625d2ab7d242f1852c4ca9d36a40d8919ad22d4bcc97fbbe0"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/03-Function-based Behavior/3a-Function-based Behavior-3.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/03-Function-based Behavior/3c-Function-based Behavior-structure mod-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/03-Function-based Behavior/3c-Function-based Behavior-structure mod-1.sysml",
+        "bytes": 1281,
+        "sha256": "a195aa08ccc55b28611590bf8318e68dc743a80bbab067f9e501223e4cf28a3d"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/03-Function-based Behavior/3c-Function-based Behavior-structure mod-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/03-Function-based Behavior/3c-Function-based Behavior-structure mod-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/03-Function-based Behavior/3c-Function-based Behavior-structure mod-2.sysml",
+        "bytes": 1064,
+        "sha256": "d4c3a58f64733407d8f55882bb422abeba6a56071a381fa81c7e0cecefb3a37c"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/03-Function-based Behavior/3c-Function-based Behavior-structure mod-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/03-Function-based Behavior/3c-Function-based Behavior-structure mod-3.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/03-Function-based Behavior/3c-Function-based Behavior-structure mod-3.sysml",
+        "bytes": 782,
+        "sha256": "b06f8ff7362015304b73339a3444c3bb2b7b0f3ab367bf390cc849dd7ae10397"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/03-Function-based Behavior/3c-Function-based Behavior-structure mod-3.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/03-Function-based Behavior/3d-Function-based Behavior-item.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/03-Function-based Behavior/3d-Function-based Behavior-item.sysml",
+        "bytes": 1601,
+        "sha256": "53a4dbd7dd39c808582e6fe3c791fbf642a9d17fc1775c2796d2c7fd359ad456"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/03-Function-based Behavior/3d-Function-based Behavior-item.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/03-Function-based Behavior/3e-Function-based Behavior-item.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/03-Function-based Behavior/3e-Function-based Behavior-item.sysml",
+        "bytes": 1750,
+        "sha256": "53076ded62ac7995f3bba8365c635e725894074faf3b19787bec711136b781ba"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/03-Function-based Behavior/3e-Function-based Behavior-item.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/04-Functional Allocation/4a-Functional Allocation.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/04-Functional Allocation/4a-Functional Allocation.sysml",
+        "bytes": 2843,
+        "sha256": "5606db54345e6a79c90c948f7d71a86222110422f90ad7b5f5e30bdee93d7638"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/04-Functional Allocation/4a-Functional Allocation.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/05-State-based Behavior/5-State-based Behavior-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/05-State-based Behavior/5-State-based Behavior-1.sysml",
+        "bytes": 6080,
+        "sha256": "09d33ca09f9121193374b09215f6a3fffe5654cdfde8c794a4f8637b71825485"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/05-State-based Behavior/5-State-based Behavior-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/05-State-based Behavior/5-State-based Behavior-1a.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/05-State-based Behavior/5-State-based Behavior-1a.sysml",
+        "bytes": 6105,
+        "sha256": "22bfc1ae2dbcb94db9844eddc16dda325645d2b0eb622bbfcfefe93bd6433ef8"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/05-State-based Behavior/5-State-based Behavior-1a.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/05-State-based Behavior/5-State-based Behavior-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/05-State-based Behavior/5-State-based Behavior-2.sysml",
+        "bytes": 3110,
+        "sha256": "218835c9dbefdc8f76098c342aa6bb3db66b85c9a298fabed8e518920d36f32f"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/05-State-based Behavior/5-State-based Behavior-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/06-Individual and Snapshots/6-Individual and Snapshots.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/06-Individual and Snapshots/6-Individual and Snapshots.sysml",
+        "bytes": 3689,
+        "sha256": "31efc993fd2ead88e2edb0130fde4051c64a86dce7c31c1057b4131de507a848"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/06-Individual and Snapshots/6-Individual and Snapshots.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/07-Variant Configuration/7a-Variant Configuration - General Concept.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/07-Variant Configuration/7a-Variant Configuration - General Concept.sysml",
+        "bytes": 981,
+        "sha256": "a4e94ee32045fe6250ec8ca932405d53d16e2a6b89b14621b4de8aa86a45f8af"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/07-Variant Configuration/7a-Variant Configuration - General Concept.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/07-Variant Configuration/7a1-Variant Configuration - General Concept-a.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/07-Variant Configuration/7a1-Variant Configuration - General Concept-a.sysml",
+        "bytes": 1531,
+        "sha256": "9d5321f0c569f5d36657b81b0c129138001939efecf8cb87c528f3eea629b0ab"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/07-Variant Configuration/7a1-Variant Configuration - General Concept-a.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/07-Variant Configuration/7b-Variant Configurations.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/07-Variant Configuration/7b-Variant Configurations.sysml",
+        "bytes": 3937,
+        "sha256": "c0f5d9fc230789e6b4326d554a05e38cd4db48c2081d8d8a627eef52a5574fd7"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/07-Variant Configuration/7b-Variant Configurations.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/08-Requirements/8-Requirements.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/08-Requirements/8-Requirements.sysml",
+        "bytes": 5449,
+        "sha256": "be660d2f7935c481d4ab39fb68231a00d830489ef9365b68e8213e50015323c1"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/08-Requirements/8-Requirements.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/09-Verification/9-Verification-simplified.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/09-Verification/9-Verification-simplified.sysml",
+        "bytes": 2911,
+        "sha256": "877d2ae9cfc2e51a37b0217ae94be7df0f810ecf36eddf31c9a27d14dc2a0356"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/09-Verification/9-Verification-simplified.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/10-Analysis and Trades/10a-Analysis.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/10-Analysis and Trades/10a-Analysis.sysml",
+        "bytes": 1450,
+        "sha256": "e24ec15d535a3bfbf8aaeb57e599503ce57de51bcc07790c77435b44501fc138"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/10-Analysis and Trades/10a-Analysis.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/10-Analysis and Trades/10b-Trade-off Among Alternative Configurations.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/10-Analysis and Trades/10b-Trade-off Among Alternative Configurations.sysml",
+        "bytes": 2297,
+        "sha256": "b64991322decd492c6bb14ea32ad8282499d66e9dc8f9be66da9f283c74f6c80"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/10-Analysis and Trades/10b-Trade-off Among Alternative Configurations.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/10-Analysis and Trades/10c-Fuel Economy Analysis.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/10-Analysis and Trades/10c-Fuel Economy Analysis.sysml",
+        "bytes": 4755,
+        "sha256": "3bea4bbe7b04ba3572b3f7ccebd211897ad0521ef73009f31c32eed7296d3749"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/10-Analysis and Trades/10c-Fuel Economy Analysis.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/10-Analysis and Trades/10d-Dynamics Analysis.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/10-Analysis and Trades/10d-Dynamics Analysis.sysml",
+        "bytes": 2131,
+        "sha256": "600106d6e2874f810ebb4c98f6fafd6b96b6f79842a9fdb7b42fd269aeb56c40"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/10-Analysis and Trades/10d-Dynamics Analysis.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/11-View and Viewpoint/11a-View-Viewpoint.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/11-View and Viewpoint/11a-View-Viewpoint.sysml",
+        "bytes": 1144,
+        "sha256": "f89e97e5a9a49c6c3f2fc59162f99a60d1cf6faa5599ecdf1db398c72f8e3514"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/11-View and Viewpoint/11a-View-Viewpoint.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/11-View and Viewpoint/11b-Safety and Security Feature Views.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/11-View and Viewpoint/11b-Safety and Security Feature Views.sysml",
+        "bytes": 1606,
+        "sha256": "d098663519952d3be7ded36d7fbd39ffdb21dd52c03448230d02b3e5f5b9ba27"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/11-View and Viewpoint/11b-Safety and Security Feature Views.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/12-Dependency Relationships/12a-Dependency.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/12-Dependency Relationships/12a-Dependency.sysml",
+        "bytes": 293,
+        "sha256": "69966550379ca490de4dffa7b284be83983d0deaa565c073aec79c603f019bac"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/12-Dependency Relationships/12a-Dependency.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/12-Dependency Relationships/12b-Allocation-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/12-Dependency Relationships/12b-Allocation-1.sysml",
+        "bytes": 1318,
+        "sha256": "1a65dcbc5a7f0086111744d6d0f640a36c2721ee9156fbab34b09cfede1e7d24"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/12-Dependency Relationships/12b-Allocation-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/12-Dependency Relationships/12b-Allocation.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/12-Dependency Relationships/12b-Allocation.sysml",
+        "bytes": 493,
+        "sha256": "458ffde07b81f5ee23392c3ec2f57066f4e9e83b3329c1614663c41dfd48c733"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/12-Dependency Relationships/12b-Allocation.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/13-Model Containment/13a-Model Containment.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/13-Model Containment/13a-Model Containment.sysml",
+        "bytes": 1428,
+        "sha256": "0a7f5cb3d280ca39a6b657a1c2ccc9a87515722936bddbfcbbb86d0d77796687"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/13-Model Containment/13a-Model Containment.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/13-Model Containment/13b-Safety and Security Features Element Group-1.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/13-Model Containment/13b-Safety and Security Features Element Group-1.sysml",
+        "bytes": 1340,
+        "sha256": "9b8409690b432b74d05236e9642b8633ed6ac6c137b1ea25e29b994b90b3ba4e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/13-Model Containment/13b-Safety and Security Features Element Group-1.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/13-Model Containment/13b-Safety and Security Features Element Group-2.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/13-Model Containment/13b-Safety and Security Features Element Group-2.sysml",
+        "bytes": 1304,
+        "sha256": "592626e07a3c95392439f3a3f0ce91d44f8d6ef03d9cced3451bbdeabe91707f"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/13-Model Containment/13b-Safety and Security Features Element Group-2.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/13-Model Containment/13b-Safety and Security Features Element Group.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/13-Model Containment/13b-Safety and Security Features Element Group.sysml",
+        "bytes": 886,
+        "sha256": "f72bc1e710bd77742eb371d63b466987b3d6ceae7f37a266e0245c6565878cab"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/13-Model Containment/13b-Safety and Security Features Element Group.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/14-Language Extensions/14a-Language Extensions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/14-Language Extensions/14a-Language Extensions.sysml",
+        "bytes": 564,
+        "sha256": "fbe9aaa70532d3303fd6fb39bc725cc9299e52c33a4960a97723a1f4154ecb82"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/14-Language Extensions/14a-Language Extensions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/14-Language Extensions/14b-Language Extensions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/14-Language Extensions/14b-Language Extensions.sysml",
+        "bytes": 939,
+        "sha256": "9fd6886fe63e328c9cca645d137e1413ed93068f56ed05e3be0e837832e705a8"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/14-Language Extensions/14b-Language Extensions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/14-Language Extensions/14c-Language Extensions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/14-Language Extensions/14c-Language Extensions.sysml",
+        "bytes": 5200,
+        "sha256": "7760e8264bfa7b2ab6ecf4985110459c959d5c971712acd3f1f945317b3d92f4"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/14-Language Extensions/14c-Language Extensions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_01-Constants.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_01-Constants.sysml",
+        "bytes": 2246,
+        "sha256": "e88230f7825608a153977c07b16bd48dbdd41dadbcf2c0d4ecdb001a91dddbe7"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_01-Constants.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_02-Basic Value Properties.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_02-Basic Value Properties.sysml",
+        "bytes": 590,
+        "sha256": "fe562529159fc94cf23b1fc827cd3590dc3946265680a3d9324f79125637138b"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_02-Basic Value Properties.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_03-Value Expression.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_03-Value Expression.sysml",
+        "bytes": 932,
+        "sha256": "156b04676dd45d985aafaa04cd98cbc70727a5ff8b395444471e37abfc23eb07"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_03-Value Expression.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_04-Logical Expressions.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_04-Logical Expressions.sysml",
+        "bytes": 724,
+        "sha256": "be7c568cf296df8e4bd866ce604cdb1e2cef3223f3c7c7a8d74863fd3fe82554"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_04-Logical Expressions.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_05-Unification of Expression and Constraint Definition.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_05-Unification of Expression and Constraint Definition.sysml",
+        "bytes": 1441,
+        "sha256": "c62afbf670da4a4fc2f337e5eca84e7b8f1790113fdad7cf5c21757c2b98e9a8"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_05-Unification of Expression and Constraint Definition.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_06-System of Quantities.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_06-System of Quantities.sysml",
+        "bytes": 2785,
+        "sha256": "876f29fc5476b05f9fa908d69176e00825d996ba9b5c622cd2fbb95867a004a8"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_06-System of Quantities.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_07-System of Units and Scales.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_07-System of Units and Scales.sysml",
+        "bytes": 3589,
+        "sha256": "359274cb936c12607ffb487a01b30c89359ab75b6b4328f9393d8d5745b4c1d0"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_07-System of Units and Scales.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_08-Range Restriction.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_08-Range Restriction.sysml",
+        "bytes": 537,
+        "sha256": "21be841080c23b55243365352b93b11094977555ea0b8f417107c7316eb52a1a"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_08-Range Restriction.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_10-Primitive Data Types.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_10-Primitive Data Types.sysml",
+        "bytes": 1977,
+        "sha256": "25ff6e37d7090c1f16e24a0fe644ab69dde4745977afb3dae5f7161182bb2090"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_10-Primitive Data Types.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_11-Variable Length Collection Types.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_11-Variable Length Collection Types.sysml",
+        "bytes": 810,
+        "sha256": "28ea6f6aa4b222fdeead4b5f3bb5c1180a6d655d07b9fdeee2f285fd420d2408"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_11-Variable Length Collection Types.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_12-Compound Value Type.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_12-Compound Value Type.sysml",
+        "bytes": 859,
+        "sha256": "6d7232008b6d7522ae4e1b1cb9fa15c856e67054849696924594a7f4f2b0515c"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_12-Compound Value Type.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_13-Discretely Sampled Function Value.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_13-Discretely Sampled Function Value.sysml",
+        "bytes": 2826,
+        "sha256": "72dedb9af384da9948e1e9e9a1e6b8ffe1bb970bcb277588147f93efa9bf853e"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_13-Discretely Sampled Function Value.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_19-Materials with Properties.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_19-Materials with Properties.sysml",
+        "bytes": 2656,
+        "sha256": "a8c4d8571ad672de9e300c7de2cac8c684bf6b403bc16fcf3a896a350b0218b3"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_19-Materials with Properties.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_19a-Materials with Properties.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/15-Properties-Values-Expressions/15_19a-Materials with Properties.sysml",
+        "bytes": 2735,
+        "sha256": "7d848239c6012cc15d04d4bd58b9d0e935972991cee7a9bb4569e9a7536fdd30"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/15-Properties-Values-Expressions/15_19a-Materials with Properties.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/17-Sequence Modeling/17a-Sequence-Modeling.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/17-Sequence Modeling/17a-Sequence-Modeling.sysml",
+        "bytes": 1083,
+        "sha256": "52c79bd6c698ee26840a9246b0fd4294d05e59b11f38f9f5a980535bb0d0761c"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/17-Sequence Modeling/17a-Sequence-Modeling.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/17-Sequence Modeling/17b-Sequence-Modeling.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/17-Sequence Modeling/17b-Sequence-Modeling.sysml",
+        "bytes": 857,
+        "sha256": "df9b1f3a76f0a0fb30bbf6f30705d64ac26cbe50b9143dcea5a877c7d69cdc1c"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/17-Sequence Modeling/17b-Sequence-Modeling.sysml"
+      }
+    },
+    {
+      "id": "sysml/sysml/src/validation/18-Use Case/18-Use Case.sysml",
+      "profile": "sysml20-textual-requirements",
+      "group": "validation",
+      "input": {
+        "path": "sysml/sysml/src/validation/18-Use Case/18-Use Case.sysml",
+        "bytes": 2014,
+        "sha256": "debd6b83bb60278f6c8d160d0fb8ad31b9107295461d8070cbd8069db9b9e457"
+      },
+      "source": {
+        "upstream_path": "sysml/src/validation/18-Use Case/18-Use Case.sysml"
+      }
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+{% import "components.html" as report %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="{{ description }}">
+<title>{{ title }}</title>
+<style>{% include "theme.html" %}{% include "fonts.html" ignore missing %}</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to progress overview</a>
+<header class="page-header"><a class="brand" href="#main">{{ brand }}</a><nav aria-label="Report navigation"><a href="#sequences">Build sequences</a><a href="#gaps">Release gates</a><a href="#evidence">Evidence</a><a href="#sources">Sources</a></nav></header>
+<main id="main">
+<section class="opening">
+  <h1>{{ heading }}</h1>
+  <p class="lead">{{ summary }}</p>
+  <div class="report-meta"><span>{{ observed_at }}</span><span>{{ scope_label }}</span><a href="#generation">Generated with ReGen</a></div>
+  <p class="authority">{{ authority_note }}</p>
+</section>
+<section class="findings" id="gaps" aria-labelledby="findings-title">
+  <h2 id="findings-title">What separates the candidate from release</h2>
+  <ol>{% for finding in findings %}<li><h3>{{ finding.title }}</h3><p>{{ finding.body }}</p></li>{% endfor %}</ol>
+</section>
+<section id="sequences" aria-labelledby="sequence-title">
+  <div class="section-heading"><h2 id="sequence-title">The original build sequences, with today’s evidence</h2><p>{{ graph_introduction }}</p></div>
+  {% for graph in graphs %}{{ report::sequence(graph=graph) }}{% endfor %}
+</section>
+<section id="evidence" aria-labelledby="evidence-title">
+  <h2 id="evidence-title">Recent delivered increments</h2>
+  <div class="table-scroll" tabindex="0"><table><caption>Exact bounded changes, not complete-release approvals</caption><thead><tr><th scope="col">Owner</th><th scope="col">Increment</th><th scope="col">Observed check</th><th scope="col">Source</th></tr></thead><tbody>{% for change in increments %}<tr><th scope="row">{{ change.owner }}</th><td>{{ change.change }}</td><td>{{ change.check }}</td><td><code>{{ change.commit }}</code></td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% for graph in graphs %}{{ report::ledger(graph=graph) }}{% endfor %}
+<section aria-labelledby="population-title">
+  <h2 id="population-title">Keep the original qualification population intact</h2><p>{{ population_note }}</p>
+  <div class="table-scroll" tabindex="0"><table><caption>Required named case families; these are denominators, not passing counts</caption><thead><tr><th scope="col">Family</th><th scope="col">Required cases</th><th scope="col">Release closure</th></tr></thead><tbody>{% for family in populations %}<tr><th scope="row">{{ family.id }}</th><td class="numeric">{{ family.count }}</td><td>{{ family.status }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="note">{{ deferred_note }}</p>
+</section>
+<section class="resource-section" aria-labelledby="resource-title">
+  <h2 id="resource-title">Productive Rust validation, with a hard boundary</h2><p>{{ resource_note }}</p>
+  <div class="table-scroll" tabindex="0"><table><caption>Current local validation selection</caption><thead><tr><th scope="col">Control</th><th scope="col">Current setting</th><th scope="col">Why retained</th></tr></thead><tbody>{% for control in resource_controls %}<tr><th scope="row">{{ control.name }}</th><td>{{ control.value }}</td><td>{{ control.reason }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section id="generation" aria-labelledby="generation-title"><h2 id="generation-title">This report is a ReGen consumer</h2><p>{{ generation_note }}</p><pre><code>{{ generation_command }}</code></pre><p>{{ generation_limit }}</p></section>
+<section id="sources" aria-labelledby="sources-title"><h2 id="sources-title">Source and evidence bindings</h2><p>{{ sources_note }}</p><ol class="source-list">{% for source in sources %}<li><h3>{{ source.name }}</h3><p><code>{{ source.path }}</code></p><p>SHA-256 <code>{{ source.sha256 }}</code></p></li>{% endfor %}</ol></section>
+{% if font_licenses is defined %}<details class="licenses"><summary>Embedded typeface licenses</summary>{% for license in font_licenses %}<h3>{{ license.name }}</h3><pre>{{ license.text }}</pre>{% endfor %}</details>{% endif %}
+</main>
+<footer><p>{{ footer }}</p><a href="#main">Back to overview</a></footer>
+<script>{% include "reader.js" ignore missing %}</script>
+</body>
+</html>

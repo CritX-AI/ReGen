@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-convert:2",
+  "title": "Convert or normalize a document",
+  "description": "Convert source; equal formats normalize if writable. Output inline with digest; format records by digest (full or select for contents). JSON, YAML and TOML convert both ways; JSON Lines pairs with JSON arrays. JSON for XML needs the ordered tree. CommonMark to HTML preserves raw HTML and link destinations: never open untrusted output as a page. Writes nothing. Next: regen_measure.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "from",
+    "to",
+    "source"
+  ],
+  "properties": {
+    "from": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "to": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "source": {
+      "$ref": "#/$defs/artifact"
+    },
+    "mode": {
+      "enum": [
+        "full",
+        "quick"
+      ],
+      "description": "Only full runs here."
+    },
+    "needs_config": {
+      "$ref": "#/$defs/artifact",
+      "description": "Resources of a requirements format: Sphinx-Needs configuration, mapping, loss selection."
+    },
+    "mapping": {
+      "$ref": "#/$defs/artifact"
+    },
+    "loss": {
+      "$ref": "#/$defs/artifact"
+    },
+    "capacity": {
+      "enum": [
+        "bounded",
+        "large"
+      ]
+    },
+    "records": {
+      "enum": [
+        "auto",
+        "compact"
+      ]
+    },
+    "conversion": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "A mode of regen_capabilities that from and to do not select alone."
+    },
+    "detail": {
+      "enum": [
+        "summary",
+        "full"
+      ]
+    },
+    "select": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "enum": [
+          "output",
+          "inventory",
+          "dispositions",
+          "provenance",
+          "source_units",
+          "output_units"
+        ]
+      }
+    },
+    "max_result_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 8388608
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string",
+          "maxLength": 4194304
+        },
+        "content_base64": {
+          "type": "string",
+          "maxLength": 5592408
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "from": "json",
+      "to": "toml",
+      "source": {
+        "content": "{\"port\":8080}"
+      }
+    }
+  ]
+}

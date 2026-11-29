@@ -1,0 +1,133 @@
+{
+ "format": "regen-skill-calls/1",
+ "calls": [
+  {
+   "id": "features",
+   "tool": "regen_capabilities",
+   "server": "rooted",
+   "arguments": {
+    "select": [
+     "limits",
+     "conversions"
+    ]
+   },
+   "equals": "features"
+  },
+  {
+   "id": "convert",
+   "tool": "regen_convert",
+   "server": "supplied",
+   "arguments": {
+    "from": "yaml",
+    "to": "json",
+    "source": {
+     "file": "aliases.yaml"
+    }
+   },
+   "equals": "convert"
+  },
+  {
+   "id": "measure",
+   "tool": "regen_measure",
+   "server": "supplied",
+   "arguments": {
+    "from": "yaml",
+    "to": "json",
+    "source": {
+     "file": "aliases.yaml"
+    },
+    "detail": "full",
+    "max_result_bytes": 8388608
+   },
+   "equals": "measure"
+  },
+  {
+   "id": "measure-summary",
+   "tool": "regen_measure",
+   "server": "rooted",
+   "arguments": {
+    "from": "yaml",
+    "to": "json",
+    "source": {
+     "file": "aliases.yaml"
+    }
+   },
+   "equals": "measure-summary"
+  },
+  {
+   "id": "trace",
+   "tool": "regen_trace",
+   "server": "rooted",
+   "arguments": {
+    "from": "yaml",
+    "to": "json",
+    "source": {
+     "file": "examples/transformations/inputs/aliases.yaml"
+    }
+   },
+   "equals": "trace"
+  },
+  {
+   "id": "set",
+   "tool": "regen_measure_set",
+   "server": "rooted",
+   "arguments": {
+    "from": "ini",
+    "to": "json",
+    "title": "INI to JSON: a candidate for a format this build cannot read",
+    "reference_origin": "authored",
+    "rules": {
+     "file": "inputs/ini/ini-to-json.rules.json"
+    },
+    "source_model": {
+     "file": "inputs/ini/ini.model.json"
+    },
+    "cases": [
+     {
+      "id": "service",
+      "label": "Service",
+      "source": {
+       "file": "inputs/ini/service.ini"
+      },
+      "candidate": {
+       "file": "inputs/ini/service.json"
+      },
+      "source_elements": {
+       "file": "inputs/ini/service.elements.json"
+      },
+      "rule_trace": {
+       "file": "inputs/ini/service.rule-trace.json"
+      },
+      "reference": {
+       "file": "inputs/ini/service.reference.json"
+      },
+      "expect": {
+       "outcome": "completed"
+      }
+     },
+     {
+      "id": "limits",
+      "label": "Limits",
+      "source": {
+       "file": "inputs/ini/limits.ini"
+      },
+      "candidate": {
+       "file": "inputs/ini/limits.json"
+      },
+      "source_elements": {
+       "file": "inputs/ini/limits.elements.json"
+      },
+      "rule_trace": {
+       "file": "inputs/ini/limits.rule-trace.json"
+      },
+      "expect": {
+       "outcome": "completed"
+      }
+     }
+    ]
+   },
+   "equals": "set"
+  }
+ ],
+ "not_called": {}
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!-- A capture does not establish that every test ran or every result was reported. -->
+<testsuites>
+  <testsuite name="counts">
+    <testcase name="empty" classname="Counts" time="0.002" file="counts_cases.py" line="0">
+      <failure message="expected zero" type="AssertionError">got 1 &amp; expected 0</failure>
+    </testcase>
+    <testcase name="single" classname="Counts" time="0.001"/>
+  </testsuite>
+  <testsuite name="storage">
+    <testcase name="read"><error type="IOError" message="cannot read">store offline</error></testcase>
+    <testsuite name="optional">
+      <testcase name="remote"><skipped message="no endpoint"/></testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

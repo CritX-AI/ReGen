@@ -1,0 +1,810 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "rst-needs-to-reqif",
+ "source": "rst-sphinx-needs92",
+ "target": "reqif12-xsd20110401-utf8",
+ "rules": [
+  {
+   "universe": "typed_values",
+   "source": [],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": []
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "root"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "root"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "member"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "member"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "items"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "items"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "item-id"
+   ],
+   "when": "id is an NCName",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "item-id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "item-id"
+   ],
+   "when": "also as ReqIF.ForeignID",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "item-id"
+   ],
+   "when": "id is not an NCName",
+   "effect": {
+    "kind": "refused",
+    "code": "needs_reqif_identifier"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "item"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "type-ref"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "type-ref"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "title"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "title"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "attributes"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "attributes"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "attribute-name"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "attribute-name"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "string"
+   ],
+   "when": "field without an enum",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "string"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "string"
+   ],
+   "when": "value of an enum schema",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "enum"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "integer"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "integer"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "real"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "real"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "boolean"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "boolean"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-map"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-map"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-type"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-type"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-source"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-source"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-target"
+   ],
+   "when": "target of the relation",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link-target"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-target"
+   ],
+   "when": "relation identifier derived",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "link"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "documents"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "documents"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "doc"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "doc"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "doc-id"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "doc-id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "outline"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "outline"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "node"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-item"
+   ],
+   "when": "object of the hierarchy node",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "node-item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-item"
+   ],
+   "when": "node identifier derived",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "id"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text"
+   ],
+   "when": "content of a need",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text"
+   ],
+   "when": "body outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-run"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-run"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-node"
+   ],
+   "when": "construct XHTML spells",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-node"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-node"
+   ],
+   "when": "reduced, or a need's place",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-node"
+   ],
+   "when": "role or directive in a need",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_reqif_text_construct"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-tag"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-tag"
+    ],
+    "value": "rewritten"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-children"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-children"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "date"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "date"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "list"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "enum-set"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-heading"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "plain"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "node-label"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "node-item"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "link-condition"
+   ],
+   "when": "",
+   "effect": {
+    "kind": "refused",
+    "code": "needs_link_condition"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr-name"
+   ],
+   "when": "href of a link",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-attr-name"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr-name"
+   ],
+   "when": "of a reduced construct",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr"
+   ],
+   "when": "href of a link",
+   "effect": {
+    "kind": "mapped",
+    "target": [
+     "reqif",
+     "text-attr"
+    ]
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "text-attr"
+   ],
+   "when": "of a reduced construct",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "opaque"
+   ],
+   "when": "outside needs",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": [
+    "rst",
+    "opaque"
+   ],
+   "when": "inside the content of a need",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_reqif_content_directive"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "ReqIF writer lacks a value",
+   "effect": {
+    "kind": "refused",
+    "code": "req_reqif_*"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "option holds a dynamic function",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_dynamic_value"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "template or jinja content",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_template"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "need-changing directive",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_computed_directive"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "configuration computes values",
+   "effect": {
+    "kind": "refused",
+    "code": "rst_needs_config_computed"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "loss selection refuses the unit",
+   "effect": {
+    "kind": "refused",
+    "code": "req_loss_*"
+   }
+  },
+  {
+   "universe": "typed_values",
+   "source": null,
+   "when": "heading key or joined run",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "syntax",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "lexical_trivia",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  },
+  {
+   "universe": "source_bytes",
+   "source": null,
+   "when": "",
+   "effect": {
+    "kind": "excluded"
+   }
+  }
+ ],
+ "round_trip": {
+  "inverse": "reqif-to-rst-needs",
+  "preformatted": "bytes",
+  "otherwise": "rst-needs-values",
+  "except": "content outside need directives and section titles does not return"
+ },
+ "held_by": [
+  {
+   "test": "tables_are_held_to_the_conversions",
+   "file": "crates/regen-formats/tests/requirements.rs",
+   "corpus": "lock.rst, authored witnesses and one witness a refusal"
+  },
+  {
+   "test": "round_trips_hold_as_declared",
+   "file": "crates/regen-formats/tests/requirements.rs",
+   "corpus": "lock.rst, authored witnesses and one witness a refusal"
+  }
+ ]
+}

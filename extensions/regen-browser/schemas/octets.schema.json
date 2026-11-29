@@ -1,0 +1,6 @@
+{
+  "$id": "urn:regen:browser:octets-config:1",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "grammar"],
+  "properties": {"format": {"const": "regen.browser-octets/1"}, "grammar": {"const": "finite_octets"}}
+}

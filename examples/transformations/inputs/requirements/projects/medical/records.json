@@ -1,0 +1,332 @@
+{
+ "requirements": [
+  {
+   "id": "RT-SW-001",
+   "text": "Reject frame age above 2000 microseconds and timestamps in the future.",
+   "verification": "age_boundary",
+   "scope": "software",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-SW-002",
+   "text": "Accept only the current scan identifier and acquisition epoch.",
+   "verification": "identity_and_epoch",
+   "scope": "software",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-SW-003",
+   "text": "Reject repeated or out-of-order sequence values.",
+   "verification": "repeated_frame",
+   "scope": "software",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-SW-004",
+   "text": "Require strictly advancing capture timestamps within the acquisition.",
+   "verification": "monotonic_capture",
+   "scope": "software",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-SW-005",
+   "text": "Accept exact modulo-u32 sequence wrap when time advances.",
+   "verification": "sequence_wrap",
+   "scope": "software",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-SW-006",
+   "text": "Accept only 256-sample metadata with at most four saturated samples; reject inconsistent counts.",
+   "verification": "frame_shape_and_saturation",
+   "scope": "software",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-SW-007",
+   "text": "Reject failed transport integrity or open interlock status.",
+   "verification": "transport_and_interlock",
+   "scope": "software",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-SW-008",
+   "text": "Latch all frame rejection until a separately authorized new acquisition.",
+   "verification": "failure_is_latched",
+   "scope": "software",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-SW-009",
+   "text": "Avoid arithmetic overflow and invalid subtraction at timestamp limits.",
+   "verification": "integer_extremes",
+   "scope": "software",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-OS-001",
+   "text": "Convert valid POSIX timespec values to integer microseconds with explicit floor semantics.",
+   "verification": "clock_units_and_floor",
+   "scope": "software-adapter",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-OS-002",
+   "text": "Reject invalid timespec fields and null output.",
+   "verification": "clock_input_validation",
+   "scope": "software-adapter",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-OS-003",
+   "text": "Reject conversion overflow without overwriting output.",
+   "verification": "clock_overflow_preserves_output",
+   "scope": "software-adapter",
+   "status": "proposed"
+  },
+  {
+   "id": "RT-OS-004",
+   "text": "Read a nondecreasing host monotonic clock in the smoke test.",
+   "verification": "posix_clock_smoke",
+   "scope": "host-smoke-only",
+   "status": "proposed"
+  }
+ ],
+ "runs": [
+  {
+   "project": "run-001",
+   "domain": "general",
+   "command": [
+    "bash",
+    "run.sh"
+   ],
+   "working_directory": "medical",
+   "started_utc": "2026-11-06T19:32:19.941791+00:00",
+   "completed_utc": "2026-11-06T19:32:20.002456+00:00",
+   "exit_code": 77,
+   "status": "unavailable",
+   "source_hashes": {
+    "medical/Cargo.lock": "ca8c2bc5c0ae4758d3a1255b9ac2a7000672c662bc629b9e29556b5fe441ecf2",
+    "medical/Cargo.toml": "8f94b4a4fdd3a976f95eb921e29602cd0d285d6500a6dc7f7c1413aec0bcac45",
+    "medical/README.md": "d4deef6308c585e46b099ca0c86dc3e424002c8074c9297af4053aa643e9f260",
+    "medical/posix/clock_adapter.c": "f02c1c864e700ab5a1a848be24832531a709de2e0e8d294d5886903910bf1abc",
+    "medical/posix/clock_adapter.h": "a88eebc6580a9f3fb12aebbd56022472593afb80395a752a961858fb5b4d211a",
+    "medical/requirements.json": "45efe3a92c1df0a75ca6ecfaa281f5ee7dece6e3dc571e5da0701a4cb055bc4e",
+    "medical/run.sh": "6384385c38b39375b0ffaf4f9c0374d2915426de32a980a9cb447577a9b2b10b",
+    "medical/scenario.md": "8ec566ef19cf704046ddd887dda340adaccd90ac89e9e802fec98626fb8495fc",
+    "medical/sources.json": "bb83baa827e355bb78bb401159f48a04ec3ba72e7276bc23a9843402c0b7c797",
+    "medical/src/lib.rs": "7c7832fdd07cf470c8df8449186a8f0f7cc57b9c6fd8fd4303d95dfa7c4f7a5f",
+    "medical/tests/test_clock.c": "2026f35007dd7020b230f94375ab0c453cf7ee1b5c00115ce847d860dd2342a8",
+    "medical/verification-status.json": "5bc2e9015ca02c14cb3589381d7f936cb43c8e0bfc9753cf67e61388ec56a8f2"
+   },
+   "source_changed_during_run": [],
+   "host_build_artifact_hashes": {
+    "medical/build/test_clock": "9e7b7ddf9b9528e1d17be7348d556f6728b3f3bf7d1931241da0137ffd6f63ca"
+   },
+   "schema_errors": [],
+   "passed_tests": [
+    "clock_input_validation",
+    "clock_overflow_preserves_output",
+    "clock_units_and_floor",
+    "posix_clock_smoke"
+   ],
+   "stdout": {
+    "file": "medical.stdout.txt",
+    "sha256": "1cd2cedeb6182c23d8d56f2acbd576fc6dcf62818497868af77cd54d0e4c98b5"
+   },
+   "stderr": {
+    "file": "medical.stderr.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "requirements": [
+    {
+     "requirement_id": "RT-SW-001",
+     "text": "Reject frame age above 2000 microseconds and timestamps in the future.",
+     "domain": "general",
+     "scope": "software",
+     "declared_status": "proposed",
+     "tests": [
+      "age_boundary"
+     ],
+     "observation": "NOT_EVIDENCED",
+     "missing_tests": [
+      "age_boundary"
+     ],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-SW-002",
+     "text": "Accept only the current scan identifier and acquisition epoch.",
+     "domain": "general",
+     "scope": "software",
+     "declared_status": "proposed",
+     "tests": [
+      "identity_and_epoch"
+     ],
+     "observation": "NOT_EVIDENCED",
+     "missing_tests": [
+      "identity_and_epoch"
+     ],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-SW-003",
+     "text": "Reject repeated or out-of-order sequence values.",
+     "domain": "general",
+     "scope": "software",
+     "declared_status": "proposed",
+     "tests": [
+      "repeated_frame"
+     ],
+     "observation": "NOT_EVIDENCED",
+     "missing_tests": [
+      "repeated_frame"
+     ],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-SW-004",
+     "text": "Require strictly advancing capture timestamps within the acquisition.",
+     "domain": "general",
+     "scope": "software",
+     "declared_status": "proposed",
+     "tests": [
+      "monotonic_capture"
+     ],
+     "observation": "NOT_EVIDENCED",
+     "missing_tests": [
+      "monotonic_capture"
+     ],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-SW-005",
+     "text": "Accept exact modulo-u32 sequence wrap when time advances.",
+     "domain": "general",
+     "scope": "software",
+     "declared_status": "proposed",
+     "tests": [
+      "sequence_wrap"
+     ],
+     "observation": "NOT_EVIDENCED",
+     "missing_tests": [
+      "sequence_wrap"
+     ],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-SW-006",
+     "text": "Accept only 256-sample metadata with at most four saturated samples; reject inconsistent counts.",
+     "domain": "general",
+     "scope": "software",
+     "declared_status": "proposed",
+     "tests": [
+      "frame_shape_and_saturation"
+     ],
+     "observation": "NOT_EVIDENCED",
+     "missing_tests": [
+      "frame_shape_and_saturation"
+     ],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-SW-007",
+     "text": "Reject failed transport integrity or open interlock status.",
+     "domain": "general",
+     "scope": "software",
+     "declared_status": "proposed",
+     "tests": [
+      "transport_and_interlock"
+     ],
+     "observation": "NOT_EVIDENCED",
+     "missing_tests": [
+      "transport_and_interlock"
+     ],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-SW-008",
+     "text": "Latch all frame rejection until a separately authorized new acquisition.",
+     "domain": "general",
+     "scope": "software",
+     "declared_status": "proposed",
+     "tests": [
+      "failure_is_latched"
+     ],
+     "observation": "NOT_EVIDENCED",
+     "missing_tests": [
+      "failure_is_latched"
+     ],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-SW-009",
+     "text": "Avoid arithmetic overflow and invalid subtraction at timestamp limits.",
+     "domain": "general",
+     "scope": "software",
+     "declared_status": "proposed",
+     "tests": [
+      "integer_extremes"
+     ],
+     "observation": "NOT_EVIDENCED",
+     "missing_tests": [
+      "integer_extremes"
+     ],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-OS-001",
+     "text": "Convert valid POSIX timespec values to integer microseconds with explicit floor semantics.",
+     "domain": "general",
+     "scope": "software-adapter",
+     "declared_status": "proposed",
+     "tests": [
+      "clock_units_and_floor"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-OS-002",
+     "text": "Reject invalid timespec fields and null output.",
+     "domain": "general",
+     "scope": "software-adapter",
+     "declared_status": "proposed",
+     "tests": [
+      "clock_input_validation"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-OS-003",
+     "text": "Reject conversion overflow without overwriting output.",
+     "domain": "general",
+     "scope": "software-adapter",
+     "declared_status": "proposed",
+     "tests": [
+      "clock_overflow_preserves_output"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "RT-OS-004",
+     "text": "Read a nondecreasing host monotonic clock in the smoke test.",
+     "domain": "general",
+     "scope": "host-smoke-only",
+     "declared_status": "proposed",
+     "tests": [
+      "posix_clock_smoke"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,886 @@
+{
+  "format": "regen.render-upstream-source/1",
+  "source_delivery_only": true,
+  "patch": {
+    "path": "instrumentation.patch",
+    "sha256": "1b3a46aef9036270e34a92720ca2ea12f623993123a22efc382d719e76106a5b",
+    "construction": "git diff --no-index --binary between original and instrumented trees, each with the seven package-name directories",
+    "reconstruction": "Extract each pristine archive into its package-name directory with its top-level archive directory stripped; apply instrumentation.patch with strip count 2 from that seven-directory root.",
+    "meaning": "Exact source-byte delta, including standalone Cargo workspace boundaries and behavior-focused test cutover; not execution or qualification evidence"
+  },
+  "archives": "The unmodified registry archives are pinned, not carried in this repository: each package records its registry download URL, size and SHA-256. `python3 scripts/materialize_upstream.py --suite crates` downloads and verifies them into .regen-upstream/crates/, where regenerate.py reads them.",
+  "packages": [
+    {
+      "name": "tera",
+      "upstream": "1.20.1",
+      "package": "regen-vendor-tera",
+      "implementation": "1.20.1-regen.2",
+      "archive": "crates/tera-1.20.1.crate",
+      "sha256": "e8004bca281f2d32df3bacd59bc67b312cb4c70cea46cbd79dbe8ac5ed206722",
+      "bytes": 104815,
+      "url": "https://static.crates.io/crates/tera/tera-1.20.1.crate",
+      "license": "MIT",
+      "changes": "Native node/expression locations, whitespace-safe occurrences, aggregate-provenance versus executed-atomic interval distinction, actual evaluator/call-stack/macro/default/function/loop observations, exact native visible-frame context dumps through pre-admitted borrowed snapshots and counted pretty serialization with real winning-binding contributors, typed bounded streaming temporary/concat/join writers, real expansion-product admission, direct unfiltered macro-node emission, scalar/array HTML text escaping and scope-local native parse admission. Separate typed AST allocation and owned-clone/inheritance admission preserve the sole native builder without multiplying retained storage by grammar-rule depth. Named function/filter arguments and macro defaults evaluate in stable name order through pre-admitted borrowed sorting, before their real callbacks. Upstream semantic parser assertions project location metadata only; sole unchanged tera.pest grammar and complete enabled builtin registry remain. Native glob/reload tests use self-contained real files instead of omitted upstream examples; obsolete context-dump formatting assertions are removed rather than re-pinned."
+    },
+    {
+      "name": "html5ever",
+      "upstream": "0.40.1",
+      "package": "regen-vendor-html5ever",
+      "implementation": "0.40.1-regen.1",
+      "archive": "crates/html5ever-0.40.1.crate",
+      "sha256": "456a1a377e608e555d22ddab27ac0114bc7a7b4199078108e34c2aeae6c9b130",
+      "bytes": 86221,
+      "url": "https://static.crates.io/crates/html5ever/html5ever-0.40.1.crate",
+      "license": "MIT OR Apache-2.0",
+      "changes": "Original byte cursor/state transitions, native token/attribute and duplicate-attribute source events, tree-builder dispatch context and reprocessing, cancellation-aware bounded tree sink. Tree construction, formatting recovery and end-of-input drainage stop on sink or observer refusal; the adoption agency walks only the open-element interval between the formatting element and the furthest block."
+    },
+    {
+      "name": "markup5ever",
+      "upstream": "0.40.0",
+      "package": "regen-vendor-markup5ever",
+      "implementation": "0.40.0-regen.1",
+      "archive": "crates/markup5ever-0.40.0.crate",
+      "sha256": "0ab3dc68ac4a0f5719e560136778c1ee716e296030d75dbd4484e37e39e3a842",
+      "bytes": 19195,
+      "url": "https://static.crates.io/crates/markup5ever/markup5ever-0.40.0.crate",
+      "license": "MIT OR Apache-2.0",
+      "changes": "Allocation-free BufferQueue byte-length observation, terminal TreeSink refusal observation and explicit coherent path dependency identity."
+    },
+    {
+      "name": "pest",
+      "upstream": "2.9.4",
+      "package": "regen-vendor-pest",
+      "implementation": "2.9.4-regen.1",
+      "archive": "crates/pest-2.9.4.crate",
+      "sha256": "fd47a460a9cbc3b3429c7e22bf0d76653e779319bae45a499ca010c9a990bb23",
+      "bytes": 143395,
+      "url": "https://static.crates.io/crates/pest/pest-2.9.4.crate",
+      "license": "MIT OR Apache-2.0",
+      "changes": "Borrowed per-parse guard, actual guarded-entry/queue-reservation/native-rule counters, primitive/repetition checkpoints, checked pre-allocation queue growth, permanent failure latch, local independence from mutable global call/error-detail settings; bounded unique diagnostic attempts."
+    },
+    {
+      "name": "pest_derive",
+      "upstream": "2.9.4",
+      "package": "regen-vendor-pest-derive",
+      "implementation": "2.9.4-regen.1",
+      "archive": "crates/pest_derive-2.9.4.crate",
+      "sha256": "203e46697708f7519ab1608393cf89239cafb46b8e6d08a8ffe359359b11ef44",
+      "bytes": 22117,
+      "url": "https://static.crates.io/crates/pest_derive/pest_derive-2.9.4.crate",
+      "license": "MIT OR Apache-2.0",
+      "changes": "Manifest identity and coherent exact patched runtime/generator path bindings only."
+    },
+    {
+      "name": "pest_generator",
+      "upstream": "2.9.4",
+      "package": "regen-vendor-pest-generator",
+      "implementation": "2.9.4-regen.1",
+      "archive": "crates/pest_generator-2.9.4.crate",
+      "sha256": "e84ae6340a458d3d6cfc73cf328cf3cfe90b2484cd0de25eb66aa954615ed4d5",
+      "bytes": 20252,
+      "url": "https://static.crates.io/crates/pest_generator/pest_generator-2.9.4.crate",
+      "license": "MIT OR Apache-2.0",
+      "changes": "One generated native grammar body with parse_with_guard entry; ordinary Parser::parse delegates with no guard. Generated-source-string snapshots removed rather than repinned; native generated-parser and guard behavior remains the verification boundary. Coherent patched dependency bindings."
+    },
+    {
+      "name": "pest_meta",
+      "upstream": "2.9.4",
+      "package": "regen-vendor-pest-meta",
+      "implementation": "2.9.4-regen.1",
+      "archive": "crates/pest_meta-2.9.4.crate",
+      "sha256": "b57f92f32b3dbce6598fd8f5cdf1f06a6072570b8103fa21728fa9036923e710",
+      "bytes": 60992,
+      "url": "https://static.crates.io/crates/pest_meta/pest_meta-2.9.4.crate",
+      "license": "MIT OR Apache-2.0",
+      "changes": "Manifest identity and coherent exact patched runtime path binding only."
+    }
+  ],
+  "license_policy": "Upstream copyrights, license texts and notices remain in every vendor tree and pristine archive. Instrumentation of those upstream files is supplied under the corresponding upstream package license. Original ReGen files outside vendor are Apache-2.0. Patched implementations must never be identified as stock upstream bytes.",
+  "integration_boundary": "Distinct regen-vendor-* package identities with exact direct dependency edges; Rust aliases retain upstream API spellings. Pristine directory/archive names identify upstream sources, not fork registry identities. Local source preparation is not registry availability, name ownership, publication authorization or extracted-package qualification.",
+  "excluded_authority": [
+    "build/test execution",
+    "grammar qualification",
+    "claim establishment",
+    "domain acceptance",
+    "publication"
+  ],
+  "vendor_tree": {
+    "files": 193,
+    "sha256": "c0fdb10e7c4b0bdbc94bbeda8b4c072b260bd7e452a6a81b72e33486b196fc6e",
+    "binding": "SHA256 of sorted UTF-8 package-relative path, NUL, lowercase file SHA256, LF records for tracked files under vendor/regen-render; reconstruction requires a Git checkout",
+    "entries": [
+      {
+        "path": "html5ever/.cargo_vcs_info.json",
+        "sha256": "ca39e10c658b000d4a59a197d2024cb92ac780fdc0f7cbbc3bb29122413209d4"
+      },
+      {
+        "path": "html5ever/Cargo.toml",
+        "sha256": "52c02cc18cdb363a10525f7100503b3ba2f97f42c2411c417f40d5cb7141dd2e"
+      },
+      {
+        "path": "html5ever/Cargo.toml.orig",
+        "sha256": "843b72c46f17c45eb127e10abc642d75911ca08048d908a3638415f47070eba3"
+      },
+      {
+        "path": "html5ever/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "path": "html5ever/LICENSE-MIT",
+        "sha256": "86dd7f026f916daf7511e39951ad8ea8cf55a8db67ae64060dacf829761c18f3"
+      },
+      {
+        "path": "html5ever/README.md",
+        "sha256": "a8477df1b60af616426ff5d72a2bc083973d48e4f956bcc6d5c6fce793b8e0ac"
+      },
+      {
+        "path": "html5ever/benches/html5ever.rs",
+        "sha256": "848ca1aac420dd2dd9a7ca19e3fc9ec7737b47e5ea328e5021688eba5270066a"
+      },
+      {
+        "path": "html5ever/data/bench/lipsum-zh.html",
+        "sha256": "fafe3ed44b07f9cdb0a3ca5c010a3a73cc2534b64605593e71cc70a8cf8e27e4"
+      },
+      {
+        "path": "html5ever/data/bench/lipsum.html",
+        "sha256": "f37900ddb4ee463b9aa3191297bc1a4320b94bc72ee630de01882b50eb241740"
+      },
+      {
+        "path": "html5ever/data/bench/medium-fragment.html",
+        "sha256": "d21ab12c5e538ae48af6df7ee7d7939c6fe3b2d1e36b5874a3bbb957847ddba0"
+      },
+      {
+        "path": "html5ever/data/bench/small-fragment.html",
+        "sha256": "3825226a96ac919b0a69ae98e8547a5430214b16e56497570d382720af2bfca3"
+      },
+      {
+        "path": "html5ever/data/bench/strong.html",
+        "sha256": "5adb31981cca062df929353c60dfa1c7fb91170b5a389a13c8be6555a4cf107d"
+      },
+      {
+        "path": "html5ever/data/bench/tiny-fragment.html",
+        "sha256": "9cc2d58507945020d4d206738c8f166a618dc15161609935ab1975b913967edf"
+      },
+      {
+        "path": "html5ever/examples/arena.rs",
+        "sha256": "32d0caccac55243e988801c3089c3684b3e56aeec88cdb85ec29c2e822b95fd0"
+      },
+      {
+        "path": "html5ever/examples/noop-tokenize.rs",
+        "sha256": "79c1d34c8c941e3e6b6a1953455d0502fdc56195a7d932cdd7665a0011a9da9a"
+      },
+      {
+        "path": "html5ever/examples/noop-tree-builder.rs",
+        "sha256": "c87386e9f4b83cd52d7ffa8ff22cc0dd54f5f0b54398e7d41fb7a6352d9bfa72"
+      },
+      {
+        "path": "html5ever/examples/print-tree-actions.rs",
+        "sha256": "d04287c1a129fe7c18ff621cfe1a69c5411fa905733f895af420d948e80ec65d"
+      },
+      {
+        "path": "html5ever/examples/tokenize.rs",
+        "sha256": "73c11d34c5fac4a498b5365d1f177106e9929f5e68126d40e8a21035da035aea"
+      },
+      {
+        "path": "html5ever/src/driver.rs",
+        "sha256": "760eca0d36fcb90c07858102928aa41efea9adb1eac2df74b972352c2b8c21b3"
+      },
+      {
+        "path": "html5ever/src/encoding.rs",
+        "sha256": "9bbdc6834b0f854f80ab9c450db039eaf33c80cd69536d477edae8b5ff9a0a7a"
+      },
+      {
+        "path": "html5ever/src/lib.rs",
+        "sha256": "4b9193c2483083e52713aaa71689c18eeada669cbca3c1e08097a02141e2582b"
+      },
+      {
+        "path": "html5ever/src/macros.rs",
+        "sha256": "9d964d34792195764fc7d53c7bfdec3ba468ee7708ab4dd0891a37c211f96977"
+      },
+      {
+        "path": "html5ever/src/serialize/mod.rs",
+        "sha256": "a5ade7a840cd8d679432a30a9867c96a80bd1a86874844626a7b5b2e106dd8c4"
+      },
+      {
+        "path": "html5ever/src/tokenizer/char_ref/mod.rs",
+        "sha256": "c4fb99676723ec0310ffc945900e8e567bb1443db0f3d50628d493e2e594b673"
+      },
+      {
+        "path": "html5ever/src/tokenizer/interface.rs",
+        "sha256": "6598ddd736979aee95df91d39f7c6721e750cf1cf753f58290c11e71f4832292"
+      },
+      {
+        "path": "html5ever/src/tokenizer/mod.rs",
+        "sha256": "f5ef5dae4ba3c4c0b5cd7c9852934cd8ec26407572b573d94730506d005d2b72"
+      },
+      {
+        "path": "html5ever/src/tokenizer/states.rs",
+        "sha256": "35ea888082a92b77a428af263224169b05ff5740bd519efdace90e44858a0b7d"
+      },
+      {
+        "path": "html5ever/src/tree_builder/data.rs",
+        "sha256": "256c72e7d368b0be3d1f473c7b36907b6f6b602aff7d1441b9be109fea3375b1"
+      },
+      {
+        "path": "html5ever/src/tree_builder/mod.rs",
+        "sha256": "24839591870b68f5e4ff74351ef6fc1627762abf5ee214e54783ed5bf3379c4a"
+      },
+      {
+        "path": "html5ever/src/tree_builder/rules.rs",
+        "sha256": "62f9351a039733e52d3bfd2dedf923a22ca2859eb033c601f2ddcbd42020532c"
+      },
+      {
+        "path": "html5ever/src/tree_builder/tag_sets.rs",
+        "sha256": "5f1e1adffe46f4af0fe063d5847cf1e0fcc03312ca2e3b0062945a341b836716"
+      },
+      {
+        "path": "html5ever/src/tree_builder/types.rs",
+        "sha256": "85d2b3f8221faa9cbb561ad1dba8443ad4ed988b8a544511d3e01c28cdc8992f"
+      },
+      {
+        "path": "html5ever/src/util/str.rs",
+        "sha256": "48ca91feaa5e352cafb1743f996f57e6209c34851da6400488fb2fede2593161"
+      },
+      {
+        "path": "html5ever/tests/driver.rs",
+        "sha256": "ed917e950d7d43ade5e6eb63961bf40c77729d1df074d9f8cee5575daa9d2826"
+      },
+      {
+        "path": "markup5ever/.cargo_vcs_info.json",
+        "sha256": "c3bc58254f5813ad0d52c381a1378f9789e78d7e2dc1679ee8fb8db7c9df1d16"
+      },
+      {
+        "path": "markup5ever/Cargo.toml",
+        "sha256": "5dab885a89853dd7722e5b0e60131137c0fe6c020ce73e85c01ff6b5b8370158"
+      },
+      {
+        "path": "markup5ever/Cargo.toml.orig",
+        "sha256": "eb5b6f8e08ca88767d271c6fa89b6484fe310f23bbe44cf717b818527e3afa63"
+      },
+      {
+        "path": "markup5ever/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "path": "markup5ever/LICENSE-MIT",
+        "sha256": "86dd7f026f916daf7511e39951ad8ea8cf55a8db67ae64060dacf829761c18f3"
+      },
+      {
+        "path": "markup5ever/README.md",
+        "sha256": "830477b5e2c69011c7a535e1c2d6f31d753802dffde88d984219fe1a6a5cb952"
+      },
+      {
+        "path": "markup5ever/interface/mod.rs",
+        "sha256": "0197c378a17f19d31ae1cf91f64e1d9cdd9f8e877b24ac2f76ab0cc534a3f082"
+      },
+      {
+        "path": "markup5ever/interface/tree_builder.rs",
+        "sha256": "8a62a2899f62aa162ad51e0b396a3a6ecea9afe4e0295b6de77ddca6097d274b"
+      },
+      {
+        "path": "markup5ever/lib.rs",
+        "sha256": "4043ce4ca34ec2ca62ac1a078df937197802f2d025c22be5041d91023033847c"
+      },
+      {
+        "path": "markup5ever/serialize.rs",
+        "sha256": "871f613fdc4e9e8508cf12bf74087d4c39a5e19c5701324961e7e13491c0b7ac"
+      },
+      {
+        "path": "markup5ever/util/buffer_queue.rs",
+        "sha256": "56154b996a0e44e6b1f0eb852f236dbe07fa3d3c422294f3c5e49b28e600d783"
+      },
+      {
+        "path": "markup5ever/util/smallcharset.rs",
+        "sha256": "97ee1244744875deba3664c4c6eb638ddd69c68c4699899dbac4df26c3efcac8"
+      },
+      {
+        "path": "pest/.cargo_vcs_info.json",
+        "sha256": "3ba7f675b6344cea79982c429e905548b6974bfd3cbfbd839a12cb5002765163"
+      },
+      {
+        "path": "pest/Cargo.toml",
+        "sha256": "51e4d702fbe3b4ce556f3324d8bb4e6d11c13a12dc792851375828832939b22a"
+      },
+      {
+        "path": "pest/Cargo.toml.orig",
+        "sha256": "343a3b61b33780acd3e293048b36aca7e8e6d74eb162351398b02db33ae61303"
+      },
+      {
+        "path": "pest/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "path": "pest/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "path": "pest/LICENSE-UNICODE",
+        "sha256": "c3c1b4fdc60fabb4dacd8c694397910d7f1393896800f32bf978b609c475af7b"
+      },
+      {
+        "path": "pest/_README.md",
+        "sha256": "5c5d6327fc017c80ea83480cb83976f3adbcd25dd1a602d285ad3fa110e8668a"
+      },
+      {
+        "path": "pest/benches/pratt.rs",
+        "sha256": "272e6f099595a2d07d15a60ab39b1106c15d3b3ece4ec7ec414150c521b13f69"
+      },
+      {
+        "path": "pest/benches/stack.rs",
+        "sha256": "73bec88be67f792e4164924dd87d6cd9099259c40e5fbf99a833581762588587"
+      },
+      {
+        "path": "pest/examples/parens.rs",
+        "sha256": "0c5163ff426a818f44ed42eab864bc9c07282576e0209fb193a6856e0c2b7374"
+      },
+      {
+        "path": "pest/src/error.rs",
+        "sha256": "748374993af46dbcb98003082bb2b8f6aa925f2763739e88d9ded785ea02cc2d"
+      },
+      {
+        "path": "pest/src/iterators/flat_pairs.rs",
+        "sha256": "7cda87563973487bde9f68b7c448c58da8d5124da2616d54cd888ad314fb6b52"
+      },
+      {
+        "path": "pest/src/iterators/line_index.rs",
+        "sha256": "e8a3b3d877836a0c310c96bc581e999b01bbd87456989a0a2050af84973466e7"
+      },
+      {
+        "path": "pest/src/iterators/mod.rs",
+        "sha256": "0b179722a79e760c1a9815d84779502534926e0592164a768d3001371a6cd2fd"
+      },
+      {
+        "path": "pest/src/iterators/pair.rs",
+        "sha256": "6b8ebd985f3c7c3ab7d471af075dda04af30127708ad77def5f10971d476f529"
+      },
+      {
+        "path": "pest/src/iterators/pairs.rs",
+        "sha256": "f15334d761d1f345aa71c5f0ffa7e23160059e9bbe1e3fad4a0f81563670f0b6"
+      },
+      {
+        "path": "pest/src/iterators/pairs_builder.rs",
+        "sha256": "4d38dbee67b869b323f891ae65220d98e4d0e0093fa581cb7bb52cd102b67f49"
+      },
+      {
+        "path": "pest/src/iterators/queueable_token.rs",
+        "sha256": "5f9d2836cf1a756797e665f35a0b4b692fe75f7e6394e7346b88b39576466960"
+      },
+      {
+        "path": "pest/src/iterators/tokens.rs",
+        "sha256": "571b1d3026330e118acba3fbcec8b688c240048170beafaf1f847c4649a282a1"
+      },
+      {
+        "path": "pest/src/lib.rs",
+        "sha256": "99bc904917eb432adebcc2cd09d0faec1918aeff9b4952f81b59215b47c06aa7"
+      },
+      {
+        "path": "pest/src/macros.rs",
+        "sha256": "ecc6a9622a8d4c1a56de7a6392166e4951061fcd6cd36c903dc4b4808a075b72"
+      },
+      {
+        "path": "pest/src/parser.rs",
+        "sha256": "3c453a737eac42b113c91dba459c49d8417fcc46aa2d8d3d3297d29de079cb42"
+      },
+      {
+        "path": "pest/src/parser_state.rs",
+        "sha256": "8d9068aac2a2f46cb1b404e4a75d3a859cedcc797a86accfcb2b7a7014b23bea"
+      },
+      {
+        "path": "pest/src/position.rs",
+        "sha256": "37975175ddfbfcddbdbfc4863278b3652c8ae38270d5ae9d012fee39906a74f9"
+      },
+      {
+        "path": "pest/src/pratt_parser.rs",
+        "sha256": "3a69dde50eb5d53746ee44d67f6d2049c156d7efcdb27f14133923c7e48cae4c"
+      },
+      {
+        "path": "pest/src/prec_climber.rs",
+        "sha256": "e068f7abe105d39f56ba057e32c32450793b4180d243640cb1008c61f588ce48"
+      },
+      {
+        "path": "pest/src/span.rs",
+        "sha256": "0c93adfed773f67354105fa04658888f7e9fc801efaa8d9475ace79b5a035d0d"
+      },
+      {
+        "path": "pest/src/stack.rs",
+        "sha256": "3cae1aaf33e9784420c8928d45b16792d70855c6bb375d01bb6ce51f6a074b6d"
+      },
+      {
+        "path": "pest/src/token.rs",
+        "sha256": "8c3a09c7f9a5c059f94900cd8c16b3eb17f893154f395e2f1cfa1a472cfd2ba6"
+      },
+      {
+        "path": "pest/src/unicode/binary.rs",
+        "sha256": "f611e62e597f52683760ef87bb44d2f0bee7f92543894fa7cdb0caeb29bfeeca"
+      },
+      {
+        "path": "pest/src/unicode/category.rs",
+        "sha256": "7f5a8c71fac1a900b58a865bed915c2f1a1675053b81bfa0af01df2184c9ecf0"
+      },
+      {
+        "path": "pest/src/unicode/mod.rs",
+        "sha256": "99ab177391d588f821e2da6fba9fdae9a3a01b882ed93893d50b36cd61f8708f"
+      },
+      {
+        "path": "pest/src/unicode/script.rs",
+        "sha256": "27256b5cc3ff6238b3e7614f42d8b6018cbaff862bfbb115359c85530527c1a3"
+      },
+      {
+        "path": "pest/tests/calculator.rs",
+        "sha256": "49c75e49183ace48b81a236d708e7e233117742c244c80ddc88ef1835db234f1"
+      },
+      {
+        "path": "pest/tests/depth_limit.rs",
+        "sha256": "8cdf98f0e871012c6dd8e25f7a031839a311466029e04ffb17dd7538ea195807"
+      },
+      {
+        "path": "pest/tests/json.rs",
+        "sha256": "2d89ff21d5ce5a882aeda9ddd34f5e13d79304f86690ea26833beb45f9df1ad5"
+      },
+      {
+        "path": "pest_derive/.cargo_vcs_info.json",
+        "sha256": "b7183a7ceb0245a4cf1cc5f6c5ed1ba196815514074e87428c50306c99ad21b7"
+      },
+      {
+        "path": "pest_derive/Cargo.toml",
+        "sha256": "c42bbf13903064762559ea8067a297695e2bfc85054b6dba7c609317f8145095"
+      },
+      {
+        "path": "pest_derive/Cargo.toml.orig",
+        "sha256": "4e64b284a244dbdaa6c8a90fcb02ecc3cbf21624743fd71572d91ee06b750fa8"
+      },
+      {
+        "path": "pest_derive/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "path": "pest_derive/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "path": "pest_derive/_README.md",
+        "sha256": "70cf0deb95be1c0434653acaada5c9fe88b3d9331490ae7b7fdc1970b4ca8750"
+      },
+      {
+        "path": "pest_derive/examples/base.pest",
+        "sha256": "949b57af96904b47da714890dd1ab5ce8937a92aac71be1b5cc3c3573198ad24"
+      },
+      {
+        "path": "pest_derive/examples/calc.pest",
+        "sha256": "4347730e9c77c74545b205e8aa5a1128c064056eb6bfe47d31d3e0f76d9c25ea"
+      },
+      {
+        "path": "pest_derive/examples/calc.rs",
+        "sha256": "b41bd6264e49a65d63579654182c21d97830c684e2612e237cf8e08b3f574404"
+      },
+      {
+        "path": "pest_derive/examples/help-menu.pest",
+        "sha256": "901550581cf040a346c78b64a3320e34da5e4b3941b127ba81820de0dedd2906"
+      },
+      {
+        "path": "pest_derive/examples/help-menu.rs",
+        "sha256": "bffab5473ab4bf01027b0ee3f466d79a7120276804babf5c9d2d4c3ab4ff36fa"
+      },
+      {
+        "path": "pest_derive/src/lib.rs",
+        "sha256": "e295991ccf595b8243ec450895be667b44408a0ad8b3d150b7124654dd86f87e"
+      },
+      {
+        "path": "pest_derive/tests/grammar.pest",
+        "sha256": "fed7f34edbbb9cb1a95a6027a71dc8d1468138794f71277c7af1615ea00bb49e"
+      },
+      {
+        "path": "pest_derive/tests/grammar.rs",
+        "sha256": "3a004af1ce1485f2b4f2bae002c6c3fa6cea7179643aa768e929e29c1b45f4c8"
+      },
+      {
+        "path": "pest_derive/tests/grammar_inline.rs",
+        "sha256": "349527e75a1fc10e0208d3d88cbac427dd5999b8a2a79d2b9c981e73af22da37"
+      },
+      {
+        "path": "pest_derive/tests/implicit.pest",
+        "sha256": "18cd082b71214f7d6bbf32fcf4cd9e3a0b10f99212a640db5327deddb434925e"
+      },
+      {
+        "path": "pest_derive/tests/implicit.rs",
+        "sha256": "b2d31774061608d86940e23a572f24f8f7dfc4694cdbda4d2b598f025788b80c"
+      },
+      {
+        "path": "pest_derive/tests/lists.pest",
+        "sha256": "96d90ad5eb7b14648fa8720f0a48e680327080b07251a4dd74e1a023625e9c1a"
+      },
+      {
+        "path": "pest_derive/tests/lists.rs",
+        "sha256": "2dc0cb9c07f5b077743ce9313488599347061ea486e0f5160bff50b3d07ca72c"
+      },
+      {
+        "path": "pest_derive/tests/nested_expr.pest",
+        "sha256": "6fb70c2ee63a38e5f16249ced2ed7f8e9da74cbbdbe0fa4fc3675ce5b436f22b"
+      },
+      {
+        "path": "pest_derive/tests/nested_expr.rs",
+        "sha256": "b641d8f781be297a8869fc79947f07408ac669734a3584a3b0b3f5f803a2d251"
+      },
+      {
+        "path": "pest_derive/tests/oneormore.pest",
+        "sha256": "6599ad31c3e81da6abf05929d7c1a2c8ba63ffea7fa41898e9385f8142d765ad"
+      },
+      {
+        "path": "pest_derive/tests/oneormore.rs",
+        "sha256": "0379e54652714b6434560707961da2fd679f964bd9700408452fa6b57d6d1a1c"
+      },
+      {
+        "path": "pest_derive/tests/opt.pest",
+        "sha256": "d9197350c125110e621ddc6c9ee7f558b3faca41dd57f5e86a94aa6ede724175"
+      },
+      {
+        "path": "pest_derive/tests/opt.rs",
+        "sha256": "497d5deb203346d5de65f2cdfb3e310943d495c6897f82dda887122209db203b"
+      },
+      {
+        "path": "pest_derive/tests/reporting.pest",
+        "sha256": "f5bc8405ea117b76338e0003e359731a8aaf1a36672f31a6a639a4e67a65e331"
+      },
+      {
+        "path": "pest_derive/tests/reporting.rs",
+        "sha256": "8b88238dc33abff5dbc76434a7468dceeb9db3dfa8826d44c8ea1d13d52431e8"
+      },
+      {
+        "path": "pest_derive/tests/surround.pest",
+        "sha256": "943148555184b0e96cafd76993965e9b9ce20bfddde32fb9b0864e94c08f1dab"
+      },
+      {
+        "path": "pest_derive/tests/surround.rs",
+        "sha256": "46150ce9b2a74ef2c405a1af920d55919110d6846118e4b8bfbe78725346fcac"
+      },
+      {
+        "path": "pest_generator/.cargo_vcs_info.json",
+        "sha256": "681651774dd60a8554bdfe6f1b8a909bf111275e53ba3fd51301df34c96ce975"
+      },
+      {
+        "path": "pest_generator/Cargo.toml",
+        "sha256": "9741a33ca7f299a280690ff9081a180c7d528209bbe0a69970a308a83eb3728c"
+      },
+      {
+        "path": "pest_generator/Cargo.toml.orig",
+        "sha256": "1b0db358dd96257e4c2058a3eb062bdedc15fba7b9902aa26fd740e03d63c654"
+      },
+      {
+        "path": "pest_generator/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "path": "pest_generator/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "path": "pest_generator/_README.md",
+        "sha256": "ac20f290c646ee2b534f2e1c84f009312f6f54df640061a0bd3275c0e2e9a4ac"
+      },
+      {
+        "path": "pest_generator/src/docs.rs",
+        "sha256": "daafd79ca74a7244edb7ee43918415b3fb3a5d6dcdcfbec91cec87767c7d4f7a"
+      },
+      {
+        "path": "pest_generator/src/generator.rs",
+        "sha256": "3cc7a8d789f9034d149591bae2bf7db5d5584e5f00a8fec5971a162705de31fc"
+      },
+      {
+        "path": "pest_generator/src/lib.rs",
+        "sha256": "63db5036131d7453452d6c466bff36949e476f748d09d8dcc127172a5df8ef6b"
+      },
+      {
+        "path": "pest_generator/src/macros.rs",
+        "sha256": "897d9004449b1c219f17c079630a790f3de1a27f61bc6a03cd777a163a6a1fba"
+      },
+      {
+        "path": "pest_generator/src/parse_derive.rs",
+        "sha256": "44fd33409a368c740d98e4eafba49db2da584dff9cda33b3de640b532a974f12"
+      },
+      {
+        "path": "pest_generator/tests/base.pest",
+        "sha256": "30f6965031bc52937114f60233a327e41ccc43429ae41a8e40c7b7c8006c466f"
+      },
+      {
+        "path": "pest_generator/tests/test.pest",
+        "sha256": "f3fea8154a9a26c773ab8392685039d0d84bd845587bb2d42b970946f7967ee8"
+      },
+      {
+        "path": "pest_meta/.cargo_vcs_info.json",
+        "sha256": "0cbd1186f501ed4e1f59b121389d099a40b1e249e5e0776a21104afb0e09d23b"
+      },
+      {
+        "path": "pest_meta/Cargo.toml",
+        "sha256": "94436bc87d564decd71d8253259a836acca94a02b9868830ea09051da82c286c"
+      },
+      {
+        "path": "pest_meta/Cargo.toml.orig",
+        "sha256": "2eddf2c61037f8c00f7db9feb2abdaa93dda83f12d3f53e8cf731fbe5953b7cf"
+      },
+      {
+        "path": "pest_meta/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "path": "pest_meta/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "path": "pest_meta/_README.md",
+        "sha256": "56e92914b916ddfad8fbfbc5dcdb34ea9177fd3a5eb529c14a8f2df9b4e06210"
+      },
+      {
+        "path": "pest_meta/src/ast.rs",
+        "sha256": "cc1ec02a0b8b2ddaf91fa8b19d609261e8f1a0c7f64a8c8f9b1d1520ccaf9a76"
+      },
+      {
+        "path": "pest_meta/src/grammar.pest",
+        "sha256": "de7fb331b470a80eb0260c810f2ec080bb0aedf3c076407405581ab4964c3c29"
+      },
+      {
+        "path": "pest_meta/src/grammar.rs",
+        "sha256": "56f29250e539d9aa3d0dc5623f05567a13804fdaac577ad1d02c47fab991fc44"
+      },
+      {
+        "path": "pest_meta/src/lib.rs",
+        "sha256": "78e764165403d1458203b96a61872d76b4f8e7b14df4c16763147d050f0f1c6b"
+      },
+      {
+        "path": "pest_meta/src/optimizer/concatenator.rs",
+        "sha256": "ab613bedc7001ab2057a8afee295ee72fc5ba7fc1017f6806477b8caa37af3c8"
+      },
+      {
+        "path": "pest_meta/src/optimizer/factorizer.rs",
+        "sha256": "b79591db09a2066315f30398a5a2911db19c982ce49bbc7aa6acce894b4e3ede"
+      },
+      {
+        "path": "pest_meta/src/optimizer/lister.rs",
+        "sha256": "01acfdcadd197c6a1d9dcf313ea9d0bf13983ef34a1c8638e5b439036b7ee924"
+      },
+      {
+        "path": "pest_meta/src/optimizer/mod.rs",
+        "sha256": "eb4fe5e43cad3b740aa6357935c7b20200f77a7c8a90462a3a4202666580da14"
+      },
+      {
+        "path": "pest_meta/src/optimizer/restorer.rs",
+        "sha256": "04c966b5add5b4b48eb7ffe5d4e3c05729fb09478609e6c77c6b723ec17dbd64"
+      },
+      {
+        "path": "pest_meta/src/optimizer/rotator.rs",
+        "sha256": "08da3716296a6bd7d1872b3dacd961814b87854cdd0d9c714974507fe7aca307"
+      },
+      {
+        "path": "pest_meta/src/optimizer/skipper.rs",
+        "sha256": "d786647fa1fdd541015bc195f9ff18ea5618ccca9dcb70ee13638813a89c5936"
+      },
+      {
+        "path": "pest_meta/src/optimizer/unroller.rs",
+        "sha256": "f032acb6b13cfd12aaada312209db8c23e54d5159d9e7283c59887fe5b03aba0"
+      },
+      {
+        "path": "pest_meta/src/parser.rs",
+        "sha256": "a5b967179dcd1a8e3e8deb3940342e8f7a1ed8033ec98c6e8d4491e8cf5fdda3"
+      },
+      {
+        "path": "pest_meta/src/validator.rs",
+        "sha256": "3e955e5737232d7ad7adac3d578cf10e71924760fdad5d4cb6a4f7fc469f053a"
+      },
+      {
+        "path": "pest_meta/src/validator/stack_loops.rs",
+        "sha256": "8eea9b6de8904c78f93bcd799647c6e2ffee03e79e10fe2130e840845e1d0b21"
+      },
+      {
+        "path": "tera/.cargo_vcs_info.json",
+        "sha256": "000a2a4430bf0c0b66fa9d4e6307b2c335d19f94dd28c49ea0390c26975db3a6"
+      },
+      {
+        "path": "tera/CHANGELOG.md",
+        "sha256": "1ad63b204035771dadb8e7ecf56e1eab7af6fdb8dafc1f342af47bc996386e1c"
+      },
+      {
+        "path": "tera/Cargo.toml",
+        "sha256": "0696960ccabcffb06c67c1409081c3537d7906ac74461b0f480e2a9a109872ec"
+      },
+      {
+        "path": "tera/Cargo.toml.orig",
+        "sha256": "8f6357ef29e94f8c065695de3388aabc5bb57993d2e05049e7d841f9c71441f5"
+      },
+      {
+        "path": "tera/LICENSE",
+        "sha256": "8a51762984f85322bcd303a36eb0108a4bc9314e8f060a6794e2f2777b05eed5"
+      },
+      {
+        "path": "tera/README.md",
+        "sha256": "cf44fdb6449548fe8bb2d4c707544536a3f95dcac3766d031cbb2f0e231a1a5c"
+      },
+      {
+        "path": "tera/src/builtins/filters/array.rs",
+        "sha256": "f3898a5800cb02675edc4246ecd276a202e12a5e701a25345bbac45730e02362"
+      },
+      {
+        "path": "tera/src/builtins/filters/common.rs",
+        "sha256": "1d5a0b4b14283c48c15b63e6355c0ad5f561e3aa53fee8c3ef46ebab7a6ce896"
+      },
+      {
+        "path": "tera/src/builtins/filters/mod.rs",
+        "sha256": "c43a98c02fb6fd6a004a83a4ec354776f607e06ea49455cbf2244d8e2eae0813"
+      },
+      {
+        "path": "tera/src/builtins/filters/number.rs",
+        "sha256": "b48ba23dca754a7fc604dc4a9741d3fa50fe2532baecc27eed3fde360b1b252b"
+      },
+      {
+        "path": "tera/src/builtins/filters/object.rs",
+        "sha256": "a8a6de49cad8620a67816dc556825fef52c8c2f0ef540fd168a2752f37ec5909"
+      },
+      {
+        "path": "tera/src/builtins/filters/string.rs",
+        "sha256": "86bb49ee317c8fa524d9b19453b7d2a62eff272e8689c4d5a0c4d47aabba23b6"
+      },
+      {
+        "path": "tera/src/builtins/functions.rs",
+        "sha256": "24fe470f90b0eeb6ec49a34fbe8ed8e8a896d5fe2c477584812609645182612c"
+      },
+      {
+        "path": "tera/src/builtins/mod.rs",
+        "sha256": "c4ceef5b71551ba03d13fbd13c38fac8bbd400a876c2231bf0c147be5aff7961"
+      },
+      {
+        "path": "tera/src/builtins/testers.rs",
+        "sha256": "531e9b02a0048960291f9b85bf57d081b856a9ef0f5f97b94e1302b503412276"
+      },
+      {
+        "path": "tera/src/context.rs",
+        "sha256": "334dbb5405370c9b21cda873003b1aaaffb63a6d02f5359d0c0abaa84860647d"
+      },
+      {
+        "path": "tera/src/errors.rs",
+        "sha256": "a740e646fd10eead99791eadbd39e433c1f9a6521c9680f061d78ffa28b3784c"
+      },
+      {
+        "path": "tera/src/filter_utils.rs",
+        "sha256": "a4e03951dac8e117acdce28b3d74ebeaec3c0739a97c23a5c74e7d3dea34c6cf"
+      },
+      {
+        "path": "tera/src/lib.rs",
+        "sha256": "3a872c28c7ebffe9f004e7e494be7bf4c45fa3d4334eee20ff75aa757a56321a"
+      },
+      {
+        "path": "tera/src/macros.rs",
+        "sha256": "e46ee0d8f0974e9945dbf594eb71e81520fc4ac1968bd10c285e3c9357ea6558"
+      },
+      {
+        "path": "tera/src/observation.rs",
+        "sha256": "9cb49a5a3c91fe6741ad6e478127ed3c1129f9eb1bfb8ce05b96af60ec3f340b"
+      },
+      {
+        "path": "tera/src/parser/ast.rs",
+        "sha256": "ec87d71316f7759a0004e4ba2c7ab9907984cd8d67278dd705a7cb32afef7540"
+      },
+      {
+        "path": "tera/src/parser/mod.rs",
+        "sha256": "ea2b98f3df61c7cad423aa36def76d5df58985a30f9dc714997bcf27e0033d09"
+      },
+      {
+        "path": "tera/src/parser/tera.pest",
+        "sha256": "4bca7c93833f6e931ab26a89ca395f94407a2d3582c2c3b65f59f94b5a6868c1"
+      },
+      {
+        "path": "tera/src/parser/tests/errors.rs",
+        "sha256": "1542b6ac44184a0ef858f9643317dfe50c1d13ca724e6ba7b8ed84a0d43149f8"
+      },
+      {
+        "path": "tera/src/parser/tests/lexer.rs",
+        "sha256": "b1c7b5f62d5e4dfd1a5de9decc278a962a63f8580b23813ab6eb79ef874a6d08"
+      },
+      {
+        "path": "tera/src/parser/tests/mod.rs",
+        "sha256": "82b10e60d4d1d9125db7dbf31c49cb4c7ae8e0b4b4e4df814c03101bd4da9e0e"
+      },
+      {
+        "path": "tera/src/parser/tests/parser.rs",
+        "sha256": "0f9d93a73316bd0be172757ad47a653ef172e8f7dad80ce58e72283d985ce2d3"
+      },
+      {
+        "path": "tera/src/parser/tests/whitespace.rs",
+        "sha256": "e58090e10ee6cd6d02e66ab9b241d920a7944760a5cdda0f75818b1684478c98"
+      },
+      {
+        "path": "tera/src/parser/whitespace.rs",
+        "sha256": "0bb4294203aab13e1a6c9fd9b2e09f3e8042164b8d580aa5d14fb43ddedb20f3"
+      },
+      {
+        "path": "tera/src/renderer/call_stack.rs",
+        "sha256": "97751e0a3ad17d9c66df4b87ff10eddede6226a498b5ea22e63ca482d06aa659"
+      },
+      {
+        "path": "tera/src/renderer/for_loop.rs",
+        "sha256": "ea87ba2b359b78ba9d46f7d678ac1f2a012917e52a8b0b9c89bb37742f5a2403"
+      },
+      {
+        "path": "tera/src/renderer/macros.rs",
+        "sha256": "fa51112153f5079a7f4ef397cca6fa11923714501ac9c9732e917790366ba4f1"
+      },
+      {
+        "path": "tera/src/renderer/mod.rs",
+        "sha256": "60cd6c695184a29979c4ce745ba317fff5e705656a756b22e467ce9248ce0e6b"
+      },
+      {
+        "path": "tera/src/renderer/processor.rs",
+        "sha256": "504eaf1f5c9b8536423ae0741d913a0d85e7b47e5749655fdbe53114324bd55d"
+      },
+      {
+        "path": "tera/src/renderer/square_brackets.rs",
+        "sha256": "48f1566a47ea953b50b22d3026ee6c1651b4847c272022a51fdd876c87581918"
+      },
+      {
+        "path": "tera/src/renderer/stack_frame.rs",
+        "sha256": "b04310445a2421dfbb82c136f1e03370c25f10289aa5bd18886212e860b741f2"
+      },
+      {
+        "path": "tera/src/renderer/tests/basic.rs",
+        "sha256": "50e4a4b06e987d00ab8738ac115368e64d6f65defe812b6f5a60d94d2d4255af"
+      },
+      {
+        "path": "tera/src/renderer/tests/errors.rs",
+        "sha256": "119782ebb32a54dfb6782519dcfb50a603e64ff4188bf4af0708d4ae05026c90"
+      },
+      {
+        "path": "tera/src/renderer/tests/inheritance.rs",
+        "sha256": "e00e7e572a36d9bd42d37a49c5118d0a301d960f38ec4c2d7b4292d18c2e1c0c"
+      },
+      {
+        "path": "tera/src/renderer/tests/macros.rs",
+        "sha256": "129139a097590d5c998f70f13c38bf9e55549bd313d2a0eba67e17a4985c0676"
+      },
+      {
+        "path": "tera/src/renderer/tests/mod.rs",
+        "sha256": "624bc7f1d801d8f7b5ff34c6ecf55cc92933ef6f2e52a01d32b81b6a6ca14c5c"
+      },
+      {
+        "path": "tera/src/renderer/tests/square_brackets.rs",
+        "sha256": "2241bfb53e636e8233680966f9164c4e9c2b6b21973b4ec47114bc949a6fe59d"
+      },
+      {
+        "path": "tera/src/renderer/tests/whitespace.rs",
+        "sha256": "3cc7176e3b58e934d72a2d30a9461ceb7044687fc537678b499bac7ebfd03dbb"
+      },
+      {
+        "path": "tera/src/storage.rs",
+        "sha256": "cf243555a1cafde3e23010ff44f496cc4ec2455c6da58da34e6816eff7d435dd"
+      },
+      {
+        "path": "tera/src/template.rs",
+        "sha256": "c359afd3f9a592bd5e9f7c2e382e548a6495f7548b97e1113addfc0afe0ac31f"
+      },
+      {
+        "path": "tera/src/tera.rs",
+        "sha256": "31d2ab629e8fc0e87fbb5f46363cc18fb9a3f964e82c0bf087ca78eaa9d8d55e"
+      },
+      {
+        "path": "tera/src/utils.rs",
+        "sha256": "8a005540c541cd8d9059f086f29c1758b1f208ed62777e70b5a9b85882c04cc0"
+      }
+    ]
+  }
+}

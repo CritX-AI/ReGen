@@ -1,0 +1,8 @@
+html { color-scheme: light dark; font: 100%/1.6 system-ui, sans-serif; }
+body { margin: auto; max-width: 72ch; padding: 1rem clamp(1rem, 4vw, 3rem); }
+header, footer { margin-block: 1.5rem; }
+h1, h2, h3 { line-height: 1.2; margin-block-start: 1.5em; }
+.table-scroll, pre { overflow: auto; }
+th, td { text-align: start; vertical-align: top; padding: .3em .6em; }
+img, svg { max-width: 100%; }
+:focus-visible { outline-offset: .2em; }

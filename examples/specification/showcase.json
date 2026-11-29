@@ -1,0 +1,168 @@
+{
+  "format": "regen.static-showcase/1",
+  "title": "From specification to requirement set",
+  "summary": "Read the statement and acceptance condition under each ID. Use the IDs to match requirements across exports.",
+  "artifacts": [
+    {
+      "id": "spec",
+      "label": "Specification",
+      "href": "entries.md",
+      "role": "input",
+      "media_type": "text/markdown",
+      "bytes": 346,
+      "sha256": "3f22500ad20f6cec85a658d585de54099f1b4f20253194dc2a717857d90c2e0d"
+    },
+    {
+      "id": "output",
+      "label": "Requirement set",
+      "href": "entries-set.json",
+      "role": "output",
+      "media_type": "application/json",
+      "bytes": 562,
+      "sha256": "85a4ef01a276c60b2dce1d4fe3ce60d9500588d0317028eb2849c228e26d4d46"
+    },
+    {
+      "id": "record",
+      "label": "Import report",
+      "href": "entries-import.json",
+      "role": "evidence",
+      "media_type": "application/json",
+      "bytes": 693,
+      "sha256": "3c359532c7e3ce72f47158d92d2df48775636671ddacdf913f73606932f95711"
+    }
+  ],
+  "relations": [
+    {
+      "to": "output",
+      "label": "Import",
+      "from": "spec",
+      "check": {
+        "title": "From specification to requirement set",
+        "summary": "Read the statement and acceptance condition under each ID. Use the IDs to match requirements across exports.",
+        "counts": [
+          {
+            "title": "Requirements with an identifier",
+            "value": 3,
+            "outcome": "held"
+          },
+          {
+            "title": "Requirements with a statement",
+            "value": 3,
+            "outcome": "held"
+          },
+          {
+            "title": "Requirements with acceptance",
+            "value": 3,
+            "outcome": "held"
+          },
+          {
+            "title": "Requirements with strength",
+            "value": 3,
+            "outcome": "held"
+          },
+          {
+            "title": "Undeclared domain",
+            "value": 1
+          },
+          {
+            "title": "Undeclared targets",
+            "value": 2
+          },
+          {
+            "title": "Skipped entries (expected none)",
+            "value": 0,
+            "outcome": "held"
+          }
+        ],
+        "groups": [
+          {
+            "title": "REQ-SET-1",
+            "fields": [
+              {
+                "label": "Identifier",
+                "value": "REQ-SET-1"
+              },
+              {
+                "label": "Statement",
+                "value": "Keep entry names."
+              },
+              {
+                "label": "Acceptance",
+                "value": "Names match the input."
+              },
+              {
+                "label": "Strength",
+                "value": "V2"
+              },
+              {
+                "label": "Domain",
+                "value": "entries"
+              },
+              {
+                "label": "Targets",
+                "value": "list"
+              }
+            ]
+          },
+          {
+            "title": "REQ-SET-2",
+            "fields": [
+              {
+                "label": "Identifier",
+                "value": "REQ-SET-2"
+              },
+              {
+                "label": "Statement",
+                "value": "Preserve entry order."
+              },
+              {
+                "label": "Acceptance",
+                "value": "The first entry stays first."
+              },
+              {
+                "label": "Strength",
+                "value": "V1"
+              },
+              {
+                "label": "Domain",
+                "value": "entries"
+              },
+              {
+                "label": "Undeclared",
+                "value": "targets"
+              }
+            ]
+          },
+          {
+            "title": "REQ-SET-3",
+            "fields": [
+              {
+                "label": "Identifier",
+                "value": "REQ-SET-3"
+              },
+              {
+                "label": "Statement",
+                "value": "Keep empty entries."
+              },
+              {
+                "label": "Acceptance",
+                "value": "An empty entry remains in the list."
+              },
+              {
+                "label": "Strength",
+                "value": "V2"
+              },
+              {
+                "label": "Undeclared",
+                "value": "domain, targets"
+              }
+            ]
+          }
+        ],
+        "outcome": "held",
+        "evidence": "record"
+      }
+    }
+  ],
+  "notes": []
+}

@@ -1,0 +1,131 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Term help (regen-terms.js) and the glossary page of regen_render::terms.
+   Off by default: a mark carries no style until the reader turns help on. Every
+   colour comes from the host's tokens (the guide's --ink, --cx-muted-ink, --line,
+   --surface, --focus, --signal), with neutral fallbacks for other hosts; a host may
+   override --regen-terms-mark, --regen-terms-link and --regen-terms-tip-*.
+   Nothing here reserves space: marks are decorations of text in place, the
+   explanation is an overlay above the page. */
+
+/* Hints: a quiet dotted underline in a muted tone. */
+:root[data-regen-terms="hints"] .regen-term[data-regen-mark="hints"] {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: max(1px, .0625em);
+  text-underline-offset: .24em;
+  text-decoration-color: var(--regen-terms-mark, color-mix(in srgb, var(--cx-muted-ink, currentColor) 72%, transparent));
+  text-decoration-skip-ink: auto;
+  cursor: help;
+}
+:root[data-regen-terms="hints"] .regen-term[data-regen-mark="hints"]:hover,
+:root[data-regen-terms="hints"] .regen-term[data-regen-mark="hints"][aria-describedby] {
+  text-decoration-color: currentColor;
+}
+.regen-term[data-regen-mark="hints"]:focus-visible {
+  outline: 2px solid var(--focus, Highlight);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Links: the text keeps its colour; a thin solid underline in the link tone. */
+.regen-term-link {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: max(1px, .0625em);
+  text-underline-offset: .24em;
+  text-decoration-color: var(--regen-terms-link, color-mix(in srgb, var(--context-ink, currentColor) 60%, transparent));
+}
+.regen-term-link:hover { text-decoration-color: currentColor; }
+.regen-term-link:focus-visible { outline: 2px solid var(--focus, Highlight); outline-offset: 2px; border-radius: 2px; }
+
+/* The explanation: one overlay at the term, never in the flow. */
+.regen-terms-tip {
+  position: fixed;
+  inset: auto;
+  z-index: 40;
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: min(23rem, calc(100vw - 1.5rem));
+  margin: 0;
+  padding: .625rem .75rem .6875rem;
+  overflow: visible;
+  border: 1px solid var(--regen-terms-tip-line, var(--line-strong, #8a9099));
+  border-radius: var(--radius-control, 6px);
+  background: var(--regen-terms-tip-plane, var(--surface, Canvas));
+  color: var(--regen-terms-tip-ink, var(--ink, CanvasText));
+  box-shadow: 0 .875rem 1.75rem -1.125rem color-mix(in srgb, #000 60%, transparent);
+  font: 400 .875rem/1.5 var(--cx-content, system-ui, sans-serif);
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.regen-terms-tip[hidden] { display: none; }
+.regen-terms-tip p { margin: 0; }
+.regen-terms-tip > * + * { margin-block-start: .3125rem; }
+.regen-terms-tip-term { color: var(--regen-terms-tip-ink, var(--ink, CanvasText)); }
+.regen-terms-tip-term dfn { font-style: normal; font-weight: 650; }
+.regen-terms-tip-concept { color: var(--cx-muted-ink, GrayText); font-size: .8125rem; }
+.regen-terms-tip-definition { color: var(--regen-terms-tip-ink, var(--ink, CanvasText)); }
+.regen-terms-tip code { font-family: var(--cx-code, ui-monospace, monospace); font-size: .9em; overflow-wrap: anywhere; }
+.regen-terms-tip-follow { color: var(--cx-muted-ink, GrayText); font-size: .8125rem; }
+.regen-terms-tip-open {
+  display: inline-block;
+  color: var(--context-ink, LinkText);
+  font-size: .8125rem;
+  text-decoration-line: underline;
+  text-underline-offset: .2em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .regen-terms-tip { transition: opacity 120ms ease-out; }
+  @starting-style { .regen-terms-tip { opacity: 0; } }
+}
+
+/* The settings, inside a host's options panel. */
+.regen-terms-settings { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2rem; align-items: start; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.regen-terms-settings[hidden], .regen-terms-filters[hidden] { display: none; }
+.regen-terms-filters { display: contents; }
+.regen-terms-domains { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .25rem 1rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.regen-terms-domains > legend { grid-column: 1 / -1; padding: 0; margin-block-end: .375rem; font-size: var(--cx-label-size, .875rem); font-weight: 600; }
+.regen-terms-settings .caption, .regen-terms-settings [role="status"] { grid-column: 1 / -1; margin: 0; }
+.regen-terms-settings [role="status"]:empty { display: none; }
+
+/* The glossary page. */
+.regen-glossary-entries { margin: 0 0 2rem; padding: 0; }
+.regen-glossary-entry { padding-block: .875rem; border-block-start: 1px solid var(--line, color-mix(in srgb, currentColor 18%, transparent)); scroll-margin-block-start: 1.5rem; }
+.regen-glossary-entry > dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; margin: 0; font-weight: 650; }
+.regen-glossary-entry dfn { font-style: normal; }
+.regen-glossary-qualifier { color: var(--cx-muted-ink, GrayText); font-weight: 400; }
+.regen-glossary-entry > dd { margin: .3125rem 0 0; }
+.regen-glossary-entry > dd > p { margin-block: .3125rem 0; }
+.regen-glossary-forms, .regen-glossary-meta, .regen-glossary-related {
+  color: var(--cx-muted-ink, GrayText);
+  font-size: var(--cx-label-size, .875rem);
+  line-height: 1.5;
+}
+.regen-glossary-instances { margin: .625rem 0 0; padding-inline-start: 1rem; border-inline-start: 2px solid var(--line, color-mix(in srgb, currentColor 18%, transparent)); }
+.regen-glossary-instances > .regen-glossary-entry { padding-block: .5rem; border-block-start: 0; }
+.regen-glossary-entry:target > dt dfn { text-decoration: underline 2px var(--signal, Highlight); text-underline-offset: .3em; }
+.regen-terms-choice {
+  margin-inline-start: auto;
+  max-inline-size: 100%;
+  padding: .125rem .375rem;
+  border: 1px solid var(--line, color-mix(in srgb, currentColor 25%, transparent));
+  border-radius: var(--radius-control, 6px);
+  background: transparent;
+  color: var(--cx-muted-ink, inherit);
+  font: 400 .8125rem/1.4 var(--cx-content, inherit);
+}
+.regen-terms-choice[hidden] { display: none; }
+
+@media print {
+  :root[data-regen-terms] .regen-term[data-regen-mark] { text-decoration: none; cursor: auto; }
+  :root[data-regen-terms] .regen-term-link { color: inherit; text-decoration: none; }
+  .regen-terms-tip, .regen-terms-choice, .regen-terms-settings { display: none !important; }
+}
+@media (forced-colors: active) {
+  :root[data-regen-terms="hints"] .regen-term[data-regen-mark="hints"] { text-decoration-color: CanvasText; }
+  .regen-term-link, .regen-terms-tip-open { color: LinkText; text-decoration-color: LinkText; }
+  .regen-terms-tip { border-color: CanvasText; background: Canvas; color: CanvasText; box-shadow: none; }
+  .regen-glossary-entry:target > dt dfn { text-decoration-color: Highlight; }
+}

@@ -1,0 +1,12 @@
+{
+  "format": "regen.upstream-files/1",
+  "suite": "sass-spec",
+  "count": 4,
+  "bytes": 3295,
+  "files": [
+    {"path": "sass-spec/LICENSE", "bytes": 1088, "sha256": "d51e586775405c2734ca4c0b39cd70c5184a9011f880339a15f84690f479a106", "archive": "source", "member": "LICENSE"},
+    {"path": "sass-spec/spec/parser/indentation.hrx", "bytes": 1458, "sha256": "1ede3b914c41d171b73df58394d1d97f6bc230c5245d28c71dace90c03143b4f", "archive": "source", "member": "spec/parser/indentation.hrx"},
+    {"path": "sass-spec/spec/variables/normalize.hrx", "bytes": 673, "sha256": "c1c99251f9a289653b0f71659e4dbe278a5dd3f77f2d4704079ee708f50f1f5a", "archive": "source", "member": "spec/variables/normalize.hrx"},
+    {"path": "sass-spec/spec/variables/semicolon.hrx", "bytes": 76, "sha256": "5031752660ef855da0157b24b8a69e469fc6d47d0399109b8159bb1eb5630abb", "archive": "source", "member": "spec/variables/semicolon.hrx"}
+  ]
+}

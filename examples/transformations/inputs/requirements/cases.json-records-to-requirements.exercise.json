@@ -1,0 +1,51 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "JSON records to the requirements view: every rule",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "records",
+   "label": "records",
+   "input": "inputs/requirements/witness/records.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "unmapped",
+   "label": "unmapped",
+   "input": "inputs/requirements/witness/records.unmapped.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "records_member_unmapped"
+   }
+  },
+  {
+   "id": "kind",
+   "label": "kind",
+   "input": "inputs/requirements/witness/records.kind.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "records_value_kind"
+   }
+  },
+  {
+   "id": "identifier",
+   "label": "identifier",
+   "input": "inputs/requirements/witness/records.identifier.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "records_identifier"
+   }
+  },
+  {
+   "id": "null",
+   "label": "null",
+   "input": "inputs/requirements/witness/records.null.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "records_null"
+   }
+  }
+ ]
+}

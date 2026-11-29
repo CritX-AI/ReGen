@@ -1,0 +1,23 @@
+{
+  "title": "Start",
+  "description": "Eine kleine Website in zwei Sprachen. Lokal erzeugt, ohne JavaScript und auch ohne Internet lesbar.",
+  "data": {
+    "heading": "Eine Website aus deinen Dateien.",
+    "sections": [
+      {
+        "heading": "Hier anfangen",
+        "paragraphs": [
+          "Diese Beispielwebsite besteht aus einer Startseite und einer Anleitung zum Bearbeiten, jeweils auf Deutsch und Englisch. Die Seitennavigation führt zur Anleitung. Über die Sprachauswahl wechselst du zur Übersetzung der gerade geöffneten Seite.",
+          "Alle Links führen zu den erzeugten HTML-Dateien. Du kannst die Website direkt im Browser öffnen, in einen anderen Ordner kopieren oder ausdrucken. Ein Webserver ist dafür nicht nötig."
+        ]
+      },
+      {
+        "heading": "Klein genug zum Verstehen",
+        "paragraphs": [
+          "Die Inhalte liegen in JSON-Dateien. Eine gemeinsame HTML-Vorlage bestimmt den Aufbau, eine CSS-Datei die Gestaltung. Du brauchst weder ein Theme noch ein Konto oder einen zusätzlichen Dienst.",
+          "Beginne mit einem Absatz und baue die Website erneut. Unter „Seiten bearbeiten“ findest du die Dateien und den passenden Befehl."
+        ]
+      }
+    ]
+  }
+}

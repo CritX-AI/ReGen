@@ -1,0 +1,42 @@
+{
+  "format": "regen.assets-conformance-obligations/1",
+  "execution_results": [],
+  "qualification": "not_run",
+  "profile_source": "exact regen_core::PROFILES_BYTES, including profile family_ids and grammar_source_inventory; bind its bytes independently before execution",
+  "profiles": ["asset-inventory-and-opaque-copy", "css-pinned-asset-transform", "javascript-pinned-asset-transform"],
+  "family_rule": "Every exact selected profile.family_ids member, without filtering to the seed corpus or observed productions",
+  "operation_rule": "Every exact selected profile.operations member. The opaque profile includes parse, index, transform and compare: all 12 families x 4 operations x 6 universes x 9 case classes (2592 cells), retaining explicit nonapplicability reasons. Parse/Index add 1296 cells to the historical two-operation population; never reuse that reduced population.",
+  "universes": ["source_bytes", "lexical_trivia", "syntax", "typed_values", "program_branches", "domain_obligations"],
+  "case_classes": ["admitted_positive", "negative_or_recovery", "equivalent_lexical", "changed_value", "empty", "limit_boundary", "chunk_boundary", "resource_boundary", "inverse_isolation"],
+  "cell_id": "lowercase SHA256 of UTF8(profile + NUL + family + NUL + operation + NUL + universe + NUL + case_class)",
+  "population_rule": "Exact Cartesian product. Retain every cell, occurrence, alternative, context and lexical transition; explicit reason for each genuinely nonapplicable zero denominator. No fixture count, parser success, reflected-field list, enum/function census, source corpus membership or single native target establishes completeness.",
+  "source_census": {
+    "css": "Every admitted native CSS AST variant and lexer token kind, selector/rule/declaration/value alternative, original opaque rule, notice, URL/import occurrence, recovery interval and enabled optimizer transformation",
+    "javascript": "Every admitted native expression/statement/binding alternative in explicit script/module context, original scope/name/reference structure, all literals/operators/control-flow/exception/async/generator forms, regex/template rescans, comments/hashbang/ASI, accepted future syntax and every enabled optimizer transformation; TS/JSX are rejected, not automatically selected",
+    "sass": "Every admitted SCSS and indented Sass statement/expression/value/import/module/control alternative, native lexical scanner operation and original unexecuted source branch, tuple/record fields and deterministic superclass-field traversal; compiled CSS is a separate genuine CSS-parser projection, never a replacement source tree",
+    "classification": "Independent pinned-source grammar classifier preassigns admitted, invalid, exact opaque handling, or justified nonapplicability. Syntactic validity is independent of pure-operation effect denial. Source-only TS/JSX/internal helper variants require explicit applicability reasoning, never wholesale grammar waiver. Retained upstream test literals may be classified as source evidence; never execute their test bodies."
+  },
+  "operators": {
+    "negative_or_recovery": "At every independently classified token: delete first scalar, replace it with NUL/space/double-quote/single-quote/colon/closing-brace, truncate before/after; byte-deduplicate. Independently classify, never assume every mutation invalid. CSS/JS recovery cannot become completed input.",
+    "equivalent_lexical": "Every admitted trivia interval: empty/space/tab/LF/CRLF; every admitted escape/spelling alternative. Preserve BOM, Unicode scalar and combining sequence cases, identifier/string/regex/template escapes, source modes, CSS whitespace-sensitive selectors/custom values and Sass indentation/interpolation. Byte comparison must differ when bytes differ.",
+    "changed_value": "Individually mutate every actual typed leaf, occurrence, declaration/binding, branch condition, literal, URL/request, notice and inventory decision; retain independently bound source and expected strict relation. Include constant-true comparator, dropped/null/false/missing fields, duplicate/reordered occurrences and scope/mode changes.",
+    "empty": "Zero bytes, empty file inventory, zero resources and empty admitted containers separately; preserve zero counts with reasons rather than manufacturing 100 percent.",
+    "limit_boundary": "Every applicable exact selected limit at L-1/L/L+1 using bounded streams, including source/declaration/resource bytes and counts, depth, native observation count, report bytes, memory admission and cancellation/deadline/descendants. Separate an invalid UTF8 cut from a valid size-only boundary. No partial install.",
+    "chunk_boundary": "All UTF8/CRLF/escape/token/delimiter cuts plus 0/1/n-1/n and ordered sensitive-cut pairs; same bytes/ordinals/results as contiguous input. Do not sum overlapping native production spans as byte ownership.",
+    "resource_boundary": "Remove/change/rename/duplicate each resource and alias; add unused resource; introduce cycles, source/output path collisions, ambiguous Sass import targets, poisoned package/config/source bytes, generated CSS URL escapes and undeclared dynamic requests. Only exact authorized artifacts can resolve; fragment/data CSS URLs do not grant JavaScript data-module imports.",
+    "inverse_isolation": "P-only and P+S separately. Bind a real I and independent C or report the selected dimension unsupported. Remove/change each support; poison original/cache/location aliases and add a denied original canary. Fix Xprime before C receives X. Reports/diagnostics/native ASTs can carry source and are never implicit inverse input or independent semantic oracles."
+  },
+  "ta_interactions": {
+    "TA12": "Complete cardinality/path/bytes/digest/owner/input-output decision and source-unit reconciliation, including every supplied source resource and unselected branch",
+    "TA23": "Complete notice and URL/dependency obligations; legal comments retained in transformed bytes, associated notice resources digest-checked and distributed through an explicitly owned ordinary opaque-copy stage; final manifest binds actual notice output bytes, not just a declared notice ID",
+    "TA13": "Partial/failing/cancelled provider cannot replace the last accepted generation; no leftover undeclared output",
+    "TA14": "Inverse original-access and support poisoning challenge, independent actual execution identities",
+    "TA15": "Closed imports/config/schema/package/source/SDK/interpreter/platform closure; no PATH, shell, ambient files, network or independent worker installation/trust path",
+    "TA16": "Structural canonicalizer correlation cannot establish CSS visual or JavaScript runtime equivalence",
+    "TA17": "Mutated/dropped/reordered/duplicated source, output, artifact, event and contributor records cannot pass complete inventory reconciliation",
+    "TA18": "Source-carrying P/S/report/diagnostic representations and unknown extents remain disclosed with actual byte-bound selectors and encoding identities",
+    "TA19": "Empty/nonapplicable/unsupported/unknown dimensions remain distinct; host direct byte verdict is not supplied by a parser, serializer or comparator"
+  },
+  "required_native_evidence": ["exact compiler and build receipts", "upstream and instrumented source digests", "every SDK/platform/package/runtime member and fixed executable/argv", "external generic registration and explicit local trust", "independent original-source extraction and grammar classifications", "actual per-cell/profile/target results", "native process/descendant/purity bounds", "independent bounded runtime/visual oracle when selected", "complete rights/notices distribution"],
+  "target_rule": "Record each selected Linux x86-64, Windows x86-64 and macOS ARM64 target separately; authored platform branches, cross compilation, package acquisition and stock-provider smoke do not qualify a target"
+}

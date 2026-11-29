@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReGen: A document from your data</title>
+  <style>
+    /* SPDX-License-Identifier: Apache-2.0 */
+    /* The public ReGen reading palette; all styling belongs to this source. */
+    :root {
+      color-scheme: dark;
+      color: #f4f1ea;
+      background: #08090c;
+      font-family: system-ui, sans-serif;
+      font-size: 100%;
+      line-height: 1.65;
+      scrollbar-color: #bdbbc9 #14151b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      max-width: 52rem;
+      margin: 0 auto;
+      padding: 0 1.25rem;
+      overflow-wrap: anywhere;
+    }
+    ::selection { color: #08090c; background: #a0ffed; }
+    main { max-width: 70ch; padding: 2.5rem 0 3rem; }
+    h1, h2 { line-height: 1.25; text-wrap: balance; }
+    h1 { max-width: 26ch; margin: 0 0 1rem; font-size: 2rem; font-weight: 750; letter-spacing: -0.025em; }
+    h2 { margin: 2rem 0 0.75rem; font-size: 1.25rem; font-weight: 700; }
+    p { margin: 0 0 1rem; }
+    .lead { margin-bottom: 2rem; color: #bdbbc9; font-size: 1.125rem; }
+    code { font-family: ui-monospace, monospace; font-size: 0.9em; }
+    pre { max-width: 100%; margin: 1.25rem 0; padding: 1rem; background: #14151b; white-space: pre-wrap; overflow-wrap: anywhere; }
+    footer { padding: 1.5rem 0 2rem; border-top: 1px solid #666471; color: #bdbbc9; font-size: 0.875rem; }
+    footer p { margin: 0; }
+    @media (max-width: 32rem) {
+      main { padding-top: 1.75rem; }
+    }
+    @page { margin: 18mm; }
+    @media print {
+      :root { color-scheme: light; color: #111; background: #fff; font-size: 11pt; }
+      body { max-width: none; padding: 0; }
+      main { max-width: none; padding: 0 0 1rem; }
+      h1 { font-size: 22pt; }
+      h2 { font-size: 14pt; }
+      h1, h2 { break-after: avoid; }
+      p { orphans: 3; widows: 3; }
+      .lead, footer { color: #333; }
+      pre { padding: 0; background: transparent; break-inside: avoid; }
+      footer { border-color: #777; padding: 1rem 0 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <article>
+      <h1>{{ heading }}</h1>
+      <p>Hello, {{ name }}.</p>
+      <p class="lead">{{ opening }}</p>
+      {% for section in sections %}
+      <section>
+        <h2>{{ section.heading }}</h2>
+        {% for paragraph in section.paragraphs %}
+        <p>{{ paragraph }}</p>
+        {% endfor %}
+        {% if section.command is defined %}
+        <pre><code>{{ section.command }}</code></pre>
+        {% endif %}
+        {% if section.after is defined %}
+        <p>{{ section.after }}</p>
+        {% endif %}
+      </section>
+      {% endfor %}
+    </article>
+  </main>
+  <footer>
+    <p>Source: <code>examples/document/data.json</code> and <code>examples/document/page.html</code>.</p>
+  </footer>
+</body>
+</html>

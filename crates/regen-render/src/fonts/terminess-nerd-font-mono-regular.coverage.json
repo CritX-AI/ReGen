@@ -1,0 +1,478 @@
+{
+  "format": "regen.font-coverage/1",
+  "file": "terminess-nerd-font-mono-regular.woff2",
+  "family": "Terminess Nerd Font Mono",
+  "sha256": "ad05a5dcc28dd9c6e65ba05592257cb418d9b3ab5aecf15dd899e8e4fc16cd1c",
+  "bytes": 36324,
+  "source": {
+    "file": "examples/documentation/newbrand/fonts/terminess-nerd-font-mono-regular.woff2",
+    "sha256": "da0c3f304fa909ff063101893dfd8691113d920df3e2ec7814a8a214ea3d64ed",
+    "bytes": 1045436
+  },
+  "requested_ranges": [
+    {
+      "name": "Basic Latin",
+      "first": "U+0020",
+      "last": "U+007E"
+    },
+    {
+      "name": "Latin-1 Supplement",
+      "first": "U+00A0",
+      "last": "U+00FF"
+    },
+    {
+      "name": "Latin Extended-A",
+      "first": "U+0100",
+      "last": "U+017F"
+    },
+    {
+      "name": "General Punctuation",
+      "first": "U+2000",
+      "last": "U+206F"
+    },
+    {
+      "name": "Euro sign",
+      "first": "U+20AC",
+      "last": "U+20AC"
+    },
+    {
+      "name": "Arrows",
+      "first": "U+2190",
+      "last": "U+21FF"
+    },
+    {
+      "name": "Mathematical Operators",
+      "first": "U+2200",
+      "last": "U+22FF"
+    },
+    {
+      "name": "Box Drawing",
+      "first": "U+2500",
+      "last": "U+257F"
+    },
+    {
+      "name": "Block Elements",
+      "first": "U+2580",
+      "last": "U+259F"
+    },
+    {
+      "name": "Geometric Shapes",
+      "first": "U+25A0",
+      "last": "U+25FF"
+    },
+    {
+      "name": "Check marks",
+      "first": "U+2713",
+      "last": "U+2717"
+    }
+  ],
+  "observed_extra": [
+    "U+0394",
+    "U+207B"
+  ],
+  "absent_in_source": [
+    [
+      "U+2023",
+      "U+2025"
+    ],
+    [
+      "U+2027",
+      "U+202F"
+    ],
+    [
+      "U+2031",
+      "U+2031"
+    ],
+    [
+      "U+2034",
+      "U+2038"
+    ],
+    [
+      "U+203B",
+      "U+203B"
+    ],
+    [
+      "U+203D",
+      "U+203D"
+    ],
+    [
+      "U+203F",
+      "U+206F"
+    ],
+    [
+      "U+2196",
+      "U+21A3"
+    ],
+    [
+      "U+21A5",
+      "U+21A5"
+    ],
+    [
+      "U+21A7",
+      "U+21A7"
+    ],
+    [
+      "U+21A9",
+      "U+21B1"
+    ],
+    [
+      "U+21B4",
+      "U+21B4"
+    ],
+    [
+      "U+21B6",
+      "U+21BA"
+    ],
+    [
+      "U+21BC",
+      "U+21CA"
+    ],
+    [
+      "U+21CD",
+      "U+21CF"
+    ],
+    [
+      "U+21D6",
+      "U+21FF"
+    ],
+    [
+      "U+2201",
+      "U+2202"
+    ],
+    [
+      "U+220E",
+      "U+2211"
+    ],
+    [
+      "U+2217",
+      "U+2218"
+    ],
+    [
+      "U+221B",
+      "U+221D"
+    ],
+    [
+      "U+2220",
+      "U+2224"
+    ],
+    [
+      "U+2226",
+      "U+2226"
+    ],
+    [
+      "U+222B",
+      "U+2247"
+    ],
+    [
+      "U+2249",
+      "U+225F"
+    ],
+    [
+      "U+2262",
+      "U+2263"
+    ],
+    [
+      "U+2266",
+      "U+2269"
+    ],
+    [
+      "U+226C",
+      "U+2281"
+    ],
+    [
+      "U+2284",
+      "U+2285"
+    ],
+    [
+      "U+2288",
+      "U+22A4"
+    ],
+    [
+      "U+22A6",
+      "U+22C1"
+    ],
+    [
+      "U+22C4",
+      "U+22FF"
+    ],
+    [
+      "U+25A1",
+      "U+25AB"
+    ],
+    [
+      "U+25AD",
+      "U+25AD"
+    ],
+    [
+      "U+25AF",
+      "U+25B1"
+    ],
+    [
+      "U+25B3",
+      "U+25B5"
+    ],
+    [
+      "U+25B7",
+      "U+25B9"
+    ],
+    [
+      "U+25BB",
+      "U+25BB"
+    ],
+    [
+      "U+25BD",
+      "U+25BF"
+    ],
+    [
+      "U+25C1",
+      "U+25C3"
+    ],
+    [
+      "U+25C5",
+      "U+25C5"
+    ],
+    [
+      "U+25C7",
+      "U+25C9"
+    ],
+    [
+      "U+25CC",
+      "U+25CE"
+    ],
+    [
+      "U+25D0",
+      "U+25D7"
+    ],
+    [
+      "U+25DA",
+      "U+25FF"
+    ],
+    [
+      "U+2715",
+      "U+2716"
+    ]
+  ],
+  "covered_ranges": [
+    [
+      "U+0020",
+      "U+007E"
+    ],
+    [
+      "U+00A0",
+      "U+017F"
+    ],
+    [
+      "U+0394",
+      "U+0394"
+    ],
+    [
+      "U+2000",
+      "U+2022"
+    ],
+    [
+      "U+2026",
+      "U+2026"
+    ],
+    [
+      "U+2030",
+      "U+2030"
+    ],
+    [
+      "U+2032",
+      "U+2033"
+    ],
+    [
+      "U+2039",
+      "U+203A"
+    ],
+    [
+      "U+203C",
+      "U+203C"
+    ],
+    [
+      "U+203E",
+      "U+203E"
+    ],
+    [
+      "U+207B",
+      "U+207B"
+    ],
+    [
+      "U+20AC",
+      "U+20AC"
+    ],
+    [
+      "U+2190",
+      "U+2195"
+    ],
+    [
+      "U+21A4",
+      "U+21A4"
+    ],
+    [
+      "U+21A6",
+      "U+21A6"
+    ],
+    [
+      "U+21A8",
+      "U+21A8"
+    ],
+    [
+      "U+21B2",
+      "U+21B3"
+    ],
+    [
+      "U+21B5",
+      "U+21B5"
+    ],
+    [
+      "U+21BB",
+      "U+21BB"
+    ],
+    [
+      "U+21CB",
+      "U+21CC"
+    ],
+    [
+      "U+21D0",
+      "U+21D5"
+    ],
+    [
+      "U+2200",
+      "U+2200"
+    ],
+    [
+      "U+2203",
+      "U+220D"
+    ],
+    [
+      "U+2212",
+      "U+2216"
+    ],
+    [
+      "U+2219",
+      "U+221A"
+    ],
+    [
+      "U+221E",
+      "U+221F"
+    ],
+    [
+      "U+2225",
+      "U+2225"
+    ],
+    [
+      "U+2227",
+      "U+222A"
+    ],
+    [
+      "U+2248",
+      "U+2248"
+    ],
+    [
+      "U+2260",
+      "U+2261"
+    ],
+    [
+      "U+2264",
+      "U+2265"
+    ],
+    [
+      "U+226A",
+      "U+226B"
+    ],
+    [
+      "U+2282",
+      "U+2283"
+    ],
+    [
+      "U+2286",
+      "U+2287"
+    ],
+    [
+      "U+22A5",
+      "U+22A5"
+    ],
+    [
+      "U+22C2",
+      "U+22C3"
+    ],
+    [
+      "U+2500",
+      "U+25A0"
+    ],
+    [
+      "U+25AC",
+      "U+25AC"
+    ],
+    [
+      "U+25AE",
+      "U+25AE"
+    ],
+    [
+      "U+25B2",
+      "U+25B2"
+    ],
+    [
+      "U+25B6",
+      "U+25B6"
+    ],
+    [
+      "U+25BA",
+      "U+25BA"
+    ],
+    [
+      "U+25BC",
+      "U+25BC"
+    ],
+    [
+      "U+25C0",
+      "U+25C0"
+    ],
+    [
+      "U+25C4",
+      "U+25C4"
+    ],
+    [
+      "U+25C6",
+      "U+25C6"
+    ],
+    [
+      "U+25CA",
+      "U+25CB"
+    ],
+    [
+      "U+25CF",
+      "U+25CF"
+    ],
+    [
+      "U+25D8",
+      "U+25D9"
+    ],
+    [
+      "U+2713",
+      "U+2714"
+    ],
+    [
+      "U+2717",
+      "U+2717"
+    ]
+  ],
+  "codepoints": 604,
+  "tool": {
+    "name": "fontTools pyftsubset",
+    "version": "4.68.0",
+    "options": [
+      "--flavor=woff2",
+      "--layout-features=*",
+      "--name-IDs=*",
+      "--name-languages=*",
+      "--name-legacy",
+      "--notdef-glyph",
+      "--notdef-outline",
+      "--no-recalc-timestamp",
+      "--drop-tables-=EBDT,EBLC"
+    ]
+  },
+  "modification": "OFL Modified Version: subset to the requested codepoints; kept glyph outlines, embedded bitmaps, hinting, names and layout features unchanged; the FontForge-private BDF and PfEd tables, which no browser reads, are not carried; no Reserved Font Name is used."
+}

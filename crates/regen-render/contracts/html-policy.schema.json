@@ -1,0 +1,13 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:regen:render:html-policy:1",
+ "type":"object","additionalProperties":false,"required":["recovery","fragment","scripting"],
+ "properties":{
+  "recovery":{"enum":["strict","declared_recovery"]},"scripting":{"type":"boolean"},
+  "fragment":{"oneOf":[{"type":"null"},{"type":"object","additionalProperties":false,"required":["namespace","local","attributes","scripting","form_ancestor"],"properties":{
+   "namespace":{"enum":["http://www.w3.org/1999/xhtml","http://www.w3.org/2000/svg","http://www.w3.org/1998/Math/MathML"]},
+   "local":{"type":"string","minLength":1,"maxLength":256},
+   "attributes":{"type":"array","maxItems":1024,"items":{"type":"array","prefixItems":[{"type":"string","maxLength":256},{"type":"string","maxLength":65536}],"minItems":2,"maxItems":2}},
+   "scripting":{"type":"boolean"},"form_ancestor":{"type":"boolean"}
+  }}]}
+ }
+}

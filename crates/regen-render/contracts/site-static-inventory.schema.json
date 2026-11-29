@@ -1,0 +1,17 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "$id":"urn:regen:site:static-inventory:1",
+ "type":"object","additionalProperties":false,
+ "required":["format","entries"],
+ "properties":{
+  "format":{"const":"regen.site-static-inventory/1"},
+  "entries":{"type":"array","maxItems":1024,"items":{"$ref":"#/$defs/entry"}}
+ },
+ "$defs":{
+  "entry":{"type":"object","additionalProperties":false,"required":["destination","artifact"],"properties":{
+   "destination":{"type":"string","minLength":1,"maxLength":4096},
+   "artifact":{"$ref":"urn:regen:contract:common:1#/$defs/ArtifactRef"},
+   "fragments":{"type":"array","maxItems":1000000,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":16777216}}
+  }}
+ }
+}

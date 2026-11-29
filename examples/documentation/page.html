@@ -1,0 +1,260 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+{% set transform_ids = ["home", "map", "start", "convert"] %}
+{% set check_ids = ["verify", "trace", "report-mapping"] %}
+{% set requirements_ids = ["requirement-set", "requirements", "model"] %}
+{% set build_ids = ["site", "report", "documentation", "diagrams"] %}
+{% set inside_ids = ["architecture", "crates", "features", "format-profiles", "metrics", "adapters", "decisions", "qualification", "assurance-case"] %}
+{% set lookup_ids = ["commands", "reference", "release", "changelog", "glossary", "license"] %}
+{% set clusters = [transform_ids, check_ids, requirements_ids, build_ids, inside_ids, lookup_ids] %}
+{% set keys = ["transform", "check", "requirements", "build", "inside", "lookup"] %}
+{% set labels = ["Transform", "Check and trace", "Requirements", "Build and share", "Inside ReGen", "Look up"] %}
+{% set icons = ["flow-data", "flag", "list-checked", "document", "table-of-contents", "book"] %}
+{% set_global page_group = "" %}
+{% if shared.regen_brand %}{% for cluster in clusters %}{% set i = loop.index0 %}{% if translation_id in cluster %}{% set_global page_group = keys[i] %}{% set_global page_group_index = i %}{% endif %}{% endfor %}{% endif %}
+<html lang="{{ language.code }}" dir="{{ language.direction }}" class="cx-brand cx-type" data-context="mineral"{% if shared.regen_brand %} data-identity="regen"{% endif %}{% if page_group %} data-guide-group="{{ page_group }}"{% endif %} data-documentation-reading data-theme="dark">
+<head>
+  <meta name="color-scheme" content="dark">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{ page.description }}">
+  <title>{{ project.title }}: {{ page.title }}</title>
+  {% if shared.public_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
+  {% if shared.regen_brand %}
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ReGen">
+  <meta property="og:title" content="{{ project.title }}: {{ page.title }}">
+  <meta name="twitter:title" content="{{ project.title }}: {{ page.title }}">
+  <meta property="og:description" content="{{ page.description }}">
+  <meta name="twitter:description" content="{{ page.description }}">
+  <meta property="og:url" content="{% if shared.public_url %}{{ canonical_url }}{% else %}index.html{% endif %}">
+  <meta property="og:image" content="{% if shared.public_url %}{{ shared.public_url }}guide/assets/newbrand/social-preview.png{% else %}{{ assets['newbrand/social-preview.png'] }}{% endif %}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ReGen 2.0 on the dark engraved guide header">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="{{ assets['newbrand/r1.svg'] }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ assets['newbrand/touch.png'] }}">
+  {% endif %}
+  <link rel="stylesheet" href="{{ assets['regen-fonts.css'] }}">
+  <link rel="stylesheet" href="{{ assets['site.css'] }}">
+  <link rel="stylesheet" href="{{ assets['newbrand/brand-tokens.css'] }}">
+  <link rel="stylesheet" href="{{ assets['docs.css'] }}">
+  <link rel="stylesheet" href="{{ assets['regen-syntax.css'] }}">
+  <link rel="stylesheet" href="{{ assets['regen-viewport.css'] }}">
+  <link rel="stylesheet" href="{{ assets['regen-showcase.css'] }}">
+  <link rel="stylesheet" href="{{ assets['regen-diagram.css'] }}">
+  <link rel="stylesheet" href="{{ assets['regen-exploration.css'] }}">
+  {%- if shared.terms %}
+  <link rel="stylesheet" href="{{ assets['regen-terms.css'] }}">{% endif %}
+  <script src="{{ assets['presentation.js'] }}" defer></script>
+  <script src="{{ assets['regen-viewport.js'] }}" defer></script>
+  {%- if shared.terms %}{# Term help: the glossary's data, then the component, which the diagram inspector calls. #}
+  <script src="{{ assets['regen-terms-data.js'] }}" defer></script>
+  <script src="{{ assets['regen-terms.js'] }}" defer></script>{% endif %}
+  <script src="{{ assets['regen-diagram.js'] }}" defer></script>
+  <script src="{{ assets['regen-exploration.js'] }}" defer></script>
+  <script src="{{ assets['regen-showcase.js'] }}" defer></script>
+</head>
+<body class="cx-ui">
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header"{% if shared.regen_brand %} data-regen-motion="lead"{% endif %}>
+    <a class="corporate-mark" href="https://critx.ai/" aria-label="CritX.AI"><img src="{{ assets['newbrand/r1.svg'] }}" alt="" width="40" height="40"></a>
+    {% if shared.regen_brand %}
+    <a class="brand-link" href="{{ site_root }}index.html" aria-label="ReGen 2.0 documentation home">
+      {# The lockup of the landing at header size: wordmark and release number as one mark. #}
+      <span class="brand-lockup"><picture>
+        <source media="print, (forced-colors: active)" srcset="{{ assets['brand/regen-v3-mono.svg'] }}">
+        <img src="{{ assets['brand/regen-v3-logo.svg'] }}" data-still-src="{{ assets['brand/regen-v3-logo.svg'] }}" data-motion-src="{{ assets['brand/regen-v3-rendezvous.svg'] }}" data-still-light-src="{{ assets['brand/regen-v3-logo-light.svg'] }}" data-motion-light-src="{{ assets['brand/regen-v3-rendezvous-light.svg'] }}" width="504" height="174" alt="ReGen">
+      </picture><svg class="brand-version" viewBox="0 0 205 174" focusable="false" aria-hidden="true"><defs><linearGradient id="brand-version-glass" gradientUnits="userSpaceOnUse" x1="0" y1="144.24" x2="0" y2="27.76"><stop offset="0"/><stop offset=".48"/><stop offset="1"/></linearGradient><mask id="brand-version-bevel" maskUnits="userSpaceOnUse" x="-8" y="40" width="221" height="120"><use href="#brand-version-text" fill="#fff"/><use href="#brand-version-text" fill="#000" transform="translate(1.2 1.8)"/></mask></defs><g class="brand-version-face" fill="url(#brand-version-glass)"><text id="brand-version-text" x="5" y="142">2.0</text></g><use class="brand-version-bevel" href="#brand-version-text" mask="url(#brand-version-bevel)"/></svg></span>
+    </a>
+    {% else %}
+    <p class="site-title">{{ project.title }}</p>
+    {% endif %}
+    <form class="guide-search" data-guide-search hidden role="search">
+      <label for="guide-search" data-icon="search"><span>Find a guide</span></label>
+      <input class="input" id="guide-search" type="search" autocomplete="off" placeholder="Find a guide">
+      <p class="field-hint" role="status" aria-live="polite"></p>
+    </form>
+    <details class="reading-options" data-reading-options data-header-sheet hidden>
+    <summary class="btn btn-ghost" data-icon="settings-adjust"><span>Reading options</span></summary>
+    <form>
+      <label class="field" data-icon="light">Appearance <span class="cx-native-select"><select class="select" name="theme"><option value="dark">Dark</option><option value="light">Light</option></select></span></label>
+      <label class="field" data-icon="text-line-spacing">Text spacing <span class="cx-native-select"><select class="select" name="spacing"><option value="standard">Standard</option><option value="relaxed">More space</option></select></span></label>
+      <label class="choice"><input class="input" type="checkbox" name="focus"> Hide guide navigation</label>
+      {%- if shared.terms %}{# Filled by regen-terms.js: term help, its filters and its own storage note. #}
+      <div class="regen-terms-settings" data-regen-terms-settings hidden></div>{% endif %}
+      <button class="btn btn-secondary" type="reset" data-icon="reset">Reset reading options</button>
+    </form>
+    </details>
+    {% if shared.regen_brand %}<a class="btn repository-link" data-icon="logo-github" href="https://github.com/CritX-AI/ReGen" aria-label="ReGen on GitHub" title="ReGen on GitHub"></a>{% endif %}
+    {# Navigation is simply present beside the article on wide screens; on narrow ones this one control opens it as a sheet under the header. #}
+    <details class="docs-navigation" data-guide-navigation data-header-sheet>
+      <summary class="btn btn-ghost" data-icon="menu"><span>Guides</span></summary>
+      <nav aria-label="Documentation">
+      {% set_global pager_previous = false %}{% set_global pager_next = false %}{% set_global pager_found = false %}{% set_global pager_end = false %}
+      {% set package_ids = ["crate-regen-core", "crate-regen-formats", "crate-regen-build", "crate-regen-cli", "crate-regen-state", "crate-regen-host", "crate-regen-render", "crate-regen-dev", "crate-regen-assets", "crate-regen-db"] %}{% set note_ids = ["source-examples-transformations-readme", "source-examples-build-report-readme", "source-examples-diagram-studio-readme"] %}
+      {% set ways_ids = ["agent", "agent-interfaces", "agent-cli", "agent-mcp", "agent-installation", "agent-operations"] %}
+      {% set format_ids = ["agent-formats", "agent-metrics", "agent-evidence", "agent-assurance", "agent-adapters"] %}
+      {% set figure_ids = ["agent-documentation", "agent-diagrams", "agent-exploration", "agent-glossary"] %}
+      {% set workspace_ids = ["agent-architecture", "agent-crates", "agent-features", "agent-qualification"] %}
+      {% set agent_ids = ways_ids | concat(with=format_ids) | concat(with=figure_ids) | concat(with=workspace_ids) %}
+      {% if shared.regen_brand %}{% set planned = transform_ids | concat(with=check_ids) | concat(with=requirements_ids) | concat(with=build_ids) | concat(with=inside_ids) | concat(with=lookup_ids) %}{% set agent_prefix = "agent" %}{% else %}{% set planned = [] %}{% set agent_prefix = "agent track is not used here" %}{% endif %}
+      {% set_global agent_count = 0 %}{% set_global package_count = 0 %}{% for item in navigation %}{% if item.id is starting_with(agent_prefix) %}{% set_global agent_count = agent_count + 1 %}{% elif item.id in shared.crates or item.id is starting_with("source-") %}{% set_global package_count = package_count + 1 %}{% endif %}{% endfor %}
+      {% if shared.regen_brand %}
+      {% for key in keys %}{% set i = loop.index0 %}
+      <p class="nav-group" id="nav-{{ key }}" data-icon="{{ icons[i] }}"{% if page_group %} data-guide-group="{{ key }}"{% endif %}>{{ labels[i] }}</p>
+      <ul aria-labelledby="nav-{{ key }}"{% if page_group %} data-guide-group="{{ key }}"{% endif %}>
+      {% for id in clusters[i] %}{% for item in navigation | filter(attribute="id", value=id) %}{% if pager_found and not pager_next and not pager_end %}{% set_global pager_next = item %}{% endif %}{% if item.id == translation_id %}{% set_global pager_found = true %}{% endif %}{% if not pager_found %}{% set_global pager_previous = item %}{% endif %}
+        <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+      {% endfor %}{% if id == "diagrams" and shared.diagram_studio %}<li><a href="{{ site_root }}studio/index.html">Diagram Studio</a></li>{% endif %}{% endfor %}
+      </ul>
+      {% endfor %}
+      {% endif %}
+      {% set_global unplanned = 0 %}{% for item in navigation %}{% if item.id not in planned and item.id not in shared.crates and not item.id is starting_with("source-") and not item.id is starting_with(agent_prefix) %}{% set_global unplanned = unplanned + 1 %}{% endif %}{% endfor %}
+      {% if unplanned > 0 %}
+      <p class="nav-group" id="nav-guides" data-icon="book">{% if shared.regen_brand %}More guides{% else %}Guides and reference{% endif %}</p>
+      <ul aria-labelledby="nav-guides">
+      {% for item in navigation %}{% if item.id not in planned and item.id not in shared.crates and not item.id is starting_with("source-") and not item.id is starting_with(agent_prefix) %}{% if pager_found and not pager_next and not pager_end %}{% set_global pager_next = item %}{% endif %}{% if item.id == translation_id %}{% set_global pager_found = true %}{% endif %}{% if not pager_found %}{% set_global pager_previous = item %}{% endif %}
+        <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+      {% endif %}{% endfor %}
+      </ul>
+      {% endif %}
+      {# Previous and next stay inside a track. #}
+      {% if pager_found and not pager_next %}{% set_global pager_end = true %}{% endif %}{% if not pager_found %}{% set_global pager_previous = false %}{% endif %}
+      {% if shared.regen_brand and agent_count + package_count > 0 %}
+      <details class="guide-agents"{% if translation_id is starting_with(agent_prefix) or translation_id in shared.crates or translation_id is starting_with("source-") %} open{% endif %}>
+        <summary data-icon="terminal">For coding agents and integrators</summary>
+        <p class="caption">Agent track: contracts, packages and source notes.</p>
+      {% endif %}
+        {% if agent_count > 0 %}
+        {% for label in ["Ways in", "Formats and measurement", "Pages and figures", "Workspace"] %}
+        {% if loop.index == 1 %}{% set cluster = ways_ids %}{% elif loop.index == 2 %}{% set cluster = format_ids %}{% elif loop.index == 3 %}{% set cluster = figure_ids %}{% else %}{% set cluster = workspace_ids %}{% endif %}
+        <p class="nav-group" id="agent-group-{{ loop.index }}">{{ label }}</p>
+        <ul aria-labelledby="agent-group-{{ loop.index }}">
+        {% for id in cluster %}{% for item in navigation | filter(attribute="id", value=id) %}{% if pager_found and not pager_next and not pager_end %}{% set_global pager_next = item %}{% endif %}{% if item.id == translation_id %}{% set_global pager_found = true %}{% endif %}{% if not pager_found %}{% set_global pager_previous = item %}{% endif %}
+          <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title | replace(from="Agents: ", to="") }}</a></li>
+        {% endfor %}{% endfor %}
+        </ul>
+        {% endfor %}
+        <ul>
+        {% for item in navigation %}{% if item.id is starting_with(agent_prefix) and item.id not in agent_ids %}{% if pager_found and not pager_next and not pager_end %}{% set_global pager_next = item %}{% endif %}{% if item.id == translation_id %}{% set_global pager_found = true %}{% endif %}{% if not pager_found %}{% set_global pager_previous = item %}{% endif %}
+          <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title | replace(from="Agents: ", to="") }}</a></li>
+        {% endif %}{% endfor %}
+        </ul>
+        {% endif %}
+        {% if package_count > 0 %}
+        <details class="guide-packages"{% if translation_id in shared.crates or translation_id is starting_with("source-") %} open{% endif %}>
+          <summary data-icon="cube">Packages and source notes</summary>
+          <ul>
+          {% for id in package_ids %}{% for item in navigation | filter(attribute="id", value=id) %}{% if pager_found and not pager_next and not pager_end %}{% set_global pager_next = item %}{% endif %}{% if item.id == translation_id %}{% set_global pager_found = true %}{% endif %}{% if not pager_found %}{% set_global pager_previous = item %}{% endif %}
+            <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+          {% endfor %}{% endfor %}
+          {% for item in navigation %}{% if item.id in shared.crates and item.id not in package_ids %}{% if pager_found and not pager_next and not pager_end %}{% set_global pager_next = item %}{% endif %}{% if item.id == translation_id %}{% set_global pager_found = true %}{% endif %}{% if not pager_found %}{% set_global pager_previous = item %}{% endif %}
+            <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+          {% endif %}{% endfor %}
+          </ul>
+          <ul class="guide-notes">
+          {% for id in note_ids %}{% for item in navigation | filter(attribute="id", value=id) %}{% if pager_found and not pager_next and not pager_end %}{% set_global pager_next = item %}{% endif %}{% if item.id == translation_id %}{% set_global pager_found = true %}{% endif %}{% if not pager_found %}{% set_global pager_previous = item %}{% endif %}
+            <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+          {% endfor %}{% endfor %}
+          {% for item in navigation %}{% if item.id is starting_with("source-") and item.id not in note_ids %}{% if pager_found and not pager_next and not pager_end %}{% set_global pager_next = item %}{% endif %}{% if item.id == translation_id %}{% set_global pager_found = true %}{% endif %}{% if not pager_found %}{% set_global pager_previous = item %}{% endif %}
+            <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+          {% endif %}{% endfor %}
+          </ul>
+        </details>
+        {% endif %}
+      {% if shared.regen_brand and agent_count + package_count > 0 %}
+      </details>
+      {% endif %}
+      </nav>
+    </details>
+  </header>
+  {% set is_route_map = shared.regen_brand and translation_id == "map" and shared.reading_outcomes %}
+  <div class="docs-layout{% if is_route_map %} docs-map{% endif %}">
+    {% if page.data.contents %}
+    <details class="page-contents" data-page-contents>
+      <summary data-icon="table-of-contents">On this page</summary>
+      <nav aria-label="On this page"><ul>
+      {% for heading in page.data.contents %}
+        <li><a href="#{{ heading.id }}">{{ heading.title }}</a></li>
+      {% endfor %}
+      </ul></nav>
+    </details>
+    {% endif %}
+    <main id="content" tabindex="-1"{% if page.data.terms %} data-regen-terms-glossary="{{ page.data.terms.glossary }}" data-regen-terms-exclude="{{ page.data.terms.exclude }}"{% endif %}>
+      <nav class="page-tools" aria-label="Page tools">
+        <span class="source-tools">
+        {% set map_pages = navigation | filter(attribute="id", value="map") %}
+        {% if page_group and shared.reading_outcomes and map_pages %}{% set map_page = map_pages | first %}<a class="badge group-place" data-icon="{{ icons[page_group_index] }}" href="{{ map_page.path }}#map-{{ page_group }}">{{ labels[page_group_index] }}</a>
+        {% elif translation_id in shared.crates %}<span class="badge"{% if shared.regen_brand %} data-track="agent"{% endif %} data-icon="cube">Package{% if shared.regen_brand %}: agent track{% endif %}</span>{% elif translation_id is starting_with("source-") %}<span class="badge"{% if shared.regen_brand %} data-track="agent"{% endif %} data-icon="document">Source note{% if shared.regen_brand %}: agent track{% endif %}</span>{% elif translation_id is starting_with(agent_prefix) %}<span class="badge" data-track="agent" data-icon="terminal">Agent track</span>{% else %}<span class="badge" data-icon="book">Guide</span>{% endif %}
+        <a class="resource-link" data-icon="download" title="Original source" href="{{ page.data.source_url }}"><span>Source file</span></a><a class="resource-link" data-icon="flow-data" title="Explore source path" href="#regen-documentation-source-path"><span>Source path</span></a></span>
+        {% if shared.regen_brand %}<span class="feature-tools">{% for feature in page.data.features %}<a class="feature-badge" data-feature="{{ feature }}" href="{{ site_root }}features/index.html#doc-diagram-1-view-{% if feature in ["reqif", "rst", "sysml", "sysml-json"] %}requirements{% else %}more{% endif %}-node-{{ feature }}" aria-label="{{ feature }}: build feature outside the default build">{{ feature }}</a>{% endfor %}</span>{% endif %}
+      </nav>
+      <article class="cx-flow">{% if is_route_map %}
+      {% set halves = page.data.body | split(pat='<h2 id="guide-stations">Guide stations</h2>') %}
+      {% if halves | length != 2 or page.data.body | split(pat=">Guide stations</h2>") | length != 2 %}{{ throw(message="Map: add exactly one Guide stations heading before the station lists.") }}{% endif %}
+      {% set after = halves | last | split(pat='<h2 id="before-you-start">Before you start</h2>') %}
+      {% if after | length != 2 %}{{ throw(message="Map: end the station lists with one Before you start heading.") }}{% endif %}
+      {{ halves | first | safe }}
+      <nav class="route-map" id="guide-stations" aria-label="Guide map">
+        {% for key in keys %}{% set i = loop.index0 %}
+        {% if key == "transform" %}<div class="map-routes" data-guide-group="check"><div class="map-trunk">{% elif key == "requirements" %}</div><div class="map-branches">{% elif key == "inside" %}</div></div><div class="map-districts">{% endif %}
+        <div class="map-group map-{{ key }}" data-guide-group="{{ key }}">
+          <h2 id="map-{{ key }}" data-icon="{{ icons[i] }}">{{ labels[i] }}</h2>
+          {% if key == "inside" or key == "lookup" %}<ul{% else %}<ol{% endif %} aria-labelledby="map-{{ key }}">
+          {% for id in clusters[i] %}{% for item in navigation | filter(attribute="id", value=id) %}
+            <li><a href="{{ item.path }}" aria-describedby="outcome-{{ id }}"{% if id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a>
+              <span class="map-outcome" id="outcome-{{ id }}">{{ shared.reading_outcomes[item.title] }}{% if id == "convert" or id == "requirements" or id == "model" %} See Format profiles.{% elif id == "verify" %} See Metrics.{% elif id == "site" or id == "report" or id == "documentation" %} See Command reference.{% elif id == "diagrams" %} See Architecture.{% endif %}</span></li>
+          {% endfor %}{% endfor %}
+          {% if key == "inside" or key == "lookup" %}</ul>{% else %}</ol>{% endif %}
+        </div>{% endfor %}</div>
+      </nav>
+      <h2 id="before-you-start">Before you start</h2>{{ after | last | safe }}
+      {% elif page.data.studio_opening %}
+      {{ page.data.studio_opening | safe }}
+      <p class="alert alert-compact studio-pointer" data-tone="info" data-icon="information">Choose a diagram family, edit its source or palette, and download the native result. No local installation required. <a class="btn" data-icon-end="arrow-right" href="{{ site_root }}studio/index.html">Open Diagram Studio</a></p>
+      {{ page.data.body | safe }}
+      {% else %}{{ page.data.body | safe }}{% endif %}</article>
+      {% if pager_previous or pager_next %}
+      <nav class="page-pager" aria-label="Previous and next guide">
+        {% set_global prev_group = "" %}{% set_global next_group = "" %}
+        {% if page_group %}{% for cluster in clusters %}{% set i = loop.index0 %}
+          {% if pager_previous and pager_previous.id in cluster %}{% set_global prev_group = keys[i] %}{% set_global prev_icon = icons[i] %}{% endif %}
+          {% if pager_next and pager_next.id in cluster %}{% set_global next_group = keys[i] %}{% set_global next_icon = icons[i] %}{% set_global next_label = labels[i] %}{% endif %}
+        {% endfor %}{% endif %}
+        {% if pager_previous %}<a class="page-pager-previous" rel="prev" data-icon="arrow-left" href="{{ pager_previous.path }}"><span{% if prev_group %} data-guide-group="{{ prev_group }}" data-icon-end="{{ prev_icon }}"{% endif %}>Previous</span>{{ pager_previous.title }}</a>{% endif %}
+        {% if pager_next %}<a class="page-pager-next" rel="next" data-icon-end="arrow-right" href="{{ pager_next.path }}"><span{% if next_group %} data-guide-group="{{ next_group }}" data-icon="{{ next_icon }}"{% endif %}>Next{% if next_group and next_group != page_group %}: {{ next_label }}{% endif %}</span>{{ pager_next.title }}</a>{% endif %}
+      </nav>
+      {% endif %}
+      <details id="regen-documentation-source-path" class="source-note source-explorer" data-source-explorer>
+        <summary data-icon="flow-data">Explore this page’s source path</summary>
+        <p class="alert alert-compact" data-icon="information">Inspect the real inputs and native route behind this page. This does not execute a build or establish the source’s claims.</p>
+        <div class="explorer-controls" hidden><button class="btn btn-secondary" type="button" data-source-expand>Show all stages</button><button class="btn btn-secondary" type="button" data-source-collapse>Collapse stages</button></div>
+        <ol class="source-path">
+          <li><details><summary>Retained source</summary>
+            <p><a href="{{ page.data.source_url }}">{{ page.data.source }}</a>: {{ page.data.source_bytes }} bytes, unchanged.</p>
+            <p>SHA-256 <code>{{ page.data.source_sha256 }}</code></p>
+            <p>Captured artifact <code>{{ page.data.source_artifact }}</code></p>
+            {%- if page.data.terms.glossary_page %}
+            <p>The entries after the page’s own text come from the glossary <a href="{{ page.data.terms.glossary_page.source_url }}">{{ page.data.terms.glossary_page.source }}</a>: {{ page.data.terms.glossary_page.bytes }} bytes, SHA-256 <code>{{ page.data.terms.glossary_page.sha256 }}</code>.</p>{% endif %}
+          </details></li>
+          <li><details><summary>Markdown → normalized page</summary>
+            <p>Native input <code>{{ page.data.normalized_resource }}</code>. Original byte ranges below come from the parser, not inferred field-level equivalence.</p>
+            <ul>{% for heading in page.data.contents %}<li><a href="#{{ heading.id }}">{{ heading.title }}</a>: {% if heading.included %}included from {{ heading.included }}{% elif heading.generated %}generated from the glossary{% else %}bytes {{ heading.source_start }}–{{ heading.source_end }} (end exclusive){% endif %}</li>{% endfor %}</ul>
+          </details></li>
+          <li><details><summary>Native site plan → this route</summary>
+            <p>Guide-relative destination: <code>{{ page.data.planned_route }}</code>.</p>
+            <p><a href="{{ site_root }}regen-site.json">Inspect the native generation inventory</a>. The adapter reconciles native planned and rendered products before installation. Its reports cover the guide, not source truth, API assembly or acceptance.</p>
+          </details></li>
+        </ol>
+      </details>
+    </main>
+    <footer{% if shared.regen_brand %} class="guide-end" aria-hidden="true"{% endif %}>
+    {% if not shared.regen_brand %}
+    <p>Original component terms remain with their owning source. <a href="{{ assets['newbrand/NOTICE.txt'] }}">Identity provenance</a> {% if assets['newbrand/fonts/ibm-plex-sans-OFL.txt'] %}<a href="{{ assets['newbrand/fonts/ibm-plex-sans-OFL.txt'] }}">IBM Plex Sans license</a> {% endif %}{% if shared.font_license %}<a href="{{ shared.font_license }}">Terminess license</a> {% elif assets['fonts/terminess-OFL.txt'] %}<a href="{{ assets['fonts/terminess-OFL.txt'] }}">Terminess license</a> {% endif %}<a href="{{ assets['font-notices.txt'] }}">Other bundled font licenses</a>. Icons: Carbon Design System, Copyright IBM Corp. 2016, 2023, Apache-2.0; geometry unchanged, no IBM endorsement. Rendering grants no redistribution rights.</p>
+    {% endif %}
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,83 @@
+{
+ "format": "critx.example-format-chain/1",
+ "title": "Documents into a delivery",
+ "files": [
+  {
+   "id": "software-requirements-rst",
+   "path": "software-requirements.rst",
+   "label": "software-requirements.rst",
+   "role": "input"
+  },
+  {
+   "id": "delivery-reqif",
+   "path": "delivery.reqif",
+   "label": "delivery.reqif",
+   "role": "output"
+  },
+  {
+   "id": "delivery-reqif-json",
+   "path": "delivery.reqif.json",
+   "label": "delivery.reqif.json",
+   "role": "read-back"
+  },
+  {
+   "id": "acquisition-gate-sysml",
+   "path": "acquisition-gate.sysml",
+   "label": "acquisition-gate.sysml",
+   "role": "output"
+  },
+  {
+   "id": "ubproject-toml",
+   "path": "ubproject.toml",
+   "label": "ubproject.toml",
+   "role": "configuration"
+  },
+  {
+   "id": "mapping-json",
+   "path": "mapping.json",
+   "label": "mapping.json",
+   "role": "mapping"
+  },
+  {
+   "id": "loss-json",
+   "path": "loss.json",
+   "label": "loss.json",
+   "role": "loss"
+  }
+ ],
+ "steps": [
+  {
+   "from": "software-requirements-rst",
+   "to": "delivery-reqif",
+   "label": "Export",
+   "title": "Sphinx-Needs RST into ReqIF",
+   "metrics": "measure/export/regen-metrics.json",
+   "command": [
+    "mkdir -p out/measure",
+    "regen measure --from rst-needs --to reqif --input software-requirements.rst --output out/measure/export --destination delivery.reqif --trace --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json",
+    "regen convert --from reqif --to json --input delivery.reqif --output out/measure/export-read-back --destination delivery.reqif.json"
+   ],
+   "needs_config": "ubproject-toml",
+   "mapping": "mapping-json",
+   "loss": "loss-json",
+   "read_back": "delivery-reqif-json"
+  },
+  {
+   "from": "delivery-reqif",
+   "to": "acquisition-gate-sysml",
+   "label": "Model",
+   "title": "ReqIF into a SysML v2 model",
+   "metrics": "measure/model/regen-metrics.json",
+   "command": [
+    "mkdir -p out/measure",
+    "regen measure --from reqif --to sysml --input delivery.reqif --output out/measure/model --destination acquisition-gate.sysml --trace --mapping mapping.json --loss loss.json"
+   ],
+   "mapping": "mapping-json",
+   "loss": "loss-json"
+  }
+ ],
+ "explore": {
+  "trace": "measure/export/regen-trace.json",
+  "metrics": "measure/export/regen-metrics.json"
+ }
+}

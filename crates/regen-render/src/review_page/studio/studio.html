@@ -1,0 +1,144 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReGen: Review studio</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/studio.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#draft-heading">Skip to draft</a>
+  <header class="mast">
+    <div class="frame topbar">
+      <p class="brand"><strong>ReGen</strong> <span>Review studio</span></p>
+      <div id="history-tools" class="controls" role="group" aria-label="Session actions">
+        <button id="undo" type="button" title="Ctrl/⌘+Z" aria-keyshortcuts="Control+z Meta+z" disabled>Undo</button>
+        <button id="redo" type="button" title="Ctrl/⌘+Shift+Z or Ctrl+Y" aria-keyshortcuts="Control+Shift+z Meta+Shift+z Control+y" disabled>Redo</button>
+        <button id="save" type="button" class="primary" title="Ctrl/⌘+S" aria-keyshortcuts="Control+s Meta+s" disabled>Save artifacts</button>
+      </div>
+    </div>
+    <div class="feedback-stripe">
+      <div class="frame feedback-line">
+        <p id="feedback" role="status" tabindex="-1">Loading review session…</p>
+        <button id="reload" type="button" hidden>Reload session</button>
+        <p id="actor-label" class="muted"></p>
+      </div>
+    </div>
+  </header>
+  <noscript><p class="frame">The interactive studio requires JavaScript.</p></noscript>
+  <main class="frame" id="workspace" hidden>
+    <section class="overview" aria-labelledby="document-title">
+      <div>
+        <h1 id="document-title"></h1>
+        <p id="byline" class="muted"></p>
+      </div>
+      <div class="document-tools">
+        <div class="controls" role="group" aria-label="Document actions">
+          <button type="button" id="comment-document" data-comment-action data-focus="comment-document" disabled>Comment on document</button>
+          <button type="button" id="refine-document" data-refine-action data-focus="refine-document" aria-describedby="agent-status" disabled>Refine document</button>
+        </div>
+        <p id="agent-status" class="muted"></p>
+      </div>
+    </section>
+    <details id="agent-panel" class="agent-panel" hidden>
+      <summary data-focus="agent-panel">Agent settings</summary>
+      <div class="agent-panel-body">
+        <p class="muted">Choose which local agents and models are available in this session. Each refinement can use a different selection.</p>
+        <div id="agent-harnesses"></div>
+        <fieldset class="agent-defaults">
+          <legend>Session defaults</legend>
+          <div id="agent-default-fields"></div>
+        </fieldset>
+        <p id="settings-state" class="muted" role="status"></p>
+        <p id="settings-feedback" class="remark-feedback" role="alert" hidden></p>
+        <div class="controls">
+          <button type="button" id="save-agent-settings" class="primary" data-focus="save-agent-settings">Save session settings</button>
+          <button type="button" id="discard-agent-edits" data-focus="discard-agent-edits">Discard edits</button>
+        </div>
+        <div id="agent-writeback" class="agent-writeback" hidden>
+          <p class="muted" id="agent-writeback-help">After saving to the session, you can write those settings to the agent configuration file for future sessions.</p>
+          <button type="button" id="save-agent-defaults" data-focus="save-agent-defaults" aria-describedby="agent-writeback-help">Save as defaults</button>
+        </div>
+      </div>
+    </details>
+    <section class="contributors" aria-labelledby="contributors-heading">
+      <h2 id="contributors-heading">Origins</h2>
+      <ul id="origins" class="origin-list"></ul>
+    </section>
+    <section class="review-tools" aria-labelledby="review-heading">
+      <div class="review-summary">
+        <h2 id="review-heading">Review remarks</h2>
+        <p id="tally" class="tally" role="status"></p>
+        <a id="orphan-jump" href="#orphans" hidden>Jump to orphaned</a>
+      </div>
+      <div class="filters" role="group" aria-label="Remark filters">
+        <label>Status<select id="filter-status">
+          <option value="">All statuses</option>
+          <option value="open">Open</option>
+          <option value="closed">Closed</option>
+          <option value="deferred">Deferred</option>
+          <option value="resolved">Resolved</option>
+          <option value="orphaned">Orphaned</option>
+        </select></label>
+        <label>Severity<select id="filter-severity"><option value="">All severities</option></select></label>
+        <label>Kind<select id="filter-kind"><option value="">All kinds</option></select></label>
+        <label>Origin<select id="filter-origin"><option value="">All origins</option></select></label>
+        <button type="button" id="reset-filters">Clear filters</button>
+      </div>
+      <div class="selection-controls controls">
+        <label class="check"><input type="checkbox" id="select-filtered"> <span id="select-filtered-label">Select all actionable filtered remarks</span></label>
+        <button type="button" id="batch-selection" disabled>Decide selection</button>
+        <span id="selection-count" class="tally"></span>
+      </div>
+      <p id="no-matches" class="muted" hidden>No remarks match these filters. The draft is still shown in full.</p>
+    </section>
+    <section id="document-remarks" class="document-remarks" aria-labelledby="document-remarks-title" hidden>
+      <h2 id="document-remarks-title">Whole-document remarks</h2>
+      <div id="document-remark-list" class="remark-grid"></div>
+    </section>
+    <section class="draft" aria-labelledby="draft-heading">
+      <div class="draft-columns">
+        <h2 id="draft-heading" tabindex="-1">Draft</h2>
+        <p aria-hidden="true">Annotations</p>
+      </div>
+      <div id="blocks"></div>
+    </section>
+    <section id="orphans" class="orphan-section" aria-labelledby="orphans-title" tabindex="-1" hidden>
+      <h2 id="orphans-title">Orphaned remarks</h2>
+      <p class="muted">These remarks have no current anchor. You can accept the finding, resolve, reject or defer it without editing the draft.</p>
+      <div id="orphan-list" class="remark-grid"></div>
+    </section>
+    <footer class="session-note muted">
+      Changes stay in this session until you save. Each save writes a new review revision with any edited subject versions.
+      <span>Font licenses: <a href="/fonts/exo-2-OFL.txt">Exo 2</a>, <a href="/fonts/space-grotesk-OFL.txt">Space Grotesk</a></span>
+    </footer>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title" aria-describedby="editor-description">
+    <form id="editor-form">
+      <h2 id="editor-title"></h2>
+      <p id="editor-description" class="muted"></p>
+      <div id="editor-fields"></div>
+      <p id="editor-feedback" role="status" hidden></p>
+      <div class="controls form-actions">
+        <button type="button" id="editor-cancel">Cancel</button>
+        <button type="submit" id="editor-submit" class="primary"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="identity" aria-labelledby="identity-title" aria-describedby="identity-description">
+    <form id="identity-form">
+      <h2 id="identity-title">Your review identity</h2>
+      <p id="identity-description" class="muted">Your user identifier is recorded with your actions. This browser tab remembers it for the session.</p>
+      <label>User identifier<input name="user" required maxlength="1024" autocomplete="username" autofocus></label>
+      <label>Role <span class="muted">(optional)</span><input name="role" maxlength="1024" autocomplete="organization-title"></label>
+      <label>Organization <span class="muted">(optional)</span><input name="organization" maxlength="1024" autocomplete="organization"></label>
+      <div class="controls form-actions">
+        <button type="button" id="identity-cancel">Cancel</button>
+        <button type="submit" class="primary">Continue</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

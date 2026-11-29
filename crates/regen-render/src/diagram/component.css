@@ -1,0 +1,319 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * CritX.AI 2026 Mineral. Shared by native standalone output and documentation.
+ * Names use the captured brand face; technical mono is Terminess where the host
+ * declares it (regen_render::fonts), else the platform monospace face.
+ */
+:root {
+  --rgd-paper:#ecebf0; --rgd-paper-2:#f5f3f7; --rgd-ink:#21222b;
+  --rgd-muted:#575364; --rgd-soft:#60576f; --rgd-rule:#c1bcc9;
+  --rgd-rule-solid:#7f748b; --rgd-accent:#5e447f; --rgd-accent-tint:#e6e0ec;
+  --rgd-surface:var(--rgd-paper-2);
+  --rgd-link:#225f59; --rgd-on-accent:#fff;
+  --rgd-name-font:"Space Grotesk",sans-serif;
+  --rgd-prose-font:"Exo 2",sans-serif;
+  --rgd-mono-font:"Terminess Nerd Font Mono","Terminus","Terminus (TTF)",ui-monospace,"DejaVu Sans Mono",monospace;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]):not([data-rgd-appearance="light"]) {
+    --rgd-paper:#101216; --rgd-paper-2:#191d20; --rgd-ink:#f5f7fa;
+    --rgd-muted:#bdb9c9; --rgd-soft:#a29aaf; --rgd-rule:#42414c;
+    --rgd-rule-solid:#817889; --rgd-accent:#ceb7f3; --rgd-accent-tint:#292630;
+    --rgd-link:#92d8cf; --rgd-on-accent:#101216;
+  }
+}
+:root[data-theme="dark"],:root[data-rgd-appearance="dark"] {
+  --rgd-paper:#101216; --rgd-paper-2:#191d20; --rgd-ink:#f5f7fa;
+  --rgd-muted:#bdb9c9; --rgd-soft:#a29aaf; --rgd-rule:#42414c;
+  --rgd-rule-solid:#817889; --rgd-accent:#ceb7f3; --rgd-accent-tint:#292630;
+  --rgd-link:#92d8cf; --rgd-on-accent:#101216;
+}
+.rgd-document {margin:0;background:var(--rgd-paper);color:var(--rgd-ink);font:17px/1.65 var(--rgd-prose-font);color-scheme:light dark}
+.rgd-document main {max-width:1320px;margin:auto;padding:clamp(20px,4vw,64px)}
+.rgd-document h1 {font:600 clamp(2rem,4vw,3.75rem)/1.08 var(--rgd-name-font);letter-spacing:-.03em;max-width:20ch;text-wrap:balance;margin:0 0 1.1em}
+.rgd-document footer {margin-top:64px;padding-top:24px;border-top:1px solid var(--rgd-rule);font-size:.9rem}
+.rgd-document footer nav {display:flex;flex-wrap:wrap;gap:12px 24px}
+.rgd-document a,.rgd-book a {color:var(--rgd-link);text-underline-offset:.2em}
+.rgd-skip {position:absolute;top:8px;left:8px;transform:translateY(-180%);padding:12px;background:var(--rgd-paper-2)}
+.rgd-skip:focus {transform:none}
+.rgd-book {min-width:0;max-width:100%;color:var(--rgd-ink);font:400 1rem/1.6 var(--rgd-prose-font);isolation:isolate;scroll-margin-block:6rem;overflow-anchor:none}
+.rgd-book * {box-sizing:border-box}
+.rgd-book ::selection,.rgd-document ::selection {background:var(--rgd-accent);color:var(--rgd-on-accent)}
+.rgd-book :focus-visible,.rgd-document :focus-visible {outline:2px solid var(--rgd-accent);outline-offset:4px}
+.rgd-book p,.rgd-book li {max-width:72ch}
+.rgd-book :is(h2,h3,h4,h5,h6) {font-family:var(--rgd-name-font);font-weight:600;letter-spacing:-.02em;text-wrap:balance}
+/* The view title is h3 inside a host page and h2 under a standalone h1; sections sit one level below. */
+.rgd-book :is(h3,h4,h5,h6) {font-size:1.1rem;margin:28px 0 12px}
+.rgd-book .rgd-view>:first-child[id$="-heading"] {font-size:1.75rem;line-height:1.2;margin:0 0 12px;padding:0;border:0}
+.rgd-index ul {display:flex;flex-wrap:wrap;gap:8px 20px;margin:0;padding:0;list-style:none}
+.rgd-index a {display:inline-block;padding:6px 0}
+.rgd-index a[aria-current="location"] {color:var(--rgd-accent);text-decoration-thickness:2px;font-weight:600}
+.rgd-index {border-block:1px solid var(--rgd-rule);padding:12px 0;margin-bottom:24px}
+.rgd-breadcrumbs ol {margin:0;padding-inline-start:1.5rem}
+.rgd-view-menu a {display:inline-block;min-height:44px;align-content:center}
+.rgd-breadcrumbs [aria-current] {font-weight:600}
+.rgd-description,.rgd-status {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.rgd-view {min-width:0;max-width:100%;margin-top:40px;scroll-margin-block:6rem}
+.rgd-book [hidden] {display:none!important}
+/* The figure's width chooses between the arrangements of a view (scoped rules beside each figure). */
+.rgd-book figure {margin:20px 0 28px;max-width:100%;min-width:0;container:rgd-figure / inline-size}
+.rgd-scroll {overflow:auto;max-width:100%;width:100%;min-width:0;scrollbar-color:var(--rgd-rule-solid) var(--rgd-paper);scrollbar-gutter:stable;overscroll-behavior-inline:contain;border-block:1px solid var(--rgd-rule);background:var(--rgd-paper)}
+.rgd-scroll:focus-visible {outline-offset:-3px}
+/* A mounted canvas shows its drawing whole; it keeps no gutter for a scrollbar it does not need. */
+.rgd-scroll.rgv-viewport {scrollbar-gutter:auto;border:0}
+.rgd-svg {display:block;width:100%;max-width:100%;height:auto;background:var(--rgd-paper);font-variant-numeric:tabular-nums}
+.rgd-svg text {fill:var(--rgd-ink);stroke:none}
+.rgd-svg .rgd-name {font:600 12px var(--rgd-name-font)}
+.rgd-svg .rgd-group {font:600 14px var(--rgd-name-font)}
+/* Native layout reserves an 11px monospace advance for technical and edge labels. */
+.rgd-svg .rgd-technical {font:400 11px var(--rgd-mono-font);fill:var(--rgd-soft)}
+.rgd-svg .rgd-label {font:500 11px var(--rgd-mono-font);fill:var(--rgd-muted)}
+.rgd-svg .rgd-prose {font:400 12px var(--rgd-prose-font)}
+.rgd-svg .rgd-type-icon {fill:none;stroke:var(--rgd-paint-stroke,var(--rgd-muted));stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.rgd-svg .rgd-kind-glyph {fill:var(--rgd-paint-stroke,var(--rgd-muted));stroke:none}
+.rgd-svg .rgd-box {fill:var(--rgd-paper-2);stroke:var(--rgd-rule-solid);stroke-width:1.5}
+.rgd-svg .rgd-input {fill:var(--rgd-paper);stroke:var(--rgd-ink)}
+.rgd-svg .rgd-store {fill:var(--rgd-paper-2);stroke:var(--rgd-ink);stroke-width:1.6}
+.rgd-svg .rgd-state {fill:var(--rgd-paper-2);stroke:var(--rgd-soft)}
+.rgd-svg .rgd-focal {fill:var(--rgd-accent-tint);stroke:var(--rgd-accent);stroke-width:1.6}
+.rgd-svg .rgd-surface {fill:var(--rgd-paper-2);stroke:var(--rgd-rule-solid);stroke-width:1}
+.rgd-svg .rgd-zone {fill:var(--rgd-paper);stroke:var(--rgd-rule-solid);stroke-width:1}
+.rgd-svg .rgd-external,.rgd-svg .rgd-optional,.rgd-svg .rgd-boundary {stroke-dasharray:5 4}
+.rgd-svg .rgd-terminal {fill:none;stroke:var(--rgd-ink);stroke-width:1}
+.rgd-svg .rgd-rule {fill:none;stroke:var(--rgd-rule);stroke-width:1}
+.rgd-svg .rgd-ink {stroke:var(--rgd-ink)}
+.rgd-svg .rgd-muted {stroke:var(--rgd-muted)}
+.rgd-svg .rgd-soft {stroke:var(--rgd-soft)}
+.rgd-svg .rgd-accent {stroke:var(--rgd-accent)}
+.rgd-svg .rgd-link {stroke:var(--rgd-link)}
+.rgd-svg .rgd-connector {fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.rgd-svg .rgd-label-mask {fill:var(--rgd-paper);stroke:none}
+/* GSN marks drawn beside an outline: undeveloped and uninstantiated marks, the module band. */
+.rgd-svg .rgd-gsn-mark {fill:var(--rgd-paper);stroke:var(--rgd-paint-stroke,var(--rgd-rule-solid));stroke-width:1.5}
+.rgd-svg .rgd-gsn-band {fill:none;stroke:var(--rgd-paint-stroke,var(--rgd-rule-solid));stroke-width:1}
+/* The shaded module symbol of an Away Goal, and the Defeated cross (GSN 1:4.2, 1:6.2.4). */
+.rgd-svg .rgd-gsn-module {fill:var(--rgd-paint-stroke,var(--rgd-rule-solid));stroke:var(--rgd-paint-stroke,var(--rgd-rule-solid));stroke-width:1}
+.rgd-svg .rgd-gsn-defeat {fill:none;stroke:var(--rgd-accent);stroke-width:2;stroke-linecap:round;pointer-events:none}
+/* A claim point (GSN 1:5): a solid square with its identifier beside it. */
+.rgd-svg .rgd-gsn-claim-square {fill:var(--rgd-ink);stroke:none}
+.rgd-svg .rgd-node {cursor:pointer;text-decoration:none}
+.rgd-book figcaption {font-size:.875rem;color:var(--rgd-muted);max-width:76ch;line-height:1.5;margin-top:12px}
+.rgd-book details {border-top:1px solid var(--rgd-rule);padding:12px 0;min-width:0}
+.rgd-book summary {cursor:pointer;line-height:1.5;padding:4px 0;font-weight:500}
+.rgd-book details[open]>summary {margin-bottom:12px}
+.rgd-book details details {margin:12px 0 0;font-size:.9rem}
+.rgd-book pre {max-width:100%;overflow:auto;white-space:pre;font:400 .85rem/1.6 var(--rgd-mono-font);background:var(--rgd-paper-2);padding:16px;scrollbar-color:var(--rgd-rule-solid) var(--rgd-paper-2)}
+.rgd-book code {font-family:var(--rgd-mono-font);overflow-wrap:anywhere}
+.rgd-node-detail[data-selected] {border-color:var(--rgd-accent)}
+.rgd-boundary-note {color:var(--rgd-muted);font-size:.875rem;margin-top:32px}
+.rgd-notes {padding-left:1.25rem}
+.rgd-change-ledger {border-block:1px solid var(--rgd-rule);padding-bottom:16px}
+@media (max-width:600px) {
+  .rgd-book .rgd-view>:first-child[id$="-heading"] {font-size:1.5rem}
+  .rgd-document main {padding:24px 16px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .rgd-book,.rgd-book * {scroll-behavior:auto!important;animation:none!important;transition:none!important}
+}
+@media print {
+  .rgd-document,.rgd-book {--rgd-paper:#fff;--rgd-paper-2:#f5f3f7;--rgd-surface:var(--rgd-paper-2);--rgd-ink:#21222b;--rgd-muted:#575364;--rgd-soft:#60576f;--rgd-rule:#c1bcc9;--rgd-rule-solid:#7f748b;--rgd-accent:#5e447f;--rgd-accent-tint:#e6e0ec;--rgd-link:#225f59;--rgd-on-accent:#fff}
+  .rgd-document {background:white;color:black;font-size:11pt}
+  .rgd-document main {padding:0;max-width:none}
+  .rgd-book .rgd-view[hidden] {display:block!important}
+  .rgd-book .rgd-location,.rgd-book .rgd-status,.rgd-skip {display:none!important}
+  .rgd-scroll {overflow:visible;width:100%;border:0}
+  .rgd-svg {min-width:0!important;width:100%!important;max-width:100%;break-inside:avoid}
+  .rgd-book details>* {display:block!important}
+  .rgd-book details::details-content {content-visibility:visible}
+  .rgd-book pre {white-space:pre-wrap;overflow:visible;overflow-wrap:anywhere}
+  .rgd-book .rgd-view {break-before:auto;margin-top:24px}
+}
+.rgd-svg rect:is(.rgd-muted,.rgd-optional,.rgd-boundary):not(.rgd-focal) {fill:var(--rgd-paper-2);stroke:var(--rgd-rule-solid);stroke-width:1.2}
+.rgd-document footer pre {white-space:pre-wrap;overflow-wrap:anywhere;font:400 .8rem/1.6 var(--rgd-mono-font);max-width:80ch}
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Context is explicit; color frames remain native outputs, not browser rules. */
+.rgd-view-picker,.rgd-options,.rgd-color-key {border-top:1px solid var(--rgd-rule);padding:4px 0}
+.rgd-options {margin:16px 0 12px}
+.rgd-book .rgd-view-picker>summary,.rgd-book .rgd-options>summary,.rgd-book .rgd-color-key>summary {min-height:44px;padding:10px 0;font-size:.9rem}
+/* The inspector shares the frame with the drawing and scrolls independently. */
+.rgd-focus-cue {box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:var(--rgd-rule-solid) transparent;color:var(--rgd-ink);font:400 .9375rem/1.5 var(--rgd-prose-font)}
+.rgd-focus-cue[hidden] {display:none}
+.rgd-focus-heading {display:flex;align-items:center;gap:8px}
+.rgd-focus-heading>.rgd-focus-meta {flex:1 1 0;min-width:0}
+.rgd-focus-heading>strong {flex:none;white-space:nowrap;font-family:var(--rgd-name-font);font-size:1.0625rem;font-weight:600;line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere}
+.rgd-focus-heading>strong:focus-visible {outline-offset:2px}
+.rgd-focus-actions {flex:none;margin-inline:auto -8px}
+.rgd-focus-actions button,.rgd-source-records>button {font:500 .8125rem var(--rgd-prose-font);color:var(--rgd-ink);background:transparent;border:1px solid var(--rgd-rule-solid);border-radius:6px;min-height:44px;padding:8px 12px;cursor:pointer}
+.rgd-focus-actions button {display:grid;place-items:center;width:44px;padding:0;border-color:transparent;color:var(--rgd-muted)}
+.rgd-focus-actions button:hover,.rgd-source-records>button:hover {border-color:var(--rgd-accent);background:var(--rgd-accent-tint);color:var(--rgd-ink)}
+.rgd-book .rgd-focus-meta {margin:0;font:400 .8125rem/1.5 var(--rgd-prose-font);color:var(--rgd-muted);overflow-wrap:anywhere}
+.rgd-book .rgd-focus-description {margin:4px 0;max-width:65ch;overflow-wrap:anywhere}
+.rgd-book .rgd-focus-statement {margin:4px 0;max-width:65ch;overflow-wrap:anywhere;font-weight:400}
+.rgd-focus-cue {container:rgd-details / inline-size}
+@container rgd-details (min-width:34rem) {
+ .rgd-focus-columns:has(.rgd-focus-links>:not([hidden])) {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+ .rgd-focus-columns .rgd-focus-links>:first-child,.rgd-focus-columns .rgd-focus-relations section:first-child>:first-child {margin-top:4px}
+}
+/* A Solution's evidence binding: path, digest and kind, each on its own row. */
+.rgd-book :is(.rgd-focus-evidence,.rgd-evidence) {display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:10px 0 0;font-size:.8125rem}
+.rgd-book :is(.rgd-focus-evidence,.rgd-evidence) dt {color:var(--rgd-muted)}
+.rgd-book :is(.rgd-focus-evidence,.rgd-evidence) dd {margin:0;min-width:0;overflow-wrap:anywhere}
+.rgd-book .rgd-focus-cue :is(h3,h4,h5,h6),.rgd-book .rgd-more :is(h3,h4,h5,h6) {margin:12px 0 0;font:600 .8125rem/1.4 var(--rgd-prose-font);letter-spacing:0;color:var(--rgd-muted)}
+/* Host pages space their own sections and list items; inside the panel they are plain rows. */
+.rgd-book .rgd-focus-cue section {margin:0;padding:0;border:0}
+.rgd-book .rgd-focus-cue ul {list-style:none;margin:2px -8px 0;padding:0}
+.rgd-book .rgd-focus-cue li {display:flex;align-items:baseline;justify-content:flex-start;gap:8px;max-width:none;margin:0;padding:0 8px;border:0;border-radius:6px}
+.rgd-focus-cue li:hover {background:var(--rgd-accent-tint)}
+/* A neighbour selects it: a row to act on, set in ink, not a hyperlink to another page. */
+.rgd-book .rgd-focus-cue li>a {display:flex;align-items:center;gap:.5em;width:100%;min-width:0;min-height:32px;color:var(--rgd-ink);font-weight:500;text-decoration:none;overflow-wrap:anywhere}
+.rgd-focus-cue li>a:has(.rgd-focus-target) {white-space:nowrap}
+.rgd-focus-target {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
+.rgd-book .rgd-focus-cue li>a:hover {text-decoration:underline}
+.rgd-book .rgd-focus-relation {flex:none;max-width:40%;font:400 .8125rem/1.4 var(--rgd-prose-font);color:var(--rgd-muted);overflow-wrap:anywhere}
+.rgd-book .rgd-focus-evidence code,.rgd-book .rgd-digest summary {font:400 .8125rem/1.4 var(--rgd-mono-font)}
+.rgd-book .rgd-focus-evidence .rgd-digest {margin:0;padding:0;border:0}
+.rgd-book .rgd-digest summary {margin:0;min-height:24px;padding:0;cursor:pointer}
+@container rgd-details (min-width:34rem) {
+ .rgd-focus-columns:has(.rgd-focus-evidence:not([hidden])) {grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);row-gap:0;align-content:start}
+ .rgd-focus-columns:has(.rgd-focus-evidence:not([hidden])) .rgd-focus-links {display:contents}
+ .rgd-focus-columns:has(.rgd-focus-evidence:not([hidden])) .rgd-focus-relations {grid-area:2/1}
+ .rgd-focus-columns .rgd-focus-evidence {grid-area:1/2/span 2;align-self:start}
+}
+.rgd-book .rgd-focus-next {margin:14px 0 0;max-width:none}
+.rgd-book .rgd-focus-next a {display:block;min-height:44px;padding:8px 12px;align-content:center;border:1px solid var(--rgd-accent);border-radius:6px;background:var(--rgd-accent-tint);color:var(--rgd-ink);font-weight:600;font-size:.875rem;text-align:center;text-decoration:none}
+.rgd-book .rgd-focus-next a:hover {background:var(--rgd-accent);color:var(--rgd-on-accent)}
+@media (pointer:coarse) {.rgd-book .rgd-focus-cue li>a {min-height:44px}}
+/* Alternative text, display options and authored source. */
+.rgd-book .rgd-more {margin:12px 0 0;padding:0;border-block:1px solid var(--rgd-rule)}
+.rgd-book .rgd-more>summary {min-height:44px;margin:0;padding:0;align-content:center;font-size:.9rem;font-weight:500}
+.rgd-book .rgd-more-body a:focus-visible {outline-offset:-2px}
+.rgd-book .rgd-line-key {margin:0 0 12px;padding:0;list-style:none;font-size:.875rem;color:var(--rgd-muted)}
+.rgd-book .rgd-line-key li {max-width:72ch}
+/* All captions share a grid cell. Even a view without a key keeps the
+ * tallest caption's space, without changing the size of the camera frame. */
+.rgd-key-shelf {display:none}
+.rgd-slot .rgd-role-key,.rgd-book .rgd-role-key {display:flex;flex-wrap:wrap;align-items:center;gap:0 1rem;margin:0;padding:.25rem 0;list-style:none;color:var(--rgd-muted);font:400 .8125rem/1.25rem var(--rgd-prose-font)}
+.rgd-role-key>li {display:inline-flex;align-items:center;gap:.35rem;margin:0;padding:0;white-space:nowrap}
+.rgd-role-key svg {box-sizing:border-box;width:1.125rem;height:1.125rem;background:var(--rgd-paint-fill);border:1px solid var(--rgd-paint-stroke);border-radius:2px;fill:none;stroke:var(--rgd-paint-stroke);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.rgd-role-key svg[data-outline="round"] {border-radius:5px}
+.rgd-role-key svg[data-outline="dashed"] {border-style:dashed}
+@media screen and (scripting:enabled) {
+ .rgd-slot .rgd-book .rgd-role-key {display:none}
+ .rgd-key-shelf {display:grid}
+ .rgd-key-shelf>[data-rgd-key-view] {grid-area:1/1;min-width:0}
+ .rgd-key-shelf>:not([data-current]) {visibility:hidden}
+ @container rgd-slot (min-width:62rem) {
+  .rgd-extent:not(:has(.rgd-index))~.rgd-key-shelf {margin-inline-start:calc(28% + 1.5rem)}
+ }
+}
+.rgd-book .rgd-more .rgd-boundary-note {margin:0;padding:12px 0;border-block-start:1px solid var(--rgd-rule)}
+.rgd-book .rgd-about-key {position:absolute;z-index:2;inset:auto .5rem .5rem auto;margin:0;padding:.625rem .875rem;max-width:calc(100% - 1rem);box-sizing:border-box;list-style:none;border:1px solid var(--rgd-rule-solid);border-radius:5px;background:var(--rgd-paper);color:var(--rgd-ink);font:400 .875rem/1.5 var(--rgd-prose-font)}
+.rgd-tool-tip {position:absolute;inset:auto .5rem .5rem auto;pointer-events:none;z-index:1;border:1px solid var(--rgd-rule-solid);border-radius:4px;padding:.2rem .5rem;color:var(--rgd-ink);background:var(--rgd-paper);font:500 .8125rem/1.4 var(--rgd-prose-font)}
+.rgv-pane:has(.rgd-about-key:not([hidden]))>.rgd-tool-tip {display:none}
+.rgd-book .rgd-about-key li {margin:0;padding:0}
+.rgd-book .rgd-about {margin-inline-start:auto;display:grid;place-items:center}
+.rgd-book .rgd-more>summary {display:grid;place-items:center;min-width:44px;list-style:none}
+.rgd-view .rgv-workspace .rgv-canvas:has(.rgd-about) .rgv-tools {display:flex}
+.rgd-more .rgv-options {margin:0;padding:0;border-block-start:1px solid var(--rgd-rule)}
+.rgd-more .rgv-options>summary,.rgd-book .rgd-more .rgd-color-key>summary,.rgd-book .rgd-more .rgd-source-records>summary {min-height:44px;padding:0;align-content:center;font-size:.9rem;font-weight:500}
+.rgd-more .rgv-options label {display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0 20px 0 0;font-size:.875rem}
+.rgd-more .rgv-options select {min-height:44px;padding:8px 12px;font:inherit;color:inherit;background:var(--rgd-paper-2);border:1px solid var(--rgd-rule-solid);border-radius:4px}
+.rgd-more .rgv-options input {width:18px;height:18px;accent-color:var(--rgd-accent)}
+/* Selection states. Native paints own fill and outline; these rules only add
+ * emphasis, so they carry one more class than the per-diagram paint rules. */
+.rgd-book .rgd-svg .rgd-node:hover [data-role="bounds"],.rgd-book .rgd-svg .rgd-node:hover [data-role="silhouette"] {stroke-width:2.4}
+.rgd-svg [data-relation-focus],.rgd-svg [data-relation-focus] path {stroke-width:2.4}
+.rgd-svg [data-node][data-near-focus]:not([data-selected]) [data-role="bounds"],.rgd-svg [data-node][data-near-focus]:not([data-selected]) [data-role="silhouette"] {stroke-width:2.2}
+.rgd-book .rgd-svg [data-node][data-selected] [data-role="bounds"],.rgd-book .rgd-svg [data-node][data-selected] [data-role="silhouette"] {stroke:var(--rgd-selected-stroke,var(--rgd-accent));stroke-width:3;fill:var(--rgd-selected-fill,color-mix(in srgb,var(--rgd-accent) 20%,var(--rgd-paint-fill,var(--rgd-surface))))}
+.rgd-book .rgd-svg [data-edge][data-selected],.rgd-book .rgd-svg [data-edge][data-selected] path {stroke:var(--rgd-selected-stroke,var(--rgd-accent));stroke-width:3}
+.rgd-svg:has([data-selected]) [data-node]:not([data-selected],[data-near-focus]),.rgd-svg:has([data-selected]) [data-edge]:not([data-selected],[data-relation-focus]),.rgd-svg:has([data-selected]) [data-edge-label]:not([data-selected],[data-relation-focus]) {opacity:var(--rgd-dimmed-opacity,.42)}
+.rgd-svg .rgd-edge-select {cursor:pointer}
+.rgd-svg .rgd-edge-select:focus-visible {outline:2px solid var(--rgd-accent);outline-offset:4px}
+.rgd-color-key>ul {list-style:none;padding:0;margin:8px 0}
+.rgd-color-key>ul>li {display:grid;grid-template-columns:18px minmax(8rem,1fr);gap:4px 12px;align-items:baseline;padding:10px 0;border-top:1px solid var(--rgd-rule)}
+.rgd-color-key>ul>li>a {font-weight:500;min-height:32px;align-content:center}
+.rgd-color-sample {display:inline-block;width:16px;height:16px;align-self:center;background:var(--rgd-paint-stroke);border:1px solid var(--rgd-rule-solid);border-radius:2px}
+.rgd-color-reason {grid-column:2;font-size:.8125rem;color:var(--rgd-muted);overflow-wrap:anywhere}
+.rgd-error {border:1px solid var(--rgd-rule-solid);padding:12px;color:var(--rgd-ink)}
+@media (prefers-reduced-motion:reduce) {.rgd-book,.rgd-book *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media print {.rgd-book .rgd-focus-cue,.rgd-book .rgd-options,.rgd-book .rgd-view-picker,.rgd-source-records>button,.rgd-book .rgd-more .rgd-boundary-note{display:none!important}.rgd-book>.rgd-boundary-note[hidden]{display:block!important}.rgd-book .rgd-color-key{display:block!important}.rgd-book .rgd-svg [data-node],.rgd-book .rgd-svg [data-edge],.rgd-book .rgd-svg [data-edge-label]{opacity:1!important}}
+@media (forced-colors:active) {
+  .rgd-focus-cue {border:2px solid CanvasText;box-shadow:none;background:Canvas;color:CanvasText}
+  .rgd-book .rgd-svg [data-node][data-selected] [data-role="bounds"],.rgd-book .rgd-svg [data-node][data-selected] [data-role="silhouette"] {stroke:Highlight;stroke-width:4}
+  .rgd-book .rgd-svg [data-edge][data-selected],.rgd-book .rgd-svg [data-edge][data-selected] path {stroke:Highlight}
+  .rgd-svg:has([data-selected]) [data-node],.rgd-svg:has([data-selected]) [data-edge],.rgd-svg:has([data-selected]) [data-edge-label] {opacity:1}
+}
+.rgd-preview-document main {padding:20px;max-width:none}
+.rgd-preview-document .rgd-view {margin-top:0}
+.rgd-preview-document .rgd-view>:first-child[id$="-heading"] {font-size:1.25rem}
+.rgd-preview-document .rgd-view>p {font-size:.875rem}
+.rgd-preview-document footer {margin-top:24px}
+
+/* The argument uses the page's type size. Only identifiers and bindings use mono. */
+.rgd-book .rgd-case-outline {min-width:0;overflow-wrap:anywhere;padding:clamp(.5rem,2vw,1.5rem);scroll-padding:.75rem}
+.rgd-case-frame .rgd-case-outline {overflow:auto;min-height:0}
+.rgd-book .rgd-case-outline ul,.rgd-book .rgd-case-outline li {list-style:none;padding:0;margin:0;max-width:none}
+.rgd-book .rgd-case-outline details {font-size:inherit;margin:0;padding:0;border:0}
+.rgd-book .rgd-case-outline details>ul {margin-inline-start:clamp(.35rem,1.5vw,1.5rem)}
+.rgd-book .rgd-case-outline li[data-case-node] {border-inline-start:2px solid var(--rgd-paint-stroke);padding-inline-start:clamp(.35rem,1vw,1rem)}
+.rgd-book .rgd-case-outline .rgd-case-row {font-size:1rem;line-height:1.5;min-height:44px;margin:0;padding:.6em .5em;cursor:pointer;border-block-start:1px solid var(--rgd-rule)}
+.rgd-case-row::marker {color:var(--rgd-muted)}
+.rgd-case-meta {font:500 .8125rem/1.4 var(--rgd-prose-font);color:var(--rgd-muted)}
+.rgd-case-meta strong,.rgd-case-key [data-rgd-paint] span {padding:.15em .4em;border-radius:3px;background:var(--rgd-paint-fill);color:var(--rgd-paint-text);font:600 .9375rem var(--rgd-mono-font)}
+.rgd-case-meta b,.rgd-case-key b {display:inline-grid;place-items:center;min-width:1.6em;min-height:1.6em;background:var(--rgd-paint-fill);color:var(--rgd-paint-stroke);border:1px solid var(--rgd-paint-stroke);border-radius:3px;font:600 1rem/1 sans-serif}
+.rgd-case-key button[data-rgd-paint] {border-inline-start:2px solid var(--rgd-paint-stroke)}
+.rgd-case-kind,.rgd-case-state {display:inline-block;white-space:nowrap}
+.rgd-case-state {margin-inline-start:.6em}
+.rgd-book .rgd-status-mark {display:inline-block;width:16px;height:16px;vertical-align:-.18em;fill:currentColor;stroke:none}
+.rgd-svg [data-node]:has(.rgd-gsn) .rgd-label {font:500 12px var(--rgd-mono-font)}
+.rgd-case-statement {display:block;max-width:68ch;margin-block-start:.25rem;color:var(--rgd-ink)}
+.rgd-book .rgd-case-outline>ul>li>details>summary .rgd-case-statement {font-weight:600}
+.rgd-case-relation {display:block;color:var(--rgd-muted);font-size:.8125rem}
+.rgd-case-row:hover,.rgd-case-row[aria-current] {background:var(--rgd-paper-2)}
+.rgd-case-row[aria-current] .rgd-case-meta strong {text-decoration:underline double;text-underline-offset:.18em}
+.rgd-book [data-case-match]>.rgd-case-row,.rgd-book [data-case-match]>details>.rgd-case-row {outline:2px solid var(--rgd-paint-stroke);outline-offset:-2px}
+.rgd-book .rgd-case-outline .rgd-case-row:focus-visible {outline:2px solid var(--rgd-accent);outline-offset:-2px}
+.rgd-book .rgd-svg [data-case-match] {opacity:1}
+.rgd-book .rgd-svg [data-case-match] [data-role="bounds"] {stroke-width:4;stroke-dasharray:7 2}
+.rgd-case-frame .rgd-svg [data-node][data-selected] {--rgd-selected-stroke:var(--rgd-paint-stroke);--rgd-selected-fill:var(--rgd-paint-fill)}
+.rgd-book .rgd-case-evidence {padding:0 .5em .75em;color:var(--rgd-muted);font-size:.875rem}
+.rgd-book .rgd-case-evidence summary,.rgd-book .rgd-case-evidence a,.rgd-book [data-case-ref] {display:inline-block;min-height:44px;align-content:center}
+.rgd-book .rgd-case-evidence summary {display:list-item}
+.rgd-case-evidence>details>code {user-select:all}
+.rgd-book .rgd-case-key ul {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,12rem),1fr));gap:.25rem;list-style:none;padding:0;margin:.25rem 0 .75rem}
+.rgd-case-key [data-case-key] {display:flex;align-items:center;gap:.4em;width:100%;white-space:nowrap;text-align:start}
+.rgd-case-key [data-case-key]>span {margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.rgd-case-key [aria-pressed="true"] {text-decoration:underline;text-underline-offset:.2em}
+.rgd-case-key button,.rgd-case-frame [data-case-control] {min-width:44px;min-height:44px;background:transparent;color:var(--rgd-ink);border:1px solid transparent;border-radius:4px;font:inherit;cursor:pointer}
+.rgd-case-frame [data-case-control] {display:inline-grid;place-items:center;padding:.5rem}
+.rgd-control-icon,.rgd-case-frame [data-case-control] svg {display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.rgd-case-key button[aria-pressed="true"],.rgd-case-frame [data-case-control][aria-pressed="true"] {border-color:var(--rgd-rule-solid);background:var(--rgd-paper)}
+.rgd-case-modes {display:inline-flex;border:1px solid var(--rgd-rule-solid);border-radius:5px}
+.rgd-case-modes [data-case-control][aria-pressed="true"] {border-block-end:3px solid currentColor}
+.rgd-case-frame .rgd-location :is([data-case-control],.rg-full-control) {position:relative}
+.rgd-case-frame .rgd-location :is([data-case-control],.rg-full-control):focus-visible::after {content:attr(aria-label);position:absolute;z-index:3;inset-block-start:100%;padding:.25rem .5rem;white-space:nowrap;color:var(--rgd-ink);background:var(--rgd-paper);border:1px solid currentColor;border-radius:3px;font:500 .8125rem/1.4 var(--rgd-prose-font);pointer-events:none}
+.rgd-case-frame .rg-full-control:focus-visible::after {inset-inline-end:0}
+.rgd-case-frame .rgd-location {flex-wrap:wrap;gap:0 .15rem;padding:.125rem .375rem}
+.rgd-case-frame .rgd-location>.rgd-view-picker {max-width:min(35ch,40%)}
+@media screen {
+  .rgd-book .rgd-case-frame[data-case-mode="diagram"]:not([data-rg-full]) {container-type:size}
+  @container rgd-figure (orientation:portrait) {
+    .rgd-case-frame[data-case-mode="diagram"] .rgd-location:not(:has(.rgd-case-key[open])) {flex-wrap:nowrap}
+    .rgd-case-frame .rgd-case-key:not([open]) {flex:none}
+  }
+}
+.rgd-case-frame .rgd-case-key {border:0;padding:0;margin:0}
+.rgd-case-frame .rgd-case-key summary {min-height:44px;align-content:center;padding:.25rem .5rem;margin:0}
+.rgd-case-frame .rgd-case-key[open] {flex-basis:100%;max-height:45svh;overflow:auto}
+.rgd-case-frame .rgd-case-key[open]>div {padding-inline:.5rem}
+.rgd-case-frame .rgd-case-key li {margin:0}
+@media (forced-colors:active) {
+  .rgd-case-meta b,.rgd-case-key b {border-color:CanvasText}
+  .rgd-case-outline [data-case-match] .rgd-case-row {outline-color:Highlight}
+}
+@media print {
+  .rgd-book:has(.rgd-case-outline) :is(.rgd-view,.rgd-view[hidden],.rgd-index,.rgd-case-key,.rgd-boundary-note) {display:none!important}
+  .rgd-book:has(.rgd-case-outline) :is(.rgd-case-frame,.rgd-case-outline,.rgd-case-outline[hidden]) {display:block!important;height:auto;max-height:none;overflow:visible;border:0}
+  .rgd-case-outline details::details-content {display:contents;content-visibility:visible}
+  .rgd-case-row {break-inside:avoid;break-after:avoid}
+  .rgd-case-outline summary::marker {content:""}
+}

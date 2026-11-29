@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:glossary:1",
+  "title": "regen.glossary/1",
+  "description": "A closed glossary: domains, protected phrases and entries with every surface form written out. The decoder also refuses duplicate member names, nulls, numbers and booleans, unresolved references, a form two auto entries claim on a page where both apply, and anything above the selected capacity's ceilings (docs/agents/glossary.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "regen.glossary/1"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "title": {
+      "$ref": "#/$defs/line"
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$"
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/domain"
+      }
+    },
+    "protected": {
+      "description": "Phrases never annotated, matched case-insensitively; nothing inside one is annotated either.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/form"
+      }
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "title",
+    "language",
+    "entries"
+  ],
+  "$defs": {
+    "id": {
+      "description": "A page anchor: entries and domains share one namespace.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "line": {
+      "description": "One line of text without control characters.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "form": {
+      "description": "Words separated by single spaces, with at least one letter or digit and no bracket.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\s\\[\\]\\u0000-\\u001f\\u007f-\\u009f]+( [^\\s\\[\\]\\u0000-\\u001f\\u007f-\\u009f]+)*$"
+    },
+    "forms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/form"
+      }
+    },
+    "domain": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/line"
+        },
+        "description": {
+          "$ref": "#/$defs/line"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ]
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "term": {
+          "description": "The canonical form, in sentence case.",
+          "$ref": "#/$defs/form"
+        },
+        "qualifier": {
+          "description": "The sense, shown as: term (qualifier).",
+          "$ref": "#/$defs/line"
+        },
+        "forms": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "plural": {
+              "$ref": "#/$defs/forms"
+            },
+            "abbreviations": {
+              "description": "Always matched exactly as written.",
+              "$ref": "#/$defs/forms"
+            },
+            "abbreviation_plurals": {
+              "description": "Always matched exactly as written.",
+              "$ref": "#/$defs/forms"
+            },
+            "aliases": {
+              "$ref": "#/$defs/forms"
+            }
+          }
+        },
+        "match": {
+          "description": "auto: recognised in prose; explicit: only through [[id|text]] or [text](term:id).",
+          "enum": [
+            "auto",
+            "explicit"
+          ]
+        },
+        "case": {
+          "description": "The case rule of the term, plurals and aliases; default insensitive. sensitive: matched exactly as written, as identifiers such as AoU-6.",
+          "enum": [
+            "insensitive",
+            "sensitive"
+          ]
+        },
+        "contexts": {
+          "description": "Globs over the page path relative to the glossary file's directory where an auto entry applies; a leading ! excludes. None: every page.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^!?[^\\[\\]{}\\\\!\\u0000-\\u001f]+$"
+          }
+        },
+        "definition": {
+          "description": "One or two sentences of plain text; may hold inline code between single backticks and, outside them, explicit references [[id|text]].",
+          "$ref": "#/$defs/line"
+        },
+        "body": {
+          "description": "Longer Markdown for the glossary page.",
+          "type": "string",
+          "minLength": 1
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "level": {
+          "enum": [
+            "basic",
+            "intermediate",
+            "specialist"
+          ]
+        },
+        "related": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "$ref": "#/$defs/line"
+            },
+            "href": {
+              "description": "An https link or a link relative to the glossary file.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "required": [
+            "label",
+            "href"
+          ]
+        },
+        "instance_of": {
+          "description": "The concept this entry is an instance of, such as assumption-of-use for aou-6.",
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "id",
+        "term",
+        "match",
+        "definition",
+        "level"
+      ]
+    }
+  }
+}

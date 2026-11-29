@@ -1,0 +1,7 @@
+# A configuration that computes a value the document does not state: a field default, which a build applies.
+# Written for ReGen; no project's file.
+[needs]
+id_regex = "^[A-Z]"
+
+[needs.fields.cost]
+default = "0"

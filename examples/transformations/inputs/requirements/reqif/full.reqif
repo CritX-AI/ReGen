@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?fixture synthetic, written for ReGen: every type of the ReqIF schema and every kind of the format model?>
+<REQ-IF xmlns="http://www.omg.org/spec/ReqIF/20110401/reqif.xsd"
+        xmlns:reqif-xhtml="http://www.w3.org/1999/xhtml"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns:ext="urn:example:tool"
+        xsi:schemaLocation="http://www.omg.org/spec/ReqIF/20110401/reqif.xsd http://www.omg.org/spec/ReqIF/20110401/reqif.xsd"
+        xml:lang="en-GB">
+  <THE-HEADER>
+    <REQ-IF-HEADER IDENTIFIER="full-header">
+      <COMMENT>Line one
+line two</COMMENT>
+      <CREATION-TIME>
+        2026-11-11T10:00:00.250+01:00
+      </CREATION-TIME>
+      <REPOSITORY-ID>urn:example:repository:42</REPOSITORY-ID>
+      <REQ-IF-TOOL-ID>regen</REQ-IF-TOOL-ID>
+      <REQ-IF-VERSION>1.0</REQ-IF-VERSION>
+      <SOURCE-TOOL-ID>synthetic fixture</SOURCE-TOOL-ID>
+      <TITLE>Full &lt;example&gt;</TITLE>
+    </REQ-IF-HEADER>
+  </THE-HEADER>
+  <CORE-CONTENT>
+    <REQ-IF-CONTENT>
+      <DATATYPES>
+        <DATATYPE-DEFINITION-STRING MAX-LENGTH="200" LAST-CHANGE="2026-11-11T10:00:00Z" IDENTIFIER="dt.s" DESC="Free text" LONG-NAME="String">
+          <ALTERNATIVE-ID><ALTERNATIVE-ID IDENTIFIER="legacy string #1"/></ALTERNATIVE-ID>
+        </DATATYPE-DEFINITION-STRING>
+        <DATATYPE-DEFINITION-BOOLEAN IDENTIFIER="dt.b" LAST-CHANGE="2026-11-11T10:00:00Z"/>
+        <DATATYPE-DEFINITION-DATE IDENTIFIER="dt.d" LAST-CHANGE="2026-11-11T10:00:00Z"></DATATYPE-DEFINITION-DATE>
+        <DATATYPE-DEFINITION-ENUMERATION IDENTIFIER="dt.e" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="Status">
+          <SPECIFIED-VALUES>
+            <ENUM-VALUE IDENTIFIER="ev.draft" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="draft">
+              <PROPERTIES><EMBEDDED-VALUE KEY="0" OTHER-CONTENT=""/></PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.reviewed" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="reviewed">
+              <PROPERTIES><EMBEDDED-VALUE KEY="1" OTHER-CONTENT="#ffcc00"/></PROPERTIES>
+            </ENUM-VALUE>
+            <ENUM-VALUE IDENTIFIER="ev.approved" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="approved" DESC="Released for use">
+              <PROPERTIES><EMBEDDED-VALUE KEY="2" OTHER-CONTENT="#00aa00"/></PROPERTIES>
+              <ALTERNATIVE-ID><ALTERNATIVE-ID IDENTIFIER="A"/></ALTERNATIVE-ID>
+            </ENUM-VALUE>
+          </SPECIFIED-VALUES>
+        </DATATYPE-DEFINITION-ENUMERATION>
+        <DATATYPE-DEFINITION-INTEGER IDENTIFIER="dt.i" LAST-CHANGE="2026-11-11T10:00:00Z" MAX="5" MIN="-5"/>
+        <DATATYPE-DEFINITION-REAL IDENTIFIER="dt.r" LAST-CHANGE="2026-11-11T10:00:00Z" ACCURACY="32" MAX="1e3" MIN="-1e3"/>
+        <DATATYPE-DEFINITION-XHTML IDENTIFIER="dt.x" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="Rich text"/>
+      </DATATYPES>
+      <SPEC-TYPES>
+        <RELATION-GROUP-TYPE IDENTIFIER="gt.trace" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="trace"/>
+        <SPEC-OBJECT-TYPE IDENTIFIER="ot.requirement" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="requirement" DESC="A requirement">
+          <ALTERNATIVE-ID><ALTERNATIVE-ID IDENTIFIER="type-7"/></ALTERNATIVE-ID>
+          <SPEC-ATTRIBUTES>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.r.foreign" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="ReqIF.ForeignID">
+              <TYPE><DATATYPE-DEFINITION-STRING-REF>dt.s</DATATYPE-DEFINITION-STRING-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-XHTML IDENTIFIER="ad.r.name" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="ReqIF.Name">
+              <TYPE><DATATYPE-DEFINITION-XHTML-REF>dt.x</DATATYPE-DEFINITION-XHTML-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-XHTML>
+            <ATTRIBUTE-DEFINITION-XHTML IDENTIFIER="ad.r.text" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="ReqIF.Text">
+              <TYPE><DATATYPE-DEFINITION-XHTML-REF>dt.x</DATATYPE-DEFINITION-XHTML-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-XHTML>
+            <ATTRIBUTE-DEFINITION-XHTML IDENTIFIER="ad.r.chapter" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="ReqIF.ChapterName">
+              <TYPE><DATATYPE-DEFINITION-XHTML-REF>dt.x</DATATYPE-DEFINITION-XHTML-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-XHTML>
+            <ATTRIBUTE-DEFINITION-ENUMERATION IDENTIFIER="ad.r.status" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="status" MULTI-VALUED="false">
+              <DEFAULT-VALUE>
+                <ATTRIBUTE-VALUE-ENUMERATION>
+                  <DEFINITION><ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.r.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF></DEFINITION>
+                  <VALUES><ENUM-VALUE-REF>ev.draft</ENUM-VALUE-REF></VALUES>
+                </ATTRIBUTE-VALUE-ENUMERATION>
+              </DEFAULT-VALUE>
+              <TYPE><DATATYPE-DEFINITION-ENUMERATION-REF>dt.e</DATATYPE-DEFINITION-ENUMERATION-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-ENUMERATION>
+            <ATTRIBUTE-DEFINITION-ENUMERATION IDENTIFIER="ad.r.tags" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="tags" MULTI-VALUED="true" DESC="Any of the states">
+              <ALTERNATIVE-ID><ALTERNATIVE-ID IDENTIFIER="tags-old"/></ALTERNATIVE-ID>
+              <DEFAULT-VALUE>
+                <ATTRIBUTE-VALUE-ENUMERATION>
+                  <DEFINITION><ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.r.tags</ATTRIBUTE-DEFINITION-ENUMERATION-REF></DEFINITION>
+                  <VALUES><ENUM-VALUE-REF>ev.draft</ENUM-VALUE-REF><ENUM-VALUE-REF>ev.reviewed</ENUM-VALUE-REF></VALUES>
+                </ATTRIBUTE-VALUE-ENUMERATION>
+              </DEFAULT-VALUE>
+              <TYPE><DATATYPE-DEFINITION-ENUMERATION-REF>dt.e</DATATYPE-DEFINITION-ENUMERATION-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-ENUMERATION>
+            <ATTRIBUTE-DEFINITION-BOOLEAN IDENTIFIER="ad.r.verified" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="verified" IS-EDITABLE="true">
+              <DEFAULT-VALUE>
+                <ATTRIBUTE-VALUE-BOOLEAN THE-VALUE="false"><DEFINITION><ATTRIBUTE-DEFINITION-BOOLEAN-REF>ad.r.verified</ATTRIBUTE-DEFINITION-BOOLEAN-REF></DEFINITION></ATTRIBUTE-VALUE-BOOLEAN>
+              </DEFAULT-VALUE>
+              <TYPE><DATATYPE-DEFINITION-BOOLEAN-REF>dt.b</DATATYPE-DEFINITION-BOOLEAN-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-BOOLEAN>
+            <ATTRIBUTE-DEFINITION-DATE IDENTIFIER="ad.r.due" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="due">
+              <DEFAULT-VALUE>
+                <ATTRIBUTE-VALUE-DATE THE-VALUE="2027-01-01T00:00:00Z"><DEFINITION><ATTRIBUTE-DEFINITION-DATE-REF>ad.r.due</ATTRIBUTE-DEFINITION-DATE-REF></DEFINITION></ATTRIBUTE-VALUE-DATE>
+              </DEFAULT-VALUE>
+              <TYPE><DATATYPE-DEFINITION-DATE-REF>dt.d</DATATYPE-DEFINITION-DATE-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-DATE>
+            <ATTRIBUTE-DEFINITION-INTEGER IDENTIFIER="ad.r.weight" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="weight">
+              <DEFAULT-VALUE>
+                <ATTRIBUTE-VALUE-INTEGER THE-VALUE="0"><DEFINITION><ATTRIBUTE-DEFINITION-INTEGER-REF>ad.r.weight</ATTRIBUTE-DEFINITION-INTEGER-REF></DEFINITION></ATTRIBUTE-VALUE-INTEGER>
+              </DEFAULT-VALUE>
+              <TYPE><DATATYPE-DEFINITION-INTEGER-REF>dt.i</DATATYPE-DEFINITION-INTEGER-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-INTEGER>
+            <ATTRIBUTE-DEFINITION-REAL IDENTIFIER="ad.r.ratio" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="ratio">
+              <DEFAULT-VALUE>
+                <ATTRIBUTE-VALUE-REAL THE-VALUE="1.5E0"><DEFINITION><ATTRIBUTE-DEFINITION-REAL-REF>ad.r.ratio</ATTRIBUTE-DEFINITION-REAL-REF></DEFINITION></ATTRIBUTE-VALUE-REAL>
+              </DEFAULT-VALUE>
+              <TYPE><DATATYPE-DEFINITION-REAL-REF>dt.r</DATATYPE-DEFINITION-REAL-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-REAL>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.r.owner" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="owner">
+              <DEFAULT-VALUE>
+                <ATTRIBUTE-VALUE-STRING THE-VALUE="nobody"><DEFINITION><ATTRIBUTE-DEFINITION-STRING-REF>ad.r.owner</ATTRIBUTE-DEFINITION-STRING-REF></DEFINITION></ATTRIBUTE-VALUE-STRING>
+              </DEFAULT-VALUE>
+              <TYPE><DATATYPE-DEFINITION-STRING-REF>dt.s</DATATYPE-DEFINITION-STRING-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-XHTML IDENTIFIER="ad.r.rationale" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="rationale">
+              <DEFAULT-VALUE>
+                <ATTRIBUTE-VALUE-XHTML IS-SIMPLIFIED="false">
+                  <DEFINITION><ATTRIBUTE-DEFINITION-XHTML-REF>ad.r.rationale</ATTRIBUTE-DEFINITION-XHTML-REF></DEFINITION>
+                  <THE-VALUE><reqif-xhtml:p>See <reqif-xhtml:a href="guide.html#rationale">the guide</reqif-xhtml:a>.</reqif-xhtml:p></THE-VALUE>
+                </ATTRIBUTE-VALUE-XHTML>
+              </DEFAULT-VALUE>
+              <TYPE><DATATYPE-DEFINITION-XHTML-REF>dt.x</DATATYPE-DEFINITION-XHTML-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-XHTML>
+          </SPEC-ATTRIBUTES>
+        </SPEC-OBJECT-TYPE>
+        <SPEC-RELATION-TYPE IDENTIFIER="rt.satisfies" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="satisfies">
+          <SPEC-ATTRIBUTES>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.s.comment" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="comment">
+              <TYPE><DATATYPE-DEFINITION-STRING-REF>dt.s</DATATYPE-DEFINITION-STRING-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-INTEGER IDENTIFIER="ad.s.strength" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="strength">
+              <TYPE><DATATYPE-DEFINITION-INTEGER-REF>dt.i</DATATYPE-DEFINITION-INTEGER-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-INTEGER>
+            <ATTRIBUTE-DEFINITION-BOOLEAN IDENTIFIER="ad.s.confirmed" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="confirmed">
+              <TYPE><DATATYPE-DEFINITION-BOOLEAN-REF>dt.b</DATATYPE-DEFINITION-BOOLEAN-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-BOOLEAN>
+            <ATTRIBUTE-DEFINITION-DATE IDENTIFIER="ad.s.since" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="since">
+              <TYPE><DATATYPE-DEFINITION-DATE-REF>dt.d</DATATYPE-DEFINITION-DATE-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-DATE>
+            <ATTRIBUTE-DEFINITION-ENUMERATION IDENTIFIER="ad.s.state" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="state" MULTI-VALUED="false">
+              <TYPE><DATATYPE-DEFINITION-ENUMERATION-REF>dt.e</DATATYPE-DEFINITION-ENUMERATION-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-ENUMERATION>
+            <ATTRIBUTE-DEFINITION-XHTML IDENTIFIER="ad.s.note" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="note">
+              <TYPE><DATATYPE-DEFINITION-XHTML-REF>dt.x</DATATYPE-DEFINITION-XHTML-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-XHTML>
+            <ATTRIBUTE-DEFINITION-REAL IDENTIFIER="ad.s.factor" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="factor">
+              <TYPE><DATATYPE-DEFINITION-REAL-REF>dt.r</DATATYPE-DEFINITION-REAL-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-REAL>
+          </SPEC-ATTRIBUTES>
+        </SPEC-RELATION-TYPE>
+        <SPECIFICATION-TYPE IDENTIFIER="st.srs" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="srs">
+          <SPEC-ATTRIBUTES>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.d.version" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="version">
+              <TYPE><DATATYPE-DEFINITION-STRING-REF>dt.s</DATATYPE-DEFINITION-STRING-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+            <ATTRIBUTE-DEFINITION-DATE IDENTIFIER="ad.d.released" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="released">
+              <TYPE><DATATYPE-DEFINITION-DATE-REF>dt.d</DATATYPE-DEFINITION-DATE-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-DATE>
+          </SPEC-ATTRIBUTES>
+        </SPECIFICATION-TYPE>
+        <SPEC-OBJECT-TYPE IDENTIFIER="ot.heading" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="heading">
+          <SPEC-ATTRIBUTES>
+            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad.h.name" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="ReqIF.Name">
+              <TYPE><DATATYPE-DEFINITION-STRING-REF>dt.s</DATATYPE-DEFINITION-STRING-REF></TYPE>
+            </ATTRIBUTE-DEFINITION-STRING>
+          </SPEC-ATTRIBUTES>
+        </SPEC-OBJECT-TYPE>
+        <SPEC-RELATION-TYPE IDENTIFIER="rt.refines" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="refines"/>
+      </SPEC-TYPES>
+      <SPEC-OBJECTS>
+        <SPEC-OBJECT IDENTIFIER="FULL-R01" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="First" DESC="The first requirement">
+          <TYPE><SPEC-OBJECT-TYPE-REF>ot.requirement</SPEC-OBJECT-TYPE-REF></TYPE>
+          <ALTERNATIVE-ID><ALTERNATIVE-ID IDENTIFIER="DOC-17/4"/></ALTERNATIVE-ID>
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="FULL-R01"><DEFINITION><ATTRIBUTE-DEFINITION-STRING-REF>ad.r.foreign</ATTRIBUTE-DEFINITION-STRING-REF></DEFINITION></ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-XHTML><THE-VALUE><reqif-xhtml:div>Rich requirement</reqif-xhtml:div></THE-VALUE><DEFINITION><ATTRIBUTE-DEFINITION-XHTML-REF>ad.r.name</ATTRIBUTE-DEFINITION-XHTML-REF></DEFINITION></ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-XHTML>
+              <DEFINITION><ATTRIBUTE-DEFINITION-XHTML-REF>ad.r.text</ATTRIBUTE-DEFINITION-XHTML-REF></DEFINITION>
+              <THE-VALUE>
+                <reqif-xhtml:div xml:lang="en" title="rich">Intro with <reqif-xhtml:b>bold</reqif-xhtml:b>, <reqif-xhtml:i>italic</reqif-xhtml:i>, <reqif-xhtml:strong>strong</reqif-xhtml:strong>, <reqif-xhtml:em>em</reqif-xhtml:em>, <reqif-xhtml:span style="text-decoration:underline">underlined</reqif-xhtml:span>, H<reqif-xhtml:sub>2</reqif-xhtml:sub>O, x<reqif-xhtml:sup>2</reqif-xhtml:sup>, <reqif-xhtml:code>code</reqif-xhtml:code>, <reqif-xhtml:kbd>kbd</reqif-xhtml:kbd>, <reqif-xhtml:samp>samp</reqif-xhtml:samp>, <reqif-xhtml:var>v</reqif-xhtml:var>, <reqif-xhtml:cite>cite</reqif-xhtml:cite>, <reqif-xhtml:abbr title="Requirements Interchange Format">ReqIF</reqif-xhtml:abbr>, <reqif-xhtml:acronym>OMG</reqif-xhtml:acronym>, <reqif-xhtml:dfn>term</reqif-xhtml:dfn>, <reqif-xhtml:q>quote</reqif-xhtml:q>, <reqif-xhtml:tt>tt</reqif-xhtml:tt>, <reqif-xhtml:big>big</reqif-xhtml:big>, <reqif-xhtml:small>small</reqif-xhtml:small>, <reqif-xhtml:ins>added</reqif-xhtml:ins>, <reqif-xhtml:del>removed</reqif-xhtml:del>.<reqif-xhtml:br/>
+                  <reqif-xhtml:h1>Heading</reqif-xhtml:h1>
+                  <reqif-xhtml:p>See <reqif-xhtml:a title="link" type="text/html" href="https://example.invalid/spec#s1">the source</reqif-xhtml:a>.</reqif-xhtml:p>
+                  <reqif-xhtml:ul>
+                    <reqif-xhtml:li>one</reqif-xhtml:li>
+                    <reqif-xhtml:li>two <reqif-xhtml:ol><reqif-xhtml:li>nested</reqif-xhtml:li></reqif-xhtml:ol></reqif-xhtml:li>
+                  </reqif-xhtml:ul>
+                  <reqif-xhtml:dl><reqif-xhtml:dt>term</reqif-xhtml:dt><reqif-xhtml:dd>definition</reqif-xhtml:dd></reqif-xhtml:dl>
+                  <reqif-xhtml:pre>  keep
+    this   spacing</reqif-xhtml:pre>
+                  <reqif-xhtml:blockquote><reqif-xhtml:p>quoted block</reqif-xhtml:p></reqif-xhtml:blockquote>
+                  <reqif-xhtml:address>somewhere</reqif-xhtml:address>
+                  <reqif-xhtml:hr/>
+                  <reqif-xhtml:table width="100%">
+                    <reqif-xhtml:caption>Limits</reqif-xhtml:caption>
+                    <reqif-xhtml:colgroup width="2"><reqif-xhtml:col width="1"/></reqif-xhtml:colgroup>
+                    <reqif-xhtml:thead><reqif-xhtml:tr><reqif-xhtml:th colspan="2">Head</reqif-xhtml:th></reqif-xhtml:tr></reqif-xhtml:thead>
+                    <reqif-xhtml:tfoot><reqif-xhtml:tr><reqif-xhtml:td>foot</reqif-xhtml:td><reqif-xhtml:td/></reqif-xhtml:tr></reqif-xhtml:tfoot>
+                    <reqif-xhtml:tbody><reqif-xhtml:tr><reqif-xhtml:td rowspan="1">a</reqif-xhtml:td><reqif-xhtml:td>b</reqif-xhtml:td></reqif-xhtml:tr></reqif-xhtml:tbody>
+                  </reqif-xhtml:table>
+                  <reqif-xhtml:object width="320" type="image/svg+xml" height="200" data="files/diagram.svg"><reqif-xhtml:object data="files/diagram.png" type="image/png">A diagram of the <reqif-xhtml:strong>controller</reqif-xhtml:strong>.</reqif-xhtml:object></reqif-xhtml:object>
+                </reqif-xhtml:div>
+              </THE-VALUE>
+            </ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <VALUES><ENUM-VALUE-REF>ev.approved</ENUM-VALUE-REF></VALUES>
+              <DEFINITION><ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.r.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF></DEFINITION>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-ENUMERATION>
+              <DEFINITION><ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.r.tags</ATTRIBUTE-DEFINITION-ENUMERATION-REF></DEFINITION>
+              <VALUES><ENUM-VALUE-REF>ev.draft</ENUM-VALUE-REF><ENUM-VALUE-REF>ev.approved</ENUM-VALUE-REF></VALUES>
+            </ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-BOOLEAN THE-VALUE="true"><DEFINITION><ATTRIBUTE-DEFINITION-BOOLEAN-REF>ad.r.verified</ATTRIBUTE-DEFINITION-BOOLEAN-REF></DEFINITION></ATTRIBUTE-VALUE-BOOLEAN>
+            <ATTRIBUTE-VALUE-DATE THE-VALUE="2026-12-31T23:59:59Z"><DEFINITION><ATTRIBUTE-DEFINITION-DATE-REF>ad.r.due</ATTRIBUTE-DEFINITION-DATE-REF></DEFINITION></ATTRIBUTE-VALUE-DATE>
+            <ATTRIBUTE-VALUE-INTEGER THE-VALUE="-3"><DEFINITION><ATTRIBUTE-DEFINITION-INTEGER-REF>ad.r.weight</ATTRIBUTE-DEFINITION-INTEGER-REF></DEFINITION></ATTRIBUTE-VALUE-INTEGER>
+            <ATTRIBUTE-VALUE-REAL THE-VALUE="2.50E+1"><DEFINITION><ATTRIBUTE-DEFINITION-REAL-REF>ad.r.ratio</ATTRIBUTE-DEFINITION-REAL-REF></DEFINITION></ATTRIBUTE-VALUE-REAL>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE='Zo&#235;&#9;Q. "ops" &lt;dev&gt;&#xA;second line'><DEFINITION><ATTRIBUTE-DEFINITION-STRING-REF>ad.r.owner</ATTRIBUTE-DEFINITION-STRING-REF></DEFINITION></ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-XHTML IS-SIMPLIFIED="true">
+              <THE-ORIGINAL-VALUE><reqif-xhtml:div><reqif-xhtml:big>Original</reqif-xhtml:big> text.</reqif-xhtml:div></THE-ORIGINAL-VALUE>
+              <THE-VALUE><reqif-xhtml:div>Simplified.</reqif-xhtml:div></THE-VALUE>
+              <DEFINITION><ATTRIBUTE-DEFINITION-XHTML-REF>ad.r.rationale</ATTRIBUTE-DEFINITION-XHTML-REF></DEFINITION>
+            </ATTRIBUTE-VALUE-XHTML>
+          </VALUES>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="FULL-R02" LAST-CHANGE="2026-11-12T08:30:00Z">
+          <VALUES>
+            <ATTRIBUTE-VALUE-XHTML><THE-VALUE><xhtml:p xmlns:xhtml="http://www.w3.org/1999/xhtml">Caf&#233; <![CDATA[<raw> & more]]> end&#x21;</xhtml:p></THE-VALUE><DEFINITION><ATTRIBUTE-DEFINITION-XHTML-REF>ad.r.text</ATTRIBUTE-DEFINITION-XHTML-REF></DEFINITION></ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-XHTML><THE-VALUE><div xmlns="http://www.w3.org/1999/xhtml">Second <i>item</i></div></THE-VALUE><DEFINITION><ATTRIBUTE-DEFINITION-XHTML-REF>ad.r.name</ATTRIBUTE-DEFINITION-XHTML-REF></DEFINITION></ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-ENUMERATION><DEFINITION><ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.r.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF></DEFINITION><VALUES/></ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-XHTML><THE-VALUE><reqif-xhtml:div>Chapter of the second</reqif-xhtml:div></THE-VALUE><DEFINITION><ATTRIBUTE-DEFINITION-XHTML-REF>ad.r.chapter</ATTRIBUTE-DEFINITION-XHTML-REF></DEFINITION></ATTRIBUTE-VALUE-XHTML>
+          </VALUES>
+          <TYPE><SPEC-OBJECT-TYPE-REF>ot.requirement</SPEC-OBJECT-TYPE-REF></TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="FULL-H01" LAST-CHANGE="2026-11-11T10:00:00Z">
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="Chapter one"><DEFINITION><ATTRIBUTE-DEFINITION-STRING-REF>ad.h.name</ATTRIBUTE-DEFINITION-STRING-REF></DEFINITION></ATTRIBUTE-VALUE-STRING>
+          </VALUES>
+          <TYPE><SPEC-OBJECT-TYPE-REF>ot.heading</SPEC-OBJECT-TYPE-REF></TYPE>
+        </SPEC-OBJECT>
+        <SPEC-OBJECT IDENTIFIER="FULL-R03" LAST-CHANGE="2026-11-11T10:00:00Z">
+          <VALUES/>
+          <TYPE><SPEC-OBJECT-TYPE-REF>ot.requirement</SPEC-OBJECT-TYPE-REF></TYPE>
+        </SPEC-OBJECT>
+      </SPEC-OBJECTS>
+      <SPEC-RELATIONS>
+        <SPEC-RELATION IDENTIFIER="rel-1" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="first link" DESC="with a value of every kind">
+          <ALTERNATIVE-ID><ALTERNATIVE-ID IDENTIFIER="L-1"/></ALTERNATIVE-ID>
+          <SOURCE><SPEC-OBJECT-REF>FULL-R02</SPEC-OBJECT-REF></SOURCE>
+          <TARGET><SPEC-OBJECT-REF>FULL-R01</SPEC-OBJECT-REF></TARGET>
+          <TYPE><SPEC-RELATION-TYPE-REF>rt.satisfies</SPEC-RELATION-TYPE-REF></TYPE>
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="by design"><DEFINITION><ATTRIBUTE-DEFINITION-STRING-REF>ad.s.comment</ATTRIBUTE-DEFINITION-STRING-REF></DEFINITION></ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-INTEGER THE-VALUE="5"><DEFINITION><ATTRIBUTE-DEFINITION-INTEGER-REF>ad.s.strength</ATTRIBUTE-DEFINITION-INTEGER-REF></DEFINITION></ATTRIBUTE-VALUE-INTEGER>
+            <ATTRIBUTE-VALUE-BOOLEAN THE-VALUE="0"><DEFINITION><ATTRIBUTE-DEFINITION-BOOLEAN-REF>ad.s.confirmed</ATTRIBUTE-DEFINITION-BOOLEAN-REF></DEFINITION></ATTRIBUTE-VALUE-BOOLEAN>
+            <ATTRIBUTE-VALUE-DATE THE-VALUE="2026-06-01T12:00:00-05:00"><DEFINITION><ATTRIBUTE-DEFINITION-DATE-REF>ad.s.since</ATTRIBUTE-DEFINITION-DATE-REF></DEFINITION></ATTRIBUTE-VALUE-DATE>
+            <ATTRIBUTE-VALUE-ENUMERATION><DEFINITION><ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.s.state</ATTRIBUTE-DEFINITION-ENUMERATION-REF></DEFINITION><VALUES><ENUM-VALUE-REF>ev.reviewed</ENUM-VALUE-REF></VALUES></ATTRIBUTE-VALUE-ENUMERATION>
+            <ATTRIBUTE-VALUE-XHTML><THE-VALUE><reqif-xhtml:div>Checked <reqif-xhtml:em>twice</reqif-xhtml:em>.</reqif-xhtml:div></THE-VALUE><DEFINITION><ATTRIBUTE-DEFINITION-XHTML-REF>ad.s.note</ATTRIBUTE-DEFINITION-XHTML-REF></DEFINITION></ATTRIBUTE-VALUE-XHTML>
+            <ATTRIBUTE-VALUE-REAL THE-VALUE="-0.25"><DEFINITION><ATTRIBUTE-DEFINITION-REAL-REF>ad.s.factor</ATTRIBUTE-DEFINITION-REAL-REF></DEFINITION></ATTRIBUTE-VALUE-REAL>
+          </VALUES>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel-2" LAST-CHANGE="2026-11-11T10:00:00Z">
+          <SOURCE><SPEC-OBJECT-REF>FULL-R03</SPEC-OBJECT-REF></SOURCE>
+          <TARGET><SPEC-OBJECT-REF>FULL-R01</SPEC-OBJECT-REF></TARGET>
+          <TYPE><SPEC-RELATION-TYPE-REF>rt.refines</SPEC-RELATION-TYPE-REF></TYPE>
+        </SPEC-RELATION>
+        <!-- The target of the next relation is an object of another exchange document: a GLOBAL-REF is carried. -->
+        <SPEC-RELATION IDENTIFIER="rel-3" LAST-CHANGE="2026-11-11T10:00:00Z">
+          <SOURCE><SPEC-OBJECT-REF>FULL-R02</SPEC-OBJECT-REF></SOURCE>
+          <TARGET><SPEC-OBJECT-REF>OUTSIDE-9</SPEC-OBJECT-REF></TARGET>
+          <TYPE><SPEC-RELATION-TYPE-REF>rt.satisfies</SPEC-RELATION-TYPE-REF></TYPE>
+        </SPEC-RELATION>
+        <SPEC-RELATION IDENTIFIER="rel-4" LAST-CHANGE="2026-11-11T10:00:00Z">
+          <SOURCE><SPEC-OBJECT-REF>FULL-R03</SPEC-OBJECT-REF></SOURCE>
+          <TARGET><SPEC-OBJECT-REF>FULL-R01</SPEC-OBJECT-REF></TARGET>
+          <TYPE><SPEC-RELATION-TYPE-REF>rt.satisfies</SPEC-RELATION-TYPE-REF></TYPE>
+        </SPEC-RELATION>
+      </SPEC-RELATIONS>
+      <SPECIFICATIONS>
+        <SPECIFICATION IDENTIFIER="FULL-SRS" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="Full specification" DESC="Everything">
+          <ALTERNATIVE-ID><ALTERNATIVE-ID IDENTIFIER="module 12"/></ALTERNATIVE-ID>
+          <TYPE><SPECIFICATION-TYPE-REF>st.srs</SPECIFICATION-TYPE-REF></TYPE>
+          <VALUES>
+            <ATTRIBUTE-VALUE-STRING THE-VALUE="1.2"><DEFINITION><ATTRIBUTE-DEFINITION-STRING-REF>ad.d.version</ATTRIBUTE-DEFINITION-STRING-REF></DEFINITION></ATTRIBUTE-VALUE-STRING>
+            <ATTRIBUTE-VALUE-DATE THE-VALUE="2026-11-01T00:00:00Z"><DEFINITION><ATTRIBUTE-DEFINITION-DATE-REF>ad.d.released</ATTRIBUTE-DEFINITION-DATE-REF></DEFINITION></ATTRIBUTE-VALUE-DATE>
+          </VALUES>
+          <CHILDREN>
+            <SPEC-HIERARCHY IDENTIFIER="n1" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="chapter node">
+              <OBJECT><SPEC-OBJECT-REF>FULL-H01</SPEC-OBJECT-REF></OBJECT>
+              <CHILDREN>
+                <SPEC-HIERARCHY IDENTIFIER="n1.1" LAST-CHANGE="2026-11-11T10:00:00Z" IS-TABLE-INTERNAL="false" IS-EDITABLE="true" DESC="first child">
+                  <EDITABLE-ATTS>
+                    <ATTRIBUTE-DEFINITION-STRING-REF>ad.r.owner</ATTRIBUTE-DEFINITION-STRING-REF>
+                    <ATTRIBUTE-DEFINITION-ENUMERATION-REF>ad.r.status</ATTRIBUTE-DEFINITION-ENUMERATION-REF>
+                  </EDITABLE-ATTS>
+                  <ALTERNATIVE-ID><ALTERNATIVE-ID IDENTIFIER="row 2"/></ALTERNATIVE-ID>
+                  <OBJECT><SPEC-OBJECT-REF>FULL-R01</SPEC-OBJECT-REF></OBJECT>
+                </SPEC-HIERARCHY>
+                <SPEC-HIERARCHY IDENTIFIER="n1.2" LAST-CHANGE="2026-11-11T10:00:00Z">
+                  <OBJECT><SPEC-OBJECT-REF>FULL-R02</SPEC-OBJECT-REF></OBJECT>
+                  <CHILDREN></CHILDREN>
+                </SPEC-HIERARCHY>
+              </CHILDREN>
+            </SPEC-HIERARCHY>
+            <SPEC-HIERARCHY IDENTIFIER="n2" LAST-CHANGE="2026-11-11T10:00:00Z">
+              <OBJECT><SPEC-OBJECT-REF>FULL-R03</SPEC-OBJECT-REF></OBJECT>
+            </SPEC-HIERARCHY>
+          </CHILDREN>
+        </SPECIFICATION>
+        <SPECIFICATION IDENTIFIER="FULL-EMPTY" LAST-CHANGE="2026-11-11T10:00:00Z">
+          <CHILDREN/>
+          <TYPE><SPECIFICATION-TYPE-REF>st.srs</SPECIFICATION-TYPE-REF></TYPE>
+        </SPECIFICATION>
+      </SPECIFICATIONS>
+      <SPEC-RELATION-GROUPS>
+        <RELATION-GROUP IDENTIFIER="rg-1" LAST-CHANGE="2026-11-11T10:00:00Z" LONG-NAME="outgoing" DESC="Relations that leave the specification">
+          <ALTERNATIVE-ID><ALTERNATIVE-ID IDENTIFIER="G1"/></ALTERNATIVE-ID>
+          <SOURCE-SPECIFICATION><SPECIFICATION-REF>FULL-SRS</SPECIFICATION-REF></SOURCE-SPECIFICATION>
+          <SPEC-RELATIONS>
+            <SPEC-RELATION-REF>rel-1</SPEC-RELATION-REF>
+            <SPEC-RELATION-REF>rel-3</SPEC-RELATION-REF>
+          </SPEC-RELATIONS>
+          <TARGET-SPECIFICATION><SPECIFICATION-REF>OTHER-SPEC</SPECIFICATION-REF></TARGET-SPECIFICATION>
+          <TYPE><RELATION-GROUP-TYPE-REF>gt.trace</RELATION-GROUP-TYPE-REF></TYPE>
+        </RELATION-GROUP>
+        <RELATION-GROUP IDENTIFIER="rg-2" LAST-CHANGE="2026-11-11T10:00:00Z">
+          <SOURCE-SPECIFICATION><SPECIFICATION-REF>FULL-SRS</SPECIFICATION-REF></SOURCE-SPECIFICATION>
+          <TARGET-SPECIFICATION><SPECIFICATION-REF>FULL-EMPTY</SPECIFICATION-REF></TARGET-SPECIFICATION>
+          <TYPE><RELATION-GROUP-TYPE-REF>gt.trace</RELATION-GROUP-TYPE-REF></TYPE>
+        </RELATION-GROUP>
+      </SPEC-RELATION-GROUPS>
+    </REQ-IF-CONTENT>
+  </CORE-CONTENT>
+  <TOOL-EXTENSIONS>
+    <REQ-IF-TOOL-EXTENSION>
+      <ext:settings mode="a&amp;b" ext:level='2'><ext:flag/>kept <!-- not kept --> text</ext:settings>
+      <ext:empty/>
+    </REQ-IF-TOOL-EXTENSION>
+    <REQ-IF-TOOL-EXTENSION><view xmlns="urn:example:view" width="3"><column xmlns:q="urn:example:q" q:ref="q:id">id</column></view></REQ-IF-TOOL-EXTENSION>
+    <REQ-IF-TOOL-EXTENSION/>
+  </TOOL-EXTENSIONS>
+</REQ-IF>

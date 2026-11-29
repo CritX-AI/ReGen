@@ -1,0 +1,166 @@
+{
+  "format": "regen.upstream-pins/1",
+  "materializer": "scripts/materialize_upstream.py",
+  "suites": [
+    {
+      "suite": "reqif",
+      "name": "strictdoc-project/reqif test files",
+      "repository": "https://github.com/strictdoc-project/reqif",
+      "revision": "b36694051d6b0502682bcd8f83567d4e1f387d1b",
+      "license": "Apache-2.0",
+      "attribution": "Copyright the strictdoc-project/reqif authors; Apache-2.0, as the repository's LICENSE states at the pinned commit.",
+      "license_file": {
+        "path": "reqif/LICENSE",
+        "bytes": 11357,
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/strictdoc-project/reqif/tar.gz/b36694051d6b0502682bcd8f83567d4e1f387d1b",
+          "bytes": 463739,
+          "sha256": "f5bd2aede7fc282b099f88d85ab6bffe42dad15bc2ca9c8b0e68400e4bd902b7"
+        }
+      ],
+      "selection": "LICENSE and every .reqif and .reqifz file under tests/integration/reqif, tests/integration/reqifz, tests/integration/examples and tests/integration/commands: the project's own per-element samples and command fixtures. Not selected: tests/integration/performance (one 19.5 MB file, above the materializer's file bound) and tests/integration/reqif_software (suite reqif-tools).",
+      "files": "reqif/files.json",
+      "cases": "reqif/cases.json"
+    },
+    {
+      "suite": "reqif-tools",
+      "name": "strictdoc-project/reqif tool exports",
+      "repository": "https://github.com/strictdoc-project/reqif",
+      "revision": "b36694051d6b0502682bcd8f83567d4e1f387d1b",
+      "license": "Apache-2.0 (repository); provenance of the individual exports not established",
+      "attribution": "Carried in strictdoc-project/reqif under its Apache-2.0 LICENSE. The files are exports of requirements tools (DOORS, Polarion, ReqIF Studio, Enterprise Architect) that the upstream project describes as examples from users or anonymised, and reference cases built by Eclipse RMF (ci.eclipse.org, org.eclipse.rmf).",
+      "license_file": {
+        "path": "reqif-tools/LICENSE",
+        "bytes": 11357,
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/strictdoc-project/reqif/tar.gz/b36694051d6b0502682bcd8f83567d4e1f387d1b",
+          "bytes": 463739,
+          "sha256": "f5bd2aede7fc282b099f88d85ab6bffe42dad15bc2ca9c8b0e68400e4bd902b7"
+        }
+      ],
+      "selection": "LICENSE and every .reqif and .reqifz file under tests/integration/reqif_software.",
+      "files": "reqif-tools/files.json",
+      "cases": "reqif-tools/cases.json",
+      "review": {
+        "state": "awaiting_owner_review",
+        "subject": "Who authored each tool export and under what terms it may serve as test input; the Eclipse RMF builds are EPL material."
+      }
+    },
+    {
+      "suite": "sphinx-needs",
+      "name": "Sphinx-Needs 9.2.0 and its exchange contract",
+      "repository": "https://github.com/useblocks/sphinx-needs",
+      "revision": "2e239322b0cf22061def439f584de01b81111fda",
+      "tag": "9.2.0",
+      "license": "MIT",
+      "attribution": "Copyright (c) 2016-2025 useblocks GmbH; MIT.",
+      "license_file": {
+        "path": "sphinx-needs/LICENSE",
+        "bytes": 1076,
+        "sha256": "2c15ddff5dbbf8fbfd146abb953ca2054aad2f847fd4c21f6e58efa7aa5defd5"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/useblocks/sphinx-needs/tar.gz/2e239322b0cf22061def439f584de01b81111fda",
+          "bytes": 38135230,
+          "sha256": "f4ece4e3bd59235c1e02f533b6d8596d7d2e49fc67a0e2c477c8d31710ccba10"
+        }
+      ],
+      "selection": "LICENSE; packages/ub-needs-exchange/LICENSE, its design/exchange-contract.md and its needs.json reading conformance corpus (92 cases in one TOML file); the Sphinx-Needs documentation sources (packages/sphinx-needs/docs: .rst, ubproject.toml, conf.py) and the test projects under packages/sphinx-needs/tests/doc_test (.rst, .toml, .json, conf.py). Every conf.py is data: nothing from a materialization is executed.",
+      "files": "sphinx-needs/files.json",
+      "cases": "sphinx-needs/cases.json"
+    },
+    {
+      "suite": "docutils",
+      "name": "Docutils 0.23",
+      "repository": "https://sourceforge.net/p/docutils/code/",
+      "release": "0.23",
+      "license": "Public domain, with the exceptions COPYING.rst lists",
+      "attribution": "The Docutils project; public domain dedication in COPYING.rst, which lists the files under other terms. None of those is selected.",
+      "license_file": {
+        "path": "docutils/COPYING.rst",
+        "bytes": 6075,
+        "sha256": "6ab4f27c76c74f96e5e692da5944a6f82968f3bddaac5660a4aa723e70eb5d8f"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://files.pythonhosted.org/packages/39/a4/5180d9afc57e8fca05601dd652bdff19604c218814037fe90ffc7625a50a/docutils-0.23.tar.gz",
+          "bytes": 2303823,
+          "sha256": "746f5060322511280a1e50eb76846ed6bf2342984b2ac04dc42caa1a8d78799e"
+        }
+      ],
+      "selection": "COPYING.rst; docs/ref/rst/*.rst (the reStructuredText specification, itself reStructuredText); every .rst file under test/functional/input. Not selected: test/functional/expected (writer outputs; the reference engine supplies the doctree) and every non-RST file.",
+      "files": "docutils/files.json",
+      "cases": "docutils/cases.json"
+    },
+    {
+      "suite": "sysml",
+      "name": "SysML v2 Release 2026-09.1",
+      "repository": "https://github.com/Systems-Modeling/SysML-v2-Release",
+      "revision": "9546486f49f704d1df092e3f252f4fcfbce534dd",
+      "tag": "2026-09.1",
+      "license": "EPL-2.0",
+      "attribution": "Copyright (c) 2019-2026 the holders the repository README lists; models and software under EPL-2.0.",
+      "license_file": {
+        "path": "sysml/LICENSE",
+        "bytes": 14198,
+        "sha256": "0becf16567beb77fa252b7664631dd177c8f9a1889e48995b45379c7130e5303"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/Systems-Modeling/SysML-v2-Release/tar.gz/9546486f49f704d1df092e3f252f4fcfbce534dd",
+          "bytes": 111533263,
+          "sha256": "b9821cbbc461d0f1a36159af3c1c8a6a1ff18e3eb9a6d7f541e5a588af3b6ed9"
+        }
+      ],
+      "selection": "LICENSE; every .sysml file under sysml/src/examples, sysml/src/training and sysml/src/validation; the model libraries under sysml.library (.sysml and .kerml); kerml/src/examples (.kerml); bnf/SysML-textual-bnf.kebnf and bnf/KerML-textual-bnf.kebnf. Not selected: doc/ (specification PDFs under OMG terms, two presentations under CC-BY-4.0), install/, the graphical grammar and the XMI and KPAR libraries.",
+      "files": "sysml/files.json",
+      "cases": "sysml/cases.json",
+      "review": {
+        "state": "awaiting_owner_review",
+        "subject": "EPL-2.0 material as test input fetched beside an Apache-2.0 product: nothing is carried or linked; the owner confirms the use."
+      }
+    },
+    {
+      "suite": "sysml-api",
+      "name": "Systems Modeling API and Services",
+      "repository": "https://github.com/Systems-Modeling/SysML-v2-API-Services",
+      "revision": "0af711b14bbcea7b240bb0a3a65817ae68302092",
+      "license": "EPL-2.0",
+      "attribution": "The Systems Modeling API and Services contributors; Eclipse Public License 2.0 as stated in LICENSE.",
+      "license_file": {
+        "path": "sysml-api/LICENSE",
+        "bytes": 14198,
+        "sha256": "0becf16567beb77fa252b7664631dd177c8f9a1889e48995b45379c7130e5303"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/Systems-Modeling/SysML-v2-API-Services/tar.gz/0af711b14bbcea7b240bb0a3a65817ae68302092",
+          "bytes": 3303107,
+          "sha256": "575431bc8dc1250d2d9b8173d724f9102ab8ced3483cf01987147c834a23b966"
+        }
+      ],
+      "selection": "LICENSE and the Systems Modeling API 20250201 metaclass schemas used by the element writer.",
+      "files": "sysml-api/files.json",
+      "cases": "sysml-api/cases.json"
+    }
+  ]
+}

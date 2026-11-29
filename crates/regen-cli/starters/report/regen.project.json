@@ -1,0 +1,15 @@
+{
+  "format": "regen.project/1",
+  "kind": "document",
+  "config": null,
+  "input": "report.json",
+  "template": "report.html",
+  "resources": {
+    "report.css.html": "report.css.html",
+    "fonts.css.html": "fonts.css.html",
+    "presentation.js.html": "presentation.js.html",
+    "brand.html": "brand.html",
+    "licenses.html": "licenses.html"
+  },
+  "output": "public"
+}

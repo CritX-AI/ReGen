@@ -1,0 +1,18 @@
+{
+  "format": "regen.diagram-studio-model/1",
+  "id": "regen.diagram-palette-studio",
+  "version": "1.0.0",
+  "operations": [
+    "validate",
+    "reduce",
+    "project"
+  ],
+  "unsupported_operations": [
+    "snapshot",
+    "classify_change"
+  ],
+  "state": "exact authored book UTF-8 text and native configuration; page memory only",
+  "context": "optional exact diagram-view-context data resource with required diagram-view-context-schema; Project only; not state, revision or reusable export",
+  "exports": "native reusable regen.diagram-config/1 with explicit effective palette and view=null, and static native preview HTML",
+  "authority": "local authoring, import and explicit download only; not execution, evidence, publication or native-store permission"
+}

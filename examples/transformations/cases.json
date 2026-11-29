@@ -1,0 +1,581 @@
+[
+  {
+    "id": "csv-to-json-lines", "group": "csv",
+    "args": ["convert", "--from", "csv", "--to", "jsonl", "--input", "inputs/test-records.csv"],
+    "checks": [{"file":"result.jsonl","bytes":"expected/test-records.jsonl"}]
+  },
+  {
+    "id": "note-xml-tree", "group": "xml",
+    "args": ["convert", "--from", "xml", "--to", "json", "--input", "inputs/note.xml"],
+    "checks": [{"file":"result.json","json":"expected/note-tree.json"}]
+  },
+  {
+    "id": "note-xml-inverse", "group": "xml",
+    "args": ["convert", "--from", "json", "--to", "xml", "--input", "out/note-xml-tree/result.json"],
+    "checks": [{"file":"result.xml","bytes":"expected/note.xml"}]
+  },
+  {
+    "id": "sysml-json-view", "group": "sysml-json",
+    "args": ["convert", "--from", "sysml-json", "--to", "json", "--input", "inputs/requirements/sysml-json/elements.json"],
+    "checks": [{"file":"result.json","contains":"expected/sysml-json-fragments.json"}]
+  },
+  {
+    "id": "sysml-json-return", "group": "sysml-json",
+    "args": ["convert", "--from", "json", "--to", "sysml-json", "--input", "out/sysml-json-view/result.json"],
+    "checks": [{"file":"result.sysml.json","json":"inputs/requirements/sysml-json/elements.json"}]
+  },
+  {
+    "id": "normalize-json", "group": "formats",
+    "args": ["normalize", "--format", "json", "--input", "inputs/normalize.json"],
+    "checks": [{"file":"result.json","bytes":"expected/normalized.json"}]
+  },
+  {
+    "id": "render-commonmark", "group": "html-convert",
+    "args": ["convert", "--from", "commonmark", "--to", "html", "--input", "inputs/article.md"],
+    "checks": [{"file":"result.html","bytes":"expected/article.html"}]
+  },
+  {
+    "id": "restore-commonmark", "group": "html-convert",
+    "args": ["roundtrip", "--from", "commonmark", "--via", "html", "--input", "inputs/article.md"],
+    "checks": [{"file":"forward.html","bytes":"expected/article.html"}]
+  },
+  {
+    "id": "yaml-to-json", "group": "formats",
+    "args": ["convert", "--from", "yaml", "--to", "json", "--input", "inputs/aliases.yaml"],
+    "checks": [{"file":"result.json","json":"expected/aliases.json"}]
+  },
+  {
+    "id": "json-to-toml", "group": "formats",
+    "args": ["convert", "--from", "json", "--to", "toml", "--input", "inputs/toml-compatible.json"],
+    "checks": [{"file":"result.toml","contains":"expected/toml-scalars.json"}]
+  },
+  {
+    "id": "toml-to-json", "group": "formats",
+    "args": ["convert", "--from", "toml", "--to", "json", "--input", "out/json-to-toml/result.toml"],
+    "checks": [{"file":"result.json","json":"inputs/toml-compatible.json"}]
+  },
+  {
+    "id": "json-to-yaml", "group": "formats",
+    "args": ["convert", "--from", "json", "--to", "yaml", "--input", "inputs/toml-compatible.json"],
+    "checks": [{"file":"result.yaml","bytes":"expected/mapping.yaml"}]
+  },
+  {
+    "id": "yaml-to-toml", "group": "formats",
+    "args": ["convert", "--from", "yaml", "--to", "toml", "--input", "out/json-to-yaml/result.yaml"],
+    "checks": [{"file":"result.toml","bytes":"expected/mapping.toml"}]
+  },
+  {
+    "id": "toml-to-yaml", "group": "formats",
+    "args": ["convert", "--from", "toml", "--to", "yaml", "--input", "out/yaml-to-toml/result.toml"],
+    "checks": [{"file":"result.yaml","bytes":"expected/mapping.yaml"}]
+  },
+  {
+    "id": "jsonl-to-json", "group": "formats",
+    "args": ["convert", "--from", "jsonl", "--to", "json", "--input", "inputs/records.jsonl"],
+    "checks": [{"file":"result.json","bytes":"expected/record-array.json"}]
+  },
+  {
+    "id": "json-to-jsonl", "group": "formats",
+    "args": ["convert", "--from", "json", "--to", "jsonl", "--input", "out/jsonl-to-json/result.json"],
+    "checks": [{"file":"result.jsonl","bytes":"expected/normalized.jsonl"}]
+  },
+  {
+    "id": "normalize-jsonl", "group": "formats",
+    "args": ["normalize", "--format", "jsonl", "--input", "inputs/records.jsonl"],
+    "checks": [{"file":"result.jsonl","bytes":"expected/normalized.jsonl"}]
+  },
+  {
+    "id": "baseline-number", "group": "core",
+    "args": ["select", "--input", "examples/baseline/input.json", "--pointer", "/records/0/number"],
+    "checks": [{"file":"result.json","bytes":"expected/baseline.json"}]
+  },
+  {
+    "id": "pointer-array", "group": "core",
+    "args": ["select", "--input", "inputs/pointers.json", "--pointer", "/a~1b/~0tag/01"],
+    "checks": [{"file":"result.json","bytes":"expected/pointer-array.json"}]
+  },
+  {
+    "id": "pointer-empty-key", "group": "core",
+    "args": ["select", "--input", "inputs/pointers.json", "--pointer", "/"],
+    "checks": [{"file":"result.json","bytes":"expected/pointer-empty-key.json"}]
+  },
+  {
+    "id": "pointer-root", "group": "core",
+    "args": ["select", "--input", "inputs/pointers.json", "--pointer", ""],
+    "checks": [{"file":"result.json","bytes":"expected/pointer-root.json"}]
+  },
+  {
+    "id": "unicode-text", "group": "core",
+    "args": ["extract-text", "--input", "inputs/pointers.json", "--pointer", "/text"],
+    "checks": [{"file":"result.txt","bytes":"expected/text.txt"}]
+  },
+  {
+    "id": "empty-text", "group": "core",
+    "args": ["extract-text", "--input", "inputs/pointers.json", "--pointer", "/a~1b/~0tag/01/2"],
+    "checks": [{"file":"result.txt","bytes":"expected/empty.txt"}]
+  },
+  {
+    "id": "project", "group": "core",
+    "args": ["project", "--input", "inputs/pointers.json", "--config", "configs/project.json"],
+    "checks": [{"file":"result.json","bytes":"expected/project.json"}]
+  },
+  {
+    "id": "rename", "group": "core",
+    "args": ["rename", "--input", "out/project/result.json", "--config", "configs/rename.json"],
+    "checks": [{"file":"result.json","bytes":"expected/rename.json"}]
+  },
+  {
+    "id": "collect", "group": "core",
+    "args": ["collect", "--input", "inputs/batch-a.json", "--config", "configs/collect.json", "--source", "zeta=inputs/batch-b.json", "--source", "alpha=inputs/annotation.json", "--source", "echo=inputs/batch-b.json"],
+    "checks": [{"file":"result.json","bytes":"expected/collect.json"}]
+  },
+  {
+    "id": "order", "group": "core",
+    "args": ["order", "--input", "out/collect/result.json", "--config", "configs/order.json"],
+    "checks": [{"file":"result.json","bytes":"expected/order.json"}]
+  },
+  {
+    "id": "index", "group": "core",
+    "args": ["index", "--input", "out/order/result.json", "--config", "configs/index.json"],
+    "checks": [{"file":"result.json","bytes":"expected/index.json"}]
+  },
+  {
+    "id": "resolve", "group": "core",
+    "args": ["resolve", "--input", "out/index/result.json", "--config", "configs/resolve.json", "--source", "catalog=inputs/catalog.json"],
+    "checks": [{"file":"result.json","bytes":"expected/resolve.json"}]
+  },
+  {
+    "id": "reject-pointer-escape", "group": "core",
+    "args": ["select", "--input", "inputs/pointers.json", "--pointer", "/a~2b"],
+    "exit": 2, "diagnostic": "pointer_escape"
+  },
+  {
+    "id": "reject-leading-zero-index", "group": "core",
+    "args": ["select", "--input", "inputs/pointers.json", "--pointer", "/a~1b/~0tag/01/01"],
+    "exit": 2, "diagnostic": "pointer_index"
+  },
+  {
+    "id": "document-context", "group": "site",
+    "args": ["project", "--input", "examples/document/data.json", "--config", "configs/document.json"],
+    "checks": [{"file":"result.json","contains":"expected/document-context-fragments.json"}]
+  },
+  {
+    "id": "document", "group": "site",
+    "args": ["render", "--input", "out/document-context/result.json", "--template", "examples/document/page.html"],
+    "checks": [{"file":"index.html","contains":"expected/document-fragments.json"}]
+  },
+  {
+    "id": "site", "group": "site",
+    "args": ["site", "--config", "examples/site/site.json"],
+    "checks": [
+      {"file":"index.html","contains":"expected/site-de-fragments.json"},
+      {"file":"en/index.html","contains":"expected/site-en-fragments.json"},
+      {"file":"bearbeiten/index.html","contains":"expected/site-de-edit-fragments.json"},
+      {"file":"en/edit/index.html","contains":"expected/site-en-edit-fragments.json"},
+      {"file":"assets/site.css","same_as":"examples/site/site.css"}
+    ]
+  },
+  {
+    "id": "graph", "group": "graph",
+    "args": ["graph", "--input", "graph-source.json", "--select", "C", "--from", "A", "--to", "C", "--max-hops", "2"],
+    "checks": [{"file":"graph-data.json","same_as":"graph-source.json"}]
+  },
+  {
+    "id": "graph-summary", "group": "graph",
+    "args": ["project", "--input", "out/graph/regen-graph.json", "--config", "configs/graph-summary.json"],
+    "checks": [{"file":"result.json","bytes":"expected/graph-summary.json"}]
+  },
+  {
+    "id": "graph-hop-bound", "group": "graph",
+    "args": ["graph", "--input", "graph-source.json", "--from", "A", "--to", "C", "--max-hops", "0"],
+    "checks": [{"file":"graph-data.json","same_as":"graph-source.json"}]
+  },
+  {
+    "id": "graph-hop-status", "group": "graph",
+    "args": ["select", "--input", "out/graph-hop-bound/regen-graph.json", "--pointer", "/path/status"],
+    "checks": [{"file":"result.json","bytes":"expected/graph-hop-bound.json"}]
+  },
+  {
+    "id": "graph-unreachable", "group": "graph",
+    "args": ["graph", "--input", "graph-source.json", "--from", "C", "--to", "A", "--max-hops", "2"],
+    "checks": [{"file":"graph-data.json","same_as":"graph-source.json"}]
+  },
+  {
+    "id": "graph-unreachable-status", "group": "graph",
+    "args": ["select", "--input", "out/graph-unreachable/regen-graph.json", "--pointer", "/path/status"],
+    "checks": [{"file":"result.json","bytes":"expected/graph-unreachable.json"}]
+  },
+  {
+    "id": "pointer-decomposed", "group": "core",
+    "args": ["select", "--input", "inputs/unicode-keys.json", "--pointer", "/é/~01"],
+    "checks": [{"file":"result.json","bytes":"expected/pointer-decomposed.json"}]
+  },
+  {
+    "id": "pointer-precomposed", "group": "core",
+    "args": ["select", "--input", "inputs/unicode-keys.json", "--pointer", "/é/~1"],
+    "checks": [{"file":"result.json","bytes":"expected/pointer-precomposed.json"}]
+  },
+  {
+    "id": "pointer-emoji", "group": "core",
+    "args": ["select", "--input", "inputs/unicode-keys.json", "--pointer", "/emoji😀/"],
+    "checks": [{"file":"result.json","bytes":"expected/pointer-emoji.json"}]
+  },
+  {
+    "id": "order-descending", "group": "core",
+    "args": ["order", "--input", "inputs/order-edges.json", "--config", "configs/order-descending.json"],
+    "checks": [{"file":"result.json","bytes":"expected/order-descending.json"}]
+  },
+  {
+    "id": "order-multikey", "group": "core",
+    "args": ["order", "--input", "inputs/multikey.json", "--config", "configs/order-multikey.json"],
+    "checks": [{"file":"result.json","bytes":"expected/order-multikey.json"}]
+  },
+  {
+    "id": "index-multikey", "group": "core",
+    "args": ["index", "--input", "out/order-multikey/result.json", "--config", "configs/index.json"],
+    "checks": [{"file":"result.json","bytes":"expected/index-multikey.json"}]
+  },
+  {
+    "id": "resolve-multikey", "group": "core",
+    "args": ["resolve", "--input", "out/index-multikey/result.json", "--config", "configs/resolve.json", "--source", "catalog=inputs/catalog.json"],
+    "checks": [{"file":"result.json","json":"expected/resolve-multikey.json"}]
+  },
+  {
+    "id": "collect-nested", "group": "core",
+    "args": ["collect", "--input", "inputs/nested.json", "--config", "configs/collect-nested.json", "--source", "zeta=inputs/nested.json", "--source", "alpha=inputs/annotation.json"],
+    "checks": [{"file":"result.json","json":"expected/collect-nested.json"}]
+  },
+  {
+    "id": "select-nested", "group": "core",
+    "args": ["select", "--input", "out/collect-nested/result.json", "--pointer", "/0/0"],
+    "checks": [{"file":"result.json","bytes":"expected/select-nested.json"}]
+  },
+  {
+    "id": "rename-swap", "group": "core",
+    "args": ["rename", "--input", "inputs/rename-swap.json", "--config", "configs/rename-swap.json"],
+    "checks": [{"file":"result.json","bytes":"expected/rename-swap.json"}]
+  },
+  {
+    "id": "reject-select-missing", "group": "core",
+    "args": ["select", "--input", "inputs/unicode-keys.json", "--pointer", "/missing"],
+    "exit": 2, "diagnostic": "pointer_missing"
+  },
+  {
+    "id": "reject-project-duplicate", "group": "core",
+    "args": ["project", "--input", "inputs/pointers.json", "--config", "configs/project-duplicate.json"],
+    "exit": 2, "diagnostic": "duplicate_destination"
+  },
+  {
+    "id": "reject-project-missing", "group": "core",
+    "args": ["project", "--input", "inputs/pointers.json", "--config", "configs/project-missing.json"],
+    "exit": 4, "diagnostic": "dependency_incomplete"
+  },
+  {
+    "id": "reject-rename-collision", "group": "core",
+    "args": ["rename", "--input", "inputs/rename-swap.json", "--config", "configs/rename-collision.json"],
+    "exit": 2, "diagnostic": "duplicate_destination"
+  },
+  {
+    "id": "reject-index-duplicate", "group": "core",
+    "args": ["index", "--input", "inputs/multikey.json", "--config", "configs/index-reject.json"],
+    "exit": 2, "diagnostic": "duplicate_index"
+  },
+  {
+    "id": "reject-index-missing", "group": "core",
+    "args": ["index", "--input", "inputs/multikey.json", "--config", "configs/index-missing.json"],
+    "exit": 4, "diagnostic": "dependency_incomplete"
+  },
+  {
+    "id": "reject-index-root-type", "group": "core",
+    "args": ["index", "--input", "inputs/pointers.json", "--config", "configs/index.json"],
+    "exit": 2, "diagnostic": "type"
+  },
+  {
+    "id": "reject-order-compound-key", "group": "core",
+    "args": ["order", "--input", "inputs/compound-rank.json", "--config", "configs/order.json"],
+    "exit": 2, "diagnostic": "sort_type"
+  },
+  {
+    "id": "reject-order-unstable", "group": "core",
+    "args": ["order", "--input", "inputs/order-edges.json", "--config", "configs/order-unstable.json"],
+    "exit": 2, "diagnostic": "stable"
+  },
+  {
+    "id": "reject-order-comparison", "group": "core",
+    "args": ["order", "--input", "inputs/order-edges.json", "--config", "configs/order-comparison.json"],
+    "exit": 3, "diagnostic": "comparison"
+  },
+  {
+    "id": "reject-resolve-undeclared", "group": "core",
+    "args": ["resolve", "--input", "inputs/pointers.json", "--config", "configs/resolve-undeclared.json"],
+    "exit": 4, "diagnostic": "dependency_incomplete"
+  },
+  {
+    "id": "signed-floats-to-toml", "group": "formats",
+    "args": ["convert", "--from", "json", "--to", "toml", "--input", "inputs/signed-floats.json"],
+    "checks": [{"file":"result.toml","contains":"expected/signed-floats-fragments.json"}]
+  },
+  {
+    "id": "signed-floats-to-json", "group": "formats",
+    "args": ["convert", "--from", "toml", "--to", "json", "--input", "out/signed-floats-to-toml/result.toml"],
+    "checks": [{"file":"result.json","json":"inputs/signed-floats.json"}]
+  },
+  {
+    "id": "yaml-radix-to-json", "group": "formats",
+    "args": ["convert", "--from", "yaml", "--to", "json", "--input", "inputs/radix.yaml"],
+    "checks": [{"file":"result.json","json":"expected/radix.json"}]
+  },
+  {
+    "id": "reject-toml-null", "group": "formats",
+    "args": ["convert", "--from", "json", "--to", "toml", "--input", "inputs/null.json"],
+    "exit": 3, "diagnostic": "json_toml_null"
+  },
+  {
+    "id": "reject-toml-integer-range", "group": "formats",
+    "args": ["convert", "--from", "json", "--to", "toml", "--input", "inputs/out-of-range.json"],
+    "exit": 3, "diagnostic": "json_toml_integer"
+  },
+  {
+    "id": "reject-toml-float-range", "group": "formats",
+    "args": ["convert", "--from", "json", "--to", "toml", "--input", "inputs/overflow.json"],
+    "exit": 3, "diagnostic": "json_toml_float"
+  },
+  {
+    "id": "reject-toml-root", "group": "formats",
+    "args": ["convert", "--from", "json", "--to", "toml", "--input", "inputs/root-array.json"],
+    "exit": 3, "diagnostic": "json_toml_root"
+  },
+  {
+    "id": "reject-json-datetime", "group": "formats",
+    "args": ["convert", "--from", "toml", "--to", "json", "--input", "inputs/datetime.toml"],
+    "exit": 3, "diagnostic": "toml_json_datetime"
+  },
+  {
+    "id": "reject-json-toml-nonfinite", "group": "formats",
+    "args": ["convert", "--from", "toml", "--to", "json", "--input", "inputs/nonfinite.toml"],
+    "exit": 3, "diagnostic": "toml_json_nonfinite"
+  },
+  {
+    "id": "reject-json-yaml-nonfinite", "group": "formats",
+    "args": ["convert", "--from", "yaml", "--to", "json", "--input", "inputs/nonfinite.yaml"],
+    "exit": 3, "diagnostic": "yaml_json_nonfinite"
+  },
+  {
+    "id": "reject-yaml-duplicate", "group": "formats",
+    "args": ["normalize", "--format", "yaml", "--input", "inputs/duplicate.yaml"],
+    "exit": 2, "diagnostic": "duplicate_key"
+  },
+  {
+    "id": "reject-jsonl-blank", "group": "formats",
+    "args": ["normalize", "--format", "jsonl", "--input", "inputs/blank-record.jsonl"],
+    "exit": 2, "diagnostic": "jsonl_blank_line"
+  },
+  {
+    "id": "reject-jsonl-multiline", "group": "formats",
+    "args": ["normalize", "--format", "jsonl", "--input", "inputs/multiline-record.jsonl"],
+    "exit": 2, "diagnostic": "json_syntax"
+  },
+  {
+    "id": "reject-jsonl-bom", "group": "formats",
+    "args": ["normalize", "--format", "jsonl", "--input", "inputs/bom-record.jsonl"],
+    "exit": 2, "diagnostic": "bom"
+  },
+  {
+    "id": "measure-json-to-toml", "group": "measure",
+    "args": ["measure", "--from", "json", "--to", "toml", "--input", "inputs/toml-compatible.json", "--inverse"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/measure-json-to-toml.json"},{"file":"result.toml","contains":"expected/toml-scalars.json"}]
+  },
+  {
+    "id": "measure-normalize-json", "group": "measure",
+    "args": ["measure", "--from", "json", "--to", "json", "--input", "inputs/normalize.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/measure-normalize-json.json"},{"file":"result.json","bytes":"expected/normalized.json"}]
+  },
+  {
+    "id": "measure-candidate-toml", "group": "measure",
+    "args": ["measure", "--from", "json", "--to", "toml", "--input", "inputs/toml-compatible.json", "--candidate", "out/measure-json-to-toml/result.toml"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/measure-candidate-toml.json"}]
+  },
+  {
+    "id": "measure-reject-toml-null", "group": "measure",
+    "args": ["measure", "--from", "json", "--to", "toml", "--input", "inputs/null.json"],
+    "exit": 3, "diagnostic": "json_toml_null"
+  },
+  {
+    "id": "candidate-ini-script", "group": "candidate",
+    "script": ["candidate/ini_to_json.py", "inputs/ini/service.ini", "inputs/ini/ini-to-json.rules.json", "out/candidate-ini-script/service"],
+    "checks": [{"file":"service.json","same_as":"inputs/ini/service.json"},
+               {"file":"service.elements.json","same_as":"inputs/ini/service.elements.json"},
+               {"file":"service.rule-trace.json","same_as":"inputs/ini/service.rule-trace.json"}]
+  },
+  {
+    "id": "candidate-ini-script-limits", "group": "candidate",
+    "script": ["candidate/ini_to_json.py", "inputs/ini/limits.ini", "inputs/ini/ini-to-json.rules.json", "out/candidate-ini-script-limits/limits"],
+    "checks": [{"file":"limits.json","same_as":"inputs/ini/limits.json"},
+               {"file":"limits.elements.json","same_as":"inputs/ini/limits.elements.json"},
+               {"file":"limits.rule-trace.json","same_as":"inputs/ini/limits.rule-trace.json"}]
+  },
+  {
+    "id": "candidate-ini-pair", "group": "candidate",
+    "args": ["measure", "--from", "ini", "--to", "json", "--input", "inputs/ini/service.ini",
+             "--candidate", "inputs/ini/service.json", "--input-elements", "inputs/ini/service.elements.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/candidate-ini-pair.json"}]
+  },
+  {
+    "id": "candidate-ini-rules", "group": "candidate",
+    "args": ["measure", "--from", "ini", "--to", "json", "--input", "inputs/ini/service.ini",
+             "--candidate", "inputs/ini/service.json", "--input-elements", "inputs/ini/service.elements.json",
+             "--rules", "inputs/ini/ini-to-json.rules.json", "--rule-trace", "inputs/ini/service.rule-trace.json",
+             "--source-model", "inputs/ini/ini.model.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/candidate-ini-pair.json"},
+               {"file":"regen-metrics.json","metrics":"expected/candidate-ini-rules.json"}]
+  },
+  {
+    "id": "candidate-ini-reference", "group": "candidate",
+    "args": ["measure", "--from", "ini", "--to", "json", "--input", "inputs/ini/service.ini",
+             "--candidate", "inputs/ini/service.json", "--input-elements", "inputs/ini/service.elements.json",
+             "--reference", "inputs/ini/service.reference.json", "--reference-origin", "authored"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/candidate-ini-reference.json"}]
+  },
+  {
+    "id": "candidate-ini-set", "group": "candidate",
+    "args": ["measure", "--from", "ini", "--to", "json", "--cases", "inputs/ini/cases.json",
+             "--rules", "inputs/ini/ini-to-json.rules.json", "--source-model", "inputs/ini/ini.model.json"],
+    "checks": [{"file":"regen-metrics-set.json","metrics":"expected/candidate-ini-set.json"},
+               {"file":"regen-metrics-set.json","within":["adapters",0],"metrics":"expected/candidate-ini-set-adapter.json"}]
+  },
+  {
+    "id": "candidate-ini-mcp", "group": "candidate-mcp",
+    "mcp": {"tool": "regen_measure", "arguments": {"from": "ini", "to": "json",
+            "source": {"file": "inputs/ini/service.ini"}, "candidate": {"file": "inputs/ini/service.json"},
+            "source_elements": {"file": "inputs/ini/service.elements.json"},
+            "rules": {"file": "inputs/ini/ini-to-json.rules.json"}, "rule_trace": {"file": "inputs/ini/service.rule-trace.json"},
+            "source_model": {"file": "inputs/ini/ini.model.json"}, "detail": "full"}},
+    "checks": [{"file":"record.json","metrics":"expected/candidate-ini-rules.json"},
+               {"file":"record.json","same_as":"out/candidate-ini-rules/regen-metrics.json"}]
+  },
+  {
+    "id": "projects-satellite-model", "group": "requirements-projects",
+    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/satellite/satellite.reqif", "--mapping", "inputs/requirements/projects/satellite/mapping.json", "--loss", "inputs/requirements/projects/satellite/loss.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/carried.metrics.json"},
+               {"file":"result.sysml","bytes":"inputs/requirements/projects/satellite/satellite.sysml"}]
+  },
+  {
+    "id": "projects-satellite-model-readback", "group": "requirements-projects",
+    "args": ["convert", "--from", "sysml", "--to", "json", "--input", "out/projects-satellite-model/result.sysml"],
+    "checks": [{"file":"result.json","json":"expected/requirements-projects/satellite.model.json"}]
+  },
+  {
+    "id": "projects-satellite-document", "group": "requirements-projects",
+    "args": ["measure", "--from", "reqif", "--to", "rst-needs", "--input", "inputs/requirements/projects/satellite/satellite.reqif", "--inverse", "--needs-config", "inputs/requirements/projects/satellite/ubproject.toml", "--mapping", "inputs/requirements/projects/satellite/mapping.json", "--loss", "inputs/requirements/projects/satellite/loss.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
+               {"file":"result.rst","bytes":"inputs/requirements/projects/satellite/requirements.rst"},
+               {"file":"result.rst","contains":"expected/requirements-projects/satellite.rst.json"}]
+  },
+  {
+    "id": "projects-satellite-view", "group": "requirements-projects",
+    "args": ["convert", "--from", "reqif", "--to", "json", "--input", "inputs/requirements/projects/satellite/satellite.reqif"],
+    "checks": []
+  },
+  {
+    "id": "projects-satellite-records", "group": "requirements-projects",
+    "args": ["convert", "--from", "json", "--to", "json", "--input", "out/projects-satellite-view/result.json", "--conversion", "requirements-to-json-records", "--mapping", "inputs/requirements/projects/satellite/records-mapping.json"],
+    "checks": [{"file":"result.json","json":"expected/requirements-projects/satellite.records.json"}]
+  },
+  {
+    "id": "projects-automotive-import", "group": "requirements-projects",
+    "args": ["measure", "--from", "reqif", "--to", "rst-needs", "--input", "inputs/requirements/projects/automotive/exchange.reqif", "--inverse", "--needs-config", "inputs/requirements/projects/automotive/ubproject.toml", "--mapping", "inputs/requirements/projects/automotive/mapping.json", "--loss", "inputs/requirements/projects/automotive/loss.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
+               {"file":"result.rst","bytes":"inputs/requirements/projects/automotive/requirements.rst"},
+               {"file":"result.rst","contains":"expected/requirements-projects/automotive.rst.json"}]
+  },
+  {
+    "id": "projects-automotive-export", "group": "requirements-projects",
+    "args": ["measure", "--from", "rst-needs", "--to", "reqif", "--input", "out/projects-automotive-import/result.rst", "--inverse", "--needs-config", "inputs/requirements/projects/automotive/ubproject.toml", "--mapping", "inputs/requirements/projects/automotive/mapping.json", "--loss", "inputs/requirements/projects/automotive/loss.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
+               {"file":"result.reqif","same_as":"inputs/requirements/projects/automotive/exchange.reqif"},
+               {"file":"result.reqif","bytes":"inputs/requirements/projects/automotive/response.reqif"}]
+  },
+  {
+    "id": "projects-automotive-view", "group": "requirements-projects",
+    "args": ["convert", "--from", "reqif", "--to", "json", "--input", "out/projects-automotive-export/result.reqif"],
+    "checks": []
+  },
+  {
+    "id": "projects-automotive-records", "group": "requirements-projects",
+    "args": ["convert", "--from", "json", "--to", "json", "--input", "out/projects-automotive-view/result.json", "--conversion", "requirements-to-json-records", "--mapping", "inputs/requirements/projects/automotive/records-mapping.json"],
+    "checks": [{"file":"result.json","json":"expected/requirements-projects/automotive.records.json"}]
+  },
+  {
+    "id": "projects-automotive-model", "group": "requirements-projects",
+    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/automotive/exchange.reqif", "--mapping", "inputs/requirements/projects/automotive/mapping.json", "--loss", "inputs/requirements/projects/automotive/loss.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/carried.metrics.json"},
+               {"file":"result.sysml","bytes":"inputs/requirements/projects/automotive/supervisor.sysml"}]
+  },
+  {
+    "id": "projects-automotive-model-readback", "group": "requirements-projects",
+    "args": ["convert", "--from", "sysml", "--to", "json", "--input", "out/projects-automotive-model/result.sysml"],
+    "checks": [{"file":"result.json","json":"expected/requirements-projects/automotive.model.json"}]
+  },
+  {
+    "id": "projects-medical-export", "group": "requirements-projects",
+    "args": ["measure", "--from", "rst-needs", "--to", "reqif", "--input", "inputs/requirements/projects/medical/software-requirements.rst", "--inverse", "--needs-config", "inputs/requirements/projects/medical/ubproject.toml", "--mapping", "inputs/requirements/projects/medical/mapping.json", "--loss", "inputs/requirements/projects/medical/loss.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
+               {"file":"result.reqif","bytes":"inputs/requirements/projects/medical/delivery.reqif"}]
+  },
+  {
+    "id": "projects-medical-view", "group": "requirements-projects",
+    "args": ["convert", "--from", "reqif", "--to", "json", "--input", "out/projects-medical-export/result.reqif"],
+    "checks": []
+  },
+  {
+    "id": "projects-medical-records", "group": "requirements-projects",
+    "args": ["convert", "--from", "json", "--to", "json", "--input", "out/projects-medical-view/result.json", "--conversion", "requirements-to-json-records", "--mapping", "inputs/requirements/projects/medical/records-mapping.json"],
+    "checks": [{"file":"result.json","json":"expected/requirements-projects/medical.records.json"}]
+  },
+  {
+    "id": "projects-medical-model", "group": "requirements-projects",
+    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/medical/delivery.reqif", "--mapping", "inputs/requirements/projects/medical/mapping.json", "--loss", "inputs/requirements/projects/medical/loss.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/carried.metrics.json"},
+               {"file":"result.sysml","bytes":"inputs/requirements/projects/medical/acquisition-gate.sysml"}]
+  },
+  {
+    "id": "projects-medical-model-readback", "group": "requirements-projects",
+    "args": ["convert", "--from", "sysml", "--to", "json", "--input", "out/projects-medical-model/result.sysml"],
+    "checks": [{"file":"result.json","json":"expected/requirements-projects/medical.model.json"}]
+  },
+  {
+    "id": "projects-amr-export", "group": "requirements-projects",
+    "args": ["measure", "--from", "rst-needs", "--to", "reqif", "--input", "inputs/requirements/projects/amr/requirements.rst", "--inverse", "--needs-config", "inputs/requirements/projects/amr/ubproject.toml", "--mapping", "inputs/requirements/projects/amr/mapping.json", "--loss", "inputs/requirements/projects/amr/loss.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
+               {"file":"result.reqif","bytes":"inputs/requirements/projects/amr/amr.reqif"}]
+  },
+  {
+    "id": "projects-amr-import", "group": "requirements-projects",
+    "args": ["measure", "--from", "reqif", "--to", "rst-needs", "--input", "out/projects-amr-export/result.reqif", "--inverse", "--needs-config", "inputs/requirements/projects/amr/ubproject.toml", "--mapping", "inputs/requirements/projects/amr/mapping.json", "--loss", "inputs/requirements/projects/amr/loss.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
+               {"file":"result.rst","same_as":"inputs/requirements/projects/amr/requirements.rst"},
+               {"file":"result.rst","bytes":"inputs/requirements/projects/amr/requirements.returned.rst"},
+               {"file":"result.rst","contains":"expected/requirements-projects/amr.rst.json"}]
+  },
+  {
+    "id": "projects-amr-view", "group": "requirements-projects",
+    "args": ["convert", "--from", "rst-needs", "--to", "json", "--input", "out/projects-amr-import/result.rst", "--needs-config", "inputs/requirements/projects/amr/ubproject.toml"],
+    "checks": []
+  },
+  {
+    "id": "projects-amr-records", "group": "requirements-projects",
+    "args": ["convert", "--from", "json", "--to", "json", "--input", "out/projects-amr-view/result.json", "--conversion", "requirements-to-json-records", "--mapping", "inputs/requirements/projects/amr/records-mapping.json"],
+    "checks": [{"file":"result.json","json":"expected/requirements-projects/amr.records.json"}]
+  },
+  {
+    "id": "projects-amr-model", "group": "requirements-projects",
+    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/amr/amr.reqif", "--mapping", "inputs/requirements/projects/amr/mapping.json", "--loss", "inputs/requirements/projects/amr/loss.json"],
+    "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/carried.metrics.json"},
+               {"file":"result.sysml","bytes":"inputs/requirements/projects/amr/motion-gate.sysml"}]
+  },
+  {
+    "id": "projects-amr-model-readback", "group": "requirements-projects",
+    "args": ["convert", "--from", "sysml", "--to", "json", "--input", "out/projects-amr-model/result.sysml"],
+    "checks": [{"file":"result.json","json":"expected/requirements-projects/amr.model.json"}]
+  }
+]

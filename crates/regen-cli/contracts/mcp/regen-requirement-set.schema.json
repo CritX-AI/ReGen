@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-requirement-set:1",
+  "title": "Import requirements",
+  "description": "Import a specification; report undeclared scope or emit the canonical set.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "source": {
+      "$ref": "#/$defs/artifact"
+    },
+    "mapping": {
+      "$ref": "#/$defs/artifact"
+    },
+    "max_result_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 8388608
+    },
+    "format": {
+      "enum": [
+        "markdown",
+        "reqif",
+        "rst-needs",
+        "sysml",
+        "sysml-json"
+      ]
+    },
+    "emit": {
+      "enum": [
+        "set",
+        "report"
+      ]
+    },
+    "needs_config": {
+      "$ref": "#/$defs/artifact"
+    },
+    "property": {
+      "$ref": "#/$defs/artifact"
+    }
+  },
+  "required": [
+    "format",
+    "source"
+  ],
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string",
+          "maxLength": 4194304
+        },
+        "content_base64": {
+          "type": "string",
+          "maxLength": 5592408
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "format": "markdown",
+      "source": {
+        "content": "| ID | Shall | Acceptance | Strength |\n|---|---|---|---|\n| REQ-LOCK-1 | The controller shall engage the lock. | A lock command engages the lock. | V2 |\n",
+        "key": "spec.md"
+      }
+    }
+  ]
+}

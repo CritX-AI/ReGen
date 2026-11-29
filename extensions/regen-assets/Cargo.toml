@@ -1,0 +1,75 @@
+[package]
+name = "regen-assets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+include = ["src", "contracts", "tests", "conformance", "examples", "native", "package.manifest.json", "Cargo.toml", "README.md", "LICENSE", "NOTICE", "!**/__pycache__"]
+keywords = ["assets", "inventory", "css", "javascript"]
+categories = ["development-tools::build-utils"]
+description = "Explicit pure asset inventory and pinned native grammar providers"
+
+[features]
+default = []
+native = ["dep:regen-build"]
+
+[dependencies]
+regen-core.workspace = true
+regen-formats = { workspace = true, features = ["json"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+regen-build = { workspace = true, optional = true, features = ["executable"] }
+
+[dev-dependencies]
+regen-build = { workspace = true, features = ["json"] }
+
+[[example]]
+name = "assets_ordinary_host"
+path = "examples/ordinary_host.rs"
+required-features = ["native"]
+
+[lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+dead_code_pub_in_binary = "warn"
+unused_qualifications = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+ambiguous_negative_literals = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(regen_api_no_source)"] }
+
+[lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "warn"
+indexing_slicing = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+map_err_ignore = "warn"
+unused_result_ok = "warn"
+ignore_without_reason = "warn"
+non_std_lazy_statics = "warn"
+
+[lints.cargo]
+unused_dependencies = "deny"
+
+[package.metadata.critx-guidelines.deviations.rust.unexpected_cfgs]
+value = { level = "warn", check-cfg = ["cfg(kani)", "cfg(regen_api_no_source)"] }
+reason = "J-PLATFORM: rustdoc 1.100.0 keeps --html-no-source unstable, so the public API build sets regen_api_no_source."

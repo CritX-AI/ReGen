@@ -1,0 +1,38 @@
+{
+ "format": "regen.records-mapping/1",
+ "sets": [
+  {
+   "records": "",
+   "type": "req",
+   "id": "id",
+   "text": "text",
+   "title": null,
+   "attributes": {
+    "scope": "string",
+    "status": "string"
+   },
+   "links": {
+    "verification": {
+     "type": "verifies",
+     "direction": "incoming",
+     "endpoints": {
+      "mint": "test"
+     }
+    }
+   },
+   "exclude": [],
+   "document": {
+    "id": "LOCK-SRS",
+    "title": "Lock requirements"
+   }
+  }
+ ],
+ "minted": {
+  "test": {
+   "document": {
+    "id": "LOCK-VER",
+    "title": "Lock verification"
+   }
+  }
+ }
+}

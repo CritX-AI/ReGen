@@ -1,0 +1,12 @@
+{
+  "format": "regen.resolve-config/1",
+  "references": [
+    {
+      "reference_id": "ghost",
+      "artifact_id": "ghost",
+      "path": []
+    }
+  ],
+  "missing": "reject",
+  "cycles": "reject"
+}

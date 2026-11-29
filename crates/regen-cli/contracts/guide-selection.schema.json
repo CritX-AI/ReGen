@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:guide-selection:1",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "pages", "supplementary_roots", "excluded_components"],
+  "properties": {
+    "format": {"const": "regen.guide-selection/1"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 200},
+    "public_url": {"type": "string"},
+    "pages": {"type": "array", "maxItems": 96, "items": {
+      "type": "object", "additionalProperties": false, "required": ["source", "title", "slug", "id"],
+      "properties": {
+        "source": {"type": "string"}, "title": {"type": "string"}, "slug": {"type": "string"}, "id": {"type": "string"},
+        "description": {"type": "string"}, "features": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}}
+      }
+    }},
+    "supplementary_roots": {"type": "array", "maxItems": 8, "items": {"type": "string"}},
+    "supplementary_exclusions": {"type": "array", "maxItems": 128, "items": {"type": "string"}, "description": "Components omitted from supplementary page discovery only."},
+    "excluded_components": {"type": "array", "maxItems": 128, "items": {"type": "string"}},
+    "glossary": {"type": "object", "additionalProperties": false, "required": ["source", "page"], "properties": {
+      "source": {"type": "string"}, "page": {"type": "string"}
+    }},
+    "includes": {"type": "object", "maxProperties": 256, "additionalProperties": {"oneOf": [
+      {"type": "object", "additionalProperties": false, "required": ["source"], "properties": {"source": {"type": "string"}}},
+      {"type": "object", "additionalProperties": false, "required": ["template", "data"], "properties": {
+        "template": {"type": "string"}, "data": {"type": "string"}, "format": {"enum": ["json", "toml", "yaml"]}
+      }}
+    ]}}
+  }
+}

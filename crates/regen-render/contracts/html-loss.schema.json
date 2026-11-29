@@ -1,0 +1,7 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:regen:render:html-loss:1",
+ "type":"object","additionalProperties":false,"required":["format","minify"],
+ "properties":{"format":{"const":"regen.html-loss-policy/1"},"minify":{"oneOf":[{"type":"null"},{"type":"object","additionalProperties":false,"required":["remove_comments","remove_optional_end_tags","normalize_interelement_whitespace","inline_languages"],"properties":{
+  "remove_comments":{"type":"boolean"},"remove_optional_end_tags":{"type":"boolean"},"normalize_interelement_whitespace":{"type":"boolean"},"inline_languages":{"const":"untouched"}
+ }}]}}
+}

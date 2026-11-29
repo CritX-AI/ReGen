@@ -1,0 +1,11 @@
+{
+  "format": "regen.guide-selection/1",
+  "pages": [
+    {"source": "docs/index.md", "title": "Hand over a packet", "slug": "", "id": "p01-handoff"},
+    {"source": "docs/case/argument.md", "title": "Argue that it is safe to use", "slug": "argument", "id": "p02-argument"},
+    {"source": "docs/glossary.md", "title": "Glossary", "slug": "glossary", "id": "p03-glossary"}
+  ],
+  "supplementary_roots": [],
+  "excluded_components": [],
+  "glossary": {"source": "docs/glossary.json", "page": "p03-glossary"}
+}

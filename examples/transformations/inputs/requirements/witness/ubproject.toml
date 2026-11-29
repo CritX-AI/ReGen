@@ -1,0 +1,76 @@
+# The Sphinx-Needs configuration of the frozen case sets: every type, field and link type their witnesses use.
+[needs]
+id_required = true
+id_regex = "^[A-Za-z][A-Za-z0-9_-]*$"
+title_optional = true
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.test]
+title = "Verification case"
+prefix = "T_"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.run]
+title = "Recorded run"
+prefix = "E_"
+
+[needs.fields.status]
+schema = { enum = ["draft", "approved"] }
+
+[needs.fields.scope]
+nullable = true
+schema = { type = "string" }
+
+[needs.fields.note]
+nullable = true
+schema = { type = "string" }
+
+[needs.fields.priority]
+nullable = true
+schema = { type = "integer", minimum = 0, maximum = 9 }
+
+[needs.fields.effort]
+nullable = true
+schema = { type = "number", minimum = 0.0, maximum = 100.0 }
+
+[needs.fields.safety]
+nullable = true
+schema = { type = "boolean" }
+
+[needs.fields.due]
+nullable = true
+schema = { type = "string", format = "date-time" }
+
+[needs.fields.platforms]
+nullable = true
+schema = { type = "array", items = { type = "string" } }
+
+[needs.fields.budget_ms]
+nullable = true
+schema = { type = "integer", minimum = 0, maximum = 9 }
+
+[needs.fields.exit_code]
+nullable = true
+schema = { type = "integer", minimum = 0, maximum = 255 }
+
+[needs.links.verifies]
+incoming = "is verified by"
+outgoing = "verifies"
+
+[needs.links.passed]
+incoming = "recorded passes"
+outgoing = "passed in"
+
+[needs.links.covers]
+incoming = "is covered by"
+outgoing = "covers"
+
+[needs.links.derives]
+incoming = "is derived by"
+outgoing = "derives"

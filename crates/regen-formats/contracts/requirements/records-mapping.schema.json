@@ -1,0 +1,176 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:regen:formats:records-mapping:1",
+ "title": "ReGen records mapping",
+ "description": "How a project's own JSON records become the requirements view and back: which array holds records, which member is the identifier, the text, an attribute of which kind, a link of which type and direction, and which members are excluded. A member the mapping does not name refuses the conversion.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "sets"
+ ],
+ "properties": {
+  "format": {
+   "const": "regen.records-mapping/1"
+  },
+  "sets": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 16,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "records",
+     "type",
+     "id"
+    ],
+    "properties": {
+     "records": {
+      "type": "string",
+      "description": "JSON pointer of the array of records; the empty string for a root array."
+     },
+     "type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "attributes": {
+      "type": "object",
+      "additionalProperties": {
+       "enum": [
+        "string",
+        "text",
+        "integer",
+        "real",
+        "boolean",
+        "date",
+        "list"
+       ]
+      }
+     },
+     "links": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "type",
+        "direction"
+       ],
+       "properties": {
+        "type": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 64
+        },
+        "direction": {
+         "enum": [
+          "outgoing",
+          "incoming"
+         ],
+         "description": "incoming: the named identifier is the source and the record the target."
+        },
+        "endpoints": {
+         "anyOf": [
+          {
+           "const": "existing"
+          },
+          {
+           "type": "object",
+           "additionalProperties": false,
+           "required": [
+            "mint"
+           ],
+           "properties": {
+            "mint": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 64
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "exclude": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      }
+     },
+     "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+       },
+       "title": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "minted": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+       },
+       "title": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

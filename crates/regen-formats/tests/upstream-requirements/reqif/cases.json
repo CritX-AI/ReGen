@@ -1,0 +1,847 @@
+{
+  "format": "regen.case-manifest/1",
+  "case_matching": {
+    "population": "LICENSE and every .reqif and .reqifz file under tests/integration/reqif, tests/integration/reqifz, tests/integration/examples and tests/integration/commands: the project's own per-element samples and command fixtures. Not selected: tests/integration/performance (one 19.5 MB file, above the materializer's file bound) and tests/integration/reqif_software (suite reqif-tools).",
+    "selected_cases": 64,
+    "groups": {
+      "commands": 30,
+      "examples": 4,
+      "reqif": 30
+    },
+    "expectation": "none recorded: acceptance and refusals are reported by code as counts; only the needs.json corpus states what a reader must answer"
+  },
+  "cases": [
+    {
+      "id": "reqif/tests/integration/commands/anonimize/01_SPEC-OBJECT_attribute_values/expected/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/anonimize/01_SPEC-OBJECT_attribute_values/expected/sample.reqif",
+        "bytes": 1126,
+        "sha256": "eb489a529d13e2033dbd717142fdefb0cf3ce6bd44f3486d8ee9dca4c0f98831"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/anonimize/01_SPEC-OBJECT_attribute_values/expected/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/anonimize/01_SPEC-OBJECT_attribute_values/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/anonimize/01_SPEC-OBJECT_attribute_values/sample.reqif",
+        "bytes": 1096,
+        "sha256": "7959c24566c73e831e3173cae7800a6ab04ea1f855aecf1c301c4b76c5dbcc24"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/anonimize/01_SPEC-OBJECT_attribute_values/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/anonimize/02_SPEC-OBJECT_XHTML/expected/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/anonimize/02_SPEC-OBJECT_XHTML/expected/sample.reqif",
+        "bytes": 1249,
+        "sha256": "5ae942e51b3e362428a5fa646b6d74b26deb5f39d31253a2b2c619d9814a3593"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/anonimize/02_SPEC-OBJECT_XHTML/expected/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/anonimize/02_SPEC-OBJECT_XHTML/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/anonimize/02_SPEC-OBJECT_XHTML/sample.reqif",
+        "bytes": 1269,
+        "sha256": "d10bb541a14f6600afbd6ca1cf70b464a77895324c915157f1f99d8475ac4b7d"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/anonimize/02_SPEC-OBJECT_XHTML/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/anonimize/05_SPECIFICATION_VALUES/expected/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/anonimize/05_SPECIFICATION_VALUES/expected/sample.reqif",
+        "bytes": 939,
+        "sha256": "16a6c369dd3a2e20fe36a8e2e4255abe2e9a502131bb2a6b172f9b8100d70f96"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/anonimize/05_SPECIFICATION_VALUES/expected/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/anonimize/05_SPECIFICATION_VALUES/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/anonimize/05_SPECIFICATION_VALUES/sample.reqif",
+        "bytes": 988,
+        "sha256": "7d60a62a8fd63d7e52365bf7a920b9093efed1b3716afb09c1a3e5879ad89ab8"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/anonimize/05_SPECIFICATION_VALUES/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/anonimize/06_SPECIFICATION_LONG_NAME/expected/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/anonimize/06_SPECIFICATION_LONG_NAME/expected/sample.reqif",
+        "bytes": 642,
+        "sha256": "b14597435ef3a7c2bc833b40a0ce45aac1a154fd710bd0aa0766f9296b4778ad"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/anonimize/06_SPECIFICATION_LONG_NAME/expected/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/anonimize/06_SPECIFICATION_LONG_NAME/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/anonimize/06_SPECIFICATION_LONG_NAME/sample.reqif",
+        "bytes": 636,
+        "sha256": "5ddcd2eac57cd37029a2a83bcf31a113df1850277b84a8e2c464b87282d4cb15"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/anonimize/06_SPECIFICATION_LONG_NAME/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/anonimize/20_HEADER_COMMENT/expected/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/anonimize/20_HEADER_COMMENT/expected/sample.reqif",
+        "bytes": 743,
+        "sha256": "32de755082744695f465358e2475b0e85505552ee1a72252f396361e74059ce9"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/anonimize/20_HEADER_COMMENT/expected/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/anonimize/20_HEADER_COMMENT/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/anonimize/20_HEADER_COMMENT/sample.reqif",
+        "bytes": 729,
+        "sha256": "187ac1feb081421d8ec097cb618c63cfec4fa0984ceab59b3362d3a4104658cf"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/anonimize/20_HEADER_COMMENT/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/dump/01_basic_example/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/dump/01_basic_example/sample.reqif",
+        "bytes": 4712,
+        "sha256": "9ed76acc0a6d73f46ee49f0cb72be10d0be17b28b94ae47a0738941b817da1a6"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/dump/01_basic_example/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/format/01_valid_markup_is_preserved/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/format/01_valid_markup_is_preserved/sample.reqif",
+        "bytes": 4712,
+        "sha256": "9ed76acc0a6d73f46ee49f0cb72be10d0be17b28b94ae47a0738941b817da1a6"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/format/01_valid_markup_is_preserved/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/format/02_spaces_in_attributes/expected/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/format/02_spaces_in_attributes/expected/sample.reqif",
+        "bytes": 4712,
+        "sha256": "9ed76acc0a6d73f46ee49f0cb72be10d0be17b28b94ae47a0738941b817da1a6"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/format/02_spaces_in_attributes/expected/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/format/02_spaces_in_attributes/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/format/02_spaces_in_attributes/sample.reqif",
+        "bytes": 4720,
+        "sha256": "9876e6e8b5a8e7fddd390a192bcce602c1fe7cf81e0f579262dc54c1f7b56e47"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/format/02_spaces_in_attributes/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/format/03_incorrect_whitespace/expected/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/format/03_incorrect_whitespace/expected/sample.reqif",
+        "bytes": 4712,
+        "sha256": "9ed76acc0a6d73f46ee49f0cb72be10d0be17b28b94ae47a0738941b817da1a6"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/format/03_incorrect_whitespace/expected/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/format/03_incorrect_whitespace/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/format/03_incorrect_whitespace/sample.reqif",
+        "bytes": 4727,
+        "sha256": "f7cfd43092c5e649c75a4bdecb0e13d1b3497cf68cdd576cb2f78b7b969c2393"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/format/03_incorrect_whitespace/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/01_valid_file/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/01_valid_file/sample.reqif",
+        "bytes": 4671,
+        "sha256": "3659cacf71f43a0de58632cd03547b27b71af1048d29dd9ace14b2fd6c140a83"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/01_valid_file/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/02_missing_xml_doctype_declaration/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/02_missing_xml_doctype_declaration/sample.reqif",
+        "bytes": 4632,
+        "sha256": "af39e88bb4c2cb9d1314fa74c4bda24af050230996774fa1dfa0e374db6ae91c"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/02_missing_xml_doctype_declaration/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/03_doctype_incorrect_encoding/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/03_doctype_incorrect_encoding/sample.reqif",
+        "bytes": 4676,
+        "sha256": "d826d3b4354823e6a79de6320ec36cb1583d3ef8286d7067001cccf28c8a2bf7"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/03_doctype_incorrect_encoding/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/04_empty_file/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/04_empty_file/sample.reqif",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/04_empty_file/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/05_random_file_from_chatgpt/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/05_random_file_from_chatgpt/sample.reqif",
+        "bytes": 6607,
+        "sha256": "60507753f5b9345eab70b05d4e1d1d813a80073d04039f6a98547adf3025e2e8"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/05_random_file_from_chatgpt/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/SPEC-HIERARCHY/01_SPEC-OBJECT-REF_does_not_exist/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/SPEC-HIERARCHY/01_SPEC-OBJECT-REF_does_not_exist/sample.reqif",
+        "bytes": 979,
+        "sha256": "5ea681cb870b2448c6d8067b84aa5f461c186ece6c8a9c61329f5b9658acfe1e"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/SPEC-HIERARCHY/01_SPEC-OBJECT-REF_does_not_exist/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/SPEC-RELATION/01_SOURCE_missing/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/SPEC-RELATION/01_SOURCE_missing/sample.reqif",
+        "bytes": 963,
+        "sha256": "cd81949092fa8c607f69f8d1dfe92494f3871c6f3b5997b51356a75b0c857f8b"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/SPEC-RELATION/01_SOURCE_missing/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/SPEC-RELATION/02_TARGET_missing/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/SPEC-RELATION/02_TARGET_missing/sample.reqif",
+        "bytes": 963,
+        "sha256": "45fbdae64f49abba2599f88708608405afac51d1649eef90a3e15801672d3c70"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/SPEC-RELATION/02_TARGET_missing/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/SPEC-RELATION/03_SOURCE_links_to_a_missing_SPEC-OBJECT/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/SPEC-RELATION/03_SOURCE_links_to_a_missing_SPEC-OBJECT/sample.reqif",
+        "bytes": 1662,
+        "sha256": "ef8663f1cb000304ede847ae1300c6cedb9499c7d9e2efa5fe390be2d9d01d07"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/SPEC-RELATION/03_SOURCE_links_to_a_missing_SPEC-OBJECT/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/SPEC-RELATION/04_TARGET_links_to_a_missing_SPEC-OBJECT/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/SPEC-RELATION/04_TARGET_links_to_a_missing_SPEC-OBJECT/sample.reqif",
+        "bytes": 1662,
+        "sha256": "dca10ffc022624f3113b30915be4c73c7bc6301eb410441ab798c3af9a492944"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/SPEC-RELATION/04_TARGET_links_to_a_missing_SPEC-OBJECT/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/_xsd_schema_validation/01_incorrect_reqif_version/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/_xsd_schema_validation/01_incorrect_reqif_version/sample.reqif",
+        "bytes": 5630,
+        "sha256": "1d5af777035d0a30685d7573163c29a33db3411755790d68312e2503d1eadb80"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/_xsd_schema_validation/01_incorrect_reqif_version/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/_xsd_schema_validation/02_invalid_is_editable_tag/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/_xsd_schema_validation/02_invalid_is_editable_tag/sample.reqif",
+        "bytes": 5630,
+        "sha256": "40c9bd6355ad69a9cca8af794d5813d56b8e27baf5810b2d65e41264bee20698"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/_xsd_schema_validation/02_invalid_is_editable_tag/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/_xsd_schema_validation/03_invalid_table_internal/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/_xsd_schema_validation/03_invalid_table_internal/sample.reqif",
+        "bytes": 5485,
+        "sha256": "c9a7e51ee7ca446f5be5340144ed041d2c88f5efd3e3265dabcf3f59ef2f4f4c"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/_xsd_schema_validation/03_invalid_table_internal/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/commands/validate/_xsd_schema_validation/10_relative_paths_are_accepted_with_no_errors/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "commands",
+      "input": {
+        "path": "reqif/tests/integration/commands/validate/_xsd_schema_validation/10_relative_paths_are_accepted_with_no_errors/sample.reqif",
+        "bytes": 5630,
+        "sha256": "1d5af777035d0a30685d7573163c29a33db3411755790d68312e2503d1eadb80"
+      },
+      "source": {
+        "upstream_path": "tests/integration/commands/validate/_xsd_schema_validation/10_relative_paths_are_accepted_with_no_errors/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/examples/02_read_reqif/input.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "examples",
+      "input": {
+        "path": "reqif/tests/integration/examples/02_read_reqif/input.reqif",
+        "bytes": 286685,
+        "sha256": "56179c470d10f94f88d0516926a4522d5e11464339c53d4da572f7d950fe7018"
+      },
+      "source": {
+        "upstream_path": "tests/integration/examples/02_read_reqif/input.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/examples/04_convert_reqif_to_json/sample1_polarion.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "examples",
+      "input": {
+        "path": "reqif/tests/integration/examples/04_convert_reqif_to_json/sample1_polarion.reqif",
+        "bytes": 11775,
+        "sha256": "4300a1281f01137736bd4fe8a5950f84650359a6c62d3da6fa7744868d1897b7"
+      },
+      "source": {
+        "upstream_path": "tests/integration/examples/04_convert_reqif_to_json/sample1_polarion.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/examples/04_convert_reqif_to_json/sample2_sdoc.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "examples",
+      "input": {
+        "path": "reqif/tests/integration/examples/04_convert_reqif_to_json/sample2_sdoc.reqif",
+        "bytes": 23062,
+        "sha256": "55b45fd3b260e1ae1b98c06a74cafb641169736fc18478bce2ed9f8f18b8eae9"
+      },
+      "source": {
+        "upstream_path": "tests/integration/examples/04_convert_reqif_to_json/sample2_sdoc.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/examples/04_convert_reqif_to_json/sample3_eclipse_rmf.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "examples",
+      "input": {
+        "path": "reqif/tests/integration/examples/04_convert_reqif_to_json/sample3_eclipse_rmf.reqif",
+        "bytes": 16080,
+        "sha256": "b3178daff5fcd8a386d5965693b6fb9b381b8f9604d4f9ef0821e8ffd16f5e89"
+      },
+      "source": {
+        "upstream_path": "tests/integration/examples/04_convert_reqif_to_json/sample3_eclipse_rmf.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/01_minimal_reqif/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/01_minimal_reqif/sample.reqif",
+        "bytes": 184,
+        "sha256": "df7332edbf0189de825ed8027d3ea43f2e1e0b174f3ba45a058f6b6edcb4897c"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/01_minimal_reqif/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/DATATYPES/ENUMERATION/01_enumeration_data_type/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/DATATYPES/ENUMERATION/01_enumeration_data_type/sample.reqif",
+        "bytes": 2504,
+        "sha256": "cfba0cb3d61170387e6f2027d9c1505360d53813d6d4065ec7007b819bf01eab"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/DATATYPES/ENUMERATION/01_enumeration_data_type/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/DATATYPES/REAL/01_real_data_type/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/DATATYPES/REAL/01_real_data_type/sample.reqif",
+        "bytes": 503,
+        "sha256": "eefba4d0b83101b23f9033ad9d916e630d808e7a3ea1b7ddf54b04e5f93f1ae1"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/DATATYPES/REAL/01_real_data_type/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/DATATYPES/STRING/01_string_data_type/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/DATATYPES/STRING/01_string_data_type/sample.reqif",
+        "bytes": 462,
+        "sha256": "cebdc26c2c0195b431e57d527bbe846df697e12c3a40cc61527552135e850be3"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/DATATYPES/STRING/01_string_data_type/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/RELATION-GROUP-TYPE/01_not_self_closing_tag/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/RELATION-GROUP-TYPE/01_not_self_closing_tag/sample.reqif",
+        "bytes": 493,
+        "sha256": "e6af17c04693f0da4c9a5ec1a57f2cbed003166df08fbc42193d0ef560d05712"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/RELATION-GROUP-TYPE/01_not_self_closing_tag/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/RELATION-GROUP-TYPE/02_spec_attributes/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/RELATION-GROUP-TYPE/02_spec_attributes/sample.reqif",
+        "bytes": 1055,
+        "sha256": "11c39a0d6a9edf7ce3947760fbb2f224537a6ba41bc18d18129f2456ed264b9a"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/RELATION-GROUP-TYPE/02_spec_attributes/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-OBJECTS/01_basic_spec_object/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-OBJECTS/01_basic_spec_object/sample.reqif",
+        "bytes": 1973,
+        "sha256": "5b9398721b04492dcc90a07c89b44fb28fa2552a581af4cf6833568b89d4e757"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-OBJECTS/01_basic_spec_object/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-OBJECTS/03_REAL_attribute/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-OBJECTS/03_REAL_attribute/sample.reqif",
+        "bytes": 1204,
+        "sha256": "72f2c24319927940b158f9b9b155d29472acf3dc043e61305ca021afe0524806"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-OBJECTS/03_REAL_attribute/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-OBJECTS/04_BOOLEAN_attribute/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-OBJECTS/04_BOOLEAN_attribute/sample.reqif",
+        "bytes": 1205,
+        "sha256": "d1f3971e10de21247fa95c39a5193e53643ce8dd1d10fecf9bc816329e8ca15f"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-OBJECTS/04_BOOLEAN_attribute/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-OBJECTS/ATTRIBUTE-VALUE-ENUMERATION/01_multiple_ENUM-VALUE-REFs/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-OBJECTS/ATTRIBUTE-VALUE-ENUMERATION/01_multiple_ENUM-VALUE-REFs/sample.reqif",
+        "bytes": 1578,
+        "sha256": "b3b18dead7342be21f319ff917759f756e582fa24eb54881d1ff0ede8ad04010"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-OBJECTS/ATTRIBUTE-VALUE-ENUMERATION/01_multiple_ENUM-VALUE-REFs/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-OBJECTS/ATTRIBUTE-VALUE-XHTML/01_XHTML_attribute/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-OBJECTS/ATTRIBUTE-VALUE-XHTML/01_XHTML_attribute/sample.reqif",
+        "bytes": 1137,
+        "sha256": "b11d97f53d31ed80024c3cc6339ddf13a42f19f9c9431e7e4c284ad63ec89f64"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-OBJECTS/ATTRIBUTE-VALUE-XHTML/01_XHTML_attribute/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-OBJECTS/ATTRIBUTE-VALUE-XHTML/02_XHTML_attribute_no_tags/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-OBJECTS/ATTRIBUTE-VALUE-XHTML/02_XHTML_attribute_no_tags/sample.reqif",
+        "bytes": 983,
+        "sha256": "923714967b432a041892cf6899adc96d7d189d7d301b74af6d48d2a34bfaa4f8"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-OBJECTS/ATTRIBUTE-VALUE-XHTML/02_XHTML_attribute_no_tags/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-RELATION/01_escaping_long_name/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-RELATION/01_escaping_long_name/sample.reqif",
+        "bytes": 768,
+        "sha256": "0404b93183366bd0cc9748fe2c3fbdb500205edc4b2c3fe968d739716659f8b2"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-RELATION/01_escaping_long_name/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-RELATION/ATTRIBUTE-VALUE-INTEGER/01_basic/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-RELATION/ATTRIBUTE-VALUE-INTEGER/01_basic/sample.reqif",
+        "bytes": 1076,
+        "sha256": "423496a603611f63d55df779300c0bbab3ae1978339854bca90e9c61638d2960"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-RELATION/ATTRIBUTE-VALUE-INTEGER/01_basic/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/01_string_attribute_definition/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/01_string_attribute_definition/sample.reqif",
+        "bytes": 858,
+        "sha256": "8c55e6d6e4896ac975b2110607940eaa9e81141eb28170a826e707f288e4324d"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/01_string_attribute_definition/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/02_integer_attribute_definition/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/02_integer_attribute_definition/sample.reqif",
+        "bytes": 837,
+        "sha256": "67d4c060e31109af138a885f11ef0fc7f338a76569f8d16814be44179d989533"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/02_integer_attribute_definition/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/03_boolean_attribute_definition/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/03_boolean_attribute_definition/sample.reqif",
+        "bytes": 903,
+        "sha256": "6b2c846628a295551a91537fc7c52d9202bda45c615ab9c16e99e9f7b953c696"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/03_boolean_attribute_definition/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/04_xhtml_attribute_definition/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/04_xhtml_attribute_definition/sample.reqif",
+        "bytes": 1696,
+        "sha256": "a5869707101d4d6b799eeb8f9d8cb218660ee25da14451894c1fa25af1f3c3bc"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/04_xhtml_attribute_definition/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/05_enumeration_attribute_definition/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/05_enumeration_attribute_definition/sample.reqif",
+        "bytes": 963,
+        "sha256": "3e67bd2d40fd4c531b88f2c0c88438c12458ff65bd0968d852fafeccb8cd4714"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/05_enumeration_attribute_definition/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/06_enumeration_attribute_definition_multivalued_setting/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/06_enumeration_attribute_definition_multivalued_setting/sample.reqif",
+        "bytes": 983,
+        "sha256": "f339cc864d9731974d7edfa5ec44cfff90385583c60c1ae489bfce5eeb03ac17"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/06_enumeration_attribute_definition_multivalued_setting/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/07_no_last_change/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/07_no_last_change/sample.reqif",
+        "bytes": 770,
+        "sha256": "441d0f7a016594a3789a19bee4bbeb89a7c4d578d03bafbc1387f7c4fbd4678f"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/07_no_last_change/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/08_real_attribute_definition/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/08_real_attribute_definition/sample.reqif",
+        "bytes": 816,
+        "sha256": "fa44341f3be755aca9787843e9c9be10fcd2b716782ee9ccb0dff04566e96736"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/08_real_attribute_definition/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/DEFAULT-VALUE/01_boolean_default_value/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/DEFAULT-VALUE/01_boolean_default_value/sample.reqif",
+        "bytes": 1245,
+        "sha256": "ae2bd6f4fe86c7bab0a4c7e5232737ff1b9808d862fdad57f7275c1524fcedaf"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPEC-OBJECT-TYPE/DEFAULT-VALUE/01_boolean_default_value/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPECIFICATION-TYPE/01_specification_type/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPECIFICATION-TYPE/01_specification_type/sample.reqif",
+        "bytes": 892,
+        "sha256": "f50bb86f1ea3521453d49e4308b99f2567bac32fa84c420dd3413a09af7131df"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPECIFICATION-TYPE/01_specification_type/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPEC-TYPES/SPECIFICATION-TYPE/02_specification_type_DATE_attribute/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPEC-TYPES/SPECIFICATION-TYPE/02_specification_type_DATE_attribute/sample.reqif",
+        "bytes": 972,
+        "sha256": "2d16147a957d2a7a83bb6177e24ac1f9f3b45d04c13265ae149a91b16e76b218"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPEC-TYPES/SPECIFICATION-TYPE/02_specification_type_DATE_attribute/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPECIFICATION-TYPE/03_spec_attribute_default_value/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPECIFICATION-TYPE/03_spec_attribute_default_value/sample.reqif",
+        "bytes": 1175,
+        "sha256": "b246d055126b484f9733125fe67754ff55d35b37345239a80ecdfb2c49de426f"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPECIFICATION-TYPE/03_spec_attribute_default_value/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPECIFICATIONS/01_basic/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPECIFICATIONS/01_basic/sample.reqif",
+        "bytes": 974,
+        "sha256": "f9458db981b8f621668973627dfb1326dc1c7a85276393854657214a3144022d"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPECIFICATIONS/01_basic/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/SPECIFICATIONS/02_XHTML_attribute/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/SPECIFICATIONS/02_XHTML_attribute/sample.reqif",
+        "bytes": 1303,
+        "sha256": "3e6c7f43535e77e486bd45d4aecc984b20079da7fd2a8ee8d393d2c54bbbc1e8"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/SPECIFICATIONS/02_XHTML_attribute/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/THE-HEADER/01_header/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/THE-HEADER/01_header/sample.reqif",
+        "bytes": 564,
+        "sha256": "4d1e5e9c5899b2be11e353dcb7a750ceee5695b1826b18517ec2e0de4e9be35c"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/THE-HEADER/01_header/sample.reqif"
+      }
+    },
+    {
+      "id": "reqif/tests/integration/reqif/_other/01_tinymce_comments/sample.reqif",
+      "profile": "reqif12-xsd20110401-utf8",
+      "group": "reqif",
+      "input": {
+        "path": "reqif/tests/integration/reqif/_other/01_tinymce_comments/sample.reqif",
+        "bytes": 3989,
+        "sha256": "8d3fc305cce937c4a259f08c7676a82939a6b73a00d980f86cce047963128ffa"
+      },
+      "source": {
+        "upstream_path": "tests/integration/reqif/_other/01_tinymce_comments/sample.reqif"
+      }
+    }
+  ]
+}

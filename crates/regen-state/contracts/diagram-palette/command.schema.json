@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:diagram-studio:command:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "palette"
+      ],
+      "properties": {
+        "kind": {
+          "const": "set_palette"
+        },
+        "palette": {
+          "$ref": "urn:regen:diagram:palette:1"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "configuration"
+      ],
+      "properties": {
+        "kind": {
+          "const": "set_configuration"
+        },
+        "configuration": {
+          "$ref": "urn:regen:diagram:config:1"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "book_json"
+      ],
+      "properties": {
+        "kind": {
+          "const": "replace_book"
+        },
+        "book_json": {
+          "type": "string",
+          "maxLength": 262144
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "noop"
+        }
+      }
+    }
+  ]
+}

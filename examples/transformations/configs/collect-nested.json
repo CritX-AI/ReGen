@@ -1,0 +1,9 @@
+{
+  "format": "regen.collect-config/1",
+  "input_roles": [
+    "input"
+  ],
+  "order": "invocation_input_order",
+  "flatten": "none",
+  "missing": "reject"
+}

@@ -1,0 +1,9 @@
+{
+  "title": "Editing guide",
+  "description": "Change content first. Bring in templates, routes, and explicit assets when you need them.",
+  "data": {"heading": "Make it yours.", "sections": [
+    {"heading": "Write and preview", "paragraphs": ["Edit home.json or this guide.json. Keep each file valid JSON: quote member names, escape quotes inside text, and avoid trailing commas. Run regen run from this project directory to rebuild public.", "Run regen preview, then open the URL it prints. The preview watches the declared source files. A bad edit leaves the last good generation visible; save a corrected file to continue. Press Enter to stop."]},
+    {"heading": "Add a page", "paragraphs": ["Copy guide.json to notes.json. Add a page to the pages array in site.json with translation_id notes, language en, slug notes, template page.html, and data notes.json. A valid configuration edit refreshes the watched input closure and routes.", "Change site.title in site.json for the masthead. Set site.base_url to your intended public URL before publishing. This starter does not deploy anything."]},
+    {"heading": "Style and share", "paragraphs": ["Edit site.css for visual changes. Add images or other assets explicitly to the assets array in site.json; no files are discovered automatically. Additional template includes must be named in regen.project.json resources. Preview freezes that manifest at launch: stop and restart after changing resources, input/config/template paths or output settings. A changed manifest refuses a new generation; content and site.json source/route edits remain supported.", "Copy only public to your chosen hosting target. Keep source material and private files outside public. Retain the linked Apache license, artwork/source NOTICE and font licenses. The native regen-site.json report retains the selected render observations, not an independent qualification of your content."]}
+  ]}
+}

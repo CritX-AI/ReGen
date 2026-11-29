@@ -1,0 +1,913 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:host:case-activities:2",
+  "$comment": "Host-only. Does not modify any shared wire schema. Specification admission uses bounded exact-number control decoding followed by the closed owning types; it does not use the frozen safe-53 metadata decoder. Full-width i64/u64 applies only to the declared host-native integer/tick fields, while common ArtifactRef and other frozen contracts retain their original validation. Rust admission additionally enforces selected finite Limits before effects, strict integer JSON tokens (no float conversion), ordered unique activity/fact/event/occurrence identities, source/payload joins, numeric min <= max, independent prebound oracle custody, exact source profile SHA, and subject applicability. Standard JSON Schema cannot express byte-token spelling or external byte identity. All common references are bound to the exact resource below. Native observation truth/reviewer independence/qualification are not established by this schema.",
+  "#source": {
+    "id": "urn:regen:contract:common:1",
+    "version": "1.0.0",
+    "sha256": "2eac8988b4a43f9cd0555b29edd9ea3db2bb014ff845954a3f9189405cb03f4c"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "case_manifest",
+    "case_sha256",
+    "activities"
+  ],
+  "properties": {
+    "format": {
+      "const": "regen.case-activities/2"
+    },
+    "case_manifest": {
+      "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+    },
+    "case_sha256": {
+      "$ref": "urn:regen:contract:common:1#/$defs/Digest"
+    },
+    "activities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Activity"
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "Execution": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "experiment_manifest"
+          ],
+          "properties": {
+            "kind": {
+              "const": "assurance"
+            },
+            "experiment_manifest": {
+              "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "request"
+          ],
+          "properties": {
+            "kind": {
+              "const": "native"
+            },
+            "request": {
+              "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+            }
+          }
+        }
+      ]
+    },
+    "Activity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "execution",
+        "request_id",
+        "observer",
+        "subjects",
+        "inputs",
+        "oracles",
+        "subject_applicability",
+        "expected_disposition",
+        "expected_phase",
+        "expected_validation_stage",
+        "expected_dimensions",
+        "native_assertions"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "urn:regen:contract:common:1#/$defs/Id"
+        },
+        "execution": {
+          "$ref": "#/$defs/Execution"
+        },
+        "request_id": {
+          "$ref": "urn:regen:contract:common:1#/$defs/Id"
+        },
+        "observer": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+            }
+          ]
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+          },
+          "minItems": 1
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+          }
+        },
+        "oracles": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+          }
+        },
+        "subject_applicability": {
+          "enum": [
+            "applicable",
+            "not_applicable"
+          ]
+        },
+        "expected_disposition": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:regen:contract:common:1#/$defs/Disposition"
+            }
+          ]
+        },
+        "expected_phase": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "admission",
+                "negotiation",
+                "input",
+                "operation",
+                "comparison",
+                "output",
+                "installation",
+                "recovery"
+              ]
+            }
+          ]
+        },
+        "expected_validation_stage": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "original_format_validity",
+                "forward_output_format_validity",
+                "reconstruction_format_validity"
+              ]
+            }
+          ]
+        },
+        "expected_dimensions": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:regen:contract:common:1#/$defs/ExpectedDimension"
+          }
+        },
+        "native_assertions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NativeAssertion"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "expected_disposition": {
+                "const": "completed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected_phase": {
+                "type": "null"
+              },
+              "expected_validation_stage": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "expected_disposition": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "subject_applicability": {
+                "const": "not_applicable"
+              },
+              "execution": {
+                "properties": {
+                  "kind": {
+                    "const": "native"
+                  }
+                }
+              },
+              "expected_phase": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "subject_applicability": {
+                "const": "applicable"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "expected_disposition": {
+                "not": {
+                  "enum": [
+                    null,
+                    "completed"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected_phase": {
+                "enum": [
+                  "admission",
+                  "negotiation",
+                  "input",
+                  "operation",
+                  "comparison",
+                  "output",
+                  "installation",
+                  "recovery"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "expected_validation_stage": {
+                "type": "string"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "execution": {
+                "properties": {
+                  "kind": {
+                    "const": "assurance"
+                  }
+                }
+              },
+              "expected_phase": {
+                "enum": [
+                  "admission",
+                  "negotiation",
+                  "input",
+                  "operation",
+                  "comparison",
+                  "output",
+                  "installation",
+                  "recovery"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "execution": {
+                "properties": {
+                  "kind": {
+                    "const": "native"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observer": {
+                "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+              },
+              "native_assertions": {
+                "minItems": 1
+              },
+              "expected_dimensions": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "native_assertions": {
+                "minItems": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observer": {
+                "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "NativeInteger": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "signed"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "unsigned"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18446744073709551615
+            }
+          }
+        }
+      ]
+    },
+    "NativeScalar": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "boolean"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "integer"
+            },
+            "value": {
+              "$ref": "#/$defs/NativeInteger"
+            }
+          }
+        }
+      ]
+    },
+    "NativeAssertion": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fact",
+            "expected"
+          ],
+          "properties": {
+            "kind": {
+              "const": "value_equals"
+            },
+            "fact": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "expected": {
+              "$ref": "#/$defs/NativeScalar"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fact",
+            "minimum",
+            "maximum"
+          ],
+          "properties": {
+            "kind": {
+              "const": "integer_range"
+            },
+            "fact": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "minimum": {
+              "$ref": "#/$defs/NativeInteger"
+            },
+            "maximum": {
+              "$ref": "#/$defs/NativeInteger"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fact",
+            "expected"
+          ],
+          "properties": {
+            "kind": {
+              "const": "artifact_equals"
+            },
+            "fact": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "expected": {
+              "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fact",
+            "expected"
+          ],
+          "properties": {
+            "kind": {
+              "const": "inventory_equals"
+            },
+            "fact": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "expected": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fact",
+            "oracle"
+          ],
+          "properties": {
+            "kind": {
+              "const": "bytes_equal"
+            },
+            "fact": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "oracle": {
+              "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fact",
+            "clock",
+            "before",
+            "after",
+            "maximum_elapsed"
+          ],
+          "properties": {
+            "kind": {
+              "const": "event_order"
+            },
+            "fact": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "clock": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "before": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "after": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "maximum_elapsed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18446744073709551615
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fact",
+            "forbidden"
+          ],
+          "properties": {
+            "kind": {
+              "const": "forbidden_effects"
+            },
+            "fact": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "forbidden": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NativeEffect"
+              },
+              "minItems": 1,
+              "maxItems": 9,
+              "uniqueItems": true
+            }
+          }
+        }
+      ]
+    },
+    "NativeEffect": {
+      "enum": [
+        "read",
+        "write",
+        "network",
+        "execute",
+        "environment",
+        "descriptor",
+        "install",
+        "register",
+        "download"
+      ]
+    },
+    "NativeValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "scalar"
+            },
+            "value": {
+              "$ref": "#/$defs/NativeScalar"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "integer"
+            },
+            "value": {
+              "$ref": "#/$defs/NativeInteger"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "artifact"
+          ],
+          "properties": {
+            "type": {
+              "const": "artifact"
+            },
+            "artifact": {
+              "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "artifacts"
+          ],
+          "properties": {
+            "type": {
+              "const": "inventory"
+            },
+            "artifacts": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "artifact"
+          ],
+          "properties": {
+            "type": {
+              "const": "bytes"
+            },
+            "artifact": {
+              "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "clock",
+            "complete",
+            "events"
+          ],
+          "properties": {
+            "type": {
+              "const": "events"
+            },
+            "clock": {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            },
+            "complete": {
+              "type": "boolean"
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "tick"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "urn:regen:contract:common:1#/$defs/Id"
+                  },
+                  "tick": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 18446744073709551615
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "complete",
+            "effects"
+          ],
+          "properties": {
+            "type": {
+              "const": "effects"
+            },
+            "complete": {
+              "type": "boolean"
+            },
+            "effects": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NativeEffect"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "NativeEvidenceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage",
+        "occurrence",
+        "artifact"
+      ],
+      "properties": {
+        "stage": {
+          "$ref": "urn:regen:contract:common:1#/$defs/Id"
+        },
+        "occurrence": {
+          "$ref": "urn:regen:contract:common:1#/$defs/Id"
+        },
+        "artifact": {
+          "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+        }
+      }
+    },
+    "NativeFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source",
+        "value"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "urn:regen:contract:common:1#/$defs/Id"
+        },
+        "source": {
+          "$ref": "#/$defs/NativeEvidenceRef"
+        },
+        "value": {
+          "$ref": "#/$defs/NativeValue"
+        }
+      }
+    },
+    "NativeObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "case_sha256",
+        "specification",
+        "activity_id",
+        "request",
+        "request_id",
+        "observer",
+        "subjects",
+        "runtime",
+        "disposition",
+        "phase",
+        "facts",
+        "evidence"
+      ],
+      "properties": {
+        "format": {
+          "const": "regen.native-activity-observation/1"
+        },
+        "case_sha256": {
+          "$ref": "urn:regen:contract:common:1#/$defs/Digest"
+        },
+        "specification": {
+          "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+        },
+        "activity_id": {
+          "$ref": "urn:regen:contract:common:1#/$defs/Id"
+        },
+        "request": {
+          "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+        },
+        "request_id": {
+          "$ref": "urn:regen:contract:common:1#/$defs/Id"
+        },
+        "observer": {
+          "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+          }
+        },
+        "runtime": {
+          "$ref": "urn:regen:contract:common:1#/$defs/ArtifactRef"
+        },
+        "disposition": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:regen:contract:common:1#/$defs/Disposition"
+            }
+          ]
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "admission",
+                "negotiation",
+                "input",
+                "operation",
+                "comparison",
+                "output",
+                "installation",
+                "recovery"
+              ]
+            }
+          ]
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:regen:host:case-activities:2#/$defs/NativeFact"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:regen:host:case-activities:2#/$defs/NativeEvidenceRef"
+          }
+        }
+      },
+      "$id": "urn:regen:host:native-activity-observation:1"
+    }
+  }
+}

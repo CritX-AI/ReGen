@@ -1,0 +1,55 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "needs.json, normalized: fixtures",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "brake",
+   "input": "inputs/requirements/rst/brake.needs.json",
+   "reference": "inputs/requirements/rst/brake.needs.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "built",
+   "input": "inputs/requirements/rst/built.needs.json",
+   "reference": "inputs/requirements/rst/built.needs.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "trace",
+   "input": "inputs/requirements/rst/trace.needs.json",
+   "reference": "inputs/requirements/rst/trace.needs.json",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "versions",
+   "input": "inputs/requirements/rst/refused/versions.needs.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "needs_json_versions"
+   }
+  },
+  {
+   "id": "link-order",
+   "input": "inputs/requirements/rst/refused/link-order.needs.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "needs_json_link_order"
+   }
+  },
+  {
+   "id": "canonical-form",
+   "input": "inputs/requirements/rst/refused/canonical-form.needs.json",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_canonical_form"
+   }
+  }
+ ]
+}

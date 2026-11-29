@@ -1,0 +1,295 @@
+{
+ "format": "regen-skill-commands/1",
+ "commands": [
+  {
+   "id": "formats",
+   "arguments": [
+    "capabilities",
+    "--select",
+    "formats"
+   ],
+   "run_in": ".",
+   "exit": 0,
+   "expect": {
+    "/view": "select",
+    "/selected/formats/0/name": "json",
+    "/selected/formats/0/read": true
+   }
+  },
+  {
+   "id": "model",
+   "arguments": [
+    "model",
+    "--format",
+    "json"
+   ],
+   "run_in": ".",
+   "exit": 0,
+   "expect": {
+    "/model/format": "regen.format-model/1",
+    "/model/profile": "json-rfc8259-unique-utf8"
+   }
+  },
+  {
+   "id": "model-check",
+   "arguments": [
+    "model",
+    "--check",
+    "inputs/ini/ini.model.json",
+    "--elements",
+    "inputs/ini/service.elements.json",
+    "--input",
+    "inputs/ini/service.ini"
+   ],
+   "run_in": "examples/transformations",
+   "exit": 0,
+   "expect": {
+    "/format": "regen.format-model-check/1",
+    "/accepted": true,
+    "/model/profile": "ini"
+   }
+  },
+  {
+   "id": "rules-check",
+   "arguments": [
+    "rules",
+    "--check",
+    "inputs/ini/ini-to-json.rules.json",
+    "--source-model",
+    "inputs/ini/ini.model.json",
+    "--detail",
+    "summary"
+   ],
+   "run_in": "examples/transformations",
+   "exit": 0,
+   "expect": {
+    "/record/accepted": true,
+    "/record/tables/0/id": "ini-to-json-candidate",
+    "/record/tables/0/rules": 11
+   }
+  },
+  {
+   "id": "pair",
+   "arguments": [
+    "measure",
+    "--from",
+    "ini",
+    "--to",
+    "json",
+    "--input",
+    "inputs/ini/service.ini",
+    "--candidate",
+    "inputs/ini/service.json",
+    "--input-elements",
+    "inputs/ini/service.elements.json",
+    "--rules",
+    "inputs/ini/ini-to-json.rules.json",
+    "--rule-trace",
+    "inputs/ini/service.rule-trace.json",
+    "--source-model",
+    "inputs/ini/ini.model.json",
+    "--reference",
+    "inputs/ini/service.reference.json",
+    "--reference-origin",
+    "authored",
+    "--output",
+    "pair"
+   ],
+   "scratch": "ini",
+   "copy": {
+    "inputs/ini/cases.json": "examples/transformations/inputs/ini/cases.json",
+    "inputs/ini/ini.model.json": "examples/transformations/inputs/ini/ini.model.json",
+    "inputs/ini/ini-to-json.rules.json": "examples/transformations/inputs/ini/ini-to-json.rules.json",
+    "inputs/ini/limits.elements.json": "examples/transformations/inputs/ini/limits.elements.json",
+    "inputs/ini/limits.ini": "examples/transformations/inputs/ini/limits.ini",
+    "inputs/ini/limits.json": "examples/transformations/inputs/ini/limits.json",
+    "inputs/ini/limits.rule-trace.json": "examples/transformations/inputs/ini/limits.rule-trace.json",
+    "inputs/ini/service.elements.json": "examples/transformations/inputs/ini/service.elements.json",
+    "inputs/ini/service.ini": "examples/transformations/inputs/ini/service.ini",
+    "inputs/ini/service.json": "examples/transformations/inputs/ini/service.json",
+    "inputs/ini/service.reference.json": "examples/transformations/inputs/ini/service.reference.json",
+    "inputs/ini/service.rule-trace.json": "examples/transformations/inputs/ini/service.rule-trace.json",
+    "cases.json": "examples/transformations/cases.json"
+   },
+   "exit": 0,
+   "prints": [
+    "Convert: 4 of 5 values, 6 of 7 names, 3 of 3 containers carried; 10 of 10 same value, 14 of 14 same class, 14 of 14 same place, 3 of 3 in order, 2 of 10 same spelling; 10 of 11 rules exercised"
+   ],
+   "record": "pair/regen-metrics.json"
+  },
+  {
+   "id": "pair-summary",
+   "arguments": [
+    "measure",
+    "--from",
+    "ini",
+    "--to",
+    "json",
+    "--input",
+    "inputs/ini/service.ini",
+    "--candidate",
+    "inputs/ini/service.json",
+    "--input-elements",
+    "inputs/ini/service.elements.json",
+    "--rules",
+    "inputs/ini/ini-to-json.rules.json",
+    "--rule-trace",
+    "inputs/ini/service.rule-trace.json",
+    "--source-model",
+    "inputs/ini/ini.model.json",
+    "--reference",
+    "inputs/ini/service.reference.json",
+    "--reference-origin",
+    "authored",
+    "--output",
+    "pair-summary",
+    "--detail",
+    "summary"
+   ],
+   "scratch": "ini",
+   "exit": 0,
+   "expect": {
+    "/record/metrics/0/id": "coverage.typed_values",
+    "/record/metrics/0/value": 14,
+    "/record/metrics/0/of": 16,
+    "/record/metrics/0/checked_by": "declared",
+    "/record/metrics/4/id": "accounting.reconciled",
+    "/record/metrics/4/state": "unknown",
+    "/record/metrics/16/id": "exercise.rules",
+    "/record/metrics/16/value": 10,
+    "/record/metrics/16/of": 11,
+    "/record/metrics/16/checked_by": "producer",
+    "/record/metrics/17/id": "exercise.undeclared",
+    "/record/metrics/17/value": 0,
+    "/record/metrics/23/id": "agreement.elements",
+    "/record/metrics/23/value": 14,
+    "/record/metrics/23/of": 16,
+    "/record/caveats": [
+     "single_input",
+     "producer_asserted_mapping",
+     "correlated_parser",
+     "no_independent_oracle",
+     "supplied_elements"
+    ]
+   }
+  },
+  {
+   "id": "set",
+   "arguments": [
+    "measure",
+    "--from",
+    "ini",
+    "--to",
+    "json",
+    "--cases",
+    "cases.json",
+    "--rules",
+    "inputs/ini/ini-to-json.rules.json",
+    "--source-model",
+    "inputs/ini/ini.model.json",
+    "--output",
+    "set"
+   ],
+   "scratch": "ini",
+   "exit": 0,
+   "prints": [
+    "Measured 2 cases with ini-to-json-candidate: 2 completed, 0 refused, 0 invalid, 0 failed, 0 held, 0 missing."
+   ],
+   "record": "set/regen-metrics-set.json"
+  },
+  {
+   "id": "set-frozen",
+   "arguments": [
+    "measure",
+    "--from",
+    "ini",
+    "--to",
+    "json",
+    "--cases",
+    "cases.json",
+    "--rules",
+    "inputs/ini/ini-to-json.rules.json",
+    "--source-model",
+    "inputs/ini/ini.model.json",
+    "--output",
+    "frozen",
+    "--expect-population",
+    "ef64f144dbc395c3d3bab5239623b8c4cb124ec475d63f3149153bef6ec98362",
+    "--detail",
+    "summary"
+   ],
+   "scratch": "ini",
+   "exit": 0,
+   "expect": {
+    "/record/population/cases": 2,
+    "/record/population/completed": 2,
+    "/record/population/manifest_sha256": "ef64f144dbc395c3d3bab5239623b8c4cb124ec475d63f3149153bef6ec98362",
+    "/record/adapters/0/metrics/4/id": "exercise.rules",
+    "/record/adapters/0/metrics/4/value": 11,
+    "/record/adapters/0/metrics/4/of": 11
+   }
+  },
+  {
+   "id": "set-changed",
+   "arguments": [
+    "measure",
+    "--from",
+    "ini",
+    "--to",
+    "json",
+    "--cases",
+    "cases.json",
+    "--rules",
+    "inputs/ini/ini-to-json.rules.json",
+    "--source-model",
+    "inputs/ini/ini.model.json",
+    "--output",
+    "changed",
+    "--expect-population",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "--json"
+   ],
+   "scratch": "ini",
+   "exit": 2,
+   "expect": {
+    "/diagnostics/0/code": "population_changed",
+    "/next/action": "fix_input"
+   }
+  },
+  {
+   "id": "trace",
+   "arguments": [
+    "trace",
+    "--from",
+    "ini",
+    "--to",
+    "json",
+    "--input",
+    "inputs/ini/service.ini",
+    "--candidate",
+    "inputs/ini/service.json",
+    "--input-elements",
+    "inputs/ini/service.elements.json",
+    "--rules",
+    "inputs/ini/ini-to-json.rules.json",
+    "--rule-trace",
+    "inputs/ini/service.rule-trace.json",
+    "--source-model",
+    "inputs/ini/ini.model.json",
+    "--select",
+    "ended"
+   ],
+   "run_in": "examples/transformations",
+   "exit": 0,
+   "expect": {
+    "/view": "select",
+    "/selected/ended/0/totals/ended": 2,
+    "/selected/ended/0/totals/carried": 14
+   }
+  }
+ ],
+ "not_run": {
+  "regen.identity": "it observes a built package the caller names; the source tree holds none",
+  "regen.executable": "it needs the feature executable, outside the default build, and a local executable the owner authorizes"
+ }
+}

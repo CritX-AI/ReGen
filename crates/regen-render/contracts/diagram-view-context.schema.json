@@ -1,0 +1,79 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "view",
+    "appearance"
+  ],
+  "properties": {
+    "presentation": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "labels": {"enum": ["compact", "full", null]},
+        "relations": {"type": ["boolean", "null"]},
+        "minimap": {"type": ["boolean", "null"]},
+        "inspector": {"type": ["boolean", "null"]},
+        "framing": {"enum": ["overview", "focus", null]},
+        "expanded": {"type": ["boolean", "null"]}
+      }
+    },
+    "format": {
+      "const": "regen.diagram-view/1"
+    },
+    "view": {
+      "$ref": "urn:regen:contract:common:1#/$defs/Id"
+    },
+    "selection": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "id"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "node"
+                },
+                "id": {
+                  "$ref": "urn:regen:contract:common:1#/$defs/Id"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "id"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "edge"
+                },
+                "id": {
+                  "$ref": "urn:regen:contract:common:1#/$defs/Id"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "appearance": {
+      "enum": [
+        "light",
+        "dark"
+      ]
+    }
+  },
+  "$id": "urn:regen:diagram:view-context:1"
+}

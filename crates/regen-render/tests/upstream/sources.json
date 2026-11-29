@@ -1,0 +1,31 @@
+{
+  "format": "regen.upstream-pins/1",
+  "materializer": "scripts/materialize_upstream.py",
+  "suites": [
+    {
+      "suite": "html5lib",
+      "name": "html5lib-tests tree construction",
+      "repository": "https://github.com/html5lib/html5lib-tests",
+      "revision": "9329e64694e7835d0dcff9811e22856ef6ad16f9",
+      "license": "MIT",
+      "attribution": "Copyright (c) 2006-2013 James Graham, Geoffrey Sneddon, and other contributors; MIT.",
+      "license_file": {
+        "path": "html5lib/LICENSE",
+        "bytes": 1103,
+        "sha256": "ff512aac9ef231d504be5afaf4429005024e4b2aaf257be39524f37b8402aaf2"
+      },
+      "archives": [
+        {
+          "id": "source",
+          "kind": "tar.gz",
+          "url": "https://codeload.github.com/html5lib/html5lib-tests/tar.gz/9329e64694e7835d0dcff9811e22856ef6ad16f9",
+          "bytes": 161778,
+          "sha256": "37d2a0619856234e0631cfb08cf77f32420cba07ad4f3b3871ea991126cc5b57"
+        }
+      ],
+      "selection": "LICENSE and every .dat file under tree-construction, copied byte-for-byte.",
+      "files": "html5lib/files.json",
+      "cases": "html5lib/manifest.json"
+    }
+  ]
+}

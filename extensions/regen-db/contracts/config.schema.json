@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "regen.db.config/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "action", "snapshots", "codec_policy", "common_projection", "limits", "outputs"],
+  "properties": {
+    "format": {"const": "regen.db.config/1"},
+    "action": {"enum": ["encode", "decode", "compare"]},
+    "snapshots": {"type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true, "items": {"$ref": "urn:regen:contract:common:1#/$defs/Id"}},
+    "codec_policy": {"$ref": "urn:regen:contract:common:1#/$defs/Id"},
+    "common_projection": {"type": "boolean"},
+    "comparison_dimension": {"enum": ["semantic_round_trip", "forward_domain_validation"]},
+    "limits": {"$ref": "urn:regen:contract:common:1#/$defs/DbLimits"},
+    "input_layout": {"const": "codec-ordinals/1"},
+    "output_layout": {"const": "codec-ordinals/1"},
+    "comparison_inputs": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "object", "additionalProperties": false, "required": ["layout", "artifacts"], "properties": {
+      "layout": {"enum": ["sealed-package/1", "codec-ordinals/1"]},
+      "artifacts": {"type": "array", "minItems": 3, "maxItems": 1024, "uniqueItems": true, "items": {"$ref": "urn:regen:contract:common:1#/$defs/Id"}}
+    }}},
+    "outputs": {"type": "array", "minItems": 1, "maxItems": 1024, "items": {"$ref": "urn:regen:contract:common:1#/$defs/OutputDeclaration"}}
+  },
+  "oneOf": [
+    {"properties": {"action": {"const": "encode"}, "snapshots": {"minItems": 1, "maxItems": 1}, "common_projection": {"const": false}, "comparison_dimension": false, "comparison_inputs": false, "input_layout": false}, "required": ["output_layout"]},
+    {"properties": {"action": {"const": "decode"}, "snapshots": {"minItems": 1, "maxItems": 1}, "common_projection": {"const": false}, "comparison_dimension": false, "comparison_inputs": false, "output_layout": false}},
+    {"properties": {"action": {"const": "compare"}, "snapshots": {"minItems": 2, "maxItems": 2}, "input_layout": false, "output_layout": false}, "required": ["comparison_dimension", "comparison_inputs"]}
+  ]
+}

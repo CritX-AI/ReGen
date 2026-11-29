@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ title }}</title></head>
+<body>
+{% include "summary.html" %}
+<div>
+<h2>Service routes</h2>
+<p>{{ service.name }} listens on port {{ service.port }}.</p>
+<table><thead><tr><th scope="col">Method</th><th scope="col">Path</th></tr></thead><tbody>
+{% for route in service.routes %}<tr><td>{{ route.method }}</td><td>{{ route.path }}</td></tr>{% endfor %}
+</tbody></table>
+<h2>Regions</h2>
+<ul>{% for region in regions %}<li>{{ region }}</li>{% endfor %}</ul>
+</div>
+<div><p>A generated reading view. The JSON and TOML artifacts retain the structured data; this report does not define a reconstruction relation.</p></div>
+</body></html>

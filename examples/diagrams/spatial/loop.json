@@ -1,0 +1,38 @@
+{
+  "format":"regen.diagram/1",
+  "id":"teaching-review-loop",
+  "title":"Teaching loop: maintain a shared playbook",
+  "description":"A synthetic operating-loop description, not observed execution or a grant to perform the activities.",
+  "root":"playbook-loop",
+  "views":[{
+    "id":"playbook-loop",
+    "title":"Each pass updates the shared playbook",
+    "description":"Six ordered stations return to capture. Every station writes notes back to the same hub; the hub is accumulated knowledge, not another process step.",
+    "size":"fit",
+    "layout":{"kind":"loop","hub":"playbook","stations":["capture","research","decide","act","measure","learn"]},
+    "nodes":[
+      {"id":"playbook","label":"Shared playbook","technical":"one durable record","description":"Illustrative shared operating knowledge.","data":{"kind":"component","role":"store"}},
+      {"id":"capture","label":"Capture","technical":"record signals","data":{"kind":"step"}},
+      {"id":"research","label":"Research","technical":"collect context","data":{"kind":"step"}},
+      {"id":"decide","label":"Decide","technical":"record decision","focal":true,"description":"A depicted decision is not an approval or authorization provided by this diagram.","data":{"kind":"step"}},
+      {"id":"act","label":"Act","technical":"record work","data":{"kind":"step"}},
+      {"id":"measure","label":"Measure","technical":"record outcomes","data":{"kind":"step"}},
+      {"id":"learn","label":"Learn","technical":"revise guidance","data":{"kind":"step"}}
+    ],
+    "edges":[
+      {"id":"capture-research","from":"capture","to":"research"},
+      {"id":"research-decide","from":"research","to":"decide"},
+      {"id":"decide-act","from":"decide","to":"act"},
+      {"id":"act-measure","from":"act","to":"measure"},
+      {"id":"measure-learn","from":"measure","to":"learn"},
+      {"id":"learn-capture","from":"learn","to":"capture"},
+      {"id":"capture-record","from":"capture","to":"playbook","description":"Captured signals update the record."},
+      {"id":"research-record","from":"research","to":"playbook","description":"Research context updates the record."},
+      {"id":"decide-record","from":"decide","to":"playbook","description":"Decisions update the record."},
+      {"id":"act-record","from":"act","to":"playbook","description":"Work notes update the record."},
+      {"id":"measure-record","from":"measure","to":"playbook","description":"Measurements update the record."},
+      {"id":"learn-record","from":"learn","to":"playbook","description":"Revised guidance updates the record."}
+    ],
+    "notes":["Static by design: all six ring edges and six dashed inward write-backs are present without animation.","Circular arcs and radial spokes are recorded spatial geometry exceptions."]
+  }]
+}

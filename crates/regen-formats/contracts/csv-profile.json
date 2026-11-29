@@ -1,0 +1,35 @@
+{
+  "format": "regen.grammar-profiles/1",
+  "profiles": [
+    {
+      "id": "csv-rfc4180-header-utf8",
+      "version": "1.0.0",
+      "feature": "csv",
+      "grammar": "RFC 4180 comma-delimited records, UTF-8, optional BOM, required header, LF or CRLF",
+      "boundaries": [
+        "Unique nonempty header names; fixed record width",
+        "No NUL, implicit typing, header inference or separator detection",
+        "4096 fields per record, 1048576 decoded UTF-8 bytes per field and 100000 data records; host limits also apply"
+      ],
+      "comparison_policy": "csv-values: ordered header names, record order and decoded field text",
+      "lexical_population": [
+        "field quoting and doubled quotes",
+        "comma delimiters",
+        "record ends and BOM"
+      ],
+      "operations": [
+        "parse",
+        "serialize",
+        "index",
+        "compare"
+      ],
+      "qualification": "not_run",
+      "media_type": "text/csv",
+      "limits": {
+        "fields_per_record": 4096,
+        "decoded_field_bytes": 1048576,
+        "data_records": 100000
+      }
+    }
+  ]
+}

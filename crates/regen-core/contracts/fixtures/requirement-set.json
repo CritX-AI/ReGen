@@ -1,0 +1,1 @@
+{"format":"regen.requirement-set/1","requirements":[{"acceptance":"A lock command engages the lock.","id":"REQ-LOCK-1","shall":"The controller shall engage the lock.","strength":"V2"}],"sources":[{"byte_len":152,"key":"spec.md","sha256":"5d7473b65cfe687949667427d638807cf40ac6fab2c18ad4372e77ef0da86d8c"}]}

@@ -1,0 +1,28 @@
+{
+  "format": "regen.diagram/1",
+  "id": "release-board",
+  "title": "Release readiness snapshot",
+  "description": "Illustrative authored team snapshot, not observed workflow execution.",
+  "root": "board",
+  "views": [{
+    "id": "board",
+    "title": "Release readiness",
+    "description": "Review exceeds its WIP limit while one implementation card is blocked.",
+    "size": "fit",
+    "layout": {"kind": "kanban", "columns": [
+      {"id": "queue", "label": "Ready", "state": "queue"},
+      {"id": "build", "label": "Implementing", "state": "active", "limit": 2},
+      {"id": "review", "label": "Review", "state": "active", "limit": 1},
+      {"id": "done", "label": "Released", "state": "terminal"}
+    ]},
+    "nodes": [
+      {"id": "release-notes", "label": "Prepare release notes", "group": "queue", "data": {"kind": "card", "ticket": "REL-41", "owner": "Mina", "state": "normal"}},
+      {"id": "policy", "label": "Resolve policy fixture", "description": "Blocked on a separately owned source declaration; the card does not grant approval.", "group": "build", "data": {"kind": "card", "ticket": "REL-42", "owner": "Sam", "state": "blocked"}},
+      {"id": "translations", "label": "Wait for translations", "group": "build", "data": {"kind": "card", "ticket": "REL-43", "owner": "Aya", "state": "waiting"}},
+      {"id": "keyboard", "label": "Review keyboard navigation", "group": "review", "data": {"kind": "card", "ticket": "REL-44", "owner": "Jo", "state": "normal"}},
+      {"id": "source", "label": "Review source download", "group": "review", "data": {"kind": "card", "ticket": "REL-45", "owner": "Mina", "state": "normal"}},
+      {"id": "fonts", "label": "Package licensed fonts", "group": "done", "data": {"kind": "card", "ticket": "REL-40", "owner": "Aya", "state": "done"}}
+    ],
+    "notes": ["Snapshot values are illustrative authored data. WIP is a count, not throughput or execution evidence.", "Released work is bounded to the current release; older cards belong in a separate archive view."]
+  }]
+}

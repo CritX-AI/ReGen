@@ -1,0 +1,12 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:regen:render:escaping:1",
+ "type":"object","additionalProperties":false,
+ "required":["format","conversion","embedded_html","environment","attributes"],
+ "properties":{
+  "format":{"const":"regen.escape-policy/1"},
+  "conversion":{"enum":["string_only","exact_json"]},
+  "embedded_html":{"const":false},
+  "attributes":{"enum":["deny","safe_quoted_site"]},
+  "environment":{"type":"object","maxProperties":1024,"additionalProperties":{"type":"string","maxLength":65536}}
+ }
+}

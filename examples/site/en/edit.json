@@ -1,0 +1,31 @@
+{
+  "title": "Edit pages",
+  "description": "Change the text, rebuild the site and open the result in your browser. Your source files stay the starting point.",
+  "data": {
+    "heading": "From a first paragraph to your own page.",
+    "sections": [
+      {
+        "heading": "Make a small change",
+        "paragraphs": [
+          "Open examples/site/en/home.json and change a paragraph in data.sections. title is the short page title used in navigation and the browser tab. description is the visible introduction. data.heading is the main heading on the page.",
+          "The German version lives in examples/site/de/home.json. Edit the two versions separately; ReGen does not translate text automatically. Keep the JSON structure valid as you edit."
+        ]
+      },
+      {
+        "heading": "Build it again",
+        "paragraphs": [
+          "Run this command from the repository root with a source-built regen binary that has the site feature selected. The repository README has the build command. Choose a dedicated output directory: its previous contents will be replaced in full."
+        ],
+        "command": "regen site --config examples/site/site.json --output target/site-example",
+        "after": "Then open target/site-example/index.html in your browser, or reload a page you already have open. Edit the source files, not the generated HTML: the next build replaces the output."
+      },
+      {
+        "heading": "Change the structure and styling",
+        "paragraphs": [
+          "examples/site/page.html is the only template. It reads text from the page context and builds the page navigation and language links. examples/site/site.css contains the screen and print styles.",
+          "examples/site/site.json lists the languages, pages and local file references. Matching translation_id values connect translations. Every language needs the same set of pages and exactly one home page with an empty slug. File references resolve relative to site.json."
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="{{ language.code }}" dir="{{ language.direction }}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ project.title }}: {{ page.title }}</title><meta name="description" content="{{ page.description }}">
+<link rel="canonical" href="{{ canonical_url }}"><link rel="stylesheet" href="{{ assets['fonts.css'] }}"><link rel="stylesheet" href="{{ assets['site.css'] }}"></head>
+<body><a class="skip" href="#content">Skip to content</a>
+<header>
+<div class="brand-block"><div class="product-mark" data-regen-motion><picture><source media="print, (forced-colors: active)" srcset="{{ assets['brand/mono.svg'] }}"><img src="{{ assets['brand/logo.svg'] }}" data-still-src="{{ assets['brand/logo.svg'] }}" data-motion-src="{{ assets['brand/motion.svg'] }}" width="504" height="174" alt="ReGen"></picture></div><a class="brand" href="{{ site_root }}index.html">{{ project.title }}</a></div>
+<nav aria-label="Pages">{% for item in navigation %}<a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a>{% endfor %}</nav>
+</header>
+<main id="content" tabindex="-1"><h1>{{ page.data.heading }}</h1><p class="lead">{{ page.description }}</p>
+{% for section in page.data.sections %}<section><h2>{{ section.heading }}</h2>{% for paragraph in section.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}</section>{% endfor %}
+<details><summary>Sources and rendering details</summary><p>This document uses the explicitly declared project files. <a href="{{ site_root }}regen-site.json">Native rendering inventory</a> records generation, not an independent check of the content.</p></details></main>
+<footer><p>{{ shared.footer }}</p><nav aria-label="Licenses"><a href="{{ assets['LICENSE'] }}">Apache-2.0 license</a> <a href="{{ assets['artwork-notice.txt'] }}">Artwork and source terms</a> <a href="{{ assets['font-notices.txt'] }}">Font licenses</a></nav></footer><script>{% include "presentation.js.html" %}</script></body></html>

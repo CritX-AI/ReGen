@@ -1,0 +1,16 @@
+{
+  "format": "regen.logo-model/1",
+  "id": "regen.logo.cut-aperture",
+  "version": "1.0.0",
+  "operations": [
+    "validate",
+    "reduce",
+    "project",
+    "snapshot",
+    "classify_change"
+  ],
+  "geometry": "independently authored four cubic ribbons; integer controls; not CritX artwork",
+  "snapshots": "geometry and palette affect every context; name affects signature only; selection is not authored state or acceptance",
+  "exports": "static transparent SVG with escaped text; signature font is referenced, not outlined",
+  "authority": "local authoring only"
+}

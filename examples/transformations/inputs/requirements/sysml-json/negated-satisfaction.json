@@ -1,0 +1,5 @@
+[
+  {"@id":"P","@type":"PartUsage","declaredShortName":"P"},
+  {"@id":"R","@type":"RequirementUsage","declaredShortName":"R"},
+  {"@id":"s","@type":"SatisfyRequirementUsage","isNegated":true,"satisfyingFeature":{"@id":"P"},"satisfiedRequirement":{"@id":"R"}}
+]

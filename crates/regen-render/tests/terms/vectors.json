@@ -1,0 +1,1445 @@
+{
+  "format": "regen.glossary-vectors/1",
+  "about": "Computed from cases.json by tests/terms.rs with regen_render::terms; component.test.mjs checks the browser matcher against it. Offsets count Unicode scalar values.",
+  "glossary": {
+    "format": "regen.glossary/1",
+    "id": "vectors",
+    "title": "Matcher vectors",
+    "language": "en",
+    "domains": [
+      {
+        "id": "handoff",
+        "label": "The handoff",
+        "description": "What one team gives another: the packet and what it holds."
+      },
+      {
+        "id": "use",
+        "label": "Using it safely",
+        "description": "What a recipient must make true before relying on a packet."
+      },
+      {
+        "id": "argument",
+        "label": "Arguments",
+        "description": "Why the evidence supports the claims."
+      }
+    ],
+    "protected": [
+      "trust roots"
+    ],
+    "entries": [
+      {
+        "id": "packet",
+        "term": "packet",
+        "forms": {
+          "plural": [
+            "packets"
+          ]
+        },
+        "match": "auto",
+        "definition": "One closed manifest and the files it names, handed over as a whole.",
+        "body": "A packet is examined as a whole: every file it names is bound by its length and its SHA-256 digest, so a missing or changed file is found before anything relies on it.\n\nSee the [handoff guide](index.md) for a worked example.",
+        "domains": [
+          "handoff"
+        ],
+        "level": "basic",
+        "related": [
+          "manifest",
+          "root"
+        ],
+        "source": {
+          "label": "Handoff guide",
+          "href": "index.md"
+        }
+      },
+      {
+        "id": "manifest",
+        "term": "manifest",
+        "forms": {
+          "plural": [
+            "manifests"
+          ]
+        },
+        "match": "auto",
+        "definition": "The JSON file of a [[packet|packet]], `packet.json`, that names every file by length and digest.",
+        "domains": [
+          "handoff"
+        ],
+        "level": "intermediate",
+        "related": [
+          "packet"
+        ]
+      },
+      {
+        "id": "root",
+        "term": "root",
+        "qualifier": "of a packet",
+        "forms": {
+          "plural": [
+            "roots"
+          ]
+        },
+        "match": "auto",
+        "definition": "A file the manifest lists as a starting point; everything it rests on is checked with it.",
+        "domains": [
+          "handoff"
+        ],
+        "level": "specialist",
+        "related": [
+          "manifest"
+        ]
+      },
+      {
+        "id": "element",
+        "term": "element",
+        "qualifier": "of a JSON file",
+        "forms": {
+          "plural": [
+            "elements"
+          ]
+        },
+        "match": "auto",
+        "contexts": [
+          "!case/**"
+        ],
+        "definition": "A part of a JSON file named by a JSON pointer, reviewed on its own.",
+        "domains": [
+          "handoff"
+        ],
+        "level": "specialist",
+        "related": [
+          "element-of-an-argument"
+        ]
+      },
+      {
+        "id": "element-of-an-argument",
+        "term": "element",
+        "qualifier": "of an argument",
+        "forms": {
+          "plural": [
+            "elements"
+          ]
+        },
+        "match": "auto",
+        "contexts": [
+          "case/**"
+        ],
+        "definition": "A goal, strategy, context or solution of an assurance case.",
+        "domains": [
+          "argument"
+        ],
+        "level": "intermediate",
+        "related": [
+          "element",
+          "assurance-case"
+        ]
+      },
+      {
+        "id": "assurance-case",
+        "term": "assurance case",
+        "forms": {
+          "plural": [
+            "assurance cases"
+          ]
+        },
+        "match": "auto",
+        "definition": "A structured argument, with evidence, that a system is acceptable for its use.",
+        "domains": [
+          "argument"
+        ],
+        "level": "intermediate",
+        "related": [
+          "gsn",
+          "element-of-an-argument"
+        ]
+      },
+      {
+        "id": "gsn",
+        "term": "goal structuring notation",
+        "forms": {
+          "abbreviations": [
+            "GSN"
+          ]
+        },
+        "match": "auto",
+        "definition": "A graphical notation for assurance cases: goals, strategies, contexts and solutions.",
+        "domains": [
+          "argument"
+        ],
+        "level": "specialist",
+        "related": [
+          "assurance-case"
+        ],
+        "source": {
+          "label": "GSN Community Standard",
+          "href": "https://scsc.uk/gsn"
+        }
+      },
+      {
+        "id": "assumption-of-use",
+        "term": "assumption of use",
+        "forms": {
+          "plural": [
+            "assumptions of use"
+          ],
+          "abbreviations": [
+            "AoU"
+          ],
+          "abbreviation_plurals": [
+            "AoUs"
+          ]
+        },
+        "match": "auto",
+        "definition": "A condition the recipient must make true before relying on a result; the result says nothing where it does not hold.",
+        "body": "Assumptions of use are numbered. A recipient checks each one against their own setup before relying on the packet; one that does not hold is a reason to stop, not a detail.",
+        "domains": [
+          "use"
+        ],
+        "level": "basic",
+        "related": [
+          "packet"
+        ]
+      },
+      {
+        "id": "aou-1",
+        "term": "AoU-1",
+        "match": "auto",
+        "case": "sensitive",
+        "definition": "The recipient examines the packet with trust roots they obtained themselves, not ones the packet supplies.",
+        "domains": [
+          "use"
+        ],
+        "level": "specialist",
+        "instance_of": "assumption-of-use"
+      },
+      {
+        "id": "aou-2",
+        "term": "AoU-2",
+        "match": "auto",
+        "case": "sensitive",
+        "definition": "Every file the [[manifest|manifest]] names is present and unchanged when the packet is examined.",
+        "domains": [
+          "use"
+        ],
+        "level": "specialist",
+        "instance_of": "assumption-of-use"
+      },
+      {
+        "id": "critic",
+        "term": "critic",
+        "qualifier": "of a mission",
+        "forms": {
+          "plural": [
+            "critics"
+          ]
+        },
+        "match": "explicit",
+        "definition": "The independent reviewer who judges a frozen mission contract before the work starts.",
+        "domains": [],
+        "level": "intermediate",
+        "related": []
+      },
+      {
+        "id": "overview",
+        "term": "Übersicht",
+        "forms": {},
+        "match": "auto",
+        "definition": "About Übersicht.",
+        "domains": [],
+        "level": "basic",
+        "related": []
+      },
+      {
+        "id": "cafe",
+        "term": "cafe",
+        "forms": {},
+        "match": "auto",
+        "definition": "About cafe.",
+        "domains": [],
+        "level": "basic",
+        "related": []
+      },
+      {
+        "id": "istanbul",
+        "term": "İstanbul",
+        "forms": {},
+        "match": "auto",
+        "definition": "About İstanbul.",
+        "domains": [],
+        "level": "basic",
+        "related": []
+      },
+      {
+        "id": "sisyphus",
+        "term": "Σίσυφος",
+        "forms": {},
+        "match": "auto",
+        "definition": "About Σίσυφος.",
+        "domains": [],
+        "level": "basic",
+        "related": []
+      },
+      {
+        "id": "wire-invariant",
+        "term": "wire invariant",
+        "forms": {
+          "plural": [
+            "wire invariants"
+          ]
+        },
+        "match": "auto",
+        "definition": "About wire invariant.",
+        "domains": [],
+        "level": "intermediate",
+        "related": []
+      },
+      {
+        "id": "w1",
+        "term": "W1",
+        "forms": {},
+        "match": "auto",
+        "definition": "About W1.",
+        "domains": [],
+        "level": "specialist",
+        "related": [],
+        "case": "sensitive",
+        "instance_of": "wire-invariant"
+      },
+      {
+        "id": "w5",
+        "term": "W5",
+        "forms": {},
+        "match": "auto",
+        "definition": "About W5.",
+        "domains": [],
+        "level": "specialist",
+        "related": [],
+        "case": "sensitive",
+        "instance_of": "wire-invariant"
+      },
+      {
+        "id": "review-one",
+        "term": "review",
+        "forms": {},
+        "match": "auto",
+        "definition": "About review.",
+        "domains": [],
+        "level": "basic",
+        "related": [],
+        "contexts": [
+          "*a??????????????"
+        ]
+      },
+      {
+        "id": "review-two",
+        "term": "review",
+        "forms": {},
+        "match": "auto",
+        "definition": "About review.",
+        "domains": [],
+        "level": "basic",
+        "related": [],
+        "contexts": [
+          "*a??????????????*"
+        ]
+      },
+      {
+        "id": "trust-roots-anchor",
+        "term": "trust roots anchor",
+        "match": "auto",
+        "definition": "About trust roots anchor.",
+        "level": "basic"
+      }
+    ]
+  },
+  "data": {
+    "format": "regen.glossary-data/1",
+    "glossary": {
+      "id": "vectors",
+      "title": "Matcher vectors",
+      "language": "en",
+      "sha256": "1b9cb8336ed1f97cd9b7b88afc8ad848fd5875274dadf499fdaa1f6bf5dcffe3"
+    },
+    "domains": [
+      {
+        "id": "handoff",
+        "label": "The handoff"
+      },
+      {
+        "id": "use",
+        "label": "Using it safely"
+      },
+      {
+        "id": "argument",
+        "label": "Arguments"
+      }
+    ],
+    "protected": [
+      "trust roots"
+    ],
+    "entries": [
+      {
+        "id": "packet",
+        "term": "packet",
+        "definition": "One closed manifest and the files it names, handed over as a whole.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "basic",
+        "domains": [
+          "handoff"
+        ],
+        "forms": {
+          "plural": [
+            "packets"
+          ]
+        }
+      },
+      {
+        "id": "manifest",
+        "term": "manifest",
+        "definition": "The JSON file of a [[packet|packet]], `packet.json`, that names every file by length and digest.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "intermediate",
+        "domains": [
+          "handoff"
+        ],
+        "forms": {
+          "plural": [
+            "manifests"
+          ]
+        }
+      },
+      {
+        "id": "root",
+        "term": "root",
+        "definition": "A file the manifest lists as a starting point; everything it rests on is checked with it.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "specialist",
+        "domains": [
+          "handoff"
+        ],
+        "qualifier": "of a packet",
+        "forms": {
+          "plural": [
+            "roots"
+          ]
+        }
+      },
+      {
+        "id": "element",
+        "term": "element",
+        "definition": "A part of a JSON file named by a JSON pointer, reviewed on its own.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "specialist",
+        "domains": [
+          "handoff"
+        ],
+        "qualifier": "of a JSON file",
+        "forms": {
+          "plural": [
+            "elements"
+          ]
+        }
+      },
+      {
+        "id": "element-of-an-argument",
+        "term": "element",
+        "definition": "A goal, strategy, context or solution of an assurance case.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "intermediate",
+        "domains": [
+          "argument"
+        ],
+        "qualifier": "of an argument",
+        "forms": {
+          "plural": [
+            "elements"
+          ]
+        }
+      },
+      {
+        "id": "assurance-case",
+        "term": "assurance case",
+        "definition": "A structured argument, with evidence, that a system is acceptable for its use.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "intermediate",
+        "domains": [
+          "argument"
+        ],
+        "forms": {
+          "plural": [
+            "assurance cases"
+          ]
+        }
+      },
+      {
+        "id": "gsn",
+        "term": "goal structuring notation",
+        "definition": "A graphical notation for assurance cases: goals, strategies, contexts and solutions.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "specialist",
+        "domains": [
+          "argument"
+        ],
+        "forms": {
+          "abbreviations": [
+            "GSN"
+          ]
+        }
+      },
+      {
+        "id": "assumption-of-use",
+        "term": "assumption of use",
+        "definition": "A condition the recipient must make true before relying on a result; the result says nothing where it does not hold.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "basic",
+        "domains": [
+          "use"
+        ],
+        "forms": {
+          "plural": [
+            "assumptions of use"
+          ],
+          "abbreviations": [
+            "AoU"
+          ],
+          "abbreviation_plurals": [
+            "AoUs"
+          ]
+        }
+      },
+      {
+        "id": "aou-1",
+        "term": "AoU-1",
+        "definition": "The recipient examines the packet with trust roots they obtained themselves, not ones the packet supplies.",
+        "match": "auto",
+        "case": "sensitive",
+        "level": "specialist",
+        "domains": [
+          "use"
+        ],
+        "instance_of": "assumption-of-use"
+      },
+      {
+        "id": "aou-2",
+        "term": "AoU-2",
+        "definition": "Every file the [[manifest|manifest]] names is present and unchanged when the packet is examined.",
+        "match": "auto",
+        "case": "sensitive",
+        "level": "specialist",
+        "domains": [
+          "use"
+        ],
+        "instance_of": "assumption-of-use"
+      },
+      {
+        "id": "critic",
+        "term": "critic",
+        "definition": "The independent reviewer who judges a frozen mission contract before the work starts.",
+        "match": "explicit",
+        "case": "insensitive",
+        "level": "intermediate",
+        "domains": [],
+        "qualifier": "of a mission",
+        "forms": {
+          "plural": [
+            "critics"
+          ]
+        }
+      },
+      {
+        "id": "overview",
+        "term": "Übersicht",
+        "definition": "About Übersicht.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "basic",
+        "domains": []
+      },
+      {
+        "id": "cafe",
+        "term": "cafe",
+        "definition": "About cafe.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "basic",
+        "domains": []
+      },
+      {
+        "id": "istanbul",
+        "term": "İstanbul",
+        "definition": "About İstanbul.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "basic",
+        "domains": []
+      },
+      {
+        "id": "sisyphus",
+        "term": "Σίσυφος",
+        "definition": "About Σίσυφος.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "basic",
+        "domains": []
+      },
+      {
+        "id": "wire-invariant",
+        "term": "wire invariant",
+        "definition": "About wire invariant.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "intermediate",
+        "domains": [],
+        "forms": {
+          "plural": [
+            "wire invariants"
+          ]
+        }
+      },
+      {
+        "id": "w1",
+        "term": "W1",
+        "definition": "About W1.",
+        "match": "auto",
+        "case": "sensitive",
+        "level": "specialist",
+        "domains": [],
+        "instance_of": "wire-invariant"
+      },
+      {
+        "id": "w5",
+        "term": "W5",
+        "definition": "About W5.",
+        "match": "auto",
+        "case": "sensitive",
+        "level": "specialist",
+        "domains": [],
+        "instance_of": "wire-invariant"
+      },
+      {
+        "id": "review-one",
+        "term": "review",
+        "definition": "About review.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "basic",
+        "domains": []
+      },
+      {
+        "id": "review-two",
+        "term": "review",
+        "definition": "About review.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "basic",
+        "domains": []
+      },
+      {
+        "id": "trust-roots-anchor",
+        "term": "trust roots anchor",
+        "definition": "About trust roots anchor.",
+        "match": "auto",
+        "case": "insensitive",
+        "level": "basic",
+        "domains": []
+      }
+    ]
+  },
+  "undecided": [
+    [
+      "review-one",
+      "review-two",
+      "review"
+    ]
+  ],
+  "cases": [
+    {
+      "page": "index.md",
+      "text": "Packets, a packet and the PACKET; a subpacket or packetizer is not.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 0,
+          "end": 7,
+          "id": "packet",
+          "form": "plural"
+        },
+        {
+          "kind": "term",
+          "start": 11,
+          "end": 17,
+          "id": "packet",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 26,
+          "end": 32,
+          "id": "packet",
+          "form": "term"
+        }
+      ],
+      "html": "<span class=\"regen-term\" data-term=\"packet\">Packets</span>, a <span class=\"regen-term\" data-term=\"packet\">packet</span> and the <span class=\"regen-term\" data-term=\"packet\">PACKET</span>; a subpacket or packetizer is not.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "AoU, aou, AOU, AoUs, AoU-1, aou-1, AoU-12 and AoU-2.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 0,
+          "end": 3,
+          "id": "assumption-of-use",
+          "form": "abbreviation"
+        },
+        {
+          "kind": "term",
+          "start": 15,
+          "end": 19,
+          "id": "assumption-of-use",
+          "form": "abbreviation_plural"
+        },
+        {
+          "kind": "term",
+          "start": 21,
+          "end": 26,
+          "id": "aou-1",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 35,
+          "end": 38,
+          "id": "assumption-of-use",
+          "form": "abbreviation"
+        },
+        {
+          "kind": "term",
+          "start": 46,
+          "end": 51,
+          "id": "aou-2",
+          "form": "term"
+        }
+      ],
+      "html": "<span class=\"regen-term\" data-term=\"assumption-of-use\">AoU</span>, aou, AOU, <span class=\"regen-term\" data-term=\"assumption-of-use\">AoUs</span>, <span class=\"regen-term\" data-term=\"aou-1\">AoU-1</span>, aou-1, <span class=\"regen-term\" data-term=\"assumption-of-use\">AoU</span>-12 and <span class=\"regen-term\" data-term=\"aou-2\">AoU-2</span>.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "Assumptions  of\nuse, an assurance case, its GSN and goal structuring notation (GSN).",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 0,
+          "end": 19,
+          "id": "assumption-of-use",
+          "form": "plural"
+        },
+        {
+          "kind": "term",
+          "start": 24,
+          "end": 38,
+          "id": "assurance-case",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 44,
+          "end": 47,
+          "id": "gsn",
+          "form": "abbreviation"
+        },
+        {
+          "kind": "term",
+          "start": 52,
+          "end": 77,
+          "id": "gsn",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 79,
+          "end": 82,
+          "id": "gsn",
+          "form": "abbreviation"
+        }
+      ],
+      "html": "<span class=\"regen-term\" data-term=\"assumption-of-use\">Assumptions  of\nuse</span>, an <span class=\"regen-term\" data-term=\"assurance-case\">assurance case</span>, its <span class=\"regen-term\" data-term=\"gsn\">GSN</span> and <span class=\"regen-term\" data-term=\"gsn\">goal structuring notation</span> (<span class=\"regen-term\" data-term=\"gsn\">GSN</span>).",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "Use trust roots, then the roots; TRUST  ROOTS too.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "protected",
+          "start": 4,
+          "end": 15
+        },
+        {
+          "kind": "term",
+          "start": 26,
+          "end": 31,
+          "id": "root",
+          "form": "plural"
+        },
+        {
+          "kind": "protected",
+          "start": 33,
+          "end": 45
+        }
+      ],
+      "html": "Use trust roots, then the <span class=\"regen-term\" data-term=\"root\">roots</span>; TRUST  ROOTS too.",
+      "error": false
+    },
+    {
+      "page": "case/argument.md",
+      "text": "Each element of the argument; each Element.",
+      "excluded": [
+        "element",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 5,
+          "end": 12,
+          "id": "element-of-an-argument",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 35,
+          "end": 42,
+          "id": "element-of-an-argument",
+          "form": "term"
+        }
+      ],
+      "html": "Each <span class=\"regen-term\" data-term=\"element-of-an-argument\">element</span> of the argument; each <span class=\"regen-term\" data-term=\"element-of-an-argument\">Element</span>.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "Each element; elements.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 5,
+          "end": 12,
+          "id": "element",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 14,
+          "end": 22,
+          "id": "element",
+          "form": "plural"
+        }
+      ],
+      "html": "Each <span class=\"regen-term\" data-term=\"element\">element</span>; <span class=\"regen-term\" data-term=\"element\">elements</span>.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "<packet> & [[critic|the critic]] or [[aou-1|AoU-1]] \"quoted\" 'single'.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 1,
+          "end": 7,
+          "id": "packet",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 44,
+          "end": 49,
+          "id": "aou-1",
+          "form": "term"
+        }
+      ],
+      "html": "&lt;<span class=\"regen-term\" data-term=\"packet\">packet</span>&gt; &amp; <a class=\"regen-term-ref\" data-term=\"critic\" href=\"glossary.html#critic\">the critic</a> or <a class=\"regen-term-ref\" data-term=\"aou-1\" href=\"glossary.html#aou-1\">AoU-1</a> \"quoted\" 'single'.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "Unknown [[nothing|x]] here.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [],
+      "html": null,
+      "error": true
+    },
+    {
+      "page": "index.md",
+      "text": "Malformed [[packet]] here.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 12,
+          "end": 18,
+          "id": "packet",
+          "form": "term"
+        }
+      ],
+      "html": "Malformed [[<span class=\"regen-term\" data-term=\"packet\">packet</span>]] here.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "Die übersicht, ÜBERSICHT; Übersichten nicht.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 4,
+          "end": 13,
+          "id": "overview",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 15,
+          "end": 24,
+          "id": "overview",
+          "form": "term"
+        }
+      ],
+      "html": "Die <span class=\"regen-term\" data-term=\"overview\">übersicht</span>, <span class=\"regen-term\" data-term=\"overview\">ÜBERSICHT</span>; Übersichten nicht.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "café au lait, cafe_x, cafe.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 23,
+          "end": 27,
+          "id": "cafe",
+          "form": "term"
+        }
+      ],
+      "html": "café au lait, cafe_x, <span class=\"regen-term\" data-term=\"cafe\">cafe</span>.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "İstanbul and istanbul.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 0,
+          "end": 8,
+          "id": "istanbul",
+          "form": "term"
+        }
+      ],
+      "html": "<span class=\"regen-term\" data-term=\"istanbul\">İstanbul</span> and istanbul.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "ΣΊΣΥΦΟΣ, Σίσυφος and σίσυφος.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 9,
+          "end": 16,
+          "id": "sisyphus",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 21,
+          "end": 28,
+          "id": "sisyphus",
+          "form": "term"
+        }
+      ],
+      "html": "ΣΊΣΥΦΟΣ, <span class=\"regen-term\" data-term=\"sisyphus\">Σίσυφος</span> and <span class=\"regen-term\" data-term=\"sisyphus\">σίσυφος</span>.",
+      "error": false
+    },
+    {
+      "page": "a12345678901.md",
+      "text": "A review here, a review there.",
+      "excluded": [
+        "element-of-an-argument"
+      ],
+      "found": [
+        {
+          "kind": "ambiguous",
+          "start": 2,
+          "end": 8,
+          "ids": [
+            "review-one",
+            "review-two"
+          ]
+        },
+        {
+          "kind": "ambiguous",
+          "start": 17,
+          "end": 23,
+          "ids": [
+            "review-one",
+            "review-two"
+          ]
+        }
+      ],
+      "html": null,
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "A review here.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [],
+      "html": null,
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "📦 packet 📦packet packet📦 épacket.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 2,
+          "end": 8,
+          "id": "packet",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 10,
+          "end": 16,
+          "id": "packet",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 17,
+          "end": 23,
+          "id": "packet",
+          "form": "term"
+        }
+      ],
+      "html": "📦 <span class=\"regen-term\" data-term=\"packet\">packet</span> 📦<span class=\"regen-term\" data-term=\"packet\">packet</span> <span class=\"regen-term\" data-term=\"packet\">packet</span>📦 épacket.",
+      "error": false
+    },
+    {
+      "page": "glossary.md",
+      "own": "packet",
+      "text": "A packet holds packets and a manifest.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "own",
+          "start": 2,
+          "end": 8,
+          "id": "packet"
+        },
+        {
+          "kind": "own",
+          "start": 15,
+          "end": 22,
+          "id": "packet"
+        },
+        {
+          "kind": "term",
+          "start": 29,
+          "end": 37,
+          "id": "manifest",
+          "form": "term"
+        }
+      ],
+      "html": "A packet holds packets and a <span class=\"regen-term\" data-term=\"manifest\">manifest</span>.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [],
+      "html": null,
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "assurance case, assurance  case, packet-level, the critic.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 0,
+          "end": 14,
+          "id": "assurance-case",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 16,
+          "end": 31,
+          "id": "assurance-case",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 33,
+          "end": 39,
+          "id": "packet",
+          "form": "term"
+        }
+      ],
+      "html": "<span class=\"regen-term\" data-term=\"assurance-case\">assurance case</span>, <span class=\"regen-term\" data-term=\"assurance-case\">assurance  case</span>, <span class=\"regen-term\" data-term=\"packet\">packet</span>-level, the critic.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "W1, W5, W15, w5 and wire invariants.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 0,
+          "end": 2,
+          "id": "w1",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 4,
+          "end": 6,
+          "id": "w5",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 20,
+          "end": 35,
+          "id": "wire-invariant",
+          "form": "plural"
+        }
+      ],
+      "html": "<span class=\"regen-term\" data-term=\"w1\">W1</span>, <span class=\"regen-term\" data-term=\"w5\">W5</span>, W15, w5 and <span class=\"regen-term\" data-term=\"wire-invariant\">wire invariants</span>.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "A closed ]] bracket.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [],
+      "html": null,
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "Plan [[\"elements:plan\", \"pass\"], [\"elements:case\", \"packet\"]] here.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 8,
+          "end": 16,
+          "id": "element",
+          "form": "plural"
+        },
+        {
+          "kind": "term",
+          "start": 35,
+          "end": 43,
+          "id": "element",
+          "form": "plural"
+        },
+        {
+          "kind": "term",
+          "start": 52,
+          "end": 58,
+          "id": "packet",
+          "form": "term"
+        }
+      ],
+      "html": "Plan [[\"<span class=\"regen-term\" data-term=\"element\">elements</span>:plan\", \"pass\"], [\"<span class=\"regen-term\" data-term=\"element\">elements</span>:case\", \"<span class=\"regen-term\" data-term=\"packet\">packet</span>\"]] here.",
+      "error": false
+    },
+    {
+      "page": "index.md",
+      "text": "A [[packet|packet] typo.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "term",
+          "start": 4,
+          "end": 10,
+          "id": "packet",
+          "form": "term"
+        },
+        {
+          "kind": "term",
+          "start": 11,
+          "end": 17,
+          "id": "packet",
+          "form": "term"
+        }
+      ],
+      "html": null,
+      "error": true
+    },
+    {
+      "page": "index.md",
+      "text": "Pin the trust roots anchor, then the roots of TRUST ROOTS ANCHOR.",
+      "excluded": [
+        "element-of-an-argument",
+        "review-one",
+        "review-two"
+      ],
+      "found": [
+        {
+          "kind": "protected",
+          "start": 8,
+          "end": 26
+        },
+        {
+          "kind": "term",
+          "start": 37,
+          "end": 42,
+          "id": "root",
+          "form": "plural"
+        },
+        {
+          "kind": "protected",
+          "start": 46,
+          "end": 64
+        }
+      ],
+      "html": "Pin the trust roots anchor, then the <span class=\"regen-term\" data-term=\"root\">roots</span> of TRUST ROOTS ANCHOR.",
+      "error": false
+    }
+  ],
+  "references": [
+    {
+      "text": "See [[packet|the packet]] and [[aou-1|AoU-1]].",
+      "pieces": [
+        {
+          "text": "See "
+        },
+        {
+          "id": "packet",
+          "display": "the packet"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "id": "aou-1",
+          "display": "AoU-1"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "text": "",
+      "pieces": [
+        {
+          "text": ""
+        }
+      ]
+    },
+    {
+      "text": "plain",
+      "pieces": [
+        {
+          "text": "plain"
+        }
+      ]
+    },
+    {
+      "text": "[[packet]]",
+      "pieces": [
+        {
+          "text": "[[packet]]"
+        }
+      ]
+    },
+    {
+      "text": "[[packet|a|b]]",
+      "pieces": null
+    },
+    {
+      "text": "[[Packet|a]]",
+      "pieces": [
+        {
+          "text": "[[Packet|a]]"
+        }
+      ]
+    },
+    {
+      "text": "a ]] b",
+      "pieces": [
+        {
+          "text": "a ]] b"
+        }
+      ]
+    },
+    {
+      "text": "[[packet|a",
+      "pieces": null
+    },
+    {
+      "text": "[[a|[[b|c]]",
+      "pieces": null
+    },
+    {
+      "text": "[[packet| ]]",
+      "pieces": null
+    },
+    {
+      "text": "x [[w1|W1]]",
+      "pieces": [
+        {
+          "text": "x "
+        },
+        {
+          "id": "w1",
+          "display": "W1"
+        }
+      ]
+    },
+    {
+      "text": "[[\"elements:plan\", \"pass\"]]",
+      "pieces": [
+        {
+          "text": "[[\"elements:plan\", \"pass\"]]"
+        }
+      ]
+    },
+    {
+      "text": "[[[packet|it]]]",
+      "pieces": [
+        {
+          "text": "["
+        },
+        {
+          "id": "packet",
+          "display": "it"
+        },
+        {
+          "text": "]"
+        }
+      ]
+    },
+    {
+      "text": "[[ x|y]]",
+      "pieces": [
+        {
+          "text": "[[ x|y]]"
+        }
+      ]
+    }
+  ]
+}

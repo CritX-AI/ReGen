@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-measure:2",
+  "title": "Measure one transformation",
+  "description": "Count coverage, fidelity, loss, rules fired, round trip and agreement by denominator, basis, scope and checker. Run the conversion or measure a supplied candidate. Unreadable formats need declared element lists. On refusal, metrics holds the stopped record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "from",
+    "to",
+    "source"
+  ],
+  "properties": {
+    "from": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "A format, or with source_elements the caller's name for one this build cannot read."
+    },
+    "to": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "source": {
+      "$ref": "#/$defs/artifact"
+    },
+    "candidate": {
+      "$ref": "#/$defs/artifact",
+      "description": "An output to measure instead of running the conversion."
+    },
+    "source_elements": {
+      "$ref": "#/$defs/artifact",
+      "description": "Elements of a source this build cannot read (regen.element-list/1)."
+    },
+    "candidate_elements": {
+      "$ref": "#/$defs/artifact"
+    },
+    "rules": {
+      "$ref": "#/$defs/artifact",
+      "description": "The candidate's rule table (regen.adapter-rules/1)."
+    },
+    "rule_trace": {
+      "$ref": "#/$defs/artifact",
+      "description": "The rule each element followed (regen.rule-trace/1)."
+    },
+    "source_model": {
+      "$ref": "#/$defs/artifact",
+      "description": "regen.format-model/1"
+    },
+    "target_model": {
+      "$ref": "#/$defs/artifact"
+    },
+    "inverse_candidate": {
+      "$ref": "#/$defs/artifact",
+      "description": "The candidate's reconstruction of source."
+    },
+    "reference": {
+      "$ref": "#/$defs/artifact",
+      "description": "An expected output, never the candidate's own."
+    },
+    "reference_origin": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 104,
+      "description": "authored, engine:NAME or suite:NAME"
+    },
+    "inverse": {
+      "type": "boolean",
+      "description": "Run the declared inverse for the round-trip laws."
+    },
+    "trace": {
+      "type": "boolean",
+      "description": "Return {format: regen.mcp-measure/1, metrics, trace}."
+    },
+    "needs_config": {
+      "$ref": "#/$defs/artifact",
+      "description": "Resources of a requirements format: Sphinx-Needs configuration, mapping, loss selection."
+    },
+    "mapping": {
+      "$ref": "#/$defs/artifact"
+    },
+    "loss": {
+      "$ref": "#/$defs/artifact"
+    },
+    "capacity": {
+      "enum": [
+        "bounded",
+        "large"
+      ]
+    },
+    "records": {
+      "enum": [
+        "auto",
+        "compact"
+      ]
+    },
+    "conversion": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "A mode of regen_capabilities that from and to do not select alone."
+    },
+    "detail": {
+      "enum": [
+        "summary",
+        "full"
+      ]
+    },
+    "select": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "description": "metric:ID, metric:PREFIX., metrics, kinds, rules, evidence, inputs, output"
+    },
+    "max_result_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 8388608
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string",
+          "maxLength": 4194304
+        },
+        "content_base64": {
+          "type": "string",
+          "maxLength": 5592408
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "from": "json",
+      "to": "toml",
+      "source": {
+        "content": "{\"port\":8080}"
+      },
+      "inverse": true
+    }
+  ]
+}

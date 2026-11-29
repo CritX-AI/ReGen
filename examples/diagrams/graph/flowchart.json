@@ -1,0 +1,33 @@
+{
+  "format": "regen.diagram/1",
+  "id": "regen-author-review",
+  "title": "Review an authored diagram",
+  "description": "An illustrative authoring decision process, not an executed validation trace.",
+  "root": "review",
+  "views": [{
+    "id": "review",
+    "title": "Choose the next authoring action",
+    "description": "A labelled three-way decision distinguishes ready content, repairable content and a stopped draft.",
+    "size": "fit",
+    "layout": {"kind": "flowchart", "direction": "down"},
+    "nodes": [
+      {"id": "start", "label": "Draft available", "data": {"kind": "start"}},
+      {"id": "inspect", "label": "Review semantics", "technical": "source and scope", "data": {"kind": "step"}},
+      {"id": "decision", "label": "Ready to publish?", "focal": true, "data": {"kind": "decision"}},
+      {"id": "revise", "label": "Revise the draft", "technical": "preserve every record", "data": {"kind": "step"}},
+      {"id": "render", "label": "Request rendering", "technical": "normal native operation", "data": {"kind": "step"}},
+      {"id": "done", "label": "Presentation ready", "data": {"kind": "end"}},
+      {"id": "stop", "label": "Draft withheld", "data": {"kind": "end"}}
+    ],
+    "edges": [
+      {"id": "start-inspect", "from": "start", "to": "inspect"},
+      {"id": "inspect-decision", "from": "inspect", "to": "decision"},
+      {"id": "decision-render", "from": "decision", "to": "render", "label": "READY"},
+      {"id": "decision-revise", "from": "decision", "to": "revise", "label": "REVISE"},
+      {"id": "decision-stop", "from": "decision", "to": "stop", "label": "WITHHOLD"},
+      {"id": "revise-decision", "from": "revise", "to": "decision", "label": "REVIEW AGAIN"},
+      {"id": "render-done", "from": "render", "to": "done"}
+    ],
+    "notes": ["Decisions have two or three distinctly labelled exits. Steps have one exit; terminals have none.", "The return route represents an authored choice, not an automatic retry. Fit retains the complete seven-node process."]
+  }]
+}

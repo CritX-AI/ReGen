@@ -1,0 +1,164 @@
+{
+ "format": "regen.element-list/1",
+ "profile": "ini",
+ "artifact_sha256": "303c34e6ca58d31498b1e1bd8c8ccd5b4cd264936a7627270db14debfebe51a6",
+ "supplied_by": "examples/transformations/candidate/ini_to_json.py",
+ "elements": [
+  {
+   "address": "",
+   "role": "document",
+   "kind": "document",
+   "class": "document"
+  },
+  {
+   "address": "",
+   "role": "value",
+   "kind": "ini/file",
+   "class": "map"
+  },
+  {
+   "address": "/server",
+   "role": "name",
+   "kind": "ini/section-name",
+   "class": "name",
+   "value": "server",
+   "span": {
+    "start": 20,
+    "end": 26
+   }
+  },
+  {
+   "address": "/server",
+   "role": "value",
+   "kind": "ini/section",
+   "class": "map"
+  },
+  {
+   "address": "/server/host",
+   "role": "name",
+   "kind": "ini/key",
+   "class": "name",
+   "value": "host",
+   "span": {
+    "start": 28,
+    "end": 32
+   }
+  },
+  {
+   "address": "/server/host",
+   "role": "value",
+   "kind": "ini/string",
+   "class": "string",
+   "value": "example.org",
+   "span": {
+    "start": 35,
+    "end": 46
+   }
+  },
+  {
+   "address": "/server/port",
+   "role": "name",
+   "kind": "ini/key",
+   "class": "name",
+   "value": "port",
+   "span": {
+    "start": 47,
+    "end": 51
+   }
+  },
+  {
+   "address": "/server/port",
+   "role": "value",
+   "kind": "ini/integer",
+   "class": "number",
+   "value": "8080",
+   "span": {
+    "start": 54,
+    "end": 58
+   }
+  },
+  {
+   "address": "/server/debug",
+   "role": "name",
+   "kind": "ini/key",
+   "class": "name",
+   "value": "debug",
+   "span": {
+    "start": 59,
+    "end": 64
+   }
+  },
+  {
+   "address": "/server/debug",
+   "role": "value",
+   "kind": "ini/boolean",
+   "class": "boolean",
+   "value": "true",
+   "span": {
+    "start": 67,
+    "end": 71
+   }
+  },
+  {
+   "address": "/paths",
+   "role": "name",
+   "kind": "ini/section-name",
+   "class": "name",
+   "value": "paths",
+   "span": {
+    "start": 74,
+    "end": 79
+   }
+  },
+  {
+   "address": "/paths",
+   "role": "value",
+   "kind": "ini/section",
+   "class": "map"
+  },
+  {
+   "address": "/paths/root",
+   "role": "name",
+   "kind": "ini/key",
+   "class": "name",
+   "value": "root",
+   "span": {
+    "start": 81,
+    "end": 85
+   }
+  },
+  {
+   "address": "/paths/root",
+   "role": "value",
+   "kind": "ini/string",
+   "class": "string",
+   "value": "/srv/www",
+   "span": {
+    "start": 88,
+    "end": 96
+   }
+  },
+  {
+   "address": "/paths/note",
+   "role": "name",
+   "kind": "ini/key",
+   "class": "name",
+   "value": "note",
+   "span": {
+    "start": 97,
+    "end": 101
+   }
+  },
+  {
+   "address": "/paths/note",
+   "role": "value",
+   "kind": "ini/empty",
+   "class": "string",
+   "value": "",
+   "span": {
+    "start": 103,
+    "end": 103
+   }
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+{
+  "format": "regen.resolve-config/1",
+  "references": [
+    {"reference_id":"records","artifact_id":"input","path":[{"kind":"key","key":"same"}]},
+    {"reference_id":"disabled","artifact_id":"catalog","path":[{"kind":"key","key":"flags"},{"kind":"key","key":"disabled"}]},
+    {"reference_id":"unset","artifact_id":"catalog","path":[{"kind":"key","key":"flags"},{"kind":"key","key":"unset"}]},
+    {"reference_id":"label","artifact_id":"catalog","path":[{"kind":"key","key":"label"}]}
+  ],
+  "missing": "reject", "cycles": "reject"
+}

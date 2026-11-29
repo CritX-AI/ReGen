@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:host:transport-observation:1",
+  "$comment": "Host-native evidence only; not a protocol frame, allocator/RSS meter, qualification or authority record. Null means unavailable, not measured zero.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "request_id", "registered_manifest_sha256", "descriptor_sha256", "opened_executable_sha256", "invocation_sha256", "effective_limits", "rejection"],
+  "properties": {
+    "format": {"const": "regen.transport-observation/1"},
+    "request_id": {"oneOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 128}]},
+    "registered_manifest_sha256": {"$ref": "#/$defs/digest"},
+    "descriptor_sha256": {"$ref": "#/$defs/digest"},
+    "opened_executable_sha256": {"$ref": "#/$defs/digest"},
+    "invocation_sha256": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/digest"}]},
+    "effective_limits": {"$ref": "urn:regen:contract:common:1#/$defs/Limits"},
+    "rejection": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/rejection"}]}
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "uint": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+    "optional_uint": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/uint"}]},
+    "rejection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "check", "error_code", "kind", "metadata_length", "payload_length", "metadata_capacity_before", "metadata_capacity_at_rejection", "metadata_bytes_consumed", "payload_bytes_consumed", "stream_id", "offset", "expected_offset", "available_credit", "stream_ended", "checked_end", "declaration_maximum_bytes", "output_bytes_at_rejection", "report_bytes_at_rejection", "frames_at_rejection"],
+      "properties": {
+        "stage": {"enum": ["before_metadata_resize", "before_data_payload", "control_metadata_dispatch"]},
+        "check": {"enum": ["kind_or_terminal", "data_shape", "data_frame_length", "control_payload", "metadata_bound", "frame_count", "control_metadata", "data_admission"]},
+        "error_code": {"type": "string", "minLength": 1, "maxLength": 128},
+        "kind": {"type": "integer", "minimum": 0, "maximum": 255},
+        "metadata_length": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "payload_length": {"$ref": "#/$defs/uint"},
+        "metadata_capacity_before": {"$ref": "#/$defs/uint"},
+        "metadata_capacity_at_rejection": {"$ref": "#/$defs/uint"},
+        "metadata_bytes_consumed": {"$ref": "#/$defs/uint"},
+        "payload_bytes_consumed": {"$ref": "#/$defs/uint"},
+        "stream_id": {"$ref": "#/$defs/optional_uint"},
+        "offset": {"$ref": "#/$defs/optional_uint"},
+        "expected_offset": {"$ref": "#/$defs/optional_uint"},
+        "available_credit": {"$ref": "#/$defs/optional_uint"},
+        "stream_ended": {"type": ["null", "boolean"]},
+        "checked_end": {"$ref": "#/$defs/optional_uint"},
+        "declaration_maximum_bytes": {"$ref": "#/$defs/optional_uint"},
+        "output_bytes_at_rejection": {"$ref": "#/$defs/uint"},
+        "report_bytes_at_rejection": {"$ref": "#/$defs/uint"},
+        "frames_at_rejection": {"$ref": "#/$defs/uint"}
+      }
+    }
+  }
+}

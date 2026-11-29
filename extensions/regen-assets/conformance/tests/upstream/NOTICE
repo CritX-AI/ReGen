@@ -1,0 +1,30 @@
+UPSTREAM CONFORMANCE TEST MATERIAL: PINS ONLY
+
+This directory holds no upstream test material. It holds pins:
+
+- sources.json: per suite, the source repository, exact revision, archive URL,
+  archive size and SHA-256, license and attribution;
+- <suite>/files.json: the path, size and SHA-256 of every file a
+  materialization contains, and the archive member each one comes from;
+- esbuild-cases.json and manifest.json: ReGen-authored case selections with
+  source lines, HRX member prefixes and SHA-256 bindings, under ReGen's
+  Apache-2.0 terms. They hold no upstream statement, input or expected output.
+
+`python3 scripts/materialize_upstream.py` downloads the pinned archives,
+verifies them and writes the material into the git-ignored .regen-upstream/
+directory at the repository root. A materialized copy is third-party material
+under the terms below, not ReGen's Apache-2.0 grant; each suite's upstream
+LICENSE file is materialized with it.
+
+esbuild: the parser and printer test sources
+internal/css_parser/css_parser_test.go and internal/js_parser/js_parser_test.go
+of esbuild 0.28.2, Copyright (c) 2020 Evan Wallace, under the MIT license.
+Source: https://github.com/evanw/esbuild/tree/609683d892977362a0f99026cb74b96263d728a9
+The files are materialized unchanged; the tests read 24 expectPrinted
+statements from them by line.
+
+sass-spec: spec/parser/indentation.hrx, spec/variables/normalize.hrx and
+spec/variables/semicolon.hrx, Copyright (c) 2007-2014 The Sass Authors, under
+the MIT license.
+Source: https://github.com/sass/sass-spec/tree/1e2e5ddafe02d81dfc589d15c5218478672892fd
+The files are materialized unchanged.

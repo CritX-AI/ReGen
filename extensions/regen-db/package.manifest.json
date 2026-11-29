@@ -1,0 +1,48 @@
+{
+  "format": "regen.db.package/1",
+  "package": "regen-db",
+  "version": "2.0.0",
+  "license": "Apache-2.0",
+  "capabilities": {
+    "default": ["DB02", "DB03"],
+    "optional_features": {"common-relational": "explicit common-relational /1 projection and typed comparison"},
+    "semantic_profiles": ["regen.db.pg-relational/1", "regen.db.sqlite-relational/1", "regen.db.common-relational/1"],
+    "layout": "regen.db.typed-text/1",
+    "canonicalization": "regen.db.canonical-json/1",
+    "ordinary_providers": ["regen_db::provider::CodecProvider", "regen_db::provider::ComparatorProvider", "regen_db::provider::FormatValidator"],
+    "codec_operations": ["parse", "serialize"],
+    "comparator_operations": ["compare"],
+    "format_validator": "one-artifact Parse; no primary/support/report outputs; local grammar/types, never package closure or native event qualification",
+    "forward_transport": "explicit output_layout=codec-ordinals/1; distinct codec-N occurrences; unchanged NativeReceipt/evidence and final canonical schema package identities",
+    "inverse_transport": "sealed or codec-ordinals/1 input; reconstructed-N output; no original-source access",
+    "comparison_dimensions": ["semantic_round_trip", "forward_domain_validation"],
+    "borrowed_contracts": "regen-core::contracts::Db*; leaf owns validated storage only",
+    "effects": ["read_declared_artifacts", "write_declared_output_streams", "owned_caller_supplied_scratch_only"]
+  },
+  "contracts": ["contracts/config.schema.json", "contracts/validator-config.schema.json", "contracts/result.schema.json", "contracts/profiles.json", "contracts/codec-spec.md", "regen-core/contracts/common.schema.json"],
+  "runtime": {
+    "kind": "compiled_in_process",
+    "dependencies": ["regen-core", "serde", "serde_json"],
+    "optional_native_dependencies": [],
+    "sql_drivers": [],
+    "executables": [],
+    "network": false,
+    "environment_discovery": false,
+    "source_handles": false,
+    "sdk": false,
+    "scratch": "caller supplies private stable parent; extension creates new exclusive directory and files, cleans owned files on failure/drop",
+    "custody": "caller binds exact package/descriptor/runtime bytes through ordinary ProviderRegistry; this manifest alone is not observed loaded-runtime custody"
+  },
+  "notices": {"original_source": "Apache-2.0", "third_party": "Cargo-resolved dependency rights remain separate; no vendored SQL or other native runtime"},
+  "qualification": {
+    "status": "not_claimed",
+    "bounds": "regen.db.bounded/1 qualification ceilings, not measured capacity",
+    "host_memory": "offline example selects real shared file-backed source/output payload custody; DB metadata/sort plus host/report/runtime allocations still require whole-process measurement against 64 MiB",
+    "host_metadata": "declared output-metadata Report preserves descriptive names; original embedded NativeReceipt references remain exact through explicit occurrence mapping",
+    "combined_disk": "DB sort, host payload spool and final copied/install bytes need one shared reservation ledger; current separate finite 2 GiB sort and 2 GiB host quotas do not establish one combined 2 GiB bound",
+    "source_schema_bytes": "supported noncanonical source schema normalizes as before; exactness is final NativeReceipt-bound canonical schema, not a universal original-byte roundtrip guarantee",
+    "native_capture_import_git": "external owner evidence; not implemented or simulated by this package",
+    "domain_acceptance": "not_recorded",
+    "external_action": "not_authorized"
+  }
+}

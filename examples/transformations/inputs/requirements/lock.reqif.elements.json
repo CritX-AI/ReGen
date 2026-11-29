@@ -1,0 +1,2400 @@
+{
+ "format": "regen.element-list/1",
+ "profile": "reqif",
+ "artifact_sha256": "c53770bb9a96aa7f9456d1a99f90ae81251e093df4a87de31815b191cf7e9861",
+ "supplied_by": "examples/transformations/inputs/requirements, from a hand-written view",
+ "elements": [
+  {
+   "address": "",
+   "role": "document",
+   "kind": "document",
+   "class": "document"
+  },
+  {
+   "address": "",
+   "role": "value",
+   "kind": "reqif/root",
+   "class": "map"
+  },
+  {
+   "address": "/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/header",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "header"
+  },
+  {
+   "address": "/reqif/header",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/header/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/header/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "header"
+  },
+  {
+   "address": "/reqif/header/creation-time",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "creation-time"
+  },
+  {
+   "address": "/reqif/header/creation-time",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/header/req-if-tool-id",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "req-if-tool-id"
+  },
+  {
+   "address": "/reqif/header/req-if-tool-id",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "regen"
+  },
+  {
+   "address": "/reqif/header/req-if-version",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "req-if-version"
+  },
+  {
+   "address": "/reqif/header/req-if-version",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "1.0"
+  },
+  {
+   "address": "/reqif/header/source-tool-id",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "source-tool-id"
+  },
+  {
+   "address": "/reqif/header/source-tool-id",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "hand-made example"
+  },
+  {
+   "address": "/reqif/header/title",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "title"
+  },
+  {
+   "address": "/reqif/header/title",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "Door lock controller"
+  },
+  {
+   "address": "/reqif/datatypes",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "datatypes"
+  },
+  {
+   "address": "/reqif/datatypes",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/datatypes/dt.string",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "dt.string"
+  },
+  {
+   "address": "/reqif/datatypes/dt.string",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/datatypes/dt.string/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/datatypes/dt.string/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "string"
+  },
+  {
+   "address": "/reqif/datatypes/dt.string/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/datatypes/dt.string/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/datatypes/dt.string/max-length",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "max-length"
+  },
+  {
+   "address": "/reqif/datatypes/dt.string/max-length",
+   "role": "value",
+   "kind": "reqif/meta-number",
+   "class": "number",
+   "value": "4000"
+  },
+  {
+   "address": "/reqif/datatypes/dt.xhtml",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "dt.xhtml"
+  },
+  {
+   "address": "/reqif/datatypes/dt.xhtml",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/datatypes/dt.xhtml/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/datatypes/dt.xhtml/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "xhtml"
+  },
+  {
+   "address": "/reqif/datatypes/dt.xhtml/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/datatypes/dt.xhtml/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/datatypes/dt.integer",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "dt.integer"
+  },
+  {
+   "address": "/reqif/datatypes/dt.integer",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/datatypes/dt.integer/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/datatypes/dt.integer/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "integer"
+  },
+  {
+   "address": "/reqif/datatypes/dt.integer/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/datatypes/dt.integer/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/datatypes/dt.integer/min",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "min"
+  },
+  {
+   "address": "/reqif/datatypes/dt.integer/min",
+   "role": "value",
+   "kind": "reqif/meta-number",
+   "class": "number",
+   "value": "0"
+  },
+  {
+   "address": "/reqif/datatypes/dt.integer/max",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "max"
+  },
+  {
+   "address": "/reqif/datatypes/dt.integer/max",
+   "role": "value",
+   "kind": "reqif/meta-number",
+   "class": "number",
+   "value": "9"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "dt.enum.status"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "enumeration"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "values"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/draft",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "draft"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/draft",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/draft/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/draft/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ev.status.0"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/draft/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/draft/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/draft/key",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "key"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/draft/key",
+   "role": "value",
+   "kind": "reqif/meta-number",
+   "class": "number",
+   "value": "0"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/draft/other-content",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "other-content"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/draft/other-content",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": ""
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/approved",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "approved"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/approved",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/approved/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/approved/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ev.status.1"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/approved/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/approved/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/approved/key",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "key"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/approved/key",
+   "role": "value",
+   "kind": "reqif/meta-number",
+   "class": "number",
+   "value": "1"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/approved/other-content",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "other-content"
+  },
+  {
+   "address": "/reqif/datatypes/dt.enum.status/values/approved/other-content",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": ""
+  },
+  {
+   "address": "/reqif/types",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "types"
+  },
+  {
+   "address": "/reqif/types",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "spec-object"
+  },
+  {
+   "address": "/reqif/types/spec-object",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/req",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "req"
+  },
+  {
+   "address": "/reqif/types/spec-object/req",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ot.req"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "attributes"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.ForeignID",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "ReqIF.ForeignID"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.ForeignID",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.ForeignID/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.ForeignID/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "string"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.ForeignID/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.ForeignID/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ad.req.ReqIF.ForeignID"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.ForeignID/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.ForeignID/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.ForeignID/datatype",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "datatype"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.ForeignID/datatype",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "dt.string"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Text",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "ReqIF.Text"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Text",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Text/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Text/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "xhtml"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Text/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Text/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ad.req.ReqIF.Text"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Text/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Text/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Text/datatype",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "datatype"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Text/datatype",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "dt.xhtml"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "status"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "enumeration"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ad.req.status"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status/datatype",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "datatype"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status/datatype",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "dt.enum.status"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status/multi-valued",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "multi-valued"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/status/multi-valued",
+   "role": "value",
+   "kind": "reqif/meta-boolean",
+   "class": "boolean",
+   "value": "false"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/scope",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "scope"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/scope",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/scope/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/scope/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "string"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/scope/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/scope/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ad.req.scope"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/scope/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/scope/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/scope/datatype",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "datatype"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/scope/datatype",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "dt.string"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Name",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "ReqIF.Name"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Name",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Name/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Name/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "xhtml"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Name/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Name/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ad.req.ReqIF.Name"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Name/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Name/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Name/datatype",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "datatype"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/ReqIF.Name/datatype",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "dt.xhtml"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/priority",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "priority"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/priority",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/priority/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/priority/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "integer"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/priority/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/priority/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ad.req.priority"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/priority/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/priority/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/priority/datatype",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "datatype"
+  },
+  {
+   "address": "/reqif/types/spec-object/req/attributes/priority/datatype",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "dt.integer"
+  },
+  {
+   "address": "/reqif/types/spec-object/test",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "test"
+  },
+  {
+   "address": "/reqif/types/spec-object/test",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ot.test"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "attributes"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes/ReqIF.ForeignID",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "ReqIF.ForeignID"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes/ReqIF.ForeignID",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes/ReqIF.ForeignID/kind",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "kind"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes/ReqIF.ForeignID/kind",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "string"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes/ReqIF.ForeignID/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes/ReqIF.ForeignID/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "ad.test.ReqIF.ForeignID"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes/ReqIF.ForeignID/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes/ReqIF.ForeignID/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes/ReqIF.ForeignID/datatype",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "datatype"
+  },
+  {
+   "address": "/reqif/types/spec-object/test/attributes/ReqIF.ForeignID/datatype",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "dt.string"
+  },
+  {
+   "address": "/reqif/types/spec-relation",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "spec-relation"
+  },
+  {
+   "address": "/reqif/types/spec-relation",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-relation/verifies",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "verifies"
+  },
+  {
+   "address": "/reqif/types/spec-relation/verifies",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/spec-relation/verifies/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/spec-relation/verifies/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "rt.verifies"
+  },
+  {
+   "address": "/reqif/types/spec-relation/verifies/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/spec-relation/verifies/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/specification",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "specification"
+  },
+  {
+   "address": "/reqif/types/specification",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/specification/specification",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "specification"
+  },
+  {
+   "address": "/reqif/types/specification/specification",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/specification/specification/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/specification/specification/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "st.specification"
+  },
+  {
+   "address": "/reqif/types/specification/specification/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/specification/specification/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/types/relation-group",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "relation-group"
+  },
+  {
+   "address": "/reqif/types/relation-group",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/relation-group/group",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "group"
+  },
+  {
+   "address": "/reqif/types/relation-group/group",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/types/relation-group/group/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/reqif/types/relation-group/group/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "gt.group"
+  },
+  {
+   "address": "/reqif/types/relation-group/group/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/types/relation-group/group/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/relation-groups",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "relation-groups"
+  },
+  {
+   "address": "/reqif/relation-groups",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "rg.LOCK-VER.LOCK-SRS"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/type",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "type"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/type",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "group"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/source",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "source"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/source",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "LOCK-VER"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/target",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "target"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/target",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "LOCK-SRS"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/relations",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "relations"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/relations",
+   "role": "value",
+   "kind": "reqif/meta-list",
+   "class": "sequence"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/relations/0",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "rel.verifies.test_lock_engages_within_200_ms.LOCK-R01"
+  },
+  {
+   "address": "/reqif/relation-groups/rg.LOCK-VER.LOCK-SRS/relations/1",
+   "role": "value",
+   "kind": "reqif/meta-string",
+   "class": "string",
+   "value": "rel.verifies.test_lock_engages_within_200_ms.LOCK-R02"
+  },
+  {
+   "address": "/items",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "items"
+  },
+  {
+   "address": "/items",
+   "role": "value",
+   "kind": "reqif/items",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R01",
+   "role": "name",
+   "kind": "reqif/item-id",
+   "class": "name",
+   "value": "LOCK-R01"
+  },
+  {
+   "address": "/items/LOCK-R01",
+   "role": "value",
+   "kind": "reqif/item",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R01/type",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "type"
+  },
+  {
+   "address": "/items/LOCK-R01/type",
+   "role": "value",
+   "kind": "reqif/type-ref",
+   "class": "string",
+   "value": "req"
+  },
+  {
+   "address": "/items/LOCK-R01/text",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "text"
+  },
+  {
+   "address": "/items/LOCK-R01/text",
+   "role": "value",
+   "kind": "reqif/text",
+   "class": "sequence"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0",
+   "role": "value",
+   "kind": "reqif/text-node",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0/e",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "e"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0/e",
+   "role": "value",
+   "kind": "reqif/text-tag",
+   "class": "string",
+   "value": "div"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0/c",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "c"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0/c",
+   "role": "value",
+   "kind": "reqif/text-children",
+   "class": "sequence"
+  },
+  {
+   "address": "/items/LOCK-R01/text/0/c/0",
+   "role": "value",
+   "kind": "reqif/text-run",
+   "class": "string",
+   "value": "The controller shall engage the lock within 200 ms of a lock command."
+  },
+  {
+   "address": "/items/LOCK-R01/attributes",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "attributes"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes",
+   "role": "value",
+   "kind": "reqif/attributes",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes/ReqIF.ForeignID",
+   "role": "name",
+   "kind": "reqif/attribute-name",
+   "class": "name",
+   "value": "ReqIF.ForeignID"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes/ReqIF.ForeignID",
+   "role": "value",
+   "kind": "reqif/string",
+   "class": "string",
+   "value": "LOCK-R01"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes/status",
+   "role": "name",
+   "kind": "reqif/attribute-name",
+   "class": "name",
+   "value": "status"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes/status",
+   "role": "value",
+   "kind": "reqif/enum",
+   "class": "string",
+   "value": "approved"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes/scope",
+   "role": "name",
+   "kind": "reqif/attribute-name",
+   "class": "name",
+   "value": "scope"
+  },
+  {
+   "address": "/items/LOCK-R01/attributes/scope",
+   "role": "value",
+   "kind": "reqif/string",
+   "class": "string",
+   "value": "host-tested; target qualification open"
+  },
+  {
+   "address": "/items/LOCK-R01/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/items/LOCK-R01/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R01/reqif/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/items/LOCK-R01/reqif/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/items/LOCK-R02",
+   "role": "name",
+   "kind": "reqif/item-id",
+   "class": "name",
+   "value": "LOCK-R02"
+  },
+  {
+   "address": "/items/LOCK-R02",
+   "role": "value",
+   "kind": "reqif/item",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R02/type",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "type"
+  },
+  {
+   "address": "/items/LOCK-R02/type",
+   "role": "value",
+   "kind": "reqif/type-ref",
+   "class": "string",
+   "value": "req"
+  },
+  {
+   "address": "/items/LOCK-R02/title",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "title"
+  },
+  {
+   "address": "/items/LOCK-R02/title",
+   "role": "value",
+   "kind": "reqif/title",
+   "class": "string",
+   "value": "Lock state report"
+  },
+  {
+   "address": "/items/LOCK-R02/text",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "text"
+  },
+  {
+   "address": "/items/LOCK-R02/text",
+   "role": "value",
+   "kind": "reqif/text",
+   "class": "sequence"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0",
+   "role": "value",
+   "kind": "reqif/text-node",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/e",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "e"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/e",
+   "role": "value",
+   "kind": "reqif/text-tag",
+   "class": "string",
+   "value": "div"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "c"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c",
+   "role": "value",
+   "kind": "reqif/text-children",
+   "class": "sequence"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/0",
+   "role": "value",
+   "kind": "reqif/text-run",
+   "class": "string",
+   "value": "The controller shall report the lock state "
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1",
+   "role": "value",
+   "kind": "reqif/text-node",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1/e",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "e"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1/e",
+   "role": "value",
+   "kind": "reqif/text-tag",
+   "class": "string",
+   "value": "b"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1/c",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "c"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1/c",
+   "role": "value",
+   "kind": "reqif/text-children",
+   "class": "sequence"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/1/c/0",
+   "role": "value",
+   "kind": "reqif/text-run",
+   "class": "string",
+   "value": "once"
+  },
+  {
+   "address": "/items/LOCK-R02/text/0/c/2",
+   "role": "value",
+   "kind": "reqif/text-run",
+   "class": "string",
+   "value": " per cycle."
+  },
+  {
+   "address": "/items/LOCK-R02/attributes",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "attributes"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes",
+   "role": "value",
+   "kind": "reqif/attributes",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes/ReqIF.ForeignID",
+   "role": "name",
+   "kind": "reqif/attribute-name",
+   "class": "name",
+   "value": "ReqIF.ForeignID"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes/ReqIF.ForeignID",
+   "role": "value",
+   "kind": "reqif/string",
+   "class": "string",
+   "value": "LOCK-R02"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes/status",
+   "role": "name",
+   "kind": "reqif/attribute-name",
+   "class": "name",
+   "value": "status"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes/status",
+   "role": "value",
+   "kind": "reqif/enum",
+   "class": "string",
+   "value": "draft"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes/priority",
+   "role": "name",
+   "kind": "reqif/attribute-name",
+   "class": "name",
+   "value": "priority"
+  },
+  {
+   "address": "/items/LOCK-R02/attributes/priority",
+   "role": "value",
+   "kind": "reqif/integer",
+   "class": "number",
+   "value": "2"
+  },
+  {
+   "address": "/items/LOCK-R02/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/items/LOCK-R02/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/items/LOCK-R02/reqif/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/items/LOCK-R02/reqif/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms",
+   "role": "name",
+   "kind": "reqif/item-id",
+   "class": "name",
+   "value": "test_lock_engages_within_200_ms"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms",
+   "role": "value",
+   "kind": "reqif/item",
+   "class": "map"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/type",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "type"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/type",
+   "role": "value",
+   "kind": "reqif/type-ref",
+   "class": "string",
+   "value": "test"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/attributes",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "attributes"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/attributes",
+   "role": "value",
+   "kind": "reqif/attributes",
+   "class": "map"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/attributes/ReqIF.ForeignID",
+   "role": "name",
+   "kind": "reqif/attribute-name",
+   "class": "name",
+   "value": "ReqIF.ForeignID"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/attributes/ReqIF.ForeignID",
+   "role": "value",
+   "kind": "reqif/string",
+   "class": "string",
+   "value": "test_lock_engages_within_200_ms"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/reqif/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/items/test_lock_engages_within_200_ms/reqif/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/links",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "links"
+  },
+  {
+   "address": "/links",
+   "role": "value",
+   "kind": "reqif/link-map",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies",
+   "role": "name",
+   "kind": "reqif/link-type",
+   "class": "name",
+   "value": "verifies"
+  },
+  {
+   "address": "/links/verifies",
+   "role": "value",
+   "kind": "reqif/link-map",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms",
+   "role": "name",
+   "kind": "reqif/link-source",
+   "class": "name",
+   "value": "test_lock_engages_within_200_ms"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms",
+   "role": "value",
+   "kind": "reqif/link-map",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R01",
+   "role": "name",
+   "kind": "reqif/link-target",
+   "class": "name",
+   "value": "LOCK-R01"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R01",
+   "role": "value",
+   "kind": "reqif/link",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R01/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R01/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R01/reqif/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R01/reqif/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "rel.verifies.test_lock_engages_within_200_ms.LOCK-R01"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R01/reqif/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R01/reqif/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R02",
+   "role": "name",
+   "kind": "reqif/link-target",
+   "class": "name",
+   "value": "LOCK-R02"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R02",
+   "role": "value",
+   "kind": "reqif/link",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R02/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R02/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R02/reqif/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R02/reqif/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "rel.verifies.test_lock_engages_within_200_ms.LOCK-R02"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R02/reqif/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/links/verifies/test_lock_engages_within_200_ms/LOCK-R02/reqif/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/documents",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "documents"
+  },
+  {
+   "address": "/documents",
+   "role": "value",
+   "kind": "reqif/documents",
+   "class": "sequence"
+  },
+  {
+   "address": "/documents/0",
+   "role": "value",
+   "kind": "reqif/doc",
+   "class": "map"
+  },
+  {
+   "address": "/documents/0/id",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "id"
+  },
+  {
+   "address": "/documents/0/id",
+   "role": "value",
+   "kind": "reqif/doc-id",
+   "class": "string",
+   "value": "LOCK-SRS"
+  },
+  {
+   "address": "/documents/0/title",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "title"
+  },
+  {
+   "address": "/documents/0/title",
+   "role": "value",
+   "kind": "reqif/title",
+   "class": "string",
+   "value": "Lock requirements"
+  },
+  {
+   "address": "/documents/0/outline",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "outline"
+  },
+  {
+   "address": "/documents/0/outline",
+   "role": "value",
+   "kind": "reqif/outline",
+   "class": "sequence"
+  },
+  {
+   "address": "/documents/0/outline/0",
+   "role": "value",
+   "kind": "reqif/node",
+   "class": "map"
+  },
+  {
+   "address": "/documents/0/outline/0/item",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "item"
+  },
+  {
+   "address": "/documents/0/outline/0/item",
+   "role": "value",
+   "kind": "reqif/node-item",
+   "class": "string",
+   "value": "LOCK-R01"
+  },
+  {
+   "address": "/documents/0/outline/0/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/documents/0/outline/0/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/documents/0/outline/0/reqif/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/documents/0/outline/0/reqif/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "LOCK-SRS.n.0"
+  },
+  {
+   "address": "/documents/0/outline/0/reqif/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/documents/0/outline/0/reqif/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/documents/0/outline/1",
+   "role": "value",
+   "kind": "reqif/node",
+   "class": "map"
+  },
+  {
+   "address": "/documents/0/outline/1/item",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "item"
+  },
+  {
+   "address": "/documents/0/outline/1/item",
+   "role": "value",
+   "kind": "reqif/node-item",
+   "class": "string",
+   "value": "LOCK-R02"
+  },
+  {
+   "address": "/documents/0/outline/1/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/documents/0/outline/1/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/documents/0/outline/1/reqif/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/documents/0/outline/1/reqif/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "LOCK-SRS.n.1"
+  },
+  {
+   "address": "/documents/0/outline/1/reqif/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/documents/0/outline/1/reqif/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/documents/0/type",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "type"
+  },
+  {
+   "address": "/documents/0/type",
+   "role": "value",
+   "kind": "reqif/type-ref",
+   "class": "string",
+   "value": "specification"
+  },
+  {
+   "address": "/documents/0/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/documents/0/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/documents/0/reqif/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/documents/0/reqif/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/documents/1",
+   "role": "value",
+   "kind": "reqif/doc",
+   "class": "map"
+  },
+  {
+   "address": "/documents/1/id",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "id"
+  },
+  {
+   "address": "/documents/1/id",
+   "role": "value",
+   "kind": "reqif/doc-id",
+   "class": "string",
+   "value": "LOCK-VER"
+  },
+  {
+   "address": "/documents/1/title",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "title"
+  },
+  {
+   "address": "/documents/1/title",
+   "role": "value",
+   "kind": "reqif/title",
+   "class": "string",
+   "value": "Lock verification"
+  },
+  {
+   "address": "/documents/1/outline",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "outline"
+  },
+  {
+   "address": "/documents/1/outline",
+   "role": "value",
+   "kind": "reqif/outline",
+   "class": "sequence"
+  },
+  {
+   "address": "/documents/1/outline/0",
+   "role": "value",
+   "kind": "reqif/node",
+   "class": "map"
+  },
+  {
+   "address": "/documents/1/outline/0/item",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "item"
+  },
+  {
+   "address": "/documents/1/outline/0/item",
+   "role": "value",
+   "kind": "reqif/node-item",
+   "class": "string",
+   "value": "test_lock_engages_within_200_ms"
+  },
+  {
+   "address": "/documents/1/outline/0/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/documents/1/outline/0/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/documents/1/outline/0/reqif/identifier",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "identifier"
+  },
+  {
+   "address": "/documents/1/outline/0/reqif/identifier",
+   "role": "value",
+   "kind": "reqif/id",
+   "class": "string",
+   "value": "LOCK-VER.n.0"
+  },
+  {
+   "address": "/documents/1/outline/0/reqif/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/documents/1/outline/0/reqif/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  },
+  {
+   "address": "/documents/1/type",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "type"
+  },
+  {
+   "address": "/documents/1/type",
+   "role": "value",
+   "kind": "reqif/type-ref",
+   "class": "string",
+   "value": "specification"
+  },
+  {
+   "address": "/documents/1/reqif",
+   "role": "name",
+   "kind": "reqif/member",
+   "class": "name",
+   "value": "reqif"
+  },
+  {
+   "address": "/documents/1/reqif",
+   "role": "value",
+   "kind": "reqif/meta",
+   "class": "map"
+  },
+  {
+   "address": "/documents/1/reqif/last-change",
+   "role": "name",
+   "kind": "reqif/meta-key",
+   "class": "name",
+   "value": "last-change"
+  },
+  {
+   "address": "/documents/1/reqif/last-change",
+   "role": "value",
+   "kind": "reqif/time",
+   "class": "datetime",
+   "value": "2026-11-11T09:00:00Z"
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+{
+  "LOCK-R01": {
+    "id": "REQ-LOCK-1",
+    "strength": "V2",
+    "acceptance": "A lock command engages the lock within 200 ms."
+  },
+  "LOCK-R02": {
+    "id": "REQ-LOCK-2",
+    "strength": "V2",
+    "acceptance": "Each cycle produces one lock state report."
+  }
+}

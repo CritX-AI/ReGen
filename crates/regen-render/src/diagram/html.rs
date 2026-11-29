@@ -1,0 +1,1019 @@
+// SPDX-License-Identifier: Apache-2.0
+use super::{text::Text, *};
+use serde_json::Value;
+
+fn link(out: &mut Text, target: &str, label: &str, attribute: &str) -> Result<()> {
+    out.raw("<a ")?;
+    out.raw(attribute)?;
+    out.raw(" href=\"#")?;
+    out.escaped(target)?;
+    out.raw("\">")?;
+    out.escaped(label)?;
+    out.raw("</a>")
+}
+/// The words of a caption, for telling whether another line already says them.
+/// A note's text, escaped, with each span between a pair of backticks as inline code.
+/// A backtick without its pair stays text, as Markdown keeps it.
+fn note_text(out: &mut Text, note: &str) -> Result<()> {
+    let mut rest = note;
+    while let Some(open) = rest.find('`') {
+        let Some(length) = rest[open + 1..].find('`') else {
+            break;
+        };
+        if length == 0 {
+            // An empty pair encloses nothing: it stays text and the scan goes on after it.
+            out.escaped(&rest[..open + 2])?;
+            rest = &rest[open + 2..];
+            continue;
+        }
+        out.escaped(&rest[..open])?;
+        out.raw("<code>")?;
+        out.escaped(&rest[open + 1..open + 1 + length])?;
+        out.raw("</code>")?;
+        rest = &rest[open + 2 + length..];
+    }
+    out.escaped(rest)
+}
+fn words(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+/// A caption is written only when it adds something to the lines a reader has just read.
+fn adds(text: &str, said: &[&str]) -> bool {
+    let own = words(text);
+    !own.is_empty() && said.iter().all(|other| words(other) != own)
+}
+fn json_detail(out: &mut Text, value: &impl Serialize) -> Result<()> {
+    let bytes = crate::json(value, 1_048_576)?;
+    out.raw("<pre tabindex=\"0\"><code>")?;
+    // Element text: quotes stay literal, which keeps a JSON record a third smaller.
+    out.content(std::str::from_utf8(&bytes).map_err(|_| invalid("detail UTF-8"))?)?;
+    out.raw("</code></pre>")
+}
+/// A rendered fragment: its bytes, its views and the optional preview bytes.
+type Fragment = (Vec<u8>, Vec<Value>, Option<Vec<u8>>);
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the independent inputs of one rendered fragment"
+)]
+pub(super) fn fragment(
+    book: &Book,
+    scope: &str,
+    selected: &str,
+    colors: &palette::CompiledPalette,
+    preview: Option<&PreviewContext>,
+    presentation: &crate::viewport::Context,
+    level: u8,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Fragment> {
+    // Zero means a standalone document: its own h1 names the book, and the
+    // output contains no host attachments. Otherwise nest under the host heading.
+    let embedded = level != 0;
+    let level = (level.max(1) + 1).min(6);
+    let (title, section) = (format!("h{level}"), format!("h{}", (level + 1).min(6)));
+    if !book.views.iter().any(|v| v.id == selected) {
+        return Err(invalid("selected diagram view does not exist"));
+    }
+    let mut out = Text::new(limits.output_bytes.min(limits.memory_bytes / 32));
+    let mut observations = Vec::new();
+    let mut image = None;
+    if preview.is_none() {
+        out.raw("<div class=\"rgd-slot\" role=\"figure\"><div class=\"rgd-extent\" id=\"")?;
+        out.escaped(scope)?;
+        out.raw("-extent\">")?;
+    }
+    out.raw("<section class=\"rgd-book\" data-rgd data-rgd-initial=\"")?;
+    out.escaped(selected)?;
+    out.raw("\" id=\"")?;
+    out.escaped(scope)?;
+    out.raw("\" aria-describedby=\"")?;
+    out.escaped(scope)?;
+    out.raw("-description\"")?;
+    // The book is a landmark of its own only when no view already carries its
+    // title, so landmark names stay unique on a page.
+    if book.views.iter().all(|view| view.title != book.title) {
+        out.raw(" aria-label=\"")?;
+        out.escaped(&book.title)?;
+        out.raw("\"")?;
+    }
+    if preview.is_some() {
+        out.raw(" data-rgd-preview")?;
+    }
+    out.raw("><p class=\"rgd-description\" id=\"")?;
+    out.escaped(scope)?;
+    out.raw("-description\">")?;
+    out.content(&book.description)?;
+    out.raw("</p>")?;
+    let mut said: Vec<&str> = std::iter::once(book.title.as_str())
+        .chain(book.views.iter().map(|view| view.title.as_str()))
+        .collect();
+    let budget_description = adds(&book.description, &said);
+    said.push(&book.description);
+    let case = preview.is_none()
+        && book
+            .views
+            .iter()
+            .all(|v| matches!(v.layout, Layout::AssuranceCase {}));
+    if case {
+        case_outline::render(&mut out, book, scope, colors, embedded)?;
+    }
+    if preview.is_none() && (book.views.len() > 1 || case) {
+        out.raw("<nav class=\"rgd-index\" aria-label=\"Diagram views\"><ul>")?;
+        for view in &book.views {
+            out.raw("<li>")?;
+            link(
+                &mut out,
+                &format!("{scope}-view-{}", view.id),
+                &view.title,
+                "data-rgd-view-link",
+            )?;
+            out.raw("</li>")?;
+        }
+        out.raw("</ul></nav>")?;
+    }
+    if preview.is_none() {
+        out.raw("<p class=\"rgd-status\" role=\"status\" aria-live=\"polite\"></p>")?;
+    }
+    palette_markup(&mut out, scope, colors, preview.is_none())?;
+    if preview.is_none() {
+        out.raw("<template data-rgv-context>")?;
+        out.content(&serde_json::to_string(presentation).map_err(|e| invalid(e.to_string()))?)?;
+        out.raw("</template>")?;
+    }
+    let mut keys = Vec::new();
+    let mut slot_heights = Vec::new();
+    for view in &book.views {
+        if preview.is_some() && view.id != selected {
+            continue;
+        }
+        crate::check(cancel)?;
+        let prefix = format!("{scope}-view-{}", view.id);
+        let view_colors = colors
+            .views
+            .iter()
+            .find(|v| v.id == view.id)
+            .ok_or_else(|| invalid("palette view closure"))?;
+        let selection = preview.and_then(|c| c.selection.as_ref());
+        let frame = view_colors
+            .frames
+            .iter()
+            .find(|f| f.selection.as_ref() == selection)
+            .ok_or_else(|| invalid("palette selection closure"))?;
+        let mode = canvas::DrawMode {
+            preview: preview.is_some(),
+            colors: Some((view_colors, frame)),
+            arrangement: 0,
+            fitted: false,
+        };
+        // Every interactive book can occupy a narrow column, including a standalone
+        // document on a phone. Its widest drawing still matches the receipt.
+        let mut drawings = if preview.is_none() && graph_layout::supports(&view.layout) {
+            graph_layout::draw_all(view, &prefix, limits, cancel, mode)?
+        } else {
+            vec![super::draw(view, &prefix, limits, cancel, mode)?]
+        };
+        let alternates = drawings.split_off(1);
+        let drawing = drawings.remove(0);
+        out.raw("<section class=\"rgd-view\" data-rgd-view=\"")?;
+        out.escaped(&view.id)?;
+        out.raw("\" data-rgv-options=\"")?;
+        let options = serde_json::to_string(&presentation.resolve(&view.id))
+            .map_err(|e| invalid(e.to_string()))?;
+        out.escaped(&options)?;
+        out.raw("\" id=\"")?;
+        out.escaped(&prefix)?;
+        out.raw("\" aria-labelledby=\"")?;
+        out.escaped(&prefix)?;
+        out.raw("-heading\"><")?;
+        out.raw(&title)?;
+        out.raw(" tabindex=\"-1\" id=\"")?;
+        out.escaped(&prefix)?;
+        out.raw("-heading\">")?;
+        out.escaped(&view.title)?;
+        out.raw("</")?;
+        out.raw(&title)?;
+        out.raw(">")?;
+        // A static preview keeps its description; a page drops one that repeats a title or the line before it.
+        if preview.is_some() || adds(&view.description, &said) {
+            out.raw("<p>")?;
+            out.escaped(&view.description)?;
+            out.raw("</p>")?;
+        }
+        let parents: Vec<_> = book
+            .views
+            .iter()
+            .filter(|v| v.nodes.iter().any(|n| n.child.as_deref() == Some(&view.id)))
+            .collect();
+        if preview.is_none() && !parents.is_empty() {
+            out.raw("<p class=\"rgd-parents\">Also reached from: ")?;
+            for (i, parent) in parents.iter().enumerate() {
+                if i > 0 {
+                    out.raw(", ")?;
+                }
+                link(
+                    &mut out,
+                    &format!("{scope}-view-{}", parent.id),
+                    &parent.title,
+                    "data-rgd-view-link",
+                )?;
+            }
+            out.raw("</p>")?;
+        }
+        // Each canvas is a landmark named after its own view, so names stay unique on a page.
+        out.raw("<figure><div class=\"rgd-scroll\" tabindex=\"0\" role=\"region\" aria-label=\"")?;
+        out.escaped(&view.title)?;
+        out.raw(" canvas\">")?;
+        out.raw(std::str::from_utf8(&drawing.svg).map_err(|_| invalid("SVG UTF-8"))?)?;
+        for alternate in &alternates {
+            out.raw(std::str::from_utf8(&alternate.svg).map_err(|_| invalid("SVG UTF-8"))?)?;
+        }
+        out.raw("</div>")?;
+        if preview.is_none() {
+            // All views share one slot. Select each view's height at the same width as its SVG.
+            let var = format!("--rgd-frame-{}", slot_heights.len());
+            slot_heights.push(format!("var({var})"));
+            out.raw("<style>")?;
+            for index in (0..=alternates.len()).rev() {
+                let frame = if index == 0 {
+                    &drawing
+                } else {
+                    &alternates[index - 1]
+                };
+                let width = frame.geometry["width"]
+                    .as_u64()
+                    .ok_or_else(|| invalid("frame width"))?;
+                let height = frame.geometry["height"]
+                    .as_u64()
+                    .ok_or_else(|| invalid("frame height"))?;
+                let rule = format!("[id=\"{scope}-extent\"]{{{var}:{}px}}", height * 4 / 3);
+                if index == alternates.len() {
+                    out.raw(&rule)?;
+                } else {
+                    out.raw(&format!(
+                        "@container rgd-slot (min-width:{}px){{{rule}}}",
+                        width + 2
+                    ))?;
+                }
+            }
+            out.raw("</style>")?;
+        }
+        arrangement_rules(&mut out, &prefix, &drawing, &alternates)?;
+        if let Some(key) = role_key(view, colors.by, view_colors, frame) {
+            out.raw(&key)?;
+            keys.push((&view.id, key));
+        }
+        // A page's figure is named by its canvas and needs no caption; the boundary of what a
+        // diagram states closes the book once. A static preview stands alone and says both.
+        if preview.is_some() {
+            out.raw("<figcaption>Static view with explicit reader selection. Complete authored component and relationship records are below. Supplied source is not execution evidence or permission.</figcaption>")?;
+        }
+        out.raw("</figure>")?;
+        // A line style other than the plain arrow is explained once, in words.
+        let styles = graph_layout::line_styles(view)?;
+        if !styles.is_empty() {
+            out.raw("<ul class=\"rgd-line-key\" aria-label=\"Line styles\">")?;
+            for style in styles {
+                out.raw("<li>")?;
+                out.raw(style)?;
+                out.raw("</li>")?;
+            }
+            out.raw("</ul>")?;
+        }
+        color_key(
+            &mut out,
+            view,
+            &prefix,
+            colors,
+            view_colors,
+            frame,
+            preview.is_none(),
+        )?;
+        if !view.notes.is_empty() {
+            out.raw("<ul class=\"rgd-notes\">")?;
+            for note in &view.notes {
+                out.raw("<li>")?;
+                if case && let Some((path, url)) = case_outline::source_note(note) {
+                    if embedded {
+                        out.raw("<a href=\"")?;
+                        out.escaped(url)?;
+                        out.raw("\">")?;
+                    }
+                    out.escaped(path)?;
+                    if embedded {
+                        out.raw("</a>")?;
+                    } else {
+                        out.raw(" (citation only; the source file is not included)")?;
+                    }
+                } else {
+                    note_text(&mut out, note)?;
+                }
+                out.raw("</li>")?;
+            }
+            out.raw("</ul>")?;
+        }
+        if let Some(delta) = drawing.geometry.get("delta")
+            && let Some(changes) = delta.get("changes").and_then(Value::as_array)
+        {
+            out.raw(&format!(
+                "<section class=\"rgd-change-ledger\"><{section}>Computed changes</{section}>"
+            ))?;
+            if changes.is_empty() {
+                out.raw("<p>No semantic changes between the supplied snapshots.</p>")?;
+            } else {
+                out.raw("<ol>")?;
+                for change in changes {
+                    out.raw("<li><strong>")?;
+                    out.escaped(change.get("change").and_then(Value::as_str).unwrap_or(""))?;
+                    out.raw("</strong> ")?;
+                    out.escaped(change.get("summary").and_then(Value::as_str).unwrap_or(""))?;
+                    out.raw("<details><summary>Exact comparison</summary>")?;
+                    json_detail(&mut out, change)?;
+                    out.raw("</details></li>")?;
+                }
+                out.raw("</ol>")?;
+            }
+            out.raw("</section>")?;
+        }
+        out.raw(&format!("<section class=\"rgd-details\" aria-label=\"Components and full records\"><{section}>Components and details</{section}>"))?;
+        for node in &view.nodes {
+            out.raw("<details class=\"rgd-node-detail\" id=\"")?;
+            out.escaped(&format!("{prefix}-node-{}", node.id))?;
+            out.raw("\" data-detail-node=\"")?;
+            out.escaped(&node.id)?;
+            out.raw("\" data-rgd-type=\"")?;
+            out.raw(node_type(node))?;
+            out.raw("\"><summary>")?;
+            out.escaped(&node.label)?;
+            out.raw("</summary>")?;
+            if !node.description.is_empty() {
+                out.raw("<p data-rgd-description>")?;
+                out.escaped(&node.description)?;
+                out.raw("</p>")?;
+            }
+            if !node.technical.is_empty() && node.data.case().is_none() {
+                out.raw("<p data-rgd-technical><code>")?;
+                out.escaped(&node.technical)?;
+                out.raw("</code></p>")?;
+            }
+            if let Some(element) = node.data.case() {
+                case_detail(&mut out, element)?;
+            }
+            if let Some(child) = node.child.as_ref().filter(|_| preview.is_none()) {
+                let target = book
+                    .views
+                    .iter()
+                    .find(|v| &v.id == child)
+                    .ok_or_else(|| invalid("child closure"))?;
+                out.raw("<p>")?;
+                link(
+                    &mut out,
+                    &format!("{scope}-view-{child}"),
+                    &format!("Open \u{201c}{}\u{201d}", target.title),
+                    "data-rgd-child",
+                )?;
+                out.raw("</p>")?;
+            }
+            out.raw("<details><summary>Full authored record</summary>")?;
+            json_detail(&mut out, node)?;
+            out.raw("</details></details>")?;
+        }
+        out.raw("</section>")?;
+        if !view.edges.is_empty() {
+            out.raw("<details class=\"rgd-relations\"><summary>Relationships and exact endpoints</summary><ol>")?;
+            for edge in &view.edges {
+                out.raw("<li id=\"")?;
+                out.escaped(&format!("{prefix}-edge-{}", edge.id))?;
+                out.raw("\" data-detail-edge=\"")?;
+                out.escaped(&edge.id)?;
+                out.raw("\" data-rgd-type=\"")?;
+                out.raw(relation_type(edge))?;
+                out.raw("\"><strong>")?;
+                out.escaped(&edge.id)?;
+                out.raw("</strong>")?;
+                if !edge.label.is_empty() {
+                    out.raw(": ")?;
+                    out.escaped(&edge.label)?;
+                }
+                if !edge.description.is_empty() {
+                    out.raw("<p data-rgd-description>")?;
+                    out.escaped(&edge.description)?;
+                    out.raw("</p>")?;
+                }
+                if edge.relation == Relation::Challenges
+                    || edge.defeated
+                    || edge.claim_point.is_some()
+                {
+                    // What a challenge targets, whether the relation is defeated, and its claim point.
+                    let mut marks = Vec::new();
+                    if edge.relation == Relation::Challenges {
+                        let kind = if view.edges.iter().any(|other| other.id == edge.to) {
+                            "relationship"
+                        } else {
+                            "element"
+                        };
+                        marks.push(format!("Challenges {kind} {}", edge.to));
+                    }
+                    if edge.defeated {
+                        marks.push("Defeated".to_owned());
+                    }
+                    if let Some(identifier) = &edge.claim_point {
+                        marks.push(format!("Claim point {identifier}"));
+                    }
+                    out.raw("<p data-rgd-case-marks>")?;
+                    out.escaped(&marks.join(", "))?;
+                    out.raw("</p>")?;
+                }
+                out.raw("<details><summary>Full relationship record</summary>")?;
+                json_detail(&mut out, edge)?;
+                out.raw("</details></li>")?;
+            }
+            out.raw("</ol></details>")?;
+        }
+        out.raw("</section>")?;
+        if let Some(context) = preview {
+            image = Some(preview_image(
+                book,
+                context,
+                colors,
+                &drawing,
+                &presentation.resolve(&view.id),
+                limits,
+            )?);
+        }
+        observations
+            .push(json!({"id":view.id,"kind":view.layout.kind(),"geometry":drawing.geometry}));
+    }
+    out.raw("<p class=\"rgd-boundary-note\">Authored presentation and local reader selection; not observed runtime state, execution evidence, or permission.</p></section>")?;
+    if preview.is_none() {
+        out.raw(&format!(
+            "<style>[id=\"{scope}-extent\"]{{--rgd-frame:max({})}}</style>",
+            slot_heights.join(",")
+        ))?;
+        out.raw("<div class=\"rgd-budget\" aria-hidden=\"true\">")?;
+        if budget_description {
+            out.raw("<div><div><p>")?;
+            out.content(&book.description)?;
+            out.raw("</p></div></div>")?;
+        }
+        out.raw("</div></div>")?;
+        if !keys.is_empty() {
+            out.raw(&format!(
+                "<div class=\"rgd-key-shelf\" id=\"{scope}-keys\">"
+            ))?;
+            for (id, key) in keys {
+                out.raw("<div data-rgd-key-view=\"")?;
+                out.escaped(id)?;
+                out.raw(if id == selected {
+                    "\" data-current>"
+                } else {
+                    "\">"
+                })?;
+                out.raw(&key)?;
+                out.raw("</div>")?;
+            }
+            out.raw("</div>")?;
+        }
+        out.raw("</div>")?;
+    }
+    Ok((out.finish(), observations, image))
+}
+/// Scoped rules that show one arrangement of a view: the widest whose native
+/// width fits the figure, else the narrowest. They are plain container
+/// queries, so the choice also holds without script and in print. A drawing is
+/// never enlarged past a third over its native size.
+fn arrangement_rules(
+    out: &mut Text,
+    prefix: &str,
+    primary: &canvas::Drawing,
+    alternates: &[canvas::Drawing],
+) -> Result<()> {
+    let width = |drawing: &canvas::Drawing| {
+        drawing.geometry["width"]
+            .as_u64()
+            .ok_or_else(|| invalid("arrangement width"))
+    };
+    let mut widths = vec![width(primary)?];
+    for alternate in alternates {
+        widths.push(width(alternate)?);
+    }
+    if !primary.fitted && alternates.is_empty() {
+        return Ok(());
+    }
+    let select =
+        |index: usize| format!("[id=\"{prefix}\"] .rgd-svg[data-rgd-arrangement=\"{index}\"]");
+    out.raw("<style>")?;
+    for (index, width) in widths.iter().enumerate() {
+        out.raw(&format!(
+            "{}{{max-width:min(100%,{}px);margin-inline:auto",
+            select(index),
+            width * 4 / 3
+        ))?;
+        if index + 1 < widths.len() {
+            out.raw(";display:none")?;
+        }
+        out.raw("}")?;
+    }
+    // Later rules win, so the widest fitting arrangement is the one left on show.
+    for index in (0..widths.len().saturating_sub(1)).rev() {
+        out.raw(&format!(
+            "@container rgd-figure (min-width:{}px){{{}{{display:block}}{}{{display:none}}}}",
+            widths[index] + 2,
+            select(index),
+            select(index + 1)
+        ))?;
+    }
+    out.raw("</style>")
+}
+/// The statement, status, marks and evidence binding of an assurance-case
+/// element, in the order the inspector shows them.
+fn case_detail(out: &mut Text, element: CaseElement<'_>) -> Result<()> {
+    out.raw("<p data-rgd-statement>")?;
+    out.escaped(element.statement)?;
+    out.raw("</p>")?;
+    let mut marks = Vec::new();
+    if let Some(status) = element.status {
+        marks.push(format!("Status: {}", status.label()));
+    }
+    if let Some(module) = element.module {
+        marks.push(format!("Module: {module}"));
+    }
+    if element.undeveloped {
+        marks.push("Undeveloped".to_owned());
+    }
+    if element.uninstantiated {
+        marks.push("Uninstantiated".to_owned());
+    }
+    if element.defeated {
+        marks.push("Defeated".to_owned());
+    }
+    if let Some(identifier) = element.claim_point {
+        marks.push(format!("Claim point {identifier}"));
+    }
+    if !marks.is_empty() {
+        out.raw("<p data-rgd-case-marks")?;
+        if let Some(status) = element.status {
+            out.raw(" data-rgd-status=\"")?;
+            out.raw(match status {
+                CaseStatus::Planned => "planned",
+                CaseStatus::InProgress => "in_progress",
+                CaseStatus::Supported => "supported",
+                CaseStatus::Challenged => "challenged",
+                CaseStatus::Unknown => "unknown",
+                CaseStatus::NotRun => "not_run",
+            })?;
+            out.raw("\"")?;
+        }
+        out.raw(">")?;
+        out.escaped(&marks.join(", "))?;
+        out.raw("</p>")?;
+    }
+    if let Some(evidence) = element.evidence {
+        out.raw("<dl class=\"rgd-evidence\" data-rgd-evidence><dt>Evidence</dt><dd><code>")?;
+        out.escaped(&evidence.path)?;
+        out.raw("</code></dd><dt>SHA-256</dt><dd><code>")?;
+        out.escaped(&evidence.sha256)?;
+        out.raw("</code></dd><dt>Kind</dt><dd>")?;
+        out.escaped(&evidence.kind.replace('_', " "))?;
+        if let Some(class) = &evidence.class {
+            out.raw("</dd><dt>Class</dt><dd>")?;
+            out.escaped(&class.replace('_', " "))?;
+        }
+        out.raw("</dd></dl>")?;
+    }
+    Ok(())
+}
+/// Reader-facing kind for the inspector. Authored records keep the exact value.
+fn node_type(node: &Node) -> &'static str {
+    match &node.data {
+        NodeData::Component { role } => match role {
+            Role::Backend => "Component",
+            Role::Input => "Input",
+            Role::Store => "Store",
+            Role::External => "External",
+            Role::Optional => "Optional",
+            Role::Boundary => "Boundary",
+        },
+        NodeData::Start {} => "Start",
+        NodeData::End {} => "End",
+        NodeData::Step {} => "Step",
+        NodeData::Decision {} => "Decision",
+        NodeData::Merge {} => "Merge",
+        NodeData::State { .. } => "State",
+        NodeData::Class {
+            interface: true, ..
+        } => "Interface",
+        NodeData::Class { .. } => "Class",
+        NodeData::Table { .. } => "Table",
+        NodeData::Host { .. } => "Host",
+        NodeData::Card { .. } => "Card",
+        NodeData::Part { .. } => "Part",
+        NodeData::Delta { .. } => "Changed component",
+        data => data
+            .case()
+            .map_or("Component", |element| element.kind.label()),
+    }
+}
+fn relation_type(edge: &Edge) -> &'static str {
+    match edge
+        .after
+        .as_ref()
+        .or(edge.before.as_ref())
+        .map_or(edge.relation, |state| state.relation)
+    {
+        Relation::Flow => "Flow",
+        Relation::Dependency => "Dependency",
+        Relation::Reference => "Reference",
+        Relation::Trigger => "Trigger",
+        Relation::Read => "Read",
+        Relation::Association => "Association",
+        Relation::Inheritance => "Inheritance",
+        Relation::Realization => "Realization",
+        Relation::Composition => "Composition",
+        Relation::Aggregation => "Aggregation",
+        Relation::ForeignKey => "Foreign key",
+        Relation::SupportedBy => "Supported by",
+        Relation::InContextOf => "In context of",
+        Relation::Challenges => "Challenges",
+    }
+}
+fn base64(out: &mut Text, bytes: &[u8]) -> Result<()> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for chunk in bytes.chunks(3) {
+        let a = chunk[0];
+        let b = chunk.get(1).copied().unwrap_or(0);
+        let c = chunk.get(2).copied().unwrap_or(0);
+        let encoded = [
+            ALPHABET[(a >> 2) as usize],
+            ALPHABET[(((a & 3) << 4) | (b >> 4)) as usize],
+            if chunk.len() > 1 {
+                ALPHABET[(((b & 15) << 2) | (c >> 6)) as usize]
+            } else {
+                b'='
+            },
+            if chunk.len() > 2 {
+                ALPHABET[(c & 63) as usize]
+            } else {
+                b'='
+            },
+        ];
+        out.raw(std::str::from_utf8(&encoded).map_err(|_| invalid("font encoding"))?)?;
+    }
+    Ok(())
+}
+pub(super) fn document(
+    book: &Book,
+    config: &Config,
+    fragment: &[u8],
+    maximum: u64,
+    interactive: bool,
+) -> Result<Vec<u8>> {
+    let mut out = Text::new(maximum);
+    out.raw("<!doctype html><html lang=\"en\" data-rgd-appearance=\"")?;
+    out.raw(match config.appearance {
+        Appearance::System => "system",
+        Appearance::Light => "light",
+        Appearance::Dark => "dark",
+    })?;
+    out.raw("\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src ")?;
+    out.raw(if interactive {
+        "'unsafe-inline'"
+    } else {
+        "'none'"
+    })?;
+    out.raw("; font-src data:; img-src data:; base-uri 'none'; form-action 'none'\"><title>")?;
+    out.escaped(&book.title)?;
+    out.raw(": ReGen diagram</title><style>")?;
+    font_styles(&mut out)?;
+    out.raw(crate::viewport::COMPONENT_CSS)?;
+    out.raw(COMPONENT_CSS)?;
+    out.raw("</style></head><body class=\"rgd-document")?;
+    if !interactive {
+        out.raw(" rgd-preview-document")?;
+    }
+    out.raw("\">")?;
+    if interactive {
+        out.raw("<a class=\"rgd-skip\" href=\"#diagram-main\">Skip to diagram</a>")?;
+    }
+    out.raw("<main id=\"diagram-main\">")?;
+    if interactive {
+        out.raw("<header><h1>")?;
+        out.escaped(&book.title)?;
+        out.raw("</h1></header>")?;
+    }
+    out.raw(std::str::from_utf8(fragment).map_err(|_| invalid("fragment UTF-8"))?)?;
+    out.raw("<footer>")?;
+    if interactive {
+        out.raw("<nav aria-label=\"Exact diagram artifacts\"><a href=\"diagram-data.json\">Exact source JSON</a><a href=\"regen-diagram.json\">Native rendering receipt</a></nav>")?;
+    }
+    out.raw("<details><summary>Rendering and font information</summary><p>Space Grotesk and Exo 2 are embedded local SIL Open Font License masters. Technical text uses the platform monospace fallback. Geometry is generated from authored descriptions, not measured runtime state.</p>")?;
+    for (family, notice) in FONT_NOTICES {
+        out.raw("<details><summary>")?;
+        out.escaped(family)?;
+        out.raw(" copyright and license</summary><pre>")?;
+        out.content(notice)?;
+        out.raw("</pre></details>")?;
+    }
+    out.raw("</details></footer></main>")?;
+    if interactive {
+        out.raw("<script>")?;
+        out.raw(crate::viewport::COMPONENT_JS)?;
+        out.raw(COMPONENT_JS)?;
+        out.raw("</script>")?;
+    }
+    out.raw("</body></html>")?;
+    Ok(out.finish())
+}
+
+fn font_styles(out: &mut Text) -> Result<()> {
+    for (family, style, bytes) in FONTS {
+        out.raw("@font-face{font-family:'")?;
+        out.raw(family)?;
+        out.raw("';font-style:")?;
+        out.raw(style)?;
+        out.raw(";font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64,")?;
+        base64(out, bytes)?;
+        out.raw(") format('woff2')}")?;
+    }
+    Ok(())
+}
+
+fn preview_image(
+    book: &Book,
+    context: &PreviewContext,
+    colors: &palette::CompiledPalette,
+    drawing: &canvas::Drawing,
+    options: &crate::viewport::Presentation,
+    limits: &Limits,
+) -> Result<Vec<u8>> {
+    let width = drawing.geometry["width"]
+        .as_u64()
+        .ok_or_else(|| invalid("native preview width"))?;
+    let height = drawing.geometry["height"]
+        .as_u64()
+        .ok_or_else(|| invalid("native preview height"))?;
+    let mut out = Text::new(limits.output_bytes.min(limits.memory_bytes / 32));
+    out.raw(&format!("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\" data-rgd-appearance=\""))?;
+    out.raw(if context.appearance == Appearance::Dark {
+        "dark"
+    } else {
+        "light"
+    })?;
+    out.raw("\" aria-label=\"")?;
+    out.escaped(&book.title)?;
+    out.raw("\"><desc>")?;
+    out.escaped(&book.description)?;
+    out.raw("</desc><style>")?;
+    font_styles(&mut out)?;
+    out.escaped(COMPONENT_CSS)?;
+    out.escaped(crate::viewport::COMPONENT_CSS)?;
+    out.raw("</style><rect width=\"100%\" height=\"100%\" fill=\"var(--rgd-paper)\"/><g class=\"rgd-book\" data-rgd-preview=\"\" id=\"")?;
+    out.escaped(&book.id)?;
+    out.raw("\" data-rgv-labels=\"")?;
+    out.raw(
+        if options.labels == Some(crate::viewport::Labels::Compact) {
+            "compact"
+        } else {
+            "full"
+        },
+    )?;
+    out.raw("\" data-rgv-relations=\"")?;
+    out.raw(if options.relations == Some(false) {
+        "false"
+    } else {
+        "true"
+    })?;
+    out.raw("\">")?;
+    palette_markup(&mut out, &book.id, colors, false)?;
+    out.raw(std::str::from_utf8(&drawing.svg).map_err(|_| invalid("preview SVG UTF-8"))?)?;
+    out.raw("</g></svg>")?;
+    Ok(out.finish())
+}
+
+/// A role can stand for a paint only if that paint is shared by all its boxes
+/// and stays true on selection. Other palettes keep the full per-element key.
+fn role_key(
+    view: &View,
+    by: palette::Dimension,
+    entries: &palette::ViewColors,
+    frame: &palette::Frame,
+) -> Option<String> {
+    use std::fmt::Write as _;
+    if by != palette::Dimension::Type || !graph_layout::supports(&view.layout) {
+        return None;
+    }
+    let mut roles = [
+        (Role::Input, "Input", None),
+        (Role::Backend, "Work", None),
+        (Role::Store, "Stored", None),
+        (Role::External, "Outside", None),
+        (Role::Boundary, "Interface", None),
+        (Role::Optional, "Optional", None),
+    ];
+    for (node, &paint) in view.nodes.iter().zip(&frame.paints) {
+        let NodeData::Component { role } = node.data else {
+            return None;
+        };
+        let (_, _, slot) = roles.iter_mut().find(|r| r.0 == role)?;
+        if slot.replace(paint).is_some_and(|old| old != paint) {
+            return None;
+        }
+    }
+    let paints = frame.paints.get(..view.nodes.len())?;
+    if roles.iter().filter(|r| r.2.is_some()).count() < 2
+        || entries.frames.iter().any(|f| !f.paints.starts_with(paints))
+    {
+        return None;
+    }
+    let mut key =
+        String::from("<ul class=\"rgd-role-key\" role=\"list\" aria-label=\"Box roles\">");
+    for (role, label, paint) in roles {
+        if let Some(paint) = paint {
+            let path = canvas::role_path(role);
+            let outline = match role {
+                Role::Store => "round",
+                Role::Boundary | Role::Optional | Role::External => "dashed",
+                _ => "solid",
+            };
+            write!(key, "<li><svg aria-hidden=\"true\" viewBox=\"-3 -3 20 20\" data-outline=\"{outline}\" data-rgd-paint=\"{paint}\"><path d=\"{path}\"/></svg>{label}</li>").ok()?;
+        }
+    }
+    key.push_str("</ul>");
+    Some(key)
+}
+
+fn color_key(
+    out: &mut Text,
+    view: &View,
+    prefix: &str,
+    colors: &palette::CompiledPalette,
+    entries: &palette::ViewColors,
+    frame: &palette::Frame,
+    links: bool,
+) -> Result<()> {
+    out.raw("<details class=\"rgd-color-key\"><summary>Color key: ")?;
+    out.escaped(colors.by.field())?;
+    out.raw("</summary><p>")?;
+    out.escaped(&colors.palette_title)?;
+    out.raw("</p><ul>")?;
+    for (index, element) in entries.elements.iter().enumerate() {
+        let kind = if element.kind == palette::Target::Node {
+            "node"
+        } else {
+            "edge"
+        };
+        let label = if element.kind == palette::Target::Node {
+            view.nodes
+                .iter()
+                .find(|n| n.id == element.id)
+                .map(|n| n.label.as_str())
+        } else {
+            view.edges.iter().find(|e| e.id == element.id).map(|e| {
+                if e.label.is_empty() {
+                    e.id.as_str()
+                } else {
+                    e.label.as_str()
+                }
+            })
+        }
+        .ok_or_else(|| invalid("palette key element closure"))?;
+        out.raw("<li data-rgd-color-kind=\"")?;
+        out.raw(kind)?;
+        out.raw("\" data-rgd-color-id=\"")?;
+        out.escaped(&element.id)?;
+        out.raw("\"><span class=\"rgd-color-sample\" aria-hidden=\"true\" data-rgd-paint=\"")?;
+        out.raw(&frame.paints[index].to_string())?;
+        out.raw("\"></span>")?;
+        if links {
+            out.raw("<a data-rgd-select-kind=\"")?;
+            out.raw(kind)?;
+            out.raw("\" data-rgd-select-id=\"")?;
+            out.escaped(&element.id)?;
+            out.raw("\" href=\"#")?;
+            out.escaped(&format!("{prefix}-{kind}-{}", element.id))?;
+            out.raw("\">")?;
+            out.escaped(label)?;
+            out.raw("</a>")?;
+        } else {
+            out.raw("<span>")?;
+            out.escaped(label)?;
+            out.raw("</span>")?;
+        }
+        out.raw("<span class=\"rgd-color-reason\">")?;
+        out.escaped(
+            frame
+                .explanations
+                .get(index)
+                .ok_or_else(|| invalid("palette key explanation closure"))?,
+        )?;
+        out.raw("</span></li>")?;
+    }
+    out.raw("</ul></details>")
+}
+
+// Stream the presentation table without copying the machine record.
+fn reader_colors(colors: &palette::CompiledPalette) -> Result<Vec<u8>> {
+    #[derive(serde::Serialize)]
+    struct ReaderFrame<'a> {
+        selection: &'a Option<palette::Selection>,
+        paints: &'a [usize],
+        explanations: &'a [String],
+    }
+    #[derive(serde::Serialize)]
+    struct ReaderView<'a> {
+        id: &'a str,
+        elements: &'a [palette::Element],
+        #[serde(serialize_with = "frames")]
+        frames: &'a [palette::Frame],
+    }
+    fn frames<S: serde::Serializer>(
+        rows: &[palette::Frame],
+        s: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        s.collect_seq(rows.iter().map(|f| ReaderFrame {
+            selection: &f.selection,
+            paints: &f.paints,
+            explanations: &f.explanations,
+        }))
+    }
+    fn views<S: serde::Serializer>(
+        rows: &[palette::ViewColors],
+        s: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        s.collect_seq(rows.iter().map(|v| ReaderView {
+            id: &v.id,
+            elements: &v.elements,
+            frames: &v.frames,
+        }))
+    }
+    #[derive(serde::Serialize)]
+    struct Table<'a> {
+        format: &'a str,
+        styles: &'a [palette::Style],
+        #[serde(serialize_with = "views")]
+        views: &'a [palette::ViewColors],
+    }
+    crate::json(
+        &Table {
+            format: colors.format,
+            styles: &colors.styles,
+            views: &colors.views,
+        },
+        1_048_576,
+    )
+}
+
+fn palette_markup(
+    out: &mut Text,
+    scope: &str,
+    colors: &palette::CompiledPalette,
+    table: bool,
+) -> Result<()> {
+    if table {
+        out.raw("<template data-rgd-colors>")?;
+        let bytes = reader_colors(colors)?;
+        out.content(std::str::from_utf8(&bytes).map_err(|_| invalid("palette table UTF-8"))?)?;
+        out.raw("</template>")?;
+    }
+    out.raw("<style>")?;
+    let root = format!("[id=\"{scope}\"]");
+    let variables = |p: &palette::Paint, priority: &str| {
+        format!(
+            "--rgd-paint-fill:{}{priority};--rgd-paint-stroke:{}{priority};--rgd-paint-text:{}{priority};--rgd-paint-label:{}{priority};",
+            p.fill, p.stroke, p.text, p.label
+        )
+    };
+    for (index, style) in colors.styles.iter().enumerate() {
+        let selector = format!(":is({root},[id=\"{scope}-keys\"]) [data-rgd-paint=\"{index}\"]");
+        out.raw(&format!("{selector}{{{}}}", variables(&style.light, "")))?;
+        out.raw(&format!("@media(prefers-color-scheme:dark){{:root:not([data-theme=\"light\"]):not([data-rgd-appearance=\"light\"]) {selector}{{{}}}}}",variables(&style.dark,"")))?;
+        out.raw(&format!(":root[data-theme=\"dark\"] {selector},:root[data-rgd-appearance=\"dark\"] {selector}{{{}}}",variables(&style.dark,"")))?;
+        out.raw(&format!(
+            "@media print{{{selector}{{{}}}}}",
+            variables(&style.light, "!important")
+        ))?;
+    }
+    // Explicit shape selectors leave connector geometry, marker grammar and focal width intact.
+    for shape in [
+        "[data-role=\"bounds\"]",
+        "[data-role=\"silhouette\"]",
+        "[data-part] > path:not([data-role=\"trace\"])",
+    ] {
+        out.raw(&format!("{root} [data-node][data-rgd-paint] {shape}{{fill:var(--rgd-paint-fill);stroke:var(--rgd-paint-stroke)}}"))?;
+    }
+    out.raw(&format!(
+        "{root} [data-node][data-rgd-paint] text{{fill:var(--rgd-paint-text);opacity:1}}"
+    ))?;
+    out.raw(&format!("{root} [data-node][data-rgd-paint] [data-role=\"label\"] text{{fill:var(--rgd-paint-label)}}"))?;
+    out.raw(&format!("{root} [data-node][data-rgd-paint] [data-role=\"leader\"]{{stroke:var(--rgd-paint-stroke)}}{root} [data-node][data-rgd-paint] [data-role=\"label\"] circle{{fill:var(--rgd-paint-stroke)}}"))?;
+    out.raw(&format!("{root} [data-edge][data-rgd-paint],{root} [data-edge][data-rgd-paint] path{{stroke:var(--rgd-paint-stroke)}}"))?;
+    out.raw(&format!(
+        "{root} [data-edge-label][data-rgd-paint] text{{fill:var(--rgd-paint-label);opacity:1}}"
+    ))?;
+    out.raw(&format!(
+        "{root}[data-rgd-preview] [data-node]{{cursor:default}}"
+    ))?;
+    out.raw("</style>")
+}

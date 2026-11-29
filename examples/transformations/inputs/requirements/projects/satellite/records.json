@@ -1,0 +1,244 @@
+{
+ "requirements": [
+  {
+   "id": "REQ-R01",
+   "text": "Reject repeated or backward acquisition sequences despite a valid packet CRC.",
+   "verification": [
+    "test_replay_failover_recovery",
+    "test_boundaries_quality_order"
+   ],
+   "scope": "isolated host demonstrator",
+   "status": "host-tested; target qualification open"
+  },
+  {
+   "id": "REQ-R02",
+   "text": "Accept only present, CRC-valid, qualified samples with age at most 100 ms and forward sequence progress.",
+   "verification": "test_boundaries_quality_order",
+   "scope": "isolated host demonstrator",
+   "status": "host-tested; target qualification open"
+  },
+  {
+   "id": "REQ-R03",
+   "text": "Require three consecutive accepted primary frames before returning to the primary source.",
+   "verification": "test_replay_failover_recovery",
+   "scope": "isolated host demonstrator",
+   "status": "host-tested; target qualification open"
+  },
+  {
+   "id": "REQ-R04",
+   "text": "Request safe mode at 500 ms continuous hold and latch the request until controlled initialization.",
+   "verification": "test_wrap_and_latched_safe",
+   "scope": "isolated host demonstrator",
+   "status": "host-tested; target qualification open"
+  },
+  {
+   "id": "REQ-R05",
+   "text": "Handle counter wrap within documented half-range timing and ordering assumptions.",
+   "verification": "test_wrap_and_latched_safe",
+   "scope": "isolated host demonstrator",
+   "status": "host-tested; target qualification open"
+  },
+  {
+   "id": "REQ-R06",
+   "text": "Reject all invalid combinations of presence, CRC and qualification flags.",
+   "verification": "test_exhaustive_invalid_inputs",
+   "scope": "isolated host demonstrator",
+   "status": "host-tested; target qualification open"
+  },
+  {
+   "id": "REQ-R07",
+   "text": "Prevent candidate activation until authenticity, digest, compatibility, evidence, safe-window, dual-authorization and fallback gates succeed.",
+   "verification": "test_deployment_gates",
+   "scope": "isolated host demonstrator",
+   "status": "host-tested; target qualification open"
+  },
+  {
+   "id": "REQ-R08",
+   "text": "Retain installed version during trial; commit after three healthy windows, or request rollback on health or identity failure.",
+   "verification": [
+    "test_deployment_gates",
+    "test_failed_trial_rolls_back"
+   ],
+   "scope": "isolated host demonstrator",
+   "status": "host-tested; target qualification open"
+  },
+  {
+   "id": "REQ-R09",
+   "text": "Demonstrate that a poll before DMA completion can replay a valid old acquisition and that explicit ownership rejects that modeled schedule.",
+   "verification": "test_descriptor_interleaving",
+   "scope": "deterministic Python causal toy model, not actual flight driver",
+   "status": "host-tested; real driver diagnosis open"
+  }
+ ],
+ "runs": [
+  {
+   "project": "run-00001",
+   "domain": "input",
+   "command": [
+    "bash",
+    "run.sh"
+   ],
+   "working_directory": "satellite",
+   "started_utc": "2026-11-06T19:32:19.638795+00:00",
+   "completed_utc": "2026-11-06T19:32:19.816628+00:00",
+   "exit_code": 0,
+   "status": "passed",
+   "source_hashes": {
+    "satellite/HOST_RESULTS.md": "310b0aca336884adccd6d63f76d2eb2b51ddf312bbceef2c750940d4c681ded0",
+    "satellite/README.md": "0c1b83ffbdd01e6e015daa18f45c12488f9fa44543f9cb06e6409f6e96157045",
+    "satellite/dma_model.py": "c138bfe85eca5d2fd7deee82c55cde4592fb1dc19c536f9e275896d908aa3711",
+    "satellite/monitor.c": "399799c2136e3e89c38554d4c92c40a6709179c8212e362c5e3df34dc63c7aab",
+    "satellite/monitor.h": "323b83dbde0c3cfd33953a8db899a933f2f3af0431c57de3d9c281a9a3cf48bd",
+    "satellite/requirements.json": "bc2f36ec0a9bfcc07fc7b58000245a3b8f22f33926b1cff89635a1d747e813d4",
+    "satellite/run.sh": "d532564bcbdad719d3e068d1a890a71dba89212e766e779f05ebf3f351013a71",
+    "satellite/scenario.md": "e2b3e1220760fe77895c2c18d42eb107db94accfa7538682cb788981d7672ec8",
+    "satellite/sources.json": "bffb0039c1307cfd9f61bfaba622efd392cdb2cfd91ffde76a2a3628be74db94",
+    "satellite/telemetry.csv": "c49c32263c099512a3f935f18ee689cf50554ec542d0c77d2f5c004a474a85e4",
+    "satellite/test_monitor.c": "e098d0df106076ec9463bc7c8e6745eb9cf8d05c62bc9839df98ceb1a6d70894"
+   },
+   "source_changed_during_run": [],
+   "host_build_artifact_hashes": {
+    "satellite/build/test_monitor": "dcbbdc5d3b0cd6541428744846f0cedb27a93cec4c8958ecfdf94247a1b3ea40"
+   },
+   "schema_errors": [],
+   "passed_tests": [
+    "test_boundaries_quality_order",
+    "test_deployment_gates",
+    "test_descriptor_interleaving",
+    "test_exhaustive_invalid_inputs",
+    "test_failed_trial_rolls_back",
+    "test_replay_failover_recovery",
+    "test_wrap_and_latched_safe"
+   ],
+   "stdout": {
+    "file": "satellite.stdout.txt",
+    "sha256": "714a4f3e5a546d0c66f35f2b74fb9f88f364bb21af9a9c2801b95859bab0ef02"
+   },
+   "stderr": {
+    "file": "satellite.stderr.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "requirements": [
+    {
+     "requirement_id": "REQ-R01",
+     "text": "Reject repeated or backward acquisition sequences despite a valid packet CRC.",
+     "domain": "input",
+     "scope": "isolated host demonstrator",
+     "declared_status": "host-tested; target qualification open",
+     "tests": [
+      "test_replay_failover_recovery",
+      "test_boundaries_quality_order"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "REQ-R02",
+     "text": "Accept only present, CRC-valid, qualified samples with age at most 100 ms and forward sequence progress.",
+     "domain": "input",
+     "scope": "isolated host demonstrator",
+     "declared_status": "host-tested; target qualification open",
+     "tests": [
+      "test_boundaries_quality_order"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "REQ-R03",
+     "text": "Require three consecutive accepted primary frames before returning to the primary source.",
+     "domain": "input",
+     "scope": "isolated host demonstrator",
+     "declared_status": "host-tested; target qualification open",
+     "tests": [
+      "test_replay_failover_recovery"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "REQ-R04",
+     "text": "Request safe mode at 500 ms continuous hold and latch the request until controlled initialization.",
+     "domain": "input",
+     "scope": "isolated host demonstrator",
+     "declared_status": "host-tested; target qualification open",
+     "tests": [
+      "test_wrap_and_latched_safe"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "REQ-R05",
+     "text": "Handle counter wrap within documented half-range timing and ordering assumptions.",
+     "domain": "input",
+     "scope": "isolated host demonstrator",
+     "declared_status": "host-tested; target qualification open",
+     "tests": [
+      "test_wrap_and_latched_safe"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "REQ-R06",
+     "text": "Reject all invalid combinations of presence, CRC and qualification flags.",
+     "domain": "input",
+     "scope": "isolated host demonstrator",
+     "declared_status": "host-tested; target qualification open",
+     "tests": [
+      "test_exhaustive_invalid_inputs"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "REQ-R07",
+     "text": "Prevent candidate activation until authenticity, digest, compatibility, evidence, safe-window, dual-authorization and fallback gates succeed.",
+     "domain": "input",
+     "scope": "isolated host demonstrator",
+     "declared_status": "host-tested; target qualification open",
+     "tests": [
+      "test_deployment_gates"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "REQ-R08",
+     "text": "Retain installed version during trial; commit after three healthy windows, or request rollback on health or identity failure.",
+     "domain": "input",
+     "scope": "isolated host demonstrator",
+     "declared_status": "host-tested; target qualification open",
+     "tests": [
+      "test_deployment_gates",
+      "test_failed_trial_rolls_back"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "REQ-R09",
+     "text": "Demonstrate that a poll before DMA completion can replay a valid old acquisition and that explicit ownership rejects that modeled schedule.",
+     "domain": "input",
+     "scope": "deterministic Python causal toy model, not actual flight driver",
+     "declared_status": "host-tested; real driver diagnosis open",
+     "tests": [
+      "test_descriptor_interleaving"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    }
+   ]
+  }
+ ]
+}

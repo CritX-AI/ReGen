@@ -1,0 +1,134 @@
+{
+  "format": "regen.glossary/1",
+  "id": "example-handoff",
+  "title": "Handoff glossary",
+  "language": "en",
+  "domains": [
+    {"id": "handoff", "label": "The handoff", "description": "What one team gives another: the packet and what it holds."},
+    {"id": "use", "label": "Using it safely", "description": "What a recipient must make true before relying on a packet."},
+    {"id": "argument", "label": "Arguments", "description": "Why the evidence supports the claims."}
+  ],
+  "protected": ["trust roots"],
+  "entries": [
+    {
+      "id": "packet",
+      "term": "packet",
+      "forms": {"plural": ["packets"]},
+      "match": "auto",
+      "definition": "One closed manifest and the files it names, handed over as a whole.",
+      "body": "A packet is examined as a whole: every file it names is bound by its length and its SHA-256 digest, so a missing or changed file is found before anything relies on it.\n\nSee the [handoff guide](index.md) for a worked example.",
+      "domains": ["handoff"],
+      "level": "basic",
+      "related": ["manifest", "root"],
+      "source": {"label": "Handoff guide", "href": "index.md"}
+    },
+    {
+      "id": "manifest",
+      "term": "manifest",
+      "forms": {"plural": ["manifests"]},
+      "match": "auto",
+      "definition": "The JSON file of a [[packet|packet]], `packet.json`, that names every file by length and digest.",
+      "domains": ["handoff"],
+      "level": "intermediate",
+      "related": ["packet"]
+    },
+    {
+      "id": "root",
+      "term": "root",
+      "qualifier": "of a packet",
+      "forms": {"plural": ["roots"]},
+      "match": "auto",
+      "definition": "A file the manifest lists as a starting point; everything it rests on is checked with it.",
+      "domains": ["handoff"],
+      "level": "specialist",
+      "related": ["manifest"]
+    },
+    {
+      "id": "element",
+      "term": "element",
+      "qualifier": "of a JSON file",
+      "forms": {"plural": ["elements"]},
+      "match": "auto",
+      "contexts": ["!case/**"],
+      "definition": "A part of a JSON file named by a JSON pointer, reviewed on its own.",
+      "domains": ["handoff"],
+      "level": "specialist",
+      "related": ["element-of-an-argument"]
+    },
+    {
+      "id": "element-of-an-argument",
+      "term": "element",
+      "qualifier": "of an argument",
+      "forms": {"plural": ["elements"]},
+      "match": "auto",
+      "contexts": ["case/**"],
+      "definition": "A goal, strategy, context or solution of an assurance case.",
+      "domains": ["argument"],
+      "level": "intermediate",
+      "related": ["element", "assurance-case"]
+    },
+    {
+      "id": "assurance-case",
+      "term": "assurance case",
+      "forms": {"plural": ["assurance cases"]},
+      "match": "auto",
+      "definition": "A structured argument, with evidence, that a system is acceptable for its use.",
+      "domains": ["argument"],
+      "level": "intermediate",
+      "related": ["gsn", "element-of-an-argument"]
+    },
+    {
+      "id": "gsn",
+      "term": "goal structuring notation",
+      "forms": {"abbreviations": ["GSN"]},
+      "match": "auto",
+      "definition": "A graphical notation for assurance cases: goals, strategies, contexts and solutions.",
+      "domains": ["argument"],
+      "level": "specialist",
+      "related": ["assurance-case"],
+      "source": {"label": "GSN Community Standard", "href": "https://scsc.uk/gsn"}
+    },
+    {
+      "id": "assumption-of-use",
+      "term": "assumption of use",
+      "forms": {"plural": ["assumptions of use"], "abbreviations": ["AoU"], "abbreviation_plurals": ["AoUs"]},
+      "match": "auto",
+      "definition": "A condition the recipient must make true before relying on a result; the result says nothing where it does not hold.",
+      "body": "Assumptions of use are numbered. A recipient checks each one against their own setup before relying on the packet; one that does not hold is a reason to stop, not a detail.",
+      "domains": ["use"],
+      "level": "basic",
+      "related": ["packet"]
+    },
+    {
+      "id": "aou-1",
+      "term": "AoU-1",
+      "match": "auto",
+      "case": "sensitive",
+      "definition": "The recipient examines the packet with trust roots they obtained themselves, not ones the packet supplies.",
+      "domains": ["use"],
+      "level": "specialist",
+      "instance_of": "assumption-of-use"
+    },
+    {
+      "id": "aou-2",
+      "term": "AoU-2",
+      "match": "auto",
+      "case": "sensitive",
+      "definition": "Every file the [[manifest|manifest]] names is present and unchanged when the packet is examined.",
+      "domains": ["use"],
+      "level": "specialist",
+      "instance_of": "assumption-of-use"
+    },
+    {
+      "id": "critic",
+      "term": "critic",
+      "qualifier": "of a mission",
+      "forms": {"plural": ["critics"]},
+      "match": "explicit",
+      "definition": "The independent reviewer who judges a frozen mission contract before the work starts.",
+      "domains": [],
+      "level": "intermediate",
+      "related": []
+    }
+  ]
+}

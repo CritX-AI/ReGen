@@ -1,0 +1,23 @@
+{
+  "format": "regen.site-config/1",
+  "site_id": "my-local-site",
+  "site": {"title": "Field notes", "base_url": "https://example.invalid/", "default_language": "en"},
+  "languages": [{"code": "en", "name": "English", "direction": "ltr", "data": "language.json"}],
+  "pages": [
+    {"translation_id": "home", "language": "en", "slug": "", "template": "page.html", "data": "home.json"},
+    {"translation_id": "guide", "language": "en", "slug": "editing", "template": "page.html", "data": "guide.json"}
+  ],
+  "shared": "shared.json",
+  "assets": [
+    {"resource": "site.css", "destination": "assets/site.css"},
+    {"resource": "fonts.css", "destination": "assets/fonts.css"},
+    {"resource": "font-notices.txt", "destination": "assets/font-notices.txt"},
+    {"resource": "artwork-notice.txt", "destination": "assets/artwork-notice.txt"},
+    {"resource": "LICENSE", "destination": "assets/LICENSE"},
+    {"resource": "brand/logo.svg", "destination": "assets/brand/logo.svg"},
+    {"resource": "brand/motion.svg", "destination": "assets/brand/motion.svg"},
+    {"resource": "brand/mono.svg", "destination": "assets/brand/mono.svg"}
+  ],
+  "mode": "offline",
+  "adapted_origins": []
+}

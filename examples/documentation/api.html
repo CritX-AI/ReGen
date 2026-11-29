@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en" class="cx-brand cx-type" data-context="mineral" data-identity="regen" data-documentation-reading data-theme="dark">
+<head>
+  <meta name="color-scheme" content="dark">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="All ten ReGen workspace package API references.">
+  <title>ReGen 2.0: Package APIs</title>
+  <link rel="icon" type="image/svg+xml" sizes="any" href="../guide/assets/newbrand/r1.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="../guide/assets/newbrand/touch.png">
+  <link rel="stylesheet" href="../guide/assets/regen-fonts.css">
+  <link rel="stylesheet" href="../guide/assets/site.css">
+  <link rel="stylesheet" href="../guide/assets/newbrand/brand-tokens.css">
+  <link rel="stylesheet" href="../guide/assets/docs.css">
+  <script src="../guide/assets/presentation.js" defer></script>
+</head>
+<body class="cx-ui">
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header" data-regen-motion="lead">
+    <a class="corporate-mark" href="https://critx.ai/" aria-label="CritX.AI"><img src="../guide/assets/newbrand/r1.svg" width="40" height="40" alt=""></a>
+    <a class="brand-link" href="../index.html" aria-label="ReGen 2.0 documentation home">
+      <span class="brand-lockup"><picture>
+        <source media="print, (forced-colors: active)" srcset="../guide/assets/brand/regen-v3-mono.svg">
+        <img src="../guide/assets/brand/regen-v3-logo.svg" data-still-src="../guide/assets/brand/regen-v3-logo.svg" data-motion-src="../guide/assets/brand/regen-v3-rendezvous.svg" data-still-light-src="../guide/assets/brand/regen-v3-logo-light.svg" data-motion-light-src="../guide/assets/brand/regen-v3-rendezvous-light.svg" width="504" height="174" alt="ReGen">
+      </picture><svg class="brand-version" viewBox="0 0 205 174" focusable="false" aria-hidden="true"><defs><linearGradient id="brand-version-glass" gradientUnits="userSpaceOnUse" x1="0" y1="144.24" x2="0" y2="27.76"><stop offset="0"/><stop offset=".48"/><stop offset="1"/></linearGradient><mask id="brand-version-bevel" maskUnits="userSpaceOnUse" x="-8" y="40" width="221" height="120"><use href="#brand-version-text" fill="#fff"/><use href="#brand-version-text" fill="#000" transform="translate(1.2 1.8)"/></mask></defs><g class="brand-version-face" fill="url(#brand-version-glass)"><text id="brand-version-text" x="5" y="142">2.0</text></g><use class="brand-version-bevel" href="#brand-version-text" mask="url(#brand-version-bevel)"/></svg></span>
+    </a>
+    <details class="reading-options" data-reading-options data-header-sheet hidden>
+    <summary class="btn btn-ghost" data-icon="settings-adjust"><span>Reading options</span></summary>
+    <form>
+      <label class="field" data-icon="light">Appearance <span class="cx-native-select"><select class="select" name="theme"><option value="dark">Dark</option><option value="light">Light</option></select></span></label>
+      <label class="field" data-icon="text-line-spacing">Text spacing <span class="cx-native-select"><select class="select" name="spacing"><option value="standard">Standard</option><option value="relaxed">More space</option></select></span></label>
+      <button class="btn btn-secondary" type="reset" data-icon="reset">Reset reading options</button>
+    </form>
+    </details>
+    <a class="btn repository-link" data-icon="logo-github" href="https://github.com/CritX-AI/ReGen" aria-label="ReGen on GitHub" title="ReGen on GitHub"></a>
+  </header>
+  <main id="content" class="cx-flow" tabindex="-1">
+    <p class="page-tools"><span class="badge" data-icon="cube">Package API reference</span></p>
+    <h1>All ten package APIs</h1>
+    <p>Generated from the actual workspace with all features and private implementation items included. Private items are architecture reference, not supported consumer APIs. Dependency documentation is retained as upstream reference, not claimed qualified; <a href="../LINKS.json">scoped findings</a> distinguish it from the first-party gate. Preserve the filesystem requirement recorded in <a href="../ASSEMBLY.json">ASSEMBLY.json</a> when transferring this bundle. Standard-library links and upstream media may require network access. The <a href="../guide/agent-architecture/index.html">architecture guide</a> explains how these packages fit together.</p>
+    <ul class="assembly-list">
+      <li><a href="regen_core/index.html">regen-core</a>: identities, contracts and bounds</li>
+      <li><a href="regen_formats/index.html">regen-formats</a>: explicit format operations</li>
+      <li><a href="regen_build/index.html">regen-build</a>: supplied-provider DAG and native installation</li>
+      <li><a href="regen/index.html">regen-cli</a>: executable composition</li>
+      <li><a href="regen_state/index.html">regen-state</a>: pure shared models</li>
+      <li><a href="regen_host/index.html">regen-host</a>: native current-state custody</li>
+      <li><a href="regen_render/index.html">regen-render</a>: selected document/site rendering</li>
+      <li><a href="regen_dev/index.html">regen-dev</a>: watch/view and browser coupling</li>
+      <li><a href="regen_assets/index.html">regen-assets</a>: explicit native assets</li>
+      <li><a href="regen_db/index.html">regen-db</a>: database adapter boundaries</li>
+    </ul>
+    <p><a href="../guide/agent-qualification/index.html">Qualification and testing</a> distinguishes generated documentation from release qualification.</p>
+  </main>
+  <footer><p>Original ReGen 2.0 code and documentation: Apache-2.0. <a href="../guide/license/index.html">Artwork provenance and rights boundaries</a>. <a href="../THIRD-PARTY-NOTICES.txt">Third-party notices</a>.</p></footer>
+</body>
+</html>

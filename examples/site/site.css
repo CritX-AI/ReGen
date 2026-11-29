@@ -1,0 +1,87 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* ReGen's source-owned screen and paper presentation. No remote resources. */
+:root {
+  color-scheme: dark;
+  --rg-ink: #08090c;
+  --rg-plane: #14151b;
+  --rg-raised: #1d2028;
+  --rg-text: #f4f1ea;
+  --rg-muted: #bdbbc9;
+  --rg-line: #666471;
+  --rg-accent: #31ead1;
+  --rg-hot: #a0ffed;
+  color: var(--rg-text);
+  background: var(--rg-ink);
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 100%;
+  line-height: 1.7;
+  scrollbar-color: var(--rg-line) var(--rg-plane);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { max-width: 64rem; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 3rem); overflow-wrap: anywhere; }
+a { color: var(--rg-accent); text-decoration-thickness: 1px; text-underline-offset: .22em; }
+a:hover { color: var(--rg-hot); text-decoration-thickness: 2px; }
+a:active { color: var(--rg-text); }
+:focus-visible { outline: 3px solid var(--rg-hot); outline-offset: 4px; }
+::selection { color: var(--rg-ink); background: var(--rg-hot); }
+button, input, select, textarea { font: inherit; }
+button, input[type="search"] { min-height: 44px; border: 1px solid var(--rg-line); border-radius: 4px; color: var(--rg-text); background: var(--rg-plane); padding: .55rem .8rem; }
+button { cursor: pointer; }
+button:hover { border-color: var(--rg-hot); background: var(--rg-raised); }
+.skip-link { position: absolute; top: -10rem; left: 1.25rem; padding: .75rem 1rem; background: var(--rg-plane); z-index: 3; }
+.skip-link:focus { top: 1rem; }
+.site-header { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.5rem; padding: 1.25rem 0; border-bottom: 1px solid var(--rg-line); }
+.site-title { margin: 0; font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 1.25rem; }
+nav { min-width: 0; }
+nav ul { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; padding: 0; list-style: none; }
+nav a { display: block; min-height: 44px; padding: .5rem 0; }
+nav [aria-current] { color: var(--rg-text); font-weight: 700; text-decoration-thickness: 2px; }
+.language-navigation { margin-inline-start: auto; }
+main { max-width: 72ch; padding: clamp(2.5rem, 6vw, 5rem) 0 4rem; }
+main:focus { outline-offset: .5rem; }
+h1, h2, h3 { font-family: "Space Grotesk", sans-serif; line-height: 1.14; text-wrap: balance; letter-spacing: -.025em; }
+h1 { max-width: 24ch; margin: 0 0 1.5rem; font-size: clamp(2.2rem, 4.5vw, 3.75rem); font-weight: 700; letter-spacing: -.035em; }
+h2 { margin: 3rem 0 1rem; font-size: clamp(1.5rem, 2.6vw, 2rem); font-weight: 650; }
+h3 { font-size: 1.2rem; }
+p { margin: 0 0 1.25rem; }
+section + section { margin-top: 2.5rem; }
+.lead { margin-bottom: 2.5rem; color: var(--rg-muted); font-size: clamp(1.12rem, 1.8vw, 1.35rem); line-height: 1.65; }
+code, pre { font-size: .875em; }
+code { font-variant-ligatures: none; }
+pre { max-width: 100%; margin: 1.5rem 0; padding: 1.25rem; border: 1px solid var(--rg-line); border-radius: 6px; background: var(--rg-plane); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+pre code { font-size: inherit; }
+details > summary { min-height: 44px; cursor: pointer; padding: .55rem 0; }
+details[open] > summary { margin-bottom: .5rem; }
+footer { padding: 1.75rem 0 2.5rem; border-top: 1px solid var(--rg-line); color: var(--rg-muted); font-size: .875rem; }
+footer p { margin: 0 0 .5rem; }
+
+[data-regen-motion] { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+[data-regen-motion] img { display: block; width: 100%; height: auto; }
+@media (max-width: 32rem) {
+  .site-header { gap: .5rem 1.25rem; }
+  .site-title { flex-basis: 100%; }
+  .language-navigation { margin-inline-start: 0; }
+  main { padding-top: 2rem; }
+  h1 { font-size: 2.2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+}
+@media (forced-colors: active) {
+  :root { --rg-ink: Canvas; --rg-plane: Canvas; --rg-raised: Canvas; --rg-text: CanvasText; --rg-muted: CanvasText; --rg-line: CanvasText; --rg-accent: LinkText; --rg-hot: Highlight; }
+
+}
+@page { margin: 18mm; }
+@media print {
+  :root { color-scheme: light; --rg-ink: #fff; --rg-plane: #fff; --rg-raised: #fff; --rg-text: #111; --rg-muted: #333; --rg-line: #777; --rg-accent: #111; --rg-hot: #111; font-size: 11pt; }
+  body { max-width: none; padding: 0; }
+  .site-header, .skip-link { display: none; }
+  main { max-width: none; padding: 0 0 1rem; }
+  h1 { font-size: 24pt; }
+  h2 { font-size: 16pt; }
+  h1, h2, h3 { break-after: avoid; }
+  p { orphans: 3; widows: 3; }
+  pre { padding: .5rem 0; border: 0; background: transparent; break-inside: avoid; }
+  footer { padding: 1rem 0 0; }
+}

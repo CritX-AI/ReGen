@@ -1,0 +1,119 @@
+[package]
+name = "regen-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0 AND OFL-1.1"
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+include = ["src", "starters", "contracts", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
+keywords = ["document", "transformation", "conversion", "traceability"]
+categories = ["command-line-utilities", "text-processing"]
+description = "Document transformation engine with byte-bound native outputs and traces"
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/regen-{ version }-{ target }{ archive-suffix }"
+bin-dir = "regen-{ version }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+disabled-strategies = ["quick-install"]
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
+
+[[bin]]
+name = "regen"
+path = "src/main.rs"
+
+[features]
+default = ["site", "watch-http", "documentation", "yaml", "toml", "jsonl", "mcp", "imports"]
+executable = ["regen-build/executable"]
+jsonl = ["regen-formats/jsonl"]
+csv = ["jsonl", "regen-formats/csv"]
+yaml = ["regen-formats/yaml", "regen-render?/yaml"]
+toml = ["regen-formats/toml", "regen-render?/toml"]
+markdown = ["regen-formats/markdown"]
+# The renderer’s html feature reads pages without enabling format conversions.
+html-convert = ["markdown", "regen-render/html-convert", "regen-formats/html-convert"]
+frontmatter = ["regen-formats/frontmatter"]
+xml = ["regen-formats/xml"]
+xhtml = ["xml", "regen-formats/xhtml"]
+# The requirements formats. Not in the default build.
+reqif = ["regen-formats/reqif"]
+rst = ["regen-formats/rst"]
+sysml = ["regen-formats/sysml"]
+sysml-json = ["sysml", "regen-formats/sysml-json"]
+site = ["dep:regen-render", "regen-render/site"]
+graph = ["dep:regen-render", "regen-render/graph"]
+diagram = ["dep:regen-render", "regen-render/diagram"]
+watch = ["site", "regen-dev/refresh"]
+watch-http = ["watch", "regen-dev/http", "regen-dev/inspection", "dep:tokio"]
+# Syntax classes for fenced code in known languages, with their shared token stylesheet.
+highlight = ["dep:regen-render", "regen-render/highlight"]
+# The Terminess subset, its licence, provenance and coverage, and its @font-face rules.
+fonts = ["dep:regen-render", "regen-render/fonts"]
+documentation = ["site", "diagram", "toml", "highlight", "fonts", "regen-render/exploration", "regen-render/terms", "regen-render/review", "watch-http", "dep:pulldown-cmark", "regen-dev/editor", "dep:toml"]
+# `regen mcp`: the operations of `regen capabilities` as Model Context Protocol tools on stdin and stdout.
+# In the default build and the packaged `selected` profile; it selects no dependency.
+mcp = []
+imports = ["dep:ctrlc", "markdown", "toml", "yaml", "jsonl", "regen-formats/requirement-set", "regen-formats/report-map"]
+
+[dependencies]
+ctrlc = { version = "3.5", optional = true }
+regen-core.workspace = true
+regen-formats = { workspace = true, features = ["json"] }
+regen-build = { workspace = true, features = ["json"] }
+serde_json.workspace = true
+serde.workspace = true
+regen-render = { workspace = true, optional = true }
+regen-dev = { workspace = true, features = ["editor"] }
+tokio = { version = "=1.54.1", optional = true, default-features = false, features = ["rt", "net", "time"] }
+pulldown-cmark = { workspace = true, optional = true }
+toml = { workspace = true, optional = true }
+
+[dev-dependencies]
+regex.workspace = true
+serde.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+dead_code_pub_in_binary = "warn"
+unused_qualifications = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+ambiguous_negative_literals = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(regen_api_no_source)"] }
+
+[lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+pedantic = { level = "allow", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "warn"
+indexing_slicing = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+map_err_ignore = "warn"
+unused_result_ok = "warn"
+ignore_without_reason = "warn"
+non_std_lazy_statics = "warn"
+
+[lints.cargo]
+unused_dependencies = "deny"
+
+[package.metadata.critx-guidelines.deviations.rust.unexpected_cfgs]
+value = { level = "warn", check-cfg = ["cfg(kani)", "cfg(regen_api_no_source)"] }
+reason = "J-PLATFORM: rustdoc 1.100.0 keeps --html-no-source unstable, so the public API build sets regen_api_no_source."

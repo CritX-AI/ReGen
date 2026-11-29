@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: Apache-2.0
+// Local WebDriver transport for the retained Playwright-shaped viewport scenario.
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import net from "node:net";
+const R = tmpdir(), delay = (n) => new Promise((r) => setTimeout(r, n));
+export const firefox = {
+  async launch({ executablePath, reducedMotion = true }) {
+    const listener = net.createServer();
+    await new Promise((r) => listener.listen(0, "127.0.0.1", r));
+    const port = listener.address().port;
+    await new Promise((r) => listener.close(r));
+    const profile = mkdtempSync(join(R, "gecko-full-"));
+    const proc = spawn(process.env.GECKODRIVER || "geckodriver", ["--port", String(port), "--allow-system-access", "--profile-root", profile], {
+      stdio: ["ignore","inherit","inherit"],
+    });
+    let session = "", ws, id = 0, tabs;
+    const wait = new Map();
+    const api = async (method, path, body) => {
+      const r = await fetch(`http://127.0.0.1:${port}${session}${path}`, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const v = (await r.json()).value;
+      if (!r.ok) throw Error([v?.error, v?.message || r.status].filter(Boolean).join(": "));
+      return v;
+    };
+    const close = async () => {
+      try {
+        ws?.close();
+        if (session) await api("DELETE", "");
+      } finally {
+        proc.kill();
+        rmSync(profile, { recursive: true, force: true });
+      }
+    };
+    const bidi = (method, params) =>
+      new Promise((r, j) => {
+        wait.set(++id, (m) => m.type === "success" ? r(m.result) : j(Error(m.message)));
+        ws.send(JSON.stringify({ id, method, params }));
+      });
+    try {
+      for (let i = 0; i < 50; i++) {
+        try {
+          await api("GET", "/status");
+          break;
+        } catch {
+          await delay(100);
+        }
+      }
+      const v = await api("POST", "/session", {
+        capabilities: {
+          alwaysMatch: {
+            browserName: "firefox",
+            webSocketUrl: true,
+            "moz:firefoxOptions": {
+              binary: executablePath,
+              args: ["-headless"],
+              prefs: {
+                // These local pages need one content process, not a spare pool on the headless runner.
+                "dom.ipc.processPrelaunch.enabled": false,
+                "dom.ipc.processCount": 1,
+                "fission.autostart": false,
+                "media.utility-process.enabled": false,
+                "layout.css.stylo-threads": 1,
+                "layers.acceleration.disabled": true,
+                "ui.prefersReducedMotion": Number(reducedMotion),
+                "general.smoothScroll": false,
+                "apz.fling_min_velocity_threshold": "10000",
+                "dom.w3c_touch_events.enabled": 1,
+                "dom.maxtouchpoints.testing.value": 5,
+                "apz.allow_zooming": true,
+                "apz.gtk.touchpad_pinch.enabled": true,
+                "network.captive-portal-service.enabled": false,
+                "network.proxy.type": 1,
+                "network.proxy.http": "127.0.0.1",
+                "network.proxy.http_port": 1,
+                "network.proxy.ssl": "127.0.0.1",
+                "network.proxy.ssl_port": 1,
+                "network.connectivity-service.enabled": false,
+                "app.update.auto": false,
+              },
+            },
+          },
+        },
+      });
+      session = "/session/" + v.sessionId;
+      ws = new WebSocket(v.capabilities.webSocketUrl);
+      await new Promise((r, j) => {
+        ws.onopen = r;
+        ws.onerror = j;
+      });
+      ws.onmessage = (e) => {
+        const m = JSON.parse(e.data);
+        if (wait.has(m.id)) {
+          wait.get(m.id)(m);
+          wait.delete(m.id);
+        }
+      };
+      await bidi("session.subscribe", { events: ["log.entryAdded"] });
+      tabs = [await api("GET", "/window")];
+    } catch (e) {
+      await close();
+      throw e;
+    }
+    const listeners = new Map();
+    ws.addEventListener("message", (e) => {
+      const m = JSON.parse(e.data);
+      if (m.method === "log.entryAdded" && m.params.type === "javascript") {
+        listeners.get(m.params.source.context)?.(Error(m.params.text));
+      }
+    });
+    let active = tabs[0];
+    const act = (...actions) => api("POST", "/actions", { actions });
+    const ptr = (actions, id = "mouse", type = "mouse") => ({
+      id,
+      type: "pointer",
+      parameters: { pointerType: type },
+      actions,
+    });
+    const keycode = {
+      Backspace: "\uE003",
+      Control: "\uE009",
+      Shift: "\uE008",
+      Enter: "\uE007",
+      Tab: "\uE004",
+      Escape: "\uE00C",
+      ArrowLeft: "\uE012",
+      ArrowUp: "\uE013",
+      ArrowDown: "\uE015",
+      ArrowRight: "\uE014",
+      PageUp: "\uE00E",
+      PageDown: "\uE00F",
+      End: "\uE010",
+      Home: "\uE011",
+    };
+    const key = (type, k) => ({ type, value: keycode[k] || k });
+    const keys = (...a) => act({ type: "key", id: "keys", actions: a });
+    const press = async k => {
+      const a = k.split("+").filter(Boolean);
+      if (!a.length) a.push("+");
+      await keys(...a.map(k => key("keyDown", k)), ...a.reverse().map(k => key("keyUp", k)));
+    };
+    return {
+      close,
+      loseSession: () => api("DELETE", ""),
+      async newPage({ viewport: { width, height } }) {
+        const { handle } = await api("POST", "/window/new", { type: "tab" });
+        tabs.push(handle);
+        await api("POST", "/window", { handle });
+        active = handle;
+        const activate = async () => {
+          if (active !== handle) {
+            await api("POST", "/window", { handle });
+            active = handle;
+          }
+        };
+        const setViewportSize = viewport => bidi("browsingContext.setViewport", { context: handle, viewport });
+        await setViewportSize({ width, height });
+        let url = "", x = 0, y = 0;
+        const evaluate = async (body, ...args) => {
+          await activate();
+          let value = await api("POST", "/execute/async", {
+            script:
+              `const done=arguments[arguments.length-1];Promise.resolve().then(()=>{${body}}).then(x=>done({x},null),e=>done({error:String(e)}));`,
+            args,
+          });
+          if (value.error) throw Error(value.error);
+          return value.x;
+        };
+        const call = (fn, arg) =>
+          typeof fn === "string"
+            ? evaluate(fn.replace(/\n\(async\(\)=>/, "\nreturn (async()=>"))
+            : evaluate(`return (${fn})(arguments[0])`, arg ?? null);
+        const loc = (sels, visible = false) => {
+          const expr = sels.reduce(
+            (v, s) =>
+              `[...${v}.querySelectorAll(${JSON.stringify(s)})]${
+                visible
+                  ? ".filter(n=>n.checkVisibility({visibilityProperty:true})&&n.getBoundingClientRect().height>0)"
+                  : ""
+              }[0]`,
+            "document",
+          );
+          const run = (fn, arg) => evaluate(`let n=${expr};return (${fn})(n,arguments[0])`, arg ?? null);
+          const point = () =>
+            run((n) => {
+              const r = n.getBoundingClientRect(),
+                l = Math.max(0, r.left),
+                t = Math.max(0, r.top),
+                right = Math.min(innerWidth, r.right),
+                bottom = Math.min(innerHeight, r.bottom),
+                link = n.closest("a,button,summary");
+              const hit = (x, y) => {
+                const h = document.elementFromPoint(x, y);
+                return h && (n.contains(h) || (link && link.contains(h)));
+              };
+              const cx = Math.floor((l + right) / 2), cy = Math.floor((t + bottom) / 2);
+              if (hit(cx, cy)) return { x: cx, y: cy };
+              for (let y = Math.ceil(t); y < bottom; y += 3) {
+                for (let x = Math.ceil(l); x < right; x += 3) if (hit(x, y)) return { x, y };
+              }
+              throw Error(
+                "No painted hit target: " +
+                  JSON.stringify([
+                    n.outerHTML.slice(0, 200),
+                    r.toJSON(),
+                    document.elementFromPoint(cx, cy)?.outerHTML.slice(0, 200),
+                    n.parentElement.getBoundingClientRect().toJSON(),
+                    n.closest("dialog")?.open,
+                  ]),
+              );
+            });
+          const hover = async () => {
+            let p = await point();
+            await mouse.move(p.x, p.y);
+          };
+          return {
+            locator: (s) => loc([...sels, s], visible),
+            first: () => loc(sels, visible),
+            filter: () => loc(sels, true),
+            evaluate: async (fn, arg) => {
+              const value = await run(fn, arg);
+              return Array.isArray(value) ? value.map((x) => x === null ? Infinity : x) : value;
+            },
+            boundingBox: () => run((n) => n ? n.getBoundingClientRect().toJSON() : null),
+            count: () => run((n) => +!!n),
+            waitFor: async () => {
+              if (!await run((n) => !!n)) throw Error("missing " + sels.join(" "));
+            },
+            scrollIntoViewIfNeeded: () =>
+              run(async (n) => {
+                const ratio = await new Promise((r) => {
+                  const o = new IntersectionObserver((a) => {
+                    o.disconnect();
+                    r(a[0].intersectionRatio);
+                  });
+                  o.observe(n);
+                });
+                const r = n.getBoundingClientRect(),
+                  hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                if (ratio < .999 || !n.contains(hit)) {
+                  n.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+                }
+              }),
+            getAttribute: (k) => run((n, k) => n.getAttribute(k), k),
+            hover,
+            click: async () => {
+              await hover();
+              await mouse.down();
+              await mouse.up();
+            },
+            press: async (k) => {
+              await run((n) => n.focus({ preventScroll: true }));
+              await press(k);
+            },
+            selectOption: ({ index }) =>
+              run((n, i) => {
+                n.selectedIndex = i;
+                n.dispatchEvent(new Event("change", { bubbles: true }));
+              }, index),
+          };
+        };
+        const mouse = {
+          move: async (a, b) => {
+            x = Math.round(a);
+            y = Math.round(b);
+            await act(ptr([{ type: "pointerMove", x, y, duration: 0 }]));
+          },
+          down: ({button} = {}) => act(ptr([{ type: "pointerDown", button: button === "middle" ? 1 : 0 }])),
+          up: ({button} = {}) => act(ptr([{ type: "pointerUp", button: button === "middle" ? 1 : 0 }])),
+          wheel: (dx, dy) =>
+            act({
+              id: "wheel",
+              type: "wheel",
+              actions: [{ type: "scroll", x, y, deltaX: dx, deltaY: dy, duration: 48 }],
+            }),
+        };
+        const nativeTouch = async (type, v, last) => {
+          const offset = await call(() => [mozInnerScreenX, mozInnerScreenY, devicePixelRatio]);
+          await api("POST", "/moz/context", { context: "chrome" });
+          try {
+            for (const pt of (v.touchPoints.length ? v.touchPoints : last)) {
+              const data = {
+                x: Math.round((offset[0] + pt.x) * offset[2]),
+                y: Math.round((offset[1] + pt.y) * offset[2]),
+                id: pt.id + 1,
+                type,
+              };
+              const res = await api("POST", "/execute/async", {
+                script:
+                  `const p=arguments[0],cb=arguments[1],u=window.windowUtils;try{u.sendNativeTouchPoint(p.id,p.type==='touchEnd'?u.TOUCH_REMOVE:u.TOUCH_CONTACT,p.x,p.y,p.type==='touchEnd'?0:1,0,()=>cb('ok'))}catch(e){cb(String(e))}`,
+                args: [data],
+              });
+              if (res !== "ok") throw Error(res);
+            }
+          } finally {
+            await api("POST", "/moz/context", { context: "content" });
+          }
+        };
+        const touchSession = () => {
+          let last = [];
+          return {
+            detach: async () => {},
+            send: async (_, v) => {
+              if (v.type === "touchStart") {
+                await call(() =>
+                  new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))
+                );
+              }
+              await nativeTouch(v.type, v, last);
+              if (v.type !== "touchEnd") await delay(35);
+              last = v.touchPoints;
+              if (v.type === "touchEnd") {
+                await call(() =>
+                  new Promise((resolve) => {
+                    let prev = scrollY, same = 0;
+                    function frame() {
+                      same = prev === scrollY ? same + 1 : 0;
+                      prev = scrollY;
+                      if (same >= 8) resolve();
+                      else requestAnimationFrame(frame);
+                    }
+                    requestAnimationFrame(frame);
+                  })
+                );
+              }
+            },
+          };
+        };
+        return {
+          setViewportSize,
+          async chainAccessibility(expected=[]){
+            await activate();await api('POST','/moz/context',{context:'chrome'});
+            try{return await api('POST','/execute/async',{args:[expected],script:`
+              const [expected,done]=arguments,svc=Cc['@mozilla.org/accessibilityService;1'].getService(Ci.nsIAccessibilityService);
+              const walk=(a,inside,result)=>{if(!a)return;inside ||= svc.getStringRole(a.role)==='application' && a.name==='Chain overview';if(inside)result.push([svc.getStringRole(a.role),a.name]);for(let c=a.firstChild;c;c=c.nextSibling)walk(c,inside,result)};
+              const start=Date.now();function sample(){const result=[];walk(svc.getAccessibleFor(gBrowser.selectedBrowser),false,result);if(result.length>1&&expected.every(name=>result.some(n=>n[1]===name))||Date.now()-start>2000)done(result);else setTimeout(sample,50)}sample();`})}
+            finally{await api('POST','/moz/context',{context:'content'})}
+          },
+          screenshot: async ({ path }) => writeFileSync(path, Buffer.from(await api("GET", "/screenshot"), "base64")),
+          locator: (s) => loc([s]),
+          evaluate: call,
+          mouse,
+          keyboard: { press, down: (k) => keys(key("keyDown", k)), up: (k) => keys(key("keyUp", k)) },
+          context: () => ({ newCDPSession: touchSession }),
+          waitForFunction: async (fn, arg, { timeout = 3500 } = {}) => {
+            for (let end = Date.now() + timeout; Date.now() < end;) {
+              if (await call(fn, arg)) return;
+              await delay(40);
+            }
+            throw Error("predicate timed out: " + fn);
+          },
+          waitForSelector: async (s) => {
+            if (!await loc([s]).count()) throw Error("missing " + s);
+          },
+          goto: async (u) => {
+            url = u;
+            await api("POST", "/url", { url: u });
+          },
+          url: () => url,
+          reload: () => api("POST", "/refresh", {}),
+          setContent: (s) => evaluate("document.open();document.write(arguments[0]);document.close()", s),
+          on: (type, fn) => {
+            if (type !== "pageerror") throw Error(type);
+            listeners.set(handle, fn);
+          },
+          setDefaultTimeout: (n) => api("POST", "/timeouts", { script: n }),
+          close: async () => {
+            await activate();
+            await api("DELETE", "/window");
+            tabs.pop();
+            active = tabs.at(-1);
+            await api("POST", "/window", { handle: active });
+          },
+        };
+      },
+    };
+  },
+};

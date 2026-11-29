@@ -1,0 +1,4 @@
+{"format":"regen.records-mapping/1","sets":[{"records":"/requirements","type":"req","id":"id","text":"text","links":{"verification":{"type":"verifies","direction":"incoming","endpoints":{"mint":"test"}}},
+"attributes":{"scope":"string","status":"string","weight":"real","rank":"integer","safety":"boolean","due":"date","tags":"list","note":"text"},"exclude":["internal"],"document":{"id":"SRS","title":"Requirements"}},
+{"records":"/runs","type":"run","id":"name","attributes":{"exit_code":"integer"},"links":{"passed":{"type":"passed","direction":"incoming","endpoints":{"mint":"test"}},"follows":{"type":"follows","direction":"outgoing","endpoints":"existing"},"see":{"type":"see","direction":"outgoing"}}}],
+"minted":{"test":{"document":{"id":"VER","title":"Verification"}}}}

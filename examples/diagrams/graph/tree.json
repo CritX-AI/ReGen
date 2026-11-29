@@ -1,0 +1,34 @@
+{
+  "format": "regen.diagram/1",
+  "id": "regen-product-decomposition",
+  "title": "ReGen product decomposition",
+  "description": "An authored structural decomposition with stable block IDs; it is not a dependency graph, code audit or conformance claim.",
+  "root": "decomposition",
+  "views": [{
+    "id": "decomposition",
+    "title": "Separate source, presentation and integration",
+    "description": "Each child has exactly one parent, and each parent is centered over its own bounded subtree.",
+    "size": "fit",
+    "layout": {"kind": "tree", "root": "RG", "direction": "down"},
+    "nodes": [
+      {"id": "RG", "label": "ReGen", "focal": true, "description": "Product structure only; no module dependency or execution claim."},
+      {"id": "RG-SRC", "label": "Source handling", "technical": "authored input"},
+      {"id": "RG-RENDER", "label": "Presentation", "technical": "pure component"},
+      {"id": "RG-NATIVE", "label": "Native integration", "technical": "normal operation"},
+      {"id": "RG-SRC-MD", "label": "Markdown source", "data": {"kind": "component", "role": "input"}},
+      {"id": "RG-RENDER-DGM", "label": "Diagram rendering", "technical": "regen-render::diagram"},
+      {"id": "RG-NATIVE-PROV", "label": "Provider interface"},
+      {"id": "RG-NATIVE-CLI", "label": "Command interface", "technical": "regen diagram"}
+    ],
+    "edges": [
+      {"id": "rg-src", "from": "RG", "to": "RG-SRC"},
+      {"id": "rg-render", "from": "RG", "to": "RG-RENDER"},
+      {"id": "rg-native", "from": "RG", "to": "RG-NATIVE"},
+      {"id": "src-md", "from": "RG-SRC", "to": "RG-SRC-MD"},
+      {"id": "render-dgm", "from": "RG-RENDER", "to": "RG-RENDER-DGM"},
+      {"id": "native-provider", "from": "RG-NATIVE", "to": "RG-NATIVE-PROV"},
+      {"id": "native-cli", "from": "RG-NATIVE", "to": "RG-NATIVE-CLI"}
+    ],
+    "notes": ["Stable node IDs appear as block tags. Complete descriptions and technical names remain in the semantic details.", "The tree has three levels and four nodes on its broadest level; the contract permits four levels and five per level. Cross-block dependencies belong in a dependency graph instead."]
+  }]
+}

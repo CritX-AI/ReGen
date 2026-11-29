@@ -1,0 +1,284 @@
+{
+  "limits": {
+    "mapping_bytes": 65536,
+    "report_bytes": 4194304,
+    "steps": 64,
+    "rows": 100000,
+    "work": 16000000,
+    "output_bytes": 8388608
+  },
+  "sources": [
+    {
+      "uri": "counts_cases.py",
+      "sha256": "de9d043913a22689d0a6234615fd4fd8c4908070a9c70feeb1902774b5c3c4a6",
+      "length": 89
+    }
+  ],
+  "junit_line_base": 0,
+  "format": "regen.mapped-report/1",
+  "dialect": "junit",
+  "rows": [
+    {
+      "bytes": {
+        "start": 155,
+        "end": 352
+      },
+      "fields": {
+        "body": {
+          "value": "got 1 & expected 0",
+          "bytes": {
+            "start": 304,
+            "end": 326
+          }
+        },
+        "case": {
+          "value": "empty",
+          "bytes": {
+            "start": 171,
+            "end": 176
+          }
+        },
+        "class": {
+          "value": "Counts",
+          "bytes": {
+            "start": 189,
+            "end": 195
+          }
+        },
+        "file": {
+          "value": "counts_cases.py",
+          "bytes": {
+            "start": 216,
+            "end": 231
+          }
+        },
+        "line": {
+          "value": "0",
+          "bytes": {
+            "start": 239,
+            "end": 240
+          }
+        },
+        "outcome": {
+          "value": "failed",
+          "bytes": {
+            "start": 250,
+            "end": 257
+          }
+        },
+        "suite": {
+          "value": "counts",
+          "bytes": {
+            "start": 142,
+            "end": 148
+          }
+        },
+        "text": {
+          "value": "expected zero",
+          "bytes": {
+            "start": 267,
+            "end": 280
+          }
+        },
+        "time": {
+          "value": "0.002",
+          "bytes": {
+            "start": 203,
+            "end": 208
+          }
+        },
+        "type": {
+          "value": "AssertionError",
+          "bytes": {
+            "start": 288,
+            "end": 302
+          }
+        }
+      },
+      "locations": [
+        {
+          "basis": {
+            "value": "lines",
+            "bytes": {
+              "start": 239,
+              "end": 240
+            }
+          },
+          "byte_end": {
+            "value": 17,
+            "bytes": {
+              "start": 239,
+              "end": 240
+            }
+          },
+          "byte_start": {
+            "value": 0,
+            "bytes": {
+              "start": 239,
+              "end": 240
+            }
+          },
+          "file": {
+            "value": "counts_cases.py",
+            "bytes": {
+              "start": 216,
+              "end": 231
+            }
+          }
+        }
+      ],
+      "case": {
+        "suite": "counts",
+        "classname": "Counts",
+        "name": "empty",
+        "outcome": "failed",
+        "message": "expected zero"
+      }
+    },
+    {
+      "non_file_locations": 1,
+      "bytes": {
+        "start": 357,
+        "end": 414
+      },
+      "fields": {
+        "case": {
+          "value": "single",
+          "bytes": {
+            "start": 373,
+            "end": 379
+          }
+        },
+        "class": {
+          "value": "Counts",
+          "bytes": {
+            "start": 392,
+            "end": 398
+          }
+        },
+        "suite": {
+          "value": "counts",
+          "bytes": {
+            "start": 142,
+            "end": 148
+          }
+        },
+        "time": {
+          "value": "0.001",
+          "bytes": {
+            "start": 406,
+            "end": 411
+          }
+        }
+      },
+      "locations": [],
+      "case": {
+        "suite": "counts",
+        "classname": "Counts",
+        "name": "single"
+      }
+    },
+    {
+      "non_file_locations": 1,
+      "bytes": {
+        "start": 463,
+        "end": 561
+      },
+      "fields": {
+        "body": {
+          "value": "store offline",
+          "bytes": {
+            "start": 529,
+            "end": 542
+          }
+        },
+        "case": {
+          "value": "read",
+          "bytes": {
+            "start": 479,
+            "end": 483
+          }
+        },
+        "outcome": {
+          "value": "error",
+          "bytes": {
+            "start": 486,
+            "end": 491
+          }
+        },
+        "suite": {
+          "value": "storage",
+          "bytes": {
+            "start": 449,
+            "end": 456
+          }
+        },
+        "text": {
+          "value": "cannot read",
+          "bytes": {
+            "start": 516,
+            "end": 527
+          }
+        },
+        "type": {
+          "value": "IOError",
+          "bytes": {
+            "start": 498,
+            "end": 505
+          }
+        }
+      },
+      "locations": [],
+      "case": {
+        "suite": "storage",
+        "name": "read",
+        "outcome": "error",
+        "message": "cannot read"
+      }
+    },
+    {
+      "non_file_locations": 1,
+      "bytes": {
+        "start": 600,
+        "end": 667
+      },
+      "fields": {
+        "case": {
+          "value": "remote",
+          "bytes": {
+            "start": 616,
+            "end": 622
+          }
+        },
+        "outcome": {
+          "value": "skipped",
+          "bytes": {
+            "start": 625,
+            "end": 632
+          }
+        },
+        "suite": {
+          "value": "optional",
+          "bytes": {
+            "start": 583,
+            "end": 591
+          }
+        },
+        "text": {
+          "value": "no endpoint",
+          "bytes": {
+            "start": 642,
+            "end": 653
+          }
+        }
+      },
+      "locations": [],
+      "case": {
+        "suite": "optional",
+        "name": "remote",
+        "outcome": "skipped",
+        "message": "no endpoint"
+      }
+    }
+  ]
+}

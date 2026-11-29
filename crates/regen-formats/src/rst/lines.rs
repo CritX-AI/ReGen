@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Lines as Docutils reads them: tabs expanded to 8-column stops, form feed and vertical tab read as a
+//! space, trailing white space dropped (Docutils 0.23 `statemachine.string2lines`, called by the RST parser
+//! with `tab_width=8, convert_whitespace=True`). Every column keeps the byte it came from.
+//!
+//! Python's `str.splitlines` also ends a line at a lone carriage return, at U+001C to U+001E, U+0085,
+//! U+2028 and U+2029. A file that holds one of these, or a NUL (which Docutils uses to mark an escape), is
+//! refused: the profile reads LF and CRLF line ends.
+use regen_core::{Error, Result};
+
+pub(crate) fn unsupported(message: impl Into<String>, offset: usize) -> Error {
+    Error::invalid("rst_syntax_unsupported", message).at(offset)
+}
+
+/// The white space of Python's `str.isspace` beyond ASCII space and line feed, which Docutils' patterns
+/// (`\s`) and `str.strip` read as white space.
+pub(crate) fn unicode_space(c: char) -> bool {
+    matches!(
+        c,
+        '\x1f' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+    )
+}
+pub(crate) fn space(c: char) -> bool {
+    c == ' ' || c == '\n' || unicode_space(c)
+}
+
+pub(crate) struct Line {
+    /// The line with tabs expanded and trailing white space dropped.
+    pub text: String,
+    /// The byte of the artifact where the line starts.
+    pub start: usize,
+    /// For a line with a tab: the byte, relative to `start`, of each byte of `text` and of its end.
+    map: Option<Box<[u32]>>,
+}
+impl Line {
+    /// The byte of the artifact at a column (a byte index into `text`; a column past the end is the end).
+    pub fn at(&self, column: usize) -> usize {
+        let column = column.min(self.text.len());
+        match &self.map {
+            Some(map) => self.start + map[column] as usize,
+            None => self.start + column,
+        }
+    }
+}
+/// Split a document into lines. `base` is the byte where `source` starts in the artifact (after a byte order mark).
+pub(crate) fn split(source: &str, base: usize) -> Result<Vec<Line>> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let bytes = source.as_bytes();
+    while start <= source.len() {
+        let end = bytes[start..]
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map_or(source.len(), |at| start + at);
+        let raw = &source[start..if end > start && bytes[end - 1] == b'\r' {
+            end - 1
+        } else {
+            end
+        }];
+        let (mut text, mut map, mut column) =
+            (String::with_capacity(raw.len()), None::<Vec<u32>>, 0usize);
+        for (at, c) in raw.char_indices() {
+            match c {
+                '\t' => {
+                    let map = map.get_or_insert_with(|| (0..text.len() as u32).collect());
+                    let width = 8 - column % 8;
+                    for _ in 0..width {
+                        text.push(' ');
+                        map.push(at as u32);
+                    }
+                    column += width;
+                    continue;
+                }
+                '\x0b' | '\x0c' => text.push(' '),
+                '\0' | '\r' | '\x1c'..='\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}' => {
+                    return Err(unsupported(
+                        format!(
+                            "the character U+{:04X} ends a line for Docutils or is its escape mark; the profile reads LF and CRLF line ends",
+                            c as u32
+                        ),
+                        base + start + at,
+                    ));
+                }
+                c => text.push(c),
+            }
+            if let Some(map) = &mut map {
+                for byte in 0..c.len_utf8() {
+                    map.push((at + byte) as u32);
+                }
+            }
+            column += 1;
+        }
+        // `str.rstrip` drops every white space character at the end, so a line of U+2009 alone is a blank line.
+        let kept = text
+            .trim_end_matches(|c: char| c == ' ' || unicode_space(c))
+            .len();
+        text.truncate(kept);
+        if let Some(c) = text.chars().next().filter(|c| unicode_space(*c)) {
+            // Python counts it as indentation (`str.lstrip`); the profile measures indentation in spaces and does not guess.
+            return Err(unsupported(
+                format!(
+                    "a line starts with the white space character U+{:04X}",
+                    c as u32
+                ),
+                base + start,
+            ));
+        }
+        let map = map.map(|mut map| {
+            map.truncate(kept);
+            map.push(map.last().map_or(0, |last| *last + 1).min(raw.len() as u32));
+            map.into_boxed_slice()
+        });
+        lines.push(Line {
+            text,
+            start: base + start,
+            map,
+        });
+        if end == source.len() {
+            break;
+        }
+        start = end + 1;
+    }
+    // A final line end does not open another line.
+    if source.ends_with('\n') || source.is_empty() {
+        lines.pop();
+    }
+    Ok(lines)
+}

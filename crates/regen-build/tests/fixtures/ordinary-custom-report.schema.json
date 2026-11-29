@@ -1,0 +1,1 @@
+{"type":"object","properties":{"format":{"const":"opaque.report/1"},"verdict":{"enum":["pass","fail"]}},"required":["format","verdict"],"additionalProperties":false}

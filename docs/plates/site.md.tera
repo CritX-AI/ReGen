@@ -1,0 +1,5 @@
+| Language | Page | Content | Layout |
+| --- | --- | --- | --- |
+{% for page in data.pages -%}
+| {{ page.language }} | {{ page.translation_id }} | `{{ page.data }}` | `{{ page.template }}` |
+{% endfor %}

@@ -1,0 +1,282 @@
+{
+ "requirements": [
+  {
+   "id": "AMR-R01",
+   "text": "Motion shall be inhibited on boot until manually acknowledged at standstill.",
+   "verification": [
+    "test_boot_inhibits_motion",
+    "test_manual_reset_at_standstill"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "AMR-R02",
+   "text": "Requested and measured speeds shall be within 0 to 1000 mm/s; payload shall be within 0 to 150 kg.",
+   "verification": [
+    "test_speed_and_payload_boundary"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "AMR-R03",
+   "text": "Motion shall require conservative clearance for the greater of measured and requested speeds.",
+   "verification": [
+    "test_calculated_distance",
+    "test_distance_boundary",
+    "test_actual_speed_dominates_command",
+    "test_monotonic_clearance"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "AMR-R04",
+   "text": "Scanner age above 100 ms or cycle completion above 20 ms shall inhibit motion.",
+   "verification": [
+    "test_stale_scanner_boundary",
+    "test_deadline_miss"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "AMR-R05",
+   "text": "Any protective or invalid-input condition shall latch a stop until manual safe reset.",
+   "verification": [
+    "test_no_automatic_restart",
+    "test_malformed_fail_closed",
+    "test_environment_interlocks"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "AMR-R06",
+   "text": "Missing release approval, incompatible configuration or overdue maintenance shall inhibit motion and reset.",
+   "verification": [
+    "test_release_compatibility_and_maintenance"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "AMR-R07",
+   "text": "Retirement shall prevent motion and reset for the lifetime of the gate instance.",
+   "verification": [
+    "test_retirement_irreversible"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "AMR-R08",
+   "text": "The clearance function shall reject all input outside its declared domain.",
+   "verification": [
+    "test_out_of_domain_formula_rejected"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "AMR-R09",
+   "text": "Published illustrative process metrics shall be reproducible from the supplied synthetic event ledger.",
+   "verification": [
+    "test_public_metrics_reproducible",
+    "test_public_metrics_missing_exposure_unknown",
+    "test_public_metrics_reject_unimplemented_correction"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  }
+ ],
+ "runs": [
+  {
+   "project": "amr",
+   "domain": "industrial_robot",
+   "command": [
+    "bash",
+    "run.sh"
+   ],
+   "working_directory": "amr",
+   "started_utc": "2026-11-06T19:32:20.003520+00:00",
+   "completed_utc": "2026-11-06T19:32:20.134265+00:00",
+   "exit_code": 0,
+   "status": "passed",
+   "source_hashes": {
+    "amr/README.md": "895102456540e559300f1000029873d085b92d1327435eeaa077a54bf6106054",
+    "amr/envelope.py": "8c20a75510561773a12be88761012a19e311bef93895a5a3b12e12e4738ff817",
+    "amr/metrics.py": "4805030420cba29e084171386df6598eaf52a377653c4ca9889ab3d5c54f2f0d",
+    "amr/public_events.json": "dca4570cbd0d862cc0562e9c7aca258ba4fd05f10d129d630d83265a7413d8de",
+    "amr/public_metrics.json": "7d7ac4de55d207aab687e227e3c22a2cfabbe93d9e6f786f2d4582d27413b524",
+    "amr/requirements.json": "d7f5a78d998d4703255f7979cb7d31f3bec51c37fce539ffe758f5ab163a9769",
+    "amr/run.sh": "c7eda6b90596d30cfbd8258e57097042b4228b7e3e4e4236e9aeac5a00e5a828",
+    "amr/run_tests.py": "718164ad709e340df5f34db803a3eaacb21d55ce829c8c4bd9e7e0ba7b657b3f",
+    "amr/scenario.md": "28924c1f1aceccf6b85a9255f58ab5f3728124f160df9c18bff57d50bddd4c68",
+    "amr/sources.json": "87b27a94b1627e380f48752f1ed64099ce6629f39d892d0564941f027aafc0e1",
+    "amr/test_envelope.py": "00ca85cd23f48117e1dc7b43496e69361be914d8a3c1fabb6ec03fede9526c5b",
+    "amr/test_metrics.py": "b39577350bb428186193d071b6abe3b98b52d2c137584257670edff34306bc69"
+   },
+   "source_changed_during_run": [],
+   "host_build_artifact_hashes": {},
+   "schema_errors": [],
+   "passed_tests": [
+    "test_actual_speed_dominates_command",
+    "test_boot_inhibits_motion",
+    "test_calculated_distance",
+    "test_deadline_miss",
+    "test_distance_boundary",
+    "test_environment_interlocks",
+    "test_malformed_fail_closed",
+    "test_manual_reset_at_standstill",
+    "test_monotonic_clearance",
+    "test_no_automatic_restart",
+    "test_out_of_domain_formula_rejected",
+    "test_public_metrics_missing_exposure_unknown",
+    "test_public_metrics_reject_unimplemented_correction",
+    "test_public_metrics_reproducible",
+    "test_release_compatibility_and_maintenance",
+    "test_retirement_irreversible",
+    "test_speed_and_payload_boundary",
+    "test_stale_scanner_boundary"
+   ],
+   "stdout": {
+    "file": "amr.stdout.txt",
+    "sha256": "43208a52bea201520473cf382cf3265938bcfc162956dd972425a2bca7aa61db"
+   },
+   "stderr": {
+    "file": "amr.stderr.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "requirements": [
+    {
+     "requirement_id": "AMR-R01",
+     "text": "Motion shall be inhibited on boot until manually acknowledged at standstill.",
+     "domain": "industrial_robot",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_boot_inhibits_motion",
+      "test_manual_reset_at_standstill"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AMR-R02",
+     "text": "Requested and measured speeds shall be within 0 to 1000 mm/s; payload shall be within 0 to 150 kg.",
+     "domain": "industrial_robot",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_speed_and_payload_boundary"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AMR-R03",
+     "text": "Motion shall require conservative clearance for the greater of measured and requested speeds.",
+     "domain": "industrial_robot",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_calculated_distance",
+      "test_distance_boundary",
+      "test_actual_speed_dominates_command",
+      "test_monotonic_clearance"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AMR-R04",
+     "text": "Scanner age above 100 ms or cycle completion above 20 ms shall inhibit motion.",
+     "domain": "industrial_robot",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_stale_scanner_boundary",
+      "test_deadline_miss"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AMR-R05",
+     "text": "Any protective or invalid-input condition shall latch a stop until manual safe reset.",
+     "domain": "industrial_robot",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_no_automatic_restart",
+      "test_malformed_fail_closed",
+      "test_environment_interlocks"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AMR-R06",
+     "text": "Missing release approval, incompatible configuration or overdue maintenance shall inhibit motion and reset.",
+     "domain": "industrial_robot",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_release_compatibility_and_maintenance"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AMR-R07",
+     "text": "Retirement shall prevent motion and reset for the lifetime of the gate instance.",
+     "domain": "industrial_robot",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_retirement_irreversible"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AMR-R08",
+     "text": "The clearance function shall reject all input outside its declared domain.",
+     "domain": "industrial_robot",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_out_of_domain_formula_rejected"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "AMR-R09",
+     "text": "Published illustrative process metrics shall be reproducible from the supplied synthetic event ledger.",
+     "domain": "industrial_robot",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_public_metrics_reproducible",
+      "test_public_metrics_missing_exposure_unknown",
+      "test_public_metrics_reject_unimplemented_correction"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    }
+   ]
+  }
+ ]
+}

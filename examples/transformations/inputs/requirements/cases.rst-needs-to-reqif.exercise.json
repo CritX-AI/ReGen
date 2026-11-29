@@ -1,0 +1,126 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "Sphinx-Needs RST to ReqIF: every rule",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "lock",
+   "input": "inputs/requirements/lock.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "rich",
+   "label": "rich",
+   "input": "inputs/requirements/witness/rich.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "role",
+   "label": "role",
+   "input": "inputs/requirements/witness/role.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "link",
+   "label": "link",
+   "input": "inputs/requirements/witness/link.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "nested",
+   "label": "nested",
+   "input": "inputs/requirements/witness/nested.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "carried-outside",
+   "label": "carried unit",
+   "input": "inputs/requirements/witness/carried-outside.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "project",
+   "label": "project",
+   "input": "inputs/requirements/witness/project.rst",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "unlabelled",
+   "label": "unlabelled",
+   "input": "inputs/requirements/witness/unlabelled.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "needs_reqif_identifier"
+   }
+  },
+  {
+   "id": "condition",
+   "label": "condition",
+   "input": "inputs/requirements/witness/condition.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "needs_link_condition"
+   }
+  },
+  {
+   "id": "directive",
+   "label": "directive",
+   "input": "inputs/requirements/witness/directive.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_reqif_content_directive"
+   }
+  },
+  {
+   "id": "out-of-bounds",
+   "label": "out of bounds",
+   "input": "inputs/requirements/witness/out-of-bounds.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_reqif_value"
+   }
+  },
+  {
+   "id": "dynamic",
+   "label": "dynamic",
+   "input": "inputs/requirements/witness/dynamic.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_dynamic_value"
+   }
+  },
+  {
+   "id": "template",
+   "label": "template",
+   "input": "inputs/requirements/witness/template.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_template"
+   }
+  },
+  {
+   "id": "computed-directive",
+   "label": "needextend",
+   "input": "inputs/requirements/witness/computed-directive.rst",
+   "expect": {
+    "outcome": "refused",
+    "code": "rst_needs_computed_directive"
+   }
+  }
+ ]
+}

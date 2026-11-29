@@ -1,0 +1,9 @@
+ReGen browser observation extension
+Original extension source and public generic fixtures: Apache-2.0.
+The licensor and sole copyright owner of the first-party work is Jan Toennemann <jt@critx.ai>.
+
+This source package contains no Node, Chromium, system fonts, browser profile,
+third-party runtime libraries, downloaded browser, private geometry or evidence.
+Installed runtimes, browser data and supplied fonts retain their own licenses,
+notices, distribution rights and native qualification requirements. Explicit
+local registration is execution authorization, not redistribution permission.

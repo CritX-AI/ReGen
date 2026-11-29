@@ -1,0 +1,33 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {"driver": {"name": "Example text check"}},
+      "columnKind": "unicodeCodePoints",
+      "results": [
+        {
+          "ruleId": "spelling", "level": "warning",
+          "baselineState": "unchanged",
+          "suppressions": [{"kind": "inSource", "status": "accepted", "justification": "Quoted spelling."}],
+          "message": {"text": "Check {0} and its heading.", "arguments": ["café"]},
+          "locations": [
+            {"physicalLocation": {"artifactLocation": {"uri": "file:///C:/work/sample.txt"}, "region": {"startLine": 2, "startColumn": 3, "endColumn": 7, "snippet": {"text": "café"}}}},
+            {"physicalLocation": {"artifactLocation": {"uri": "file:///C:/work/sample.txt"}, "region": {"byteOffset": 0, "byteLength": 6}}}
+          ]
+        },
+        {"kind": "pass", "message": {"text": "The file check passed."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///C:/work/sample.txt"}}}]}
+      ]
+    },
+    {
+      "tool": {"driver": {"name": "Example footer check"}},
+      "results": [
+        {
+          "ruleId": "footer", "message": {"text": "Check the footer."},
+          "locations": [
+            {"physicalLocation": {"artifactLocation": {"uri": "file:///C:/work/sample.txt"}, "region": {"startLine": 3}}}
+          ]
+        }
+      ]
+    }
+  ]
+}

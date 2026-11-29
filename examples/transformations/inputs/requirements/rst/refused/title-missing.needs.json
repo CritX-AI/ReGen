@@ -1,0 +1,14 @@
+{
+ "current_version": "1.0",
+ "versions": {
+  "1.0": {
+   "needs": {
+    "BRK-T11": {
+     "type": "req",
+     "title": "",
+     "content": "The brake state is reported once per cycle."
+    }
+   }
+  }
+ }
+}

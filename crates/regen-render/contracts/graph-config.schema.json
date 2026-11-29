@@ -1,0 +1,12 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:regen:graph:config:1",
+ "oneOf":[
+  {"type":"object","additionalProperties":false,"required":["format","bounds","selected","path"],"properties":{
+   "format":{"const":"regen.graph-config/1"},
+   "bounds":{"type":"object","additionalProperties":false,"required":["nodes","edges","text_bytes","steps"],"properties":{"nodes":{"type":"integer","minimum":1,"maximum":4096},"edges":{"type":"integer","minimum":1,"maximum":16384},"text_bytes":{"type":"integer","minimum":1,"maximum":1048576},"steps":{"type":"integer","minimum":1,"maximum":1000000}}},
+   "selected":{"type":"array","maxItems":4096,"items":{"$ref":"urn:regen:contract:common:1#/$defs/Id"}},
+   "path":{"oneOf":[{"type":"null"},{"type":"object","additionalProperties":false,"required":["from","to","max_hops"],"properties":{"from":{"$ref":"urn:regen:contract:common:1#/$defs/Id"},"to":{"$ref":"urn:regen:contract:common:1#/$defs/Id"},"max_hops":{"type":"integer","minimum":0,"maximum":4096}}}]}
+  }},
+  {"type":"object","additionalProperties":false,"required":["format","profile"],"properties":{"format":{"const":"regen.graph-parse/1"},"profile":{"$ref":"urn:regen:contract:common:1#/$defs/Binding"}}}
+ ]
+}

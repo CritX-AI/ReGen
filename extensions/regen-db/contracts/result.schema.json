@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "regen.db.result/1",
+  "oneOf": [
+    {"$ref": "urn:regen:contract:common:1#/$defs/DbLogicalInventory"},
+    {"$ref": "urn:regen:contract:common:1#/$defs/DimensionResult"},
+    {"$ref": "urn:regen:contract:common:1#/$defs/OutputInventory"},
+    {"$ref": "urn:regen:contract:common:1#/$defs/ProvenanceMap"},
+    {"type": "array", "maxItems": 1000000, "items": {"$ref": "urn:regen:contract:common:1#/$defs/DispositionRecord"}},
+    {"$ref":"urn:regen:compact-dispositions:2"}
+  ]
+}

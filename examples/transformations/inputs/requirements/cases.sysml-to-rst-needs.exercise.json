@@ -1,0 +1,85 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "SysML v2 to Sphinx-Needs RST: every rule",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "label": "lock",
+   "input": "inputs/requirements/sysml/lock.sysml",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "rich",
+   "label": "rich",
+   "input": "inputs/requirements/witness/rich.sysml",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "residue",
+   "label": "residue",
+   "input": "inputs/requirements/witness/residue.sysml",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "identifier",
+   "label": "identifier",
+   "input": "inputs/requirements/witness/identifier.sysml",
+   "expect": {
+    "outcome": "refused",
+    "code": "sysml_needs_id"
+   }
+  },
+  {
+   "id": "unconfigured-type",
+   "label": "no type",
+   "input": "inputs/requirements/witness/part.sysml",
+   "expect": {
+    "outcome": "refused",
+    "code": "sysml_needs_type"
+   }
+  },
+  {
+   "id": "unconfigured-field",
+   "label": "no field",
+   "input": "inputs/requirements/witness/unconfigured-field.sysml",
+   "expect": {
+    "outcome": "refused",
+    "code": "sysml_needs_field"
+   }
+  },
+  {
+   "id": "unconfigured-link",
+   "label": "no link type",
+   "input": "inputs/requirements/witness/refines.sysml",
+   "expect": {
+    "outcome": "refused",
+    "code": "sysml_needs_link_type"
+   }
+  },
+  {
+   "id": "opaque-requirement",
+   "label": "opaque req",
+   "input": "inputs/requirements/sysml/carried.sysml",
+   "expect": {
+    "outcome": "refused",
+    "code": "sysml_opaque_requirement"
+   }
+  },
+  {
+   "id": "value",
+   "label": "value",
+   "input": "inputs/requirements/witness/value.sysml",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_needs_value"
+   }
+  }
+ ]
+}

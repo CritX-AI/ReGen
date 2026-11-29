@@ -1,0 +1,9 @@
+[
+  {"id": "coverage.typed_values", "value": 8, "of": 8, "checked_by": "host"},
+  {"id": "coverage.scalars", "value": 3, "of": 3, "checked_by": "host"},
+  {"id": "fidelity.value", "value": 6, "of": 6},
+  {"id": "fidelity.structure", "value": 8, "of": 8},
+  {"id": "fidelity.lexeme", "value": 6, "of": 6},
+  {"id": "exercise.rules", "value": 6, "of": 16},
+  {"id": "exercise.undeclared", "value": 0}
+]

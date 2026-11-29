@@ -1,0 +1,92 @@
+[workspace]
+resolver = "3"
+members = ["crates/regen-core", "crates/regen-formats", "crates/regen-build", "crates/regen-cli", "crates/regen-state", "crates/regen-host", "crates/regen-render", "crates/regen-dev", "extensions/regen-assets", "extensions/regen-db", "tests/regen-allocation-tests"]
+default-members = ["crates/regen-cli"]
+exclude = ["vendor/regen-render", "vendor/regen-formats"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "Apache-2.0"
+repository = "https://github.com/CritX-AI/ReGen"
+homepage = "https://regen.critx.ai/"
+
+[workspace.dependencies]
+regex = "1"
+regen-core = { path = "crates/regen-core", version = "=2.0.0", default-features = false }
+regen-formats = { path = "crates/regen-formats", version = "=2.0.0", default-features = false }
+regen-build = { path = "crates/regen-build", version = "=2.0.0", default-features = false }
+regen-state = { path = "crates/regen-state", version = "=2.0.0", default-features = false }
+regen-host = { path = "crates/regen-host", version = "=2.0.0", default-features = false }
+regen-render = { path = "crates/regen-render", version = "=2.0.0", default-features = false }
+regen-dev = { path = "crates/regen-dev", version = "=2.0.0", default-features = false }
+regen-assets = { path = "extensions/regen-assets", version = "=2.0.0", default-features = false }
+regen-db = { path = "extensions/regen-db", version = "=2.0.0", default-features = false }
+serde = { version = "=1.0.229", features = ["derive"] }
+# Re-encoded measurement records and generation descriptors are digested in member order.
+serde_json = { version = "=1.0.154", features = ["arbitrary_precision", "raw_value", "preserve_order"] }
+sha2 = "=0.11.1"
+granit-parser = { package = "regen-vendor-granit-parser", path = "vendor/regen-formats/granit-parser", version = "=2.0.0-regen.2", default-features = false, features = ["std", "comments"] }
+serde-saphyr = { package = "regen-vendor-serde-saphyr", path = "vendor/regen-formats/serde-saphyr", version = "=2.0.0-regen.1", default-features = false, features = ["deserialize", "serialize"] }
+toml = { version = "=1.1.8", default-features = false, features = ["parse", "serde", "display", "preserve_order"] }
+toml_parser = "=1.1.5"
+toml_edit = { version = "=0.24.1", default-features = false, features = ["parse", "display"] }
+pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
+
+[profile.dev]
+incremental = false
+
+[profile.test]
+incremental = false
+
+[profile.release]
+incremental = false
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+dead_code_pub_in_binary = "warn"
+unused_qualifications = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+ambiguous_negative_literals = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[workspace.lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+# Library packages inherit this table. See the binary-only adjustment below.
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "warn"
+indexing_slicing = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+map_err_ignore = "warn"
+unused_result_ok = "warn"
+ignore_without_reason = "warn"
+non_std_lazy_statics = "warn"
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
+# Cargo does not merge inherited and member tables. Apply this adjustment when
+# copying the complete baseline into a binary-only member's [lints.*] tables.
+[workspace.metadata.critx-guidelines.binary-only.lints.clippy]
+pedantic = { level = "allow", priority = -1 }

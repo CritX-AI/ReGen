@@ -1,0 +1,33 @@
+{
+  "format": "regen.diagram/1",
+  "id": "small-case",
+  "title": "A small assurance case",
+  "description": "Two claims share one test record.",
+  "root": "case",
+  "views": [{
+    "id": "case",
+    "title": "Conversions are trustworthy",
+    "description": "Each claim points down to what supports it.",
+    "size": "fit",
+    "layout": {"kind": "assurance_case"},
+    "nodes": [
+      {"id": "G1", "label": "Conversions are trustworthy", "data": {"kind": "goal", "statement": "Conversions between the supported formats keep every value.", "status": "in_progress"}},
+      {"id": "C1", "label": "JSON, YAML and TOML", "data": {"kind": "context", "statement": "Formats in scope: JSON, YAML and TOML."}},
+      {"id": "S1", "label": "Argue per direction", "data": {"kind": "strategy", "statement": "Argument over reading and writing separately."}},
+      {"id": "G2", "label": "Reading keeps values", "data": {"kind": "goal", "statement": "Every value read appears in the model.", "status": "supported"}},
+      {"id": "G3", "label": "Writing keeps values", "data": {"kind": "goal", "statement": "Every value in the model is written.", "status": "supported"}},
+      {"id": "G4", "label": "Comments survive", "data": {"kind": "goal", "statement": "Comments survive a round trip.", "undeveloped": true, "status": "planned"}},
+      {"id": "Sn1", "label": "Round-trip tests", "data": {"kind": "solution", "statement": "Round-trip test record.", "status": "supported",
+        "evidence": {"path": "records/round-trip.json", "sha256": "4d2c8d36f6a1c2e4b6f0a8d3e5c7b9a1d2e4f6a8c0b2d4e6f8a0c2e4b6d8f0a2", "kind": "test"}}}
+    ],
+    "edges": [
+      {"id": "g1-c1", "from": "G1", "to": "C1", "relation": "in_context_of"},
+      {"id": "g1-s1", "from": "G1", "to": "S1", "relation": "supported_by"},
+      {"id": "s1-g2", "from": "S1", "to": "G2", "relation": "supported_by"},
+      {"id": "s1-g3", "from": "S1", "to": "G3", "relation": "supported_by"},
+      {"id": "s1-g4", "from": "S1", "to": "G4", "relation": "supported_by"},
+      {"id": "g2-sn1", "from": "G2", "to": "Sn1", "relation": "supported_by"},
+      {"id": "g3-sn1", "from": "G3", "to": "Sn1", "relation": "supported_by"}
+    ]
+  }]
+}

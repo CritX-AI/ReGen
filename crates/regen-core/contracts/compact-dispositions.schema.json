@@ -1,0 +1,22 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:regen:compact-dispositions:2",
+  "type":"array","minItems":5,"maxItems":1000005,
+  "prefixItems":[
+    {"const":"regen.dispositions.compact/2"},
+    {"$ref":"urn:regen:contract:common:1#/$defs/Version"},
+    {"type":"array","maxItems":1024,"items":{"$ref":"urn:regen:contract:common:1#/$defs/ArtifactRef"}},
+    {"type":"array","maxItems":1024,"items":{"$ref":"urn:regen:contract:common:1#/$defs/ArtifactRef"}},
+    {"type":"array","minItems":1,"maxItems":4096,"items":{"$ref":"urn:regen:contract:common:1#/$defs/Text"}}
+  ],
+  "items":{
+    "type":"array","minItems":5,"maxItems":5,"items":false,
+    "prefixItems":[
+      {"type":"string","minLength":5,"maxLength":24},
+      {"enum":["mapped","consumed","passthrough","excluded","failed","unknown"]},
+      {"type":"array","maxItems":1024,"items":{"type":"string","minLength":5,"maxLength":24}},
+      {"oneOf":[{"type":"null"},{"$ref":"urn:regen:contract:common:1#/$defs/Binding"}]},
+      {"$ref":"urn:regen:contract:common:1#/$defs/Count"}
+    ]
+  }
+}

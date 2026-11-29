@@ -1,0 +1,681 @@
+{
+ "format": "regen.reference-engines/1",
+ "preparer": "scripts/reference_engines.py",
+ "pythons": [
+  "3.13",
+  "3.14"
+ ],
+ "platform": "manylinux x86_64",
+ "engines": [
+  {
+   "engine": "docutils",
+   "version": "0.23",
+   "origin": "engine:docutils 0.23",
+   "kind": "python",
+   "requires": [
+    "docutils==0.23"
+   ],
+   "gives": "Docutils 0.23: the doctree of a reStructuredText source (docutils --writer=xml), file insertion and raw content disabled.",
+   "artifacts": [
+    {
+     "package": "docutils",
+     "version": "0.23",
+     "file": "docutils-0.23-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/32/91/30151a39f7570f448ed84529390628a651d7f27c87d73c9b887f8189695e/docutils-0.23-py3-none-any.whl",
+     "bytes": 634701,
+     "sha256": "25d013af9bf23bc1c7b2b093dff4208166c53a94786c9e447808335ef1185fea",
+     "license": "BSD License; GNU General Public License (GPL); Public Domain",
+     "python": "any"
+    }
+   ]
+  },
+  {
+   "engine": "sphinx-needs",
+   "version": "9.2.0",
+   "origin": "engine:sphinx-needs 9.2.0",
+   "kind": "python",
+   "requires": [
+    "sphinx-needs==9.2.0",
+    "sphinx==9.2.0",
+    "docutils==0.23"
+   ],
+   "gives": "Sphinx 9.2.0 with Sphinx-Needs 9.2.0: the needs.json of one source under the same TOML configuration (sphinx-build -b needs, needs_from_toml).",
+   "artifacts": [
+    {
+     "package": "alabaster",
+     "version": "1.0.0",
+     "file": "alabaster-1.0.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/7e/b3/6b4067be973ae96ba0d615946e314c5ae35f9f993eca561b356540bb0c2b/alabaster-1.0.0-py3-none-any.whl",
+     "bytes": 13929,
+     "sha256": "fc6786402dc3fcb2de3cabd5fe455a2db534b371124f1f21de8731783dec828b",
+     "license": "BSD License",
+     "python": "any"
+    },
+    {
+     "package": "babel",
+     "version": "2.18.0",
+     "file": "babel-2.18.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/77/f5/21d2de20e8b8b0408f0681956ca2c69f1320a3848ac50e6e7f39c6159675/babel-2.18.0-py3-none-any.whl",
+     "bytes": 10196845,
+     "sha256": "e2b422b277c2b9a9630c1d7903c2a00d0830c409c59ac8cae9081c92f1aeba35",
+     "license": "BSD-3-Clause",
+     "python": "any"
+    },
+    {
+     "package": "certifi",
+     "version": "2026.10.23",
+     "file": "certifi-2026.10.23-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/32/d1/a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac/certifi-2026.10.23-py3-none-any.whl",
+     "bytes": 135082,
+     "sha256": "e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1",
+     "license": "MPL-2.0",
+     "python": "any"
+    },
+    {
+     "package": "charset-normalizer",
+     "version": "3.5.2",
+     "file": "charset_normalizer-3.5.2-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/fc/ad/d07d7862a62ffa6d79d68074d14823243dd235a77c45262acbf6adeb28bf/charset_normalizer-3.5.2-py3-none-any.whl",
+     "bytes": 68872,
+     "sha256": "b6b751274acb69d77b3323d6b7dbaa3c7fdfc1eb829b7eb61d262f32e1af9685",
+     "license": "MIT",
+     "python": "any"
+    },
+    {
+     "package": "docutils",
+     "version": "0.23",
+     "file": "docutils-0.23-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/32/91/30151a39f7570f448ed84529390628a651d7f27c87d73c9b887f8189695e/docutils-0.23-py3-none-any.whl",
+     "bytes": 634701,
+     "sha256": "25d013af9bf23bc1c7b2b093dff4208166c53a94786c9e447808335ef1185fea",
+     "license": "BSD License; GNU General Public License (GPL); Public Domain",
+     "python": "any"
+    },
+    {
+     "package": "idna",
+     "version": "3.20",
+     "file": "idna-3.20-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+     "bytes": 69583,
+     "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+     "license": "BSD-3-Clause",
+     "python": "any"
+    },
+    {
+     "package": "imagesize",
+     "version": "2.0.1",
+     "file": "imagesize-2.0.1-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/01/f9/575c8d760eae1fc99651b7cc5efd96ad5379ca4d6b53750b0fb4fe983f34/imagesize-2.0.1-py3-none-any.whl",
+     "bytes": 14794,
+     "sha256": "ea0c9a0384df69ed86a943a15cde37d0360b82491b3910dc2215e202e62b5b02",
+     "license": "MIT",
+     "python": "any"
+    },
+    {
+     "package": "jinja2",
+     "version": "3.1.6",
+     "file": "jinja2-3.1.6-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl",
+     "bytes": 134899,
+     "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+     "license": "BSD License",
+     "python": "any"
+    },
+    {
+     "package": "jsonschema-rs",
+     "version": "0.58.6",
+     "file": "jsonschema_rs-0.58.6-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "url": "https://files.pythonhosted.org/packages/44/1a/fd7526d02fc50a6713b2d18fea2355579167b27dddd5cbd2dcc03adc49cb/jsonschema_rs-0.58.6-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "bytes": 5929272,
+     "sha256": "0e56428f4803dfbe6dee4f1d07e1710b5af377ed769275df256b81c1eb4178ea",
+     "license": "MIT",
+     "python": "any"
+    },
+    {
+     "package": "markupsafe",
+     "version": "3.0.4",
+     "file": "markupsafe-3.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+     "url": "https://files.pythonhosted.org/packages/63/e0/cec6865dfe88cb48fedd4b20aed6af5158e41092adcbf3e028bcc6ec2108/markupsafe-3.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+     "bytes": 23017,
+     "sha256": "434139499bb20b502ed3baa1f169e618f924a97e7a777fea1a49446d80106cf6",
+     "license": "BSD-3-Clause",
+     "python": "3.13"
+    },
+    {
+     "package": "markupsafe",
+     "version": "3.0.4",
+     "file": "markupsafe-3.0.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+     "url": "https://files.pythonhosted.org/packages/8f/db/d7282caf7ab03af44d5d6fdbaa019b35c7d7f1c90588b839c07cba640d6a/markupsafe-3.0.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+     "bytes": 23049,
+     "sha256": "a8e9f292fcda89b324f2f5c91d13f1424a153e40fc2756f38ee23b15835ff300",
+     "license": "BSD-3-Clause",
+     "python": "3.14"
+    },
+    {
+     "package": "minijinja",
+     "version": "2.24.0",
+     "file": "minijinja-2.24.0-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "url": "https://files.pythonhosted.org/packages/ad/ed/14056592c0008a0945e96966c5e2b215579d6f3487032d7ba2d8ad2e9c12/minijinja-2.24.0-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "bytes": 1178991,
+     "sha256": "b5a4dbd73f2c02ab6d0ab0b62b68a7d2557e5d45723d3b4e423b7c3877f31cad",
+     "license": "Apache Software License",
+     "python": "any"
+    },
+    {
+     "package": "packaging",
+     "version": "26.3",
+     "file": "packaging-26.3-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl",
+     "bytes": 129956,
+     "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c",
+     "license": "Apache-2.0 OR BSD-2-Clause",
+     "python": "any"
+    },
+    {
+     "package": "pygments",
+     "version": "2.21.0",
+     "file": "pygments-2.21.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl",
+     "bytes": 1250147,
+     "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+     "license": "BSD-2-Clause",
+     "python": "any"
+    },
+    {
+     "package": "requests",
+     "version": "2.34.2",
+     "file": "requests-2.34.2-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl",
+     "bytes": 73075,
+     "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+     "license": "Apache-2.0",
+     "python": "any"
+    },
+    {
+     "package": "requests-file",
+     "version": "3.0.1",
+     "file": "requests_file-3.0.1-py2.py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/e1/d5/de8f089119205a09da657ed4784c584ede8381a0ce6821212a6d4ca47054/requests_file-3.0.1-py2.py3-none-any.whl",
+     "bytes": 4514,
+     "sha256": "d0f5eb94353986d998f80ac63c7f146a307728be051d4d1cd390dbdb59c10fa2",
+     "license": "Apache 2.0",
+     "python": "any"
+    },
+    {
+     "package": "roman-numerals",
+     "version": "4.1.0",
+     "file": "roman_numerals-4.1.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/04/54/6f679c435d28e0a568d8e8a7c0a93a09010818634c3c3907fc98d8983770/roman_numerals-4.1.0-py3-none-any.whl",
+     "bytes": 7676,
+     "sha256": "647ba99caddc2cc1e55a51e4360689115551bf4476d90e8162cf8c345fe233c7",
+     "license": "0BSD OR CC0-1.0",
+     "python": "any"
+    },
+    {
+     "package": "snowballstemmer",
+     "version": "3.1.1",
+     "file": "snowballstemmer-3.1.1-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/4c/07/2ebca9b11fb9be7340a818d8d6f63feaebb146be2c4afbd6061701d6df6e/snowballstemmer-3.1.1-py3-none-any.whl",
+     "bytes": 104164,
+     "sha256": "7e207fa178741da09cdee59d3ecec3827ad5f92b1fc5c9ff3755b639f71f5752",
+     "license": "BSD-3-Clause",
+     "python": "any"
+    },
+    {
+     "package": "sphinx",
+     "version": "9.2.0",
+     "file": "sphinx-9.2.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/c4/28/a0c50761cd215b7042f4bc617a6bc5c0cd7be62f75bc908e169e28a4d21e/sphinx-9.2.0-py3-none-any.whl",
+     "bytes": 3925388,
+     "sha256": "4c3ec13b612712c0d3ce4cbdd9e3eb91e68577e07a8e31f32f21cf178453578c",
+     "license": "BSD-2-Clause",
+     "python": "any"
+    },
+    {
+     "package": "sphinx-data-viewer",
+     "version": "0.1.5",
+     "file": "sphinx_data_viewer-0.1.5-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/57/60/5e902d53a5eb3ec7166a8eda602bd78d4b8671a73917567edc8f13a3b366/sphinx_data_viewer-0.1.5-py3-none-any.whl",
+     "bytes": 8215,
+     "sha256": "b74b1d304c505c464d07c7b225ed0d84ea02dcc88bc1c49cdad7c2275fbbdad4",
+     "license": "MIT License",
+     "python": "any"
+    },
+    {
+     "package": "sphinx-needs",
+     "version": "9.2.0",
+     "file": "sphinx_needs-9.2.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/7c/2e/97583c2fc51c79df184562d96686bd278766318a19b3448ecc72e6420f13/sphinx_needs-9.2.0-py3-none-any.whl",
+     "bytes": 924931,
+     "sha256": "50cb0f510a6f2a69a765e92eac844ec5be3f471ae28efe1ca7d09f29ed16e806",
+     "license": "MIT License",
+     "python": "any"
+    },
+    {
+     "package": "sphinxcontrib-applehelp",
+     "version": "2.0.0",
+     "file": "sphinxcontrib_applehelp-2.0.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/5d/85/9ebeae2f76e9e77b952f4b274c27238156eae7979c5421fba91a28f4970d/sphinxcontrib_applehelp-2.0.0-py3-none-any.whl",
+     "bytes": 119300,
+     "sha256": "4cd3f0ec4ac5dd9c17ec65e9ab272c9b867ea77425228e68ecf08d6b28ddbdb5",
+     "license": "BSD License",
+     "python": "any"
+    },
+    {
+     "package": "sphinxcontrib-devhelp",
+     "version": "2.0.0",
+     "file": "sphinxcontrib_devhelp-2.0.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/35/7a/987e583882f985fe4d7323774889ec58049171828b58c2217e7f79cdf44e/sphinxcontrib_devhelp-2.0.0-py3-none-any.whl",
+     "bytes": 82530,
+     "sha256": "aefb8b83854e4b0998877524d1029fd3e6879210422ee3780459e28a1f03a8a2",
+     "license": "BSD License",
+     "python": "any"
+    },
+    {
+     "package": "sphinxcontrib-htmlhelp",
+     "version": "2.1.0",
+     "file": "sphinxcontrib_htmlhelp-2.1.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/0a/7b/18a8c0bcec9182c05a0b3ec2a776bba4ead82750a55ff798e8d406dae604/sphinxcontrib_htmlhelp-2.1.0-py3-none-any.whl",
+     "bytes": 98705,
+     "sha256": "166759820b47002d22914d64a075ce08f4c46818e17cfc9470a9786b759b19f8",
+     "license": "BSD License",
+     "python": "any"
+    },
+    {
+     "package": "sphinxcontrib-jquery",
+     "version": "4.1",
+     "file": "sphinxcontrib_jquery-4.1-py2.py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/76/85/749bd22d1a68db7291c89e2ebca53f4306c3f205853cf31e9de279034c3c/sphinxcontrib_jquery-4.1-py2.py3-none-any.whl",
+     "bytes": 121104,
+     "sha256": "f936030d7d0147dd026a4f2b5a57343d233f1fc7b363f68b3d4f1cb0993878ae",
+     "license": "BSD License",
+     "python": "any"
+    },
+    {
+     "package": "sphinxcontrib-jsmath",
+     "version": "2.0.0",
+     "file": "sphinxcontrib_jsmath-2.0.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/da/c2/2965c35b39587d4b7a397f65a9c7d4b942b031061e7ac1ce91782f394a0d/sphinxcontrib_jsmath-2.0.0-py3-none-any.whl",
+     "bytes": 78095,
+     "sha256": "15ca92fe0eec82f0baf91a7efcc51ffacdb605924be6327683a52ebdacb6744c",
+     "license": "BSD License",
+     "python": "any"
+    },
+    {
+     "package": "sphinxcontrib-qthelp",
+     "version": "2.0.0",
+     "file": "sphinxcontrib_qthelp-2.0.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/27/83/859ecdd180cacc13b1f7e857abf8582a64552ea7a061057a6c716e790fce/sphinxcontrib_qthelp-2.0.0-py3-none-any.whl",
+     "bytes": 88743,
+     "sha256": "b18a828cdba941ccd6ee8445dbe72ffa3ef8cbe7505d8cd1fa0d42d3f2d5f3eb",
+     "license": "BSD License",
+     "python": "any"
+    },
+    {
+     "package": "sphinxcontrib-serializinghtml",
+     "version": "2.0.0",
+     "file": "sphinxcontrib_serializinghtml-2.0.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/52/a7/d2782e4e3f77c8450f727ba74a8f12756d5ba823d81b941f1b04da9d033a/sphinxcontrib_serializinghtml-2.0.0-py3-none-any.whl",
+     "bytes": 92072,
+     "sha256": "6e2cb0eef194e10c27ec0023bfeb25badbbb5868244cf5bc5bdc04e4464bf331",
+     "license": "BSD License",
+     "python": "any"
+    },
+    {
+     "package": "typing-extensions",
+     "version": "4.16.0",
+     "file": "typing_extensions-4.16.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+     "bytes": 45571,
+     "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+     "license": "PSF-2.0",
+     "python": "any"
+    },
+    {
+     "package": "ub-needs-exchange",
+     "version": "1.1.0",
+     "file": "ub_needs_exchange-1.1.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/4e/a0/22e27331970c7d3e6aeb856af7589c90310ed0c26b233363b24cca13c4ee/ub_needs_exchange-1.1.0-py3-none-any.whl",
+     "bytes": 8822,
+     "sha256": "7e62dacbca79269f3932a58cdbeb8ce9796e0bf1b0a2bc0d7b7f100c7e38773f",
+     "license": "MIT License",
+     "python": "any"
+    },
+    {
+     "package": "ub-project",
+     "version": "1.2.0",
+     "file": "ub_project-1.2.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/2e/79/2e34ac38269b992efa3d122a99bb12f0355056b64539306913bcb714e888/ub_project-1.2.0-py3-none-any.whl",
+     "bytes": 16027,
+     "sha256": "b19013d31ba5dd0bb1341df8c97c592934c5538d9f20569bc1891e147973cf3f",
+     "license": "MIT License",
+     "python": "any"
+    },
+    {
+     "package": "urllib3",
+     "version": "2.8.0",
+     "file": "urllib3-2.8.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl",
+     "bytes": 135717,
+     "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3",
+     "license": "MIT",
+     "python": "any"
+    }
+   ]
+  },
+  {
+   "engine": "reqif",
+   "version": "0.1.0",
+   "origin": "engine:reqif 0.1.0",
+   "kind": "python",
+   "requires": [
+    "reqif==0.1.0"
+   ],
+   "gives": "strictdoc-project reqif 0.1.0: the objects, relations and hierarchy of a ReqIF file, reshaped into the requirements view by tests/engines/reqif_view.py.",
+   "artifacts": [
+    {
+     "package": "elementpath",
+     "version": "5.1.4",
+     "file": "elementpath-5.1.4-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/42/b0/b709cc33ccb0288f41f2d92dfd754d2ccf925cb9277a66effbc132cd004c/elementpath-5.1.4-py3-none-any.whl",
+     "bytes": 261881,
+     "sha256": "5ec8d7bb44b16c98414a6a95e20cb150f3cbfc3cac65edc14773288c7a937376",
+     "license": "MIT",
+     "python": "any"
+    },
+    {
+     "package": "et-xmlfile",
+     "version": "2.0.0",
+     "file": "et_xmlfile-2.0.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+     "bytes": 18059,
+     "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+     "license": "MIT",
+     "python": "any"
+    },
+    {
+     "package": "jinja2",
+     "version": "3.1.6",
+     "file": "jinja2-3.1.6-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl",
+     "bytes": 134899,
+     "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+     "license": "BSD License",
+     "python": "any"
+    },
+    {
+     "package": "lxml",
+     "version": "6.1.3",
+     "file": "lxml-6.1.3-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+     "url": "https://files.pythonhosted.org/packages/ab/8d/8a7b91df0b54d09d25f5f44885d6b3e0a6d6643a8c070191580318d20c42/lxml-6.1.3-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+     "bytes": 5093324,
+     "sha256": "b477912f42c5c33405a10c759d22f80cf5af043ae02d95b9d8e5e5bc555739ed",
+     "license": "BSD-3-Clause",
+     "python": "3.13"
+    },
+    {
+     "package": "lxml",
+     "version": "6.1.3",
+     "file": "lxml-6.1.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+     "url": "https://files.pythonhosted.org/packages/66/bc/6230cf80e4331c33383b0b6b73dc31a393dd76edd4cb73d761de5123034d/lxml-6.1.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+     "bytes": 5099355,
+     "sha256": "c6c0c13128a32eb04a51357e56a094e13aa8e6d3d1884de2e9ae923f6915e1a8",
+     "license": "BSD-3-Clause",
+     "python": "3.14"
+    },
+    {
+     "package": "markupsafe",
+     "version": "3.0.4",
+     "file": "markupsafe-3.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+     "url": "https://files.pythonhosted.org/packages/63/e0/cec6865dfe88cb48fedd4b20aed6af5158e41092adcbf3e028bcc6ec2108/markupsafe-3.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+     "bytes": 23017,
+     "sha256": "434139499bb20b502ed3baa1f169e618f924a97e7a777fea1a49446d80106cf6",
+     "license": "BSD-3-Clause",
+     "python": "3.13"
+    },
+    {
+     "package": "markupsafe",
+     "version": "3.0.4",
+     "file": "markupsafe-3.0.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+     "url": "https://files.pythonhosted.org/packages/8f/db/d7282caf7ab03af44d5d6fdbaa019b35c7d7f1c90588b839c07cba640d6a/markupsafe-3.0.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+     "bytes": 23049,
+     "sha256": "a8e9f292fcda89b324f2f5c91d13f1424a153e40fc2756f38ee23b15835ff300",
+     "license": "BSD-3-Clause",
+     "python": "3.14"
+    },
+    {
+     "package": "openpyxl",
+     "version": "3.1.5",
+     "file": "openpyxl-3.1.5-py2.py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+     "bytes": 250910,
+     "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+     "license": "MIT",
+     "python": "any"
+    },
+    {
+     "package": "reqif",
+     "version": "0.1.0",
+     "file": "reqif-0.1.0-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/37/d6/4e41440e0c7b32bcd659bfdf66e92af889210ba371c35668eb01f955343d/reqif-0.1.0-py3-none-any.whl",
+     "bytes": 94886,
+     "sha256": "c3af000d745e107c3d409535acc54274f469522385e6bb3923f5d3918219a189",
+     "license": "Apache-2.0",
+     "python": "any"
+    },
+    {
+     "package": "xmlschema",
+     "version": "4.3.2",
+     "file": "xmlschema-4.3.2-py3-none-any.whl",
+     "url": "https://files.pythonhosted.org/packages/5c/fb/8be39dc47b0ed9bbc80f384906eed87fa974c9b377a7a430118c3b405550/xmlschema-4.3.2-py3-none-any.whl",
+     "bytes": 504613,
+     "sha256": "cf5c970a30f6ebcb3da35260e694704cc0b6794d8ace46125bb2a95e38ed9307",
+     "license": "MIT",
+     "python": "any"
+    }
+   ]
+  },
+  {
+   "engine": "xmllint-reqif",
+   "version": "reqif.xsd 20110401",
+   "origin": "engine:xmllint-reqif 20110401",
+   "kind": "host-tool",
+   "tool": "xmllint",
+   "gives": "Schema validity of a ReqIF file against the normative reqif.xsd with the XHTML driver, through xmllint of the host's libxml2 and a local XML catalog; no network.",
+   "license": "libxml2 is the host's (MIT). The schema files are under OMG and W3C terms: pinned and fetched, never carried.",
+   "artifacts": [
+    {
+     "file": "www.omg.org/spec/ReqIF/20110401/reqif.xsd",
+     "system_id": "http://www.omg.org/spec/ReqIF/20110401/reqif.xsd",
+     "url": "https://www.omg.org/spec/ReqIF/20110401/reqif.xsd",
+     "bytes": 43869,
+     "sha256": "9243f345540f25db3b53403da9ad9cd4744277ef01492ac3589937f533ba94c0"
+    },
+    {
+     "file": "www.w3.org/2001/xml.xsd",
+     "system_id": "http://www.w3.org/2001/xml.xsd",
+     "url": "https://www.w3.org/2001/xml.xsd",
+     "bytes": 8836,
+     "sha256": "61960fb3131e38022caad5360e2f33a3382578ab3c80cd58bd74320ede61b20c"
+    },
+    {
+     "file": "www.omg.org/spec/ReqIF/20110402/driver.xsd",
+     "system_id": "http://www.omg.org/spec/ReqIF/20110402/driver.xsd",
+     "url": "https://www.omg.org/spec/ReqIF/20110402/driver.xsd",
+     "bytes": 10620,
+     "sha256": "4995bc97cf0a9b8462ca295006dd54d9a85fb820cf9fd6e134a51743fc44effd"
+    },
+    {
+     "file": "www.w3.org/2009/01/xml.xsd",
+     "system_id": "http://www.w3.org/2009/01/xml.xsd",
+     "url": "https://www.w3.org/2009/01/xml.xsd",
+     "bytes": 8838,
+     "sha256": "cc701736c42cc64126fad063bb95f94484b5de3b5f808a86ea098b0957aff829"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-datatypes-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-datatypes-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-datatypes-1.xsd",
+     "bytes": 6861,
+     "sha256": "cb5a32da43a65d91cf7ee6a42cc47a8ff70796256587884b7bac9d1444938fd7"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-framework-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-framework-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-framework-1.xsd",
+     "bytes": 2561,
+     "sha256": "425afbe531545f084783a077b2dcb44b09f23ba36536c3547a70ef100a6dd02d"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-text-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-text-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-text-1.xsd",
+     "bytes": 2115,
+     "sha256": "527da2d8384ea77159648dc85e81703d402b9dbe5ae099816c61ff9994a3ca5d"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-hypertext-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-hypertext-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-hypertext-1.xsd",
+     "bytes": 2015,
+     "sha256": "88344fdf2a127ae4449d7b6c813f8b755ca6eb71c8583a50f6012e2459cf7e30"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-list-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-list-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-list-1.xsd",
+     "bytes": 3864,
+     "sha256": "74bd94dcdbc889e2006fa354c27b85b3ee0e8e06069827c4db796c060b96b4a1"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-edit-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-edit-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-edit-1.xsd",
+     "bytes": 1548,
+     "sha256": "d7b2af85393f31c8a0325ffbfea351e80929af0824e3f2eaf26e2b34d1c0196d"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-pres-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-pres-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-pres-1.xsd",
+     "bytes": 1634,
+     "sha256": "1bcde28585c9372b8cdbb2dc8c44b4f04e798446df415d6f6e494ce1e531791e"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlstyle-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlstyle-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlstyle-1.xsd",
+     "bytes": 1040,
+     "sha256": "764b9e6edf496f348449727610d7d19ec24b1027bacc352636200db7976a06c5"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-object-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-object-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-object-1.xsd",
+     "bytes": 2747,
+     "sha256": "4862dd0a3ab00eb5cd5c29a46736f89461b822f074d743d3faa3d6c8a200cbdb"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-table-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-table-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-table-1.xsd",
+     "bytes": 12035,
+     "sha256": "11b510f8a116b937b20b13339fbf33bbc9bc133e917ee3df4f3b5abba3f63fc2"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-notations-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-notations-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-notations-1.xsd",
+     "bytes": 4006,
+     "sha256": "c623c60fb9cd2c26cb8aaddc8df5d7dabe99e573e354437ac44e12d9c7e6cdef"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-attribs-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-attribs-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-attribs-1.xsd",
+     "bytes": 3147,
+     "sha256": "ab0c593a06a60a5fee2b77ec9283394a3974079b75589ced177944e627f4083e"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-charent-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-charent-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-charent-1.xsd",
+     "bytes": 1499,
+     "sha256": "0559368d5dba054a941537296a77ae327209c172dd1facad3ae05bab09a0a9ae"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-blkphras-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-blkphras-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-blkphras-1.xsd",
+     "bytes": 6526,
+     "sha256": "34479ecd862fea5ed1d8eb2c561bc5fcb75ee0443046aead242a123b5cff49e3"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-blkstruct-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-blkstruct-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-blkstruct-1.xsd",
+     "bytes": 1787,
+     "sha256": "080afe0ce1da906020e53d9385151790416a8255f5a1f6b1757c02ecb8edecfa"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlphras-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlphras-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlphras-1.xsd",
+     "bytes": 6631,
+     "sha256": "3e5234930694552e6f69f4c133ba57db24944e4bb346169ad5718182e8aec07c"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlstruct-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlstruct-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlstruct-1.xsd",
+     "bytes": 1933,
+     "sha256": "ec861146ae81ad25331130865513951aef1852f2952f7b4604ca3456f9da97cc"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-blkpres-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-blkpres-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-blkpres-1.xsd",
+     "bytes": 1387,
+     "sha256": "4f40e2d55ea57a7356d638d6b562f828e33fc7804002cf26823259f3f5e95e67"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlpres-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlpres-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-inlpres-1.xsd",
+     "bytes": 1566,
+     "sha256": "0ee7157cf3f99900d15a3a1a4b8daf50876623631e3cab145710b0eda6423541"
+    },
+    {
+     "file": "www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-param-1.xsd",
+     "system_id": "http://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-param-1.xsd",
+     "url": "https://www.w3.org/TR/xhtml-modularization/SCHEMA/xhtml-param-1.xsd",
+     "bytes": 2118,
+     "sha256": "99d1df8882159a1ec923b064450e207ce03443b621045d438faa654e402820e3"
+    }
+   ]
+  },
+  {
+   "engine": "sysml-v2-pilot",
+   "version": "2026-09.1",
+   "origin": "engine:sysml-v2-pilot 2026-09.1",
+   "kind": "java",
+   "java": 21,
+   "source": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation at tag 2026-09.1 (commit d81b2ad5016f2e2d3d4364b3d06d01d8bb12a896)",
+   "gives": "Parse and validation of a SysML v2 textual model by the Pilot Implementation's Xtext parser with the model libraries (org.omg.sysml.interactive.SysMLInteractive, run headless from the released Jupyter kernel archive): the root elements it reads, or its errors with line and column.",
+   "license": "EPL-2.0",
+   "artifacts": [
+    {
+     "file": "jupyter-sysml-kernel-0.63.1.zip",
+     "bytes": 126141158,
+     "sha256": "2ab938037b8d3a02a3518019b6e81b356a994f4a5214727bfedcfd64bad25415",
+     "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2026-09.1/jupyter-sysml-kernel-0.63.1.zip",
+     "members": [
+      "LICENSE",
+      "sysml/jupyter-sysml-kernel-0.63.1-all.jar",
+      "sysml/sysml.library/"
+     ]
+    }
+   ]
+  }
+ ]
+}

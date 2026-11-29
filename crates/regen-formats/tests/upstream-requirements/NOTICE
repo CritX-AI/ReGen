@@ -1,0 +1,30 @@
+UPSTREAM MATERIAL OF THE REQUIREMENTS FORMATS: PINS ONLY
+
+This directory holds no upstream material. It holds pins, in the shape of ../upstream/: sources.json (per suite the
+source, exact revision or release, archive URL, size and SHA-256, licence and attribution), <suite>/files.json (path,
+size and SHA-256 of every file a materialization contains, with its archive member) and <suite>/cases.json
+(ReGen-authored selection and digest bindings, under ReGen's Apache-2.0 terms).
+
+`python3 scripts/materialize_upstream.py` downloads the pinned archives, verifies them and writes the material into the
+git-ignored .regen-upstream/ directory. A materialized copy is third-party material under its own terms; each suite's
+licence file is materialized with it. Nothing from a materialization is executed: a conf.py is data.
+
+A suite whose pin has a `review` member awaits the owner's review as test input. Its tests are a test target of their own.
+
+reqif: strictdoc-project/reqif test files. Copyright the strictdoc-project/reqif authors; Apache-2.0, as the repository's LICENSE states at the pinned commit. Licence: Apache-2.0.
+Source: https://github.com/strictdoc-project/reqif at b36694051d6b0502682bcd8f83567d4e1f387d1b
+
+reqif-tools: strictdoc-project/reqif tool exports. Carried in strictdoc-project/reqif under its Apache-2.0 LICENSE. The files are exports of requirements tools (DOORS, Polarion, ReqIF Studio, Enterprise Architect) that the upstream project describes as examples from users or anonymised, and reference cases built by Eclipse RMF (ci.eclipse.org, org.eclipse.rmf). Licence: Apache-2.0 (repository); provenance of the individual exports not established. Awaiting the owner's review: Who authored each tool export and under what terms it may serve as test input; the Eclipse RMF builds are EPL material.
+Source: https://github.com/strictdoc-project/reqif at b36694051d6b0502682bcd8f83567d4e1f387d1b
+
+sphinx-needs: Sphinx-Needs 9.2.0 and its exchange contract. Copyright (c) 2016-2025 useblocks GmbH; MIT. Licence: MIT.
+Source: https://github.com/useblocks/sphinx-needs at 2e239322b0cf22061def439f584de01b81111fda
+
+docutils: Docutils 0.23. The Docutils project; public domain dedication in COPYING.rst, which lists the files under other terms. None of those is selected. Licence: Public domain, with the exceptions COPYING.rst lists.
+Source: https://sourceforge.net/p/docutils/code/, release 0.23
+
+sysml: SysML v2 Release 2026-09.1. Copyright (c) 2019-2026 the holders the repository README lists; models and software under EPL-2.0. Licence: EPL-2.0. Awaiting the owner's review: EPL-2.0 material as test input fetched beside an Apache-2.0 product: nothing is carried or linked; the owner confirms the use.
+Source: https://github.com/Systems-Modeling/SysML-v2-Release at 9546486f49f704d1df092e3f252f4fcfbce534dd
+
+sysml-api: Systems Modeling API and Services. The Systems Modeling API and Services contributors; Eclipse Public License 2.0 as stated in LICENSE. Licence: EPL-2.0.
+Source: https://github.com/Systems-Modeling/SysML-v2-API-Services at 0af711b14bbcea7b240bb0a3a65817ae68302092

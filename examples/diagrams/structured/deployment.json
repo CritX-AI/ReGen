@@ -1,0 +1,28 @@
+{
+  "format": "regen.diagram/1",
+  "id": "release-deployment",
+  "title": "Documentation service deployment",
+  "description": "Illustrative authored placement and versions; no host or running process has been inspected.",
+  "root": "production",
+  "views": [{
+    "id": "production",
+    "title": "Production placement",
+    "description": "An edge host reaches replicated application pods and a managed database across explicit network boundaries.",
+    "size": "fit",
+    "layout": {"kind": "deployment", "zones": [
+      {"id": "edge", "label": "Public edge", "description": "Internet-facing boundary."},
+      {"id": "app", "label": "Production application", "description": "Private application network."},
+      {"id": "data", "label": "Production data", "description": "Restricted database network."}
+    ]},
+    "nodes": [
+      {"id": "gateway", "label": "Public gateway", "group": "edge", "data": {"kind": "host", "host_type": "edge", "replicas": 2, "artifacts": [{"name": "gateway", "version": "2.4.1"}]}},
+      {"id": "web", "label": "Documentation API", "group": "app", "technical": "cluster: docs-prod", "data": {"kind": "host", "host_type": "pod", "replicas": 3, "artifacts": [{"name": "docs-api", "version": "1.8.2"}, {"name": "access-proxy", "version": "0.9.4"}]}},
+      {"id": "database", "label": "Publication metadata", "group": "data", "focal": true, "data": {"kind": "host", "host_type": "managed", "replicas": 1, "artifacts": [{"name": "postgresql", "version": "17.6"}]}}
+    ],
+    "edges": [
+      {"id": "public-api", "from": "gateway", "to": "web", "label": "HTTPS:443", "relation": "flow"},
+      {"id": "metadata", "from": "web", "to": "database", "label": "TLS:5432", "relation": "flow"}
+    ],
+    "notes": ["Replica counts and versions are supplied declarations, not availability or conformance findings."]
+  }]
+}

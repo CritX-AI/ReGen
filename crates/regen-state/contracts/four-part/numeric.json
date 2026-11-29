@@ -1,0 +1,14 @@
+{
+  "format":"regen.four-part.integer-palette-policy/1",
+  "id":"regen.four-part.integer-palette-policy",
+  "version":"1.0.0",
+  "revision_max":9007199254740991,
+  "channels":"unsigned lexical integers 0..255; fractional, exponent and negative-zero tokens reject",
+  "seed":"1..64 Unicode scalars, at most256 UTF-8 bytes, at least one non-whitespace scalar, no controls; no normalization or trim",
+  "digest":"SHA-256 over UTF8(regen.four-part.palette/1), NUL, u32be exact seed byte length, seed bytes,12 role-major RGB base bytes, amplitude byte",
+  "quantizer":"For channel i read u16be digest[2*i..2*i+2]; n=(2*r-65535)*amplitude in i64; q=sign(n)*floor((abs(n)+32767)/65535); result=clamp(base+q,0,255)",
+  "rounding":"nearest symmetric away-from-zero; odd denominator has no exact half tie",
+  "recipe_identity":"Literal and seeded are distinct even when resolved colors coincide; seed command always supplies explicit base, seed and amplitude",
+  "serialization":"Compact UTF-8 without BOM or newline, fixed struct-field order, ordered arrays; no-op preserves original whitespace bytes",
+  "compatibility":"New generic integer policy, not historical Opal PRNG, OKLCH, saved-record or owner-palette compatibility"
+}

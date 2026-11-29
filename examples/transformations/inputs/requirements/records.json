@@ -1,0 +1,18 @@
+[
+ {
+  "id": "LOCK-R01",
+  "text": "The controller shall engage the lock within 200 ms of a lock command.",
+  "verification": "test_lock_engages_within_200_ms",
+  "scope": "host-tested; target qualification open",
+  "status": "approved"
+ },
+ {
+  "id": "LOCK-R02",
+  "text": "The controller shall report the lock state once per cycle.",
+  "verification": [
+   "test_lock_engages_within_200_ms"
+  ],
+  "scope": "host-tested",
+  "status": "draft"
+ }
+]

@@ -1,0 +1,18 @@
+{
+  "format": "regen.diagram-palette/1",
+  "id": "critx-ai-2026",
+  "title": "CritX.AI 2026 Mineral",
+  "design": {"kind": "brand"},
+  "by": "type",
+  "tint": 40,
+  "swatches": [],
+  "rules": [
+    {"id": "input", "label": "Input: oxide", "target": "node", "when": {"op": "eq", "field": "type", "value": "input"}, "paint": {"kind": "color", "color": "#ECB69C"}},
+    {"id": "work", "label": "Work: cobalt", "target": "node", "when": {"op": "eq", "field": "type", "value": "backend"}, "paint": {"kind": "color", "color": "#A4BBEA"}},
+    {"id": "stored", "label": "Stored: forest green", "target": "node", "when": {"op": "eq", "field": "type", "value": "store"}, "paint": {"kind": "color", "color": "#0B3824"}},
+    {"id": "outside", "label": "Outside: deep violet", "target": "node", "when": {"op": "eq", "field": "type", "value": "external"}, "paint": {"kind": "color", "color": "#3B2652"}},
+    {"id": "interface", "label": "Interface: carmine", "target": "node", "when": {"op": "eq", "field": "type", "value": "boundary"}, "paint": {"kind": "slot", "slot": 5}},
+    {"id": "optional", "label": "Optional: lilac stone", "target": "node", "when": {"op": "eq", "field": "type", "value": "optional"}, "paint": {"kind": "color", "color": "#DACEDA"}}
+  ],
+  "manual": []
+}

@@ -1,0 +1,182 @@
+{
+  "upstream": "https://github.com/Keats/tera",
+  "version": "1.20.1",
+  "revision": "4e5145e2231c7b7b5939b1aa4bc85789a8a75fcd",
+  "license": "MIT",
+  "source": "vendor/regen-render/tera/src/renderer/tests/basic.rs",
+  "notice": "vendor/regen-render/tera/LICENSE",
+  "pristine_archive": "https://static.crates.io/crates/tera/tera-1.20.1.crate",
+  "pristine_archive_sha256": "e8004bca281f2d32df3bacd59bc67b312cb4c70cea46cbd79dbe8ac5ed206722",
+  "selection_method": "Read exact existing vendored source tuples by one-based source line; no fixture duplicates or candidate-generated expected values. Every selected row is required.",
+  "cases": [
+    {
+      "line": 38,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 39,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 40,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 42,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 43,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 44,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 45,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 46,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 47,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 48,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 49,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 50,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 51,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 52,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 53,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 54,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 55,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 56,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 57,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 58,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 60,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 61,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 62,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 63,
+      "profile": "plain_text",
+      "reason": "literal expression, arithmetic precedence, boolean or aggregate rendering; exact upstream pair"
+    },
+    {
+      "line": 85,
+      "profile": "html_text",
+      "reason": "upstream identifier/filter/string escaping under untrusted HTML text policy; exact upstream pair"
+    },
+    {
+      "line": 86,
+      "profile": "html_text",
+      "reason": "upstream identifier/filter/string escaping under untrusted HTML text policy; exact upstream pair"
+    },
+    {
+      "line": 87,
+      "profile": "html_text",
+      "reason": "upstream identifier/filter/string escaping under untrusted HTML text policy; exact upstream pair"
+    },
+    {
+      "line": 88,
+      "profile": "html_text",
+      "reason": "upstream identifier/filter/string escaping under untrusted HTML text policy; exact upstream pair"
+    },
+    {
+      "line": 89,
+      "profile": "html_text",
+      "reason": "upstream identifier/filter/string escaping under untrusted HTML text policy; exact upstream pair"
+    },
+    {
+      "line": 90,
+      "profile": "html_text",
+      "reason": "upstream identifier/filter/string escaping under untrusted HTML text policy; exact upstream pair"
+    },
+    {
+      "line": 97,
+      "profile": "html_text",
+      "reason": "upstream identifier/filter/string escaping under untrusted HTML text policy; exact upstream pair"
+    },
+    {
+      "line": 102,
+      "profile": "html_text",
+      "reason": "upstream identifier/filter/string escaping under untrusted HTML text policy; exact upstream pair"
+    }
+  ],
+  "gaps": [
+    "unselected upstream tests",
+    "raw Rust-string fixture tuple (line 41) outside this small tuple reader",
+    "NaN (line 59) not selected: finite-expression profile",
+    "custom registered host functions",
+    "safe-filter trust policy differences",
+    "inheritance/include/macro upstream cases",
+    "optional builtins disabled in pinned ReGen build"
+  ]
+}

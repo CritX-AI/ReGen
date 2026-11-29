@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:element-trace:1",
+  "title": "ReGen element trace",
+  "description": "The /1 record shape may change between releases. Every artifact of a chain as a layer with its elements, and every transformation as a step: the element-to-element links with the rule that carried each, the elements that end at the step with the reason, and the target parts that begin at it. One element is followed from the first source to the last target by walking links step by step. The producing host computes the trace from the retained disposition, provenance and coverage records and from the adapter's rule table; a renderer displays it and computes nothing. Elements, groups and rules are referenced by their zero-based position in their array; layers and steps by id. Totals are always exact and are computed from the complete records, whatever is listed. Where a layer or a step lists fewer elements or links than it totals, listing states how the listed ones were chosen; a renderer says so wherever it shows them. Selection is deterministic: there is no random sample. Limits: 16 layers, 16 steps, 4096 listed elements and 1024 groups a layer, 8192 listed links, 2048 bundles, 4096 ends and 1024 starts a step, 64 rules a step, and 4 MiB for the document; a producer that would exceed one lists groups and bundles instead. Native validation additionally checks: unique ids, every reference in range, a link's rule has effect mapped, an end's rule does not, counts add up to totals, a listed element's span lies inside its artifact, and no layer precedes a layer it is derived from.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "title", "summary", "layers", "steps", "listing"],
+  "properties": {
+    "format": {"const": "regen.element-trace/1"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 80},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 280},
+    "metrics_sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}], "description": "Digest of the regen.transformation-metrics-set/1 record computed in the same run, where one exists. Step ids are that record's member ids."},
+    "layers": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/layer"}},
+    "steps": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/step"}},
+    "listing": {"$ref": "#/$defs/listing"}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"},
+    "layer_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "count": {"type": "integer", "minimum": 0, "maximum": 1073741824},
+    "index": {"type": "integer", "minimum": 0, "maximum": 8191},
+    "universe": {"enum": ["source_bytes", "lexical_trivia", "syntax", "typed_values", "scalar_values", "domain_obligations", "program_branches", "report_bytes", "template_nodes"]},
+    "listing": {
+      "type": "object", "additionalProperties": false, "required": ["mode", "elements_listed", "elements_total", "links_listed", "links_total"],
+      "description": "complete: every element and link is listed. grouped: some elements are represented only by their group's exact count and some links only by bundles. sampled: additionally, of some groups only the first per_stratum elements of each rule and end state are listed, in document order; ends are listed before carried elements.",
+      "properties": {
+        "mode": {"enum": ["complete", "grouped", "sampled"]},
+        "method": {"enum": ["all", "groups_for_unaddressed_runs", "first_per_group_and_rule"]},
+        "per_stratum": {"type": "integer", "minimum": 1, "maximum": 4096},
+        "elements_listed": {"$ref": "#/$defs/count"}, "elements_total": {"$ref": "#/$defs/count"},
+        "links_listed": {"$ref": "#/$defs/count"}, "links_total": {"$ref": "#/$defs/count"}
+      }
+    },
+    "layer": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "label", "role", "rank", "artifact", "universe", "unit", "totals", "groups", "elements"],
+      "properties": {
+        "id": {"$ref": "#/$defs/layer_id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 80},
+        "role": {"enum": ["source", "intermediate", "target", "side_input"], "description": "side_input: an artifact that supplies rules or carriers to a step, for example a template."},
+        "rank": {"type": "integer", "minimum": 0, "maximum": 15, "description": "Position along the process, first source 0. A layer's rank exceeds the rank of every layer it is derived from; a side input shares the rank of the step's source."},
+        "lane": {"type": "integer", "minimum": 0, "maximum": 7, "description": "0 is the chain; a separate example, such as an executed refusal, takes its own lane. Defaults to 0."},
+        "artifact": {"type": "object", "additionalProperties": false, "required": ["id", "media_type", "bytes", "sha256"],
+          "properties": {"id": {"$ref": "#/$defs/id"}, "media_type": {"type": "string", "minLength": 1, "maxLength": 96}, "profile": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 64}, {"type": "null"}]}, "bytes": {"$ref": "#/$defs/count"}, "sha256": {"$ref": "#/$defs/sha256"}},
+          "description": "The same identity and digest as the artifact of that id in the regen.static-showcase/1 manifest the trace accompanies."},
+        "universe": {"$ref": "#/$defs/universe"},
+        "unit": {"type": "string", "minLength": 1, "maxLength": 24, "description": "What one element is, for example typed values."},
+        "totals": {"type": "object", "additionalProperties": false, "required": ["elements", "listed"],
+          "properties": {"elements": {"$ref": "#/$defs/count"}, "listed": {"$ref": "#/$defs/count"}}},
+        "groups": {"type": "array", "maxItems": 1024, "items": {"$ref": "#/$defs/group"}},
+        "elements": {"type": "array", "maxItems": 4096, "items": {"$ref": "#/$defs/element"}}
+      }
+    },
+    "group": {
+      "type": "object", "additionalProperties": false, "required": ["label", "parent", "elements", "listed"],
+      "description": "A part of the artifact that holds elements: a container with everything inside it, or a run of like units. Groups form a tree by parent.",
+      "properties": {
+        "label": {"type": "string", "minLength": 1, "maxLength": 48},
+        "parent": {"anyOf": [{"$ref": "#/$defs/index"}, {"type": "null"}]},
+        "address": {"type": "string", "maxLength": 256},
+        "kind": {"type": "string", "maxLength": 32},
+        "element": {"anyOf": [{"$ref": "#/$defs/index"}, {"type": "null"}], "description": "The listed element that is this group's own container, where there is one."},
+        "elements": {"$ref": "#/$defs/count", "description": "Exact number of elements inside the group, at any depth."},
+        "listed": {"$ref": "#/$defs/count"},
+        "bytes": {"$ref": "#/$defs/count"}
+      }
+    },
+    "element": {
+      "type": "object", "additionalProperties": false, "required": ["address", "role", "kind", "label", "group"],
+      "properties": {
+        "address": {"type": "string", "maxLength": 256, "description": "Where the element sits in its artifact, unique within the layer together with role: a JSON pointer for a value or a member name of structured data, a byte range start-end for a range or a template node."},
+        "role": {"enum": ["document", "value", "name", "range", "node"]},
+        "kind": {"type": "string", "minLength": 1, "maxLength": 32, "description": "Its type in the artifact's format, in a reader's words, for example inline table."},
+        "class": {"enum": ["document", "map", "sequence", "name", "string", "number", "boolean", "null", "datetime", "markup", "other"]},
+        "label": {"type": "string", "minLength": 1, "maxLength": 48, "description": "Short name on the element's tile, for example routes[0].path."},
+        "text": {"type": "string", "maxLength": 48, "description": "The element's own bytes as text, cut to 48 characters; absent for containers."},
+        "group": {"anyOf": [{"$ref": "#/$defs/index"}, {"type": "null"}]},
+        "span": {"anyOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["start", "end"], "properties": {"start": {"$ref": "#/$defs/count"}, "end": {"$ref": "#/$defs/count"}}}],
+          "description": "UTF-8 byte offsets in the layer's artifact, end exclusive; null where the unit has no range of its own."}
+      }
+    },
+    "rule": {
+      "type": "object", "additionalProperties": false, "required": ["label", "effect", "basis", "count"],
+      "description": "A rule of this step. basis table: a rule of the adapter's general table, whatever the input. basis run: a rule this run supplied itself, for example one template expression; site then names where it is written.",
+      "properties": {
+        "label": {"type": "string", "minLength": 1, "maxLength": 48},
+        "effect": {"enum": ["mapped", "excluded", "refused", "silent"]},
+        "basis": {"enum": ["table", "run"]},
+        "source_kind": {"anyOf": [{"type": "string", "maxLength": 64}, {"type": "null"}]},
+        "target_kind": {"anyOf": [{"type": "string", "maxLength": 64}, {"type": "null"}]},
+        "when": {"type": "string", "maxLength": 32},
+        "code": {"anyOf": [{"type": "string", "maxLength": 64}, {"type": "null"}]},
+        "general": {"type": "string", "maxLength": 48, "description": "For a run rule: the general rule of the adapter it is an instance of."},
+        "site": {"anyOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["layer", "element"], "properties": {"layer": {"$ref": "#/$defs/layer_id"}, "element": {"$ref": "#/$defs/index"}}}]},
+        "detail": {"type": "string", "maxLength": 200},
+        "count": {"$ref": "#/$defs/count", "description": "Exact number of units of this run that followed the rule; 0 for a rule the run did not exercise."}
+      }
+    },
+    "link": {
+      "type": "object", "additionalProperties": false, "required": ["from", "to", "rule"],
+      "description": "One element carried to one element. from is a position in the elements of the step's source layer (sources[source], default the first); to in the elements of its target layer.",
+      "properties": {
+        "source": {"type": "integer", "minimum": 0, "maximum": 3},
+        "from": {"$ref": "#/$defs/index"},
+        "to": {"$ref": "#/$defs/index"},
+        "rule": {"type": "integer", "minimum": 0, "maximum": 63},
+        "same": {"type": "array", "maxItems": 4, "uniqueItems": true, "items": {"enum": ["value", "class", "address", "lexeme"]},
+          "description": "What the measuring host found unchanged across this link. Absent where it did not check."}
+      }
+    },
+    "bundle": {
+      "type": "object", "additionalProperties": false, "required": ["from_group", "to_group", "rule", "count"],
+      "description": "Links between two groups that are not listed one by one, with their exact number.",
+      "properties": {
+        "source": {"type": "integer", "minimum": 0, "maximum": 3},
+        "from_group": {"$ref": "#/$defs/index"},
+        "to_group": {"$ref": "#/$defs/index"},
+        "rule": {"type": "integer", "minimum": 0, "maximum": 63},
+        "count": {"type": "integer", "minimum": 1, "maximum": 1073741824},
+        "bytes": {"$ref": "#/$defs/count"}
+      }
+    },
+    "units": {
+      "type": "object", "additionalProperties": false, "required": ["universe", "label"],
+      "description": "Units that are not elements of the layer, named by universe and class, for example the punctuation of the source.",
+      "properties": {"universe": {"$ref": "#/$defs/universe"}, "label": {"type": "string", "minLength": 1, "maxLength": 48}}
+    },
+    "terminal": {
+      "type": "object", "additionalProperties": false, "required": ["state", "count"],
+      "description": "Where a path stops (an end, on the source side) or begins (a start, on the target side). Exactly one of element, group and units says what it is about; native validation refuses any other number.",
+      "properties": {
+        "source": {"type": "integer", "minimum": 0, "maximum": 3},
+        "element": {"$ref": "#/$defs/index"},
+        "group": {"$ref": "#/$defs/index"},
+        "units": {"$ref": "#/$defs/units"},
+        "state": {"enum": ["excluded", "omitted", "refused", "not_written", "consumed", "failed", "unknown", "generated", "template", "normalized"],
+          "description": "Ends: excluded under a recorded policy; omitted, nothing in the target is attributed to it; refused, the transformation stops here; not_written, because the transformation stopped elsewhere; consumed, read to decide and not written; failed; unknown. Starts: generated by the adapter's writer; template, written by a template's own text; normalized, rewritten from the whole source with no element of its own."},
+        "rule": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 63}, {"type": "null"}]},
+        "count": {"type": "integer", "minimum": 1, "maximum": 1073741824},
+        "bytes": {"$ref": "#/$defs/count"},
+        "reason": {"type": "string", "maxLength": 200},
+        "policy": {"type": "string", "maxLength": 64},
+        "code": {"type": "string", "maxLength": 64}
+      }
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false, "required": ["role", "id", "bytes", "sha256"],
+      "properties": {"role": {"enum": ["dispositions", "provenance", "render_coverage", "observations", "refusal", "rule_table"]}, "id": {"$ref": "#/$defs/id"}, "bytes": {"$ref": "#/$defs/count"}, "sha256": {"$ref": "#/$defs/sha256"}}
+    },
+    "step": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "label", "disposition", "sources", "target", "adapter", "scope", "rules", "links", "ends", "starts", "totals", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/layer_id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 14, "description": "The verb, as on the lineage."},
+        "disposition": {"enum": ["completed", "unsupported", "invalid_input", "dependency_incomplete", "limit_exceeded", "cancelled", "timeout", "protocol_error", "provider_error"]},
+        "sources": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/layer_id"}, "description": "The first is the layer whose elements the step is measured over; the others are side inputs."},
+        "target": {"anyOf": [{"$ref": "#/$defs/layer_id"}, {"type": "null"}], "description": "null when the step wrote no output."},
+        "adapter": {"type": "string", "minLength": 1, "maxLength": 64},
+        "scope": {"type": "object", "additionalProperties": false, "required": ["universe", "measured", "outside"],
+          "description": "The elements of the source layer the step is measured over. Elements outside it are neither carried nor lost by this measure; a renderer shows them as outside, never as an end.",
+          "properties": {"universe": {"$ref": "#/$defs/universe"}, "measured": {"$ref": "#/$defs/count"}, "outside": {"$ref": "#/$defs/count"}, "reason": {"type": "string", "maxLength": 200}}},
+        "rules": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"$ref": "#/$defs/rule"}},
+        "links": {"type": "array", "maxItems": 8192, "items": {"$ref": "#/$defs/link"}},
+        "bundles": {"type": "array", "maxItems": 2048, "items": {"$ref": "#/$defs/bundle"}},
+        "ends": {"type": "array", "maxItems": 4096, "items": {"$ref": "#/$defs/terminal"}},
+        "starts": {"type": "array", "maxItems": 1024, "items": {"$ref": "#/$defs/terminal"}},
+        "totals": {"type": "object", "additionalProperties": false, "required": ["links", "carried", "ended", "started"],
+          "description": "Exact, from the complete records. links counts element-to-element links, listed or bundled; carried counts source elements with at least one link; ended and started count units, elements or not.",
+          "properties": {"links": {"$ref": "#/$defs/count"}, "carried": {"$ref": "#/$defs/count"}, "ended": {"$ref": "#/$defs/count"}, "started": {"$ref": "#/$defs/count"}}},
+        "evidence": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/evidence"}}
+      }
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-rules:2",
+  "title": "Rule tables of a conversion",
+  "description": "Read all rule tables, one format pair, or analyse a candidate. Conflicting rules return accepted false and isError.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "from": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "to": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "candidate": {
+      "$ref": "#/$defs/artifact",
+      "description": "A table to analyse (regen.adapter-rules/1), without from and to."
+    },
+    "source_model": {
+      "$ref": "#/$defs/artifact",
+      "description": "regen.format-model/1"
+    },
+    "target_model": {
+      "$ref": "#/$defs/artifact"
+    },
+    "detail": {
+      "enum": [
+        "summary",
+        "full"
+      ]
+    },
+    "select": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "description": "table:ID, tables, without_table"
+    },
+    "max_result_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 8388608
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string",
+          "maxLength": 4194304
+        },
+        "content_base64": {
+          "type": "string",
+          "maxLength": 5592408
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "from": "json",
+      "to": "toml"
+    }
+  ]
+}

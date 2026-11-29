@@ -1,0 +1,29 @@
+# The Sphinx-Needs configuration the RST profile reads: the [needs] table that Sphinx-Needs itself
+# loads with needs_from_toml = "ubproject.toml". Supplied as a resource; never searched for.
+[needs]
+id_required = true
+id_regex = "^[A-Za-z][A-Za-z0-9_-]*$"
+title_optional = true
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.test]
+title = "Verification case"
+prefix = "T_"
+
+[needs.fields.status]
+schema = { enum = ["draft", "approved"] }
+
+[needs.fields.scope]
+nullable = true
+schema = { type = "string" }
+
+[needs.fields.priority]
+nullable = true
+schema = { type = "integer", minimum = 0, maximum = 9 }
+
+[needs.links.verifies]
+incoming = "is verified by"
+outgoing = "verifies"

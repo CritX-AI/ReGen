@@ -1,0 +1,2659 @@
+{
+  "format": "regen.element-trace/1",
+  "title": "JSON to TOML, back to JSON, then a report",
+  "summary": "Every typed value of the original JSON, followed through formatting, conversion to TOML and reconstruction, and every scalar value from there into the report; one value ends at the template, and a null stops a second conversion.",
+  "metrics_sha256": "4e8e5f326ed04143a9559e9edf7a09aa505ed2bcb333ecfbce549b31b5d083d6",
+  "layers": [
+    {
+      "id": "input",
+      "label": "Original JSON",
+      "role": "source",
+      "rank": 0,
+      "lane": 0,
+      "artifact": {
+        "id": "input",
+        "media_type": "application/json",
+        "profile": "json-rfc8259-unique-utf8",
+        "bytes": 321,
+        "sha256": "9db264160cbdb3560a5b9f986e30cbd384128d63d03aad619ad4cdb04755cdda"
+      },
+      "universe": "typed_values",
+      "unit": "typed values",
+      "totals": {"elements": 32, "listed": 32},
+      "groups": [
+        {"label": "document", "parent": null, "address": "", "kind": "document", "element": 0, "elements": 31, "listed": 31},
+        {"label": "root", "parent": 0, "address": "", "kind": "object", "element": 1, "elements": 30, "listed": 30},
+        {"label": "regions", "parent": 1, "address": "/regions", "kind": "array", "element": 11, "elements": 2, "listed": 2},
+        {"label": "service", "parent": 1, "address": "/service", "kind": "object", "element": 15, "elements": 16, "listed": 16},
+        {"label": "service.routes", "parent": 3, "address": "/service/routes", "kind": "array", "element": 21, "elements": 10, "listed": 10},
+        {"label": "service.routes[0]", "parent": 4, "address": "/service/routes/0", "kind": "object", "element": 22, "elements": 4, "listed": 4},
+        {"label": "service.routes[1]", "parent": 4, "address": "/service/routes/1", "kind": "object", "element": 27, "elements": 4, "listed": 4}
+      ],
+      "elements": [
+        {"address": "", "role": "document", "kind": "document", "class": "document", "label": "document", "group": null, "span": {"start": 0, "end": 321}},
+        {"address": "", "role": "value", "kind": "object", "class": "map", "label": "root", "group": 0, "span": {"start": 0, "end": 320}},
+        {
+          "address": "/title",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "title",
+          "group": 1,
+          "span": {"start": 4, "end": 11},
+          "text": "\"title\""
+        },
+        {
+          "address": "/title",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "title",
+          "group": 1,
+          "span": {"start": 13, "end": 30},
+          "text": "\"Release routing\""
+        },
+        {
+          "address": "/revision",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "revision",
+          "group": 1,
+          "span": {"start": 34, "end": 44},
+          "text": "\"revision\""
+        },
+        {
+          "address": "/revision",
+          "role": "value",
+          "kind": "number",
+          "class": "number",
+          "label": "revision",
+          "group": 1,
+          "span": {"start": 46, "end": 62},
+          "text": "9007199254740993"
+        },
+        {
+          "address": "/enabled",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "enabled",
+          "group": 1,
+          "span": {"start": 66, "end": 75},
+          "text": "\"enabled\""
+        },
+        {
+          "address": "/enabled",
+          "role": "value",
+          "kind": "boolean",
+          "class": "boolean",
+          "label": "enabled",
+          "group": 1,
+          "span": {"start": 77, "end": 82},
+          "text": "false"
+        },
+        {
+          "address": "/owner",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "owner",
+          "group": 1,
+          "span": {"start": 86, "end": 93},
+          "text": "\"owner\""
+        },
+        {
+          "address": "/owner",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "owner",
+          "group": 1,
+          "span": {"start": 95, "end": 110},
+          "text": "\"platform-team\""
+        },
+        {
+          "address": "/regions",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "regions",
+          "group": 1,
+          "span": {"start": 114, "end": 123},
+          "text": "\"regions\""
+        },
+        {"address": "/regions", "role": "value", "kind": "array", "class": "sequence", "label": "regions", "group": 1, "span": {"start": 125, "end": 148}},
+        {
+          "address": "/regions/0",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "regions[0]",
+          "group": 2,
+          "span": {"start": 126, "end": 135},
+          "text": "\"eu-west\""
+        },
+        {
+          "address": "/regions/1",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "regions[1]",
+          "group": 2,
+          "span": {"start": 137, "end": 147},
+          "text": "\"ap-south\""
+        },
+        {
+          "address": "/service",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service",
+          "group": 1,
+          "span": {"start": 152, "end": 161},
+          "text": "\"service\""
+        },
+        {"address": "/service", "role": "value", "kind": "object", "class": "map", "label": "service", "group": 1, "span": {"start": 163, "end": 318}},
+        {
+          "address": "/service/name",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.name",
+          "group": 3,
+          "span": {"start": 169, "end": 175},
+          "text": "\"name\""
+        },
+        {
+          "address": "/service/name",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.name",
+          "group": 3,
+          "span": {"start": 177, "end": 185},
+          "text": "\"ledger\""
+        },
+        {
+          "address": "/service/port",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.port",
+          "group": 3,
+          "span": {"start": 191, "end": 197},
+          "text": "\"port\""
+        },
+        {
+          "address": "/service/port",
+          "role": "value",
+          "kind": "number",
+          "class": "number",
+          "label": "service.port",
+          "group": 3,
+          "span": {"start": 199, "end": 203},
+          "text": "8443"
+        },
+        {
+          "address": "/service/routes",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes",
+          "group": 3,
+          "span": {"start": 209, "end": 217},
+          "text": "\"routes\""
+        },
+        {"address": "/service/routes", "role": "value", "kind": "array", "class": "sequence", "label": "service.routes", "group": 3, "span": {"start": 219, "end": 314}},
+        {
+          "address": "/service/routes/0",
+          "role": "value",
+          "kind": "object",
+          "class": "map",
+          "label": "service.routes[0]",
+          "group": 4,
+          "span": {"start": 227, "end": 263}
+        },
+        {
+          "address": "/service/routes/0/path",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[0].path",
+          "group": 5,
+          "span": {"start": 228, "end": 234},
+          "text": "\"path\""
+        },
+        {
+          "address": "/service/routes/0/path",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[0].path",
+          "group": 5,
+          "span": {"start": 236, "end": 245},
+          "text": "\"/health\""
+        },
+        {
+          "address": "/service/routes/0/method",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[0].method",
+          "group": 5,
+          "span": {"start": 247, "end": 255},
+          "text": "\"method\""
+        },
+        {
+          "address": "/service/routes/0/method",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[0].method",
+          "group": 5,
+          "span": {"start": 257, "end": 262},
+          "text": "\"GET\""
+        },
+        {
+          "address": "/service/routes/1",
+          "role": "value",
+          "kind": "object",
+          "class": "map",
+          "label": "service.routes[1]",
+          "group": 4,
+          "span": {"start": 271, "end": 308}
+        },
+        {
+          "address": "/service/routes/1/path",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[1].path",
+          "group": 6,
+          "span": {"start": 272, "end": 278},
+          "text": "\"path\""
+        },
+        {
+          "address": "/service/routes/1/path",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[1].path",
+          "group": 6,
+          "span": {"start": 280, "end": 289},
+          "text": "\"/events\""
+        },
+        {
+          "address": "/service/routes/1/method",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[1].method",
+          "group": 6,
+          "span": {"start": 291, "end": 299},
+          "text": "\"method\""
+        },
+        {
+          "address": "/service/routes/1/method",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[1].method",
+          "group": 6,
+          "span": {"start": 301, "end": 307},
+          "text": "\"POST\""
+        }
+      ]
+    },
+    {
+      "id": "formatted",
+      "label": "Formatted JSON",
+      "role": "intermediate",
+      "rank": 1,
+      "lane": 0,
+      "artifact": {
+        "id": "formatted",
+        "media_type": "application/json",
+        "profile": "json-rfc8259-unique-utf8",
+        "bytes": 249,
+        "sha256": "e7a48b1d21b788fa32e05750fd645c6f004e088cbccd71fe686806eb432f49b7"
+      },
+      "universe": "typed_values",
+      "unit": "typed values",
+      "totals": {"elements": 32, "listed": 32},
+      "groups": [
+        {"label": "document", "parent": null, "address": "", "kind": "document", "element": 0, "elements": 31, "listed": 31},
+        {"label": "root", "parent": 0, "address": "", "kind": "object", "element": 1, "elements": 30, "listed": 30},
+        {"label": "regions", "parent": 1, "address": "/regions", "kind": "array", "element": 11, "elements": 2, "listed": 2},
+        {"label": "service", "parent": 1, "address": "/service", "kind": "object", "element": 15, "elements": 16, "listed": 16},
+        {"label": "service.routes", "parent": 3, "address": "/service/routes", "kind": "array", "element": 21, "elements": 10, "listed": 10},
+        {"label": "service.routes[0]", "parent": 4, "address": "/service/routes/0", "kind": "object", "element": 22, "elements": 4, "listed": 4},
+        {"label": "service.routes[1]", "parent": 4, "address": "/service/routes/1", "kind": "object", "element": 27, "elements": 4, "listed": 4}
+      ],
+      "elements": [
+        {"address": "", "role": "document", "kind": "document", "class": "document", "label": "document", "group": null, "span": {"start": 0, "end": 249}},
+        {"address": "", "role": "value", "kind": "object", "class": "map", "label": "root", "group": 0, "span": {"start": 0, "end": 248}},
+        {"address": "/title", "role": "name", "kind": "member name", "class": "name", "label": "title", "group": 1, "span": {"start": 1, "end": 8}, "text": "\"title\""},
+        {
+          "address": "/title",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "title",
+          "group": 1,
+          "span": {"start": 9, "end": 26},
+          "text": "\"Release routing\""
+        },
+        {
+          "address": "/revision",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "revision",
+          "group": 1,
+          "span": {"start": 27, "end": 37},
+          "text": "\"revision\""
+        },
+        {
+          "address": "/revision",
+          "role": "value",
+          "kind": "number",
+          "class": "number",
+          "label": "revision",
+          "group": 1,
+          "span": {"start": 38, "end": 54},
+          "text": "9007199254740993"
+        },
+        {
+          "address": "/enabled",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "enabled",
+          "group": 1,
+          "span": {"start": 55, "end": 64},
+          "text": "\"enabled\""
+        },
+        {
+          "address": "/enabled",
+          "role": "value",
+          "kind": "boolean",
+          "class": "boolean",
+          "label": "enabled",
+          "group": 1,
+          "span": {"start": 65, "end": 70},
+          "text": "false"
+        },
+        {
+          "address": "/owner",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "owner",
+          "group": 1,
+          "span": {"start": 71, "end": 78},
+          "text": "\"owner\""
+        },
+        {
+          "address": "/owner",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "owner",
+          "group": 1,
+          "span": {"start": 79, "end": 94},
+          "text": "\"platform-team\""
+        },
+        {
+          "address": "/regions",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "regions",
+          "group": 1,
+          "span": {"start": 95, "end": 104},
+          "text": "\"regions\""
+        },
+        {"address": "/regions", "role": "value", "kind": "array", "class": "sequence", "label": "regions", "group": 1, "span": {"start": 105, "end": 127}},
+        {
+          "address": "/regions/0",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "regions[0]",
+          "group": 2,
+          "span": {"start": 106, "end": 115},
+          "text": "\"eu-west\""
+        },
+        {
+          "address": "/regions/1",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "regions[1]",
+          "group": 2,
+          "span": {"start": 116, "end": 126},
+          "text": "\"ap-south\""
+        },
+        {
+          "address": "/service",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service",
+          "group": 1,
+          "span": {"start": 128, "end": 137},
+          "text": "\"service\""
+        },
+        {"address": "/service", "role": "value", "kind": "object", "class": "map", "label": "service", "group": 1, "span": {"start": 138, "end": 247}},
+        {
+          "address": "/service/name",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.name",
+          "group": 3,
+          "span": {"start": 139, "end": 145},
+          "text": "\"name\""
+        },
+        {
+          "address": "/service/name",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.name",
+          "group": 3,
+          "span": {"start": 146, "end": 154},
+          "text": "\"ledger\""
+        },
+        {
+          "address": "/service/port",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.port",
+          "group": 3,
+          "span": {"start": 155, "end": 161},
+          "text": "\"port\""
+        },
+        {
+          "address": "/service/port",
+          "role": "value",
+          "kind": "number",
+          "class": "number",
+          "label": "service.port",
+          "group": 3,
+          "span": {"start": 162, "end": 166},
+          "text": "8443"
+        },
+        {
+          "address": "/service/routes",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes",
+          "group": 3,
+          "span": {"start": 167, "end": 175},
+          "text": "\"routes\""
+        },
+        {"address": "/service/routes", "role": "value", "kind": "array", "class": "sequence", "label": "service.routes", "group": 3, "span": {"start": 176, "end": 246}},
+        {
+          "address": "/service/routes/0",
+          "role": "value",
+          "kind": "object",
+          "class": "map",
+          "label": "service.routes[0]",
+          "group": 4,
+          "span": {"start": 177, "end": 210}
+        },
+        {
+          "address": "/service/routes/0/path",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[0].path",
+          "group": 5,
+          "span": {"start": 178, "end": 184},
+          "text": "\"path\""
+        },
+        {
+          "address": "/service/routes/0/path",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[0].path",
+          "group": 5,
+          "span": {"start": 185, "end": 194},
+          "text": "\"/health\""
+        },
+        {
+          "address": "/service/routes/0/method",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[0].method",
+          "group": 5,
+          "span": {"start": 195, "end": 203},
+          "text": "\"method\""
+        },
+        {
+          "address": "/service/routes/0/method",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[0].method",
+          "group": 5,
+          "span": {"start": 204, "end": 209},
+          "text": "\"GET\""
+        },
+        {
+          "address": "/service/routes/1",
+          "role": "value",
+          "kind": "object",
+          "class": "map",
+          "label": "service.routes[1]",
+          "group": 4,
+          "span": {"start": 211, "end": 245}
+        },
+        {
+          "address": "/service/routes/1/path",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[1].path",
+          "group": 6,
+          "span": {"start": 212, "end": 218},
+          "text": "\"path\""
+        },
+        {
+          "address": "/service/routes/1/path",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[1].path",
+          "group": 6,
+          "span": {"start": 219, "end": 228},
+          "text": "\"/events\""
+        },
+        {
+          "address": "/service/routes/1/method",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[1].method",
+          "group": 6,
+          "span": {"start": 229, "end": 237},
+          "text": "\"method\""
+        },
+        {
+          "address": "/service/routes/1/method",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[1].method",
+          "group": 6,
+          "span": {"start": 238, "end": 244},
+          "text": "\"POST\""
+        }
+      ]
+    },
+    {
+      "id": "toml",
+      "label": "TOML",
+      "role": "intermediate",
+      "rank": 2,
+      "lane": 0,
+      "artifact": {
+        "id": "forward-result",
+        "media_type": "application/toml",
+        "profile": "toml11",
+        "bytes": 279,
+        "sha256": "9c25c03682a3375dfb17cac05cb1489e2c96542d433c18e35b0e2924e608e319"
+      },
+      "universe": "typed_values",
+      "unit": "typed values",
+      "totals": {"elements": 32, "listed": 32},
+      "groups": [
+        {"label": "document", "parent": null, "address": "", "kind": "document", "element": 0, "elements": 31, "listed": 31},
+        {"label": "root", "parent": 0, "address": "", "kind": "table", "element": 1, "elements": 30, "listed": 30},
+        {"label": "regions", "parent": 1, "address": "/regions", "kind": "array", "element": 11, "elements": 2, "listed": 2},
+        {"label": "service", "parent": 1, "address": "/service", "kind": "inline table", "element": 15, "elements": 16, "listed": 16},
+        {"label": "service.routes", "parent": 3, "address": "/service/routes", "kind": "array", "element": 21, "elements": 10, "listed": 10},
+        {"label": "service.routes[0]", "parent": 4, "address": "/service/routes/0", "kind": "inline table", "element": 22, "elements": 4, "listed": 4},
+        {"label": "service.routes[1]", "parent": 4, "address": "/service/routes/1", "kind": "inline table", "element": 27, "elements": 4, "listed": 4}
+      ],
+      "elements": [
+        {"address": "", "role": "document", "kind": "document", "class": "document", "label": "document", "group": null, "span": {"start": 0, "end": 279}},
+        {"address": "", "role": "value", "kind": "table", "class": "map", "label": "root", "group": 0, "span": {"start": 0, "end": 279}},
+        {"address": "/title", "role": "name", "kind": "key", "class": "name", "label": "title", "group": 1, "span": {"start": 0, "end": 7}, "text": "\"title\""},
+        {
+          "address": "/title",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "title",
+          "group": 1,
+          "span": {"start": 10, "end": 27},
+          "text": "\"Release routing\""
+        },
+        {
+          "address": "/revision",
+          "role": "name",
+          "kind": "key",
+          "class": "name",
+          "label": "revision",
+          "group": 1,
+          "span": {"start": 28, "end": 38},
+          "text": "\"revision\""
+        },
+        {
+          "address": "/revision",
+          "role": "value",
+          "kind": "integer",
+          "class": "number",
+          "label": "revision",
+          "group": 1,
+          "span": {"start": 41, "end": 57},
+          "text": "9007199254740993"
+        },
+        {"address": "/enabled", "role": "name", "kind": "key", "class": "name", "label": "enabled", "group": 1, "span": {"start": 58, "end": 67}, "text": "\"enabled\""},
+        {
+          "address": "/enabled",
+          "role": "value",
+          "kind": "boolean",
+          "class": "boolean",
+          "label": "enabled",
+          "group": 1,
+          "span": {"start": 70, "end": 75},
+          "text": "false"
+        },
+        {"address": "/owner", "role": "name", "kind": "key", "class": "name", "label": "owner", "group": 1, "span": {"start": 76, "end": 83}, "text": "\"owner\""},
+        {
+          "address": "/owner",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "owner",
+          "group": 1,
+          "span": {"start": 86, "end": 101},
+          "text": "\"platform-team\""
+        },
+        {
+          "address": "/regions",
+          "role": "name",
+          "kind": "key",
+          "class": "name",
+          "label": "regions",
+          "group": 1,
+          "span": {"start": 102, "end": 111},
+          "text": "\"regions\""
+        },
+        {"address": "/regions", "role": "value", "kind": "array", "class": "sequence", "label": "regions", "group": 1, "span": {"start": 114, "end": 137}},
+        {
+          "address": "/regions/0",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "regions[0]",
+          "group": 2,
+          "span": {"start": 115, "end": 124},
+          "text": "\"eu-west\""
+        },
+        {
+          "address": "/regions/1",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "regions[1]",
+          "group": 2,
+          "span": {"start": 126, "end": 136},
+          "text": "\"ap-south\""
+        },
+        {
+          "address": "/service",
+          "role": "name",
+          "kind": "key",
+          "class": "name",
+          "label": "service",
+          "group": 1,
+          "span": {"start": 138, "end": 147},
+          "text": "\"service\""
+        },
+        {"address": "/service", "role": "value", "kind": "inline table", "class": "map", "label": "service", "group": 1, "span": {"start": 150, "end": 278}},
+        {
+          "address": "/service/name",
+          "role": "name",
+          "kind": "key",
+          "class": "name",
+          "label": "service.name",
+          "group": 3,
+          "span": {"start": 151, "end": 157},
+          "text": "\"name\""
+        },
+        {
+          "address": "/service/name",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.name",
+          "group": 3,
+          "span": {"start": 160, "end": 168},
+          "text": "\"ledger\""
+        },
+        {
+          "address": "/service/port",
+          "role": "name",
+          "kind": "key",
+          "class": "name",
+          "label": "service.port",
+          "group": 3,
+          "span": {"start": 170, "end": 176},
+          "text": "\"port\""
+        },
+        {
+          "address": "/service/port",
+          "role": "value",
+          "kind": "integer",
+          "class": "number",
+          "label": "service.port",
+          "group": 3,
+          "span": {"start": 179, "end": 183},
+          "text": "8443"
+        },
+        {
+          "address": "/service/routes",
+          "role": "name",
+          "kind": "key",
+          "class": "name",
+          "label": "service.routes",
+          "group": 3,
+          "span": {"start": 185, "end": 193},
+          "text": "\"routes\""
+        },
+        {"address": "/service/routes", "role": "value", "kind": "array", "class": "sequence", "label": "service.routes", "group": 3, "span": {"start": 196, "end": 277}},
+        {
+          "address": "/service/routes/0",
+          "role": "value",
+          "kind": "inline table",
+          "class": "map",
+          "label": "service.routes[0]",
+          "group": 4,
+          "span": {"start": 197, "end": 235}
+        },
+        {
+          "address": "/service/routes/0/path",
+          "role": "name",
+          "kind": "key",
+          "class": "name",
+          "label": "service.routes[0].path",
+          "group": 5,
+          "span": {"start": 198, "end": 204},
+          "text": "\"path\""
+        },
+        {
+          "address": "/service/routes/0/path",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[0].path",
+          "group": 5,
+          "span": {"start": 207, "end": 216},
+          "text": "\"/health\""
+        },
+        {
+          "address": "/service/routes/0/method",
+          "role": "name",
+          "kind": "key",
+          "class": "name",
+          "label": "service.routes[0].method",
+          "group": 5,
+          "span": {"start": 218, "end": 226},
+          "text": "\"method\""
+        },
+        {
+          "address": "/service/routes/0/method",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[0].method",
+          "group": 5,
+          "span": {"start": 229, "end": 234},
+          "text": "\"GET\""
+        },
+        {
+          "address": "/service/routes/1",
+          "role": "value",
+          "kind": "inline table",
+          "class": "map",
+          "label": "service.routes[1]",
+          "group": 4,
+          "span": {"start": 237, "end": 276}
+        },
+        {
+          "address": "/service/routes/1/path",
+          "role": "name",
+          "kind": "key",
+          "class": "name",
+          "label": "service.routes[1].path",
+          "group": 6,
+          "span": {"start": 238, "end": 244},
+          "text": "\"path\""
+        },
+        {
+          "address": "/service/routes/1/path",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[1].path",
+          "group": 6,
+          "span": {"start": 247, "end": 256},
+          "text": "\"/events\""
+        },
+        {
+          "address": "/service/routes/1/method",
+          "role": "name",
+          "kind": "key",
+          "class": "name",
+          "label": "service.routes[1].method",
+          "group": 6,
+          "span": {"start": 258, "end": 266},
+          "text": "\"method\""
+        },
+        {
+          "address": "/service/routes/1/method",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[1].method",
+          "group": 6,
+          "span": {"start": 269, "end": 275},
+          "text": "\"POST\""
+        }
+      ]
+    },
+    {
+      "id": "rebuilt",
+      "label": "Rebuilt JSON",
+      "role": "intermediate",
+      "rank": 3,
+      "lane": 0,
+      "artifact": {
+        "id": "inverse-result",
+        "media_type": "application/json",
+        "profile": "json-rfc8259-unique-utf8",
+        "bytes": 249,
+        "sha256": "e7a48b1d21b788fa32e05750fd645c6f004e088cbccd71fe686806eb432f49b7"
+      },
+      "universe": "typed_values",
+      "unit": "typed values",
+      "totals": {"elements": 32, "listed": 32},
+      "groups": [
+        {"label": "document", "parent": null, "address": "", "kind": "document", "element": 0, "elements": 31, "listed": 31},
+        {"label": "root", "parent": 0, "address": "", "kind": "object", "element": 1, "elements": 30, "listed": 30},
+        {"label": "regions", "parent": 1, "address": "/regions", "kind": "array", "element": 11, "elements": 2, "listed": 2},
+        {"label": "service", "parent": 1, "address": "/service", "kind": "object", "element": 15, "elements": 16, "listed": 16},
+        {"label": "service.routes", "parent": 3, "address": "/service/routes", "kind": "array", "element": 21, "elements": 10, "listed": 10},
+        {"label": "service.routes[0]", "parent": 4, "address": "/service/routes/0", "kind": "object", "element": 22, "elements": 4, "listed": 4},
+        {"label": "service.routes[1]", "parent": 4, "address": "/service/routes/1", "kind": "object", "element": 27, "elements": 4, "listed": 4}
+      ],
+      "elements": [
+        {"address": "", "role": "document", "kind": "document", "class": "document", "label": "document", "group": null, "span": {"start": 0, "end": 249}},
+        {"address": "", "role": "value", "kind": "object", "class": "map", "label": "root", "group": 0, "span": {"start": 0, "end": 248}},
+        {"address": "/title", "role": "name", "kind": "member name", "class": "name", "label": "title", "group": 1, "span": {"start": 1, "end": 8}, "text": "\"title\""},
+        {
+          "address": "/title",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "title",
+          "group": 1,
+          "span": {"start": 9, "end": 26},
+          "text": "\"Release routing\""
+        },
+        {
+          "address": "/revision",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "revision",
+          "group": 1,
+          "span": {"start": 27, "end": 37},
+          "text": "\"revision\""
+        },
+        {
+          "address": "/revision",
+          "role": "value",
+          "kind": "number",
+          "class": "number",
+          "label": "revision",
+          "group": 1,
+          "span": {"start": 38, "end": 54},
+          "text": "9007199254740993"
+        },
+        {
+          "address": "/enabled",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "enabled",
+          "group": 1,
+          "span": {"start": 55, "end": 64},
+          "text": "\"enabled\""
+        },
+        {
+          "address": "/enabled",
+          "role": "value",
+          "kind": "boolean",
+          "class": "boolean",
+          "label": "enabled",
+          "group": 1,
+          "span": {"start": 65, "end": 70},
+          "text": "false"
+        },
+        {
+          "address": "/owner",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "owner",
+          "group": 1,
+          "span": {"start": 71, "end": 78},
+          "text": "\"owner\""
+        },
+        {
+          "address": "/owner",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "owner",
+          "group": 1,
+          "span": {"start": 79, "end": 94},
+          "text": "\"platform-team\""
+        },
+        {
+          "address": "/regions",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "regions",
+          "group": 1,
+          "span": {"start": 95, "end": 104},
+          "text": "\"regions\""
+        },
+        {"address": "/regions", "role": "value", "kind": "array", "class": "sequence", "label": "regions", "group": 1, "span": {"start": 105, "end": 127}},
+        {
+          "address": "/regions/0",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "regions[0]",
+          "group": 2,
+          "span": {"start": 106, "end": 115},
+          "text": "\"eu-west\""
+        },
+        {
+          "address": "/regions/1",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "regions[1]",
+          "group": 2,
+          "span": {"start": 116, "end": 126},
+          "text": "\"ap-south\""
+        },
+        {
+          "address": "/service",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service",
+          "group": 1,
+          "span": {"start": 128, "end": 137},
+          "text": "\"service\""
+        },
+        {"address": "/service", "role": "value", "kind": "object", "class": "map", "label": "service", "group": 1, "span": {"start": 138, "end": 247}},
+        {
+          "address": "/service/name",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.name",
+          "group": 3,
+          "span": {"start": 139, "end": 145},
+          "text": "\"name\""
+        },
+        {
+          "address": "/service/name",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.name",
+          "group": 3,
+          "span": {"start": 146, "end": 154},
+          "text": "\"ledger\""
+        },
+        {
+          "address": "/service/port",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.port",
+          "group": 3,
+          "span": {"start": 155, "end": 161},
+          "text": "\"port\""
+        },
+        {
+          "address": "/service/port",
+          "role": "value",
+          "kind": "number",
+          "class": "number",
+          "label": "service.port",
+          "group": 3,
+          "span": {"start": 162, "end": 166},
+          "text": "8443"
+        },
+        {
+          "address": "/service/routes",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes",
+          "group": 3,
+          "span": {"start": 167, "end": 175},
+          "text": "\"routes\""
+        },
+        {"address": "/service/routes", "role": "value", "kind": "array", "class": "sequence", "label": "service.routes", "group": 3, "span": {"start": 176, "end": 246}},
+        {
+          "address": "/service/routes/0",
+          "role": "value",
+          "kind": "object",
+          "class": "map",
+          "label": "service.routes[0]",
+          "group": 4,
+          "span": {"start": 177, "end": 210}
+        },
+        {
+          "address": "/service/routes/0/path",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[0].path",
+          "group": 5,
+          "span": {"start": 178, "end": 184},
+          "text": "\"path\""
+        },
+        {
+          "address": "/service/routes/0/path",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[0].path",
+          "group": 5,
+          "span": {"start": 185, "end": 194},
+          "text": "\"/health\""
+        },
+        {
+          "address": "/service/routes/0/method",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[0].method",
+          "group": 5,
+          "span": {"start": 195, "end": 203},
+          "text": "\"method\""
+        },
+        {
+          "address": "/service/routes/0/method",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[0].method",
+          "group": 5,
+          "span": {"start": 204, "end": 209},
+          "text": "\"GET\""
+        },
+        {
+          "address": "/service/routes/1",
+          "role": "value",
+          "kind": "object",
+          "class": "map",
+          "label": "service.routes[1]",
+          "group": 4,
+          "span": {"start": 211, "end": 245}
+        },
+        {
+          "address": "/service/routes/1/path",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[1].path",
+          "group": 6,
+          "span": {"start": 212, "end": 218},
+          "text": "\"path\""
+        },
+        {
+          "address": "/service/routes/1/path",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[1].path",
+          "group": 6,
+          "span": {"start": 219, "end": 228},
+          "text": "\"/events\""
+        },
+        {
+          "address": "/service/routes/1/method",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "service.routes[1].method",
+          "group": 6,
+          "span": {"start": 229, "end": 237},
+          "text": "\"method\""
+        },
+        {
+          "address": "/service/routes/1/method",
+          "role": "value",
+          "kind": "string",
+          "class": "string",
+          "label": "service.routes[1].method",
+          "group": 6,
+          "span": {"start": 238, "end": 244},
+          "text": "\"POST\""
+        }
+      ]
+    },
+    {
+      "id": "report-template",
+      "label": "Template",
+      "role": "side_input",
+      "rank": 3,
+      "lane": 0,
+      "artifact": {
+        "id": "report-template",
+        "media_type": "text/x-tera",
+        "profile": null,
+        "bytes": 815,
+        "sha256": "95b5a129270c3b04ae9eb9e61ca06921447743ca814dde28ff46510e80c0a97e"
+      },
+      "universe": "template_nodes",
+      "unit": "template nodes",
+      "totals": {"elements": 21, "listed": 21},
+      "groups": [{"label": "template text", "parent": null, "kind": "template text", "element": null, "elements": 12, "listed": 12, "bytes": 610}],
+      "elements": [
+        {
+          "address": "0-181",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 0–181",
+          "text": "<!doctype html> <!-- SPDX-License-Identifier: A…",
+          "group": 0,
+          "span": {"start": 0, "end": 181}
+        },
+        {
+          "address": "181-192",
+          "role": "node",
+          "kind": "interpolation",
+          "class": "markup",
+          "label": "{{ title }}",
+          "text": "{{ title }}",
+          "group": null,
+          "span": {"start": 181, "end": 192}
+        },
+        {
+          "address": "192-215",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 192–215",
+          "text": "</title></head> <body>",
+          "group": 0,
+          "span": {"start": 192, "end": 215}
+        },
+        {
+          "address": "215-243",
+          "role": "node",
+          "kind": "include",
+          "class": "markup",
+          "label": "{% include \"summary.html\" %}",
+          "text": "{% include \"summary.html\" %}",
+          "group": null,
+          "span": {"start": 215, "end": 243}
+        },
+        {
+          "address": "243-277",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 243–277",
+          "text": "<div> <h2>Service routes</h2> <p>",
+          "group": 0,
+          "span": {"start": 243, "end": 277}
+        },
+        {
+          "address": "277-295",
+          "role": "node",
+          "kind": "interpolation",
+          "class": "markup",
+          "label": "{{ service.name }}",
+          "text": "{{ service.name }}",
+          "group": null,
+          "span": {"start": 277, "end": 295}
+        },
+        {
+          "address": "295-312",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 295–312",
+          "text": "listens on port",
+          "group": 0,
+          "span": {"start": 295, "end": 312}
+        },
+        {
+          "address": "312-330",
+          "role": "node",
+          "kind": "interpolation",
+          "class": "markup",
+          "label": "{{ service.port }}",
+          "text": "{{ service.port }}",
+          "group": null,
+          "span": {"start": 312, "end": 330}
+        },
+        {
+          "address": "330-427",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 330–427",
+          "text": ".</p> <table><thead><tr><th scope=\"col\">Method<…",
+          "group": 0,
+          "span": {"start": 330, "end": 427}
+        },
+        {
+          "address": "427-533",
+          "role": "node",
+          "kind": "for",
+          "class": "markup",
+          "label": "{% for route in service.routes %}<tr><td>{{ rou…",
+          "text": "{% for route in service.routes %}<tr><td>{{ rou…",
+          "group": null,
+          "span": {"start": 427, "end": 533}
+        },
+        {
+          "address": "460-468",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 460–468",
+          "text": "<tr><td>",
+          "group": 0,
+          "span": {"start": 460, "end": 468}
+        },
+        {
+          "address": "468-486",
+          "role": "node",
+          "kind": "interpolation",
+          "class": "markup",
+          "label": "{{ route.method }}",
+          "text": "{{ route.method }}",
+          "group": null,
+          "span": {"start": 468, "end": 486}
+        },
+        {
+          "address": "486-495",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 486–495",
+          "text": "</td><td>",
+          "group": 0,
+          "span": {"start": 486, "end": 495}
+        },
+        {
+          "address": "495-511",
+          "role": "node",
+          "kind": "interpolation",
+          "class": "markup",
+          "label": "{{ route.path }}",
+          "text": "{{ route.path }}",
+          "group": null,
+          "span": {"start": 495, "end": 511}
+        },
+        {
+          "address": "511-521",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 511–521",
+          "text": "</td></tr>",
+          "group": 0,
+          "span": {"start": 511, "end": 521}
+        },
+        {
+          "address": "533-572",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 533–572",
+          "text": "</tbody></table> <h2>Regions</h2> <ul>",
+          "group": 0,
+          "span": {"start": 533, "end": 572}
+        },
+        {
+          "address": "572-632",
+          "role": "node",
+          "kind": "for",
+          "class": "markup",
+          "label": "{% for region in regions %}<li>{{ region }}</li…",
+          "text": "{% for region in regions %}<li>{{ region }}</li…",
+          "group": null,
+          "span": {"start": 572, "end": 632}
+        },
+        {
+          "address": "599-603",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 599–603",
+          "text": "<li>",
+          "group": 0,
+          "span": {"start": 599, "end": 603}
+        },
+        {
+          "address": "603-615",
+          "role": "node",
+          "kind": "interpolation",
+          "class": "markup",
+          "label": "{{ region }}",
+          "text": "{{ region }}",
+          "group": null,
+          "span": {"start": 603, "end": 615}
+        },
+        {
+          "address": "615-620",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 615–620",
+          "text": "</li>",
+          "group": 0,
+          "span": {"start": 615, "end": 620}
+        },
+        {
+          "address": "632-815",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 632–815",
+          "text": "</ul> </div> <div><p>A generated reading view. …",
+          "group": 0,
+          "span": {"start": 632, "end": 815}
+        }
+      ]
+    },
+    {
+      "id": "report-summary",
+      "label": "Summary template",
+      "role": "side_input",
+      "rank": 3,
+      "lane": 0,
+      "artifact": {"id": "report-summary", "media_type": "text/x-tera", "profile": null, "bytes": 132, "sha256": "fd89165b44ad4fe3ad9ac556cabebbd34f201eb37a3d31aa5171339e0d929703"},
+      "universe": "template_nodes",
+      "unit": "template nodes",
+      "totals": {"elements": 7, "listed": 7},
+      "groups": [{"label": "template text", "parent": null, "kind": "template text", "element": null, "elements": 4, "listed": 4, "bytes": 94}],
+      "elements": [
+        {
+          "address": "0-54",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 0–54",
+          "text": "<!-- SPDX-License-Identifier: Apache-2.0 --> <d…",
+          "group": 0,
+          "span": {"start": 0, "end": 54}
+        },
+        {
+          "address": "54-65",
+          "role": "node",
+          "kind": "interpolation",
+          "class": "markup",
+          "label": "{{ title }}",
+          "text": "{{ title }}",
+          "group": null,
+          "span": {"start": 54, "end": 65}
+        },
+        {
+          "address": "65-82",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 65–82",
+          "text": "</h1><p>Revision",
+          "group": 0,
+          "span": {"start": 65, "end": 82}
+        },
+        {
+          "address": "82-96",
+          "role": "node",
+          "kind": "interpolation",
+          "class": "markup",
+          "label": "{{ revision }}",
+          "text": "{{ revision }}",
+          "group": null,
+          "span": {"start": 82, "end": 96}
+        },
+        {
+          "address": "96-107",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 96–107",
+          "text": ". Enabled:",
+          "group": 0,
+          "span": {"start": 96, "end": 107}
+        },
+        {
+          "address": "107-120",
+          "role": "node",
+          "kind": "interpolation",
+          "class": "markup",
+          "label": "{{ enabled }}",
+          "text": "{{ enabled }}",
+          "group": null,
+          "span": {"start": 107, "end": 120}
+        },
+        {
+          "address": "120-132",
+          "role": "node",
+          "kind": "template text",
+          "class": "markup",
+          "label": "text 120–132",
+          "text": ".</p></div>",
+          "group": 0,
+          "span": {"start": 120, "end": 132}
+        }
+      ]
+    },
+    {
+      "id": "report",
+      "label": "Report",
+      "role": "target",
+      "rank": 4,
+      "lane": 0,
+      "artifact": {"id": "report", "media_type": "text/html", "profile": null, "bytes": 847, "sha256": "1a404b37baee1144b866f651b27c9dfd9bb0034920784a002875107c7107c2b9"},
+      "universe": "report_bytes",
+      "unit": "byte ranges",
+      "totals": {"elements": 33, "listed": 12},
+      "groups": [
+        {"label": "context values", "parent": null, "kind": "html text", "element": null, "elements": 12, "listed": 12, "bytes": 107},
+        {"label": "markup and labels", "parent": null, "kind": "template text", "element": null, "elements": 21, "listed": 0, "bytes": 740}
+      ],
+      "elements": [
+        {
+          "address": "181-196",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "title",
+          "text": "Release routing",
+          "group": 0,
+          "span": {"start": 181, "end": 196}
+        },
+        {
+          "address": "273-288",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "title",
+          "text": "Release routing",
+          "group": 0,
+          "span": {"start": 273, "end": 288}
+        },
+        {
+          "address": "305-321",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "revision",
+          "text": "9007199254740993",
+          "group": 0,
+          "span": {"start": 305, "end": 321}
+        },
+        {
+          "address": "332-337",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "enabled",
+          "text": "false",
+          "group": 0,
+          "span": {"start": 332, "end": 337}
+        },
+        {
+          "address": "383-389",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "service.name",
+          "text": "ledger",
+          "group": 0,
+          "span": {"start": 383, "end": 389}
+        },
+        {
+          "address": "406-410",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "service.port",
+          "text": "8443",
+          "group": 0,
+          "span": {"start": 406, "end": 410}
+        },
+        {
+          "address": "515-518",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "service.routes[0].method",
+          "text": "GET",
+          "group": 0,
+          "span": {"start": 515, "end": 518}
+        },
+        {
+          "address": "527-539",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "service.routes[0].path",
+          "text": "&#x2F;health",
+          "group": 0,
+          "span": {"start": 527, "end": 539}
+        },
+        {
+          "address": "557-561",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "service.routes[1].method",
+          "text": "POST",
+          "group": 0,
+          "span": {"start": 557, "end": 561}
+        },
+        {
+          "address": "570-582",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "service.routes[1].path",
+          "text": "&#x2F;events",
+          "group": 0,
+          "span": {"start": 570, "end": 582}
+        },
+        {
+          "address": "635-642",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "regions[0]",
+          "text": "eu-west",
+          "group": 0,
+          "span": {"start": 635, "end": 642}
+        },
+        {
+          "address": "651-659",
+          "role": "range",
+          "kind": "html text",
+          "class": "string",
+          "label": "regions[1]",
+          "text": "ap-south",
+          "group": 0,
+          "span": {"start": 651, "end": 659}
+        }
+      ]
+    },
+    {
+      "id": "unsupported-input",
+      "label": "JSON with null",
+      "role": "source",
+      "rank": 0,
+      "lane": 1,
+      "artifact": {
+        "id": "unsupported-input",
+        "media_type": "application/json",
+        "profile": "json-rfc8259-unique-utf8",
+        "bytes": 18,
+        "sha256": "72ff4227f884bbc642191c12b3a317ef2d239669b97f6575fdf8cffb7c2eaa59"
+      },
+      "universe": "typed_values",
+      "unit": "typed values",
+      "totals": {"elements": 5, "listed": 5},
+      "groups": [
+        {"label": "document", "parent": null, "address": "", "kind": "document", "element": 0, "elements": 4, "listed": 4},
+        {"label": "root", "parent": 0, "address": "", "kind": "object", "element": 1, "elements": 3, "listed": 3},
+        {"label": "nested", "parent": 1, "address": "/nested", "kind": "array", "element": 3, "elements": 1, "listed": 1}
+      ],
+      "elements": [
+        {"address": "", "role": "document", "kind": "document", "class": "document", "label": "document", "group": null, "span": {"start": 0, "end": 18}},
+        {"address": "", "role": "value", "kind": "object", "class": "map", "label": "root", "group": 0, "span": {"start": 0, "end": 17}},
+        {
+          "address": "/nested",
+          "role": "name",
+          "kind": "member name",
+          "class": "name",
+          "label": "nested",
+          "group": 1,
+          "span": {"start": 1, "end": 9},
+          "text": "\"nested\""
+        },
+        {"address": "/nested", "role": "value", "kind": "array", "class": "sequence", "label": "nested", "group": 1, "span": {"start": 10, "end": 16}},
+        {"address": "/nested/0", "role": "value", "kind": "null", "class": "null", "label": "nested[0]", "group": 2, "span": {"start": 11, "end": 15}, "text": "null"}
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "format",
+      "label": "Format",
+      "disposition": "completed",
+      "sources": ["input"],
+      "target": "formatted",
+      "adapter": "same-profile",
+      "scope": {"universe": "typed_values", "measured": 32, "outside": 0},
+      "rules": [
+        {"label": "one document", "effect": "mapped", "basis": "table", "source_kind": "document", "target_kind": "document", "when": "", "code": null, "count": 1},
+        {
+          "label": "object → object",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/object",
+          "target_kind": "json/object",
+          "when": "",
+          "code": null,
+          "count": 4
+        },
+        {"label": "array → array", "effect": "mapped", "basis": "table", "source_kind": "json/array", "target_kind": "json/array", "when": "", "code": null, "count": 2},
+        {
+          "label": "member name → member name",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/string-key",
+          "target_kind": "json/string-key",
+          "when": "",
+          "code": null,
+          "count": 13
+        },
+        {
+          "label": "string → string",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/string",
+          "target_kind": "json/string",
+          "when": "",
+          "code": null,
+          "count": 9
+        },
+        {
+          "label": "number → number",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/number",
+          "target_kind": "json/number",
+          "when": "",
+          "code": null,
+          "count": 2
+        },
+        {
+          "label": "boolean → boolean",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/boolean",
+          "target_kind": "json/boolean",
+          "when": "",
+          "code": null,
+          "count": 1
+        },
+        {"label": "null → null", "effect": "mapped", "basis": "table", "source_kind": "json/null", "target_kind": "json/null", "when": "", "code": null, "count": 0},
+        {"label": "excluded: syntax", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 49},
+        {"label": "excluded: lexical trivia", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 292},
+        {"label": "excluded: source bytes", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 1}
+      ],
+      "links": [
+        {"from": 0, "to": 0, "rule": 0, "same": ["class", "address"]},
+        {"from": 1, "to": 1, "rule": 1, "same": ["class", "address"]},
+        {"from": 2, "to": 2, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 3, "to": 3, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 4, "to": 4, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 5, "to": 5, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 6, "to": 6, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 7, "to": 7, "rule": 6, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 8, "to": 8, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 9, "to": 9, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 10, "to": 10, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 11, "to": 11, "rule": 2, "same": ["class", "address"]},
+        {"from": 12, "to": 12, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 13, "to": 13, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 14, "to": 14, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 15, "to": 15, "rule": 1, "same": ["class", "address"]},
+        {"from": 16, "to": 16, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 17, "to": 17, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 18, "to": 18, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 19, "to": 19, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 20, "to": 20, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 21, "to": 21, "rule": 2, "same": ["class", "address"]},
+        {"from": 22, "to": 22, "rule": 1, "same": ["class", "address"]},
+        {"from": 23, "to": 23, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 24, "to": 24, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 25, "to": 25, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 26, "to": 26, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 27, "to": 27, "rule": 1, "same": ["class", "address"]},
+        {"from": 28, "to": 28, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 29, "to": 29, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 30, "to": 30, "rule": 3, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 31, "to": 31, "rule": 4, "same": ["value", "class", "address", "lexeme"]}
+      ],
+      "ends": [
+        {
+          "units": {"universe": "syntax", "label": "syntax"},
+          "state": "excluded",
+          "rule": 8,
+          "count": 49,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: punctuation"},
+          "state": "excluded",
+          "rule": 9,
+          "count": 85,
+          "bytes": 85,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: line ending"},
+          "state": "excluded",
+          "rule": 9,
+          "count": 15,
+          "bytes": 15,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: indent or space"},
+          "state": "excluded",
+          "rule": 9,
+          "count": 30,
+          "bytes": 59,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: scalar"},
+          "state": "excluded",
+          "rule": 9,
+          "count": 162,
+          "bytes": 162,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "source_bytes", "label": "source bytes"},
+          "state": "excluded",
+          "rule": 10,
+          "count": 1,
+          "bytes": 321,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        }
+      ],
+      "starts": [
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical units"},
+          "state": "normalized",
+          "rule": null,
+          "count": 249,
+          "reason": "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element."
+        },
+        {
+          "units": {"universe": "source_bytes", "label": "target bytes"},
+          "state": "normalized",
+          "rule": null,
+          "count": 1,
+          "reason": "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element."
+        },
+        {
+          "units": {"universe": "syntax", "label": "syntax"},
+          "state": "normalized",
+          "rule": null,
+          "count": 49,
+          "reason": "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element."
+        }
+      ],
+      "totals": {"links": 32, "carried": 32, "ended": 342, "started": 299},
+      "evidence": [
+        {"role": "dispositions", "id": "preformat-dispositions", "bytes": 240347, "sha256": "77c7bde632eadb223b00afd970b8e890333f53545876826c0992d88d84fbc2e7"},
+        {"role": "provenance", "id": "preformat-provenance", "bytes": 660425, "sha256": "25b7468a522fcbd7faa2930993b412f09bfc568b4251481698a67015503785e0"}
+      ]
+    },
+    {
+      "id": "convert",
+      "label": "Convert",
+      "disposition": "completed",
+      "sources": ["formatted"],
+      "target": "toml",
+      "adapter": "json-to-toml-checked",
+      "scope": {"universe": "typed_values", "measured": 32, "outside": 0},
+      "rules": [
+        {"label": "one document", "effect": "mapped", "basis": "table", "source_kind": "document", "target_kind": "document", "when": "", "code": null, "count": 1},
+        {
+          "label": "object → table",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/object",
+          "target_kind": "toml/table",
+          "when": "document root",
+          "code": null,
+          "count": 1
+        },
+        {
+          "label": "object → inline table",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/object",
+          "target_kind": "toml/inline-table",
+          "when": "nested",
+          "code": null,
+          "count": 3
+        },
+        {"label": "array → array", "effect": "mapped", "basis": "table", "source_kind": "json/array", "target_kind": "toml/array", "when": "", "code": null, "count": 2},
+        {
+          "label": "member name → key",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/string-key",
+          "target_kind": "toml/string-key",
+          "when": "",
+          "code": null,
+          "count": 13
+        },
+        {
+          "label": "string → string",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/string",
+          "target_kind": "toml/string",
+          "when": "",
+          "code": null,
+          "count": 9
+        },
+        {
+          "label": "number → integer",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/number",
+          "target_kind": "toml/integer",
+          "when": "integer within signed 64-bit",
+          "code": null,
+          "count": 2
+        },
+        {
+          "label": "number → float",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/number",
+          "target_kind": "toml/finite-float",
+          "when": "decimal or exponent, finite",
+          "code": null,
+          "count": 0
+        },
+        {
+          "label": "boolean → boolean",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/boolean",
+          "target_kind": "toml/boolean",
+          "when": "",
+          "code": null,
+          "count": 1
+        },
+        {
+          "label": "refused: json_toml_null",
+          "effect": "refused",
+          "basis": "table",
+          "source_kind": "json/null",
+          "target_kind": null,
+          "when": "",
+          "code": "json_toml_null",
+          "count": 0
+        },
+        {
+          "label": "refused: json_toml_integer",
+          "effect": "refused",
+          "basis": "table",
+          "source_kind": "json/number",
+          "target_kind": null,
+          "when": "integer outside signed 64-bit",
+          "code": "json_toml_integer",
+          "count": 0
+        },
+        {
+          "label": "refused: json_toml_float",
+          "effect": "refused",
+          "basis": "table",
+          "source_kind": "json/number",
+          "target_kind": null,
+          "when": "decimal or exponent, not finite",
+          "code": "json_toml_float",
+          "count": 0
+        },
+        {
+          "label": "refused: json_toml_root",
+          "effect": "refused",
+          "basis": "table",
+          "source_kind": null,
+          "target_kind": null,
+          "when": "root that is not an object",
+          "code": "json_toml_root",
+          "count": 0
+        },
+        {"label": "excluded: syntax", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 49},
+        {"label": "excluded: lexical trivia", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 249},
+        {"label": "excluded: source bytes", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 1}
+      ],
+      "links": [
+        {"from": 0, "to": 0, "rule": 0, "same": ["class", "address"]},
+        {"from": 1, "to": 1, "rule": 1, "same": ["class", "address"]},
+        {"from": 2, "to": 2, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 3, "to": 3, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 4, "to": 4, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 5, "to": 5, "rule": 6, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 6, "to": 6, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 7, "to": 7, "rule": 8, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 8, "to": 8, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 9, "to": 9, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 10, "to": 10, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 11, "to": 11, "rule": 3, "same": ["class", "address"]},
+        {"from": 12, "to": 12, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 13, "to": 13, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 14, "to": 14, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 15, "to": 15, "rule": 2, "same": ["class", "address"]},
+        {"from": 16, "to": 16, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 17, "to": 17, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 18, "to": 18, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 19, "to": 19, "rule": 6, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 20, "to": 20, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 21, "to": 21, "rule": 3, "same": ["class", "address"]},
+        {"from": 22, "to": 22, "rule": 2, "same": ["class", "address"]},
+        {"from": 23, "to": 23, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 24, "to": 24, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 25, "to": 25, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 26, "to": 26, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 27, "to": 27, "rule": 2, "same": ["class", "address"]},
+        {"from": 28, "to": 28, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 29, "to": 29, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 30, "to": 30, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 31, "to": 31, "rule": 5, "same": ["value", "class", "address", "lexeme"]}
+      ],
+      "ends": [
+        {
+          "units": {"universe": "syntax", "label": "syntax"},
+          "state": "excluded",
+          "rule": 13,
+          "count": 49,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: punctuation"},
+          "state": "excluded",
+          "rule": 14,
+          "count": 85,
+          "bytes": 85,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: scalar"},
+          "state": "excluded",
+          "rule": 14,
+          "count": 162,
+          "bytes": 162,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: indent or space"},
+          "state": "excluded",
+          "rule": 14,
+          "count": 1,
+          "bytes": 1,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: line ending"},
+          "state": "excluded",
+          "rule": 14,
+          "count": 1,
+          "bytes": 1,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "source_bytes", "label": "source bytes"},
+          "state": "excluded",
+          "rule": 15,
+          "count": 1,
+          "bytes": 249,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        }
+      ],
+      "starts": [
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical units"},
+          "state": "normalized",
+          "rule": null,
+          "count": 279,
+          "reason": "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element."
+        },
+        {
+          "units": {"universe": "source_bytes", "label": "target bytes"},
+          "state": "normalized",
+          "rule": null,
+          "count": 1,
+          "reason": "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element."
+        },
+        {
+          "units": {"universe": "syntax", "label": "syntax"},
+          "state": "normalized",
+          "rule": null,
+          "count": 90,
+          "reason": "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element."
+        }
+      ],
+      "totals": {"links": 32, "carried": 32, "ended": 299, "started": 370},
+      "evidence": [
+        {"role": "dispositions", "id": "forward-dispositions", "bytes": 213444, "sha256": "7b0949d6d6d22ae16ba052ce239b6edf26a4955efb3e46dc19c507f8691d7ec7"},
+        {"role": "provenance", "id": "forward-provenance", "bytes": 786099, "sha256": "b002b381a27e59ae8e806d3710a8cdbd33bcba1b6b89416e6d5eafc43956c41c"}
+      ]
+    },
+    {
+      "id": "reconstruct",
+      "label": "Reconstruct",
+      "disposition": "completed",
+      "sources": ["toml"],
+      "target": "rebuilt",
+      "adapter": "toml-to-json-checked",
+      "scope": {"universe": "typed_values", "measured": 32, "outside": 0},
+      "rules": [
+        {"label": "one document", "effect": "mapped", "basis": "table", "source_kind": "document", "target_kind": "document", "when": "", "code": null, "count": 1},
+        {
+          "label": "table → object",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "toml/table",
+          "target_kind": "json/object",
+          "when": "",
+          "code": null,
+          "count": 1
+        },
+        {
+          "label": "inline table → object",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "toml/inline-table",
+          "target_kind": "json/object",
+          "when": "",
+          "code": null,
+          "count": 3
+        },
+        {"label": "array → array", "effect": "mapped", "basis": "table", "source_kind": "toml/array", "target_kind": "json/array", "when": "", "code": null, "count": 2},
+        {
+          "label": "key → member name",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "toml/string-key",
+          "target_kind": "json/string-key",
+          "when": "",
+          "code": null,
+          "count": 13
+        },
+        {
+          "label": "string → string",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "toml/string",
+          "target_kind": "json/string",
+          "when": "",
+          "code": null,
+          "count": 9
+        },
+        {
+          "label": "integer → number",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "toml/integer",
+          "target_kind": "json/number",
+          "when": "",
+          "code": null,
+          "count": 2
+        },
+        {
+          "label": "float → number",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "toml/finite-float",
+          "target_kind": "json/number",
+          "when": "",
+          "code": null,
+          "count": 0
+        },
+        {
+          "label": "boolean → boolean",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "toml/boolean",
+          "target_kind": "json/boolean",
+          "when": "",
+          "code": null,
+          "count": 1
+        },
+        {
+          "label": "refused: toml_json_nonfinite",
+          "effect": "refused",
+          "basis": "table",
+          "source_kind": null,
+          "target_kind": null,
+          "when": "nan or infinite float",
+          "code": "toml_json_nonfinite",
+          "count": 0
+        },
+        {
+          "label": "refused: toml_json_datetime",
+          "effect": "refused",
+          "basis": "table",
+          "source_kind": null,
+          "target_kind": null,
+          "when": "date or time value",
+          "code": "toml_json_datetime",
+          "count": 0
+        },
+        {"label": "excluded: syntax", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 90},
+        {"label": "excluded: lexical trivia", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 279},
+        {"label": "excluded: source bytes", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 1}
+      ],
+      "links": [
+        {"from": 0, "to": 0, "rule": 0, "same": ["class", "address"]},
+        {"from": 1, "to": 1, "rule": 1, "same": ["class", "address"]},
+        {"from": 2, "to": 2, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 3, "to": 3, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 4, "to": 4, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 5, "to": 5, "rule": 6, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 6, "to": 6, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 7, "to": 7, "rule": 8, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 8, "to": 8, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 9, "to": 9, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 10, "to": 10, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 11, "to": 11, "rule": 3, "same": ["class", "address"]},
+        {"from": 12, "to": 12, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 13, "to": 13, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 14, "to": 14, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 15, "to": 15, "rule": 2, "same": ["class", "address"]},
+        {"from": 16, "to": 16, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 17, "to": 17, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 18, "to": 18, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 19, "to": 19, "rule": 6, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 20, "to": 20, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 21, "to": 21, "rule": 3, "same": ["class", "address"]},
+        {"from": 22, "to": 22, "rule": 2, "same": ["class", "address"]},
+        {"from": 23, "to": 23, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 24, "to": 24, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 25, "to": 25, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 26, "to": 26, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 27, "to": 27, "rule": 2, "same": ["class", "address"]},
+        {"from": 28, "to": 28, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 29, "to": 29, "rule": 5, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 30, "to": 30, "rule": 4, "same": ["value", "class", "address", "lexeme"]},
+        {"from": 31, "to": 31, "rule": 5, "same": ["value", "class", "address", "lexeme"]}
+      ],
+      "ends": [
+        {
+          "units": {"universe": "syntax", "label": "syntax"},
+          "state": "excluded",
+          "rule": 11,
+          "count": 90,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: punctuation"},
+          "state": "excluded",
+          "rule": 12,
+          "count": 78,
+          "bytes": 78,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: scalar"},
+          "state": "excluded",
+          "rule": 12,
+          "count": 162,
+          "bytes": 162,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: indent or space"},
+          "state": "excluded",
+          "rule": 12,
+          "count": 33,
+          "bytes": 33,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical: line ending"},
+          "state": "excluded",
+          "rule": 12,
+          "count": 6,
+          "bytes": 6,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        },
+        {
+          "units": {"universe": "source_bytes", "label": "source bytes"},
+          "state": "excluded",
+          "rule": 13,
+          "count": 1,
+          "bytes": 279,
+          "reason": "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
+          "policy": "normalization-loss"
+        }
+      ],
+      "starts": [
+        {
+          "units": {"universe": "lexical_trivia", "label": "lexical units"},
+          "state": "normalized",
+          "rule": null,
+          "count": 249,
+          "reason": "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element."
+        },
+        {
+          "units": {"universe": "source_bytes", "label": "target bytes"},
+          "state": "normalized",
+          "rule": null,
+          "count": 1,
+          "reason": "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element."
+        },
+        {
+          "units": {"universe": "syntax", "label": "syntax"},
+          "state": "normalized",
+          "rule": null,
+          "count": 49,
+          "reason": "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element."
+        }
+      ],
+      "totals": {"links": 32, "carried": 32, "ended": 370, "started": 299},
+      "evidence": [
+        {"role": "dispositions", "id": "inverse-dispositions", "bytes": 257737, "sha256": "4566b79dce177e533475b1be96acc6906ef6e3ce63cc7b3c76a2c9af10c32dbf"},
+        {"role": "provenance", "id": "inverse-provenance", "bytes": 661040, "sha256": "f0b2748616c1e666a39a6ba1d2e767846a9531397f3114b068caf5f09a5cc66b"}
+      ]
+    },
+    {
+      "id": "render",
+      "label": "Render",
+      "disposition": "completed",
+      "sources": ["rebuilt", "report-template", "report-summary"],
+      "target": "report",
+      "adapter": "tera/1.20.1-regen.2",
+      "scope": {
+        "universe": "scalar_values",
+        "measured": 12,
+        "outside": 20,
+        "reason": "Every string, number, boolean and null of the context document. Member names, arrays, objects and JSON syntax are outside it: the template supplies labels and markup."
+      },
+      "rules": [
+        {
+          "label": "{{ title }}",
+          "effect": "mapped",
+          "basis": "run",
+          "source_kind": null,
+          "target_kind": "html text",
+          "when": "",
+          "code": null,
+          "general": "interpolation: escaped as HTML text",
+          "site": {"layer": "report-template", "element": 1},
+          "count": 1
+        },
+        {
+          "label": "{{ title }}",
+          "effect": "mapped",
+          "basis": "run",
+          "source_kind": null,
+          "target_kind": "html text",
+          "when": "",
+          "code": null,
+          "general": "interpolation: escaped as HTML text",
+          "site": {"layer": "report-summary", "element": 1},
+          "count": 1
+        },
+        {
+          "label": "{{ revision }}",
+          "effect": "mapped",
+          "basis": "run",
+          "source_kind": null,
+          "target_kind": "html text",
+          "when": "",
+          "code": null,
+          "general": "interpolation: escaped as HTML text",
+          "site": {"layer": "report-summary", "element": 3},
+          "count": 1
+        },
+        {
+          "label": "{{ enabled }}",
+          "effect": "mapped",
+          "basis": "run",
+          "source_kind": null,
+          "target_kind": "html text",
+          "when": "",
+          "code": null,
+          "general": "interpolation: escaped as HTML text",
+          "site": {"layer": "report-summary", "element": 5},
+          "count": 1
+        },
+        {
+          "label": "{{ service.name }}",
+          "effect": "mapped",
+          "basis": "run",
+          "source_kind": null,
+          "target_kind": "html text",
+          "when": "",
+          "code": null,
+          "general": "interpolation: escaped as HTML text",
+          "site": {"layer": "report-template", "element": 5},
+          "count": 1
+        },
+        {
+          "label": "{{ service.port }}",
+          "effect": "mapped",
+          "basis": "run",
+          "source_kind": null,
+          "target_kind": "html text",
+          "when": "",
+          "code": null,
+          "general": "interpolation: escaped as HTML text",
+          "site": {"layer": "report-template", "element": 7},
+          "count": 1
+        },
+        {
+          "label": "{{ route.method }}",
+          "effect": "mapped",
+          "basis": "run",
+          "source_kind": null,
+          "target_kind": "html text",
+          "when": "",
+          "code": null,
+          "general": "interpolation: escaped as HTML text",
+          "site": {"layer": "report-template", "element": 11},
+          "count": 2
+        },
+        {
+          "label": "{{ route.path }}",
+          "effect": "mapped",
+          "basis": "run",
+          "source_kind": null,
+          "target_kind": "html text",
+          "when": "",
+          "code": null,
+          "general": "interpolation: escaped as HTML text",
+          "site": {"layer": "report-template", "element": 13},
+          "count": 2
+        },
+        {
+          "label": "{{ region }}",
+          "effect": "mapped",
+          "basis": "run",
+          "source_kind": null,
+          "target_kind": "html text",
+          "when": "",
+          "code": null,
+          "general": "interpolation: escaped as HTML text",
+          "site": {"layer": "report-template", "element": 18},
+          "count": 2
+        },
+        {
+          "label": "template text: copied unchanged",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "text",
+          "target_kind": "the same bytes",
+          "when": "",
+          "code": null,
+          "count": 21
+        },
+        {
+          "label": "{% if %}: writes nothing itself",
+          "effect": "silent",
+          "basis": "table",
+          "source_kind": "if",
+          "target_kind": null,
+          "when": "",
+          "code": null,
+          "count": 0
+        },
+        {
+          "label": "{% for %}: writes nothing itself",
+          "effect": "silent",
+          "basis": "table",
+          "source_kind": "for",
+          "target_kind": null,
+          "when": "",
+          "code": null,
+          "count": 2
+        },
+        {
+          "label": "{% include %}: writes nothing itself",
+          "effect": "silent",
+          "basis": "table",
+          "source_kind": "include",
+          "target_kind": null,
+          "when": "",
+          "code": null,
+          "count": 1
+        }
+      ],
+      "links": [
+        {"from": 3, "to": 0, "rule": 0, "same": ["value", "class", "lexeme"]},
+        {"from": 3, "to": 1, "rule": 1, "same": ["value", "class", "lexeme"]},
+        {"from": 5, "to": 2, "rule": 2, "same": ["value", "lexeme"]},
+        {"from": 7, "to": 3, "rule": 3, "same": ["value", "lexeme"]},
+        {"from": 17, "to": 4, "rule": 4, "same": ["value", "class", "lexeme"]},
+        {"from": 19, "to": 5, "rule": 5, "same": ["value", "lexeme"]},
+        {"from": 26, "to": 6, "rule": 6, "same": ["value", "class", "lexeme"]},
+        {"from": 24, "to": 7, "rule": 7, "same": ["value", "class"]},
+        {"from": 31, "to": 8, "rule": 6, "same": ["value", "class", "lexeme"]},
+        {"from": 29, "to": 9, "rule": 7, "same": ["value", "class"]},
+        {"from": 12, "to": 10, "rule": 8, "same": ["value", "class", "lexeme"]},
+        {"from": 13, "to": 11, "rule": 8, "same": ["value", "class", "lexeme"]}
+      ],
+      "bundles": [
+        {"source": 1, "from_group": 0, "to_group": 1, "rule": 9, "count": 17, "bytes": 646},
+        {"source": 2, "from_group": 0, "to_group": 1, "rule": 9, "count": 4, "bytes": 94}
+      ],
+      "ends": [{"element": 9, "state": "omitted", "rule": null, "count": 1, "reason": "No template expression reads this value."}],
+      "starts": [],
+      "totals": {"links": 33, "carried": 11, "ended": 1, "started": 0},
+      "evidence": [
+        {"role": "render_coverage", "id": "render-coverage", "bytes": 5364, "sha256": "5a965338acd12474821261c2d4a30f43a2713f1321654a6466fb336521c5e6dc"},
+        {"role": "observations", "id": "report-observations", "bytes": 18805, "sha256": "99a3c705861abbba2b2aa7e3513b507aa82e339027584449950a65dfd9a8d6da"}
+      ]
+    },
+    {
+      "id": "refuse-null",
+      "label": "Refuse null",
+      "disposition": "unsupported",
+      "sources": ["unsupported-input"],
+      "target": null,
+      "adapter": "json-to-toml-checked",
+      "scope": {"universe": "typed_values", "measured": 5, "outside": 0},
+      "rules": [
+        {"label": "one document", "effect": "mapped", "basis": "table", "source_kind": "document", "target_kind": "document", "when": "", "code": null, "count": 0},
+        {
+          "label": "object → table",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/object",
+          "target_kind": "toml/table",
+          "when": "document root",
+          "code": null,
+          "count": 0
+        },
+        {
+          "label": "object → inline table",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/object",
+          "target_kind": "toml/inline-table",
+          "when": "nested",
+          "code": null,
+          "count": 0
+        },
+        {"label": "array → array", "effect": "mapped", "basis": "table", "source_kind": "json/array", "target_kind": "toml/array", "when": "", "code": null, "count": 0},
+        {
+          "label": "member name → key",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/string-key",
+          "target_kind": "toml/string-key",
+          "when": "",
+          "code": null,
+          "count": 0
+        },
+        {
+          "label": "string → string",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/string",
+          "target_kind": "toml/string",
+          "when": "",
+          "code": null,
+          "count": 0
+        },
+        {
+          "label": "number → integer",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/number",
+          "target_kind": "toml/integer",
+          "when": "integer within signed 64-bit",
+          "code": null,
+          "count": 0
+        },
+        {
+          "label": "number → float",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/number",
+          "target_kind": "toml/finite-float",
+          "when": "decimal or exponent, finite",
+          "code": null,
+          "count": 0
+        },
+        {
+          "label": "boolean → boolean",
+          "effect": "mapped",
+          "basis": "table",
+          "source_kind": "json/boolean",
+          "target_kind": "toml/boolean",
+          "when": "",
+          "code": null,
+          "count": 0
+        },
+        {
+          "label": "refused: json_toml_null",
+          "effect": "refused",
+          "basis": "table",
+          "source_kind": "json/null",
+          "target_kind": null,
+          "when": "",
+          "code": "json_toml_null",
+          "count": 1
+        },
+        {
+          "label": "refused: json_toml_integer",
+          "effect": "refused",
+          "basis": "table",
+          "source_kind": "json/number",
+          "target_kind": null,
+          "when": "integer outside signed 64-bit",
+          "code": "json_toml_integer",
+          "count": 0
+        },
+        {
+          "label": "refused: json_toml_float",
+          "effect": "refused",
+          "basis": "table",
+          "source_kind": "json/number",
+          "target_kind": null,
+          "when": "decimal or exponent, not finite",
+          "code": "json_toml_float",
+          "count": 0
+        },
+        {
+          "label": "refused: json_toml_root",
+          "effect": "refused",
+          "basis": "table",
+          "source_kind": null,
+          "target_kind": null,
+          "when": "root that is not an object",
+          "code": "json_toml_root",
+          "count": 0
+        },
+        {"label": "excluded: syntax", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 0},
+        {"label": "excluded: lexical trivia", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 0},
+        {"label": "excluded: source bytes", "effect": "excluded", "basis": "table", "source_kind": null, "target_kind": null, "when": "", "code": null, "count": 0}
+      ],
+      "links": [],
+      "ends": [
+        {"element": 4, "state": "refused", "rule": 9, "count": 1, "reason": "json_toml_null: JSON null has no native TOML value (byte 11)", "code": "json_toml_null"},
+        {
+          "element": 0,
+          "state": "not_written",
+          "rule": null,
+          "count": 1,
+          "reason": "The conversion stops at the first refusal, so nothing is written for the values around it."
+        },
+        {
+          "element": 1,
+          "state": "not_written",
+          "rule": null,
+          "count": 1,
+          "reason": "The conversion stops at the first refusal, so nothing is written for the values around it."
+        },
+        {
+          "element": 2,
+          "state": "not_written",
+          "rule": null,
+          "count": 1,
+          "reason": "The conversion stops at the first refusal, so nothing is written for the values around it."
+        },
+        {
+          "element": 3,
+          "state": "not_written",
+          "rule": null,
+          "count": 1,
+          "reason": "The conversion stops at the first refusal, so nothing is written for the values around it."
+        }
+      ],
+      "starts": [],
+      "totals": {"links": 0, "carried": 0, "ended": 5, "started": 0},
+      "evidence": [{"role": "refusal", "id": "refusal", "bytes": 341, "sha256": "bf05b7bf689231d8bbc3e674221b5a3a032b5f19d52878bcb4761b9deac9a60d"}]
+    }
+  ],
+  "listing": {"mode": "grouped", "method": "groups_for_unaddressed_runs", "elements_listed": 173, "elements_total": 194, "links_listed": 108, "links_total": 129}
+}

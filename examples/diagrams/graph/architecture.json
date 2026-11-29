@@ -1,0 +1,52 @@
+{
+  "format": "regen.diagram/1",
+  "id": "regen-product-architecture",
+  "title": "ReGen presentation architecture",
+  "description": "An authored product model for learning component boundaries and child-view navigation; not a measured execution or authority declaration.",
+  "root": "overview",
+  "views": [
+    {
+      "id": "overview",
+      "title": "One renderer, two product surfaces",
+      "description": "Authored component relationships show a shared pure renderer behind native and documentation consumers.",
+      "size": "fit",
+      "layout": {
+        "kind": "architecture",
+        "direction": "right",
+        "groups": [
+          {"id": "inputs", "label": "Authored inputs", "description": "Source descriptions supplied by an author; never execution evidence."},
+          {"id": "rendering", "label": "Pure presentation", "description": "Validation, semantic layout and bounded output belong to the shared renderer."},
+          {"id": "consumers", "label": "Read-only consumers", "description": "Consumers expose presentation and ordinary navigation only."}
+        ]
+      },
+      "nodes": [
+        {"id": "book", "label": "Diagram book", "technical": "regen.diagram/1", "group": "inputs", "data": {"kind": "component", "role": "input"}},
+        {"id": "renderer", "label": "Shared renderer", "technical": "regen-render::diagram", "group": "rendering", "focal": true, "child": "renderer-detail", "data": {"kind": "component", "role": "backend"}},
+        {"id": "native", "label": "Native operation", "technical": "regen diagram", "group": "consumers", "data": {"kind": "component", "role": "backend"}},
+        {"id": "docs", "label": "Documentation", "technical": "embedded fragment", "group": "consumers", "data": {"kind": "component", "role": "backend"}}
+      ],
+      "edges": [
+        {"id": "book-renderer", "from": "book", "to": "renderer", "label": "SOURCE JSON"},
+        {"id": "renderer-native", "from": "renderer", "to": "native", "label": "PRODUCTS"},
+        {"id": "renderer-docs", "from": "renderer", "to": "docs", "label": "FRAGMENT"}
+      ],
+      "notes": ["Fit derives readable bounded geometry rather than shrinking text. Every view remains available without JavaScript.", "Select Shared renderer to open its authored child view. The child is another presentation, not proof of execution."]
+    },
+    {
+      "id": "renderer-detail",
+      "title": "Shared rendering responsibilities",
+      "description": "The authored internal decomposition separates validation, semantic layout and SVG presentation.",
+      "size": "fit",
+      "layout": {"kind": "architecture", "direction": "right"},
+      "nodes": [
+        {"id": "validate", "label": "Validate source", "technical": "closed semantic contract"},
+        {"id": "layout", "label": "Place semantics", "technical": "type-specific geometry"},
+        {"id": "canvas", "label": "Shared Canvas", "technical": "one bounded router", "focal": true}
+      ],
+      "edges": [
+        {"id": "validate-layout", "from": "validate", "to": "layout", "label": "VALID VIEW"},
+        {"id": "layout-canvas", "from": "layout", "to": "canvas", "label": "PLACEMENTS"}
+      ]
+    }
+  ]
+}

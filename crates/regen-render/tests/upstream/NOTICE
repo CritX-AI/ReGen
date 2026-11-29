@@ -1,0 +1,28 @@
+UPSTREAM CONFORMANCE TEST MATERIAL: PINS ONLY
+
+This directory holds no upstream test material. It holds pins:
+
+- sources.json: the html5lib-tests source repository, exact revision, archive
+  URL, archive size and SHA-256, license and attribution;
+- html5lib/files.json: the path, size and SHA-256 of every file a
+  materialization contains, and the archive member each one comes from;
+- html5lib/manifest.json and html5lib/divergences.json: ReGen-authored
+  corpus inventory and exact known-divergence list; tera-selection.json:
+  a ReGen-authored case selection, under ReGen's Apache-2.0 terms.
+
+`python3 scripts/materialize_upstream.py` downloads the pinned archive,
+verifies it and writes the material into the git-ignored .regen-upstream/
+directory at the repository root. A materialized copy is third-party material
+under the terms below, not ReGen's Apache-2.0 grant; the upstream LICENSE file
+is materialized with it.
+
+html5lib: every tree-construction case in the pinned html5lib-tests tree,
+Copyright (c) 2006-2013 James Graham, Geoffrey Sneddon, and other
+contributors, under the MIT license.
+Source: https://github.com/html5lib/html5lib-tests/tree/9329e64694e7835d0dcff9811e22856ef6ad16f9
+Changes made by materialization: LICENSE and the complete tree-construction
+`.dat` file set are copied byte-for-byte; no other upstream file is included.
+
+tera-selection.json names source lines of the Tera 1.20.1 renderer tests that
+are part of the vendored fork in vendor/regen-render/tera/, under that
+package's MIT license (vendor/regen-render/tera/LICENSE). No copy is kept here.

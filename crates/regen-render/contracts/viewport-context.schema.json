@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:viewport-context:1",
+  "title": "Reader-only viewport presentation context",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "defaults": {"$ref": "#/$defs/presentation"},
+    "views": {"type": "object", "maxProperties": 32, "propertyNames": {"pattern": "^[A-Za-z0-9_-]{1,64}$"}, "additionalProperties": {"$ref": "#/$defs/presentation"}}
+  },
+  "$defs": {
+    "presentation": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "labels": {"enum": ["compact", "full", null]},
+        "relations": {"type": ["boolean", "null"]},
+        "minimap": {"type": ["boolean", "null"]},
+        "inspector": {"type": ["boolean", "null"]},
+        "framing": {"enum": ["overview", "focus", null]},
+        "expanded": {"type": ["boolean", "null"]}
+      }
+    }
+  }
+}

@@ -1,0 +1,294 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* One framed instrument: controls on the canvas, context beside it. Colors come
+ * from the --rgd-* (or exploration --rge-*) set; the derived ones are listed here. */
+.rgv-workspace {
+  --rgv-max-height:clamp(18rem,60vh,38rem);
+  --rgv-line:var(--rgd-rule,var(--rge-rule,#c1bcc9));
+  --rgv-chrome:var(--rgd-surface,var(--rgd-paper-2,var(--rge-paper,transparent)));
+  --rgv-mark:color-mix(in srgb,var(--rgd-ink,var(--rge-ink,currentColor)) 32%,var(--rgd-paper,var(--rge-paper,transparent)));
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(17rem,30%);min-width:0;overflow:hidden;overflow-anchor:none;
+  border:1px solid var(--rgv-line);border-radius:8px;background:var(--rgd-paper,var(--rge-paper,transparent));color:var(--rgd-ink,var(--rge-ink,inherit))
+}
+.rgv-workspace[data-rgv-expanded="true"] {--rgv-max-height:max(22rem,78vh)}
+.rgv-workspace[data-rgv-narrow="true"],.rgv-workspace[data-rgv-context="false"] {grid-template-columns:minmax(0,1fr)}
+.rgv-canvas {display:flex;flex-direction:column;min-width:0}
+.rgv-pane {position:relative;min-width:0}
+.rgv-workspace[data-rgv-reading="true"] .rgv-tools {border-block:1px solid var(--rgv-line);border-block-end:0}
+.rgv-probe {position:absolute;inset-block-start:0;inset-inline-start:0;inline-size:0;block-size:var(--rgv-max-height);visibility:hidden;pointer-events:none}
+.rgv-viewport {position:relative!important;display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:var(--rgv-height,var(--rgv-max-height,clamp(16rem,42vh,30rem)));overflow:auto!important;overscroll-behavior-inline:contain;scrollbar-gutter:auto;scrollbar-width:thin;scrollbar-color:var(--rgd-rule-solid,var(--rge-rule,#7f748b)) var(--rgd-paper,var(--rge-paper,#ecebf0));touch-action:pan-x pan-y pinch-zoom;background:var(--rgd-paper,var(--rge-paper,#ecebf0));border:0}
+.rgv-viewport[data-rgv-pannable="true"] {cursor:grab}
+.rgv-viewport[data-rgv-dragging] {cursor:grabbing;user-select:none}
+.rgv-stage {position:relative;min-width:100%;min-height:100%}
+.rgv-viewport .rgd-svg,.rgv-viewport .rge-stage {max-width:none!important;min-width:0!important;margin:0}
+.rgv-viewport .rge-stage .rge-image {width:100%;height:100%;max-width:none}
+.rgv-tools {container:rgv-tools / inline-size;display:flex;align-items:center;flex-wrap:wrap;gap:0 12px;min-width:0;padding:4px 8px;border-block-end:1px solid var(--rgv-line);background:var(--rgv-chrome);color:var(--rgd-ink,var(--rge-ink,inherit));font:inherit}
+.rgv-zoom {display:inline-flex;flex:none;align-items:center;gap:2px}
+.rgv-options>summary>svg {display:none}
+.rgv-tools button,.rgv-tools select,.rgv-tools summary {min-height:44px;font:inherit;font-size:.875rem;color:inherit;cursor:pointer}
+.rgv-tools button {min-width:44px;padding:0 12px;font-weight:500;background:transparent;border:1px solid transparent;border-radius:6px}
+.rgv-tools button:hover:not(:disabled) {background:var(--rgd-accent-tint,transparent);border-color:var(--rgd-rule-solid,var(--rge-rule,currentColor))}
+.rgv-tools button:disabled {opacity:.45;cursor:default;pointer-events:none}
+.rgv-tools .rgv-glyph {padding:0;font-size:1.375rem;line-height:1}
+.rgv-zoom button:nth-of-type(3) {margin-inline-start:var(--rgv-pad,8px)}
+.rgv-tools select {padding:8px 12px;background:var(--rgd-paper-2,var(--rge-paper,transparent));border:1px solid var(--rgd-rule-solid,var(--rge-rule,currentColor));border-radius:4px}
+.rgv-tools output {width:5ch;text-align:center;font-variant-numeric:tabular-nums;font-size:.875rem;color:var(--rgd-muted,inherit)}
+.rgv-tools .rgv-options {margin:0;padding:0;border:0}
+.rgv-tools .rgv-options[open] {flex-basis:100%}
+.rgv-tools .rgv-options>summary {align-content:center;margin:0;padding:0 8px;font-weight:500}
+.rgv-options label {display:inline-flex;align-items:center;gap:8px;margin:4px 20px 4px 8px;min-height:44px;font-size:.875rem}
+.rgv-options input {accent-color:var(--rgd-accent,var(--rge-focus,currentColor));width:18px;height:18px}
+.rgv-minimap {display:block;box-sizing:border-box;flex:0 1 4rem;width:4rem;min-width:44px;height:44px;border:1px solid var(--rgd-rule-solid,var(--rge-rule,currentColor));border-radius:4px;background:var(--rgv-chrome);cursor:crosshair;overflow:hidden}
+.rgv-minimap[hidden],.rgv-map-frame[hidden] {display:none!important}
+.rgv-map-marks rect {fill:var(--rgv-mark)}
+.rgv-map-frame {stroke:var(--rgd-accent,var(--rge-focus,currentColor));stroke-width:2;vector-effect:non-scaling-stroke;fill:var(--rgd-accent,var(--rge-focus,currentColor));fill-opacity:.14}
+.rgv-map-selection rect {stroke:var(--rgd-ink,var(--rge-ink,currentColor));stroke-width:2;vector-effect:non-scaling-stroke;fill:var(--rgd-ink,var(--rge-ink,currentColor));fill-opacity:.55}
+.rgv-map-routes line {stroke:var(--rgd-accent,var(--rge-focus,currentColor));stroke-width:1.5;vector-effect:non-scaling-stroke}
+.rgv-map-routes[hidden] {display:none}
+.rgv-tools :focus-visible,.rgv-minimap:focus-visible,.rgv-viewport:focus-visible {outline:2px solid var(--rgd-accent,var(--rge-focus,currentColor));outline-offset:-2px}
+[data-rgv-labels="compact"] .rgd-svg .rgd-technical,[data-rgv-labels="compact"] .rgd-svg .rgd-prose,[data-rgv-labels="compact"] .rge-anchor-name {visibility:hidden}
+[data-rgv-relations="false"] .rgd-svg [data-relation-focus],[data-rgv-relations="false"] .rgd-svg [data-relation-focus] path {stroke-width:1.5}
+/* Beside the canvas the context takes its height and scrolls inside it. */
+.rgv-context-row {display:flex;flex-direction:column;align-items:stretch;min-width:0;contain:size;overflow:hidden;border-inline-start:1px solid var(--rgv-line);background:var(--rgv-chrome)}
+.rgv-context-row>* {min-width:0}
+.rgv-workspace[data-rgv-context="false"] .rgv-context-row {display:none}
+.rgv-workspace[data-rgv-narrow="true"] .rgv-context-row {contain:none;overflow:visible;border-inline-start:0;border-block-start:1px solid var(--rgv-line)}
+.rgv-context-row .rgd-focus-cue,.rgv-context-row .rge-context,.rgv-context-row .studio-viewport-context {flex:1;min-height:0;overflow:auto;margin:0;padding:16px;border:0;overscroll-behavior-x:contain}
+.rgv-context-row .studio-viewport-context {overscroll-behavior:contain}
+.rgv-workspace[data-rgv-narrow="true"] .rgv-context-row>* {overflow:visible}
+.rgv-context-row .rgd-focus-description,.rgv-context-row .rge-context>div {max-height:none;overflow:visible}
+/* Embedded readers reserve one box before enhancement. Its drawing and its
+ * controls are separate tracks; opening detail divides that box, not the page. */
+.rgd-budget {display:none}
+@media screen and (scripting: enabled) {
+ .rgd-slot {container:rgd-slot / inline-size}
+ .rgd-book:not([data-rgd-preview]) {
+   box-sizing:border-box;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;scrollbar-width:thin
+ }
+ /* A collapsed table row subtracts the wrapped caption from the shared height.
+  * The reader shares the remaining cell size before and after mounting. */
+ @container rgd-slot (width > 35rem) {
+   .rgd-extent {display:grid;grid-template-columns:minmax(0,1fr)}
+   .rgd-extent>.rgd-book,.rgd-budget {grid-area:1/1}
+   .rgd-extent>.rgd-book {contain:size}
+   .rgd-budget {display:table;align-self:start;width:100%;height:min(calc(var(--rgd-frame) + 12rem),88svh);table-layout:fixed;border-spacing:0;visibility:hidden;pointer-events:none;font:1.1rem/1.6 var(--rgd-prose-font)}
+   .rgd-budget::before {display:table-row;height:100%;content:""}
+   .rgd-budget>div {display:table-row;height:0;visibility:collapse}
+   .rgd-budget>div>div {overflow:hidden;scrollbar-gutter:stable;scrollbar-width:thin}
+   .rgd-budget p {max-width:72ch;margin:0;padding:.25rem 0}
+ }
+ .rgd-book[data-rgd-mounted] {display:flex;flex-direction:column}
+ .rgd-book[data-rgd-mounted]>.rgd-view:not([hidden]) {display:flex;flex:1;flex-direction:column;min-height:0;margin-block:0}
+ .rgd-book[data-rgd-mounted] .rgd-view>figure {flex:1;min-height:10rem;margin:.5rem 0}
+ @container rgd-slot (min-width:62rem) {
+   .rgd-book[data-rgd-mounted]>.rgd-view:not([hidden]) {display:grid;grid-template-columns:minmax(15rem,28%) minmax(0,1fr);grid-template-rows:auto auto 1fr;gap:0 1.5rem;align-items:start}
+   .rgd-book[data-rgd-mounted] .rgd-view>:not(figure) {grid-column:1}
+   .rgd-book[data-rgd-mounted] .rgd-view>figure {grid-column:2;grid-row:1 / span 8;align-self:stretch}
+   .rgd-book[data-rgd-mounted] .rgd-view>:is(.rgd-notes,.rgd-change-ledger) {max-height:100%}
+ }
+ .rgd-book[data-rgd-mounted] :is(.rgd-notes,.rgd-change-ledger) {max-height:30%;overflow:auto}
+ /* A book shares one figure across layers. Its menu scrolls inside that frame. */
+ .rgd-book>.rgd-frame {position:relative;display:grid;grid-template-rows:auto minmax(0,1fr);flex:1;min-height:10rem;margin:.5rem 0;overflow:hidden;border:1px solid var(--rgd-rule);border-radius:8px}
+ .rgd-frame>.rgd-view {min-height:0;margin:0}
+ .rgd-frame .rgv-workspace {border:0;border-radius:0}
+ .rgd-location {display:flex;align-items:center;min-width:0;padding-inline:.75rem;gap:.75rem;background:var(--rgd-paper-2);border-bottom:1px solid var(--rgd-rule)}
+ .rgd-location>a {min-width:44px;min-height:44px;align-content:center}
+ .rgd-location .rgd-view-picker {min-width:0;margin:0;padding:0;border:0}
+ .rgd-location details.rgd-view-picker>summary {margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .rgd-location :focus-visible {outline-offset:-2px}
+ .rgd-view-menu {position:absolute;z-index:2;inset:44px 0 auto;max-height:calc(100% - 44px);overflow:auto;padding:.5rem .75rem;background:var(--rgd-paper-2);border-bottom:1px solid var(--rgd-rule-solid)}
+ .rgd-view-menu .rgd-index {margin:0;border-bottom:0}
+ .rgd-frame .rgd-more-body :is(.rgd-notes,.rgd-change-ledger) {max-height:none}
+ .rgd-book[data-rgd-mounted] .rgd-view>p {margin:.25rem 0}
+ @container rgd-slot (max-width:35rem) {
+   .rgd-book:not([data-rgd-preview]) {block-size:auto;overflow:visible}
+   .rgd-book[data-rgd-mounted] {display:grid;grid-template-columns:minmax(0,1fr)}
+   .rgd-book[data-rgd-mounted]>.rgd-view {display:grid;grid-template-rows:auto auto auto}
+   .rgd-view>p:not(.rgd-parents) {grid-row:2}
+   .rgd-view>figure {grid-row:3}
+   .rgd-view>.rgd-notes {grid-row:4}
+   .rgd-view>.rgd-parents {grid-row:5}
+   .rgd-view>.rgd-change-ledger {grid-row:6}
+   .rgd-book:not([data-rgd-preview]) :is(.rgd-view>figure,.rgd-frame) {flex:none;block-size:min(calc(var(--rgd-frame) * .75 + 5.5rem),75svh)}
+   .rgd-book:has(.rgd-index) :is(.rgd-view>figure,.rgd-frame) {block-size:calc(min(var(--rgd-frame) * .75 + 5.5rem,75svh) + 45px)}
+   .rgd-view [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"] {grid-template-rows:minmax(min(12rem,50%),1fr) fit-content(55%)}
+   .rgd-book[data-rgd-mounted] :is(.rgd-notes,.rgd-change-ledger) {max-height:none;overflow:visible}
+ }
+ .rgv-workspace[data-rgv-embedded] {box-sizing:border-box;height:100%;grid-template-rows:minmax(0,1fr)}
+ [data-rgv-embedded] .rgv-canvas {min-height:0}
+ .rgd-view [data-rgv-embedded] .rgv-canvas {display:grid;grid-template:minmax(0,1fr) auto / minmax(0,1fr) auto}
+ .rgd-view [data-rgv-embedded] .rgv-pane {grid-area:1/1/2/3}
+ .rgd-view [data-rgv-embedded] .rgv-tools {grid-area:2/1;max-height:none}
+ .rgd-book .rgv-canvas>.rgd-more {display:contents}
+ .rgd-book .rgv-canvas>.rgd-more>summary {grid-area:2/2;margin:0;padding-inline:.5rem .75rem;align-content:center;border-top:1px solid var(--rgv-line);background:var(--rgv-chrome)}
+ .rgd-view .rgv-canvas>.rg-full-control {grid-area:2/2;align-self:center;justify-self:start;z-index:1}
+ .rgv-canvas>.rg-full-control~.rgd-more>summary {margin-inline-start:44px}
+ .rgd-more::details-content {grid-area:1/3/3/4;min-height:0;min-width:0;overflow:hidden;border-inline-start:1px solid var(--rgv-line)}
+ :is(.rgd-more,.rgd-view-picker):not([open])::details-content {display:none}
+ .rgd-more-body {box-sizing:border-box;height:100%;overflow:auto;padding:0 .75rem}
+ /* More and the selection inspector share the context space, never the drawing. */
+ .rgd-view [data-rgv-embedded] .rgv-canvas:has(>.rgd-more[open]) {grid-area:1/1/-1/-1;grid-template-columns:minmax(0,1fr) auto minmax(17rem,30%)}
+ .rgv-canvas:has(>.rgd-more[open])+.rgv-context-row {display:none}
+ .rgd-view [data-rgv-narrow="true"] .rgv-canvas:has(>.rgd-more[open]) {grid-template:minmax(0,1fr) auto fit-content(44%) / minmax(0,1fr) auto}
+ [data-rgv-narrow="true"] .rgd-more::details-content {grid-area:3/1/4/3;border-inline:0;border-block-start:1px solid var(--rgv-line)}
+ /* The complete text is an alternative view, not an inspector. */
+ .rgd-view [data-rgv-embedded] .rgv-canvas:has(.rgd-source-records[open]) {grid-template:minmax(0,1fr) / minmax(0,1fr)}
+ .rgv-canvas:has(.rgd-source-records[open]) :is(.rgv-pane,.rgv-tools,.rgd-more>summary,.rgd-more-body>:not(.rgd-source-records)) {display:none}
+ .rgd-more:has(.rgd-source-records[open])::details-content {grid-area:1/1;border:0}
+ .rgd-more:has(.rgd-source-records[open]) .rgd-source-records {margin:0;padding-top:0;border-top:0}
+ [data-rgv-embedded] .rgv-pane {flex:1;min-height:0}
+ [data-rgv-embedded] .rgv-viewport {height:100%;overflow:hidden!important}
+ [data-rgv-embedded] .rgv-tools {flex:none;flex-wrap:nowrap;max-height:45%;overflow:auto;align-items:center;justify-content:start;border-block:1px solid var(--rgv-line);border-block-end:0}
+ [data-rgv-embedded] .rgv-tools:not(:has(>.rgv-options[open])) {box-sizing:border-box;block-size:53px}
+ [data-rgv-embedded] .rgv-zoom button {box-sizing:border-box;height:44px;white-space:nowrap}
+ [data-rgv-embedded] .rgv-tools [hidden] {display:none!important}
+ /* A reserved ledge keeps a narrow map off the drawing, above the button row. */
+ [data-rgv-embedded][data-rgv-map-shelf] .rgv-tools {position:relative;margin-block-start:44px;overflow:visible}
+ [data-rgv-map-shelf] .rgv-tools>.rgv-minimap {position:absolute;inset:auto 8px 100% auto}
+ [data-rgv-map-shelf] .rgv-canvas>.rgd-more>summary {box-sizing:border-box;align-self:end;height:53px}
+ [data-rgv-map-shelf] .rgv-canvas>.rg-full-control {align-self:end;margin-block-end:4px}
+ [data-rgv-embedded] .rgv-probe {display:none}
+ [data-rgv-embedded] .rgv-context-row>* {min-height:0;overflow:auto!important}
+ [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"] {grid-template-rows:minmax(0,1fr) minmax(0,32%)}
+ [data-rgv-embedded] .rgv-context-row {overflow:hidden!important}
+ /* The local covers hide each scroll shadow when its end is reached, including on touch. */
+ [data-rgv-embedded] :is(.rgd-focus-cue,.rge-context,.rge-scene-options,.rgd-more-body) {
+   overscroll-behavior:contain;
+   background:linear-gradient(var(--rgv-chrome),var(--rgv-chrome)) top/100% 10px local,
+     linear-gradient(var(--rgv-chrome),var(--rgv-chrome)) bottom/100% 10px local,
+     linear-gradient(var(--rgv-line),transparent) top/100% 6px scroll,
+     linear-gradient(transparent,var(--rgv-line)) bottom/100% 6px scroll var(--rgv-chrome);
+   background-repeat:no-repeat
+ }
+ .rge-scene {container-type:inline-size}
+ .rge-reader:has(.rge-scene-options) {--rge-options-height:45px}
+ .rge-scene .rge-viewport:not(.rgv-viewport),.rge-scene .rgv-workspace[data-rgv-embedded] {
+   --rge-frame:max(min(calc(100cqi * var(--rge-ratio,.6) + 5rem),45svh),min(14rem,45svh));
+   /* A small scene can fill the opening frame at 150% with 24px of inset.
+    * Give it a separate control track, reserved even before the camera mounts. */
+   --rge-room:min(100cqi - 50px - 1.5 * var(--rge-width),var(--rge-frame) - var(--rge-options-height,0px) - 50px - 1.5 * var(--rge-height));
+   box-sizing:border-box;height:var(--rge-frame);height:calc(var(--rge-frame) + 53px * max(0,sign(var(--rge-room))))
+ }
+ @container (max-width:35rem) {
+   .rge-scene .rge-viewport:not(.rgv-viewport),.rge-scene .rgv-workspace[data-rgv-embedded] {--rge-frame:max(min(calc(100cqi * var(--rge-ratio,.6) + 12rem),75svh),min(14rem,45svh))}
+ }
+ .rge-scene .rgv-workspace:has(>.rge-scene-options) {grid-template-rows:minmax(0,1fr) auto}
+ .rge-scene .rgv-tools:not(:has(details[open])) {max-height:none}
+ .rge-scene .rgv-workspace>.rge-scene-options {grid-column:1/-1;margin:0;padding:0 .5rem;max-height:10rem;overflow:auto}
+ .rge-exploration[data-rge-ready] .rge-tools {flex-wrap:nowrap;gap:.25rem}
+ .rge-exploration[data-rge-ready] .rge-tools button {flex:0 1 auto;padding:.15rem .5rem;line-height:1.2}
+ .rge-exploration[data-rge-ready] .rge-tools :is([data-rge-back],[data-rge-forward]) {flex:none}
+ .rge-exploration[data-rge-ready] [data-rge-transcript] {order:-1}
+ .rge-exploration[data-rge-ready] [data-rge-status] {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+ .rge-exploration[data-rge-ready] .rge-reading {block-size:min(var(--rge-reading-height,auto),65svh);overflow:auto;overscroll-behavior:contain}
+ .rge-exploration .rge-context>button {float:inline-end;margin-inline-start:.5rem}
+ .rge-exploration .rge-context>.rge-heading {margin-top:0}
+ .rge-context:has([data-rge-inspector][open])>.rge-heading+div {clear:both}
+ .rge-context :is(.rge-state-title,p,dl) {margin:.3rem 0}
+ .rge-context dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:.25rem .75rem}
+ .rge-context :is(dt,dd) {margin:0}
+ .rge-scene [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"] {grid-template-rows:minmax(0,1fr) fit-content(65%)}
+ .rge-scene [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"]:has(>.rge-scene-options) {grid-template-rows:minmax(0,1fr) fit-content(65%) auto}
+ .rge-scene [data-rgv-context="true"]>.rge-scene-options[open] {max-height:5rem}
+ /* The full record describes one anchor, not the whole scene. Keep both in view. */
+ .rge-scene [data-rgv-narrow="true"][data-rgv-context="true"]:has(.rge-context [data-rge-inspector][open]) {grid-template-rows:minmax(0,1fr) min(36%,14rem) auto}
+ .rge-exploration[data-rge-mode="story"] .rge-story {display:grid}
+ .rge-exploration[data-rge-mode="story"] .rge-story>article {grid-area:1/1}
+ .rge-exploration[data-rge-mode="story"] .rge-story>article[hidden] {display:block!important;visibility:hidden}
+}
+.rgv-close {float:inline-end;display:inline-grid;place-items:center;box-sizing:border-box;width:44px;height:44px;border:1px solid transparent;border-radius:4px;padding:0;background:transparent;color:inherit;cursor:pointer}
+.rgv-close:is(:hover,:focus-visible) {border-color:currentColor}
+.rgv-close:focus-visible {position:relative}
+.rgv-close:focus-visible::after {content:attr(aria-label);position:absolute;z-index:2;inset:100% 0 auto auto;white-space:nowrap;padding:.2rem .5rem;border:1px solid currentColor;border-radius:4px;background:var(--rgv-chrome);font:500 .8125rem/1.4 sans-serif;pointer-events:none}
+.rgv-close svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round}
+/* A collapsed Studio pane leaves its separator available to reopen it. */
+.rgv-workspace[data-rgv-collapsible][data-rgv-context="false"]:has(.rgv-context-row[data-rgv-inspector="true"]) {grid-template-columns:minmax(0,1fr) auto}
+.rgv-workspace[data-rgv-collapsible][data-rgv-context="false"][data-rgv-narrow="true"]:has(.rgv-context-row[data-rgv-inspector="true"]) {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.rgv-workspace[data-rgv-collapsible][data-rgv-context="false"]>.rgv-context-row[data-rgv-inspector="true"] {display:flex;contain:none}
+.rgv-workspace[data-rgv-collapsible][data-rgv-context="false"]>.rgv-context-row>:not(.rgv-separator) {display:none}
+.rgv-workspace[data-rgv-collapsible][data-rgv-context="false"]>.rgv-context-row>.rgv-separator {position:relative;flex:1 0 auto}
+/* The separator sits inside the dock, never in the drawing's hit area. */
+.rgv-context-row {position:relative}
+.rgv-context-row>.rgv-separator {position:absolute;inset:0 auto 0 0;width:10px;z-index:1;touch-action:none;cursor:col-resize;overflow:hidden!important}
+.rgv-separator::after {content:"";position:absolute;inset:calc(50% - 16px) auto auto 2px;width:3px;height:32px;border-radius:2px;background:var(--rgd-rule-solid,var(--rge-rule,currentColor))}
+.rgv-separator:is(:hover,:focus-visible)::after {background:currentColor}
+.rgv-separator:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
+[data-rgv-narrow="true"]>.rgv-context-row>.rgv-separator {inset:0 0 auto;width:auto;height:10px;cursor:row-resize}
+[data-rgv-narrow="true"] .rgv-separator::after {inset:2px auto auto calc(50% - 16px);width:32px;height:3px}
+@media (pointer:coarse) {
+ .rgv-context-row>.rgv-separator {width:24px}
+ [data-rgv-narrow="true"]>.rgv-context-row>.rgv-separator {height:24px}
+}
+.rgv-workspace[data-rgv-context="true"][data-rgv-narrow="false"][data-rgv-sized] {grid-template-columns:minmax(0,1fr) var(--rgv-dock-size)}
+.rgd-case-frame .rgd-view .rgv-workspace[data-rgv-embedded][data-rgv-context="true"][data-rgv-narrow="true"],.rgd-view .rgv-workspace[data-rgv-sized][data-rgv-context="true"][data-rgv-narrow="true"],.rgv-workspace[data-rgv-sized][data-rgv-context="true"][data-rgv-narrow="true"] {grid-template-rows:minmax(0,1fr) var(--rgv-dock-size,32%)}
+.rge-scene .rgv-workspace[data-rgv-sized][data-rgv-context="true"][data-rgv-narrow="true"]:has(>.rge-scene-options) {grid-template-rows:minmax(0,1fr) var(--rgv-dock-size) auto}
+.rgv-workspace:not([data-rgv-embedded])[data-rgv-sized][data-rgv-narrow="true"]:has(.rgv-separator) {height:calc(var(--rgv-height,var(--rgv-max-height)) + 3.3rem)}
+.rgv-workspace:not([data-rgv-embedded])[data-rgv-sized][data-rgv-context="true"][data-rgv-narrow="true"]:has(.rgv-separator) {grid-template-rows:minmax(0,1fr) var(--rgv-dock-size,32%)}
+.rgv-workspace:not([data-rgv-embedded])[data-rgv-sized][data-rgv-narrow="true"]:has(.rgv-separator) .rgv-pane {flex:1;min-height:0}
+.rgv-workspace:not([data-rgv-embedded])[data-rgv-sized][data-rgv-narrow="true"]:has(.rgv-separator) .rgv-viewport {height:100%}
+/* Query the row left after the text view and any open dock take their tracks.
+ * With the map and key, allow 210px of zoom buttons, 64px of map, a 46px
+ * key and two gaps. A row without the key needs one fewer target and gap. */
+.rgv-tools:has(>.rgd-about) {container-name:rgv-key}
+.rgv-tools:has(>.rgv-options) {container-name:rgv-settings;padding-inline:clamp(2px,calc((100% - 330px)/2),8px);column-gap:clamp(2px,calc(100% - 350px),12px)}
+[data-rgv-embedded] .rgv-tools {padding-inline:clamp(2px,calc((100% - 230px)/2),8px);column-gap:clamp(2px,calc(10% - 31px),12px)}
+@container rgv-key (width < 328px) {
+ .rgv-zoom {--rgv-icon:block;--rgv-word:none;--rgv-pad:0}
+ .rgv-minimap {flex-basis:clamp(44px,calc(100% - 240px),4rem)}
+}
+@container rgv-tools (width < 280px) {
+ .rgv-zoom {--rgv-icon:block;--rgv-word:none;--rgv-pad:0}
+}
+/* Studio keeps its percentage and disclosure on the same line as the camera. */
+@container rgv-settings (width < 470px) {
+ .rgv-zoom {--rgv-icon:block;--rgv-word:none;--rgv-pad:0}
+ .rgv-minimap {flex-basis:44px}
+ .rgv-tools>.rgv-options:not([open])>summary {display:grid;place-content:center;box-sizing:border-box;width:44px;padding:0;list-style:none;font-size:0;line-height:0}
+ .rgv-tools>.rgv-options:not([open])>summary>svg {display:block}
+}
+@container rgv-settings (width < 18rem) {
+ .rgv-zoom output {font-size:.75rem}
+}
+.rgv-tools .rgv-action {padding-inline:var(--rgv-pad,12px)}
+.rgv-action>svg {display:var(--rgv-icon,none);margin:auto}
+.rgv-action>span {display:var(--rgv-word,inline)}
+@media (max-width:600px) {
+ [data-rgv-embedded] .rgv-tools {max-height:none}
+ .rgv-tools {justify-content:space-between}
+}
+@media (forced-colors:active) {
+ .rgv-tools button {border-color:ButtonText}
+ .rgv-map-marks rect {fill:GrayText}
+ .rgv-map-frame {stroke:Highlight;fill:none}
+ .rgv-map-selection rect {stroke:CanvasText;fill:CanvasText}
+}
+@media print {
+ .rgv-workspace {display:block!important;border:0;overflow:visible}
+ .rgv-tools,.rgv-context-row,.rgv-minimap,.rgv-probe {display:none!important}
+ .rgv-viewport {height:auto!important;overflow:visible!important;min-height:0!important}
+ .rgv-stage {width:100%!important;height:auto!important;min-height:0}
+ .rgv-viewport .rgd-svg,.rgv-viewport .rge-stage,.rgv-viewport .rgv-frame {position:static!important;width:100%!important;height:auto!important;max-width:100%!important}
+ [data-rgv-labels="compact"] .rgd-svg .rgd-technical,[data-rgv-labels="compact"] .rgd-svg .rgd-prose {visibility:visible}
+}
+@media (prefers-reduced-motion:reduce) {.rgv-viewport,.rgv-tools,.rgv-minimap {scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+/* Shared frame control */
+@media screen {
+ .rg-input-view {touch-action:pan-y pinch-zoom;overflow:hidden!important;overscroll-behavior:auto!important}
+ .rg-input-view[data-rg-engaged],:is([data-rg-full],[data-rgx-room]) .rg-input-view {touch-action:none;user-select:none;-webkit-user-select:none;outline:2px solid var(--rgs-focus,var(--rgd-accent,Highlight));outline-offset:-2px}
+}
+.rg-full-control {display:inline-grid;place-items:center;flex:none;min-width:44px;min-height:44px;padding:0;border:1px solid transparent;border-radius:4px;color:inherit;background:transparent;cursor:pointer}
+.rg-full-control:hover {border-color:currentColor}
+.rg-full-control:focus-visible {outline:2px solid currentColor;outline-offset:-3px}
+.rg-full-control svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75}
+@media screen {
+ html.rg-full-page {overflow:hidden!important;scrollbar-gutter:auto!important}
+ html.rg-full-page:not(.rg-full-gutter) {padding-inline-end:var(--rg-full-padding)!important}
+ html.rg-full-page.rg-full-gutter {scrollbar-gutter:stable!important}
+ .rg-full-dialog {color:inherit;font:inherit;border:0;padding:0}
+ .rg-full-dialog>.rgd-frame {display:grid;grid-template-rows:auto minmax(0,1fr)}
+ [data-rg-full] {position:fixed!important;inset:0!important;box-sizing:border-box;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0;border:0!important;overflow:hidden!important;z-index:2147483647;border-radius:0!important;background-color:var(--rgd-paper,var(--rge-paper,Canvas));color:var(--rgd-ink,var(--rge-ink,CanvasText))}
+ [data-rg-full="layer"] {width:var(--rg-full-width)!important}
+ .rgd-location>.rg-full-control {margin-inline-start:auto}
+ .rgv-workspace[data-rg-full] {--rgv-max-height:calc(100dvh - 5rem)}
+ .rgx-frame[data-rg-full],.rgs-reader[data-rg-full] {background-color:var(--rgd-paper,Canvas)}
+}
+@media print {.rg-full-control,.rg-full-slot {display:none!important}}

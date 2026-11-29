@@ -1,0 +1,14 @@
+{
+  "format":"regen.four-part-model/1",
+  "id":"regen.four-part",
+  "version":"1.0.0",
+  "operations":["validate","reduce","project","snapshot","classify_change"],
+  "output_roles":["model-result","model-state","model-projection","model-snapshots"],
+  "specimen_schema":"urn:regen:four-part:specimen:1",
+  "recipe_schema":"urn:regen:four-part:recipe:1",
+  "resources":"Explicit supplied inert specimen, recipe, source, map, policies and templates; no discovery or artwork implementation",
+  "limits":{"resources":32,"template_map_specimen_recipe_bytes":1048576,"aggregate_resource_bytes":8388608,"snapshots":32,"svg_products":7,"primary_product_bytes":1048576,"aggregate_output_bytes":8388608},
+  "serialization":"Closed unique-key UTF-8 JSON; lexical integer tokens only; compact struct-field order; exact unchanged input bindings retained",
+  "snapshot_dependencies":{"artwork":"full model, specimen and recipe bindings, physical mapping, resolved role colors","export":"artwork plus captured authored revision, exact title and complete palette recipe"},
+  "authority":"Pure authoring only; no persistence, acceptance or action authority; synthetic public fixtures do not qualify private artwork"
+}

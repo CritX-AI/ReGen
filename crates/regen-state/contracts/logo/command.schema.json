@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:logo:command:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "geometry"
+      ],
+      "properties": {
+        "kind": {
+          "const": "geometry"
+        },
+        "geometry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "weight",
+            "aperture",
+            "cut",
+            "twist"
+          ],
+          "properties": {
+            "weight": {
+              "type": "integer",
+              "minimum": 6,
+              "maximum": 18
+            },
+            "aperture": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 40
+            },
+            "cut": {
+              "type": "integer",
+              "minimum": 4,
+              "maximum": 20
+            },
+            "twist": {
+              "type": "integer",
+              "minimum": -20,
+              "maximum": 20
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "colors"
+      ],
+      "properties": {
+        "kind": {
+          "const": "palette"
+        },
+        "colors": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "mapping"
+      ],
+      "properties": {
+        "kind": {
+          "const": "mapping"
+        },
+        "mapping": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name"
+      ],
+      "properties": {
+        "kind": {
+          "const": "rename"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "context"
+      ],
+      "properties": {
+        "kind": {
+          "const": "capture"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+        },
+        "context": {
+          "enum": [
+            "mark",
+            "avatar",
+            "signature"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "select"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+        }
+      }
+    }
+  ]
+}

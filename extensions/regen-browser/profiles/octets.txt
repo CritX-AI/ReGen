@@ -1,0 +1,7 @@
+SPDX-License-Identifier: Apache-2.0
+regen.browser.observation-octets/1, version 1.0.0
+Grammar: every finite sequence of octets within selected limits, including empty.
+Media labels describe the producer's declared payload, not independently checked
+PNG, SVG or JSON grammar. The parser checks only this finite-octet profile and
+transport closure. It is not a semantic validator or independent browser oracle.
+Environment Report JSON is separately admitted against its exact closed schema.

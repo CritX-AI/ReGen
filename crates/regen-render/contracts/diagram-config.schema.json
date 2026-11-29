@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:diagram:config:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "theme"
+      ],
+      "properties": {
+        "palette": {"oneOf":[{"type":"null"},{"$ref":"urn:regen:diagram:palette:1"}]},
+        "format": {
+          "const": "regen.diagram-config/1"
+        },
+        "theme": {
+          "const": "critx-ai-2026"
+        },
+        "appearance": {
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ]
+        },
+        "view": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:regen:contract:common:1#/$defs/Id"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "profile"
+      ],
+      "properties": {
+        "format": {
+          "const": "regen.diagram-parse/1"
+        },
+        "profile": {
+          "$ref": "urn:regen:contract:common:1#/$defs/Binding"
+        }
+      }
+    }
+  ]
+}

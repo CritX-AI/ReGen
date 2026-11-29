@@ -1,0 +1,64 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "SysML v2 to ReqIF: every rule",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "empty-documentation",
+   "label": "empty text",
+   "input": "inputs/requirements/witness/empty-documentation.sysml",
+   "expect": {"outcome": "completed"}
+  },
+  {
+   "id": "lock",
+   "label": "lock",
+   "input": "inputs/requirements/sysml/lock.sysml",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "rich",
+   "label": "rich",
+   "input": "inputs/requirements/witness/rich.sysml",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "residue",
+   "label": "residue",
+   "input": "inputs/requirements/witness/residue.sysml",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "opaque-requirement",
+   "label": "opaque req",
+   "input": "inputs/requirements/sysml/carried.sysml",
+   "expect": {
+    "outcome": "refused",
+    "code": "sysml_opaque_requirement"
+   }
+  },
+  {
+   "id": "identifier",
+   "label": "identifier",
+   "input": "inputs/requirements/sysml/trace.sysml",
+   "expect": {
+    "outcome": "refused",
+    "code": "sysml_reqif_identifier"
+   }
+  },
+  {
+   "id": "out-of-bounds",
+   "label": "out of bounds",
+   "input": "inputs/requirements/witness/out-of-bounds.sysml",
+   "expect": {
+    "outcome": "refused",
+    "code": "req_reqif_value"
+   }
+  }
+ ]
+}

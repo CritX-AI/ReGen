@@ -1,0 +1,148 @@
+{
+ "format": "regen.measure-cases/1",
+ "title": "ReqIF normalization: fixtures of the ReqIF package",
+ "reference_origin": "authored",
+ "cases": [
+  {
+   "id": "lock",
+   "input": "inputs/requirements/lock.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "minimal",
+   "input": "inputs/requirements/reqif/minimal.reqif",
+   "reference": "inputs/requirements/reqif/minimal.canonical.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "values",
+   "input": "inputs/requirements/reqif/values.reqif",
+   "reference": "inputs/requirements/reqif/values.canonical.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "canonical",
+   "input": "inputs/requirements/reqif/values.canonical.reqif",
+   "reference": "inputs/requirements/reqif/values.canonical.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "full",
+   "input": "inputs/requirements/reqif/full.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "accepted",
+   "input": "inputs/requirements/reqif/accepted.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "rich",
+   "input": "inputs/requirements/reqif/rich.canonical.reqif",
+   "reference": "inputs/requirements/reqif/rich.canonical.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "unresolved-definition",
+   "input": "inputs/requirements/reqif/unresolved-definition.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "unresolved-type",
+   "input": "inputs/requirements/reqif/unresolved-type.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "unresolved-relation-type",
+   "input": "inputs/requirements/reqif/unresolved-relation-type.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "unresolved-object",
+   "input": "inputs/requirements/reqif/unresolved-object.reqif",
+   "expect": {
+    "outcome": "completed"
+   }
+  },
+  {
+   "id": "utf8",
+   "input": "inputs/requirements/reqif/refused/utf8.reqif"
+  },
+  {
+   "id": "xml-encoding",
+   "input": "inputs/requirements/reqif/refused/xml_encoding.reqif"
+  },
+  {
+   "id": "xml-version",
+   "input": "inputs/requirements/reqif/refused/xml_version.reqif"
+  },
+  {
+   "id": "xml-syntax",
+   "input": "inputs/requirements/reqif/refused/xml_syntax.reqif"
+  },
+  {
+   "id": "xml-doctype",
+   "input": "inputs/requirements/reqif/refused/xml_doctype.reqif"
+  },
+  {
+   "id": "xml-entity",
+   "input": "inputs/requirements/reqif/refused/xml_entity.reqif"
+  },
+  {
+   "id": "xml-namespace",
+   "input": "inputs/requirements/reqif/refused/xml_namespace.reqif"
+  },
+  {
+   "id": "xml-character",
+   "input": "inputs/requirements/reqif/refused/xml_character.reqif"
+  },
+  {
+   "id": "reqif-schema",
+   "input": "inputs/requirements/reqif/refused/reqif_schema.reqif"
+  },
+  {
+   "id": "reqif-version",
+   "input": "inputs/requirements/reqif/refused/reqif_version.reqif"
+  },
+  {
+   "id": "reqif-identifier",
+   "input": "inputs/requirements/reqif/refused/reqif_identifier.reqif"
+  },
+  {
+   "id": "reqif-reference",
+   "input": "inputs/requirements/reqif/refused/reqif_reference.reqif"
+  },
+  {
+   "id": "reqif-value",
+   "input": "inputs/requirements/reqif/refused/reqif_value.reqif"
+  },
+  {
+   "id": "reqif-xhtml",
+   "input": "inputs/requirements/reqif/refused/reqif_xhtml.reqif"
+  },
+  {
+   "id": "reqif-relation-duplicate",
+   "input": "inputs/requirements/reqif/refused/reqif_relation_duplicate.reqif"
+  }
+ ]
+}

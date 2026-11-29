@@ -1,0 +1,68 @@
+{
+  "format": "regen.diagram/1",
+  "id": "renderer-assurance-case",
+  "title": "Renderer assurance case",
+  "description": "An authored GSN argument with every element kind and one Solution shared by two Goals; it states what is argued, not that the argument holds. Embed it in a documentation page: a complete case is larger than one standalone document admits.",
+  "root": "case",
+  "views": [{
+    "id": "case",
+    "title": "The renderer is fit for review",
+    "description": "Each Goal is supported downward; Contexts, Assumptions and Justifications stand beside the element they qualify.",
+    "size": "fit",
+    "layout": {"kind": "assurance_case"},
+    "nodes": [
+      {"id": "G1", "label": "The renderer is fit for review", "focal": true,
+       "data": {"kind": "goal", "statement": "The diagram renderer of this release candidate is fit for review by its owner.", "status": "in_progress"}},
+      {"id": "C1", "label": "Release candidate scope",
+       "data": {"kind": "context", "statement": "Scope: the regen-render crate with the diagram feature, at the commit under review."}},
+      {"id": "S1", "label": "Argue over each property",
+       "data": {"kind": "strategy", "statement": "Argument over determinism, layout readability and the signing module separately.", "status": "in_progress"}},
+      {"id": "J1", "label": "Properties are independent",
+       "data": {"kind": "justification", "statement": "Each property has its own tests; none relies on another's evidence."}},
+      {"id": "G2", "label": "Drawings are deterministic",
+       "data": {"kind": "goal", "statement": "Two renders of the same source give byte-identical drawings.", "status": "supported"}},
+      {"id": "A1", "label": "One toolchain",
+       "data": {"kind": "assumption", "statement": "Both renders run on the pinned Rust toolchain."}},
+      {"id": "G3", "label": "Views read at native size",
+       "data": {"kind": "goal", "statement": "Every shipped view reads at native size in an article column.", "status": "supported"}},
+      {"id": "G4", "label": "Screen readers name every element",
+       "data": {"kind": "goal", "statement": "Assistive technology announces every element by kind, identifier and name.", "undeveloped": true, "status": "planned"}},
+      {"id": "M1", "label": "Signing argument", "child": "signing",
+       "data": {"kind": "module", "statement": "The signing argument is developed in its own module.", "status": "unknown"}},
+      {"id": "Sn1", "label": "Layout test record",
+       "data": {"kind": "solution", "statement": "Record of the guarded regen-render layout test run.", "status": "supported",
+                "evidence": {"path": "records/regen-render-tests.json", "sha256": "0f8b0f8a2c6b3a3f0c1d7e0e5b9a1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b", "kind": "test"}}},
+      {"id": "AG1", "label": "Fonts are licensed", "child": "signing",
+       "data": {"kind": "away_goal", "statement": "Every shipped font carries its licence.", "module": "Packaging", "status": "not_run"}}
+    ],
+    "edges": [
+      {"id": "g1-c1", "from": "G1", "to": "C1", "relation": "in_context_of"},
+      {"id": "g1-s1", "from": "G1", "to": "S1", "relation": "supported_by"},
+      {"id": "s1-j1", "from": "S1", "to": "J1", "relation": "in_context_of"},
+      {"id": "s1-g2", "from": "S1", "to": "G2", "relation": "supported_by"},
+      {"id": "s1-g3", "from": "S1", "to": "G3", "relation": "supported_by"},
+      {"id": "s1-g4", "from": "S1", "to": "G4", "relation": "supported_by"},
+      {"id": "g1-m1", "from": "G1", "to": "M1", "relation": "supported_by"},
+      {"id": "g2-a1", "from": "G2", "to": "A1", "relation": "in_context_of"},
+      {"id": "g2-sn1", "from": "G2", "to": "Sn1", "relation": "supported_by"},
+      {"id": "g3-sn1", "from": "G3", "to": "Sn1", "relation": "supported_by"},
+      {"id": "g3-ag1", "from": "G3", "to": "AG1", "relation": "supported_by"}
+    ],
+    "notes": ["Sn1 supports both G2 and G3 and is drawn once. Statements, status and evidence bindings open in the inspector."]
+  }, {
+    "id": "signing",
+    "title": "Signing argument",
+    "description": "The module the top-level argument refers to, developed on its own.",
+    "size": "fit",
+    "layout": {"kind": "assurance_case"},
+    "nodes": [
+      {"id": "G5", "label": "Releases are signed",
+       "data": {"kind": "goal", "statement": "Every release artifact carries a verifiable signature.", "status": "unknown"}},
+      {"id": "Sn2", "label": "Signature check record",
+       "data": {"kind": "solution", "statement": "Record of the release signature check.", "status": "not_run", "uninstantiated": true}}
+    ],
+    "edges": [
+      {"id": "g5-sn2", "from": "G5", "to": "Sn2", "relation": "supported_by"}
+    ]
+  }]
+}

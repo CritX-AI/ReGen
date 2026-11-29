@@ -1,0 +1,5 @@
+[
+  {"id": "table.rules", "value": 11},
+  {"id": "table.source_kinds", "value": 10, "of": 10},
+  {"id": "exercise.rules", "value": 11, "of": 11, "scope": "set", "checked_by": "producer"}
+]

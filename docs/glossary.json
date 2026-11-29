@@ -1,0 +1,197 @@
+{
+  "format": "regen.glossary/1",
+  "id": "regen-guide",
+  "title": "Guide glossary",
+  "language": "en",
+  "domains": [
+    {
+      "id": "conversion",
+      "label": "Conversion and evidence"
+    },
+    {
+      "id": "assurance",
+      "label": "Assurance arguments"
+    },
+    {
+      "id": "implementation",
+      "label": "Rust implementation"
+    }
+  ],
+  "entries": [
+    {
+      "id": "element-array",
+      "term": "Element array",
+      "definition": "A JSON array of SysML model elements. Each object declares its identity and metaclass; a reference names an element by identity rather than embedding it.",
+      "match": "auto",
+      "domains": ["conversion"],
+      "level": "basic"
+    },
+    {
+      "id": "expanded-name",
+      "term": "Expanded name",
+      "definition": "An XML local name together with its namespace URI, independent of the prefix used to write it.",
+      "match": "auto",
+      "domains": ["conversion"],
+      "level": "basic"
+    },
+    {
+      "id": "coverage",
+      "term": "Coverage",
+      "definition": "How much of the input reached the output, counted separately for values, names and containers.",
+      "match": "auto",
+      "domains": [
+        "conversion"
+      ],
+      "level": "basic"
+    },
+    {
+      "id": "round-trip",
+      "term": "Round trip",
+      "definition": "A conversion followed by a conversion back to the source format and a comparison with the starting document.",
+      "match": "auto",
+      "domains": [
+        "conversion"
+      ],
+      "level": "basic"
+    },
+    {
+      "id": "reversibility",
+      "term": "Reversibility",
+      "definition": "What the way back restores under the selected comparison: identical bytes, equivalent values or neither.",
+      "match": "auto",
+      "domains": [
+        "conversion"
+      ],
+      "level": "basic"
+    },
+    {
+      "id": "assurance-case",
+      "term": "Assurance case",
+      "definition": "An argument that connects a claim to the evidence for it and identifies gaps and challenges.",
+      "match": "auto",
+      "domains": [
+        "assurance"
+      ],
+      "level": "basic"
+    },
+    {
+      "id": "crate",
+      "term": "Crate",
+      "definition": "A Rust compilation unit, such as a library that reads formats or an executable that calls it.",
+      "match": "auto",
+      "domains": [
+        "implementation"
+      ],
+      "level": "basic",
+      "forms": {
+        "plural": [
+          "crates"
+        ]
+      }
+    },
+    {
+      "id": "reconstruction",
+      "term": "Reconstruction",
+      "definition": "The document produced by converting the output back to the input format. Compare it with the original to see what returned.",
+      "match": "auto",
+      "domains": [
+        "conversion"
+      ],
+      "level": "basic"
+    },
+    {
+      "id": "measurement-record",
+      "term": "Measurement record",
+      "definition": "The report from a measured conversion. It identifies the input and output by digest and records counts and comparison results for those files.",
+      "match": "auto",
+      "domains": [
+        "conversion"
+      ],
+      "level": "basic"
+    },
+    {
+      "id": "trace",
+      "term": "Trace",
+      "definition": "A record connecting an output element to the input and the operation that produced it.",
+      "match": "explicit",
+      "domains": [
+        "conversion"
+      ],
+      "level": "basic"
+    },
+    {
+      "id": "optional-format",
+      "term": "Optional format",
+      "definition": "A format enabled by a build feature. Its interface or supported scope may change between releases.",
+      "match": "auto",
+      "domains": [
+        "conversion"
+      ],
+      "level": "basic"
+    },
+    {
+      "id": "mapping",
+      "term": "Mapping",
+      "definition": "Rules that say how to represent source fields in a target, or supply values that the source does not declare.",
+      "match": "explicit",
+      "domains": [
+        "conversion"
+      ],
+      "level": "basic"
+    },
+    {
+      "id": "goal",
+      "term": "Goal",
+      "definition": "A claim that an assurance argument seeks to support.",
+      "match": "auto",
+      "domains": [
+        "assurance"
+      ],
+      "level": "basic",
+      "contexts": [
+        "assurance-case.md"
+      ],
+      "forms": {
+        "plural": [
+          "goals"
+        ]
+      }
+    },
+    {
+      "id": "solution",
+      "term": "Solution",
+      "definition": "A reference to the evidence offered in support of a goal, such as an expected result or a test.",
+      "match": "auto",
+      "domains": [
+        "assurance"
+      ],
+      "level": "basic",
+      "contexts": [
+        "assurance-case.md"
+      ],
+      "forms": {
+        "plural": [
+          "solutions"
+        ]
+      }
+    },
+    {
+      "id": "challenge",
+      "term": "Challenge",
+      "definition": "An objection to a claim, its reasoning or its evidence.",
+      "match": "auto",
+      "domains": [
+        "assurance"
+      ],
+      "level": "basic",
+      "contexts": [
+        "assurance-case.md"
+      ],
+      "forms": {
+        "plural": [
+          "challenges"
+        ]
+      }
+    }
+  ]
+}

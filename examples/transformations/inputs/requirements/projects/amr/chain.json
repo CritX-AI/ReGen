@@ -1,0 +1,103 @@
+{
+ "format": "critx.example-format-chain/1",
+ "title": "Out to an exchange file and back",
+ "files": [
+  {
+   "id": "requirements-rst",
+   "path": "requirements.rst",
+   "label": "requirements.rst",
+   "role": "input"
+  },
+  {
+   "id": "amr-reqif",
+   "path": "amr.reqif",
+   "label": "amr.reqif",
+   "role": "output"
+  },
+  {
+   "id": "requirements-returned-rst",
+   "path": "requirements.returned.rst",
+   "label": "requirements.returned.rst",
+   "role": "output"
+  },
+  {
+   "id": "requirements-returned-rst-json",
+   "path": "requirements.returned.rst.json",
+   "label": "requirements.returned.rst.json",
+   "role": "read-back"
+  },
+  {
+   "id": "motion-gate-sysml",
+   "path": "motion-gate.sysml",
+   "label": "motion-gate.sysml",
+   "role": "output"
+  },
+  {
+   "id": "ubproject-toml",
+   "path": "ubproject.toml",
+   "label": "ubproject.toml",
+   "role": "configuration"
+  },
+  {
+   "id": "mapping-json",
+   "path": "mapping.json",
+   "label": "mapping.json",
+   "role": "mapping"
+  },
+  {
+   "id": "loss-json",
+   "path": "loss.json",
+   "label": "loss.json",
+   "role": "loss"
+  }
+ ],
+ "steps": [
+  {
+   "from": "requirements-rst",
+   "to": "amr-reqif",
+   "label": "Export",
+   "title": "Sphinx-Needs RST into ReqIF",
+   "metrics": "measure/export/regen-metrics.json",
+   "command": [
+    "mkdir -p out/measure",
+    "regen measure --from rst-needs --to reqif --input requirements.rst --output out/measure/export --destination amr.reqif --trace --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json"
+   ],
+   "needs_config": "ubproject-toml",
+   "mapping": "mapping-json",
+   "loss": "loss-json"
+  },
+  {
+   "from": "amr-reqif",
+   "to": "requirements-returned-rst",
+   "label": "Import",
+   "title": "ReqIF back into Sphinx-Needs RST",
+   "metrics": "measure/import/regen-metrics.json",
+   "command": [
+    "mkdir -p out/measure",
+    "regen measure --from reqif --to rst-needs --input amr.reqif --output out/measure/import --destination requirements.returned.rst --trace --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json",
+    "regen convert --from rst-needs --to json --input requirements.returned.rst --output out/measure/import-read-back --destination requirements.returned.rst.json --needs-config ubproject.toml"
+   ],
+   "needs_config": "ubproject-toml",
+   "mapping": "mapping-json",
+   "loss": "loss-json",
+   "read_back": "requirements-returned-rst-json"
+  },
+  {
+   "from": "amr-reqif",
+   "to": "motion-gate-sysml",
+   "label": "Model",
+   "title": "ReqIF into a SysML v2 model",
+   "metrics": "measure/model/regen-metrics.json",
+   "command": [
+    "mkdir -p out/measure",
+    "regen measure --from reqif --to sysml --input amr.reqif --output out/measure/model --destination motion-gate.sysml --trace --mapping mapping.json --loss loss.json"
+   ],
+   "mapping": "mapping-json",
+   "loss": "loss-json"
+  }
+ ],
+ "explore": {
+  "trace": "measure/export/regen-trace.json",
+  "metrics": "measure/export/regen-metrics.json"
+ }
+}
