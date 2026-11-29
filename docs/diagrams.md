@@ -9,8 +9,6 @@ regen diagram --input orders.json --output orders
 
 ## Write a book
 
-Assistive technology reads the book’s `description`; it is not printed above the figure.
-
 Save this as `orders.json`:
 
 ```json

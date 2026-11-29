@@ -16,7 +16,7 @@
 
 Closed schema: [`diagram.schema.json`](../../crates/regen-render/contracts/diagram.schema.json). Members of the live example on [Draw a diagram](../diagrams.md) follow; each layout kind adds typed data, so start from its example file.
 
-- Book: `format` (`regen.diagram/1`), `id`, `title`, `description`, `root` (opening view id), optional `palette`, `views`. Assistive technology reads the book’s `description`; it is not printed above the figure.
+- Book: `format` (`regen.diagram/1`), `id`, `title`, `description`, `root` (opening view id), optional `palette`, `views`.
 - View: `id`, `title`, `description`, `layout` (`{"kind": …, "direction": …}`, for example `"direction":"right"`), `size` (`doc_inline`, `doc_wide` or `fit`), `nodes`, `edges`.
 - Node: `id`; `label` (concise); `description` (longer text, shown in inspector and full record); `focal` (`true` gives emphasis); `child` (id of the view its **Explore …** link opens); `data` (typed: `{"kind":"component","role":"input"}`, `{"kind":"start"}`, `{"kind":"step"}`, `{"kind":"end"}`).
 - Edge: `id`, `from`, `to`, optional `label`.

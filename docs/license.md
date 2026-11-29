@@ -45,7 +45,7 @@ Jan Toennemann `<jt@critx.ai>` holds the rights to the etched plate in the [star
 
 The product crates declare Apache-2.0, except `regen-cli` and `regen-render`, which declare `Apache-2.0 AND OFL-1.1` for their code and fonts. The starter wordmarks retain their separate artwork terms. Dependencies keep their own licenses when you download them with Cargo or compile them into an executable. The source release includes `Cargo.lock`, the upstream notices in `vendor/` and the supplemental notices in `licenses/`.
 
-[Notice provenance](../licenses/supplemental.json) records each supplemental notice, its upstream commit and its SHA-256 digest. It includes the `AUTHORS` files for [`r-efi`](https://crates.io/crates/r-efi) 5.3.0 and 6.0.0, which state that crate's license terms and attribution.
+[Notice provenance](../licenses/supplemental.json) records each supplemental notice, its upstream commit and its SHA-256 digest. It includes the `AUTHORS` files for [`r-efi`](https://crates.io/crates/r-efi) 5.3.0 and 6.0.0, which state that crate's license terms and attribution. The macOS build also compiles in [`block2`](https://crates.io/crates/block2), [`dispatch2`](https://crates.io/crates/dispatch2), [`objc2`](https://crates.io/crates/objc2) and [`objc2-encode`](https://crates.io/crates/objc2-encode). Their packages declare MIT but ship no license text, so the notices add the project's license declaration and the standard MIT terms. `dispatch2` offers Zlib, Apache-2.0 or MIT; ReGen uses it under MIT.
 
 The collected notices are a best effort and do not certify legal compliance.
 
