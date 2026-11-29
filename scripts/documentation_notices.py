@@ -89,7 +89,7 @@ def supplemental_notices(package, entry, notice_root):
         raise RuntimeError(f"supplemental license revision mismatch: {package['name']}")
     if entry["license_basis"] == "upstream-declaration-with-standard-terms":
         kinds = {notice.get("kind") for notice in entry["files"]}
-        if package.get("license") != "MIT" or not {"license-declaration", "standard-license-terms"} <= kinds:
+        if "MIT" not in [term.strip() for term in (package.get("license") or "").split(" OR ")] or not {"license-declaration", "standard-license-terms"} <= kinds:
             raise RuntimeError("declared-MIT notice supplement lacks its declaration or standard terms")
     result = []
     for notice in entry["files"]:
