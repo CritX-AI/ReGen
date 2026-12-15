@@ -7,6 +7,8 @@
 // option. This file may not be copied, modified, or distributed
 // except according to those terms.
 
+//! [ReGen](https://regen.critx.ai/) is published as several crates; this is the library for HTML parser interfaces (a markup5ever fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+
 pub use tendril;
 
 #[macro_use]

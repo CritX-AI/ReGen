@@ -126,6 +126,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const {slot, inert, dialog, life, x, y, pop, refocus, observer, afterClose} = session;
     const restoreScroll = dialog && paneScroll();
     session = null; life.abort(); observer.disconnect();
+    if (document.fullscreenElement === null) navigator.keyboard?.unlock?.();
     if (pop && frame.hasAttribute('popover')) { if (frame.isConnected) frame.hidePopover(); frame.removeAttribute('popover'); }
     delete frame.dataset.rgFull;
     root.classList.remove('rg-full-page','rg-full-gutter'); root.style.removeProperty('--rg-full-padding');
@@ -181,7 +182,11 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const layerWidth = () => frame.style.setProperty('--rg-full-width', `${Math.max(innerWidth, root.clientWidth)}px`);
     window.addEventListener('resize', () => { if (frame.dataset.rgFull === 'layer') layerWidth(); check(); }, options);
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && frame.dataset.rgFull === 'native') finish(); }, options);
-    window.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); exit(); } }, {...options, capture:true});
+    // A panel open inside the frame takes the first Escape (it cancels rg-full-escape); the next one leaves.
+    window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !frame.dispatchEvent(new Event('rg-full-escape', {cancelable:true}))) return;
+      e.preventDefault(); e.stopImmediatePropagation(); exit();
+    }, {...options, capture:true});
     window.addEventListener('beforeprint', exit, options);
     try {
       if (!document.fullscreenEnabled || !frame.requestFullscreen) throw new Error();
@@ -189,6 +194,9 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       if (session !== current) return;
       frame.dataset.rgFull = 'native';
       if (current.leave || document.fullscreenElement !== frame) return exit();
+      // Where the browser lets the page keep a short Escape (holding it still leaves), the frame's own
+      // handler decides: an open panel closes first.
+      navigator.keyboard?.lock?.(['Escape']).catch(() => {});
     } catch {
       if (session !== current) return;
       if (current.leave || !visible(slot)) return finish();
@@ -237,16 +245,17 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const header = part('header'), results = part('results'), viewport = part('drawing');
     const reader = viewport.closest('.rgs-reader'), layout = header.closest('.rgs-layout');
     if (results) {
-      const summary = header.querySelector('.rgs-coverage');
+      const summary = header.querySelector('.rgs-coverage'), slot = results.parentElement;
       const arrange = () => {
         // Native full screen can resize the background page. Keep its return slot intact.
         if (reader.hasAttribute('data-rg-full')) return;
         const band = getComputedStyle(layout).getPropertyValue('--rgs-layout').trim() === 'band';
         if (layout.hasAttribute('data-rgs-band') === band) return;
-        // Move the same rows in reading order; never interrupt a focused result on resize.
+        // Move the interactive results between slots in reading order. Both
+        // the drawing and its levels keep their authored DOM addresses.
         const focus = results.contains(document.activeElement) ? document.activeElement : null;
         if (band) { header.after(results); results.append(summary); }
-        else { layout.insertBefore(results,part('levels')); header.append(summary); }
+        else { slot.append(results); header.append(summary); }
         layout.toggleAttribute('data-rgs-band',band);
         focus?.focus({preventScroll:true});
       };

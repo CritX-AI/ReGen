@@ -115,13 +115,13 @@ fn prepare(args: &[String], logo_model: bool) -> Result<(), Box<dyn std::error::
         command_schema: binding(&format!("{schema_prefix}:command:1"), command)?,
         projection_schema: binding(&format!("{schema_prefix}:projection:1"), projection)?,
         snapshot_schema: binding(&format!("{schema_prefix}:snapshots:1"), snapshot)?,
-        source: wire::BytesIdentity::capture(&source),
-        toolchain: binding("regen.example.toolchain", &toolchain)?,
-        native_provider: binding("regen.example.native-provider", &native)?,
+        source: Some(wire::BytesIdentity::capture(&source)),
+        toolchain: Some(binding("regen.example.toolchain", &toolchain)?),
+        native_provider: Some(binding("regen.example.native-provider", &native)?),
         wasm_module: Some(wire::BytesIdentity::capture(&wasm)),
         abi: "regen.model.linear-memory/1".into(),
         numeric_policy: binding(numeric_id, numeric)?,
-        dependency_inventory: wire::BytesIdentity::capture(&deps),
+        dependency_inventory: Some(wire::BytesIdentity::capture(&deps)),
     };
     identity.validate()?;
     if logo_model {

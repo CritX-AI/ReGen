@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # CLI contract
 
-> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Install ReGen and convert a file](../start.md).
+> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-**Use this page to:** look up any `regen` command: synopsis, flags, defaults, feature gate, installed files, channels, exit and refusal codes, path rules.
+Before scripting a command, check its [feature](#feature-selection) and reserve a [dedicated output directory](#roots-paths-and-output-replacement). Keep stdout and stderr separate. For an installing command, use the [exit code](#exit-codes) and final installation observation to decide whether you can use the files.
 
 ## Command index
 
-Authoritative surface: `regen --help` (short), `regen --help-expert` (full command, feature and recovery reference). `regen --version`: *observed* `regen 2.0.0`.
+Use `regen --help` for the short command list, `regen --help-expert` for features and recovery, and `regen --version` for the installed version.
 
 - `init`, `run`, `preview`: [project](#project-commands), a starter site or report; feature gate: default
 - `select`, `extract-text`: [pointer](#pointer-commands), one value or one string's exact bytes; minimal
@@ -15,21 +15,24 @@ Authoritative surface: `regen --help` (short), `regen --help-expert` (full comma
 - `normalize`, `convert`: [serializer rewrite; checked conversion](#normalize-and-convert); `json` minimal, else each format's feature
 - `roundtrip`: [check a declared inverse](#roundtrip); both profiles must be installed.
 - `rules`, `model`, `measure`, `trace`: [rule tables, format models, transformation metrics and element traces](#measure-rules-and-model); the formats' features; `measure --explore` needs `diagram`
-- `capabilities`: [what this build offers](#capabilities-and-mcp), one `regen.capabilities/1` record; minimal
+- `capabilities`: [what this build offers](#capabilities-and-mcp), one `regen.capabilities/2` record; minimal
+- `evidence list`, `evidence read`, `evidence unpack`: [read a run record](#run-record-commands); `evidence-zip`, in the default build
 - `mcp`: [the operations of `capabilities` as MCP tools](#capabilities-and-mcp) on stdin and stdout; `mcp`, in the default build
 - `render`, `site`: [one JSON object through one HTML template; multi-page, multi-language site](#render-and-site); `site`
 - `watch`: [rebuild one document](#watch) on file change; `watch`, with `--http` `watch-http`
 - `graph`: [render a supplied graph](#graph); `graph`
 - `diagram`: [render supplied diagram presentation data](#diagram); `diagram`
-- `inspect`, `docs-dev`, `documentation`: [serve or produce generated guides](#documentation-commands); [documentation.md](documentation.md)
+- `gsn`: [draw a set of linked assurance cases](#gsn); `diagram`
+- `inspect`, `docs-dev`, `documentation`: [serve or produce generated guides](#documentation-commands); [`documentation.md`](documentation.md)
 - `build`, `transform`, `recover`, others: [expert](#expert-commands), explicit controls, `--root DIR` required; `executable-*` need `executable`
 
-Ordinary commands (`init` to `diagram`):
+### What ordinary commands prepare
 
-- Need no CritX service, model provider, database, account, authored BuildPlan, request file or declaration file.
-- Receipt: each completes only its own verified receipt, so repeats need no cleanup (*observed* also for `init`, `run`, `roundtrip`, `diagram`); expert commands retain theirs: [receipts](installation.md#receipts-and-automatic-completion).
-- Composition (`render`, `site`, `graph`): one ordinary `BuildPlan` (resource closure, native parse validators, format-validity-only policy, complete output declarations) over the observed executable `PackageIdentity` and exact compiled descriptors, via ordinary registry, staging sink and `HostRoot::install`; no direct renderer writes; fallible inspection reads and report serialization precede installation. `graph`: `build::wire::with_plan`, `GraphProvider`, all three unchanged graph schemas, three source/output parser registrations, five output declarations.
-- Generated output maximum (pointer commands, `render`, `site`): `min(Limits.output_bytes, Limits.stream_bytes, Limits.memory_bytes / 8)` = 33,554,432 bytes with current bounded limits; raises no limit. Native limits apply to every command: parser, source/configuration storage, template, origin, graph, resource, provenance/report, sink, installer.
+Ordinary commands (`init` to `gsn`) need no CritX service, model provider, database, account, authored BuildPlan, request file or declaration file. Each completes only its own verified receipt, so repeats need no receipt cleanup (*observed* also for `init`, `run`, `roundtrip`, `diagram`). Expert commands retain their [receipts](installation.md#receipts-and-automatic-completion).
+
+`render`, `site` and `graph` each prepare one `BuildPlan` with the resource closure, native parse validators, format-validity-only policy and complete output declarations. The plan binds the observed executable `PackageIdentity` and exact compiled descriptors. These commands use the ordinary registry, staging sink and `HostRoot::install`; the renderer never writes directly. Fallible inspection reads and report serialization precede installation. `graph` uses `build::wire::with_plan`, `GraphProvider`, all three unchanged graph schemas, three source/output parser registrations and five output declarations.
+
+For pointer commands, `render` and `site`, the generated output maximum is `min(Limits.output_bytes, Limits.stream_bytes, Limits.memory_bytes / 8)` = 33,554,432 bytes with current bounded limits. This raises no limit. Native limits still apply to every command: parser, source/configuration storage, template, origin, graph, resource, provenance/report, sink and installer.
 
 ## Feature selection
 
@@ -38,20 +41,20 @@ The [prebuilt executable and container](../start.md#install-a-prebuilt-executabl
 `cargo install --locked regen-cli` installs the default `regen` command with the dependency versions tested for this release. Add `--no-default-features` for a minimal build or `--features reqif,rst,sysml-json` for the requirements formats. The checkout builds below write `target/debug/regen`.
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --bin regen
+cargo +1.100.1 build --locked --offline -p regen-cli --bin regen
 ./target/debug/regen init --kind site --output my-site
 ./target/debug/regen run --root my-site
 ./target/debug/regen preview --root my-site
 ```
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features --bin regen
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features --bin regen
 ./target/debug/regen --help
 ./target/debug/regen --version
 ```
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --features jsonl,yaml,toml,markdown,frontmatter --bin regen
 ```
 
@@ -62,9 +65,25 @@ cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
 - `graph = ["dep:regen-render", "regen-render/graph"]`: graph renderer and its HTML parser, not site/Tera composition.
 - No capability, dependency or provider is acquired or discovered at run time and no private checkout is read: rebuild to change available commands. Network transports need explicit selection.
 - `mcp = []`: `regen mcp` is in the default build and adds no dependency.
+- `evidence-zip = ["regen-core/evidence-zip"]`: the library code for complete run records (the ZIP writer, the reader and link-safe extraction) and the [run record commands](#run-record-commands), in the default build; the minimal build leaves it out. Without the feature, `regen evidence list`, `read` and `unpack` are refused with `evidence_zip_unavailable` (exit 3), naming the feature to rebuild with, and so is the library: `regen_core::evidence::Recording::parse("complete")` returns the same code. The summary level needs no archive code.
 - Every feature with what it selects, and the named builds with their package counts: [Feature sets and builds](features.md).
-- Unavailable, exit 3 before source capture or installation: `site_unavailable` (`render`, `site` without `site`; stated in sources, not observed), `graph_unavailable` (`graph` without `graph`; message carries rebuild guidance), `format_feature` (`--format`, `--from` or `--to` names a format not compiled in; rejects before the host root opens), `mcp_unavailable` (`mcp` in a build made without `mcp`), `explore_unavailable` (`measure --explore` without `diagram`; stated in sources).
-- Source build: Rust 1.100.0 (edition 2024), native linker, locked cached Cargo dependencies, repository root; `--offline` installs nothing missing.
+
+### Identify a missing feature
+
+These refusals return exit 3 before source capture or installation:
+
+| Code | Requested operation and missing feature |
+| --- | --- |
+| `site_unavailable` | `render` or `site` without `site` (stated in sources, not observed) |
+| `diagram_unavailable` | `diagram` or `gsn` without `diagram` |
+| `diagram_png_unavailable` | PNG without `diagram-png` |
+| `graph_unavailable` | `graph` without `graph`; the message includes rebuild guidance |
+| `format_feature` | `--format`, `--from`, `--via` or `--to` names a format not compiled in; refused before the host root opens |
+| `mcp_unavailable` | `mcp` without `mcp` |
+| `explore_unavailable` | `measure --explore` without `diagram` (stated in sources) |
+| `evidence_zip_unavailable` | `evidence list`, `read` or `unpack` without `evidence-zip` |
+
+- Source build: the checkout pins Rust 1.100.1 (edition 2024). Run from the repository root with a native linker and locked cached Cargo dependencies; `--offline` installs nothing missing.
 - Compiler cache: workspace `dev`, `test`, `release` profiles disable incremental compilation so wrappers such as sccache reuse eligible compilations; wrapper and cache location are host Cargo settings, not repository paths; Cargo links binaries normally.
 - *Observed* binary has `site`, `preview`, `watch` with `--http`, `yaml`, `toml`, `jsonl`, `roundtrip`, `diagram`; the default build also reads `commonmark`, `yaml-frontmatter` and `toml-frontmatter`. Add `graph` to render a graph.
 
@@ -75,7 +94,13 @@ cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
 - Fail closed: symlinks (`symlink`: a host path traverses one), unsafe paths, incomplete bindings, duplicate IDs or keys, portable-target collisions. Races, sandbox: [host limits](installation.md#host-authorization-and-durability-limits).
 - `--output` (always explicit), `--destination`: frozen portable ASCII paths. `destination`: output or manifest `output` is no valid portable destination, for example `.`; the output cannot be the root.
 - `output_parent`: output parent does not exist; reported as installation observation `outcome: old`, `synchronized: false`, `cleanup_pending: true`.
-- Replacement: `--output` replaces the complete directory, never individual files (*observed:* a prior `sub/x.json` is gone after the next install). Keep sources and unrelated files outside.
+
+### Keep sources outside the replacement tree
+
+An installing command replaces the complete `--output` directory, never individual files. In particular, `measure` and `roundtrip` remove unrelated files such as `notes.txt` on success. A refusal of arguments, transformation, view or ownership happens before the first rename and changes nothing. If installation fails between renames, the journal remains and the next run reports `recovery_required`. Run `regen recover --root ROOT --output DIR --action observe --json`, then use the [recovery action](installation.md#recover-actions) for the generation you want.
+
+`trace` prints the product and replaces only its own companion beside other files. If the new companion is installed but the old one cannot be removed, standard error names both; remove the old one.
+
 - `input_output_overlap`: the output must be separate from every supplied file or directory. Paths are compared in both directions, ignoring ASCII case; Windows also resolves existing long names. On Unix, an existing output directory must not have the same device and inode as any existing ancestor of a source (including the source itself). The same rule applies in reverse: a source directory must not contain the output, even if the output's final components do not yet exist. Overlap is refused before anything is written or removed.
 - Capture first: sources are frozen before pure operations; pure pointer and configuration preparation reads no filesystem, clock, random, environment or network state. No ancestor search, network discovery, filename-based format guess, template or asset directory scan, hidden default, time/random identity.
 - Arguments: valid UTF-8; a flag repeats only where its synopsis shows `...` (`--select`, `--source`, registration pairs).
@@ -83,21 +108,32 @@ cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
 
 ## Output channels
 
-- Success: stdout one line naming the installed path and any explicit non-dot root, `Installed o/result.json (under --root "rr")` (*observed*); stderr empty.
+- Successful installation: stdout names the installed path and any explicit non-dot root, for example `Installed o/result.json (under --root "rr")`.
 - Success with `--json`: stdout one JSON document: complete evaluation ([observed fields](operations.md#evaluation-result)), closure, inventory, command-specific report, `installation_initial` (install observation), `installation` (final completion observation).
-- Refusal before installation: stderr `regen: <code>: <message>`; stdout empty or, with `--json`, the structured failure document. Install commands first print `regen: no successful installation reported; correct the error and retry.` and a `regen recover --root "ROOT" --output "DIR" --action observe --json` hint for retained recovery state. Provider failures first print `regen: provider <request_id> <node_id> <stage>: <diagnostic JSON>` (*observed*).
+- Refusal before installation: stdout stays empty and stderr gives `regen: <code>: <message>`. Provider diagnostics name the request, node, stage and cause. With `--json`, read the failure document on stdout instead. If the command reports retained state, inspect it with `regen recover --root "ROOT" --output "DIR" --action observe --json` before choosing a recovery action.
 - Exit 8 (*observed*): stdout, with stderr empty, `Installation needs attention: <code>: <message>. Outputs may be old or uncertain. …`; with `--json` the full result with `installation.error` set.
-- Expert command: stdout JSON success result with or without `--json` (*observed* for `recover`); stderr human error line.
-- `rules`, `model`, `trace`, `capabilities`: stdout one JSON document with or without `--json`, nothing installed (*observed*). `measure`: stdout one result line of counts and the installed records; with `--detail` or `--select`, the view of the installed record instead. `mcp`: stdout carries protocol messages only.
-- `watch`, `preview` with `--json`: stdout one JSON event per line; stderr build failure diagnostics.
+- Expert commands return JSON on success even without `--json`. Add `--json` for structured refusals.
+- `rules`, `model`, `trace`, `capabilities`: stdout carries one JSON document with or without `--json`. A `rules` or `model` analysis can return `accepted: false` and exit 2. A trace can also install an evidence companion. `measure` prints counts and the installed records, or the requested view with `--detail` or `--select`. `mcp` reserves stdout for protocol messages.
+- `watch` and `preview` with `--json`: stdout carries one JSON event per line, including `watch_failure`. A failed rebuild can leave the last good generation available.
+- Warnings do not change a successful result. For example, `processing.processors` lists discarded compactions and their causes; ReGen uses the original bytes instead. Keep stderr separate for notices without a result field, including skipped preview compaction, trace companion status and cleanup problems.
 
-Structured failure document (*observed*): `disposition`, `transformation` (`not_accepted`), `installation` (`not_attempted`), `diagnostics[]` (`code`, `severity`, `phase`, `message`, `related_ids`, `spans`, `units`), `byte_offset`, `host_validation`, and `provider_diagnostics[]` when a provider refused. Spans: `artifact_id`, `sha256`, `start`, `end`. `measure` adds `metrics`, the record of a run that stopped. `capabilities`, `trace`, `rules`, `model`, `measure`, `convert` and `normalize` add `next`, what to do: `fix_input`, `supply_artifact` (with `artifact`), `select_less` (with the option and its command), `use_cli`, `needs_feature` (with `feature`), `retry_later` or `report`. `regen mcp` returns the same document as a refusal ([MCP server](mcp.md#refusals-and-limits)). A `message` can quote a key, a name or a value of the input in full.
+A failure message escapes control characters and fits in 400 characters. Human output shows up to eight provider diagnostics per batch and eight discarded compactions per build, then reports how many more it omitted. Use the structured locations and codes rather than parsing the prose.
+
+On a size refusal, follow the diagnostic's link to [Tuning size limits](../workload-size.md). Check the reported quantity and allowance before changing a setting. For a fixed ceiling, reduce the input, split the work or request a smaller result. The link leaves the `next` action intact. MCP repeats the same record as text and structured content; read either copy.
+
+If stdout fails, the result may be incomplete even if files were installed. Check the destination before repeating an operation. The CLI reports output failure with exit 7; a broken MCP transport ends the server with exit 2. Ordinary MCP input EOF lets admitted requests finish and exits 0.
+
+### Read a structured refusal
+
+The failure document contains `disposition`, `transformation` (`not_accepted`), `installation` (`not_attempted`), `diagnostics[]` (`code`, `severity`, `phase`, `message`, `related_ids`, `spans`, `units`), `byte_offset`, `host_validation`, and `provider_diagnostics[]` when a provider refused. A span identifies the artifact and byte range (`artifact_id`, `start`, `end`) and can include `sha256`. A stopped measurement also returns its `metrics` record.
+
+For operations shared with the [MCP server](mcp.md#refusals-and-limits), `next` identifies the next action. Examples include `fix_input`, `supply_artifact` (with `artifact`), `select_less` (with the option and its command), `use_cli`, `needs_feature` (with `feature`), `retry_later` and `report`. Treat diagnostics as private: even a short message can quote a key, a name or a value from the input.
 
 `map` distinguishes `fix_mapping`, `fix_report` and `raise_limit` (with `next.limit`). `mapping_line` is one-based; `byte_offset`, when present, is in the report.
 
 ## Exit codes
 
-Exit, `--help-expert` label: meaning; `disposition`.
+For commands that install files, the exit code and human status reflect the final installation observation. A completed transformation alone does not establish installation success. The list gives each exit code, its `--help-expert` label, meaning and `disposition` where applicable.
 
 - 0, complete/new: completed, synchronized, clean installation or verification; `completed`
 - 2, invalid/usage; `invalid_input` (*observed*)
@@ -108,30 +144,51 @@ Exit, `--help-expert` label: meaning; `disposition`.
 - 7, host/provider failure: other host, protocol or report failure; `provider_error` (*observed*)
 - 8, install old/uncertain: installation or recovery incomplete or uncertain; `attention_required` for `recover`; ordinary commands keep `disposition: completed` and set `installation.error` (*observed*)
 
-Exit code and human status reflect the final installation observation; a completed transformation never becomes installation success.
-
 ## Refusal and diagnostic codes
 
 Unless stated: refused before installation, nothing installed, prior output byte-identical. This page's codes are *observed* unless marked; each trigger is here or in the linked section.
 
-- Exit 2: `usage`, `type`, `constant`; [paths](#roots-paths-and-output-replacement): `input_output_overlap`, `destination`, `host_path`, `symlink`; [pointer](#pointer-commands): `pointer_missing`, `pointer_index`, `pointer_escape`, `pointer_type`; [roundtrip](#roundtrip): `roundtrip_relation`, `roundtrip_preformat`, `roundtrip_relation_failed`; [project](#project-commands): `project_exists`, `project_path`, `project_kind`; [render](#render-and-site): `render_resource`, `tera`; [diagram](#diagram): `diagram_render`; [watch](#watch): `view_bind`, `watch_output`; [inventory](#inventory-verification): `source_type`, `undeclared_source`; [measure](#measure-rules-and-model): `rule_table`, `rule_conflict`, `reference_origin`, `population_changed`, `measure_cases`, `measure_candidate`, `element_list`, `rule_trace`, `format_model`, `trace_steps`, `chain_broken`, `view_select`
-- Exit 3: [features](#feature-selection): `format_feature`, `site_unavailable`, `graph_unavailable`, `mcp_unavailable`, `explore_unavailable`; [roundtrip](#roundtrip): `roundtrip_profile`; [measure](#measure-rules-and-model): `rule_table_undeclared`, `format_model_undeclared`, `inverse_undeclared`, `format_unreadable`
-- Exit 5: [measure](#measure-rules-and-model): `limit_exceeded`
-- Exit 4: `dependency_incomplete` ([render](#render-and-site), [inventory](#inventory-verification))
-- Exit 7: `host_io`: root, input, manifest, site resource or recovery journal does not exist
-- Exit 8: [paths](#roots-paths-and-output-replacement): `output_parent`
-- Exit 2, 3 or 4, following the inner provider diagnostic: `provider_operation`, wrapper line `compiled provider did not complete`
-- No exit: [project](#project-commands): `project_settings_changed`
-- Exit 2, `changed_source`: the named file was replaced or modified while ReGen opened or read it, or the read ended early or continued past the observed length. This can also be the `regen` executable itself: ReGen reads it to identify which program produced the record. Wait for the save or build to finish, then run again.
+| Exit | Source | Codes |
+| --- | --- | --- |
+| 2 | Arguments and values | `usage`, `type`, `constant` |
+| 2 | [Paths](#roots-paths-and-output-replacement) | `input_output_overlap`, `destination`, `host_path`, `symlink` |
+| 2 | [Pointer](#pointer-commands) | `pointer_missing`, `pointer_index`, `pointer_escape`, `pointer_type` |
+| 2 | [Roundtrip](#roundtrip) | `roundtrip_relation`, `roundtrip_preformat`, `roundtrip_relation_failed` |
+| 2 | [Project](#project-commands) | `project_exists`, `project_path`, `project_kind` |
+| 2 | [Render](#render-and-site) | `render_resource`, `tera` |
+| 2 | [Diagram](#diagram) | `diagram_render`, `diagram_exchange` |
+| 2 | [GSN](#gsn) | `gsn_binding`, `gsn_structure` |
+| 2 | [Watch](#watch) | `view_bind`, `watch_output` |
+| 2 | [Inventory](#inventory-verification) | `source_type`, `inventory_digest`, `undeclared_source` |
+| 2 | [Measure](#measure-rules-and-model) | `rule_table`, `rule_conflict`, `reference_origin`, `population_changed`, `measure_cases`, `measure_candidate`, `element_list`, `rule_trace`, `format_model`, `trace_steps`, `chain_broken`, `view_select` |
+| 2 | [Run records](#run-record-commands) | `run_record`, `compact_record`, `changed_source`, `evidence_path`, `evidence_expand` |
+| 3 | [Features](#feature-selection) | `format_feature`, `site_unavailable`, `graph_unavailable`, `diagram_unavailable`, `diagram_png_unavailable`, `mcp_unavailable`, `explore_unavailable`, `evidence_zip_unavailable` |
+| 3 | [Chained conversion](#chained-conversion) | `chain_evidence`, `chain_packed` |
+| 3 | [Diagram](#diagram) | `diagram_exchange_unsupported` |
+| 3 | [Run records](#run-record-commands) | `unpack_unavailable` (stated in sources) |
+| 3 | [Roundtrip](#roundtrip) | `roundtrip_profile`, `roundtrip_forward_only` |
+| 3 | [Measure](#measure-rules-and-model) | `rule_table_undeclared`, `format_model_undeclared`, `inverse_undeclared`, `format_unreadable` |
+| 4 | [Render](#render-and-site), [GSN](#gsn), [inventory](#inventory-verification) | `dependency_incomplete` |
+| 5 | [Measure](#measure-rules-and-model), [run records](#run-record-commands) | `limit_exceeded` |
+| 7 | Missing root, input, manifest, site resource, recovery journal or run record file | `host_io` |
+| 7 | [Run records](#run-record-commands) | `run_record_io` |
+| 8 | [Paths](#roots-paths-and-output-replacement) | `output_parent` |
+| 2, 3 or 4 | Inner provider diagnostic | `provider_operation`, wrapper line `compiled provider did not complete` |
+| No exit | [Project](#project-commands) | `project_settings_changed` |
+
+### Distinguish invalid arguments from a changed source
+
 - `usage`: missing, unknown, duplicate or conflicting flag; missing or out-of-range value. Messages include `missing --pointer`, `missing value for --bogus`, `unknown explicit format`, `the command selects the operation; do not supply --kind`, `--source is not valid for this command`, `choose exactly one of --pointer and --selection`, `--ticks must be 1..86400`, `--interval-ms must be 25..60000`, `disposable refresh requires an explicit --http or --export transport`, `--config cannot be mixed with --view`, `destination must be a portable path distinct from format reports`, `unknown recovery action`.
 - `type`: provider diagnostic `expected string` (`extract-text` on a nonstring), `expected object` (`render` input is not an object).
-- `constant`: a fixed format member differs, for example manifest `format` is not `regen.project/1`.
+- `constant`: a fixed format member differs from the declared profile.
+
+Exit 2 with `changed_source` means the file changed or was replaced while ReGen opened or read it, or the read ended early or continued past the observed length. This can also be the `regen` executable itself: ReGen reads it to identify which program produced the record. Wait for the save or build to finish, then run again.
 
 `run`, `convert`, `measure`, `site`, `render`, `diagram` and `documentation` do not wait or retry a changed file. The check is not configurable. A save after capture does not update bytes already read. In `measure --cases`, an unread case input counts as missing rather than supplying bytes for that case.
 
 A running `preview` or `watch` keeps the last good page, if any, when capture fails or a save makes the build obsolete. The next poll checks again. `docs-dev` needs a successful first build to start; after that it keeps the last good guide and rebuilds on changed inputs or after an obsolete build.
 
-Owned by other pages:
+### Look up format, installation and adapter codes
 
 - [Conversion matrix](formats.md#conversion-matrix), exit 3: `conversion_profile`, `json_toml_null`, `json_toml_root`, `json_toml_integer`, `json_toml_float`, `toml_json_datetime`, `toml_json_nonfinite`, `yaml_json_nonfinite`, `yaml_toml_root`, `yaml_toml_null`, `yaml_toml_integer`, `yaml_toml_float`, `toml_yaml_datetime`, `toml_yaml_nonfinite`, `json_jsonl_root`
 - [Per-format behaviour](formats.md#per-format-behaviour), exit 2 at stage `original_format_validity`: `duplicate_key`, `json_syntax`
@@ -141,20 +198,20 @@ Owned by other pages:
 
 ## Request identity
 
-`--request ID` supplies an explicit valid ID. Defaults take no time, random, host-path or output-directory value. Default ID; preimage:
+Supply a valid ID with `--request ID` or use the command's default. No default depends on the time, a random value, a host path or the output directory. The list gives the default ID and the bytes it hashes where known:
 
 - `select`, `extract-text`: `simple-<sha256>`; versioned tag `regen.simple-request/1`, operation name, original captured input, configuration and declaration SHA-256 values, newline-separated
 - Direct operations: `simple-<sha256>`; `regen.simple-request/2`: length-framed operation, input count, each ordered source ID, then exact source, configuration and declaration digests
-- `normalize`, `convert`: `format-<sha256>`; the complete generated plan
+- `normalize`, `convert` (direct): the plain path defaults to `format-<output_sha256>`. The recorded path hashes `regen.format-cli-request/1\n<plan_sha256>` and prefixes the digest with `format-`.
 - `render`: `render-<sha256>`; `regen.render-cli-request/1\n<completed_plan_sha256>`
 - `site`: `site-<sha256>`; `regen.site-cli-request/1\n<completed_plan_sha256>`
 - `graph`: `graph-<sha256>`; `regen.graph-cli-request/1\n<plan_sha256>` (domain-separated)
 - `roundtrip`: `roundtrip-<sha256>` (*observed;* same ID for the same input in two output directories); preimage not stated
-- `measure`: `measure-<sha256>` (*observed*); `regen.measure/1\n<conversion>\n<input_sha256>\n<metrics_record_sha256>`; with `--cases`, `regen.measure-cases/1\n<conversion>\n<population_sha256>\n<metrics_set_sha256>`. `<conversion>` is the conversion mode, the id of a table supplied with `--rules`, or `supplied-pair`
+- `measure`: `measure-<sha256>` (*observed*); `regen.measure/2\n<conversion>\n<input_sha256>\n<metrics_record_sha256>`; with `--cases`, `regen.measure-cases/2\n<conversion>\n<population_sha256>\n<metrics_set_sha256>`. `<conversion>` is the conversion mode, the id of a table supplied with `--rules`, or `supplied-pair`
 - `diagram`: `diagram-<sha256>` (*observed*); preimage not stated
 - `init`: `regen-project-init` (*observed*), fixed
 
-Defaults are stable across fresh output directories (request, result, closure identity), physical root and source-file relocation without ID or byte change. They change with any captured input byte (whitespace included, even with unchanged parsed meaning), exact control or declaration bytes, selected controls, a selected source, logical names. A completed plan binds exact operation, configuration, context, template and prerequisite bytes, logical names, embedded controls and resources, schemas, parser/policy/declaration resources, limits, implementation identity.
+A request ID does not identify an input. Two JSON spellings can normalize to identical bytes and share a plain conversion’s default ID. To correlate a run with exact inputs, retain the input digests. A completed plan binds the operation, source and control bytes, logical names, schemas, limits and implementation identity.
 
 ## Result boundaries
 
@@ -187,25 +244,32 @@ regen preview --root my-report
 - `init`: `project_exists`: destination exists; never merged or replaced. `project_path`: output parent does not exist. *Observed:* prints the next command, `regen run --root "<absolute path>"`; `--json` prints `regen.project-init/1` with `kind`, `output`, `inventory`, `capture_limitations`, `installation`, `installation_initial`, `message`.
 - `run`: reads the manifest on every invocation and installs the result under `output`. A site or document prints a preview hint, echoing an explicit `--project FILE`; a guide installs its pages and `agents/all.txt` without starting a server.
 - `preview`: freezes manifest bytes at launch, watches declared sources, installs each good generation under `OUTPUT/current/`, serves it on loopback. Enter stops; installed output is retained (*observed*). A guide is refused with `project_kind`; build it with `run`.
+- A site preview and its editor sessions do not compact pages or assets. When `minify` selects any compactor, the preview reports this once.
 - `preview --http IP:PORT`: numeric loopback IP (`view_bind`); default: a loopback port is chosen and the actual URL printed; *observed:* port `0` binds a free port. `--ticks N`: 1 to 86400. `--json`: the [Watch](#watch) events; `watch_stopped` adds `project` and `message`.
 
-Files (*observed*):
+### Locate starter and generated files
 
-- `init --kind site`: `artwork-notice.txt`, `brand/logo.svg`, `brand/mono.svg`, `brand/motion.svg`, `font-notices.txt`, `fonts.css`, `guide.json`, `home.json`, `language.json`, `LICENSE`, `page.html`, `presentation.js`, `regen.project.json`, `shared.json`, `site.css`, `site.json`
-- `init --kind report`: `brand.html`, `fonts.css.html`, `licenses.html`, `presentation.js.html`, `regen.project.json`, `report.css.html`, `report.html`, `report.json`
-- `run`, site, under `public/`: `index.html`, `editing/index.html`, `assets/*`, `offline-packet.json` (`regen.offline-packet/1`), `regen-site.json` (`regen.site-report/1`), `regen-site-pages/page-<sha256>.json` (one per page), `sitemap.xml`
+The following layouts were *observed*:
+
+- `init --kind site`: `artwork-notice.txt`, `brand/logo.svg`, `brand/mono.svg`, `brand/motion.svg`, `components.html`, `font-notices.txt`, `fonts.css`, `guide.json`, `home.json`, `language.json`, `LICENSE`, `page.html`, `presentation.js`, `reader.js`, `regen.project.json`, `shared.json`, `site.css`, `site.json`
+- `init --kind report`: `brand.html`, `components.html`, `fonts.css.html`, `licenses.html`, `presentation.js.html`, `reader.js`, `regen.project.json`, `report.css.html`, `report.html`, `report.json`
+- `run`, site, under `public/`: `index.html`, `editing/index.html`, `assets/*` and `sitemap.xml`. `--evidence complete` writes its index, page reports, `site-processing.json` and (for offline URLs) `offline-packet.json` inside `.regen/runs/public/regen-evidence.zip`.
 - `run`, report, under `public/`: `index.html`, `regen-render.json`
 - `run`, guide, under `output`: `index.html`, `<slug>/index.html` for each selected chapter, `agents/all.txt`, the shell stylesheet and only the component assets the pages select
-- `preview` (site or document): the same tree under `public/current/`; files outside `current/` untouched
+- `preview` (site or document): the same layout under `public/current/`, without site compaction; files outside `current/` untouched.
 
-Manifest: only `ROOT/regen.project.json`, unless `--project FILE` (root-relative). Members of `regen.project/1`:
+### Bind project inputs and preview settings
 
-- `format`: `regen.project/1`
+ReGen reads only `ROOT/regen.project.json` unless you pass a root-relative `--project FILE`. `init` writes `regen.project/2`. Both project versions require these members:
+
+- `format`: `regen.project/2` or `regen.project/1`
 - `kind`: `site`, `document` (the report starter), or `guide`; else `project_kind`
 - `config`: site configuration or guide selection; `null` for a document
 - `input`, `template`: for a document, its data and entry template; for a guide, `input` is `null` and `template` names the plain-text edition template; both are `null` for a site
 - `resources`: logical names mapped to root-relative files. Name each template include as the template uses it. A guide exposes its named JSON originals as `shared.NAME`.
 - `output`: dedicated root-relative destination (starters: `public`)
+
+To save a site evidence selection, use `format: "regen.project/2"` and add `evidence: "none"`, `"summary"` or `"complete"`. The command-line option takes precedence over `REGEN_EVIDENCE`, then the project field, then `none`.
 
 During one `preview` launch:
 
@@ -246,12 +310,14 @@ regen extract-text --input FILE --pointer /path --output DIR
 ```
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features --bin regen
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features --bin regen
 ./target/debug/regen select --input examples/baseline/input.json \
   --pointer /records/0/number --output target/review-number --json
 ./target/debug/regen project --input examples/baseline/input.json \
   --config examples/baseline/project.json --output target/review-packet --json
 ```
+
+### Resolve a pointer and name the result
 
 - `select`: `result.json` holds a one-element array, exactly `[9007199254740993]` for `/records/0/number`.
 - `extract-text`: `result.txt` holds the exact decoded string bytes, CRLF included. A nonstring is rejected, never coerced (*observed:* `type: expected string`). Requires exactly one of `--pointer` and `--selection`.
@@ -295,11 +361,11 @@ The example installs `{"number":9007199254740993,"enabled":false}` as `result.js
 
 ```text
 regen normalize --format FORMAT --input FILE --output DIR
-    [--records auto|compact] [--capacity NAME] [--mode full|quick]
+    [--evidence none|summary|complete] [--capacity NAME]
     [--needs-config FILE] [--mapping FILE] [--loss FILE]
     [--root DIR] [--destination FILE] [--request ID] [--json]
 regen convert --from FORMAT --to FORMAT --input FILE --output DIR
-    [--conversion MODE] [--records auto|compact] [--capacity NAME] [--mode full|quick]
+    [--conversion MODE | --via auto|FORMAT[,FORMAT...]] [--evidence none|summary|complete] [--capacity NAME]
     [--needs-config FILE] [--mapping FILE] [--loss FILE]
     [--root DIR] [--destination FILE] [--request ID] [--json]
 ```
@@ -319,7 +385,7 @@ regen convert --from yaml --to json --input examples/transformations/inputs/alia
 ```
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --features toml --bin regen
 ./target/debug/regen convert --from json --to toml \
   --input examples/transformations/inputs/toml-compatible.json \
@@ -329,13 +395,45 @@ cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
   --output target/relation-json --json
 ```
 
-- `FORMAT`: `json`, `yaml`, `toml`, `jsonl`, `commonmark`, `yaml-frontmatter`, `toml-frontmatter`, with the table and HTML formats `csv` and `html`, and with the requirements features `reqif`, `rst`, `rst-needs`, `needs-json`, `sysml`, `sysml-json`; always explicit. Extensions and filenames never select a format or frontmatter. `regen capabilities` lists the formats a build reads.
+### Select a direct conversion
+
+Always specify `FORMAT`. File names and extensions never select a format or front matter. `regen capabilities` lists the formats a build reads: `json`, `yaml`, `toml`, `jsonl`, `commonmark`, `yaml-frontmatter`, `toml-frontmatter`, the table and HTML formats `csv` and `html`, and the requirements formats `reqif`, `rst`, `rst-needs`, `needs-json`, `sysml`, `sysml-json` when enabled.
+
+- `convert` accepts JSON, YAML and TOML in either direction, JSON arrays to and from JSON Lines, and the same profile (*observed:* equal `--from` and `--to` completes). Features outside the default build add the conversions that `capabilities` lists under `conversions`. Every other direct pair returns `conversion_profile`. Use `--conversion MODE` when the two formats alone do not select a declared conversion.
 - With `xml` or `xhtml`, the additional format names are `xml` and, for an `xhtml` build, `xhtml`. Their default result names are `result.xml` and `result.xhtml`. `select` and `extract-text` still use JSON pointers on JSON, not XPath on XML. Convert XML to its JSON tree first to use those operations.
-- `convert` pairs: JSON, YAML and TOML in either direction; JSON arrays to and from JSON Lines; and the same profile (*observed:* equal `--from` and `--to` completes); features outside the default build add the conversions `capabilities` lists under `conversions`. Every other pair refuses (`conversion_profile`). `--conversion MODE` names a declared conversion that the two formats do not select alone.
-- `--records auto` (default) writes `format-dispositions.json` and `format-provenance.json` per unit for a source of at most 131,072 bytes and in the compact form above it; `--records compact` writes the compact form at any size. CommonMark and the front-matter formats write per unit at any size and refuse `compact` (`compact_records`). [Compact records](formats.md#installed-report-files).
-- `--mode full` (default) writes every record; `--mode quick` installs the result and `format-inventory.json` alone. `--capacity bounded` (16 MiB of reports, 256 MiB of accounted memory) or `large` (64 MiB, 1 GiB); a command that names a requirements format starts `large`, any other `bounded`. A run whose records exceed the capacity is refused with `limit_exceeded`, and its message and `next` name `--records compact` first and `--mode quick` second.
+- Enable `html-convert,xhtml` to exchange `html` body fragments and `xhtml` documents. To convert `commonmark` to `xml`, add `--via html,xhtml`. Use `--via xhtml,html` in reverse. The XML must already contain a representable XHTML document.
+
+### Convert SQL dumps and budget scratch space
+
+With feature `sql`, `sql-pg` and `sql-sqlite` read plain-text dumps. Dump to JSON defaults to `sql-to-json-typed`, the typed form `regen.db.typed-dump/1`. Use `--conversion sql-to-json-rows` for table arrays and `--to toml` (`sql-to-toml-mapping`) for their mapping. Convert those rows back with `--conversion json-rows-to-sql --mapping tables.toml`; no other dump conversion takes `--mapping`. The reader counts omitted inline `DEFAULT` and `CHECK` clauses (`default_clause`, `check_clause`). Use `--strict` to refuse omissions.
+
+The command streams rows and sorts them in a new directory `regen-sort-PID-SUFFIX` under the system's temporary directory (`TMPDIR`; `TMP` or `TEMP` on Windows). The directory is owner-only on Unix and follows the temporary directory's access rules on Windows. The sort uses at most 2 GiB. ReGen removes the directory on success or refusal, including a failure to make it private. A cleanup failure names the path. A directory left by a killed run does not affect the next run.
+
+The sort writes nothing beside `--output`. Installation later uses the stage `.regen-stage-NAME` and recovery journal `.regen-recovery-NAME.json` beside the output. Those are the files `regen recover` inspects.
+
+The following limits still apply:
+
+- `--capacity` bounds the input and output files (16 MiB bounded, 64 MiB large), one cell, one row's typed encoding (excluding the sort key's table prefix), one row's decoded content, the schema and the mapping. The decoded content count is not a memory bound.
+- A table has at most 768 keys. JSONB nesting is limited to 64 and each PostgreSQL identifier to 63 bytes on read or write.
+- The host's TOML reader checks a generated mapping as a whole: at most 699,040 bytes bounded, 2,796,192 large. `--mapping` reads up to 8 MiB.
+- The host checks whole JSON inputs and outputs, both plain rows and the typed form. The maximum is 1,000,000 JSON values per file at any capacity, about 333,000 one-column plain rows or 166,000 typed rows.
+
+A refusal names the dimension, its maximum and what must change, never a records option.
+
+### Choose the evidence level and destination
+
+The first setting in `--evidence`, `REGEN_EVIDENCE`, `none` wins. ReGen ignores lower-priority settings when a higher one is set. An explicit value outside the three levels, including the empty string, gives `usage`.
+
+- `none` (default) installs the result alone and builds no per-unit record.
+- `summary` adds `regen-summary.json`: counts of source units by outcome, input and output digests and producer information, without parser bindings or per-unit rows.
+- `complete` adds `regen-evidence.zip`: inventory, dispositions and provenance (compact rows for a pair that supports them), with the parser's implementation, descriptor and runtime closure. Use `regen evidence read` to read its parts. See [The run record](run-record.md).
+
+Only after successful installation does the result name the level, its origin and, at `summary` and `complete`, the companion's path, length and SHA-256.
+
+- `--records` and `--mode` were removed from these two commands in 2.1. Every spelling and value is refused with `removed_option` (`invalid_input`, exit 2) and `next` `{"action":"replace_option","option":…,"replacement":…,"command":…}`, naming the level that replaces it: `--mode quick` by `--evidence none`, any other `--mode` and every `--records` by `--evidence complete`.
+- `--capacity bounded` allows 16 MiB per record and 256 MiB of accounted memory; `large` allows 64 MiB and 1 GiB. A command that names a requirements format starts `large`, any other `bounded`.
 - `--needs-config`, `--mapping`, `--loss`: the files a requirements conversion reads beside its input.
-- Installs the result (`--destination` default `result.json`, `result.jsonl`, `result.yaml`, `result.toml`, `result.md`, `result.reqif`, `result.rst`, `needs.json` or `result.sysml`) plus `format-inventory.json`, `format-dispositions.json`, `format-provenance.json`, and for compact records `format-source-units.json` and `format-output-units.json`. These five names are reserved: a `--destination` that names one is refused with `usage` (`destination must be a portable path distinct from format reports`).
+- Installs the result (`--destination` default `result.json`, `result.jsonl`, `result.yaml`, `result.toml`, `result.md`, `result.reqif`, `result.rst`, `needs.json` or `result.sysml`) and, by level, `regen-summary.json` or `regen-evidence.zip`. The two companion names and the five format record names (`format-inventory.json`, `format-dispositions.json`, `format-provenance.json`, `format-source-units.json`, `format-output-units.json`) are reserved at every level, in any letter case: a `--destination` that is one of them, or whose first directory is one, is refused with `usage` (`destination must be a portable path distinct from format reports and evidence companions, also in its first directory`). The companion is installed at the top of the output directory, so a deeper directory of such a name, as in `nested/regen-evidence.zip/result.json`, is an ordinary path.
 - A refusal creates no output directory (*observed*).
 - *Observed* TOML bytes for `toml-compatible.json`: `"number" = 9007199254740993`, `"enabled" = false`, `"name" = "Delta"` on three lines.
 - Accepted and rejected input, refusal codes, declared losses, writer bytes, report contents, chain rules: [conversion matrix](formats.md#conversion-matrix), [per-format behaviour](formats.md#per-format-behaviour).
@@ -343,7 +441,7 @@ cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
 Maintained `formats` group expectations need Python 3.9+ and a caller-selected binary:
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --features yaml,toml,jsonl --bin regen
 REGEN="$(pwd)/target/debug/regen"
 scratch="$(mktemp -d)"
@@ -353,42 +451,57 @@ python3 examples/transformations/run.py --binary "$REGEN" \
 
 The [runner](../../examples/transformations/README.md) uses a fresh scratch child, retained command logs, immutable expectations and exact rejection checks. Its JSON comparison preserves member order, duplicate members, decoded Unicode and number lexemes; it establishes no independent format semantics.
 
+### Chained conversion
+
+- Select `--via auto` or the exact comma-separated intermediate format names in `regen capabilities --select chains`. `chains[]` lists `from`, `to` and `via[]` in order. All readers and intermediate profiles must be available. Each step uses its registered default mode. No path search follows a data refusal. Omit `--via` for direct pairs.
+- `--via` excludes `--conversion`. Empty, repeated or whitespace-containing names, repeated endpoints and more than 14 intermediates are invalid. An unlisted route returns `conversion_profile` (exit 3). A missing feature names `next.feature`. A direct request with an available chain suggests a command in `next`.
+- Use `--evidence none`, including when overriding `REGEN_EVIDENCE`. The other levels return `chain_evidence` (exit 3); [trace the steps](#measure-rules-and-model) to follow element occurrences. Packed `.reqifz` files return `chain_packed` (exit 3). Unpack the document first or choose a direct operation that handles attachments.
+- `--json` returns `chain.steps` with one-based `step`, `from`, `to` and `mode`. `chain.layers` identifies the input and each product by profile, length and SHA-256. `chain.resources` binds the supplied resources. On an adapter refusal, inspect `where.step` and `provider_diagnostics`. A parser offset belongs to that step’s input, not necessarily the original file.
+- The intermediate bytes must fit the receiving reader. The stream budget includes resources, source and products. All products share the output budget. A chain through SQL uses an in-memory sort. Only the final product enters the installer.
+
 ## Roundtrip
 
 ```text
 regen roundtrip --from FORMAT --via FORMAT --input FILE --output DIR
-    [--relation FORMAT-values|bytes] [--preformat native] [--records auto|compact]
-    [--capacity NAME] [--mode full|quick] [--needs-config FILE] [--mapping FILE]
+    [--conversion MODE] [--relation RELATION|bytes] [--preformat native] [--evidence none|summary|complete]
+    [--capacity NAME] [--needs-config FILE] [--mapping FILE]
     [--loss FILE] [--root DIR] [--json]
 ```
 
-Reconstructs from the actual forward output, checks the selected relation, then installs both outputs and the native reports together. Sources: `--help` and observation.
+`roundtrip` reconstructs from the actual forward output and checks the selected relation before installing the two outputs and `regen-roundtrip.json` (`regen.roundtrip/2`) together. The evidence level changes the companion, not these three files. `--records` and `--mode` are refused with the level that replaces them. Sources: `--help` and observation.
 
-- Select a pair with a declared inverse: JSON via TOML, YAML or JSON Lines; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON. With `csv` enabled, ReGen also checks CSV via JSON Lines and JSON Lines via CSV. See [conversion matrix](formats.md#conversion-matrix). With the requirements features, a requirements format can also go through another with a conversion each way. An unsupported route gives `roundtrip_profile`. `--records`, `--capacity`, `--mode` and the resource files are those of `convert`.
-- `--relation`: source values or `bytes`. The default is the source relation: `json-values`, `yaml-values`, `toml-values`, `jsonl-values` or `csv-values`. Other names give `roundtrip_relation`. `json-values`: member order significant, numbers compared as exact lexemes; JSON formatting and string escape spelling ignored (*observed:* `{"a":"\u007f"}` passes). `bytes`: reconstruction byte-identical to the compared input.
-- `--preformat`: `native` or `none` (*observed*); else `roundtrip_preformat`; omitted means no preformat stage. `native` first writes the input through its source writer (`formatted.EXT`), keeps and identifies the original bytes, and compares the reconstruction with the formatted input. A byte comparison still requires identical reconstructed bytes.
+- Select a pair with a declared inverse: JSON via TOML, YAML or JSON Lines; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON. With `csv` enabled, ReGen also checks CSV via JSON Lines and JSON Lines via CSV. With `html-convert` and `xhtml`, HTML via XHTML compares `document-values` for the body fragment. The reverse route has no declared inverse. See [conversion matrix](formats.md#conversion-matrix). With the requirements features, a requirements format can also go through another with a conversion each way. An unsupported route gives `roundtrip_profile`. The `--evidence`, `--capacity` and resource options work as in `convert`.
+- `--conversion MODE` selects a particular forward conversion. The round trip uses its declared inverse. If none is declared, it uses the reverse conversion only when the unnamed round trip for that format pair uses the same forward conversion. If there is no applicable inverse, `roundtrip_forward_only` returns a `next.command` for `regen convert` with `--json`.
+- `--relation`: source values or `bytes`. The default is `document-values` for CommonMark and HTML. For data, XML, XHTML and requirements profiles, append `-values` to the source name, for example `json-values`, `xml-values` or `rst-needs-values`. A relation other than the source relation or `bytes` gives `roundtrip_relation`. `json-values`: member order significant, numbers compared as exact lexemes; JSON formatting and string escape spelling ignored (*observed:* `{"a":"\u007f"}` passes). `bytes`: reconstruction byte-identical to the compared input.
+- `--preformat`: `native` or `none` (*observed*); else `roundtrip_preformat`; omitted means no preformat stage. `native` first writes the input through its source writer (`formatted.EXT`), keeps and identifies the original bytes, and compares the reconstruction with the formatted input. A byte comparison still requires identical reconstructed bytes. HTML has no normalizer. With `--from html`, omit `--preformat native` or the command returns `roundtrip_preformat` (exit 3).
 
-Cases (*observed*):
+### Interpret the comparison
 
-- Compact input: `Roundtrip json-values: pass. Installed trip/forward.toml, reconstructed.json and regen-roundtrip.json.`
+The following JSON cases were *observed*:
+
+- Compact input: `Roundtrip json-values: pass. Installed trip/forward.toml, reconstructed.json and regen-roundtrip.json. Evidence none from the default: no record kept.`
 - Pretty-printed input: passes `json-values`, also with `--preformat native`; fails `bytes` (`roundtrip_relation_failed: actual JSON -> TOML -> JSON reconstruction does not satisfy bytes; prior output retained`, nothing installed); passes `bytes` with `--preformat native`, `formatted.json` equal to `reconstructed.json` byte for byte.
 - `{"c":-0}` fails `json-values` (`roundtrip_relation_failed`).
 - `{"name":null}`: `json_toml_null`, exit 3; an earlier installed output stays unchanged.
 
-Installs `forward.EXT` (via format), `reconstructed.EXT` (source format), `regen-roundtrip.json`, and `forward/`, `inverse/` (each stage's `format-inventory.json`, `format-dispositions.json`, `format-provenance.json`, and with compact records `format-source-units.json` and `format-output-units.json`). Only with `--preformat native`: `formatted.EXT` and `preformat/` (formatted input, that stage's three reports).
+Installs `forward.EXT` (via format), `reconstructed.EXT` (source format) and `regen-roundtrip.json` at every level; with `--preformat native` also `formatted.EXT`. No stage directory is installed. `--evidence complete` adds `regen-evidence.zip`, which keeps each stage under `forward/`, `inverse/` and `preformat/` (its five format records and its native receipt at `native-observation.json`); `regen evidence read out/regen-evidence.zip forward/native-observation.json` prints a stage's report. `--evidence summary` adds `regen-summary.json`, which counts the conversion that read the input: `preformat` where selected, else `forward`.
 
-Members of `regen.roundtrip/1` (`regen-roundtrip.json`):
+### Read the roundtrip record
 
-- `request_id`: `roundtrip-<sha256>`
+Members of `regen.roundtrip/2` (`regen-roundtrip.json`), the same bytes at every level:
+
+- `format`: `regen.roundtrip/2`
+- `transformation`: `source_format`, `via_format`, `forward` and `inverse` (the conversion modes), `preformat` (`native` or `none`)
 - `input`: `path`, `sha256`, `bytes` of the original input, also when preformatted
 - `relation`: `selected`, `verdict`, `object_order: "significant"`, `number: "exact_lexeme"`, `scope: "actual selected forward and inverse implementation outputs; not independent domain qualification"`
-- `forward_output`, `reconstructed_output`: `id`, `role`, `media_type`, `profile`, `bytes`, `sha256`
-- `forward`, `inverse`: the two stage reports (full evaluations)
+- `forward_output`, `reconstructed_output`: `id`, `profile`, `media_type`, `bytes`, `sha256`
 - `checks`: `forward_format_validity`, `reconstruction_format_validity`, `selected_reconstruction_relation`; `forward_domain_validation: not_run`, `independent_implementation_equivalence: not_run`
 - `qualification`: `not_claimed`
-- `preformat` (with `--preformat native`): `mode`, `profile`, `original_bytes`, `formatted_output`, `compared_input: "formatted_output"`, `typed_values{kept,total}`, `other_units_excluded`, `stable_when_formatted_again`, `original_relations{FORMAT-values,bytes}`, `stage`
+- `preformat` (with `--preformat native`): `mode`, `profile`, `original_bytes`, `formatted_output` (`id`, `profile`, `media_type`, `bytes`, `sha256`), `compared_input: "formatted_output"`, `typed_values{kept,total}`, `other_units_excluded`, `stable_when_formatted_again`, `original_relations{FORMAT-values,bytes}`
 
-`--json` prints the report plus `inventory`, `installation`, `installation_initial` and `message`. Other dimensions need an [assurance experiment](assurance.md).
+A `regen.roundtrip/1` comparison of 2.0 also held `request_id` and the two stage reports (`forward`, `inverse`, and `preformat.stage`); in 2.1 the request is in the command's result and the stage reports are in the complete record.
+
+`--json` prints the comparison plus `request_id`, `comparison_sha256`, `inventory`, `installation`, `installation_initial`, `evidence`, `run` and `message`. Other dimensions need an [assurance experiment](assurance.md).
 
 ## Measure, rules and model
 
@@ -400,7 +513,7 @@ regen model --check MODEL.json [--elements LIST.json --input FILE] [--root DIR]
 regen measure --from FORMAT --to FORMAT --input FILE --output DIR
     [--candidate FILE] [--inverse] [--reference FILE
     [--reference-origin authored|engine:NAME|suite:NAME]] [--trace
-    [--max-elements N]] [--explore] [--time N] [--records auto|compact]
+    [--max-elements N]] [--explore] [--time N] [--evidence none|summary|complete]
     [--conversion MODE] [--capacity NAME] [--needs-config FILE] [--mapping FILE]
     [--loss FILE] [--destination FILE] [--root DIR] [--json]
 regen measure --from NAME --to NAME --input FILE --candidate FILE --output DIR
@@ -413,10 +526,10 @@ regen measure --from FORMAT --to FORMAT --cases CASES.json --output DIR
     [--conversion MODE] [--capacity NAME] [--needs-config FILE] [--mapping FILE]
     [--loss FILE] [--explore] [--time N] [--root DIR] [--json]
 regen trace --from FORMAT --to FORMAT --input FILE [--candidate FILE] [--inverse]
-    [the pair options of measure] [--conversion MODE] [--records auto|compact]
+    [the pair options of measure] [--conversion MODE] [--evidence LEVEL [--output DIR]]
     [--needs-config FILE] [--mapping FILE] [--loss FILE]
     [--max-elements N] [--capacity NAME] [--root DIR] [--json]
-regen trace --steps STEPS.json [--records auto|compact] [--needs-config FILE]
+regen trace --steps STEPS.json [--evidence LEVEL [--output DIR]] [--needs-config FILE]
     [--mapping FILE] [--loss FILE] [--max-elements N] [--capacity NAME] [--root DIR] [--json]
 rules, model, measure, trace and capabilities: [--detail summary|full] [--select PART]...
 ```
@@ -428,12 +541,21 @@ regen measure --from json --to toml --input examples/transformations/inputs/toml
 
 *Observed:* `Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 71 units not carried; restored: bytes; 9 of 16 rules exercised. Installed measured/regen-metrics.json.`
 
-- `rules`: prints the rule tables this build holds with their table metrics (`regen.rule-tables/1`); `--check` analyses a supplied `regen.adapter-rules/1` table against format models, and a table with conflicting rules exits 2 with its analysis printed.
+### Check a model, rule table or candidate
+
+- `rules`: prints the rule tables this build holds with their table metrics (`regen.rule-tables/1`). `--check` analyzes a supplied `regen.adapter-rules/1` table against format models. If rules conflict, the command prints the analysis and exits 2.
 - `model`: prints a `regen.format-model/1` and the conversions that read or write the profile; `--check` reads a supplied model and holds a supplied element list to it (`regen.format-model-check/1`).
 - `measure` with `--candidate` measures any pair without running anything: a checked conversion, two formats this build reads, or a format it cannot read, named by `[a-z0-9][a-z0-9-]{0,31}` and measured from a supplied element list (`regen.element-list/1`). `--rules` and `--rule-trace` supply the candidate's own rule table and its account of the rule each element followed (`regen.rule-trace/1`); `--inverse-candidate` its own reconstruction. Numbers over a supplied list are stated as declared.
-- `measure`: runs the compiled conversion, or measures a supplied `--candidate`, and installs `regen-metrics.json` (`regen.transformation-metrics/1`) beside the result and its format records (five with compact records); `--cases` measures a frozen set into `regen-metrics-set.json`; `--trace` adds `regen-trace.json` (`regen.element-trace/1`); `--explore` adds `explore.html`. `--records`, `--capacity` and the resource files act as on [`convert`](#normalize-and-convert); `--conversion MODE` names the conversion where the two formats do not select one.
+- `measure`: runs the compiled conversion, or measures a supplied `--candidate`, and installs `regen-metrics.json` (`regen.transformation-metrics/2`) at every level; `--cases` measures a frozen set into `regen-metrics-set.json` (`regen.transformation-metrics-set/2`) and `members/ID.metrics.json`; `--trace` adds `regen-trace.json` (`regen.element-trace/2`); `--explore` adds `explore.html`. `--evidence`, `--capacity` and the resource files act as on [`convert`](#normalize-and-convert): `summary` adds `regen-summary.json`, `complete` adds `regen-evidence.zip` with every conversion the run completed in its own stage, its converted file included. The converted file is not installed. `--records` and `--mode` are refused with the level that replaces them. `--conversion MODE` names the conversion where the two formats do not select one.
+- `measure`, `roundtrip` and `trace` read compact records at every size and level: their products are the same bytes at `none`, `summary` and `complete`.
 - A refused input behaves as `convert`: exit 3, nothing installed, prior output unchanged; with `--json` the failure document carries the refusal's metrics record. A refused case inside `--cases` is a counted outcome and the command exits 0.
-- `trace`: prints the element trace (`regen.element-trace/1`) of one transformation, with the options of `measure`, or of a chain of 1 to 15 conversions named by a `regen.trace-steps/1` file (`{"format":"regen.trace-steps/1","steps":[{"from","to","input","candidate"}]}`; `input` on the first step, a later step reads the previous output; `chain_broken` where a stated input differs from it, `trace_steps` for a document outside that shape). Nothing is installed; `measure --trace` installs the trace of one transformation beside its metrics.
+
+### Trace elements and select a view
+
+`trace` accepts one transformation with the options of `measure`, or a chain of 1 to 15 conversions in a `regen.trace-steps/1` file (`{"format":"regen.trace-steps/1","steps":[{"from","to","input","candidate"}]}`). Supply `input` on the first step. Later steps read the previous output. A stated input that differs from it gives `chain_broken`; a document outside that shape gives `trace_steps`.
+
+The trace (`regen.element-trace/2`) goes to standard output at every level, including in a pipe. At `--evidence summary` or `complete`, ReGen first installs the companion under `--output DIR` (the current directory by default). It replaces only a trace companion there. If another file has that name, the command refuses and prints nothing. `measure --trace` installs the trace of one transformation beside its metrics.
+
 - `--detail summary` prints the record without its long parts (`regen.view/1`): every number with its denominator, basis, scope and checker, every caveat, the digest of the full record under `cite`, what was left out under `omitted`, and the parts to ask for under `more`. `--select PART` (repeatable, at most 16) prints named parts: `metric:ID`, `metric:PREFIX.`, `address:PREFIX`, `kind:KIND`, `ended`, `table:ID`, `member:ID` or a member name; a selector the record does not answer is `view_select`, exit 2. With either, `measure` prints the view of the record it installed. Default: `full`, the record.
 - Every option, installed file, refusal, the metric catalogue and the record contracts: [transformation metrics](metrics.md). The `/1` record shapes may change between releases.
 
@@ -444,8 +566,17 @@ regen capabilities [--detail summary|full] [--select PART]...
 regen mcp [--root DIR]
 ```
 
-- `capabilities`: prints `regen.capabilities/1` (*observed*: 6,826 bytes in the default build, the summary 2,748): the version, `package_sha256` (the digest of the executable that printed it), the compiled features, the protocol revisions, the limits of the server, the views, every operation with its class, command, tool and records, the formats with whether this build reads each and the feature that adds it, the conversions with their inverse and rule table, the resources of the requirements formats, the modes, the record files and `per_unit_source_bytes`, and the schemas by `$id` and digest. It reads nothing but the executable. `--select` takes `operations`, `formats`, `conversions`, `resources`, `modes`, `records`, `schemas`, `limits`. The table of operations: [Commands, MCP tools and skills](interfaces.md#operations).
-- `mcp`: serves the operations of `capabilities` that name a tool, as ten Model Context Protocol tools on stdin and stdout, with the records and refusals of these commands. `--root DIR` (absolute) lets a call name files under that directory; nothing is written. Registration, protocol, tools and limits: [MCP server and adapter loop](mcp.md).
+`capabilities` reads only the executable and prints `regen.capabilities/2` (summary under 3 KB). It identifies the version, `package_sha256` (digest of the executable that printed it), compiled features, protocol revisions, server limits and views. In 2.1, `evidence` replaces the `modes` member of `regen.capabilities/1`.
+
+Use `--select` to request specific parts:
+
+- `operations`: each class, command, tool and record. See [Commands, MCP tools and skills](interfaces.md#operations).
+- `formats`, `conversions`, `chains`, `resources`: readable formats and their features, conversions with inverse and rule table, intermediate formats and requirements resources.
+- `evidence`: levels for `convert` and `normalize`, including the default, option, tool member, environment variable and companion names. Each operation also lists levels per transport.
+- `records`: record files and `per_unit_source_bytes` for `measure`, `roundtrip` and `trace`.
+- `schemas`, `limits`: schemas by `$id` and digest, and server limits.
+
+`mcp` serves the operations of `capabilities` that name a tool as ten Model Context Protocol tools on stdin and stdout. Calls return the records and refusals of the corresponding commands. An absolute `--root DIR` lets calls name files under that directory; the server writes no caller files. See [MCP server and adapter loop](mcp.md) for registration, protocol, tools and limits.
 
 ## Render and site
 
@@ -453,11 +584,11 @@ regen mcp [--root DIR]
 regen render --input DATA.json --template DOCUMENT.html --output DIR
     [--source NAME=FILE ...] [--root DIR] [--capacity bounded|large] [--request ID] [--json]
 regen site --config SITE.json --output DIR
-    [--source NAME=FILE ...] [--root DIR] [--request ID] [--json]
+    [--source NAME=FILE ...] [--root DIR] [--request ID] [--evidence none|summary|complete] [--json]
 ```
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --features site --bin regen
 ./target/debug/regen render --input examples/document/data.json \
   --template examples/document/page.html --output target/document-example
@@ -471,31 +602,57 @@ cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
 
 ```sh
 ./target/debug/regen render --input examples/build-report/data.json \
-  --template examples/build-report/page.html \
-  --source components.html=examples/build-report/components.html \
-  --source theme.html=examples/build-report/theme.html \
-  --source reader.js=crates/regen-render/src/graph/reader.js \
+  --template crates/regen-cli/starters/report/report.html \
+  --source components.html=crates/regen-cli/starters/shared/components.html \
+  --source report.css.html=crates/regen-cli/starters/shared/theme.css \
+  --source fonts.css.html=crates/regen-cli/starters/shared/fonts.css \
+  --source brand.html=crates/regen-cli/starters/shared/brand.html \
+  --source licenses.html=crates/regen-cli/starters/shared/licenses.html \
+  --source presentation.js.html=crates/regen-cli/starters/shared/presentation.js \
+  --source reader.js=crates/regen-cli/starters/shared/reader.js \
   --output target/build-report-workflow --json
 ```
 
-- Provider. `render`: generic `RenderProvider` with `Profile::Tera`, `regen.render-config/1`, HTML-text escaping, safe quoted-attribute policy; baseline JSON parser, generic HTML parser; embedded common and document schemas, profile catalog; no generated site configuration, metadata, locales, canonical URL, sitemap or source defaults. `site`: `SiteProvider` with its parsers; selected bytes decoded by `site::Config::decode` as unchanged `regen.site-config/1`, keeping the native meaning of languages, complete translation sets, localized routes, mount, deployed/offline links, root context, explicit static inventory and adapted-original declarations; also site and static-inventory schemas.
+### Choose the template context and bind sources
+
+`render` uses the generic `RenderProvider` with `Profile::Tera`, `regen.render-config/1`, HTML-text escaping and a safe quoted-attribute policy. It uses the baseline JSON parser, generic HTML parser, embedded common and document schemas and profile catalog. It generates no site configuration, metadata, locales, canonical URL, sitemap or source defaults.
+
+`site` uses `SiteProvider` with its parsers and the additional site and static-inventory schemas. `site::Config::decode` reads the selected bytes as `regen.site-config/1`, preserving languages, complete translation sets, localized routes, mount, deployed/offline links, root context, explicit static inventory and adapted-original declarations.
+
 - Template context. `render`: the input object's keys directly: `{"name":"Ada"}` serves `{{ name }}`; no `title`, `description` or `page` wrapper; the template owns HTML title and language. `site`: page data under `page` with required string `title`, `description`: `{{ page.title }}`; `{{ page.data.message }}` reads authored nested `data.message`; locale and routing namespaces.
 - Required logical sources. `render`: `document.json` (exact input context), `document.html` (exact entry template); `--source` cannot replace either, portable case aliases included. `site`: configuration plus referenced shared, locale and page data, templates, assets, original sources, static inventory.
 - File resolution. `render`: `--input`, `--template` root-relative. `site`: relative to the configuration file's parent, under the root: with `--config examples/site/site.json`, `en/home.json` means `examples/site/en/home.json`.
-- Products. `render`: primary `document` at `index.html`; native `observations` at `regen-render.json`: lookups and insertions bound to the original JSON artifact, digest, pointer and byte span. `site`: one file a page (`index.html` in its route directory, or the page's `file`, with `media_type` declared or named by the extension), copied assets, native site reports; `site::plan_outputs` owns destinations, media types, profiles, mounted paths, collision checks (portable case, file/directory). A `text/html` page has the HTML profile and HTML processing (autoescape, link and fragment checks, source-binding comment, navigation projection, tailored-build banner); an `application/json` page the unique-key JSON profile and a JSON parse; every other page the opaque profile, rendered in Tera's plain-text context (no autoescape) and written byte-exact. Routes in `regen-site.json` carry `media_type`; `sitemap.xml` lists `text/html` routes. A non-HTML page report has empty `navigation` and `dom_sha256` the SHA-256 of the page bytes.
+- Products. `render`: primary `document` at `index.html`; native `observations` at `regen-render.json`. `site`: one file per page, the declared assets and `sitemap.xml`. All evidence levels check escaping, output context, local links and fragments in HTML and unique keys in JSON. Other pages use the plain-text Tera context. The sitemap carries each HTML page's canonical address and its language alternates, including itself, in declared language order.
 - Site data (`pages[].data`, `languages[].data`, `shared`, `root_context`): JSON, TOML (`toml11`) or YAML (`yaml12-core-single-string-keys`), by `data_formats` (`{NAME: "json"|"toml"|"yaml"}`) else the extension (`.json`, `.toml`, `.yaml`, `.yml`) else JSON. Captured with that media type and profile; TOML and YAML are converted by the checked conversions `toml-to-json-checked`, `yaml-to-json-checked`; origins of their values have basis `native_converted` and spans in the original file. A declared format that differs from the supplied artifact, or a `data_formats` name that is no selected data, refuses with `site_config`. TOML and YAML need the `toml` and `yaml` features (both default).
 - Trust: never granted by a filename, `.html` suffix, local file or source override; no `safe` escape bypass for unreviewed HTML. `render`: environment and `trusted_safe_inputs` empty. `site`: configuration artifact ID `site-configuration`; its `trusted_safe_inputs` selects exact artifact IDs over the configuration, every selected value artifact and the complete template closure.
-- Output: `--json` adds `render` (native template observations) or `site` (unchanged native site report); the `site` human line also names the configured site mount.
+
+### Read the installed inventory and processing counts
+
+- Output: `render --json` includes native template observations. For a site, `--json` returns `inventory` with each delivered `path`, `media_type`, `bytes`, `sha256` and asset `resource` (null for other products). For the site index, select `--evidence complete` and read `regen-site.json` from the private companion.
+- Site `--json` also has `processing: {processors, guards}`. Each active `processors` key (`html`, `css` or `js`) reports `processed` (compactor invocations), `bytes_before`, `bytes_after`, `unchanged` and `discarded` (each a list of `{path, reason}`), `faults` (discarded count), `derived_created` and `derived_reused`. `guards` lists `{path, offset}` for whitespace decisions. This is build output, not `regen.run-summary/1`; the latter still binds the delivered files. See [the complete processing member](run-record.md#site-processing) for byte edits.
+- For the `images` key, `processed` counts originals sent to the helper. `variants` counts installed variants; `derived_created` and `derived_reused` split that total. The plain-text summary includes the same counts and byte totals. A content-only edit can reuse variants without sending any originals to the helper. ReGen resolves each original relative to the configuration file; override one with `--source NAME=FILE`.
+
+### Resolve overrides, dependencies and asset names
+
 - Source JSON: never wrapped, normalized or reserialized through a generic value. Admitted: unique-key UTF-8 JSON objects, exactly representable Tera values (precise large integers included). Rejected, never coerced or filled: unsupported shapes, duplicate keys, lossy numeric conversion, missing referenced variables (`tera`: template rendering failed).
 - Site `--source NAME=FILE`: overrides one logical resource's default file. `FILE` is root-relative, not config-relative: `--source en/home.json=alternate/home.json` replaces only that source.
 - Template closure: includes, imports, parents are never scanned, downloaded or loaded from an ambient directory, and no alternate Tera parser guesses a target. Declare each with an extra `--source` under the exact logical name the template uses: `--source partials/nav.html=templates/nav.html`. `dependency_incomplete` (*observed*): one lies outside the declared closure; admission names the missing logical target or candidate group with `--source` guidance.
 - Logical names: portable exact-path rules. `render_resource`: `--source` names `document.json`, `document.html` or anything under `regen-cli-controls/` (reserved for generated controls). Resource artifact IDs: `source-<sha256(logical_name_utf8)>`.
 - Originals: exact opaque bytes under the opaque-copy profile; adapted origin mappings stay author-declared. Static inventory: declared external custody, not an observed copy or installed external tree.
-- Assets: copied byte for byte. Opaque media inferred from the declared destination: CSS, SVG, PNG, JPEG, WebP, GIF, AVIF, icons, JavaScript, fonts, JSON/XML/text, PDF, WASM; else `application/octet-stream`. No logical resource under conflicting resource kinds or media. No implicit image or font processing, data conversion or source-format adapter.
-- Site example output: `index.html`, `bearbeiten/index.html`, `en/index.html`, `en/edit/index.html`, exact copied `assets/site.css`. *Observed* also: `assets/fonts.css`, `assets/font-notices.txt`, and `offline-packet.json`, `regen-site.json`, `regen-site-pages/`, `sitemap.xml` as for a [starter site](#project-commands). No JavaScript or network dependency.
-- System fonts need no resource. Author duties, acceptance checks: [evidence](evidence.md#acceptance-examples). Context detail: [regen-render package page](../../crates/regen-render/README.md).
-- `render --capacity`: a [named capacity](#documentation-commands), default `bounded`; stated as `convenience.capacity` in the record. It bounds the rendered page through the HTML admission below and the renderer's own limits.
-- HTML admission (the format validators of `render`, `site`, `graph` and `diagram`, and the template insertion check): no single factor of the page length. The validity parse reserves 30 bytes per input byte before the native tokenizer starts (copied input, tokenizer strings, coalesced text, pending table text) and charges each tree node, attribute slot and vector at the native callback that creates it; the observed parse (`html::parse`, whose ledger the `render` observations and source units carry) reserves 21 bytes per input byte and charges each ledger record (token, attribute, tokenizer step, diagnostic) and each node with its snapshot. Both charges count against the selected `memory_bytes` and refuse at the first excess (`limit_exceeded`), naming the capacity that admits an upfront refusal. *Measured* with a counting allocator (requested bytes, both buffers of a reallocation): on ReGen's graph pages and deployed guide pages the validity parse held 3 to 22 bytes per input byte and charged 35 to 78, the observed parse held 5.5 to 82 and charged 54 to 148; the densest shape, a page of nothing but `<p>`, held 445 and charged 593 (observed) or 126 and 200 (validity). The single factor it replaces reserved 512. Units (`limits.units`, 1,000,000 in every named capacity) count the observed parse's records and nodes and the validity parse's nodes; storage that is no node (appended text, vector growth, attribute slots) is charged as bytes only.
+- Assets: copied byte for byte unless [site compaction](../site.md#compact-a-site-build) is selected for CSS or JavaScript and passes its output check. Content addresses use the delivered asset bytes. Opaque media inferred from the declared destination: CSS, SVG, PNG, JPEG, WebP, GIF, AVIF, icons, JavaScript, fonts, JSON/XML/text, PDF, WASM; else `application/octet-stream`. No logical resource under conflicting resource kinds or media. No implicit image or font processing, data conversion or source-format adapter.
+- Site example output: `index.html`, `bearbeiten/index.html`, `en/index.html`, `en/edit/index.html`, the declared stylesheet, font files and notices under `assets/`, and `sitemap.xml`. No JavaScript or network dependency.
+- System fonts need no resource. Author duties, acceptance checks: [evidence](evidence.md#acceptance-examples). Context detail: [`regen-render` package page](../../crates/regen-render/README.md).
+
+### Budget HTML validation and observation
+
+`render --capacity` selects a [named capacity](#documentation-commands), default `bounded`, recorded as `convenience.capacity`. Both the renderer's own limits and the HTML checks bound the rendered page. The format validators of `render`, `site`, `graph` and `diagram` and the template insertion check account for page structure as well as length.
+
+- The validity parse reserves 30 bytes per input byte before the native tokenizer starts (copied input, tokenizer strings, coalesced text and pending table text). Each native callback charges the tree node, attribute slot or vector it creates.
+- The observed parse (`html::parse`) reserves 21 bytes per input byte and charges each ledger record (token, attribute, tokenizer step, diagnostic) and each node with its snapshot. The `render` observations and source units carry that ledger.
+
+Both parses charge `memory_bytes` and refuse at the first excess (`limit_exceeded`), naming the capacity that would admit an upfront refusal. `limits.units` (1,000,000 in every named capacity) counts the observed parse's records and nodes and the validity parse's nodes. Appended text, vector growth and attribute slots cost bytes only.
+
+*Measured* with a counting allocator (requested bytes, both buffers of a reallocation): on ReGen's graph pages and deployed guide pages, the validity parse held 3 to 22 bytes per input byte and charged 35 to 78. The observed parse held 5.5 to 82 and charged 54 to 148. The densest shape, a page of nothing but `<p>`, held 445 and charged 593 (observed) or 126 and 200 (validity). The former single factor reserved 512.
 
 ## Watch
 
@@ -506,47 +663,58 @@ regen watch --input DATA.json --template DOCUMENT.html --output DIR
 ```
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features --features watch
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features --features watch
 ./target/debug/regen watch --input examples/document/data.json \
   --template examples/document/page.html --output target/document-watch
 ```
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --features watch --bin regen
 ./target/debug/regen watch --input examples/build-report/data.json \
-  --template examples/build-report/page.html \
-  --source components.html=examples/build-report/components.html \
-  --source theme.html=examples/build-report/theme.html \
-  --source reader.js=crates/regen-render/src/graph/reader.js \
+  --template crates/regen-cli/starters/report/report.html \
+  --source components.html=crates/regen-cli/starters/shared/components.html \
+  --source report.css.html=crates/regen-cli/starters/shared/theme.css \
+  --source fonts.css.html=crates/regen-cli/starters/shared/fonts.css \
+  --source brand.html=crates/regen-cli/starters/shared/brand.html \
+  --source licenses.html=crates/regen-cli/starters/shared/licenses.html \
+  --source presentation.js.html=crates/regen-cli/starters/shared/presentation.js \
+  --source reader.js=crates/regen-cli/starters/shared/reader.js \
   --output target/build-report-watch
 ```
 
-`render` renderer plus `regen-dev::watch::Watch` and an inventory-only view; no authored BuildPlan, launch identity or source declaration file. Site configuration, dynamic source and route changes need `preview`.
+Use `watch` for one document with a fixed set of sources. It combines the `render` renderer, `regen-dev::watch::Watch` and an inventory-only view. You supply no BuildPlan, launch identity or source declaration file. For site configuration, dynamic source and route changes, use `preview`.
 
 - `--input`, `--template`, `--source NAME=FILE`: the only watched files, under the `render` logical-name rules. Several logical resources may share one captured physical file without copying its bytes. No recursive scan, shell hook or prerequisite discovery; generated files trigger no build.
 - `--output DIR`: created or reused as installation directory; `index.html` and `regen-render.json` install under `current/`, replaceable by a later session; files outside `current/` stay untouched.
 - `--export NEW_DIR` (default off): bounded output-only directory publisher for an independently configured static server: serve the export, not the source or installation root. Keeps complete generation/status relationships; stops on uncertain publication; no history archive. *Observed* layout: `g/<build_id>/descriptor.json`, `g/<build_id>/index.html`, `g/<build_id>/regen-render.json`, `__regen/status.json`.
 - `--http IP:PORT` (default: no listener, local files only): needs `watch-http`. `--http 127.0.0.1:3000` starts the bounded loopback server and prints the installed generation URL. `view_bind`: not a numeric loopback IP (public addresses rejected). A refused bind selects no other port and leaves no started session. Source contract: port zero rejected; *observed:* `127.0.0.1:0` accepted, free port bound.
 - `--refresh` (default `read-only`): `disposable` requires `--http` or `--export` and an authored `<script src="/__regen/client.js"></script>` in the template; no HTML rewritten after acceptance, no script injected.
-- `--interval-ms N` (default 250): 25 to 60000. `--ticks N` (default unbounded): finite poll bound, 1 to 86400.
+- `--interval-ms N` (default 50): 25 to 60000. Between builds each tick reads only the sources' metadata (length, modification and status-change times, file identity); a change, a pending rebuild or the check every 2 seconds reads and hashes the bytes, and a file changed within 20 ms of a read is always checked by its bytes. `--ticks N` (default unbounded): finite poll bound, 1 to 86400.
 - `watch_output`: output parent does not exist, or `--export` directory already exists. Output and export parents: real directories, not symlinks. Sources, output and export stay separate, portable case aliases included.
-- Failed render: last good installed bytes kept, failure reported natively as stale, watcher waits for a source change. An in-flight build made obsolete cannot become the published view.
+
+### Handle failed builds and serve the last good generation
+
+- Failed render: the watcher keeps the last good installation, marks it stale and waits for a source change. If the HTTP server still serves that generation, the status line gives its URL. An obsolete build cannot replace it.
+- In text mode, a failed build writes up to eight provider diagnostics per batch to stderr as `regen: build failed: provider <request> <node> <stage>: <severity> <code>: <message>`. The first span, when present, adds `; at bytes <start>..<end> of <artifact>`. After any omission count, the watcher prints `regen: build failed: <code>: <message>`.
 - Installation or publication uncertainty, or a retained journal, stops the watcher: inspect `DIR/current` per [failure cases](installation.md#failure-cases).
 - Identity: executable package observed once per invocation; each render uses the ordinary plan-bound deterministic request. Host launch and attempt identities are view metadata outside document and report bytes: unchanged inputs give identical bytes; an input reverted to the same source closure restores the same payload bytes under a new attempt identity.
 - HTTP server: serves only admitted inventory resources and status; checks the exact Host/Origin/path boundary; GET and HEAD only. No filesystem fallback, browser build dispatch or dashboard authority.
+- Site assets and exact files: a site preview stages and installs them through the same copy path as `regen run`. Their sources are watched by metadata and never read into memory; each installed copy is served from the preview's installation, in chunks, only while it is the file that was admitted (`Accept-Ranges: bytes`; one `Range: bytes=` range gives `206` with `Content-Range`, an unsatisfiable one `416`). Copied bytes count against no held-generation bound. After each installation with copies, standard error carries `regen: preview installed.` and the same inputs, installed files and copies counts as `regen run` prints.
 - URLs: generation URL `/g/BUILD/index.html`. *Observed:* human line `Preview http://127.0.0.1:<port>/ (generation watch-<...>-<n>)`; JSON `url` carries `/g/<build_id>/index.html`, `preview_url` the root.
 - Refresh client: keeps a stale last-good page on failed builds or unverifiable updates; producer restarts need manual navigation. Not for an editor, dashboard or stateful application.
 - Stop: Enter cancels gracefully and shuts the listener down; installed files are retained (*observed*). Closed stdin does not stop a noninteractive watcher.
 
-Events (*observed* members):
+### Match events to the installed generation
+
+Events have these *observed* members:
 
 - `watch_started`: `output`, `export`, `http`, `refresh`, `launch_id`, `capture_limitations`
 - `watch_status`: `url`, `preview_url`, `status`
 - `watch_failure`: the structured failure document
 - `watch_stopped`: `status`, `last_build`, `output`, `ticks`, `qualification: not_claimed`
 
-`status` is `regen.disposable-view-status/1`: `launch_id`, `build_epoch`, `attempt_sequence`, `event_sequence`, `latest_attempt` (`installed`, `failed`, `cancelled`), `diagnostic` (`installed`, `build_failed`, `cancelled`), `last_installed` (`build_id`, `descriptor_sha256`, `inventory_sha256`, `entry`, `source_sha256`), `disposable`, `source_sha256`. Native status and last build are retained separately. Embedding: [regen-dev package page](../../crates/regen-dev/README.md).
+`status` is `regen.disposable-view-status/1`: `launch_id`, `build_epoch`, `attempt_sequence`, `event_sequence`, `latest_attempt` (`installed`, `failed`, `cancelled`), `diagnostic` (`installed`, `build_failed`, `cancelled`), `last_installed` (`build_id`, `descriptor_sha256`, `inventory_sha256`, `entry`, `source_sha256`), `disposable`, `source_sha256`. Native status and last build are retained separately. Embedding: [`regen-dev` package page](../../crates/regen-dev/README.md).
 
 ## Graph
 
@@ -558,9 +726,9 @@ regen graph --input FILE --output DIR [--root DIR] [--config FILE]
 
 ```sh
 # Example producer, not an independently verified conversion. Directory must be NEW.
-cargo +1.100.0 run --locked --offline -p regen-render --no-default-features \
+cargo +1.100.1 run --locked --offline -p regen-render --no-default-features \
   --features graph --example graph_consumer -- regen-graph-producer-example
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --features graph --bin regen
 
 # Use the existing producer output byte-for-byte.
@@ -577,17 +745,28 @@ cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
   --output target/graph-workflow --select A --select B --json
 ```
 
-Read-only browser surface through the existing graph provider. Not added: another graph engine, evaluator or conversion engine, JavaScript, network, assets, live layout service, external artifact fetching, automatic execution or check execution.
+`graph` renders a read-only browser view with the existing graph provider. It adds no graph engine, evaluator or conversion engine. The view uses no JavaScript, network, assets or live layout service. It neither fetches external artifacts nor executes operations or checks.
 
 - `--select ID` (default: all occurrences, `selected: []`): repeatable; `graph` only. The generated `selected` vector keeps argument order and repeated IDs (unsorted, not deduplicated); both enter configuration and request identity even when the displayed projection is unchanged. Every occurrence counts toward the selection bound.
 - `--from ID --to ID --max-hops N` (default: no path, `path: null`): all three together. `N` is a strict unsigned decimal: `0` is valid; signs, whitespace, leading zeros, fractions, exponents and values beyond the node bound reject. No path, endpoint or cap is guessed.
 - `--config FILE` (default: generated `regen.graph-config/1` with `Bounds::selected` of the selected limits, the same in both capacities): exact configuration bytes, the full selected-bounds interface. Cannot mix with `--select` or a path flag.
 - `--capacity bounded|large` (default `bounded`): the [named capacity](#documentation-commands) of the whole run, stated as `convenience.capacity`. The graph provider declares the selected limits, so its render and its format validators run under them.
-- Size: every product holds at most `graph::product_maximum` = `min(output_bytes, report_bytes, memory_bytes / 64)`: 4 MiB under `bounded`, 16 MiB under `large`. The input graph is captured and admitted under the same bound, because `graph-data.json` is its exact copy. Every product is measured before any is produced: a drawing whose pages, overview, data copy or report exceed the product bound, whose products together exceed `memory_bytes / 8`, whose pages exceed the HTML validity admission, or whose page could build more nodes than `units` (an element per start tag, as the page spells out every element, and a text run before each tag and after the last) is refused (`limit_exceeded`, *graph drawing admission*) with each product's size, the selected bounds and the capacity that would admit it; installation is not attempted. Pages are checked by the validity parse (see [HTML admission](#render-and-site)). The graph tests draw the 576-occurrence packet lineage under `bounded` and check that its page exceeds 2,000,000 bytes.
+
+### Check whether the graph will fit
+
+Every product holds at most `graph::product_maximum` = `min(output_bytes, report_bytes, memory_bytes / 64)`: 4 MiB under `bounded`, 16 MiB under `large`. The input graph has the same bound because `graph-data.json` is its exact copy. ReGen measures every product before producing any of them.
+
+A drawing fails if any page, overview, data copy or report exceeds the product bound, or if all products together exceed `memory_bytes / 8`. Pages must also fit the [HTML admission](#render-and-site) validity parse and `units`. The node estimate counts one element per start tag because the page spells out every element, plus a text run before each tag and after the last.
+
+A refusal (`limit_exceeded`, *graph drawing admission*) gives each product's size, the selected bounds and the capacity that would admit it. No installation is attempted. The graph tests draw the 576-occurrence packet lineage under `bounded` and check that its page exceeds 2,000,000 bytes.
+
 - Bounds do not imply drawability: within `Bounds` (4,096 occurrences, 16,384 edges, 1 MiB of text), each prerequisite of an edge draws a path whose title repeats the edge and transformation identities. A graph of 4,000 occurrences and 80 edges with 3,900 prerequisites each (939,312 text bytes, 2,413,080 JSON bytes) measures an `index.html` of 144,662,875 bytes and a `regen-graph.json` of 110,771,360 and is refused under every capacity (*observed*). Draw a selection (`--select`).
 - Admission: graph and configuration pass native duplicate-key-checking JSON admission before typed graph admission; the source graph is never reserialized through a generic JSON value.
 - Occurrences: equal-content artifact occurrences stay distinct by occurrence ID; planned and observed lanes stay distinct.
 - Rejected before host effects, prior output kept: invalid IDs, unknown occurrences, excessive selections, cycles, incompatible selection or configuration, unknown or incompatible flags, duplicate options other than `--select`.
+
+### Inspect the full and filtered graph
+
 - Installs `index.html` (full view, node links, exact occurrence/edge ledger), `filtered.html`, `graph.svg`, `graph-data.json` (exact raw source copy, not reconstructed JSON), `regen-graph.json` (binds source and configuration, full and filtered projections, optional path obligations, actual generated payload receipts).
 - Filtering: keeps prerequisite boundary occurrences and hidden incoming counts; deletes no source members. A structural path's declared obligation closure is independent of display filtering and never establishes execution or admissibility.
 - `--json` adds the unchanged graph report and the actual observed controls.
@@ -595,15 +774,35 @@ Read-only browser surface through the existing graph provider. Not added: anothe
 ## Diagram
 
 ```text
-regen diagram --input SOURCE.json --output DIR [--root DIR] [--config CONFIG.json]
+regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml]
+    [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml] [--root DIR] [--config CONFIG.json]
+    [--projection topology]
     [--view ID] [--capacity bounded|large] [--request ID] [--json]
 ```
 
-- `--view ID`: initial view. `--config CONFIG.json`: cannot mix with `--view`. Default: `regen.diagram-config/1`, theme `critx-ai-2026`, appearance `system`.
-- `diagram_render`: the source does not match the schema, or the selected view does not exist.
-- Installs exactly `index.html`, `diagram-data.json` (exact input bytes), `regen-diagram.json` (`regen.diagram-results/1`, `evidence_status: "presentation-not-evidence"`). *Observed:* `--json` adds a `diagram` member to the evaluation.
-- `--capacity bounded|large` (default `bounded`): the [named capacity](#documentation-commands) of the run, stated as `convenience.capacity`; the diagram provider declares the selected limits.
+- `--view ID`: the opening view for HTML, the only exported view with `--to tikz`, `--to cetz`, `--to svg`, `--to png`, `--to mermaid` or `--to plantuml`. Omit `--view` with `--to regen`. `--config CONFIG.json`: cannot mix with `--view`. Default: `regen.diagram-config/1`, theme `critx-ai-2026`, appearance `system`.
+- Exit 2: `diagram_render` for a native validation or layout error, `diagram_exchange` for malformed exchange input or an ambiguous view selection. Exit 3: `diagram_exchange_unsupported` for a construct outside the selected profile, `diagram_unavailable` for a build without `diagram`, `diagram_png_unavailable` for PNG export without `diagram-png`.
+- The default source is a `regen.diagram/1` JSON diagram. For [portable text diagrams](diagrams.md#portable-source-notation), specify `--from mermaid` or `--from plantuml`. The extension is not a selector.
+- HTML (default): installs `index.html`, `diagram-data.json` (original native source or imported model) and `regen-diagram.json` (`regen.diagram-results/1`, `evidence_status: "presentation-not-evidence"`). `--json` returns `regen.diagram-publication/1` with `convenience.entry`, `destinations`, the `diagram` geometry and the installation outcome.
+- Source outputs: `--to regen` writes the complete diagram. `--to mermaid` or `--to plantuml` writes one view; select it with `--view` for a diagram with several views. Omit `--config`. Text inputs and source outputs include `diagram-exchange.json`, bound by `exchange` in the command report.
+- `--projection topology`: native source to Mermaid or PlantUML only. The output is a graph, not the original typed view. `diagram-exchange.json` lists the source layout, pairs of original and emitted node IDs under `aliases`, and omissions under `omitted_from_text`. Ranges retain the original identifiers.
+- `--to svg` and `--to png`: one `view-N-ID/figure.svg` or `view-N-ID/figure.png` per exported view. Select one with `--view` or `config.view`. PNG requires `diagram-png`; if missing, `diagram_png_unavailable` (exit 3) names the feature.
+- TikZ and CeTZ: `view-N-ID/{figure,preview}.tex` or `.typ` per view. `--view` or `config.view` filters the output without renumbering. `--json` lists the installed paths and the first preview entry. No HTML or evaluation receipt.
+- `--capacity bounded|large` (default `bounded`): the [named capacity](#documentation-commands) of the run, stated as `convenience.capacity` for HTML.
 - Model, layouts, admission limits, receipt members: [diagram contract](diagrams.md#budgets).
+
+## GSN
+
+```text
+regen gsn --input SET --source KEY=FILE [--source KEY=FILE ...] --output DIR
+    [--root DIR] [--capacity bounded|large] [--request ID] [--json]
+```
+
+Supply a [case set](diagrams.md#linked-case-input) and exactly one original for each logical key. As with `diagram`, paths to files and the output directory are relative to `--root` (default `.`). The command reads no cited evidence. It requires `diagram` and has no MCP write tool.
+
+`--json` returns `regen.gsn-publication/1` with `convenience.entry`, `files`, the transformation and installation outcomes, `evidence: "not_checked"` and `completeness: "not_assessed"`. Even with open claims, ReGen installs the diagram and [trace](diagrams.md#case-trace).
+
+A missing source binding returns `dependency_incomplete` (4). A length or digest mismatch returns `gsn_binding` (2); supply the original the set names. Correct invalid records or references at `gsn_structure` (2). Native JSON, host path, `diagram_render` and capacity refusals still apply. The previous installation survives an input refusal.
 
 ## Documentation commands
 
@@ -612,32 +811,39 @@ regen inspect --root DIR --inventory FILE --layout byte-inventory|artifact-inven
     --session ID [--entry FILE] [--http IP:PORT]
 regen docs-dev --source-root DIR --output NEW_DIR --session ID [--http IP:PORT]
     [--inputs-root DIR] [--resource-root DIR] [--source-routing FILE] [--glossary PATH --glossary-page ID]
-regen documentation [--capacity bounded|large] [--mode full|dev|quick] [--font-base-url https://HOST/PATH/]
+    [--capacity bounded|large] [--evidence none|complete]
+regen documentation [--capacity bounded|large] [--evidence none|complete] [--font-base-url https://HOST/PATH/]
     [--memo-cache DIR] [--glossary PATH --glossary-page ID] SOURCE_ROOT PREPARED_INPUT_ROOT NEW_ASSEMBLY_STAGE
     [RENDERER_RESOURCE_ROOT [SOURCE_ROUTING_JSON]]
+regen documentation --record-showcase SOURCE_ROOT
 ```
 
 `--glossary PATH --glossary-page ID` (together) names a `regen.glossary/1` file below the source root and the page it fills; `docs-dev` reads the same from the `glossary` member of `docs/guide-pages.json`, and refuses it named both ways. Annotation, references, the page, the record and the limits: [Glossaries and term help](glossary.md).
 
 `--font-base-url` makes the guide load its Terminess subset from `<base><sha256>/` instead of shipping it below `guide/assets/fonts/<sha256>/`; the base is an absolute https directory URL.
 
-`--capacity` and `--mode` are also accepted by `site`, `run` (site or guide), `preview` (site), `docs-dev` and `editor-session`. A document project takes neither option. `graph`, `diagram`, `render` and the format commands (`convert`, `normalize`, `roundtrip`, `measure`, `trace`) accept `--capacity` alone.
+### Choose rendering capacity and retained records
+
+`site`, `run` and `preview` accept `--capacity`. See [component libraries and rendering limits](component-libraries.md) for `--library`, `--libraries-root` and `--limit`. On `run` and `site`, choose records with `--evidence`. A report project accepts `--capacity` and `--limit`, but no evidence selection.
+
+`documentation` and `docs-dev` take `--evidence none` (default) or `complete`, then `REGEN_EVIDENCE`; both commands refuse `summary`. `site`, `run`, `documentation` and `docs-dev` refuse `--mode` with `removed_option` (exit 2): use `--evidence none` in place of `--mode quick`, or `--evidence complete` in place of `--mode dev` or `--mode full`.
+
+`preview` keeps no records and takes no `--evidence`. Its `--mode` refusal is `removed_option` (exit 2): `remove --mode from preview; preview does not produce a record`.
 
 | Capacity | Id | Reports | Memory | Products | Default for |
 | --- | --- | --- | --- | --- | --- |
-| `bounded` | `regen.site-capacity.bounded/1` | 16 MiB | 256 MiB | 32 MiB | `site`, `run` or `preview` of a site, `graph`, `diagram`, `render` |
-| `large` (hard maximum) | `regen.site-capacity.large/1` | 64 MiB | 1 GiB | 128 MiB | `run` of a guide, `documentation`, `docs-dev`, `editor-session` |
+| `bounded` | `regen.site-capacity.bounded/2` | 16 MiB | 1 GiB | 32 MiB | `site`, `run` or `preview` of a site, `graph`, `diagram`, `gsn`, `render` |
+| `large` (hard maximum) | `regen.site-capacity.large/2` | 64 MiB | 16 GiB | 128 MiB | `run` of a guide, `documentation`, `docs-dev`, `editor-session` |
 
-| Mode | Omits | Accepted by verification |
+| `--evidence` | `documentation` installs | `docs-dev` serves and keeps |
 | --- | --- | --- |
-| `full` (default) | Nothing | Yes |
-| `dev` | The rendering trace in page reports; source maps stay | No |
-| `quick` | All page reports | No |
+| `none` (default) | The guide's pages, assets, downloads and sitemap, and the landing page | The pages; no records and no editor catalog |
+| `complete` | The same pages, plus `guide/regen-site.json`, `guide/regen-site-pages/`, the offline packet, `adapter.json`, `native-inputs/` and the landing's inputs | The same pages; the records stay in the private generation directory beside `editor-session.json`, never served |
 
-- Recorded: `generation {capacity, limits, mode, omitted}` in `regen-site.json` and `adapter.json`.
-- `--memo-cache DIR` (`documentation` only): explicit guide memo; stdout carries one outcome record: [incremental evaluation](operations.md#incremental-evaluation).
-- A `dev` or `quick` build carries `regen-tailored-build.txt`, a trailing page comment and a fixed `<div data-regen-tailored-build="MODE">` strip as the last body element of every page.
-- Refusing a tailored build: static catalogs, `check_links`.
+- Recorded with `complete`: `generation {capacity, limits, mode, omitted}` in `regen-site.json` and `adapter.json`.
+- `--memo-cache DIR` (`documentation` only): explicit guide memo, keyed on the evidence selection too; stdout carries one outcome record: [incremental evaluation](operations.md#incremental-evaluation).
+- If the selected capacity cannot accommodate the records or catalog, `docs-dev --evidence complete` prints `regen: warning: source inspection is not available for this generation:` with the observed and allowed quantities and any capacity that fits. It serves the pages and withdraws the earlier catalog. To build only pages, restart with `--evidence none`.
+- `check_links` refuses a tree that carries `regen-tailored-build.txt`.
 - Report formats: `regen.site-report/2`, `regen.site-page-report/3`, profile `2.0.0`. A single language index identifies each element’s own-language counterpart.
 
 ```sh
@@ -646,9 +852,49 @@ python3 scripts/documentation.py --case-sensitive-output --output target/regen-d
 
 *Observed:* `inspect` with a missing flag is `usage`. Service behaviour, layouts, producer prerequisites, ceilings: [documentation producer](documentation.md).
 
+## Run record commands
+
+```text
+regen evidence list FILE [--json]
+regen evidence read FILE PATH [--expand]
+regen evidence unpack FILE --output NEW_DIR
+```
+
+These commands require `evidence-zip`, included in the default build. Supply the `regen-evidence.zip` produced by `--evidence complete` as FILE ([run record contract](run-record.md)). Reading a record does not create another record.
+
+Each command computes SHA-256 while copying FILE once to a private temporary file. ReGen's reader opens that copy. Allow space in the temporary directory for the copy (at most the 2 GiB archive limit) in addition to what the reader spools there. On Linux the copy is unnamed. Elsewhere the command removes its name immediately and reports the path if removal fails.
+
+- A file already over the limit returns its length and `limit_exceeded` (exit 5) before copying starts. If it grows past the limit during copying, the command returns `changed_source` (exit 2) and writes nothing past the limit.
+- An unreadable FILE gives `host_io` (exit 7). If the reader refuses to open the copy, the command preserves the reader's reason and code: `run_record` or `compact_record` (exit 2), `limit_exceeded` (exit 5) or `run_record_io` (exit 7).
+
+### List members, read bytes or unpack the archive
+
+- `list`: standard output, for a person: the record file's length and SHA-256, the operation and the producer as `manifest.json` states them, then the manifest's rows in manifest order with stage, role, path, bytes and SHA-256, one line each, written as they are listed. A column is padded to a fixed width, and a longer value is written whole. `manifest.json` has no row and is not among them. With `--json`, one JSON document of ReGen's own format `regen.evidence-list/1` (registered nowhere): `format`; `archive` with `bytes` and `sha256` of the file as it was copied and opened; `operation`; `producer` with `version` and `sha256`; `members`, the rows, each with `stage`, `role`, `path`, `bytes` and `sha256`.
+- `read`: standard output holds exactly the bytes of the member at PATH and nothing else. PATH is the path of a row as `list` prints it, or `manifest.json`. Another path is refused with `evidence_path` (exit 2), and the message names `regen evidence list`. With `--expand`, a member of role `source-unit-table` or `output-unit-table` is written as `UnitRef[]`, one of role `dispositions` as its dispositions and one of role `provenance` as its provenance edges, as [limits and expansion](run-record.md#limits-and-expansion) defines them; the expansion is finished within its bounds before the first byte is written. `--expand` on any other member is refused with `evidence_expand` (exit 2), naming its path and role.
+- `unpack`: the reader's extraction, as the [contract's table](run-record.md#names-and-levels) states it: a staging directory beside NEW_DIR, published under that name by rename. An existing entry or a link at NEW_DIR is refused (`run_record`, exit 2), and nothing is replaced. Standard output: the destination, the number of members written (`manifest.json` included) and their bytes, the record file's length and SHA-256. On Windows it is refused with `unpack_unavailable` (exit 3): read the members one by one, or extract the ZIP with any archive tool, which does not check the members against the manifest. If the destination was published and the result cannot be written, the refusal (`stdout`, exit 7) names the destination, which exists.
+- Refusals: standard error `regen: <code>: <message>`, standard output empty. `list --json` writes the failure document to standard output instead. A failed write never appends a failure document to a partial listing or member.
+
+### What a successful list, read and unpack mean
+
+A successful `list`, `read` or `unpack` establishes three properties of the record as opened:
+
+1. The archive is exactly the contract's ZIP profile within its limits. Reading and listing are bounded by those limits; unpacking is bounded as the contract states, writes only inside its staging directory and publishes it under the destination's name by rename.
+2. Every member except `manifest.json`, which has no row of its own, has the length and SHA-256 of its manifest row, and no member is missing or extra.
+3. The two control documents, `manifest.json` and `run.json`, keep the rules listed under [What opening a record establishes](run-record.md#what-opening-a-record-establishes); the guarantee covers these and no others: canonical closed JSON in the stated order; the stage grammar; exactly one run member; the operation, one of the contract's and the same in both; the operation's option names and each value's canonical spelling, with `command` and `kind` of `regen.site` and `regen.serve` one of their listed values; the manifest's inputs and outputs equal to their run bindings; and for each check its selection, its checker among the bindings and its observation pointer resolving to the stated outcome.
+
+The bytes `read` writes without `--expand` are the member's bytes as they were opened; for a member with a row, the second point says they have that row's length and SHA-256.
+
+Opening a record does not establish transformation correctness, authorship or whether the archive changed before the command opened it.
+
+- The reader applies other rules, including layout rules, without extending these guarantees. Use an evidence examiner to assess the content against a policy.
+- `list` prints the producer named in the manifest. The format carries no authenticated provenance.
+- `list` and `unpack` print the length and SHA-256 of the file as copied and opened. Retain the digest where the record's holder cannot change it to detect later changes to the bytes.
+
+No output of these commands calls a record, a stage or a member verified, checked or complete.
+
 ## Expert commands
 
-Structured JSON output, explicit controls, caller-declared destinations; the installation receipt is retained.
+Use expert commands to supply the controls and destinations explicitly. They return structured JSON and retain the installation receipt when they install a generation.
 
 ```text
 regen build --root DIR --plan FILE --source ID=FILE ...
@@ -661,18 +907,20 @@ regen transform --root DIR --input FILE --config FILE --kind KIND
 regen extract-text --root DIR --input FILE --selection FILE
     --declaration FILE --request ID --output DIR --destination FILE
     [--schema FILE --profiles FILE] [--json]
-regen verify-inventory --root DIR --inventory FILE --source ID=FILE ... [--json]
+regen verify-inventory --root DIR --inventory FILE --source ID=FILE ...
+    [--capacity bounded|large] [--json]
 regen recover --root DIR --output DIR
-    [--action observe|finish-new|restore-old|cleanup] [--json]
+    [--action observe|finish-new|restore-old|cleanup] [--capacity bounded|large] [--json]
 regen identity --root DIR --package FILE --descriptor FILE --runtime-closure FILE
 regen executable-build [build arguments] --registration FILE
     --adapter-descriptor FILE --adapter ID
 regen catalog --root DIR --catalog FILE [--json]
 regen compiled-descriptor --root DIR --package FILE [--json]
-regen site-descriptor --root DIR --package FILE [--asset-media JSON_FILE] [--json]
-regen site-build [build arguments]
+regen site-descriptor --root DIR --package FILE [--asset-media JSON_FILE]
+    [--capacity bounded|large] [--json]
+regen site-build [build arguments] [--capacity bounded|large]
 regen source-index --format FORMAT < source [--json]
-regen editor-session --root DIR --report-root DIR --report FILE --source ID=FILE ... [--json]
+regen editor-session --root DIR --report-root DIR --report FILE [--config SITE.json] [--source NAME=FILE ...] [--capacity bounded|large] [--json]
 regen executable-identity --root DIR --registration FILE --adapter-descriptor FILE [--json]
 regen executable-assure --root DIR --plan FILE --request ID
     --registration ADAPTER=FILE --adapter-descriptor ADAPTER=FILE
@@ -706,6 +954,8 @@ cmp examples/baseline/expected.txt regen-example-text/title.txt
   --output regen-example-expert-text --destination title.txt --json
 ```
 
+### Bind build inputs, descriptors and storage
+
 - `transform`: `KIND` is `select`, `project`, `rename`, `collect`, `order`, `index` or `resolve`. `extract-text --selection`: selection file instead of a pointer.
 - `build`: `--source ARTIFACT_ID=RELATIVE_PATH` bindings under the root. The descriptor file must be the exact `descriptor_json` bytes of the compiled JSON descriptor for that package. `--source` may omit declared exact embedded schema/profile resources, not data, configuration or declarations. [Build plans](operations.md#build-plans-and-dag-rules).
 - `identity`: hashes the supplied identity inputs to help prepare a plan; qualifies nothing.
@@ -713,11 +963,41 @@ cmp examples/baseline/expected.txt regen-example-text/title.txt
 - `--payload-spool NEW_RELATIVE_DIRECTORY` (`build`, `site-build`, `executable-build`, `executable-assure`): [payload custody](installation.md#payload-custody).
 - `--memo-cache RELATIVE_DIRECTORY` (`build`, `site-build`, `executable-build`): explicit memo cache below the root, disjoint from `--output`; [incremental evaluation](operations.md#incremental-evaluation).
 - `recover`: without `--action` behaves as `observe` (*observed*); [recover actions](installation.md#recover-actions).
-- `site-build`: same ordinary plan, source custody, registry, staged install and recovery commands.
+- `recover`, `verify-inventory`, and `site-build` default to `bounded/2`; use `--capacity large` to admit larger journals, inventories, or plan files. Recovery and inventory verification also work without the `site` feature.
+- `verify-inventory` opens one explicitly bound file at a time and checks its length and SHA-256 against the inventory.
+- `site-build` uses the ordinary build plan, source custody, and staged installation. `--capacity` sets the plan-loading budget; evaluation uses the limits in the plan. To obtain the descriptor for a named v2 capacity, pass `--capacity bounded` or `--capacity large` to `site-descriptor`; without the option, `site-descriptor` keeps its legacy operation limits.
 - `catalog`: inert listing; no discovery, install, shell or retry.
 - `executable-*`: optional `executable` feature, explicit local registration: [adapters](adapters.md#cli-commands), [`executable-assure`](assurance.md#supplied-provider-cli).
 - `source-index`: reads bounded raw stdin without root authorization, adapters or files. *Observed* output: `regen.source-index/1` with `source_format`, `sha256`, `bytes`, `nodes[]` (`address`, `kind`, `start`, `end`, `occurrence`).
-- `editor-session`: independently selected source `--root` and installed `--report-root`; `--report` is relative to `--report-root`. Keep its private catalog outside served output.
+
+### Private editor catalog
+
+For `site` or a site project built by `run`, select the installed output directory and the mounted index name. The default CLI includes the required `site` and `evidence-zip` features. For example:
+
+```sh
+regen site --root project --config sources/site.json --output public --evidence complete
+regen editor-session --root project --report-root public --report regen-site.json \
+  --config sources/site.json --json > project/editor-session.json
+```
+
+- `--config` selects the authored site configuration under `--root`. Repeat the build's `--source NAME=FILE` overrides, including template prerequisites. For `run`, pass the manifest's `config` and repeat its `resources` this way. Logical names resolve relative to the configuration; override files resolve relative to `--root`. The command does not discover project resources or authorize component libraries.
+- `--report-root` names the installed tree under `--root`. Include any mount in `--report`, not in `--report-root`. The command checks the complete ZIP, installed products and copies, and the selected original artifacts against the run bindings and native index. A loose index cannot replace the ZIP in this mode. A different configuration, a missing binding or stale bytes prevent a catalog. Rebuild with `--evidence complete`; `editor-session` itself takes no `--evidence`.
+- Without `--config`, `--source ARTIFACT_ID=FILE` binds individual originals explicitly. This mode also accepts a native index already present under the independently selected report root.
+- On success, stdout contains `regen.editor-session/2`. The private report copy under `.regen/runs/OUTPUT/inspection/` and the catalog are not web assets. The catalog proposes source roots and binds the index by SHA-256. It grants no file access. Configuration mode registers the configuration, data, templates and declared originals, not copies or transformed assets. One editor source may contain at most 8 MiB. `--capacity` defaults to `large`; report and aggregate source limits still apply.
+
+Serve the entire installed tree, excluding its private siblings. [Attach the editor and pair the Inspector](../edit-from-browser.md#attach-and-pair) with the exact loopback origin.
+
+### Pair a live Markdown preview
+
+Run `regen docs-dev --source-root . --output ../guide-preview --session guide-1 --evidence complete` from the ReGen checkout with a new output directory. In a trusted local VSCodium workspace, `regen.attach` selects the ready line's `editor_session`, separately authorized report directory and sources, and the exact `http://127.0.0.1:PORT` origin.
+
+With the Linux launcher, **Always Pair This Folder** authorizes subsequent `--open` launches for this trusted single-folder workspace. `regen.forgetAutomaticPairing` revokes that choice. Manual attachments always ask.
+
+Use `regen.openPaired` to open a paired preview or `regen.copyLink` to copy a one-use link for another browser. The link expires after 90 seconds. `regen.copyPairing` provides the manual code for the inspector popup. `regen.detach` ends the attachment. Keep the link, code and `editor-session.json` private.
+
+The [development service](documentation.md#development-service) shows the current landing page or guide in a frame on that origin. Resolve only the installed generation. The landing page uses its own private `/2` catalog, checked against the live session and its registered `landing.html` template. Static sessions use `regen.editor-session/2`. Live guides use `regen.editor-session/3` to bind selected DOM paths to original Markdown byte ranges. A template selection still follows the template’s own span.
+
+The private `markdown` list in `/3` identifies each page by `destination` and `source_artifact`. A `ranges` entry contains a dot-separated DOM child path, local tag name, normalized JSON pointer, start byte and exclusive end byte. Child positions count text nodes. The offsets refer to the saved UTF-8 Markdown, before any newline conversion. If a valid report identifies only the document, the editor opens it without selecting a range. A stale or inconsistent binding is a refusal.
 
 ## Inventory verification
 
@@ -730,7 +1010,7 @@ Retain the result's nested `inventory` object as a root-authorized JSON file (`I
   --source result=regen-example-json/result.json --json
 ```
 
-- Rejects missing, truncated, altered, duplicate or unexpected output bindings (*observed*). `dependency_incomplete`: a listed output has no binding. `source_type`: a binding is not an exact-length regular file matching the inventory. `undeclared_source`: a binding names an artifact the inventory does not list.
+- Rejects missing, truncated, altered, duplicate or unexpected output bindings (*observed*). `dependency_incomplete`: a listed output has no binding. `source_type`: a binding is not an exact-length regular file. `inventory_digest`: a binding's SHA-256 differs from the inventory. `undeclared_source`: a binding names an artifact the inventory does not list.
 - Method: reads and hashes the actual bytes; a manifest's asserted digest alone is not trusted. Establishes exact lengths and digests, not who produced the files.
 - Success (*observed*): `disposition: completed`, `verification{request_id, artifacts[], total_bytes}`, `assurance: not_claimed`.
 

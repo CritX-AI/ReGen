@@ -1,0 +1,108 @@
+% Layout width at 9 pt node names: 14.8 cm. Wider than an 8.5 cm text column.
+\begingroup
+\ifdefined\rgUnit\else\newdimen\rgUnit\fi
+\rgUnit=.75pt % One layout unit; node names are 12 units.
+\linespread{1}\selectfont
+\begin{tikzpicture}[x=\rgUnit,y=\rgUnit,inner sep=0pt,outer sep=0pt,line width=.35pt]
+\tikzset{paper/.style={draw=gray,fill=white},zone/.style={paper},paper-text/.style={text=black}}
+% A frame holds space for the document's wrapped title; its outline and ports use its anchors.
+% Name, centre, width, minimum height, title insets (sum), title height, alignment, title.
+\def\rgFrame#1#2#3#4#5#6#7#8{%
+  \expandafter\edef\csname width-#1\endcsname{\the\dimexpr#3\rgUnit\relax}%
+  \expandafter\def\csname title-#1\endcsname{\parbox{\dimexpr#3\rgUnit-#5\rgUnit\relax}{#7\rgNameFont #8\par}}%
+  \setbox0=\hbox{\pgfinterruptpicture\csname title-#1\endcsname\endpgfinterruptpicture}%
+  \dimen0=\dimexpr\ht0+\dp0-#6\rgUnit\relax
+  \ifdim\dimen0<0pt \dimen0=0pt\fi
+  \expandafter\edef\csname growth-#1\endcsname{\the\dimen0}%
+  \node[minimum width=#3\rgUnit,minimum height=\dimexpr#4\rgUnit+\csname growth-#1\endcsname\relax] (#1) at #2 {};}
+% Combine a horizontal and a vertical frame fraction with a fixed inset.
+\tikzset{rg port/.style n args={3}{shift={($(#1.west)!#2!(#1.east)+(#1.north)!#3!(#1.south)-(#1.center)$)}}}
+\def\rgNameFont{\fontsize{12\rgUnit}{14.4\rgUnit}\selectfont}
+\tikzset{rg-name/.style={font=\rgNameFont}}
+\tikzset{rg-group/.style={font=\fontsize{14\rgUnit}{16.8\rgUnit}\selectfont}}
+\tikzset{rg-prose/.style={font=\fontsize{12\rgUnit}{14.4\rgUnit}\selectfont}}
+\tikzset{rg-technical/.style={font=\fontsize{9\rgUnit}{10.8\rgUnit}\selectfont}}
+\tikzset{rg-label/.style={font=\fontsize{8\rgUnit}{9.6\rgUnit}\selectfont}}
+% palette-1: node-step
+\definecolor{palette-1-fill}{HTML}{CFD2DB}
+\definecolor{palette-1-stroke}{HTML}{1D3A57}
+\definecolor{palette-1-ink}{HTML}{21222B}
+\tikzset{node-step/.style={draw=palette-1-stroke,fill=palette-1-fill},node-step-text/.style={text=palette-1-ink}}
+% palette-2: node-start
+\definecolor{palette-2-fill}{HTML}{D7CED7}
+\definecolor{palette-2-stroke}{HTML}{571D3A}
+\colorlet{palette-2-ink}{palette-1-ink}
+\tikzset{node-start/.style={draw=palette-2-stroke,fill=palette-2-fill},node-start-text/.style={text=palette-2-ink}}
+% palette-7: node-end
+\definecolor{palette-7-fill}{HTML}{D3D9E5}
+\definecolor{palette-7-stroke}{HTML}{396DA2}
+\colorlet{palette-7-ink}{palette-1-ink}
+\tikzset{node-end/.style={draw=palette-7-stroke,fill=palette-7-fill},node-end-text/.style={text=palette-7-ink}}
+% palette-8: edge-flow
+\definecolor{palette-8-stroke}{HTML}{B13E77}
+\colorlet{palette-8-ink}{palette-1-ink}
+\tikzset{edge-flow/.style={draw=palette-8-stroke,fill=none},edge-flow-text/.style={text=palette-8-ink}}
+% palette-9: node-decision
+\definecolor{palette-9-fill}{HTML}{D6DAD4}
+\definecolor{palette-9-stroke}{HTML}{4F7429}
+\colorlet{palette-9-ink}{palette-1-ink}
+\tikzset{node-decision/.style={draw=palette-9-stroke,fill=palette-9-fill},node-decision-text/.style={text=palette-9-ink}}
+% View review
+% Node start
+\rgFrame{n-start}{(142.000,-40.000)}{128.00}{48.00}{32.00}{14.00}{\raggedright}{Draft available}
+% Node inspect
+\rgFrame{n-inspect}{(142.000,-142.000)}{148.00}{68.00}{32.00}{14.00}{\raggedright}{Review semantics}
+% Node decision
+\rgFrame{n-decision}{(142.000,-252.000)}{252.00}{64.00}{126.00}{14.00}{\centering}{Ready to publish\char63{}}
+% Node revise
+\rgFrame{n-revise}{(102.000,-374.000)}{172.00}{68.00}{32.00}{14.00}{\raggedright}{Revise the draft}
+% Node render
+\rgFrame{n-render}{(304.000,-374.000)}{184.00}{68.00}{32.00}{14.00}{\raggedright}{Request rendering}
+% Node done
+\rgFrame{n-done}{(304.000,-476.000)}{156.00}{48.00}{32.00}{14.00}{\raggedright}{Presentation ready}
+% Node stop
+\rgFrame{n-stop}{(482.000,-374.000)}{124.00}{68.00}{32.00}{14.00}{\raggedright}{Draft withheld}
+% Edge start-inspect: start -> inspect
+\path[edge-flow,arrows={-Triangle},fill=none] ([rg port={n-start}{0.50000}{1.00000}]0.000,0.000) -- ([rg port={n-inspect}{0.50000}{0.00000}]0.000,0.000);
+% Edge inspect-decision: inspect -> decision
+\path[edge-flow,arrows={-Triangle},fill=none] ([rg port={n-inspect}{0.50000}{1.00000}]0.000,0.000) -- ([rg port={n-decision}{0.50000}{0.00000}]0.000,0.000);
+% Edge render-done: render -> done
+\path[edge-flow,arrows={-Triangle},fill=none] ([rg port={n-render}{0.50000}{1.00000}]0.000,0.000) -- ([rg port={n-done}{0.50000}{0.00000}]0.000,0.000);
+% Edge decision-revise: decision -> revise
+\path[edge-flow,arrows={-Triangle},fill=none] ([rg port={n-decision}{0.18254}{1.00000}]40.000,10.159) -- ([rg port={n-revise}{0.50000}{0.00000}]0.000,0.000);
+% Edge revise-decision: revise -> decision
+\path[edge-flow,arrows={-Triangle},fill=none] ([rg port={n-revise}{0.41429}{0.00000}]2.743,0.000) -- ([rg port={n-decision}{0.08730}{1.00000}]52.000,13.206);
+% Edge decision-render: decision -> render
+\path[edge-flow,arrows={-Triangle},fill=none] ([rg port={n-decision}{1.00000}{0.68141}]-10.000,9.070) -- ([rg port={n-render}{0.19737}{0.00000}]9.684,0.000);
+% Edge decision-stop: decision -> stop
+\path[edge-flow,arrows={-Triangle},fill=none] ([rg port={n-decision}{1.00000}{0.50000}]0.000,0.000) -- ($(n-decision.center)!0.5!(n-stop.center)+(170.000,61.000)$) -- ([rg port={n-stop}{0.50000}{0.00000}]0.000,0.000);
+\path[edge-flow,draw=none,fill=white,rounded corners=2.000\rgUnit] ($(n-decision.center)!0.5!(n-render.center)+(-22.000,8.640)$) rectangle ($(n-decision.center)!0.5!(n-render.center)+(27.000,-11.360)$);
+\node[rg-label,edge-flow-text,anchor=base] at ($(n-decision.center)!0.5!(n-render.center)+(2.500,-5.360)$) {READY};
+\path[edge-flow,draw=none,fill=white,rounded corners=2.000\rgUnit] ($(n-decision.center)!0.5!(n-revise.center)+(-12.000,16.080)$) rectangle ($(n-decision.center)!0.5!(n-revise.center)+(44.000,-3.920)$);
+\node[rg-label,edge-flow-text,anchor=base] at ($(n-decision.center)!0.5!(n-revise.center)+(16.000,2.080)$) {REVISE};
+\path[edge-flow,draw=none,fill=white,rounded corners=2.000\rgUnit] ($(n-decision.center)!0.5!(n-stop.center)+(28.500,89.000)$) rectangle ($(n-decision.center)!0.5!(n-stop.center)+(97.500,69.000)$);
+\node[rg-label,edge-flow-text,anchor=base] at ($(n-decision.center)!0.5!(n-stop.center)+(63.000,75.000)$) {WITHHOLD};
+\path[edge-flow,draw=none,fill=white,rounded corners=2.000\rgUnit] ($(n-revise.center)!0.5!(n-decision.center)+(-96.000,25.000)$) rectangle ($(n-revise.center)!0.5!(n-decision.center)+(-40.000,-11.000)$);
+\node[rg-label,edge-flow-text,anchor=base] at ($(n-revise.center)!0.5!(n-decision.center)+(-68.000,11.000)$) {REVIEW};
+\node[rg-label,edge-flow-text,anchor=base] at ($(n-revise.center)!0.5!(n-decision.center)+(-68.000,-5.000)$) {AGAIN};
+\path[node-start,rounded corners=16.000\rgUnit] ([rg port={n-start}{0.00000}{0.00000}]0.000,0.000) rectangle ([rg port={n-start}{1.00000}{1.00000}]0.000,0.000);
+\node[node-start-text,anchor=north west] at ([rg port={n-start}{0.00000}{0.00000}]16.000,-17.000) {\csname title-n-start\endcsname};
+\path[node-step,rounded corners=6.000\rgUnit] ([rg port={n-inspect}{0.00000}{0.00000}]0.000,0.000) rectangle ([rg port={n-inspect}{1.00000}{1.00000}]0.000,0.000);
+\node[node-step-text,anchor=north west] at ([rg port={n-inspect}{0.00000}{0.00000}]16.000,-15.000) {\csname title-n-inspect\endcsname};
+\node[rg-technical,node-step-text,anchor=base west] at ([rg port={n-inspect}{0.00000}{1.00000}]16.000,18.000) {source and scope};
+\path[node-decision] ([rg port={n-decision}{0.50000}{0.00000}]0.000,0.000) -- ([rg port={n-decision}{1.00000}{0.50000}]0.000,0.000) -- ([rg port={n-decision}{0.50000}{1.00000}]0.000,0.000) -- ([rg port={n-decision}{0.00000}{0.50000}]0.000,0.000) -- cycle;
+\node[node-decision-text,anchor=north west] at ([rg port={n-decision}{0.00000}{0.00000}]63.000,-25.000) {\csname title-n-decision\endcsname};
+\path[node-step,rounded corners=6.000\rgUnit] ([rg port={n-revise}{0.00000}{0.00000}]0.000,0.000) rectangle ([rg port={n-revise}{1.00000}{1.00000}]0.000,0.000);
+\node[node-step-text,anchor=north west] at ([rg port={n-revise}{0.00000}{0.00000}]16.000,-15.000) {\csname title-n-revise\endcsname};
+\node[rg-technical,node-step-text,anchor=base west] at ([rg port={n-revise}{0.00000}{1.00000}]16.000,18.000) {preserve every record};
+\path[node-step,rounded corners=6.000\rgUnit] ([rg port={n-render}{0.00000}{0.00000}]0.000,0.000) rectangle ([rg port={n-render}{1.00000}{1.00000}]0.000,0.000);
+\node[node-step-text,anchor=north west] at ([rg port={n-render}{0.00000}{0.00000}]16.000,-15.000) {\csname title-n-render\endcsname};
+\node[rg-technical,node-step-text,anchor=base west] at ([rg port={n-render}{0.00000}{1.00000}]16.000,18.000) {normal native operation};
+\path[node-end,rounded corners=16.000\rgUnit] ([rg port={n-done}{0.00000}{0.00000}]0.000,0.000) rectangle ([rg port={n-done}{1.00000}{1.00000}]0.000,0.000);
+\path[node-end,fill=none,rounded corners=12.000\rgUnit] ([rg port={n-done}{0.00000}{0.00000}]4.000,-4.000) rectangle ([rg port={n-done}{1.00000}{1.00000}]-4.000,4.000);
+\node[node-end-text,anchor=north west] at ([rg port={n-done}{0.00000}{0.00000}]16.000,-17.000) {\csname title-n-done\endcsname};
+\path[node-end,rounded corners=16.000\rgUnit] ([rg port={n-stop}{0.00000}{0.00000}]0.000,0.000) rectangle ([rg port={n-stop}{1.00000}{1.00000}]0.000,0.000);
+\path[node-end,fill=none,rounded corners=12.000\rgUnit] ([rg port={n-stop}{0.00000}{0.00000}]4.000,-4.000) rectangle ([rg port={n-stop}{1.00000}{1.00000}]-4.000,4.000);
+\node[node-end-text,anchor=north west] at ([rg port={n-stop}{0.00000}{0.00000}]16.000,-27.000) {\csname title-n-stop\endcsname};
+\end{tikzpicture}
+\endgroup

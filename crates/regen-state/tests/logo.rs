@@ -12,13 +12,17 @@ fn identity() -> wire::Identity {
         command_schema: b("urn:regen:logo:command:1", logo::COMMAND_SCHEMA),
         projection_schema: b("urn:regen:logo:projection:1", logo::PROJECTION_SCHEMA),
         snapshot_schema: b("urn:regen:logo:snapshots:1", logo::SNAPSHOT_SCHEMA),
-        source: wire::BytesIdentity::capture(include_bytes!("../src/logo.rs")),
-        toolchain: b("regen.logo.synthetic-toolchain", b"test fixture"),
-        native_provider: b("regen.logo.synthetic-provider", b"test fixture"),
+        source: Some(wire::BytesIdentity::capture(include_bytes!(
+            "../src/logo.rs"
+        ))),
+        toolchain: Some(b("regen.logo.synthetic-toolchain", b"test fixture")),
+        native_provider: Some(b("regen.logo.synthetic-provider", b"test fixture")),
         wasm_module: None,
         abi: "regen.model.linear-memory/1".into(),
         numeric_policy: b("regen.logo.integer-policy", logo::NUMERIC),
-        dependency_inventory: wire::BytesIdentity::capture(include_bytes!("../../../Cargo.lock")),
+        dependency_inventory: Some(wire::BytesIdentity::capture(include_bytes!(
+            "../../../Cargo.lock"
+        ))),
     }
 }
 fn run(

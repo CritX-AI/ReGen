@@ -1,30 +1,29 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Diagram contract
 
-> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Install ReGen and convert a file](../start.md).
+> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-**Use this page to:** author a `regen.diagram/1` book, render or embed it; look up layouts, budgets, controls, events and the receipt.
+Keep a diagram in `regen.diagram/1` JSON when readers need its types, descriptions and child views. Use [portable source notation](#portable-source-notation) to exchange a supported view with Mermaid or PlantUML, or [render a figure](#command-and-products) for a guide or paper.
 
 ## Scope
 
-- Input: one small typed JSON book, `regen.diagram/1`, describing architecture, decisions, states, dependencies or physical assemblies.
-- Output, read-only: an offline HTML document (`regen diagram`) or a documentation component (`regen-diagram` fence, Rust API).
-- Closed data model and bounded layout are checked before native output installation: invalid input never becomes a partial diagram.
-- Same source, same drawing.
+The native format covers all 15 [layout kinds](#layout-kinds). Portable input covers directed graphs, flowcharts, state machines and class diagrams. Check the [exchange matrix](../diagrams.md#exchange-diagrams) separately for each notation and direction. Exporting a reduced topology does not make the original layout readable from the resulting text.
 
-## Book structure
+Rendering produces an offline HTML document, an HTML documentation component, editable TikZ or CeTZ figures, SVG or PNG. Source output produces native JSON, Mermaid or PlantUML text. For the same source and settings, the drawing is deterministic. ReGen checks the closed data model and layout bounds before installing native output, so invalid input never installs a partial diagram.
 
-Closed schema: [`diagram.schema.json`](../../crates/regen-render/contracts/diagram.schema.json). Members of the live example on [Draw a diagram](../diagrams.md) follow; each layout kind adds typed data, so start from its example file.
+### Diagram structure
 
-- Book: `format` (`regen.diagram/1`), `id`, `title`, `description`, `root` (opening view id), optional `palette`, `views`.
+Closed schema: [`diagram.schema.json`](../../crates/regen-render/contracts/diagram.schema.json). Members of the live example on [Draw and exchange diagrams](../diagrams.md) follow; each layout kind adds typed data, so start from its example file.
+
+- Diagram: `format` (`regen.diagram/1`), `id`, `title`, `description`, `root` (opening view id), optional `palette`, `views`.
 - View: `id`, `title`, `description`, `layout` (`{"kind": …, "direction": …}`, for example `"direction":"right"`), `size` (`doc_inline`, `doc_wide` or `fit`), `nodes`, `edges`.
-- Node: `id`; `label` (concise); `description` (longer text, shown in inspector and full record); `focal` (`true` gives emphasis); `child` (id of the view its **Explore …** link opens); `data` (typed: `{"kind":"component","role":"input"}`, `{"kind":"start"}`, `{"kind":"step"}`, `{"kind":"end"}`).
+- Node: `id`; `label` (concise); `description` (longer text, shown in inspector and full record); `focal` (`true` gives emphasis); `child` (id of the view its **Open** action opens); `data` (typed: `{"kind":"component","role":"input"}`, `{"kind":"start"}`, `{"kind":"step"}`, `{"kind":"end"}`).
 - Edge: `id`, `from`, `to`, optional `label`.
 - States, changes and blocked work also carry text labels: color is never the only signal.
 
-## Layout kinds
+### Layout kinds
 
-Each `layout.kind` is its own data contract, not a variant of a generic box layout. Links: example books, teaching data only.
+Each `layout.kind` has its own data contract. The [layout selector](../diagram-layouts.md#choose-a-layout) pairs each source below with a rendered example.
 
 - [`architecture`](../../examples/diagrams/graph/architecture.json): connections inside a boundary
 - [`flowchart`](../../examples/diagrams/graph/flowchart.json): branches after a decision
@@ -44,15 +43,23 @@ Each `layout.kind` is its own data contract, not a variant of a generic box layo
 
 ## Assurance case
 
-`layout: {"kind":"assurance_case"}` draws an argument in Goal Structuring Notation (GSN Community Standard v3): the core notation (section 1:2), Away Goal and Module of the modular extension (1:4) and the dialectic extension (1:6) and the Assurance Claim Points of the confidence argument extension (1:5). It is authored presentation: ReGen checks the structure below, never the truth of a statement or the bytes a Solution cites.
+`layout: {"kind":"assurance_case"}` draws an argument in [Goal Structuring Notation](https://scsc.uk/scsc-141c) (GSN Community Standard v3): core notation (1:2), Away Goal and Module (1:4), Assurance Claim Points (1:5) and the dialectic extension (1:6). [Building assurance cases](../assurance-cases.md#argue-a-case) shows an authored example. `regen diagram` checks structure, not the truth of a statement or the bytes a Solution cites.
 
-A book made entirely of assurance-case views opens as an outline. Open a goal or strategy to read its support. Context, assumptions and justifications sit under the element they qualify. A challenge names its target, including when that target is a relationship. Equal case records with the same identifier share a row across views; a second parent links to it. **Diagram** shows the selection in GSN, and **Outline** returns to the argument. Other books open in their drawing.
+A diagram with only assurance-case views opens as an outline. Open a goal or strategy to read its support. Context, assumptions and justifications sit under the element they qualify. A challenge names its target, including when that target is a relationship. Equal case records with the same identifier share a row across views; a second parent links to it. **Diagram** shows the selection in GSN, and **Outline** returns to the argument. Other diagrams open in the drawing view.
 
-**Case key** counts distinct elements rather than drawings. **Status** describes the element itself; **Challenges** counts open and defeated challenges to other elements or relations. A challenged element has an exclamation mark; an open challenge has a flag. A challenging goal still counts as a goal under **Element types**. Choose an entry to highlight its members; choose it again to clear. Each type has a glyph, and its key entry shows a swatch when all its rows share a colour. On a tall canvas the drawing uses wrapped ranks where the route budget permits, and starts at reading size near the selection and its direct support.
+Use **Open all** or **Close all** in the first outline row to expand or collapse every branch. On a tall canvas the drawing wraps ranks where the route budget permits. It opens at reading size near the selection and its direct support.
 
-The outline gives each solution's evidence path, kind and expandable SHA-256. To link the retained copy from a guide page, use a whole view note such as `"[records/check.json](../assets/source/records/check.json)"`. Keep the exact evidence path after `../assets/source/`, adding `.txt` only for a retained text copy. The guide checks the linked bytes against the citation. One note serves every citation of that path in the book and counts toward its view’s eight notes. A standalone `regen diagram` page shows the path without linking it: the page carries the citation, not the file.
+**Case key**, the information icon in the top bar, counts distinct elements rather than drawings. Choose an entry to highlight its members and choose it again to clear.
 
-Elements (`node.data.kind`, closed objects):
+- **Status** describes the element itself. An exclamation mark identifies a challenged element.
+- **Challenges** counts open and defeated challenges to other elements or relations. A flag identifies an open challenge.
+- **Element types** still counts a challenging goal as a goal. Each type has a glyph, and its entry shows a swatch when all its rows share a color.
+
+The outline gives each solution's evidence path, kind and expandable SHA-256. To link the retained copy from a guide page, use a whole view note such as `"[records/check.json](../assets/source/records/check.json)"`. Use the full path as the label or end a descriptive label with the filename in parentheses, for example `Test results (check.json)`. Keep the exact evidence path after `../assets/source/`, adding `.txt` only for a retained text copy. The guide checks the linked bytes against the citation. One note serves every citation of that path across the diagram and counts toward its view’s eight notes. A standalone `regen diagram` page shows the path without linking it: the page carries the citation, not the file.
+
+### Elements and evidence
+
+Use `node.data.kind` to select one of these closed objects:
 
 | Kind | Outline | Members (required **bold**) |
 | --- | --- | --- |
@@ -65,38 +72,88 @@ Elements (`node.data.kind`, closed objects):
 | `away_goal` | rectangle bisected in its lower half, with a shaded module symbol and the module | **`statement`**, **`module`**, `goal`, `status`, `uninstantiated`, `defeated` |
 | `module` | rectangle with a tab at its top left | **`statement`**, `status`, `uninstantiated`, `defeated` |
 
-- `label` (≤ 80) is drawn on the element under its identifier (the `id`; for an Away Goal its `goal`, the goal's identifier in its module, when given); a status mark beside the identifier gives its name on hover or focus. `statement` (1..4096) is the full GSN statement, shown in the inspector.
-- `status`: `planned`, `in_progress`, `supported`, `challenged`, `unknown` or `not_run`. It is the element's `state` for the palette: **Color by** state colours by status. `metadata.state`, when given, must equal it.
+- `label` (≤ 80) appears below the element's `id`. An Away Goal displays its `goal` instead when supplied. The inspector shows the full `statement` (1..4096) and names the status mark beside the identifier in its heading.
+- `status`: `planned`, `in_progress`, `supported`, `challenged`, `unknown` or `not_run`. **Color by** state uses this status as the element's `state`. If supplied, `metadata.state` must match.
 - `undeveloped` (goal, strategy): hollow diamond under the element; such an element has no outgoing `supported_by`. `uninstantiated`: hollow triangle under it.
 - `evidence` (solution): `{"path","sha256","kind","class"}`. `path` 1..1024, relative, `/` separators, no `..` segment; `sha256` 64 lowercase hex digits; `kind` 1..40 (for example `test`, `proof`, `qualification`, `check`); `class` (optional) 1..40, the evidence class shown in the inspector (for example `technical_check`, `human_review`, `design_record`).
 - `module` (away_goal): 1..80, the module that develops the goal. `goal` (away_goal): that goal's identifier, 1..64 of `A-Z a-z 0-9 _ -`.
 - `defeated` (every kind): the Defeated decorator, a cross over the element.
-- `claim_point` (solution, context): a claim point (GSN 1:5.2.2), the identifier of the confidence argument for the referenced artefact, 1..80 (for example `CP1`, or `CP1[Confidence]` for one in another module); drawn as a solid square with the identifier beside it under the element.
+- `claim_point` (solution, context): the identifier of the confidence argument for the referenced artifact (GSN 1:5.2.2), 1..80. Use `CP1` for a local claim point or `CP1[Confidence]` for one in another module. A solid square and the identifier appear below the element.
 - `group` and `stage` are refused.
 
-Relations (`edge.relation`):
+### Support, context and challenges
+
+Set `edge.relation` to describe the direction and meaning of each link:
 
 - `supported_by`, filled arrowhead: goal → goal, strategy, solution, away_goal or module; strategy → goal or away_goal (Table 1:2-2 and 1:4.2; nothing else).
 - `in_context_of`, hollow arrowhead: goal or strategy → context, assumption, justification, away_goal or module.
-- `challenges`, dashed line with an open arrowhead: goal, away_goal or solution → any other element, or any other relation of the view named by its edge `id` (a challenge to a relationship, including to another challenge). A challenge to one `supported_by` of a goal or strategy with several supporting goals is refused: challenge the strategy that states the inference (1:6.3.12). Element and edge ids of an assurance-case view differ.
-- `defeated` (every relation of an assurance case): a cross over the relation.
-- `claim_point` (`supported_by`, `in_context_of`): a claim point (GSN 1:5.2.1) with its identifier, 1..80, drawn as a solid square on the relation before its mark. One on a `supported_by` leaving a strategy is refused: place it on the relation from the goal to the strategy (1:5.3.3). Several `supported_by` relations leaving one element with the same `claim_point` are one claim point over that support (1:5.3.5): it is drawn once, on the trunk the relations share (Figure 1:5-3).
-- From the supported or qualified element to its supporter or qualifier. No `label`, not `optional`; prose goes in `description`. One relation per ordered pair; the supported-by graph is acyclic.
-- Every context, assumption and justification has at least one incoming `in_context_of`. The author records which challenges defeat a claim; rendering the diagram does not check the supporting evidence.
+- `challenges`, dashed line with an open arrowhead: goal, away_goal or solution → any other element or relation in the view, including another challenge. Name a relation by its edge `id`. Element and edge IDs must differ.
 
-Drawing:
+Draw support and context links from the supported or qualified element to its supporter or qualifier. Omit `label` and `optional`; put prose in `description`. Use one relation per ordered pair. Support must be acyclic. Every context, assumption and justification needs at least one incoming `in_context_of`.
+
+When several goals support a goal or strategy, ReGen refuses a challenge to just one of those `supported_by` links. Challenge the strategy that states the inference (1:6.3.12). The author decides which challenges defeat a claim. `defeated` draws a cross over any relation.
+
+A `claim_point` on `supported_by` or `in_context_of` carries an identifier of length 1..80 (GSN 1:5.2.1). A solid square precedes the relation's mark. ReGen refuses a claim point on a `supported_by` leaving a strategy; place it on the link from the goal to the strategy (1:5.3.3). Several `supported_by` links leaving one element with the same `claim_point` share one claim point (1:5.3.5). It appears once on their common trunk (Figure 1:5-3).
+
+### Drawing and inspection
 
 - Supported-by ranks downward by longest path, so a Solution supporting two Goals is drawn once, below both. Arrangements keep the downward direction; narrow columns wrap a level.
-- A contextual element stands in its element's row, beside the first element that names it: first to the right, second to the left, alternating; other `in_context_of` relations to it are routed. A challenging element without support of its own stands beside what it challenges; for a relationship, beside the element the relationship leaves, and its line ends square on the middle of the relationship's longest segment, where a defeated relationship carries its cross.
+- Contextual elements share a row with the first element that names them, alternating right and left. The planner routes other `in_context_of` links to that row.
+- A challenging element without support of its own stands beside its target. If the target is a relation, the challenger stands beside its source element. The challenge line meets the midpoint of the relation's longest segment at a right angle, where a defeated relation carries its cross.
 - Relations are orthogonal and end on the drawn outline (circle, ellipse, slant, tab), not on the box around it.
 - Accessible name of an element: kind, identifier, label, then module, status and marks (`Defeated` among them) (`Solution Sn1: Layout test record. Status: Supported`).
-- Inspector: kind with status and marks, statement, description and evidence (path, SHA-256, kind). Under **Leads to** and **Comes from**, select a neighbour by its identifier and statement. The relation is named beside it. The page detail carries the same as `data-rgd-statement`, `data-rgd-case-marks` (`data-rgd-status`) and `data-rgd-evidence`.
-- A larger argument: give a `module` or `away_goal` a `child` naming another `assurance_case` view. Follow the child in the frame; **Up** returns to the parent you came from.
+- Inspector: kind with status and marks, statement, description and evidence (path, SHA-256, kind). Under **Leads to** and **Comes from**, select a neighbor by its identifier and statement. The relation is named beside it. The page detail carries the same information in `data-rgd-statement`, `data-rgd-case-marks` (`data-rgd-status`) and `data-rgd-evidence`.
+- A larger argument: give a `module` or `away_goal` a `child` naming another `assurance_case` view. Follow the child in the frame; **Up to** followed by the parent's title returns to the parent you came from.
 - The line-style note under the figure explains the arrowheads, the challenge line, the cross and the marks a view uses. A relationship's detail carries `data-rgd-case-marks` naming what it challenges and whether it is defeated.
 
-Embed with the `regen-diagram` fence like every book; ReGen renders the book with `render_fragment`.
+Embed the case in a `regen-diagram` fence. ReGen renders the diagram with `render_fragment`.
 
 Examples: [`assurance-case.json`](../../examples/diagrams/graph/assurance-case.json) has two claims sharing one solution. [`assurance-case-complete.json`](../../examples/diagrams/graph/assurance-case-complete.json) shows all eight GSN kinds and a module with its own view. The signing module illustrates navigation, not a ReGen capability.
+
+## Linked case input
+
+Use [gsn](cli.md#gsn) or `regen_render::diagram::gsn::transform(set_bytes, &sources, limits, cancel)` with captured bytes keyed by logical path. Unlike `diagram`, this route constructs the diagram. [Follow a claim into another case](../assurance-cases.md#follow-a-claim-into-another-case) uses the [set](../../examples/diagrams/gsn/set.json), [system](../../examples/diagrams/gsn/system.json) and [sensor](../../examples/diagrams/gsn/sensor.json) originals.
+
+- The closed JSON descriptor has `format: "critx.assurance-set/1"`, `root` (a selected case ID) and `cases` (1..32 records). Each record has `id`, `key`, `byte_len` (integer) and `sha256` (64 lowercase hexadecimal digits, no prefix). Bind the entire original, including whitespace. Case order sets no precedence.
+- IDs match `[A-Za-z][A-Za-z0-9_-]{0,63}` and equal `case.id`. Keys are portable paths relative to the set directory. Use distinct IDs and keys; no absolute paths, drive names, backslashes, empty or dot segments, parent steps, trailing dots, device names, file/directory collisions or case aliases. Supply regular files without symlinks. `KEY` does not select a file to open; `FILE` does.
+
+### Case records and references
+
+Each original is a closed `critx.assurance-case/2` document with `case`, `nodes`, `links` and `authority_boundary` (`domain_acceptance` and `external_authority` both false). The header gives `id`, `title`, `subject`, `root_goal`, `revision` (`number` and `predecessor_sha256`, null only at revision 1) and `modules` (distinct `{id,title}` records). Repeated JSON members are invalid.
+
+- Nodes carry `id`, `kind`, `statement`, `status`, `undeveloped` and `uninstantiated`. Only goals declare `claim_kind` (`design_goal`, `hypothesis`, `observed`, `formal`). Each link has `id`, `kind`, `from`, `to`. Node and link IDs share one local namespace. The [GSN rules](#assurance-case) apply. A claim point is `{id,confidence}`; `confidence` names a nonroot goal or an away goal. A challenge can target a link. A defeated item needs an opposing challenge in force.
+- An `away_goal` names `away.module` and `away.goal`; a `module` names only `away.module` and opens that case's root goal. The module must be both declared locally and selected by ID. An explicit node `module` must agree. Each target must be a goal. Shared targets have one destination. All cases must be reachable from `root` without a cycle.
+- Solution `evidence` carries `path`, `sha256` (`sha256:` followed by 64 lowercase hexadecimal digits), `kind`, `dimension` and `class`. Only a `technical_check` states a `property`. A solution directly supporting an `observed` or `formal` goal must use the matching evidence `kind` if it declares evidence. Context `cites` lists 1..64 `{path,sha256}` references. Resolve each path (up to 512 bytes) from the case key's parent, including parent steps within the set. A resolved solution path must fit 1024 bytes. ReGen retains these declarations without opening the files.
+
+### Map and view limits
+
+Allow 1 MiB per JSON input and 16 MiB of originals. Each case takes 1..1024 nodes, up to 1024 links and 1024 modules. The set admits 4096 nodes and 4096 links. Each context's resolved citation text must fit 4096 bytes. The [native diagram limits](#budgets) also apply.
+
+A view groups up to four outgoing support or context links within the six-element limit per level. Follow the repeated focal node to the next group. A branch with its own view shows its objections there. A challenge to a relation stays with that relation. If an indivisible group exceeds a view budget, generation fails rather than dropping relations.
+
+The combined map and each isolated case can span up to 16,384 SVG units on each axis, inclusive. ReGen rounds coordinates to at most two decimal places. If the layout exceeds either limit, `limit_exceeded` identifies the GSN map. Split the argument into smaller connected sets.
+
+A singleton keeps local node and link IDs. A linked set qualifies them by case. For a claim point on a relation, follow **Confidence for** and the relation ID in **Outline**. The drawing names the confidence goal in the relation description. Native relations have no **Open** action; rendering `diagram-data.json` separately does not recreate this attachment or the whole map.
+
+## Case trace
+
+`index.html` opens **Map**, a single SVG of the selected cases. **Diagram** opens the focused view for the selection. **Outline** follows the argument in text. `diagram-data.json` holds the focused views as a `regen.diagram/1` diagram and `regen-diagram.json` records its rendering. The map adds no views to that diagram.
+
+In a linked set, `index.html#argument-map-case-ID` opens the case named by `ID`. Only its nodes, relations and confidence connectors appear. Use a child heading to continue and **Up** to retrace the cases you opened. If you opened a case through a direct link, **Up** returns to the combined map. **Diagram** and **Outline** retain all views. Returning to **Map** with a selection outside the isolated case restores the combined map.
+
+In `index.html#argument-map`, append `-node-` and `outputs[].node` or `-edge-` and `output.edge` to address the corresponding map element. For an away reference, append `-join-` and its source `outputs[].node`. For a confidence connector, append `-confidence-` and its source `outputs[].node` or `output.edge`.
+
+Each connector has `data-map-link` (`supported_by`, `in_context_of`, `challenges`, `join` or `confidence`), `data-from` and `data-to`. A challenge to a relation ends on the named edge. A confidence connector starts at the node or edge bearing the claim point. Neither kind of cross-view connector adds a source link. Node labels use the diagram’s short form; selection and the outline retain the original statement.
+
+### Join the trace to the originals
+
+Use the case ID and local ID together to match `trace.json` to an original. A node may appear in several views. The deterministic `regen.gsn-trace/1` record contains:
+
+- `root`, `set: {byte_len,sha256}`, `diagram: {path,byte_len,sha256}`, `cases`, `totals`, `losses`, `evidence: "not_checked"` and `completeness: "not_assessed"`. Digests cover exact bytes. `totals` counts `cases`, `nodes`, `links`, `cross_references`, `views`, `gaps` and `omitted`. Counts use source identities, not repeated drawings. Successful projection omits no elements or relations. Short labels retain their full statements in the diagram.
+- `losses` identifies each shortened display field (`reason: "shortened"`): `case` for the diagram title, `view` for a view title, or `view` and `node` for a `label` or `description`. The trace retains the full header and evidence property.
+- `cases` starts with the root, then sorts by ID. Each row has `source` (the checked descriptor record), `pointer` into the set, `header`, `authority_boundary`, `root_view` and `mapping`.
+- Within `mapping`, `nodes` and `links` follow source order. Each has the local `id`, a JSON `pointer` into the original, `disposition: "rendered"` and the claim point or null. Nodes retain declared status, module, claim and citation fields and list all `outputs: [{view,node}]`. Links identify `output: {view,edge}` and `confidence_view` (null without a claim point).
+- `cross_references` lists `id`, `pointer` to the away reference, `outputs`, `disposition: "linked"` and `target: {case,id,view,node}`. `gaps` lists `id`, `pointer` and `reason`: `resolve_status`, `instantiate`, `develop_support`, `review_defeat`, `resolve_challenge`, `check_cited_bytes` or `check_target_support`. These are inspection tasks, not verdicts. A supported parent does not close an open child. The trace cannot distinguish a current citation from a stale one.
 
 ## Command and products
 
@@ -112,11 +169,101 @@ cargo build --locked -p regen-cli --features diagram
 - Outside the checkout: copy the input to a separate work directory and pass that as `--root`.
 - No WASM to render; no network or browser extension to open `index.html` locally.
 
-Exactly three files are planned and installed:
+With native input and `--to html` (the default), the CLI renders the diagram directly, validates the completed HTML and installs three files together:
 
 - `index.html`: self-contained diagram, local fonts, read-only exploration
 - `diagram-data.json`: exact input bytes, unchanged
 - `regen-diagram.json`: the [Receipt](#receipt)
+
+### Editable figures
+
+With `--to tikz` or `--to cetz`, each view has a `view-N-ID` directory with `figure.tex` and `preview.tex`, or `figure.typ` and `preview.typ`. `N` starts at 1 in source order. `--view ID` or `config.view` exports just that view.
+
+The export uses the widest arrangement in the light palette, never the interactive outline. The figure contains host text and named positions, without the diagram source or inspector records. From Rust, call `diagram::publication::render`. For a documentation fence, save its JSON to a file and use the same command. There is no diagram MCP tool. See [Include a figure in a paper](../diagrams.md#use-a-figure-in-a-paper).
+
+View, node and edge IDs can include `.`, `:` and `/`. Exported names use letters, digits and hyphens; source comments keep the original IDs.
+
+### Static images
+
+`--to svg` writes `view-N-ID/figure.svg` with `image/svg+xml`. `--to png` writes `view-N-ID/figure.png` with `image/png`. SVG uses `diagram`. PNG needs `diagram-png`, which includes `diagram`. Both use `diagram::publication::render_images`, the widest arrangement, the unselected palette and the same drawing primitives. The SVG embeds fonts and local markers. PNG uses the bundled fonts without consulting the operating system. ReGen refuses a missing glyph rather than deleting its label.
+
+The default canvas is transparent. SVG leaves it unpainted; PNG stores straight RGBA. `appearance` selects colors for a light surface (`system`, `light`) or a dark one (`dark`). Set `"background":"paper"` in `--config` to paint the canvas with the corresponding opaque paper color. Shapes, label masks and hollow markers retain their fills in both modes.
+
+Each PNG uses one pixel per CSS pixel, at most 8,192 per axis and 16,777,216 per image. All views share a 67,108,864 pixel ceiling. For both image formats, each view admits at most 1 MiB of scene data; all views together admit 32 MiB. Visible text is limited to 512 Unicode scalar values per line, 16,384 per view and 131,072 overall. The selected memory, output and file limits may bind first. To reduce a large export, choose one view with `--view ID`. Use SVG when you need to scale the figure without rasterizing it.
+
+## Portable source notation
+
+Use `regen diagram`, not `regen convert`. The [support matrix and examples](../diagrams.md#exchange-diagrams) distinguish reading and writing for each notation. The profiles describe authored diagrams, not an execution trace or an assurance case. ReGen parses the supplied text without invoking Mermaid, PlantUML, Graphviz or a preprocessor.
+
+| Input | Graph | State machine |
+| --- | --- | --- |
+| `--from mermaid` | `flowchart` or `graph` with `LR`, `TD` or `TB`. A rectangle can appear in the edge, as in `a[Input] -->` followed by its target. A label between vertical bars follows the arrow. | `stateDiagram-v2`. Write one transition per line, for example `Idle --> Active : start`. |
+| `--from plantuml` | Between `@startuml` and `@enduml`, declare each endpoint with `rectangle "Input" as a` before `a --> b : send`. | Enclose the transitions in `@startuml` and `@enduml`. Use `[*]` for the initial and final endpoints. |
+| `--from regen` | One ungrouped `architecture` view with ordinary components and flow edges. | A flat `state_machine` with an explicit initial and final node. |
+
+The upstream references cover [Mermaid flowcharts](https://mermaid.js.org/syntax/flowchart.html) and [states](https://mermaid.js.org/syntax/stateDiagram), and [PlantUML rectangles](https://plantuml.com/en/deployment-diagram) and [states](https://plantuml.com/state-diagram). ReGen accepts the following subset.
+
+- Write one statement per UTF-8 line, LF or CRLF. The last newline is optional. Only Mermaid graph lines allow a final semicolon. Plain whole-line comments start with `%%` in Mermaid or `'` in PlantUML. Avoid braces, `@`, backslashes, block comment markers and `!` commands even inside comments.
+- For graphs, flows and states, use `-->` for each edge. Parallel edges keep their order. Self-loops, chains, branching shorthand, styles, links, directives, includes and nested structures are outside the subset. Declare each node at most once. In Mermaid graphs, separate a bare source `x` or `o` from its arrow. Both `foo-->B` and `x[Box]-->B` are valid. An explicit rectangle may supply the label for an earlier implicit reference.
+- To set direction before the first declaration or arrow, use `direction LR` or `direction TB` for Mermaid states, or `left to right direction` or `top to bottom direction` in PlantUML. The default is down. PlantUML requires single spaces inside `left to right` and `top to bottom`. In PlantUML begin a state diagram with a state declaration or a `[*]` transition. A bare pair of names could describe a sequence.
+- In either state notation use `state "Label" as ID` before the first reference, or use an ID as its own label. Start with one arrow from `[*]` to a regular state. Every state must be reachable and have a path to the shared final `[*]`. A transition without an event gets the native label `ε` and exports to Mermaid or PlantUML without a label. The drawing uppercases it to Greek `Ε`. ReGen does not interpret guards or execute the machine.
+
+### Portable identifiers and labels
+
+Node IDs match `[A-Za-z][A-Za-z0-9_]{0,63}`. A label can use a reserved word, as in `captionNode[Caption]`.
+
+- Reserved, ignoring case: `graph flowchart subgraph end direction LR RL TD TB BT BR style linkStyle interpolate class classDef default click href accTitle accDescr stateDiagram state rectangle as scale note title caption mainframe hide remove restore skinparam legend header footer newpage namespace constructor prototype toString valueOf hasOwnProperty`.
+- Lowercase `v` and `call` are reserved. States also reserve `start root root_start root_end` regardless of case.
+- Labels allow Unicode letters and numbers, single internal ASCII spaces and `.,?-_`. Graph arrows also accept `protocol:port`, for example `TCP:443`, within 14 ASCII characters. The protocol starts with a letter and continues with letters or digits. The port is a decimal integer from 1 to 65535. Other labels cannot contain a colon. Do not use `--`, `__`, `..`, the single label `ε` or an embedded `direction TB`, `direction TD`, `direction BT`, `direction LR` or `direction RL` in any case. Quoting does not enable escapes or markup.
+
+Import creates diagram `exchange` and view `diagram`. For graph and state exchange use `backend` components or `phase` states, plain required flow edges and distinct node and edge IDs. The state boundaries must be `start` labeled `Start` and `end` labeled `End`. Use native output to retain palettes, notes, groups, stages, metadata, children, focal flags, technical fields, element descriptions or typed relationships.
+
+### Exchange limits and refusals
+
+Each source or exported text is at most 1 MiB. Inputs have at most 4,096 lines of 4,096 bytes each, excluding line endings. Count at most nine nodes including boundaries, twelve edges and no more transitions than twice the node count. A node label has 1–80 Unicode scalar values and a supplied edge label has 1–14.
+
+Smaller caller budgets take precedence. The Rust API needs at least 65,536 workspace bytes and bounds each text by one thirty-second of `memory_bytes`. See [Tuning size limits](../workload-size.md). Malformed text yields `diagram_exchange`, unsupported constructs `diagram_exchange_unsupported`, and exhausted budgets `limit_exceeded`. Native validation retains its own codes.
+
+### Decisions and terminators
+
+Rectangles alone select `architecture`. A decision or terminator selects `flowchart`. Use Mermaid `Q{Ready?}` for a decision, `S([Begin])` for a terminator, and `A[Read]` for a step. The PlantUML profile uses `hexagon "Ready?" as Q <<decision>>`, `usecase "Begin" as S <<terminator>>` and `rectangle "Read" as A`. Unmarked hexagons and ellipses do not imply these roles. The terminator with no incoming edge is the start. Give each decision two or three distinct labeled exits. The subset has no merge symbol.
+
+### UML classes
+
+Start [Mermaid](https://mermaid.js.org/syntax/classDiagram.html) with `classDiagram`. Declare `class ID` or `class ID["Display name"]` before use. In [PlantUML](https://plantuml.com/class-diagram), use `class`, `interface` or `abstract class` between `@startuml` and `@enduml`. Use `"Display name" as ID` to supply a label. Open a body with ` {` after the declaration and close it with `}` on its own line. In Mermaid place `<<interface>>` or `<<abstract>>` first inside the body.
+
+Write one member per line. Prefix it with `+`, `-`, `#` or `~`. Use `name: Type` or `Type name` for a field. In a method signature, give each parameter a name or a name and type. For example, `+render(ctx: Context) Html` in Mermaid corresponds to `+render(ctx: Context): Html` in PlantUML. Fields normalize to `name: Type`. Names and types are ASCII words starting with a letter, then letters, numbers or underscores. No generics, overloaded names or doubled underscores.
+
+| Relation | Marker at the target | Reverse spelling |
+| --- | --- | --- |
+| Association | `-->` | `<--` |
+| Dependency | `..>` | `<..` |
+| Inheritance | `--\|>` | `<\|--` |
+| Realization | `..\|>` | `<\|..` |
+| Aggregation | `--o` | `o--` |
+| Composition | `--*` | `*--` |
+
+For association, aggregation and composition, put a quoted multiplicity at both ends. For other relations omit both. Use `*`, a nonnegative integer, `n..m` or `n..*`. A count is at most 12 bytes. Integers must fit in 32 bits unsigned, without leading zeros. Put spaces around arrows and counts. Use ` : label` for optional text. The writer places the marker at the target and keeps each count with its class.
+
+Class IDs also reserve lowercase `o` and, ignoring case, `classDiagram cssClass callback link interface abstract show url`. Class and relationship labels cannot begin with a list marker. Underscores must lie between letters or digits. Allow at most seven classes, eight relationships, 16 fields and 16 operations per class. Each member is at most 160 bytes before and after normalization.
+
+### Reduced topology
+
+`--projection topology` is an explicit export choice for native diagrams. Each node becomes a rectangle. Links keep their direction and occurrence order. The projection omits layout, roles and type-specific details. It is unavailable for assurance cases, views without links, self-loops, unsafe labels and diagrams with a palette. Keep the original JSON for inspection and editing. Re-importing the text yields `architecture`.
+
+Each pair in `aliases` maps an original node ID to an emitted safe name. `origins` retains the source ID. In `architecture_delta`, a link can have two occurrences: before, then after. Match both byte ranges even if the endpoints are identical. The projected graph is a union of links, not a reconstruction of either system. Each occurrence counts toward the edge limit.
+
+### Source and output identity
+
+`--to regen` writes `diagram-data.json`. It retains a native input byte for byte and serializes the validated diagram for text input. `--to mermaid` writes `diagram.mmd`; `--to plantuml` writes `diagram.puml`. The latter two project one view. Select it with `--view ID` if the diagram has several views. Source output rejects `--config`. Text to text passes through the typed diagram model, without generating a drawing first.
+
+Source output and renders from text also install `diagram-exchange.json` (`regen.diagram-exchange/1`). The command's `--json` report binds that file under `exchange`. The sidecar binds the exact input length and SHA-256, selected view, projection, target file lengths and digests. A source `profile` identifies the grammar ReGen targeted, not the version of a producer inferred from the file. Source and target `origins` identify elements by kind and ID with half-open UTF-8 byte ranges in the respective text. `null` means that side has no exchange text coordinates. These ranges are not locations in the native JSON or in a drawing.
+
+A complete diagram copy or import has `projection: "book"` and `view: null`. Text output identifies the selected view and distinguishes `portable-graph`, `flowchart`, `flat-state-machine`, `uml-class` and `topology`. Figures and HTML use `presentation`. For state input, `normalization` explains how ReGen represents the boundaries and unlabeled events.
+
+Match by kind, ID and occurrence. An ID alone does not distinguish both links of a projected change. An edge range covers the trimmed statement. A node range covers its declaration or the introducing token. It can overlap an edge. The first final `[*]` supplies the range for the shared sink.
+
+The native geometry report describes `diagram-data.json`, not the original external text. Strict exchange preserves native node identities, labels, directed connections and the roles in the selected profile. Re-import can assign new edge IDs. The sidecar describes syntax normalization and fields omitted from text. Keep the original for byte recovery. Rendering a diagram and checking an upstream parser do not establish the truth of a claim in it.
 
 ## Configuration
 
@@ -127,6 +274,7 @@ Exactly three files are planned and installed:
 ```
 
 - `appearance`: `system`, `light` or `dark`. `view`: a view id, or `null`.
+- `background` (optional): `transparent` (default) or `paper`. Applies to SVG and PNG exports and the SVG from `diagram::render_view_preview`. For previews, the view context selects the appearance. HTML pages, TikZ and CeTZ keep their own styling.
 - No `--config` (observed): the values above.
 - `--config` with `--view`: refused (`usage`); captured configuration bytes are never silently modified.
 
@@ -137,7 +285,7 @@ regen diagram --root /path/to/work \
   --input diagram.json --config exported.palette.json --output inspection
 ```
 
-## View size and arrangements
+### View size and arrangements
 
 - `doc_inline` (960 × 600), `doc_wide` (1280 × 720): default fixed presets; refuse unreadable geometry rather than shrinking type or dropping relationships.
 - `fit`: derived canvas hugging the drawing with a 16-pixel margin.
@@ -148,7 +296,7 @@ regen diagram --root /path/to/work \
 - Fragment: every arrangement of a graph view as its own drawing, plus a few scoped container-query rules that show one. Needs no script; holds in print. Give the figure its column's full width.
 - Standalone `regen diagram` document, static preview: the widest arrangement only.
 
-## Graph planner
+### Graph planner
 
 `architecture`, `flowchart`, `state_machine`, `tree`, `data_flow`, `dependency_graph` and `assurance_case` views share one planner.
 
@@ -156,13 +304,12 @@ regen diagram --root /path/to/work \
 - Routing: straight when ends align; otherwise right-angle turns with rounded corners, normally two at most. Routes keep clear of every card, group title and label. Crossings hop. A relationship returning against the flow, or skipping cards in a single column, runs as a bracket outside them.
 - Attachment: relationships leave and enter on facing sides. Several on one side get their own points, at least 8 pixels apart, ordered by where they lead. A decision branches from its tips.
 - Arrangements: authored direction first, then the other direction, tighter text and wrapped bands, down to a single column; the cleanest drawing fitting each reading width is kept. A data-flow view shows roles as bands and names the step on each card.
-- Never refused for layout: content with no clean route in any arrangement is still drawn, with open spacing and every relationship and label kept.
-- Refusal stays with the model: unknown fields, unsafe structure, and the node, edge and text budgets.
+- When no arrangement has a clean route, the planner opens the spacing and keeps every relationship and label. A difficult route alone does not cause a refusal. Unknown fields, unsafe structure and the node, edge and text budgets still apply.
 
 ## Budgets
 
 - Input: 1 MiB and the caller's native limits; stricter limits win.
-- Book: 32 views; child depth 6; no child cycles; shared child views allowed.
+- Diagram: 32 views and child depth 6, or 128 views and child depth 32 if every view uses `assurance_case`. No child cycles; shared child views allowed.
 - Overview: 9 nodes, 12 edges.
 - `assurance_case`: 12 elements, 16 relations, 6 levels of support, 6 elements per level (counting the contextual elements beside them).
 - Emphasis: at most 2 focal elements.
@@ -172,35 +319,62 @@ regen diagram --root /path/to/work \
 - `architecture_delta`: 8 components, 10 relationships, 8 computed changes.
 - `loop`: 5 or 6 stations plus one hub; clockwise and write-back relations are explicit.
 - `exploded_axonometric`: 2 to 5 physical parts across at most 5 levels; no process arrows.
-- Native HTML parser: the format validator checks the standalone page with the validity parse, which reserves 30 bytes per HTML byte (fonts included) and charges the tree it builds, within the selected capacity's `memory_bytes`: 256 MiB under the default `bounded`, 1 GiB under `--capacity large` ([HTML admission](cli.md#render-and-site)). A page whose reservation exceeds it is refused before any product, naming the capacity that admits it.
+- Native HTML parser: the format validator reserves 30 bytes per HTML byte (including fonts) and charges the tree it builds against `memory_bytes`. The default `bounded` site capacity admits 1 GiB; `--capacity large` admits 16 GiB. See [HTML admission](cli.md#render-and-site).
 - Over budget (observed): split into child views; nothing is silently truncated.
-- The view ceiling does not promise that every maximum-sized book fits the parser budget: large standalone books refuse before delivering products. Select `--capacity large`, split into smaller documents, or put components on separate documentation pages, where the shell shares fonts and runtime assets. Parser limits are never bypassed.
+- The view ceiling does not promise that every maximum-sized diagram fits the parser budget. ReGen refuses oversized standalone pages before installation. Select `--capacity large`, split into smaller documents, or put components on separate documentation pages, where the shell shares fonts and runtime assets. Parser limits are never bypassed.
 
 ## Reading controls
 
-Pan, zoom, keys, wheel, touch and minimap come from the viewport shared with [exploration](exploration.md).
+The viewport shares pan, zoom, keyboard, wheel, touch and minimap controls with [exploration](exploration.md). Focus a component to follow relationships with the arrow keys. Focus the canvas instead to pan.
 
-- Select (click or Enter): read the name, kind, description and **Leads to** / **Comes from** links in the same frame. The inspector shares space with the drawing: beside it in a wide column, below it in a narrow one.
+- Select (click or Enter) to read the name, kind, description and **Leads to** / **Comes from** links. The inspector overlays a corner of the visible pane without resizing the drawing. It avoids the selection and its immediate neighbors. If the panel would obscure them, use **Show details**. Look in **Display options** when neither edge has room for that button. Long content scrolls inside the panel.
 - Selecting from the canvas or inspector keeps the article in place. Child and source navigation stay separate actions.
-- Arrow keys, component focused: follow a relationship in that direction.
-- Drag the divider to size the inspector; its arrow keys adjust the size, Home closes it and End takes the maximum. Press Enter on the divider or double-click it to restore the default size. Escape, **Close details** or a press on empty canvas clears the selection.
-- Zoom controls keep their places below the drawing. Unavailable buttons are dimmed. Choose **Fit** for the whole drawing or **Reset** for the opening view.
+- Drag **Resize details** toward the drawing to enlarge the panel. Dragging 40 px past its minimum closes it. With the grip focused, arrow keys resize in 16 px steps; one step below the minimum closes the panel. Home and End select the minimum and maximum. Enter or a double-click restores the opening size. Escape, **Close details** or a press on empty canvas clears the selection.
+
+### Move around the canvas
+
+The bottom bar holds **Zoom out**, **Zoom in**, **Fit the whole drawing**, **Back to the opening view** and the minimap from the left, and **Text and settings** at the right. Each icon has a fixed position and a label on hover or keyboard focus. A disabled control dims but keeps its place and stays focusable.
+
 - Pan by dragging the magnified background. Cancellation or lost pointer capture ends a gesture.
 - Canvas focus: arrows pan, `+`/`-` zoom, `0` fits.
 - Press the drawing to zoom with the wheel and pan with the middle button. Moving the pointer out, moving focus out or pressing Escape releases an inline drawing. In full screen the drawing keeps these gestures.
 - A swipe scrolls the article. Tap first to pan with one finger or zoom with two. Tap outside an inline drawing to scroll the article again.
-- **Explore …**, or double-click, double-tap or Shift+Enter on a component with a child: open the child in the same frame. The bar above the drawing names the current view. Choose the name for the path you followed and the index of all views. **Up** returns one layer; Escape closes an open path or detail first, then goes up. Browser Back restores the path, selection and per-view camera. A direct link starts its own path.
-- **More detail**, or the same gestures on a leaf: opens the full record. **Return to canvas**, or Escape from the source section, restores the selected element and reading position.
-- **About this diagram** shows the special line styles in use. **Diagram text and settings** holds the view description, notes, **Color key**, settings and complete records.
+- Structured and spatial layouts (kanban, deployment, UML class, database schema, architecture delta, loop, exploded axonometric) open at their top left when they do not fit whole.
 - The minimap shows every component and the selection. A rectangle marks the visible area only when the drawing extends beyond the frame. Turn off **Show minimap** to hide the map. Click a component to select it, or empty space to reposition the camera. With focus: canvas keys; Enter selects the component under the camera center.
-- Print: an all-assurance-case book prints its full outline, including statements, statuses, evidence paths and full SHA-256 digests. Other books print every drawing and its complete records.
+
+### Open a child view or full record
+
+Choose **Open** followed by the child's title in the inspector, or double-click, double-tap or press Shift+Enter on the component. A child view opens in the same frame. On an arrow or a component without a child, the same gestures open the full record. For a double tap, lift your finger and touch the same box or arrow again in less than 400 ms. Another press or a key interrupts the pair.
+
+Choose the current view's title in the top bar for **All views** and, from the third level down, the **Path**. A single-view assurance case shows its title as plain text.
+
+- From a child, choose **Up to** followed by the parent's title at the left of the top bar. Escape closes an open menu, panel or selection before going up.
+- From the source section, **Return to canvas** or Escape restores the selected element and reading position.
+- Browser Back restores the path, selection and per-view camera. A direct link starts its own path.
+
+### Keys, settings and full screen
+
+**Key**, the information icon, explains special line styles or opens an assurance case's **Case key**. A figure without special lines, such as a board, has no line key. **Text and settings** holds **Color key**, settings and complete records.
+
+| Figure | Control placement | Description and notes |
+| --- | --- | --- |
+| Several views or any assurance case | **Key** in the top bar, its slot retained when a view hides it. **Enter full screen** at the right end of that bar. | In **Text and settings** |
+| Any other single view | No top bar. **Key** when present and **Enter full screen** precede **Text and settings** in the bottom bar. | Description above the drawing, notes below |
+
+Only one menu or panel opens at a time. Pressing outside, selecting another control or moving focus out of the figure closes it without redirecting focus. Escape returns focus to its opener. In full screen, the first Escape closes an open menu or panel and the next exits. Firefox exits native full screen immediately and closes the panel too; in window-filling mode, the first Escape closes the panel.
+
+Controls normally measure 44 px. Below a frame width of 392 px, both bars keep their slots and order with 40 px icon targets, a 44 px title height and a 40 × 32 px minimap. Below 328 px, icon targets measure 36 px and the bottom bar omits the minimap. The same sizes apply to **Outline** and **Diagram** in an assurance case. Diagram Studio's preview uses the arrangement in the Studio guide.
+
+### Print and motion
+
+- Print: a diagram with only assurance-case views prints its full outline, including statements, statuses, evidence paths and full SHA-256 digests. Other diagrams print every drawing and its complete records.
 - Motion: a brief, interruptible outline cue marks the newly selected part or view; native geometry does not move. Reduced motion, or Studio's **Navigation motion** off, retains selection and path without animation. No autoplay.
 - Zoom preserves native world coordinates. Context descriptions remain selectable HTML.
 - Technical text: disclosed platform monospace fallback. Headings and prose: packaged CritX.AI faces.
 
 ## Palette mapping
 
-`regen diagram` and Diagram Studio use the same Triadic default. Choose **Color by** in the Studio and export a reusable configuration for `--config`. The browser runs the same Rust palette engine through WASM.
+[Styling diagrams](../diagram-styling.md#set-the-appearance-and-colors) shows how to configure and [inspect a palette](../diagram-styling.md#read-the-colors). `regen diagram` and Diagram Studio use the same Triadic default. Choose **Color by** in the Studio and export a reusable configuration for `--config`. The browser runs the same Rust palette engine through WASM.
 
 Mapping sources:
 
@@ -221,7 +395,7 @@ Rules:
 - Color sources: literal RGB, six harmonies (analogous, complementary, split complementary, triadic, tetradic and monochrome) and deterministic seeded variation. Pin individual tones when automatic derivation is not enough.
 - The `brand` design is the palette of this guide’s own figures, not for a user’s diagrams.
 - ReGen derives readable fills, strokes and labels for both appearances; the exact selected RGB remains in the configuration.
-- An explicit configuration palette wins over the book's optional palette.
+- An explicit configuration palette wins over the diagram’s optional palette.
 - A reusable export sets `view` to `null`: no accidental reading position.
 - The **Color key** explains the deciding category, rule or override.
 - Selection and Vicinity change the view, never the authored palette.
@@ -243,8 +417,8 @@ Downloads:
 
 Actions:
 
-- **Browse diagrams**: native light and dark preview cards for all fourteen diagram families and a palette-mapping example. **Open** a card to work with its source.
-- Replacing a changed book requires explicit confirmation; export first.
+- **Browse diagrams**: native light and dark preview cards for the fourteen diagram families in the Studio gallery and a palette-mapping example. **Open** a card to work with its source.
+- Replacing a changed diagram requires explicit confirmation; export first.
 - **Edit current view and selection**: the selected component's or relationship's text, the view size or a supported direction.
 - **Edit full diagram JSON**: topology, nested views, table columns, class members and other typed data.
 - **Apply** sends the complete source to Rust; refused input keeps the draft and last valid preview. **Restore** recovers the admitted source.
@@ -255,7 +429,8 @@ Actions:
 
 ## Embedding API
 
-- Markdown fence: in ReGen Markdown, an exact `regen-diagram` code fence contains a complete `regen.diagram/1` book. Adapter rules: [Component fences](documentation.md#component-fences).
+- Markdown fence: `regen-diagram` embeds a complete `regen.diagram/1` diagram. `regen-mermaid` and `regen-plantuml` opt into portable source parsing. Adapter rules: [Component fences](documentation.md#component-fences).
+- Rust exchange: `regen_render::diagram::exchange::read` takes a `Notation`, the source bytes, limits and a cancellation handle. Its result exposes the validated `book` and text `origins`. Pass that diagram to `exchange::write` with the target notation and optional view ID, or use `render_book_fragment_at` for an embedded drawing.
 - Rust fragment: enable `regen-render/diagram`, call `render_fragment`.
 - `render` provider: the complete provider, when native output planning, exact source custody and installation are required.
 
@@ -271,7 +446,7 @@ let fragment = regen_render::diagram::render_fragment(
 - Neither call resizes the surrounding canvas or changes source geometry, palette rules or authored content.
 - Editing an embedded diagram: change the JSON or Markdown source and use the [development service](documentation.md#development-service).
 
-## Display options
+### Display options
 
 `render_fragment_with_context(source, scope, initial, &context, limits, cancel)` accepts a closed `regen_render::viewport::Context`, schema `viewport::CONTEXT_SCHEMA` ([`viewport-context.schema.json`](../../crates/regen-render/contracts/viewport-context.schema.json)).
 
@@ -292,9 +467,9 @@ let fragment = regen_render::diagram::render_fragment(
 - Each fragment keeps the supplied context in an inert `data-rgv-context` template and the resolved options on each view.
 - Calling the explicit API: capture the context bytes in the owning adapter's configuration and resource identity.
 
-## Events
+### Events
 
-All three bubble.
+All three events bubble. Only the full-record request allows a host to replace the default behavior.
 
 - `regen:diagram-select`, detail `{view, node: string|null, edge: string|null}`: after a selection or a clear. Not cancelable.
 - `regen:diagram-view`, detail `{view}`: on a view change. Not cancelable.
@@ -324,6 +499,6 @@ Observed members (one render of `examples/diagrams/graph/architecture.json`):
 - `assets[]`: `id`, `sha256`, `byte_length` per embedded resource
 - `evidence_status`: `presentation-not-evidence`
 
-## Qualification targets
+### Qualification targets
 
-Targets, separate qualification work and recipes: [Qualification and testing](qualification.md#check-recipes).
+Use the [qualification recipes](qualification.md#check-recipes) to compare installed payloads with the receipt. Exercise camera movement, keyboard navigation and print on the rendered page; the receipt records geometry, not browser behavior.

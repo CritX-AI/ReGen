@@ -1,43 +1,43 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Installation and recovery
 
-> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Install ReGen and convert a file](../start.md).
+> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-**Use this page to:** read an installation observation, pick the permitted next action or `regen recover` action, and know host limits.
+On exit 8, stop writing to the destination. Check the final [installation state](#installation-states), even if the transformation completed. If a journal remains, run `regen recover --root ROOT --output DIR --action observe --json` before choosing a [recovery action](#recover-actions).
+
+This page covers installation of generated files. For the `regen` program, install the `regen-cli` package with `cargo install --locked regen-cli`. For a prebuilt executable or the tested systems, see [Install ReGen](../start.md#install).
 
 ## Evaluation versus installation
 
-- Evaluation: provider writes provisional streams through declared bounded sinks.
-- Completion needs complete output inventory, exact identities, selected validation, no poisoned or unfinished stream.
-- Installation is observed separately ([states](#installation-states)); file present in output is not success.
-- Exit codes, output channels: [CLI contract](cli.md#exit-codes).
+During evaluation, the provider writes provisional streams through declared, bounded sinks. Completion requires the full output inventory, exact identities, the selected validation and no poisoned or unfinished stream. Installation has a separate [outcome](#installation-states). The presence of a file alone does not establish success. See the [CLI contract](cli.md#exit-codes) for exit codes and output channels.
 
-## Acceptance checks
+### Acceptance checks
 
-`StagingSink` accepts declared opaque or custom outputs; assumes no concrete data parser.
+`StagingSink` accepts declared opaque or custom outputs without assuming a particular data parser. It checks unique handles and IDs, aggregate and per-stream bytes, total streams (including ended streams), simultaneous open streams, buffer capacities and replacement peaks, diagnostics, completion and required outputs. A failed operation poisons the sink even if the provider ignores the error and reports completion.
 
-- Sink bounds: unique handles and IDs; aggregate output bytes; per-stream bytes; total streams, already-ended included; simultaneous open streams; allocated buffer capacities and replacement peaks; diagnostics; completion; required output completeness.
-- Failed operation poisons sink even if provider ignores error and returns completed.
-- DAG acceptance enforces aggregate byte, stream and diagnostic bounds across successive nodes, and actual per-node output cardinalities.
-- Host destinations, not provider names, authorize output paths.
-- Installation maps every accepted output exactly once; never silently discards artifacts. Intentional final-subset selection creates separately scoped accepted generation.
-- Portable-target admission rejects ASCII case collisions, path-prefix conflicts, trailing-dot ambiguity, reserved device names.
+Across successive nodes, the DAG checks aggregate byte, stream and diagnostic limits and each node's actual output cardinality. The host authorizes destinations independently of provider names. It rejects ASCII case collisions, path-prefix conflicts, trailing-dot ambiguity and reserved device names.
+
+Installation maps each accepted output exactly once. To install only a final subset, create a separately scoped accepted generation.
 
 ## Payload custody
 
-- Default: `ProviderRegistry` uses bounded `PayloadStore::memory()`.
-- File-backed, explicit only: `registry.set_payload_store(root.payload_store("new-relative-spool", limits)?)`, also inside JSON and executable composition callbacks via `&ProviderRegistry`; CLI `--payload-spool NEW_RELATIVE_DIRECTORY` ([expert commands](cli.md#expert-commands)). No temporary-directory, environment or `PATH` selection, assurance capture included.
-- `StagingSink::new`: memory mode. `StagingSink::with_store`: explicit store.
-- Spool directory: new, under authorized root, existing private stable parent, disjoint from installation, output, stage, backup and journal trees.
-- Ordinary and assurance capture share one immutable payload implementation and registry's selected store with generated outputs and format-check Reports.
-- Held `open_build_inputs` ingress avoids earlier whole-input capture. Evaluator hashes and freezes exact streams once in 64 KiB blocks; verifies declared length, EOF, digest, cancellation; keeps no whole-data `Vec` in file mode.
-- Bounded materializations: policy, configuration, schema, declaration reads.
+`ProviderRegistry` defaults to bounded `PayloadStore::memory()`. Use `StagingSink::new` for memory mode or `StagingSink::with_store` to choose a store explicitly. Ordinary and assurance capture use the same immutable payload implementation and registry store as generated outputs and format-check Reports.
+
+For file-backed payloads, call `registry.set_payload_store(root.payload_store("new-relative-spool", limits)?)`, also available through `&ProviderRegistry` in JSON and executable composition callbacks. The CLI equivalent is `--payload-spool NEW_RELATIVE_DIRECTORY` ([expert commands](cli.md#expert-commands)). Choose a new directory under the authorized root, with an existing private, stable parent. Keep it separate from the installation, output, stage, backup and journal trees. Neither ordinary nor assurance capture selects a store through a temporary directory, environment or `PATH`.
+
+### Account for live payloads
+
+With held `open_build_inputs` handles, the evaluator can hash and freeze exact streams once in 64 KiB blocks without an earlier whole-input capture. It checks declared length, EOF, digest and cancellation. File mode keeps no whole-data `Vec`; reads of policies, configurations, schemas and declarations still require bounded materialization.
+
 - Separate ceilings: original input/resource totals; accepted-output totals.
 - `spool_bytes`: shared by all live source and output payload files; also bounded by each writer's effective selected limit. Failed partial appends stay charged until confirmed payload cleanup.
 - File count: at most store's `artifacts + resources + streams`, and `4096 * live_files <= min(store_memory, effective_memory) / 16`.
 - Held physical ingress independently admits `artifacts + resources` entries, 4096 bytes per entry, within memory/16.
 - Memory payloads: capacities and replacement peaks share memory/4; source snapshot bytes also within memory/8.
 - Sink and DAG metadata, per-stream, aggregate, diagnostic and completion bounds still apply. All are ceilings, not a promise that every combined maximum fits.
+
+### Read and release payloads
+
 - `AcceptedArtifact::read_at(offset, buffer)` streams held bytes. `read_bytes(maximum, cancellation)` checks caller maximum, borrows already-charged memory without copying. `AcceptedGeneration` implements `ArtifactReader`.
 - Owned materialization also admits creating invocation's memory/8 limit, actual `Vec` capacity included; no silent materialization of a large file.
 - Streaming consumers: inventory verification, generated and inverse readers, installation. Installation hashes bytes written into owned stage before commit, then keeps readback, journal and recovery path.
@@ -48,40 +48,47 @@
 
 ## Byte ledger
 
-`regen_core::ByteLedger`: one explicit, effect-free logical envelope for composed native custody; no filesystem, parser or web dependency.
+Use `regen_core::ByteLedger` when several native components must charge retained bytes to one allowance. The ledger has no filesystem, parser or web dependency. It accounts for reservations, not machine-wide disk use, RSS or measured peaks. Memory, metadata and stream limits still apply independently.
 
 - Share: pass same ledger to `PayloadStore::memory_shared(limits, ledger)` or `root.payload_store_shared(name, limits, ledger)` and to extension scratch owners. Independent default constructors select independent scopes.
 - Cloned handles do not reserve again; actual owned payload or evidence copies, and sort headers and rows, do.
 - Every accepted generation retains its store's ledger (`generation.custody()`).
-- Install precharge, before effects: whole new stage, old output's backup/recovery transition, exact journal, besides still-live payloads. Reservation stays while journal remains.
-- Release: only an explicit successful `recover_shared(output, Cleanup, limits, &ledger)`, after exact readback, owned recovery-file cleanup and parent synchronization; output tree then crosses into durable caller custody. `Observe`, `FinishNew`, `RestoreOld` and failed or uncertain cleanup keep reservation.
+
+### Retain the reservation through recovery
+
+Before changing files, the installer reserves space for the whole new stage, the old output's backup and recovery transition, and the exact journal, in addition to live payloads. The reservation stays while the journal remains.
+
+Only a successful `recover_shared(output, Cleanup, limits, &ledger)` releases the reservation. It requires exact readback, cleanup of owned recovery files and parent synchronization before the caller takes custody of the durable output. `Observe`, `FinishNew`, `RestoreOld` and failed or uncertain cleanup keep the reservation.
+
 - Live handles reopened on same explicitly authorized root share custody and reject cross-ledger reuse. Dropping last unresolved owner poisons further admission instead of manufacturing capacity.
 - After restart or loss of all handles, `recover_shared` re-admits actual retained journal, stage and backup bytes and any renamed new output before recovery effects. Unchanged old durable output is not newly charged.
 - Recovery admission failures perform no recovery effects. Later failures keep existing layout reservation: corrected explicit action can proceed without poisoning unrelated custody.
 - Standalone `recover` uses retained custody or new independent scope; composed callers select `recover_shared` explicitly.
 - `regen-db` offline consumer: reserves each final physical copy; releases only at its documented file-plus-parent synchronized durable handoff. Earlier durable files remain if later copy or report fails; no directory transaction.
-- Boundary: reservation account for retained attempted bytes within one logical envelope. Not machine-wide disk or RSS, native peak measurement, independent memory, metadata and stream ceilings, persisted recovery authority or resettable allowance.
+- The ledger neither persists recovery authority nor lets a caller reset the allowance.
 
 ## Installation sequence
 
-1. Only a complete accepted generation enters the native installer; written to a sibling stage.
-2. Existing output is inventoried before replacement.
-3. Bounded private `regen.installation/2` recovery journal binds file and directory identity, empty directories included, for both complete old and new trees before commit renames.
-4. Commit renames, readback, synchronization, cleanup.
+1. Write the complete accepted generation to a sibling stage.
+2. Inventory the existing output before replacement.
+3. Bind both complete trees in a bounded private `regen.installation/2` recovery journal. The journal identifies files and directories, including empty directories, before either commit rename.
+4. Commit the renames, read back the installed tree, synchronize it and clean up.
+
+### Journal ownership and interruptions
 
 - Journal location (*observed*): `.regen-recovery-<output name>.json` beside output directory: output `ek` gives `.regen-recovery-ek.json`, `nest/out` gives `nest/.regen-recovery-out.json`. Observation's `recovery` member is this root-relative path.
 - Journal members (*observed*): `format`, `output`, `stage`, `backup`, `before`, `after`, `phase`.
 - `regen.installation/1` journals fail closed; not read as complete ownership evidence.
-- Transformation and precommit failures preserve previous output.
-- Failure after journal creation returns ordinary installation observation (old, new or uncertain, with synchronization and cleanup status) and retained recovery locator: never guessed success, universal rollback or unqualified error.
-- Cleanup never assumes shorter replacements, unaccounted empty directories or incomplete stage files belong to candidate. Unresolved ownership remains a conflict.
-- No recovery silently overwrites divergent user changes.
-- Incomplete journal stays retained; not a receipt authorizing automated cleanup.
-- Failure injection: deterministic `InstallHooks` cover stage writes, journal, rename, sync and cleanup boundaries and explicit recovery. Not a production CLI flag.
+
+Transformation and precommit failures preserve the previous output. After journal creation, a failure returns the observed outcome (old, new or uncertain), synchronization and cleanup status, and a locator for retained recovery state. Do not assume a rollback.
+
+Cleanup cannot assume that shorter replacements, unaccounted empty directories or incomplete stage files belong to the candidate. Unresolved ownership is a conflict. Recovery never silently overwrites divergent user changes. An incomplete journal stays in place and cannot authorize automated cleanup.
+
+Deterministic `InstallHooks` exercise stage writes, journal, rename, sync and cleanup boundaries and explicit recovery. Failure injection is not a production CLI flag.
 
 ## Installation states
 
-Observation: `installation` object, *observed* members `outcome` (`old`, `new`, `unchanged`, `uncertain`), `synchronized`, `cleanup_pending`, `recovery` (journal path or `null`), `error`. Ordinary commands with `--json` report `installation_initial` (install) and `installation` (final completion).
+Ordinary commands with `--json` report `installation_initial` at install time and `installation` after completion. Use the latter to decide what to do next. Its *observed* members are `outcome` (`old`, `new`, `unchanged`, `uncertain`), `synchronized`, `cleanup_pending`, `recovery` (journal path or `null`) and `error`.
 
 | Observation | Meaning | Exit | Permitted next action |
 | --- | --- | --- | --- |
@@ -94,7 +101,7 @@ Observation: `installation` object, *observed* members `outcome` (`old`, `new`, 
 | `uncertain` | Sync, readback or cleanup ambiguity after interruption or cleanup error | 8 | Retain journal; `recover --action observe`; choose one explicit action. Do not rebuild into that output |
 
 - Exit 8, ordinary commands (*observed*): result keeps `disposition: completed` and `transformation: completed`. Message text: [CLI contract](cli.md#output-channels).
-- `recovery: null` in failure: this result carries no locator, nothing more. Null path from pre-install failure wrapper does not rule out existing journal; synchronization can stay uncertain after journal removal. Inspect output and existing state; run `recover --action observe` when journal is present.
+- On failure, `recovery: null` means only that this result carries no locator. A pre-install failure can leave an existing journal untouched, and synchronization can remain uncertain after journal removal. Inspect the output and run `recover --action observe` if a journal is present.
 
 ## Receipts and automatic completion
 
@@ -114,10 +121,12 @@ Completion of an ordinary command's receipt:
 
 ```text
 regen recover --root DIR --output DIR
-    [--action observe|finish-new|restore-old|cleanup] [--json]
+    [--action observe|finish-new|restore-old|cleanup] [--capacity bounded|large] [--json]
 ```
 
-Prints JSON observation with or without `--json` (*observed*): `disposition`, `transformation: "not_run"`, `installation`, `capture_limitations`.
+Start with `observe`. Choose `finish-new` or `restore-old` only if the retained trees support that action. Keep the journal until the intended complete tree is synchronized and you can account for the obsolete trees.
+
+With or without `--json`, the command prints a JSON observation (*observed*): `disposition`, `transformation: "not_run"`, `installation`, `capture_limitations`. Recovery defaults to `bounded/2`. Use `--capacity large` if the journal or retained trees require the larger site limits; the `site` feature is not required.
 
 | Action | Effect; journal afterwards | *Observed* on complete retained receipt |
 | --- | --- | --- |
@@ -126,15 +135,18 @@ Prints JSON observation with or without `--json` (*observed*): `disposition`, `t
 | `restore-old` | Explicit choice of retained old tree; kept | Refused after `finish-new`: `recovery_conflict: refusing to overwrite present/divergent output`, exit 2 |
 | `cleanup` | Revalidates journal and layout bindings and exact installed bytes, removes receipt, synchronizes parent, releases installation lease and custody; removed | `completed`, `recovery: null`, exit 0 |
 
-- `observe` first; then `finish-new` or `restore-old` per observed retained old and new trees. No blind alternatives.
-- Keep journal until intended complete tree is synchronized and obsolete trees are safely accounted for.
 - No journal (*observed*): every action fails with `host_io: No such file or directory`, exit 7.
 - Unknown action (*observed*): `usage: unknown recovery action`, exit 2.
 - Watch output: `regen recover --root ROOT --output DIR/current --action observe --json`.
 
 ## Failure cases
 
-- Refused before installation ([state](#installation-states) `not_attempted`; codes in [CLI contract](cli.md#refusal-and-diagnostic-codes)): invalid input, missing reference, unsupported value, missing required projection path, invalid pointer, duplicate key, unsafe overlap; missing translation, invalid route, missing template prerequisite or include, rejected source, data renderer cannot represent exactly; unknown graph ID, cycle, incompatible selection or configuration; JSON `null` in JSON-to-TOML conversion or round trip; `roundtrip_relation_failed`. Fix authored source or explicit binding, then rebuild. On JSON `null`, stop chain and retain diagnostic.
+For a refusal before installation ([state](#installation-states) `not_attempted`; codes in [CLI contract](cli.md#refusal-and-diagnostic-codes)), correct the authored source or explicit binding before rebuilding. Examples include invalid input, a missing reference or required projection path, an unsupported value, an invalid pointer, a duplicate key or unsafe overlap.
+
+A renderer can refuse a missing translation, invalid route, missing template prerequisite or include, rejected source or data it cannot represent exactly. A graph can have an unknown ID, cycle, incompatible selection or configuration. A round trip can return `roundtrip_relation_failed`. For JSON `null` in a JSON-to-TOML conversion or round trip, stop the chain and retain the diagnostic.
+
+### Distinguish a failed rebuild from uncertain installation
+
 - Failed render during `watch` or `preview`: reported natively; watcher waits for source change; last good generation kept and served; no journal.
 - Installation or publication uncertainty during `watch`, or retained journal when it starts or runs: watcher stops; no retry or automatic recovery; journal and last-good files not rewritten.
 - Watch restart: does not authorize recovery or adopt old launch or refresh identity.
@@ -143,7 +155,7 @@ Prints JSON observation with or without `--json` (*observed*): `disposition`, `t
 
 ## Host authorization and durability limits
 
-- Host authorizes existing root and caller-selected relative output destinations. Path, overlap and whole-directory replacement rules: [CLI contract](cli.md#roots-paths-and-output-replacement).
+- The host authorizes the existing root and caller-selected relative output destinations. Keep exclusive control of those roots ([RG-AoU-3](../assumptions.md#ID-RG-AoU-3)). Path, overlap and whole-directory replacement rules: [CLI contract](cli.md#roots-paths-and-output-replacement).
 - `HostRoot` rejects symlink components, including links that stay inside root (*observed:* `symlink: host paths may not traverse symlinks`, exit 2).
 - Regular-file kind is checked before opening nonregular inputs, Linux FIFOs included.
 - Capture is checked and bounded: file identity, length and digest.
@@ -154,6 +166,8 @@ Prints JSON observation with or without `--json` (*observed*): `disposition`, `t
 - On Windows, install to a writable NTFS directory. ReGen opens directory handles for writing and asks Windows to flush them; it does not treat a failed flush or a non-NTFS volume as synchronized.
 
 ## Commands
+
+First create the good output with the first expert example (`--request example-json`) in the [CLI contract](cli.md#expert-commands). The failing transform below tests preservation of that output. After observation, choose only the recovery action that fits the retained state; the alternatives are not a sequence.
 
 ```sh
 # First make a good output using the transform command above. This next
@@ -172,5 +186,4 @@ cmp examples/baseline/expected.json regen-example-json/result.json
 ./target/debug/regen recover --root . --output regen-example-json --action cleanup --json
 ```
 
-- "The transform command above": first expert example (`--request example-json`) in [CLI contract](cli.md#expert-commands).
-- *Observed* 2026-11-10 with these inputs: failing command reports `duplicate_key: duplicate object member duplicate (byte 19)`, exit 2; `result.json` stays byte-identical.
+*Observed* 2026-11-10 with these inputs: the failing command reports `duplicate_key: duplicate object member duplicate (byte 19)`, exit 2; `result.json` stays byte-identical.

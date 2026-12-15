@@ -147,7 +147,8 @@ pub(super) fn decode<'a>(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Source<'a>> {
-    admit_input(bytes, limits, 256, cancel)?;
+    // The input is held while it is read; everything else is charged as it is allocated.
+    admit_input(bytes, limits, 1, cancel)?;
     let encoding = detect(bytes);
     if matches!(encoding, Encoding::Utf8) {
         return Ok(Source {
@@ -167,7 +168,7 @@ pub(super) fn decode<'a>(
     } else {
         bytes.len()
     };
-    let mut budget = Budget::new(limits, cancel, bytes.len() as u64 * 128 + 4096)?;
+    let mut budget = Budget::new(limits, cancel, bytes.len() as u64 + 4096)?;
     budget.charge(maximum)?;
     let mut text = String::new();
     text.try_reserve_exact(maximum)

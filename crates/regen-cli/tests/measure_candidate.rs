@@ -689,7 +689,7 @@ fn supplied_output_is_measured_independently_of_the_checked_conversion()
         (
             Some(&json!("yaml-to-toml-checked")),
             Some("pair"),
-            Some(&Value::Null),
+            None,
             Some(&json!("yaml-to-toml-checked")),
             Some("independent")
         )

@@ -1,8 +1,15 @@
 # Executable adapters
 
-Step 5 of the skill in full. An executable adapter needs a `regen` built with the feature `executable`, outside the default build.
+An executable adapter needs the `executable` feature, outside the default build. Work from the matching ReGen source tree. With the registration and descriptor under `ROOT`, inspect the binding before launching any process:
 
-## For executables, close the actual runtime and wire boundary
+```sh
+regen executable-identity --root ROOT --registration registration.json \
+  --adapter-descriptor descriptor.json --json
+```
+
+Check the returned closure against the selected originals. `execution: not_run` and `native_controls: not_launched` are expected here. For a real run use `executable-build` with the selected plan, operation bindings and original artifacts. Use `executable-assure` only with a separately prepared assurance experiment. Capture the host's invocation and process observations, not just the provider's final report.
+
+## Bind the runtime and wire protocol
 
 Follow `docs/agents/adapters.md`, “Registration and identity”, “Frames”, “Admission and acceptance rules”, and “Platform support cells”.
 - Register only an executable the owner supplied at planning, and bind its `regen.local-executable/2` registration explicitly: canonical absolute executable, fixed argv, exact static descriptor, native target/isolation, required `address_space_bytes`, and every interpreter/script/import/runtime/asset member with observed length/hash. Use `provider.identity()` or `regen executable-identity` for the actual closure encoding; do not guess it. That command needs a `regen` built with the non-default `executable` feature; a build without it refuses with `executable_unavailable`, exit 3. Changed members/argv/policy require renewed bindings. Catalog metadata never grants execution rights.

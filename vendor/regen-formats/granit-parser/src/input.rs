@@ -213,6 +213,20 @@ pub trait Input {
         true
     }
 
+    /// Hide the input beyond the next `bytes` UTF-8 bytes (rounded down to a character boundary)
+    /// until [`Input::unfence`], so that reading sees the end of input there. Returns the byte
+    /// offset of the fence, or `None` where this input cannot hide its rest or has fewer bytes
+    /// left; the default cannot.
+    #[inline]
+    fn fence(&mut self, bytes: usize) -> Option<usize> {
+        let _ = bytes;
+        None
+    }
+
+    /// Show the input hidden by [`Input::fence`] again.
+    #[inline]
+    fn unfence(&mut self) {}
+
     /// Take a terminal error reported by the underlying source.
     ///
     /// Infallible inputs use the default implementation. Fallible streaming inputs latch their

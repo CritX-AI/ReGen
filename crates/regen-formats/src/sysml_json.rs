@@ -30,9 +30,6 @@ fn project(
     let doc = crate::json::Document::parse_with_cancel(bytes, limits, cancel)?;
     read::view(capture, &doc, limits, cancel)
 }
-fn values(view: &View, limits: &Limits, cancel: &dyn Cancellation) -> Result<Vec<u8>> {
-    view_json::write(view, "sysml", limits, cancel)
-}
 impl Format for SysmlJson {
     const NAME: &'static str = "sysml-json";
     const PROFILE: Profile = Profile::SysmlJson;
@@ -88,10 +85,15 @@ impl Format for SysmlJson {
     }
     fn to_view(
         bytes: &[u8],
-        _: &Context<'_>,
+        context: &Context<'_>,
         limits: &Limits,
         cancel: &dyn Cancellation,
     ) -> Result<View> {
+        if let Some(view) =
+            crate::requirements::validated(Profile::SysmlJson, bytes, context, limits)
+        {
+            return Ok(view);
+        }
         project(bytes, true, limits, cancel)
     }
     fn from_json(
@@ -171,7 +173,7 @@ impl Format for SysmlJson {
             write::generate(view, limits, cancel)?
         };
         let returned = project(&bytes, captured.is_some(), limits, cancel)?;
-        if values(view, limits, cancel)? != values(&returned, limits, cancel)? {
+        if !view_json::same(|| view, || &returned, "sysml", limits, cancel)? {
             return Err(write::shape(
                 "the element graph and projected requirements must agree; remove unsupported values or correct the graph",
             ));

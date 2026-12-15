@@ -304,7 +304,26 @@ pub fn normalization_in(
         source == output,
         values_equal_in(profile, source, output, context, limits, cancel)?,
     );
-    Ok(vec![
+    Ok(normalization_results(
+        bytes,
+        values,
+        again == output,
+        step,
+        layers,
+        from,
+    ))
+}
+/// Present the three normalization laws from the observed comparisons.
+#[must_use]
+pub fn normalization_results(
+    bytes: bool,
+    values: bool,
+    idempotent: bool,
+    step: &str,
+    layers: [&str; 2],
+    from: &[&str],
+) -> Vec<Metric> {
+    vec![
         law(
             Metric::verdict("fidelity.bytes", verdict(bytes)).relation("bytes"),
             step,
@@ -312,7 +331,7 @@ pub fn normalization_in(
             from,
         ),
         law(
-            Metric::verdict("normalize.idempotent", verdict(again == output)).relation("bytes"),
+            Metric::verdict("normalize.idempotent", verdict(idempotent)).relation("bytes"),
             step,
             &layers[1..],
             from,
@@ -328,5 +347,5 @@ pub fn normalization_in(
             step,
             from,
         ),
-    ])
+    ]
 }

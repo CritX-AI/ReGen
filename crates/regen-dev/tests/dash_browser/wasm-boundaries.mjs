@@ -27,10 +27,9 @@ export function boundaryModule(kind = 'trap', { pages = 16, maximum = 1024, vers
     ]))]);
 }
 export async function withBoundaryModule(observed, wasm, digest) {
-  const identity = JSON.parse(new TextDecoder().decode(observed.identityBytes));
+  const identity = structuredClone(observed.identity);
   identity.wasm_module = { bytes: wasm.length, sha256: await digest(wasm) };
-  const identityBytes = encoder.encode(JSON.stringify(identity));
   const observations = new Map(observed.observations);
   observations.set('wasm_module', { binding: identity.wasm_module, bytes: wasm });
-  return { identityBytes, identityArtifact: { ...observed.identityArtifact, bytes: identityBytes.length, sha256: await digest(identityBytes) }, observations, identity };
+  return { observations, identity };
 }

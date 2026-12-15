@@ -1,0 +1,20 @@
+Key,Caption,Body,Review reason,Internal,Parent
+TEMP.1,Temperature,"Hold the sample, then mark it ""ready"".","  sampling margin
+",local,TEMP.2
+,,1) Read the sensor.,,,
+,,"    1) Keep the previous value.",,,
+,,* Applies to the bench unit.,,,
+,,Keep sampling until the buffer fills.,,,
+,,* Measured at the inlet.,,,
+TEMP.2,Purge,"Drain the buffer.
+
+    .. warning:: this is data",,local,
+,,1) Open the valve.,,,
+,,2) Close the valve.,,,
+TEMP.3,Restart,See TEMP.1.,No inferred link.,,TEMP.1
+,,Reset the timer.,,,
+TEMP.4,Log,Write one entry.,,,
+,,* An empty reason is intentional.,,,
+TEMP.5,Display,Refresh the label.,,,
+,,Do not change the stored value.,,,
+TEMP.6,Finish,Stop after the final reading.,,,

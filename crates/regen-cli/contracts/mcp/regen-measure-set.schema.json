@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:regen:cli:mcp:regen-measure-set:2",
+  "$id": "urn:regen:cli:mcp:regen-measure-set:3",
   "title": "Measure a frozen set of cases",
-  "description": "Measure each case as regen_measure does. Refused, held and missing cases stay in the denominator. expect_population pins the set.",
+  "description": "Measure each case as regen_measure does. Refused, held and missing cases stay counted; expect_population pins the set.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -124,6 +124,13 @@
     "loss": {
       "$ref": "#/$defs/artifact"
     },
+    "evidence": {
+      "enum": [
+        "none",
+        "summary",
+        "complete"
+      ]
+    },
     "capacity": {
       "enum": [
         "bounded",
@@ -131,10 +138,8 @@
       ]
     },
     "records": {
-      "enum": [
-        "auto",
-        "compact"
-      ]
+      "type": "string",
+      "maxLength": 32
     },
     "conversion": {
       "type": "string",

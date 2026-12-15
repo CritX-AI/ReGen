@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
-//! Pure artifact scheduling is separate from host capture and installation.
+//! Evaluate a graph of supplied providers and install its outputs as one generation.
+//!
+//! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
+//! with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
 pub mod assurance;
 #[cfg(feature = "json")]
 pub mod baseline;
@@ -18,6 +21,8 @@ pub mod memo;
 pub mod operations;
 mod payload;
 pub use payload::PayloadStore;
+#[cfg(all(test, feature = "json"))]
+mod node_preparation_tests;
 mod output_metadata;
 mod snapshot;
 #[cfg(feature = "json")]
@@ -26,6 +31,7 @@ pub mod text;
 pub mod verification;
 #[cfg(feature = "json")]
 pub mod wire;
+use regen_core::site_accounting::{self as accounting, admit_count};
 use regen_core::{
     ArtifactReader, ArtifactStorage, BindingStorage, Cancellation, Error, OutputSink, Result,
     SinkError, StreamHandle, contracts::*, sha256,
@@ -38,13 +44,150 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const COMMON_SCHEMA_SHA256: &str =
     "2eac8988b4a43f9cd0555b29edd9ea3db2bb014ff845954a3f9189405cb03f4c";
 pub const PROFILES_SHA256: &str =
-    "64bf6137bb749ea8e5d2aad267b6bf2b2eed160b84b0d6210eef3f2db5af614c";
+    "fe32712ee3658fa80e33e1cd3568a787f57cb28d25c51737773f7e281fc14fe7";
 pub const OUTPUT_DECLARATION_ROLE: &str = "output-declaration";
+/// Validate a detached JSON report against its supplied offline contract.
+/// Only the same schema vocabulary used by the build host is admitted.
+///
+/// # Errors
+/// Refuses malformed or oversized reports and any mismatch with the schema.
+pub fn validate_report_schema(schema: &[u8], report: &[u8], limits: &Limits) -> Result<()> {
+    let schema = control::parse(schema, limits)?;
+    let report_limits = Limits {
+        control_bytes: limits.report_bytes,
+        ..*limits
+    };
+    let schemas = control::Schemas::new()?;
+    if schemas.supplied_object_bytes(
+        &schema,
+        report,
+        &[],
+        &report_limits,
+        &regen_core::NeverCancel,
+    )? {
+        return Ok(());
+    }
+    schemas.supplied(&schema, &control::parse(report, &report_limits)?, &[])
+}
+
+#[test]
+fn report_schema_checks_rows_larger_than_the_control_budget() -> Result<()> {
+    let schema = br#"{"type":"object","additionalProperties":false,"required":["text"],"properties":{"text":{"type":"string"}}}"#;
+    let limits = Limits {
+        control_bytes: schema.len() as u64,
+        ..Limits::bounded()
+    };
+    let report = format!(r#"{{"text":"{}"}}"#, "x".repeat(256));
+    validate_report_schema(schema, report.as_bytes(), &limits)?;
+    assert!(validate_report_schema(schema, br#"{"text":5}"#, &limits).is_err());
+    let tight = Limits {
+        report_bytes: 16,
+        ..limits
+    };
+    assert!(validate_report_schema(schema, report.as_bytes(), &tight).is_err());
+    Ok(())
+}
+/// Role of the one resource that carries all output declarations of a node:
+/// JSON Lines (`application/x-ndjson`), one declaration per line in generation
+/// order, each checked as a single `output-declaration` resource is.
+pub const OUTPUT_DECLARATION_TABLE_ROLE: &str = "output-declaration-table";
+/// Media type of an output declaration table.
+pub const OUTPUT_DECLARATION_TABLE_MEDIA: &str = "application/x-ndjson";
+pub use regen_core::site_accounting::{DECLARATION_ENTRY_BYTES, declaration_table_bytes};
+/// Name a declaration table's entry in a refusal about it.
+fn table_entry(mut error: Error, position: usize, id: Option<&str>) -> Error {
+    error.message = match id {
+        Some(id) => format!(
+            "output declaration table entry {position} ({id}): {}",
+            error.message
+        ),
+        None => format!(
+            "output declaration table entry {position}: {}",
+            error.message
+        ),
+    };
+    error
+}
+fn checked_entry(
+    bytes: &[u8],
+    position: usize,
+    limits: &Limits,
+    schemas: &control::Schemas,
+) -> Result<DeclarationStorage> {
+    let value = control::parse(bytes, limits).map_err(|e| table_entry(e, position, None))?;
+    let named = |error| table_entry(error, position, value.get("id").and_then(|id| id.as_str()));
+    let declaration = DeclarationStorage::from_json(bytes).map_err(named)?;
+    schemas.check("OutputDeclaration", &value).map_err(named)?;
+    Ok(declaration)
+}
+/// Each entry of a declaration table, by position from 1, after its count and
+/// its encoded size are admitted and its decoded storage is charged to
+/// `charged` against the build's share for output declarations.
+fn table_entries(
+    bytes: &[u8],
+    limits: &Limits,
+    charged: &mut u64,
+    mut entry: impl FnMut(usize, &[u8]) -> Result<()>,
+) -> Result<()> {
+    let body = bytes.strip_suffix(b"\n").unwrap_or(bytes);
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    for (index, line) in body.split(|b| *b == b'\n').enumerate() {
+        let position = index + 1;
+        admit_count(
+            "output declaration table entries",
+            position as u64,
+            limits,
+            |candidate| candidate.outputs,
+        )?;
+        if line.is_empty() || line.len() as u64 > DECLARATION_ENTRY_BYTES {
+            return Err(table_entry(
+                Error::invalid(
+                    "output_declaration_table",
+                    format!(
+                        "{} bytes; an entry is one declaration of 1 to {DECLARATION_ENTRY_BYTES} bytes",
+                        line.len()
+                    ),
+                ),
+                position,
+                None,
+            ));
+        }
+        // Decoded strings occupy no more bytes than their wire form.
+        *charged = charged.saturating_add(accounting::declaration_charge(
+            2 * size_of::<DeclarationStorage>() as u64,
+            line.len() as u64,
+        ));
+        admit_count(
+            "decoded output declaration bytes",
+            *charged,
+            limits,
+            accounting::declaration_share,
+        )?;
+        entry(position, line)?;
+    }
+    Ok(())
+}
 pub(crate) fn bounded_json<T: Serialize>(value: &T, maximum: u64) -> Result<Vec<u8>> {
+    bounded_json_named(
+        value,
+        maximum,
+        "serialized metadata bytes",
+        "reduce the metadata",
+    )
+}
+
+fn bounded_json_named<T: Serialize>(
+    value: &T,
+    maximum: u64,
+    budget: &str,
+    remedy: &str,
+) -> Result<Vec<u8>> {
     let mut writer = regen_core::BoundedBytes::new(maximum);
     serde_json::to_writer(&mut writer, value).map_err(|e| {
         if e.is_io() {
-            Error::limit("serialized report bytes")
+            Error::limit(format!("{budget}: {e}; {remedy}"))
         } else {
             Error::invalid("report", e.to_string())
         }
@@ -64,6 +207,24 @@ pub struct DeclarationStorage {
     maximum_bytes: u64,
 }
 impl DeclarationStorage {
+    fn strings(&self) -> u64 {
+        (self.id.capacity()
+            + self.role.capacity()
+            + self.media_type.capacity()
+            + self.profile.id().len()
+            + self.profile.version().len()
+            + self.profile.digest().len()
+            + self.kind.capacity()) as u64
+    }
+
+    fn retained_charge(&self) -> u64 {
+        // Owned decoded declaration; growth slack, producer index and node position.
+        accounting::declaration_charge(
+            (2 * size_of::<Self>() + size_of::<(String, usize)>() + size_of::<usize>()) as u64,
+            self.strings() + self.id.len() as u64,
+        )
+    }
+
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
         let declaration: Self = serde_json::from_slice(bytes)
             .map_err(|e| Error::invalid("output_declaration", e.to_string()))?;
@@ -194,9 +355,18 @@ pub struct AcceptedArtifact {
     kind: String,
 }
 impl AcceptedArtifact {
+    /// Read held bytes. Disk-staged products can be read before their
+    /// installation takes custody of the files.
+    ///
+    /// # Errors
+    /// Refuses an offset outside the payload and changed or unavailable bytes.
     pub fn read_at(&self, offset: u64, buffer: &mut [u8]) -> Result<usize, regen_core::ReadError> {
         self.payload.read_at(offset, buffer)
     }
+    /// Materialize held bytes under `maximum`; memory-backed bytes are borrowed.
+    ///
+    /// # Errors
+    /// Refuses unavailable or changed bytes, cancellation, and excess length or memory.
     pub fn read_bytes(
         &self,
         maximum: u64,
@@ -236,10 +406,36 @@ impl AcceptedArtifact {
 pub struct AcceptedGeneration {
     request_id: String,
     outputs: Vec<AcceptedArtifact>,
+    // Positions in output ID order; construct only once the output list is complete.
+    by_id: Vec<usize>,
     report_maximum: u64,
     custody: regen_core::ByteLedger,
 }
 impl AcceptedGeneration {
+    fn new(
+        request_id: String,
+        outputs: Vec<AcceptedArtifact>,
+        report_maximum: u64,
+        custody: regen_core::ByteLedger,
+    ) -> Self {
+        let mut by_id: Vec<_> = (0..outputs.len()).collect();
+        by_id.sort_unstable_by_key(|&index| outputs.get(index).map(|a| a.metadata.id()));
+        Self {
+            request_id,
+            outputs,
+            by_id,
+            report_maximum,
+            custody,
+        }
+    }
+
+    fn output_position(&self, id: &str) -> Option<usize> {
+        self.by_id
+            .binary_search_by_key(&Some(id), |&i| self.outputs.get(i).map(|a| a.metadata.id()))
+            .ok()
+            .and_then(|position| self.by_id.get(position).copied())
+    }
+
     pub fn custody(&self) -> &regen_core::ByteLedger {
         &self.custody
     }
@@ -247,7 +443,7 @@ impl AcceptedGeneration {
         &self.outputs
     }
     pub fn get(&self, id: &str) -> Option<&AcceptedArtifact> {
-        self.outputs.iter().find(|a| a.metadata.id() == id)
+        self.output_position(id).and_then(|i| self.outputs.get(i))
     }
     /// The exact shared OutputInventory fields. Unknown disclosure is explicit:
     /// this baseline makes no inverse/assurance claim for selected source data.
@@ -344,6 +540,10 @@ struct Stream {
 /// Bounded output acceptance. No destination paths enter the provider-facing sink.
 pub struct StagingSink<'a> {
     declarations: &'a [DeclarationStorage],
+    /// Each declaration's position by identifier (identifiers are unique).
+    index: BTreeMap<&'a str, usize>,
+    /// Streams begun and not yet ended.
+    open: u64,
     streams: Vec<Stream>,
     started: BTreeSet<String>,
     total: u64,
@@ -360,11 +560,21 @@ pub struct StagingSink<'a> {
     diagnostic_memory_maximum: u64,
     retained_diagnostics: Vec<Box<serde_json::value::RawValue>>,
     failure: Option<SinkError>,
+    failure_detail: Option<Error>,
     failed: bool,
     open_maximum: u64,
     report_maximum: u64,
     store: PayloadStore,
     limits: Limits,
+}
+impl std::fmt::Debug for StagingSink<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StagingSink")
+            .field("bytes", &self.total)
+            .field("streams", &self.streams.len())
+            .field("failed", &self.failed)
+            .finish_non_exhaustive()
+    }
 }
 impl<'a> StagingSink<'a> {
     pub fn new(declarations: &'a [DeclarationStorage], limits: &Limits) -> Result<Self> {
@@ -376,19 +586,32 @@ impl<'a> StagingSink<'a> {
         store: PayloadStore,
     ) -> Result<Self> {
         limits.validate()?;
-        if declarations.len() as u64 > limits.outputs {
-            return Err(Error::limit("output count"));
-        }
-        let metadata = (declarations.len() as u64)
-            .checked_mul(4096)
-            .ok_or_else(|| Error::limit("staging metadata"))?;
-        if metadata > limits.memory_bytes / 8 {
-            return Err(Error::limit("staging metadata"));
-        }
-        let mut ids = BTreeSet::new();
-        for d in declarations {
+        admit_count(
+            "node output declarations",
+            declarations.len() as u64,
+            limits,
+            |candidate| candidate.outputs,
+        )?;
+        let metadata = declarations.iter().fold(0u64, |sum, d| {
+            // Writer and payload storage have an independent charge; reserve
+            // Stream growth slack, the declaration, and both lookup keys here.
+            sum.saturating_add(d.retained_charge())
+                .saturating_add(accounting::declaration_charge(
+                    (2 * size_of::<Stream>() - size_of::<payload::Payload>()
+                        + size_of::<(&str, usize)>()) as u64,
+                    d.id.len() as u64,
+                ))
+        });
+        admit_count(
+            "output staging metadata bytes",
+            metadata,
+            limits,
+            accounting::declaration_share,
+        )?;
+        let mut index = BTreeMap::new();
+        for (position, d) in declarations.iter().enumerate() {
             d.validate()?;
-            if !ids.insert(d.id()) {
+            if index.insert(d.id(), position).is_some() {
                 return Err(Error::invalid(
                     "duplicate_output",
                     "duplicate output declaration",
@@ -397,10 +620,12 @@ impl<'a> StagingSink<'a> {
         }
         Ok(Self {
             declarations,
+            index,
+            open: 0,
             streams: Vec::new(),
             started: BTreeSet::new(),
             total: 0,
-            allocated: metadata,
+            allocated: 0,
             maximum: limits.output_bytes,
             memory_maximum: limits.memory_bytes / 4,
             stream_maximum: limits.stream_bytes,
@@ -413,6 +638,7 @@ impl<'a> StagingSink<'a> {
             diagnostic_memory_maximum: limits.memory_bytes / 8,
             retained_diagnostics: Vec::new(),
             failure: None,
+            failure_detail: None,
             failed: false,
             open_maximum: limits.open_streams,
             report_maximum: limits.report_bytes.min(limits.memory_bytes / 8),
@@ -434,12 +660,12 @@ impl<'a> StagingSink<'a> {
             let d = &self.declarations[stream.declaration];
             outputs.push(accepted_stream(d, stream)?);
         }
-        Ok(AcceptedGeneration {
-            request_id: request_id.into(),
+        Ok(AcceptedGeneration::new(
+            request_id.into(),
             outputs,
-            report_maximum: self.report_maximum,
-            custody: self.store.custody().clone(),
-        })
+            self.report_maximum,
+            self.store.custody().clone(),
+        ))
     }
     /// Evidence from a rejected invocation is not a successful generation.
     /// Ignore incomplete streams and every primary/support stream, including
@@ -456,13 +682,19 @@ impl<'a> StagingSink<'a> {
                 .checked_add(stream.payload.len())
                 .ok_or_else(|| Error::limit("completed report evidence"))?;
             if total > self.report_maximum {
-                return Err(Error::limit("completed report evidence"));
+                return Err(Error::limit(format!(
+                    "report_bytes: observed {total}, allowed {}; reduce each report",
+                    self.report_maximum,
+                )));
             }
             reports.push(accepted_stream(declaration, stream)?);
         }
         Ok(reports)
     }
     fn complete(&self) -> Result<()> {
+        if let Some(error) = &self.failure_detail {
+            return Err(error.clone());
+        }
         if self.failed
             || self.streams.iter().any(|s| !s.ended)
             || self
@@ -495,10 +727,9 @@ impl<'a> StagingSink<'a> {
 impl OutputSink for StagingSink<'_> {
     fn begin(&mut self, declaration: &OutputDeclaration<'_>) -> Result<StreamHandle, SinkError> {
         self.attempt(|this| {
-            let i = this
-                .declarations
-                .iter()
-                .position(|d| d.id == declaration.id.0)
+            let i = *this
+                .index
+                .get(declaration.id.0)
                 .ok_or(SinkError::UndeclaredOutput)?;
             let d = &this.declarations[i];
             let kind = match declaration.kind {
@@ -517,9 +748,10 @@ impl OutputSink for StagingSink<'_> {
             {
                 return Err(SinkError::UndeclaredOutput);
             }
-            if this.streams.len() as u64 >= this.stream_count
-                || this.streams.iter().filter(|s| !s.ended).count() as u64 >= this.open_maximum
-            {
+            let streams = this.streams.len() as u64 + 1;
+            let open = this.open + 1;
+            if let Some((name, observed, allowed)) = [("streams", streams, this.stream_count), ("open_streams", open, this.open_maximum)].into_iter().find(|(_, n, max)| n > max) {
+                this.failure_detail = Some(Error::limit(format!("{}: output staging: {name}: observed {observed}, allowed {allowed}; reduce the output count or end open streams before starting another", d.id)));
                 return Err(SinkError::LimitExceeded);
             }
             if !this.started.insert(d.id.clone()) {
@@ -528,9 +760,14 @@ impl OutputSink for StagingSink<'_> {
             let handle = u32::try_from(this.streams.len()).map_err(|_| SinkError::LimitExceeded)?;
             this.streams.push(Stream {
                 declaration: i,
-                payload: this.store.begin(&this.limits).map_err(payload_sink_error)?,
+                payload: this.store.begin_for(&this.limits, Some(d.id())).map_err(|error| {
+                    let rejection = payload_sink_error(&error);
+                    this.failure_detail = Some(error);
+                    rejection
+                })?,
                 ended: false,
             });
+            this.open += 1;
             Ok(StreamHandle(handle))
         })
     }
@@ -552,22 +789,26 @@ impl OutputSink for StagingSink<'_> {
                 .len()
                 .checked_add(bytes.len() as u64)
                 .ok_or(SinkError::LimitExceeded)?;
-            if total > this.maximum
-                || length > this.stream_maximum
-                || length > this.declarations[s.declaration].maximum_bytes
-            {
+            let d = this.declarations.get(s.declaration).ok_or(SinkError::UndeclaredOutput)?;
+            if let Some((name, observed, allowed)) = [
+                ("output_bytes", total, this.maximum),
+                ("stream_bytes", length, this.stream_maximum),
+                ("maximum_bytes", length, d.maximum_bytes),
+            ].into_iter().find(|(_, n, max)| n > max) {
+                this.failure_detail = Some(Error::limit(format!("{}: output staging: {name}: observed {observed}, allowed {allowed}; reduce the generated output", d.id)));
                 return Err(SinkError::LimitExceeded);
             }
             if !this.store.is_file_backed() && length > s.payload.capacity() {
                 let capacity = length
                     .max(payload::grown(s.payload.capacity()))
                     .min(this.stream_maximum)
-                    .min(this.declarations[s.declaration].maximum_bytes);
+                    .min(d.maximum_bytes);
                 if this
                     .allocated
                     .checked_add(capacity)
                     .is_none_or(|n| n > this.memory_maximum)
                 {
+                    this.failure_detail = Some(Error::limit(format!("{}: output staging: payload memory bytes: observed {}, allowed {}; use a file-backed payload store or reduce generated output", d.id, this.allocated.saturating_add(capacity), this.memory_maximum)));
                     return Err(SinkError::LimitExceeded);
                 }
             }
@@ -578,7 +819,12 @@ impl OutputSink for StagingSink<'_> {
                     this.stream_maximum
                         .min(this.declarations[s.declaration].maximum_bytes),
                 )
-                .map_err(payload_sink_error)?;
+                .map_err(|mut error| {
+                    error.message = format!("{}: output staging: {}", d.id, error.message);
+                    let rejection = payload_sink_error(&error);
+                    this.failure_detail = Some(error);
+                    rejection
+                })?;
             this.allocated = this.allocated - old + s.payload.capacity();
             this.total = total;
             Ok(())
@@ -593,7 +839,15 @@ impl OutputSink for StagingSink<'_> {
             if s.ended {
                 return Err(SinkError::InvalidState);
             }
+            if this.store.is_staging() {
+                s.payload.seal_file().map_err(|error| {
+                    let rejection = payload_sink_error(&error);
+                    this.failure_detail = Some(error);
+                    rejection
+                })?;
+            }
             s.ended = true;
+            this.open -= 1;
             Ok(())
         })
     }
@@ -601,7 +855,7 @@ impl OutputSink for StagingSink<'_> {
         self.attempt(|this| diagnostics::admit(this, diagnostic))
     }
 }
-fn payload_sink_error(error: Error) -> SinkError {
+fn payload_sink_error(error: &Error) -> SinkError {
     match error.disposition {
         Disposition::LimitExceeded => SinkError::LimitExceeded,
         Disposition::Cancelled => SinkError::Cancelled,
@@ -658,8 +912,13 @@ fn check_cancel(cancel: &dyn Cancellation) -> Result<()> {
     Ok(())
 }
 fn read(reader: &dyn ArtifactReader, artifact: &ArtifactRef<'_>, maximum: u64) -> Result<Vec<u8>> {
+    #[cfg(all(test, feature = "json"))]
+    node_preparation_tests::count_read(artifact.id.0);
     if artifact.bytes > maximum {
-        return Err(Error::limit("artifact capture"));
+        return Err(Error::limit(format!(
+            "{}: parsed input capture: artifact capture bytes: observed {}, allowed {maximum}; reduce the parsed input",
+            artifact.id.0, artifact.bytes
+        )));
     }
     let length =
         usize::try_from(artifact.bytes).map_err(|_| Error::limit("artifact platform length"))?;
@@ -854,7 +1113,7 @@ pub struct Evaluation {
     pub destinations: Vec<(String, String)>,
     pub closure: Vec<ArtifactStorage>,
     pub provider_diagnostics: ProviderDiagnostics,
-    plan: Box<serde_json::value::RawValue>,
+    plan: Option<Box<serde_json::value::RawValue>>,
 }
 #[derive(Serialize)]
 struct EvaluationReport<'a> {
@@ -878,7 +1137,20 @@ impl Evaluation {
         &self,
         use_report: impl FnOnce(&EvaluationReport<'_>) -> Result<T>,
     ) -> Result<T> {
-        let inventory_bytes = self.generation.inventory_json()?;
+        let plan = self
+            .plan
+            .as_deref()
+            .ok_or_else(|| Error::missing("build receipt not requested"))?;
+        let inventory_bytes = self.generation.inventory_json().map_err(|error| {
+            if error.disposition == Disposition::LimitExceeded {
+                Error::limit(format!(
+                    "report_bytes: {}; reduce the evidence",
+                    error.message
+                ))
+            } else {
+                error
+            }
+        })?;
         let inventory = serde_json::from_slice(&inventory_bytes)
             .map_err(|e| Error::invalid("inventory", e.to_string()))?;
         use_report(&EvaluationReport {
@@ -891,7 +1163,7 @@ impl Evaluation {
             round_trip: "not_run",
             coverage: "not_claimed",
             input_isolation: "not_enforced",
-            plan: &self.plan,
+            plan,
             nodes: &self.nodes,
             closure: &self.closure,
             inventory,
@@ -900,21 +1172,50 @@ impl Evaluation {
     }
     /// Re-admits the current public fields; caller mutation can change size.
     pub fn report_json(&self) -> Result<Vec<u8>> {
-        self.with_report(|report| bounded_json(report, self.generation.report_maximum))
+        self.with_report(|report| {
+            bounded_json_named(
+                report,
+                self.generation.report_maximum,
+                "report_bytes",
+                "reduce the evidence",
+            )
+        })
     }
     fn admit_report(&self) -> Result<()> {
         self.with_report(|report| {
-            diagnostics::serialized_len(report, self.generation.report_maximum).map(|_| ())
+            diagnostics::serialized_len(report, self.generation.report_maximum)
+                .map(|_| ())
+                .map_err(|error| {
+                    if error.disposition == Disposition::LimitExceeded {
+                        Error::limit(format!(
+                            "report_bytes: {}; reduce the evidence",
+                            error.message
+                        ))
+                    } else {
+                        error
+                    }
+                })
         })
     }
 }
+fn node_configuration_bytes(config: &BoundDocument<'_>, limits: &Limits) -> u64 {
+    if config.schema.id.0 == "urn:regen:site:config:2" {
+        accounting::configuration_bytes(limits)
+    } else {
+        limits.control_bytes
+    }
+}
+
 /// Domain-separated regen.metadata-json/1 over the complete ResourceSet with
 /// only closure_sha256 omitted. Field order below is explicit ASCII order,
 /// independent of serde_json::Map representation or preserve_order features.
 pub fn resource_closure_sha256(resources: &ResourceSet<'_>) -> Result<String> {
-    resource_closure_bounded(resources, 1_048_576)
+    resource_closure_bounded(
+        resources,
+        &regen_core::capacity::SiteCapacity::LargeV2.limits(),
+    )
 }
-fn resource_closure_bounded(resources: &ResourceSet<'_>, maximum: u64) -> Result<String> {
+fn resource_closure_bounded(resources: &ResourceSet<'_>, limits: &Limits) -> Result<String> {
     use serde::ser::{SerializeSeq, SerializeStruct};
     struct ResourceList<'a>(&'a [&'a Resource<'a>]);
     struct ResourceRecord<'a>(&'a Resource<'a>);
@@ -1000,6 +1301,7 @@ fn resource_closure_bounded(resources: &ResourceSet<'_>, maximum: u64) -> Result
         hash: regen_core::StreamHasher,
         count: u64,
         maximum: u64,
+        observed: u64,
     }
     impl std::io::Write for HashWriter {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -1007,6 +1309,7 @@ fn resource_closure_bounded(resources: &ResourceSet<'_>, maximum: u64) -> Result
                 .count
                 .checked_add(bytes.len() as u64)
                 .ok_or_else(|| std::io::Error::other("metadata byte overflow"))?;
+            self.observed = count;
             if count > self.maximum {
                 return Err(std::io::Error::other("metadata byte limit"));
             }
@@ -1021,7 +1324,8 @@ fn resource_closure_bounded(resources: &ResourceSet<'_>, maximum: u64) -> Result
     let mut writer = HashWriter {
         hash: regen_core::StreamHasher::new(),
         count: 0,
-        maximum: maximum.saturating_sub(1),
+        maximum: accounting::resource_closure_bytes(limits).saturating_sub(1),
+        observed: 0,
     };
     writer.hash.update(b"regen.resources/1\n");
     serde_json::to_writer(
@@ -1034,7 +1338,14 @@ fn resource_closure_bounded(resources: &ResourceSet<'_>, maximum: u64) -> Result
     )
     .map_err(|e| {
         if e.is_io() {
-            Error::limit("resource closure metadata bytes")
+            let observed = writer.observed.saturating_add(1);
+            accounting::limit_error(
+                "resource closure metadata bytes",
+                observed,
+                accounting::resource_closure_bytes(limits),
+                limits,
+                |candidate| observed <= accounting::resource_closure_bytes(candidate),
+            )
         } else {
             Error::invalid("resource_closure", e.to_string())
         }
@@ -1072,7 +1383,6 @@ struct NodePolicy<'a> {
 }
 /// Explicit compiled implementations and bound per-node policies. Forward and
 /// format-parser implementations resolve by full identity through one registry.
-#[derive(Default)]
 pub struct ProviderRegistry<'a> {
     entries: Vec<Registration<'a>>,
     nodes: Vec<NodePolicy<'a>>,
@@ -1081,6 +1391,20 @@ pub struct ProviderRegistry<'a> {
     payload_store: std::cell::RefCell<PayloadStore>,
     diagnostics: std::cell::RefCell<std::rc::Rc<std::cell::RefCell<diagnostics::Retention>>>,
     memo: std::cell::RefCell<Option<memo::Memo>>,
+}
+impl Default for ProviderRegistry<'_> {
+    fn default() -> Self {
+        Self::with_store(PayloadStore::default())
+    }
+}
+impl std::fmt::Debug for ProviderRegistry<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProviderRegistry")
+            .field("registrations", &self.entries.len())
+            .field("nodes", &self.nodes.len())
+            .field("policy_storage", &self.policy_storage)
+            .finish_non_exhaustive()
+    }
 }
 pub fn descriptor_json(descriptor: &AdapterDescriptor<'_>, maximum: u64) -> Result<Vec<u8>> {
     bounded_json(descriptor, maximum)
@@ -1092,6 +1416,17 @@ pub fn operation_json(operation: &OperationBinding<'_>, maximum: u64) -> Result<
     bounded_json(operation, maximum)
 }
 impl<'a> ProviderRegistry<'a> {
+    fn with_store(store: PayloadStore) -> Self {
+        Self {
+            entries: Vec::new(),
+            nodes: Vec::new(),
+            policy_storage: 0,
+            owned_policies: Vec::new(),
+            payload_store: store.into(),
+            diagnostics: std::cell::RefCell::default(),
+            memo: std::cell::RefCell::default(),
+        }
+    }
     pub fn set_payload_store(&self, store: PayloadStore) {
         self.payload_store.replace(store);
     }
@@ -1543,9 +1878,11 @@ fn validate_notices(notices: &[&ByteBinding<'_>]) -> Result<()> {
 struct NodeReader<'a> {
     captured: &'a dyn ArtifactReader,
     generated: &'a [AcceptedArtifact],
-    additional: &'a [AcceptedArtifact],
-    node: &'a BuildNode<'a>,
-    inputs: &'a [&'a ArtifactStorage],
+    generated_by_id: &'a BTreeMap<String, usize>,
+    additional: Option<&'a AcceptedGeneration>,
+    config: &'a ArtifactRef<'a>,
+    resources: &'a BTreeMap<&'a str, &'a ArtifactRef<'a>>,
+    inputs: Option<&'a BTreeMap<&'a str, &'a ArtifactStorage>>,
 }
 impl ArtifactReader for NodeReader<'_> {
     fn read_at(
@@ -1554,22 +1891,31 @@ impl ArtifactReader for NodeReader<'_> {
         offset: u64,
         buffer: &mut [u8],
     ) -> Result<usize, regen_core::ReadError> {
-        let admitted = self.inputs.iter().any(|a| a.matches(artifact))
-            || artifact_equal(self.node.operation.config.artifact, artifact)
+        let id = artifact.id.0;
+        // The output validator sees only the completed non-report outputs of
+        // this node, its configuration and its declared resources.
+        let new_output = self
+            .additional
+            .and_then(|set| set.get(id))
+            .filter(|output| output.kind != "report");
+        let admitted = new_output.is_some_and(|a| a.metadata.matches(artifact))
             || self
-                .node
+                .inputs
+                .and_then(|set| set.get(id))
+                .is_some_and(|a| a.matches(artifact))
+            || artifact_equal(self.config, artifact)
+            || self
                 .resources
-                .resources
-                .iter()
-                .any(|r| artifact_equal(r.artifact, artifact));
+                .get(id)
+                .is_some_and(|candidate| artifact_equal(candidate, artifact));
         if !admitted {
             return Err(regen_core::ReadError::UnknownHandle);
         }
         if let Some(a) = self
-            .generated
-            .iter()
-            .chain(self.additional)
-            .find(|a| a.metadata.id() == artifact.id.0)
+            .generated_by_id
+            .get(id)
+            .and_then(|&position| self.generated.get(position))
+            .or(new_output)
         {
             if !a.metadata.matches(artifact) {
                 return Err(regen_core::ReadError::ChangedBytes);
@@ -1579,6 +1925,10 @@ impl ArtifactReader for NodeReader<'_> {
             self.captured.read_at(artifact, offset, buffer)
         }
     }
+}
+fn common_profile(profile: &Binding<'_>) -> Result<bool> {
+    Ok(control::common_contract(profile.id.0)?.is_some()
+        && regen_core::CommonContract::from_binding(profile).is_ok())
 }
 fn bound_policy_resource<'a>(node: &'a BuildNode<'a>) -> Result<&'a ArtifactRef<'a>> {
     let mut policies = node
@@ -1592,9 +1942,7 @@ fn bound_policy_resource<'a>(node: &'a BuildNode<'a>) -> Result<&'a ArtifactRef<
         .artifact;
     if policies.next().is_some()
         || artifact.media_type != "application/json"
-        || artifact.profile.id.0 != "urn:regen:contract:common:1"
-        || artifact.profile.version.0 != "1.0.0"
-        || artifact.profile.sha256.0 != COMMON_SCHEMA_SHA256
+        || !common_profile(artifact.profile)?
     {
         return Err(Error::invalid(
             "evaluation_policy_binding",
@@ -1602,6 +1950,68 @@ fn bound_policy_resource<'a>(node: &'a BuildNode<'a>) -> Result<&'a ArtifactRef<
         ));
     }
     Ok(artifact)
+}
+/// What the format checks of one node prepare once and share within one
+/// evaluation: the schema set, each declaration read, parsed and checked
+/// against its schema (per effective limits), and per parser operation the
+/// report declarations it supports with their loaded result schema. The first
+/// format check that needs a value prepares it with exactly the steps and
+/// bounds it used to repeat, so the first refusal is unchanged.
+#[derive(Default)]
+struct NodePreparation {
+    schemas: std::cell::OnceCell<control::Schemas>,
+    declarations: std::cell::RefCell<Vec<(String, std::rc::Rc<Vec<DeclarationStorage>>)>>,
+    reports: std::cell::RefCell<Vec<PreparedReports>>,
+}
+struct PreparedReports {
+    limits: String,
+    operation: usize,
+    declarations: std::rc::Rc<Vec<DeclarationStorage>>,
+    schema: Option<std::rc::Rc<assurance::ReportSchema>>,
+}
+impl NodePreparation {
+    fn schemas(&self) -> Result<&control::Schemas> {
+        if let Some(schemas) = self.schemas.get() {
+            return Ok(schemas);
+        }
+        let schemas = control::Schemas::new()?;
+        Ok(self.schemas.get_or_init(|| schemas))
+    }
+}
+/// The node's output declarations, each read under `limits`, parsed and
+/// checked against the common schema.
+fn checked_declarations(
+    node: &BuildNode<'_>,
+    reader: &dyn ArtifactReader,
+    limits: &Limits,
+    schemas: &control::Schemas,
+) -> Result<Vec<DeclarationStorage>> {
+    let mut declarations = Vec::new();
+    for resource in node
+        .resources
+        .resources
+        .iter()
+        .filter(|resource| resource.artifact.role.0 == OUTPUT_DECLARATION_ROLE)
+    {
+        let bytes = read(reader, resource.artifact, limits.control_bytes)?;
+        let value = control::parse(&bytes, limits)?;
+        schemas.check("OutputDeclaration", &value)?;
+        declarations.push(DeclarationStorage::from_json(&bytes)?);
+    }
+    let mut charged = 0;
+    for resource in node
+        .resources
+        .resources
+        .iter()
+        .filter(|resource| resource.artifact.role.0 == OUTPUT_DECLARATION_TABLE_ROLE)
+    {
+        let bytes = read(reader, resource.artifact, declaration_table_bytes(limits))?;
+        table_entries(&bytes, limits, &mut charged, |position, entry| {
+            declarations.push(checked_entry(entry, position, limits, schemas)?);
+            Ok(())
+        })?;
+    }
+    Ok(declarations)
 }
 struct FormatContext<'scope, 'providers> {
     reader: &'scope dyn ArtifactReader,
@@ -1612,6 +2022,9 @@ struct FormatContext<'scope, 'providers> {
     cancel: &'scope dyn Cancellation,
     phase: DiagnosticPhase,
     stage: &'static str,
+    /// Values shared by the format checks of this node, or none: then each
+    /// check prepares its own.
+    prepared: Option<&'scope NodePreparation>,
 }
 type FormatObserver<'a> = dyn FnMut(
         &Invocation<'_>,
@@ -1639,6 +2052,7 @@ fn format_check_observe(
         cancel,
         phase,
         stage,
+        prepared,
     } = *context;
     let (registration, operation) = registry.operation(node.id.0, binding)?;
     if *binding.operation != Operation::Parse
@@ -1654,40 +2068,82 @@ fn format_check_observe(
         ));
     }
     let effective = selected_limits(limits, operation.limits);
-    let schemas = control::Schemas::new()?;
-    let mut declarations = Vec::new();
-    for resource in node
-        .resources
-        .resources
+    #[cfg(all(test, feature = "json"))]
+    node_preparation_tests::count_parse();
+    let fresh;
+    let preparation = if let Some(prepared) = prepared {
+        prepared
+    } else {
+        fresh = NodePreparation::default();
+        &fresh
+    };
+    let schemas = preparation.schemas()?;
+    let limits_key = format!("{effective:?}");
+    let operation_key = std::ptr::from_ref(operation) as usize;
+    let prepared_reports = preparation
+        .reports
+        .borrow()
         .iter()
-        .filter(|resource| resource.artifact.role.0 == OUTPUT_DECLARATION_ROLE)
-    {
-        let bytes = read(reader, resource.artifact, effective.control_bytes)?;
-        let value = control::parse(&bytes, &effective)?;
-        schemas.check("OutputDeclaration", &value)?;
-        let declaration = DeclarationStorage::from_json(&bytes)?;
-        if declaration.kind == "report"
-            && declaration
-                .profile
-                .with_view(|profile| supports(operation.outputs, &declaration.media_type, profile))
-        {
-            declarations.push(declaration);
-        }
-    }
-    let result_schema = (!declarations.is_empty())
-        .then(|| {
-            assurance::load_report_schema(
-                operation.result_schema,
-                node.resources,
-                reader,
-                &effective,
-                &schemas,
-            )
-        })
-        .transpose()?;
+        .find(|p| p.limits == limits_key && p.operation == operation_key)
+        .map(|p| (p.declarations.clone(), p.schema.clone()));
+    let (declarations, result_schema) = if let Some(prepared) = prepared_reports {
+        prepared
+    } else {
+        let checked = preparation
+            .declarations
+            .borrow()
+            .iter()
+            .find(|(key, _)| *key == limits_key)
+            .map(|(_, checked)| checked.clone());
+        let checked = if let Some(checked) = checked {
+            checked
+        } else {
+            let checked =
+                std::rc::Rc::new(checked_declarations(node, reader, &effective, schemas)?);
+            preparation
+                .declarations
+                .borrow_mut()
+                .push((limits_key.clone(), checked.clone()));
+            checked
+        };
+        let declarations: Vec<_> = checked
+            .iter()
+            .filter(|declaration| {
+                declaration.kind == "report"
+                    && declaration.profile.with_view(|profile| {
+                        supports(operation.outputs, &declaration.media_type, profile)
+                    })
+            })
+            .cloned()
+            .collect();
+        let result_schema = (!declarations.is_empty())
+            .then(|| {
+                assurance::load_report_schema(
+                    operation.result_schema,
+                    node.resources,
+                    reader,
+                    &effective,
+                    schemas,
+                )
+            })
+            .transpose()?
+            .map(std::rc::Rc::new);
+        let declarations = std::rc::Rc::new(declarations);
+        preparation.reports.borrow_mut().push(PreparedReports {
+            limits: limits_key,
+            operation: operation_key,
+            declarations: declarations.clone(),
+            schema: result_schema.clone(),
+        });
+        (declarations, result_schema)
+    };
     let mut sink = StagingSink::with_store(
         &declarations,
-        &effective,
+        if registration_is_executable(registration) {
+            diagnostic_limits
+        } else {
+            &effective
+        },
         registry.payload_store.borrow().clone(),
     )?;
     input.with_view(|artifact| -> Result<()> {
@@ -1710,7 +2166,9 @@ fn format_check_observe(
         let invocation = Invocation {
             format: InvocationFormat,
             request_id: &request,
-            contract_major: InvocationContractMajor,
+            contract_major: InvocationContractMajor::new(
+                registration.provider.descriptor().contract_major.contract(),
+            ),
             contract_minor: InvocationContractMinor,
             operation: binding,
             inputs: &inputs,
@@ -1753,9 +2211,9 @@ fn format_check_observe(
         if report_error.is_none() {
             report_error = assurance::admit_report_evidence(
                 &reports,
-                result_schema.as_ref(),
+                result_schema.as_deref(),
                 &effective,
-                &schemas,
+                schemas,
             )
             .err();
         }
@@ -1891,6 +2349,24 @@ pub fn evaluate(
     registry: &ProviderRegistry<'_>,
     cancel: &dyn Cancellation,
 ) -> Result<Evaluation> {
+    evaluate_with_receipt(plan, request_id, reader, registry, cancel, true)
+}
+
+/// Evaluate and validate the same products as `evaluate`. With no receipt,
+/// skip its plan copy, closure inventory and node observations; `report_json`
+/// is unavailable. Product custody and provider diagnostics remain available.
+///
+/// # Errors
+/// Refuses invalid plans, unavailable or changed inputs, cancellation, exceeded
+/// limits, and provider or product validation failures.
+pub fn evaluate_with_receipt(
+    plan: &BuildPlan<'_>,
+    request_id: &str,
+    reader: &dyn ArtifactReader,
+    registry: &ProviderRegistry<'_>,
+    cancel: &dyn Cancellation,
+    retain_receipt: bool,
+) -> Result<Evaluation> {
     let diagnostic_pool = registry.diagnostics.borrow().clone();
     let diagnostic_start = diagnostics::len(&diagnostic_pool);
     let limits = plan.limits;
@@ -1899,21 +2375,53 @@ pub fn evaluate(
     if !regen_core::valid_id(request_id) {
         return Err(Error::invalid("request_id", "invalid request ID"));
     }
-    if plan.inputs.len() as u64 > limits.artifacts
-        || plan.nodes.len() as u64 > limits.dag_nodes
-        || plan.destinations.len() as u64 > limits.outputs
-    {
-        return Err(Error::limit("plan counts"));
+    admit_count("plan inputs", plan.inputs.len() as u64, limits, |l| {
+        l.artifacts
+    })?;
+    admit_count("plan nodes", plan.nodes.len() as u64, limits, |l| {
+        l.dag_nodes
+    })?;
+    admit_count(
+        "plan destinations",
+        plan.destinations.len() as u64,
+        limits,
+        |l| l.outputs,
+    )?;
+    let (mut resources, mut ports, mut edges) = (0u64, 0u64, 0u64);
+    for node in plan.nodes {
+        admit_count("node input ports", node.inputs.len() as u64, limits, |l| {
+            l.artifacts
+        })?;
+        admit_count(
+            "node resources",
+            node.resources.resources.len() as u64,
+            limits,
+            |l| l.resources,
+        )?;
+        admit_count(
+            "node output roles",
+            node.outputs.len() as u64,
+            limits,
+            |l| l.outputs,
+        )?;
+        resources = resources.saturating_add(node.resources.resources.len() as u64);
+        ports = ports.saturating_add(node.inputs.len() as u64 + node.outputs.len() as u64);
+        edges = edges.saturating_add(node.depends_on.len() as u64);
     }
-    let metadata = (plan.nodes.len() as u64)
-        .saturating_mul(8192)
-        .saturating_add(
-            (plan.inputs.len() as u64 + limits.resources.min(1024)).saturating_mul(2048),
-        )
-        .saturating_add(limits.dag_edges.min(16384).saturating_mul(32));
-    if metadata > limits.memory_bytes / 4 {
-        return Err(Error::limit("DAG admission tables"));
-    }
+    admit_count("DAG edges", edges, limits, |l| l.dag_edges)?;
+    let metadata = accounting::dag_admission_charge(
+        plan.nodes.len() as u64,
+        plan.inputs.len() as u64,
+        resources,
+        ports,
+        edges,
+    );
+    admit_count(
+        "DAG admission table bytes",
+        metadata,
+        limits,
+        accounting::dag_admission_share,
+    )?;
     if registry.nodes.len() != plan.nodes.len()
         || registry
             .nodes
@@ -1925,13 +2433,18 @@ pub fn evaluate(
             "policies must cover exactly the plan nodes",
         ));
     }
-    let plan_json = String::from_utf8(bounded_json(
-        plan,
-        limits.control_bytes.min(limits.memory_bytes / 8),
-    )?)
-    .map_err(|e| Error::invalid("plan_encoding", e.to_string()))?;
-    let plan_json = serde_json::value::RawValue::from_string(plan_json)
-        .map_err(|e| Error::invalid("plan_encoding", e.to_string()))?;
+    let plan_bytes = accounting::plan_bytes(limits);
+    let plan_json = if retain_receipt {
+        let json = String::from_utf8(bounded_json(plan, plan_bytes)?)
+            .map_err(|e| Error::invalid("plan_encoding", e.to_string()))?;
+        Some(
+            serde_json::value::RawValue::from_string(json)
+                .map_err(|e| Error::invalid("plan_encoding", e.to_string()))?,
+        )
+    } else {
+        diagnostics::serialized_len(plan, plan_bytes)?;
+        None
+    };
     let mut declared = BTreeMap::new();
     let mut input_ids = BTreeSet::new();
     let mut artifact_ids = BTreeSet::new();
@@ -1948,7 +2461,6 @@ pub fn evaluate(
         declared.insert(a.id.0, *a);
     }
     let mut node_indices = BTreeMap::new();
-    let mut edges = 0u64;
     for (i, n) in plan.nodes.iter().enumerate() {
         if !regen_core::valid_id(n.id.0) || node_indices.insert(n.id.0, i).is_some() {
             return Err(Error::invalid(
@@ -1956,20 +2468,16 @@ pub fn evaluate(
                 "invalid or duplicate node ID",
             ));
         }
-        if n.inputs.len() as u64 > limits.artifacts
-            || n.resources.resources.len() as u64 > limits.resources
-            || n.outputs.len() as u64 > limits.outputs
-            || n.outputs.is_empty()
-        {
-            return Err(Error::limit("node port/resource/output counts"));
+        if n.outputs.is_empty() {
+            return Err(Error::invalid(
+                "expected_outputs",
+                "expected at least one node output role",
+            ));
         }
-        edges = edges
-            .checked_add(n.depends_on.len() as u64)
-            .ok_or_else(|| Error::limit("DAG edges"))?;
         registry.node(n.id.0)?;
         let (registration, operation) = registry.operation(n.id.0, n.operation)?;
         registry.with_policy(n.id.0, |policy| {
-            if policy.dimensions.len() != 1 || *policy.dimensions[0] != Dimension::FormatValidity
+            if !matches!(policy.dimensions, [Dimension::FormatValidity])
                 || policy.inverse.is_some() || policy.comparator.is_some() || policy.expected_relation.is_some()
                 || policy.payload_disclosure_required.0 {
                 return Err(Error::new(Disposition::Unsupported, "assurance_experiment_required", "use assurance::evaluate with the prebound experiment manifest for independent assurance"));
@@ -1989,20 +2497,71 @@ pub fn evaluate(
             Ok(())
         })?;
         let effective = selected_limits(limits, operation.limits);
-        if n.inputs.len() as u64 > effective.artifacts
-            || n.resources.resources.len() as u64 > effective.resources
-            || n.outputs.len() as u64 > effective.outputs
-            || n.operation.config.artifact.bytes > effective.control_bytes
-        {
-            return Err(Error::limit("negotiated node bounds"));
+        #[cfg(feature = "executable")]
+        if let Some(provider) = registration.executable {
+            provider.clear_observations();
+            let wire = provider.wire_limits(*n.operation.operation, &effective)?;
+            provider.admit_invocation_counts(
+                n.inputs.len(),
+                n.resources.resources.len(),
+                n.outputs,
+                &wire,
+            )?;
         }
+        for (what, observed, allowed) in [
+            (
+                "negotiated node input ports",
+                n.inputs.len() as u64,
+                effective.artifacts,
+            ),
+            (
+                "negotiated node resources",
+                n.resources.resources.len() as u64,
+                effective.resources,
+            ),
+            (
+                "negotiated node output roles",
+                n.outputs.len() as u64,
+                effective.outputs,
+            ),
+            (
+                "negotiated node configuration bytes",
+                n.operation.config.artifact.bytes,
+                node_configuration_bytes(n.operation.config, &effective),
+            ),
+        ] {
+            if observed > allowed {
+                return Err(Error::limit(format!(
+                    "{what}: observed {observed}, allowed {allowed}; reduce the node inputs or select a provider and capacity with higher limits"
+                )));
+            }
+        }
+        let declaration_limits = if registration_is_executable(registration) {
+            limits
+        } else {
+            &effective
+        };
         let mut logical = BTreeSet::new();
         for r in n.resources.resources {
             regen_core::validate_artifact(r.artifact)?;
-            resource_ids.insert(r.artifact.id.0);
-            if resource_ids.len() as u64 > limits.resources {
-                return Err(Error::limit("complete resource closure count"));
+            if r.artifact.role.0 == OUTPUT_DECLARATION_TABLE_ROLE
+                && r.artifact.bytes > declaration_table_bytes(declaration_limits)
+            {
+                return Err(Error::limit(format!(
+                    "output declaration table: {} bytes; the build admits {} ({} outputs of at most {} bytes each)",
+                    r.artifact.bytes,
+                    declaration_table_bytes(declaration_limits),
+                    declaration_limits.outputs,
+                    DECLARATION_ENTRY_BYTES + 1
+                )));
             }
+            resource_ids.insert(r.artifact.id.0);
+            admit_count(
+                "distinct resource bindings",
+                resource_ids.len() as u64,
+                limits,
+                |l| l.resources,
+            )?;
             if !regen_core::portable_path(r.logical_id.0)
                 || !logical.insert(r.logical_id.0)
                 || r.base.is_some_and(|b| !regen_core::portable_path(b.0))
@@ -2023,13 +2582,19 @@ pub fn evaluate(
         }
         let config = n.operation.config;
         regen_core::validate_artifact(config.artifact)?;
-        if config.artifact.bytes > limits.control_bytes {
-            return Err(Error::limit("config control bytes"));
-        }
+        admit_count(
+            "node configuration bytes",
+            config.artifact.bytes,
+            limits,
+            |candidate| node_configuration_bytes(config, candidate),
+        )?;
         artifact_ids.insert(config.artifact.id.0);
-        if artifact_ids.len() as u64 > limits.artifacts {
-            return Err(Error::limit("complete input/config artifact count"));
-        }
+        admit_count(
+            "distinct input and configuration artifacts",
+            artifact_ids.len() as u64,
+            limits,
+            |l| l.artifacts,
+        )?;
         if let Some(old) = declared.insert(config.artifact.id.0, config.artifact)
             && !artifact_equal(old, config.artifact)
         {
@@ -2038,17 +2603,12 @@ pub fn evaluate(
                 "same config ID changed binding",
             ));
         }
-        if resource_closure_bounded(n.resources, limits.control_bytes)?
-            != n.resources.closure_sha256.0
-        {
+        if resource_closure_bounded(n.resources, limits)? != n.resources.closure_sha256.0 {
             return Err(Error::invalid(
                 "resource_closure",
                 "resource closure byte binding mismatch",
             ));
         }
-    }
-    if edges > limits.dag_edges {
-        return Err(Error::limit("DAG edges"));
     }
     // Kahn traversal is iterative and checks duplicate/missing dependencies.
     let mut remaining = vec![0usize; plan.nodes.len()];
@@ -2110,12 +2670,17 @@ pub fn evaluate(
     let store = registry.payload_store.borrow().clone();
     let originals: Vec<_> = declared.values().copied().collect();
     let captured_reader = snapshot::Snapshot::capture(&originals, reader, &store, limits, cancel)?;
-    let closure: Vec<_> = captured_reader
-        .entries
-        .values()
-        .map(|(metadata, _)| metadata.clone())
-        .collect();
+    let closure = if retain_receipt {
+        captured_reader
+            .entries
+            .values()
+            .map(|(metadata, _)| metadata.clone())
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut all_declarations = Vec::new();
+    let mut declaration_storage = 0u64;
     let mut per_node = Vec::with_capacity(plan.nodes.len());
     let mut producers = BTreeMap::new();
     let mut validators = Vec::<Vec<binding::OperationStorage>>::with_capacity(plan.nodes.len());
@@ -2155,11 +2720,7 @@ pub fn evaluate(
             if resource.kind == ResourceKind::Data && resource.artifact.role.0 == "format-validator"
             {
                 let artifact = resource.artifact;
-                if artifact.media_type != "application/json"
-                    || artifact.profile.id.0 != "urn:regen:contract:common:1"
-                    || artifact.profile.version.0 != "1.0.0"
-                    || artifact.profile.sha256.0 != COMMON_SCHEMA_SHA256
-                {
+                if artifact.media_type != "application/json" || !common_profile(artifact.profile)? {
                     return Err(Error::invalid(
                         "format_validator",
                         "validator binding requires the common schema",
@@ -2197,12 +2758,17 @@ pub fn evaluate(
             }
         }
         let mut own = Vec::new();
-        let mut expected_roles = BTreeSet::new();
+        let mut expected_roles = BTreeMap::new();
         for e in n.outputs {
+            admit_count(
+                "expected outputs per node role",
+                e.maximum,
+                limits,
+                |candidate| candidate.outputs,
+            )?;
             if !regen_core::valid_id(e.role.0)
-                || !expected_roles.insert(e.role.0)
+                || expected_roles.insert(e.role.0, *e).is_some()
                 || e.minimum > e.maximum
-                || e.maximum > 1024
                 || e.media_profiles.is_empty()
                 || e.media_profiles.len() > 32
             {
@@ -2213,13 +2779,114 @@ pub fn evaluate(
             }
             validate_media(e.media_profiles)?;
         }
+        let tables: Vec<_> = n
+            .resources
+            .resources
+            .iter()
+            .filter(|r| r.artifact.role.0 == OUTPUT_DECLARATION_TABLE_ROLE)
+            .collect();
+        if tables.len() > 1
+            || (!tables.is_empty()
+                && n.resources
+                    .resources
+                    .iter()
+                    .any(|r| r.artifact.role.0 == OUTPUT_DECLARATION_ROLE))
+        {
+            return Err(Error::invalid(
+                "output_declaration_table",
+                "a node supplies its output declarations as one output-declaration-table resource or as output-declaration resources, never both",
+            ));
+        }
+        let (registration, operation) = registry.operation(n.id.0, n.operation)?;
+        #[cfg(feature = "executable")]
+        let wire = registration
+            .executable
+            .map(|provider| {
+                provider
+                    .wire_limits(*n.operation.operation, limits)
+                    .map(|limits| (provider, limits))
+            })
+            .transpose()?;
+        let mut admit = |d: DeclarationStorage| -> Result<()> {
+            #[cfg(feature = "executable")]
+            if let Some((provider, wire)) = &wire {
+                provider.admit_count(
+                    "output declarations",
+                    own.len() as u64 + 1,
+                    wire.outputs,
+                    provider.contract().max_limits().outputs,
+                )?;
+            }
+            if declared.contains_key(d.id()) || producers.insert(d.id.clone(), i).is_some() {
+                return Err(Error::invalid(
+                    "duplicate_output",
+                    "output ID duplicates input/resource/other output",
+                ));
+            }
+            if !d
+                .profile
+                .with_view(|profile| supports(operation.outputs, &d.media_type, profile))
+            {
+                return Err(Error::new(
+                    Disposition::Unsupported,
+                    "output_profile",
+                    "declaration is outside registered output profiles",
+                ));
+            }
+            if d.kind != "report" {
+                d.profile.with_view(|profile| {
+                    format_validator(&validators[i], n, &d.media_type, profile, registry)
+                        .map(|_| ())
+                })?;
+            }
+            let e = expected_roles
+                .get(d.role.as_str())
+                .copied()
+                .ok_or_else(|| {
+                    Error::invalid(
+                        "output_role",
+                        "output declaration belongs to no expected role on this node",
+                    )
+                })?;
+            let expected_kind = match e.kind {
+                ExpectedOutputKind::PrimaryRequired => "primary_required",
+                ExpectedOutputKind::PrimaryOptional => "primary_optional",
+                ExpectedOutputKind::InverseSupport => "inverse_support",
+                ExpectedOutputKind::Report => "report",
+            };
+            if d.kind != expected_kind
+                || !e.media_profiles.iter().any(|m| {
+                    m.media_type == d.media_type
+                        && m.profile.id.0 == d.profile.id()
+                        && m.profile.version.0 == d.profile.version()
+                        && m.profile.sha256.0 == d.profile.digest()
+                })
+            {
+                return Err(Error::invalid(
+                    "output_media",
+                    "declaration kind/media/profile differs from expected output",
+                ));
+            }
+            admit_count(
+                "build output declarations",
+                all_declarations.len() as u64 + 1,
+                limits,
+                |l| l.outputs,
+            )?;
+            declaration_storage = declaration_storage.saturating_add(d.retained_charge());
+            admit_count(
+                "retained output declaration bytes",
+                declaration_storage,
+                limits,
+                accounting::declaration_share,
+            )?;
+            own.push(all_declarations.len());
+            all_declarations.push(d);
+            Ok(())
+        };
         for r in n.resources.resources {
             if r.kind == ResourceKind::Data && r.artifact.role.0 == OUTPUT_DECLARATION_ROLE {
-                if r.artifact.bytes > limits.control_bytes
-                    || r.artifact.profile.id.0 != "urn:regen:contract:common:1"
-                    || r.artifact.profile.version.0 != "1.0.0"
-                    || r.artifact.profile.sha256.0 != COMMON_SCHEMA_SHA256
-                {
+                if r.artifact.bytes > limits.control_bytes || !common_profile(r.artifact.profile)? {
                     return Err(Error::invalid(
                         "output_declaration_schema",
                         "output declaration must select the supplied common schema and control bound",
@@ -2231,75 +2898,61 @@ pub fn evaluate(
                         "declaration is metadata JSON",
                     ));
                 }
-                let d = DeclarationStorage::from_json(&captured_reader.read_bytes(
-                    r.artifact.id.0,
-                    limits.control_bytes.min(limits.memory_bytes / 8),
-                    cancel,
+                #[cfg(all(test, feature = "json"))]
+                node_preparation_tests::count_read(r.artifact.id.0);
+                admit(DeclarationStorage::from_json(
+                    &captured_reader.read_bytes(
+                        r.artifact.id.0,
+                        limits.control_bytes.min(limits.memory_bytes / 8),
+                        cancel,
+                    )?,
                 )?)?;
-                if declared.contains_key(d.id()) || producers.insert(d.id.clone(), i).is_some() {
-                    return Err(Error::invalid(
-                        "duplicate_output",
-                        "output ID duplicates input/resource/other output",
-                    ));
-                }
-                let (_, operation) = registry.operation(n.id.0, n.operation)?;
-                if !d
-                    .profile
-                    .with_view(|profile| supports(operation.outputs, &d.media_type, profile))
-                {
-                    return Err(Error::new(
-                        Disposition::Unsupported,
-                        "output_profile",
-                        "declaration is outside registered output profiles",
-                    ));
-                }
-                if d.kind != "report" {
-                    d.profile.with_view(|profile| {
-                        format_validator(&validators[i], n, &d.media_type, profile, registry)
-                            .map(|_| ())
-                    })?;
-                }
-                let e = n
-                    .outputs
-                    .iter()
-                    .find(|e| e.role.0 == d.role)
-                    .ok_or_else(|| {
-                        Error::invalid(
-                            "output_role",
-                            "output declaration belongs to no expected role on this node",
-                        )
-                    })?;
-                let expected_kind = match e.kind {
-                    ExpectedOutputKind::PrimaryRequired => "primary_required",
-                    ExpectedOutputKind::PrimaryOptional => "primary_optional",
-                    ExpectedOutputKind::InverseSupport => "inverse_support",
-                    ExpectedOutputKind::Report => "report",
-                };
-                if d.kind != expected_kind
-                    || !e.media_profiles.iter().any(|m| {
-                        m.media_type == d.media_type
-                            && m.profile.id.0 == d.profile.id()
-                            && m.profile.version.0 == d.profile.version()
-                            && m.profile.sha256.0 == d.profile.digest()
-                    })
-                {
-                    return Err(Error::invalid(
-                        "output_media",
-                        "declaration kind/media/profile differs from expected output",
-                    ));
-                }
-                if all_declarations.len() as u64 >= limits.outputs {
-                    return Err(Error::limit("complete output declarations"));
-                }
-                own.push(all_declarations.len());
-                all_declarations.push(d);
             }
         }
+        let mut charged = 0;
+        for r in tables {
+            let effective = selected_limits(limits, operation.limits);
+            let declaration_limits = if registration_is_executable(registration) {
+                limits
+            } else {
+                &effective
+            };
+            let schemas = match &report_contracts {
+                Some(schemas) => schemas,
+                None => report_contracts.insert(control::Schemas::new()?),
+            };
+            let bound = declaration_table_bytes(limits);
+            if r.kind != ResourceKind::Data
+                || !common_profile(r.artifact.profile)?
+                || r.artifact.media_type != OUTPUT_DECLARATION_TABLE_MEDIA
+            {
+                return Err(Error::invalid(
+                    "output_declaration_table",
+                    "an output declaration table is common-schema data in JSON Lines",
+                ));
+            }
+            #[cfg(all(test, feature = "json"))]
+            node_preparation_tests::count_read(r.artifact.id.0);
+            let bytes = captured_reader.read_bytes(r.artifact.id.0, bound, cancel)?;
+            table_entries(
+                &bytes,
+                declaration_limits,
+                &mut charged,
+                |position, entry| {
+                    let d = checked_entry(entry, position, declaration_limits, schemas)?;
+                    let id = d.id.clone();
+                    admit(d).map_err(|error| table_entry(error, position, Some(&id)))
+                },
+            )?;
+        }
+        let mut declared_roles = BTreeMap::<&str, u64>::new();
+        let mut has_report = false;
+        for declaration in own.iter().filter_map(|j| all_declarations.get(*j)) {
+            has_report |= declaration.kind == "report";
+            *declared_roles.entry(declaration.role.as_str()).or_default() += 1;
+        }
         for e in n.outputs {
-            let count = own
-                .iter()
-                .filter(|j| all_declarations[**j].role == e.role.0)
-                .count() as u64;
+            let count = declared_roles.get(e.role.0).copied().unwrap_or_default();
             if count < e.minimum || count > e.maximum {
                 return Err(Error::invalid(
                     "output_cardinality",
@@ -2308,13 +2961,11 @@ pub fn evaluate(
             }
         }
         let (_, operation) = registry.operation(n.id.0, n.operation)?;
-        let schema_index = if own.iter().any(|j| all_declarations[*j].kind == "report") {
-            if report_contracts.is_none() {
-                report_contracts = Some(control::Schemas::new()?);
-            }
-            let contracts = report_contracts
-                .as_ref()
-                .expect("report contracts initialized");
+        let schema_index = if has_report {
+            let contracts = match &mut report_contracts {
+                Some(contracts) => contracts,
+                empty => empty.insert(control::Schemas::new()?),
+            };
             // Every node still supplies its own exact schema resource, even when
             // identical decoded bytes can be shared under identical admissions.
             let resource = assurance::report_schema_resource(operation.result_schema, n.resources)?;
@@ -2412,6 +3063,9 @@ pub fn evaluate(
     }
     host::validate_destinations(&paths)?;
     let mut generated = Vec::<AcceptedArtifact>::new();
+    let mut generated_by_id = BTreeMap::<String, usize>::new();
+    let index_intermediate_outputs = order.len() > 1;
+    let mut retained_output_memory = 0u64;
     let mut observations = Vec::with_capacity(order.len());
     let mut total_outputs = 0u64;
     let mut total_streams = 0u64;
@@ -2426,7 +3080,12 @@ pub fn evaluate(
                 .iter()
                 .map(|j| all_declarations[*j].clone())
                 .collect();
-            let mut sink = StagingSink::with_store(&declarations, &effective, store.clone())?;
+            let sink_limits = if registration_is_executable(registration) {
+                limits
+            } else {
+                &effective
+            };
+            let mut sink = StagingSink::with_store(&declarations, sink_limits, store.clone())?;
             sink.maximum = sink.maximum.min(
                 limits
                     .output_bytes
@@ -2439,31 +3098,22 @@ pub fn evaluate(
                     .checked_sub(total_streams)
                     .ok_or_else(|| Error::limit("aggregate output streams"))?,
             );
-            let retained = generated.iter().try_fold(0u64, |sum, a| {
-                sum.checked_add(a.payload.capacity())
-                    .ok_or_else(|| Error::limit("retained output capacities"))
-            })?;
+            let retained = retained_output_memory;
             sink.memory_maximum = sink.memory_maximum.min(
                 (limits.memory_bytes / 4)
                     .checked_sub(retained)
                     .ok_or_else(|| Error::limit("aggregate output capacities"))?,
             );
-            if sink.allocated > sink.memory_maximum {
-                return Err(Error::limit("aggregate staging metadata"));
-            }
             let mut input_metadata = Vec::with_capacity(n.inputs.len());
             for port in n.inputs {
                 input_metadata.push(
-                    if let Some(a) = generated
-                        .iter()
-                        .find(|a| a.metadata.id() == port.artifact_id.0)
+                    if let Some(output) = generated_by_id
+                        .get(port.artifact_id.0)
+                        .and_then(|&position| generated.get(position))
                     {
-                        &a.metadata
+                        &output.metadata
                     } else {
-                        closure
-                            .iter()
-                            .find(|a| a.id() == port.artifact_id.0)
-                            .ok_or_else(|| Error::missing("input metadata unavailable"))?
+                        captured_reader.metadata(port.artifact_id.0)?
                     },
                 );
             }
@@ -2483,12 +3133,37 @@ pub fn evaluate(
             if input_bytes > effective.input_resource_bytes {
                 return Err(Error::limit("negotiated input/resource bytes"));
             }
+            // The format checks of this node share one preparation.
+            let preparation = NodePreparation::default();
+            if n.resources
+                .resources
+                .iter()
+                .any(|r| r.artifact.role.0 == OUTPUT_DECLARATION_TABLE_ROLE)
+            {
+                // Every table entry was schema-checked under these limits at
+                // admission. Format operations need only the report entries.
+                preparation.declarations.borrow_mut().push((
+                    format!("{effective:?}"),
+                    std::rc::Rc::new(
+                        declarations
+                            .iter()
+                            .filter(|d| d.kind == "report")
+                            .cloned()
+                            .collect(),
+                    ),
+                ));
+            }
+            let resources = n.resources.resources.iter()
+                .map(|r| (r.artifact.id.0, r.artifact)).collect();
+            let inputs = input_metadata.iter().map(|&a| (a.id(), a)).collect();
             let invocation_reader = NodeReader {
                 captured: &captured_reader,
                 generated: &generated,
-                additional: &[],
-                node: n,
-                inputs: &input_metadata,
+                generated_by_id: &generated_by_id,
+                additional: None,
+                config: n.operation.config.artifact,
+                resources: &resources,
+                inputs: Some(&inputs),
             };
             let input_context = FormatContext {
                 reader: &invocation_reader,
@@ -2499,6 +3174,7 @@ pub fn evaluate(
                 cancel,
                 phase: DiagnosticPhase::Input,
                 stage: "original_format_validity",
+                prepared: Some(&preparation),
             };
             let (_, source_parser) = registry.operation(n.id.0, evaluation.extractor)?;
             for input in &input_metadata {
@@ -2546,7 +3222,7 @@ pub fn evaluate(
                     let invocation = Invocation {
                         format: InvocationFormat,
                         request_id: &request,
-                        contract_major: InvocationContractMajor,
+                        contract_major: InvocationContractMajor::new(registration.provider.descriptor().contract_major.contract()),
                         contract_minor: InvocationContractMinor,
                         operation: n.operation,
                         inputs: &refs,
@@ -2587,12 +3263,12 @@ pub fn evaluate(
                 .checked_add(sink.streams.len() as u64)
                 .ok_or_else(|| Error::limit("aggregate stream count"))?;
             let mut accepted = sink.finish(request_id)?;
+            let mut accepted_roles = BTreeMap::<&str, u64>::new();
+            for a in &accepted.outputs {
+                *accepted_roles.entry(a.metadata.role()).or_default() += 1;
+            }
             for e in n.outputs {
-                let count = accepted
-                    .outputs
-                    .iter()
-                    .filter(|a| a.metadata.role() == e.role.0)
-                    .count() as u64;
+                let count = accepted_roles.get(e.role.0).copied().unwrap_or_default();
                 if count < e.minimum || count > e.maximum {
                     return Err(Error::invalid(
                         "output_cardinality",
@@ -2611,18 +3287,17 @@ pub fn evaluate(
             }
             output_metadata::finalize(request_id, &mut accepted, &effective)
                 .map_err(|error| error.in_phase(DiagnosticPhase::Output))?;
-            let output_metadata: Vec<_> = accepted
-                .outputs
-                .iter()
+            let output_metadata = accepted.outputs.iter()
                 .filter(|a| a.kind != "report")
-                .map(|a| &a.metadata)
-                .collect();
+                .map(|a| &a.metadata);
             let output_reader = NodeReader {
                 captured: &captured_reader,
                 generated: &generated,
-                additional: &accepted.outputs,
-                node: n,
-                inputs: &output_metadata,
+                generated_by_id: &generated_by_id,
+                additional: Some(&accepted),
+                config: n.operation.config.artifact,
+                resources: &resources,
+                inputs: None,
             };
             let output_context = FormatContext {
                 reader: &output_reader,
@@ -2633,8 +3308,9 @@ pub fn evaluate(
                 cancel,
                 phase: DiagnosticPhase::Output,
                 stage: "forward_output_format_validity",
+                prepared: Some(&preparation),
             };
-            for output in &output_metadata {
+            for output in output_metadata {
                 let validator = output.profile().with_view(|profile| {
                     format_validator(&validators[i], n, output.media_type(), profile, registry)
                 })?;
@@ -2654,7 +3330,14 @@ pub fn evaluate(
                 total_outputs = total_outputs
                     .checked_add(a.metadata.len())
                     .ok_or_else(|| Error::limit("aggregate output bytes"))?;
+                retained_output_memory = retained_output_memory.saturating_add(a.payload.capacity());
+                if index_intermediate_outputs {
+                    generated_by_id.insert(a.metadata.id().to_owned(), generated.len());
+                }
                 generated.push(a);
+            }
+            if !retain_receipt {
+                return Ok(());
             }
             let policy = bound_policy_resource(n)?;
             let policy_bytes = captured_reader.read_bytes(
@@ -2662,19 +3345,17 @@ pub fn evaluate(
                 limits.control_bytes.min(limits.memory_bytes / 8),
                 cancel,
             )?;
+            // Only metadata copied into NodeObservation consumes its budget.
+            // Ordinary data, schema and template resources stay in the closure.
+            let retained_controls = n.resources.resources.iter().filter(|r| matches!(
+                r.artifact.role.0, OUTPUT_DECLARATION_ROLE | OUTPUT_DECLARATION_TABLE_ROLE | "format-validator"
+            )).count();
             observation_storage = observation_storage
-                .checked_add(
-                    (policy_bytes.len() as u64)
-                        .saturating_mul(4)
-                        .saturating_add(4096)
-                        .saturating_add(
-                            ((n.inputs.len() + n.resources.resources.len()) as u64)
-                                .saturating_mul(2048),
-                        ),
-                )
-                .ok_or_else(|| Error::limit("observation storage"))?;
-            if observation_storage > limits.report_bytes.min(limits.memory_bytes / 8) {
-                return Err(Error::limit("observation storage"));
+                .saturating_add(policy_bytes.len() as u64 * 4 + 4096)
+                .saturating_add(((n.inputs.len() + retained_controls) as u64).saturating_mul(2048));
+            let allowed = limits.report_bytes.min(limits.memory_bytes / 8);
+            if observation_storage > allowed {
+                return Err(Error::limit(format!("node observations report_bytes: observed {observation_storage} bytes, allowed {allowed}; reduce the plan")));
             }
             let policy_value = serde_json::value::RawValue::from_string(
                 String::from_utf8(policy_bytes.into_owned())
@@ -2688,7 +3369,10 @@ pub fn evaluate(
                     .resources
                     .resources
                     .iter()
-                    .filter(|r| r.artifact.role.0 == OUTPUT_DECLARATION_ROLE)
+                    .filter(|r| {
+                        [OUTPUT_DECLARATION_ROLE, OUTPUT_DECLARATION_TABLE_ROLE]
+                            .contains(&r.artifact.role.0)
+                    })
                     .map(|r| r.artifact.id.0.into())
                     .collect(),
                 implementation: registration.observed.clone(),
@@ -2715,21 +3399,21 @@ pub fn evaluate(
     check_cancel(cancel)?;
     drop(captured_reader);
     let evaluation = Evaluation {
-        generation: AcceptedGeneration {
-            request_id: request_id.into(),
-            outputs: generated,
-            report_maximum: limits.report_bytes.min(limits.memory_bytes / 8),
-            custody: registry.payload_store.borrow().custody().clone(),
-        },
+        generation: AcceptedGeneration::new(
+            request_id.into(),
+            generated,
+            limits.report_bytes.min(limits.memory_bytes / 8),
+            registry.payload_store.borrow().custody().clone(),
+        ),
         nodes: observations,
         destinations: paths,
         closure,
         plan: plan_json,
         provider_diagnostics: diagnostics::snapshot(&diagnostic_pool, diagnostic_start),
     };
-    // A successful return promises the complete current report, not two
-    // independent uses of report_bytes for its base body and diagnostics.
-    evaluation.admit_report()?;
+    if retain_receipt {
+        evaluation.admit_report()?;
+    }
     Ok(evaluation)
 }
 
@@ -2748,6 +3432,48 @@ pub fn verify_inventory_json(
     bytes: &[u8],
     reader: &dyn ArtifactReader,
     limits: &Limits,
+) -> Result<InventoryVerification> {
+    verify_inventory_with(bytes, limits, |artifact, buffer| {
+        let mut hash = regen_core::StreamHasher::new();
+        let mut offset = 0u64;
+        while offset < artifact.bytes {
+            let size = usize::try_from((artifact.bytes - offset).min(buffer.len() as u64))
+                .map_err(|_| Error::limit("verification chunk"))?;
+            let count = reader
+                .read_at(artifact, offset, &mut buffer[..size])
+                .map_err(|e| Error::missing(format!("inventory artifact read: {e:?}")))?;
+            if count == 0 || count > size {
+                return Err(Error::invalid(
+                    "inventory_read",
+                    "short/invalid independent output read",
+                ));
+            }
+            hash.update(&buffer[..count]);
+            offset += count as u64;
+        }
+        let end = reader
+            .read_at(artifact, offset, &mut buffer[..1])
+            .map_err(|e| Error::missing(format!("inventory EOF read: {e:?}")))?;
+        if end != 0 || hash.finish() != artifact.sha256.0 {
+            return Err(inventory_digest_error());
+        }
+        Ok(())
+    })
+}
+
+#[cfg(feature = "json")]
+fn inventory_digest_error() -> Error {
+    Error::invalid(
+        "inventory_digest",
+        "host output length/digest differs from accepted inventory",
+    )
+}
+
+#[cfg(feature = "json")]
+fn verify_inventory_with(
+    bytes: &[u8],
+    limits: &Limits,
+    mut verify: impl FnMut(&ArtifactRef<'_>, &mut [u8]) -> Result<()>,
 ) -> Result<InventoryVerification> {
     if bytes.len() as u64 > limits.report_bytes {
         return Err(Error::limit("inventory bytes"));
@@ -2827,35 +3553,7 @@ pub fn verify_inventory_json(
         if total_bytes > limits.output_bytes || metadata.len() > limits.stream_bytes {
             return Err(Error::limit("inventory output bytes"));
         }
-        metadata.with_view(|artifact| -> Result<()> {
-            let mut hash = regen_core::StreamHasher::new();
-            let mut offset = 0u64;
-            while offset < artifact.bytes {
-                let size = usize::try_from((artifact.bytes - offset).min(buffer.len() as u64))
-                    .map_err(|_| Error::limit("verification chunk"))?;
-                let count = reader
-                    .read_at(artifact, offset, &mut buffer[..size])
-                    .map_err(|e| Error::missing(format!("inventory artifact read: {e:?}")))?;
-                if count == 0 || count > size {
-                    return Err(Error::invalid(
-                        "inventory_read",
-                        "short/invalid independent output read",
-                    ));
-                }
-                hash.update(&buffer[..count]);
-                offset += count as u64;
-            }
-            let end = reader
-                .read_at(artifact, offset, &mut buffer[..1])
-                .map_err(|e| Error::missing(format!("inventory EOF read: {e:?}")))?;
-            if end != 0 || hash.finish() != artifact.sha256.0 {
-                return Err(Error::invalid(
-                    "inventory_digest",
-                    "host output length/digest differs from accepted inventory",
-                ));
-            }
-            Ok(())
-        })?;
+        metadata.with_view(|artifact| verify(artifact, &mut buffer))?;
         artifacts.push(metadata);
     }
     Ok(InventoryVerification {

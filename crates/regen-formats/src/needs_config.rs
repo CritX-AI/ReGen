@@ -16,9 +16,12 @@
 //! One table is ReGen's own: `[regen.rst.directives]` maps a directive name to `"body"`, `"literal"` or
 //! `"none"` and so settles `rst_directive_ambiguous` for a directive the built-in table does not know
 //! (design 4.2). Sphinx-Needs reads only its own root table, so the same file serves both.
-use crate::id_pattern::{self, Admission, Pattern};
+use crate::{
+    id_pattern::{self, Admission, Pattern},
+    source::check_cancel,
+    toml::{Node, Table},
+};
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
-use toml_edit::{Item, Table, Value};
 
 pub const READ: &[&str] = &[
     "from_toml_table",
@@ -340,72 +343,17 @@ pub fn same_name(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
 }
 
-/// One node of the TOML tree, whichever of its two spellings a table or a list has.
-#[derive(Clone, Copy)]
-enum Node<'a> {
-    Item(&'a Item),
-    Value(&'a Value),
-    Table(&'a Table),
-}
-impl<'a> Node<'a> {
-    fn value(self) -> Option<&'a Value> {
-        match self {
-            Self::Item(item) => item.as_value(),
-            Self::Value(value) => Some(value),
-            Self::Table(_) => None,
-        }
-    }
-    fn table(self) -> Option<Vec<(&'a str, Node<'a>)>> {
-        match self {
-            Self::Table(table) => Some(
-                table
-                    .iter()
-                    .map(|(key, item)| (key, Node::Item(item)))
-                    .collect(),
-            ),
-            Self::Item(Item::Table(table)) => Some(
-                table
-                    .iter()
-                    .map(|(key, item)| (key, Node::Item(item)))
-                    .collect(),
-            ),
-            _ => self.value()?.as_inline_table().map(|table| {
-                table
-                    .iter()
-                    .map(|(key, value)| (key, Node::Value(value)))
-                    .collect()
-            }),
-        }
-    }
-    fn list(self) -> Option<Vec<Node<'a>>> {
-        match self {
-            Self::Item(Item::ArrayOfTables(tables)) => {
-                Some(tables.iter().map(Node::Table).collect())
-            }
-            _ => self
-                .value()?
-                .as_array()
-                .map(|array| array.iter().map(Node::Value).collect()),
-        }
-    }
-    fn string(self) -> Option<&'a str> {
-        self.value()?.as_str()
-    }
-    fn boolean(self) -> Option<bool> {
-        self.value()?.as_bool()
-    }
-}
-fn text(node: Node<'_>, place: &str) -> Result<String> {
-    node.string()
+fn text(node: &Node<'_>, place: &str) -> Result<String> {
+    node.as_str()
         .map(str::to_owned)
         .ok_or_else(|| bad(format!("{place} is a string")))
 }
-fn flag(node: Node<'_>, place: &str) -> Result<bool> {
-    node.boolean()
+fn flag(node: &Node<'_>, place: &str) -> Result<bool> {
+    node.as_bool()
         .ok_or_else(|| bad(format!("{place} is a boolean")))
 }
-fn members<'a>(node: Node<'a>, place: &str) -> Result<Vec<(&'a str, Node<'a>)>> {
-    node.table()
+fn table<'a>(node: &'a Node<'_>, place: &str) -> Result<&'a Table<'a>> {
+    node.as_table_like()
         .ok_or_else(|| bad(format!("{place} is a table")))
 }
 fn name_ok(name: &str) -> bool {
@@ -423,12 +371,12 @@ impl Reader {
     /// The value type a schema gives; `base` where the entry narrows a field that has one.
     fn schema(
         &mut self,
-        node: Node<'_>,
+        node: &Node<'_>,
         place: &str,
         base: Option<Kind>,
     ) -> Result<(Kind, Option<String>)> {
         let (mut kind, mut format, mut items) = (None, None, None);
-        for (key, value) in members(node, place)? {
+        for (key, value) in table(node, place)?.iter() {
             if !SCHEMA_KEYS.contains(&key) {
                 return Err(unknown(place, key));
             }
@@ -436,7 +384,7 @@ impl Reader {
                 "type" => kind = Some(text(value, &format!("{place}.type"))?),
                 "format" => format = Some(text(value, &format!("{place}.format"))?),
                 "items" => {
-                    for (key, value) in members(value, &format!("{place}.items"))? {
+                    for (key, value) in table(value, &format!("{place}.items"))?.iter() {
                         if !SCHEMA_KEYS.contains(&key) {
                             return Err(unknown(&format!("{place}.items"), key));
                         }
@@ -490,7 +438,7 @@ impl Reader {
     fn field(
         &mut self,
         name: &str,
-        node: Node<'_>,
+        node: &Node<'_>,
         place: &str,
         base: Option<&Field>,
     ) -> Result<Field> {
@@ -506,7 +454,7 @@ impl Reader {
             dynamic: None,
             variants: false,
         });
-        for (key, value) in members(node, place)? {
+        for (key, value) in table(node, place)?.iter() {
             if !FIELD_KEYS.contains(&key) {
                 return Err(unknown(place, key));
             }
@@ -546,7 +494,7 @@ impl Reader {
     fn link(
         &mut self,
         name: &str,
-        node: Node<'_>,
+        node: &Node<'_>,
         place: &str,
         base: Option<&LinkType>,
     ) -> Result<LinkType> {
@@ -561,7 +509,7 @@ impl Reader {
             dynamic: None,
             variants: false,
         });
-        for (key, value) in members(node, place)? {
+        for (key, value) in table(node, place)?.iter() {
             if !LINK_KEYS.contains(&key) {
                 return Err(unknown(place, key));
             }
@@ -641,10 +589,9 @@ impl Configuration {
                     error
                 }
             })?;
-        let root = document.root();
+        let root = document.root_item();
         let needs = root
             .get("needs")
-            .map(Node::Item)
             .ok_or_else(|| bad("the configuration has no [needs] table"))?;
         let mut reader = Reader {
             computed: Vec::new(),
@@ -666,8 +613,8 @@ impl Configuration {
         }
         let (mut types, mut extra_options, mut extra_links, mut fields, mut links) =
             (None, None, None, None, None);
-        for (key, value) in members(needs, "needs")? {
-            crate::source::check_cancel(cancel)?;
+        for (key, value) in table(needs, "needs")?.iter() {
+            check_cancel(cancel)?;
             let place = format!("needs.{key}");
             if COMPUTED.contains(&key) {
                 reader.computed.push(place);
@@ -688,23 +635,24 @@ impl Configuration {
                 "id_regex" => {
                     configuration.id_regex = Pattern::parse(
                         value
-                            .string()
+                            .as_str()
                             .ok_or_else(|| bad("needs.id_regex is a string"))?,
-                    )?
+                    )?;
                 }
                 "id_required" => configuration.id_required = flag(value, &place)?,
                 "title_optional" => configuration.title_optional = flag(value, &place)?,
                 "title_from_content" => configuration.title_from_content = flag(value, &place)?,
                 "parse_dynamic_functions" => {
-                    configuration.parse_dynamic_functions = flag(value, &place)?
+                    configuration.parse_dynamic_functions = flag(value, &place)?;
                 }
                 "statuses" | "tags" => {
                     for entry in value
-                        .list()
+                        .sequence()
                         .ok_or_else(|| bad(format!("{place} is a list")))?
                     {
-                        if entry.string().is_none() {
-                            members(entry, &place)?;
+                        check_cancel(cancel)?;
+                        if entry.as_str().is_none() {
+                            table(entry, &place)?;
                         }
                     }
                 }
@@ -715,9 +663,10 @@ impl Configuration {
         let declare = |configuration: &mut Self,
                        reader: &mut Reader,
                        name: &str,
-                       node: Option<Node<'_>>,
+                       node: Option<&Node<'_>>,
                        place: &str|
          -> Result<()> {
+            check_cancel(cancel)?;
             if COMPUTED_FIELDS.contains(&name)
                 || matches!(name, "id" | "title" | "type" | "content")
             {
@@ -765,38 +714,29 @@ impl Configuration {
         };
         if let Some(node) = extra_options {
             for entry in node
-                .list()
+                .sequence()
                 .ok_or_else(|| bad("needs.extra_options is a list"))?
             {
-                match entry.string() {
-                    Some(name) => declare(
-                        &mut configuration,
-                        &mut reader,
-                        name,
-                        None,
-                        &format!("needs.extra_options.{name}"),
-                    )?,
-                    None => {
-                        let name = members(entry, "needs.extra_options")?
-                            .into_iter()
-                            .find(|(key, _)| *key == "name")
-                            .and_then(|(_, value)| value.string())
-                            .ok_or_else(|| {
-                                bad("an entry of needs.extra_options names its field")
-                            })?;
-                        declare(
-                            &mut configuration,
-                            &mut reader,
-                            name,
-                            Some(entry),
-                            &format!("needs.extra_options.{name}"),
-                        )?;
-                    }
-                }
+                let (name, field) = if let Some(name) = entry.as_str() {
+                    (name, None)
+                } else {
+                    let name = table(entry, "needs.extra_options")?
+                        .get("name")
+                        .and_then(Node::as_str)
+                        .ok_or_else(|| bad("an entry of needs.extra_options names its field"))?;
+                    (name, Some(entry))
+                };
+                declare(
+                    &mut configuration,
+                    &mut reader,
+                    name,
+                    field,
+                    &format!("needs.extra_options.{name}"),
+                )?;
             }
         }
         if let Some(node) = fields {
-            for (name, entry) in members(node, "needs.fields")? {
+            for (name, entry) in table(node, "needs.fields")?.iter() {
                 declare(
                     &mut configuration,
                     &mut reader,
@@ -809,9 +749,10 @@ impl Configuration {
         let declare = |configuration: &mut Self,
                        reader: &mut Reader,
                        name: &str,
-                       node: Node<'_>,
+                       node: &Node<'_>,
                        place: &str|
          -> Result<()> {
+            check_cancel(cancel)?;
             if configuration
                 .fields
                 .iter()
@@ -844,13 +785,12 @@ impl Configuration {
         };
         if let Some(node) = extra_links {
             for entry in node
-                .list()
+                .sequence()
                 .ok_or_else(|| bad("needs.extra_links is a list"))?
             {
-                let name = members(entry, "needs.extra_links")?
-                    .into_iter()
-                    .find(|(key, _)| *key == "option")
-                    .and_then(|(_, value)| value.string())
+                let name = table(entry, "needs.extra_links")?
+                    .get("option")
+                    .and_then(Node::as_str)
                     .ok_or_else(|| bad("an entry of needs.extra_links names its option"))?;
                 declare(
                     &mut configuration,
@@ -862,7 +802,7 @@ impl Configuration {
             }
         }
         if let Some(node) = links {
-            for (name, entry) in members(node, "needs.links")? {
+            for (name, entry) in table(node, "needs.links")?.iter() {
                 declare(
                     &mut configuration,
                     &mut reader,
@@ -872,19 +812,20 @@ impl Configuration {
                 )?;
             }
         }
-        configuration.types = configuration.need_types(types, &mut reader)?;
+        configuration.types = configuration.need_types(types, &mut reader, cancel)?;
         // `[regen.rst.directives]`: ReGen's own closed table.
         if let Some(regen) = root.get("regen") {
-            for (key, value) in members(Node::Item(regen), "regen")? {
+            for (key, value) in table(regen, "regen")?.iter() {
                 if key != "rst" {
                     return Err(unknown("regen", key));
                 }
-                for (key, value) in members(value, "regen.rst")? {
+                for (key, value) in table(value, "regen.rst")?.iter() {
                     if key != "directives" {
                         return Err(unknown("regen.rst", key));
                     }
-                    for (name, model) in members(value, "regen.rst.directives")? {
-                        let model = match model.string() {
+                    for (name, model) in table(value, "regen.rst.directives")?.iter() {
+                        check_cancel(cancel)?;
+                        let model = match model.as_str() {
                             Some("body") => ContentModel::Body,
                             Some("literal") => ContentModel::Literal,
                             Some("none") => ContentModel::None,
@@ -914,41 +855,116 @@ impl Configuration {
         configuration.computed = reader.computed;
         Ok(configuration)
     }
-    /// The need types (9.2.0, "needs_types"): the given list once an entry gives a title and a prefix, else the
-    /// five default types, each narrowed by an entry of its name.
-    fn need_types(&self, node: Option<Node<'_>>, reader: &mut Reader) -> Result<Vec<NeedType>> {
-        let mut entries: Vec<(String, Vec<(&str, Node<'_>)>)> = Vec::new();
-        if let Some(node) = node {
-            if let Some(list) = node.list() {
-                for entry in list {
-                    let entry = members(entry, "an entry of needs.types")?;
-                    let directive = entry
-                        .iter()
-                        .find(|(key, _)| *key == "directive")
-                        .and_then(|(_, value)| value.string())
-                        .ok_or_else(|| bad("an entry of needs.types names its directive"))?;
-                    entries.push((directive.to_owned(), entry));
+    fn read_type(
+        &self,
+        directive: &str,
+        entry: &Table<'_>,
+        reader: &mut Reader,
+        cancel: &dyn Cancellation,
+    ) -> Result<(NeedType, bool)> {
+        let place = format!("needs.types.{directive}");
+        let mut kind = NeedType {
+            directive: directive.to_owned(),
+            title: String::new(),
+            prefix: String::new(),
+            inherits: None,
+            id_regex: None,
+            fields: Vec::new(),
+            links: Vec::new(),
+        };
+        let (mut title, mut prefix) = (None, None);
+        for (key, value) in entry.iter() {
+            if !TYPE_KEYS.contains(&key) {
+                return Err(unknown(&place, key));
+            }
+            match key {
+                "title" => title = Some(text(value, &format!("{place}.title"))?),
+                "prefix" => prefix = Some(text(value, &format!("{place}.prefix"))?),
+                "color" | "style" => {
+                    text(value, &format!("{place}.{key}"))?;
                 }
-            } else {
-                for (directive, entry) in members(node, "needs.types")? {
-                    let entry = members(entry, &format!("needs.types.{directive}"))?;
-                    if entry.iter().any(|(key, value)| {
-                        *key == "directive" && value.string() != Some(directive)
-                    }) {
-                        return Err(bad(format!(
-                            "needs.types.{directive}.directive differs from its key"
-                        )));
+                "inherits" => kind.inherits = Some(text(value, &format!("{place}.inherits"))?),
+                "id_regex" => {
+                    kind.id_regex =
+                        Some(Pattern::parse(value.as_str().ok_or_else(|| {
+                            bad(format!("{place}.id_regex is a string"))
+                        })?)?);
+                }
+                "fields" => {
+                    for (name, node) in table(value, &format!("{place}.fields"))?.iter() {
+                        check_cancel(cancel)?;
+                        let base = self
+                            .fields
+                            .iter()
+                            .find(|field| same_name(&field.name, name));
+                        if base.is_some_and(|base| base.name != name)
+                            || self.links.iter().any(|link| same_name(&link.name, name))
+                        {
+                            return Err(bad(format!(
+                                "{place}.fields.{name} differs from a declared name only in case, or names a link type"
+                            )));
+                        }
+                        kind.fields.push(reader.field(
+                            name,
+                            node,
+                            &format!("{place}.fields.{name}"),
+                            base,
+                        )?);
                     }
-                    entries.push((directive.to_owned(), entry));
                 }
+                "links" => {
+                    for (name, node) in table(value, &format!("{place}.links"))?.iter() {
+                        check_cancel(cancel)?;
+                        let base = self.links.iter().find(|link| same_name(&link.name, name));
+                        if base.is_some_and(|base| base.name != name)
+                            || self.fields.iter().any(|field| same_name(&field.name, name))
+                        {
+                            return Err(bad(format!(
+                                "{place}.links.{name} differs from a declared name only in case, or names a field"
+                            )));
+                        }
+                        kind.links.push(reader.link(
+                            name,
+                            node,
+                            &format!("{place}.links.{name}"),
+                            base,
+                        )?);
+                    }
+                }
+                "back_links" => {
+                    table(value, &format!("{place}.back_links"))?;
+                }
+                _ => {}
             }
         }
-        let default =
-            |directive: &str| DEFAULT_TYPES.iter().find(|(name, _, _)| *name == directive);
+        let default = DEFAULT_TYPES.iter().find(|(name, _, _)| *name == directive);
+        match (title, prefix, default) {
+            (Some(title), Some(prefix), _) => {
+                (kind.title, kind.prefix) = (title, prefix);
+                Ok((kind, true))
+            }
+            (None, None, Some((_, title, prefix))) => {
+                (kind.title, kind.prefix) = ((*title).to_owned(), (*prefix).to_owned());
+                Ok((kind, false))
+            }
+            // Sphinx-Needs ignores such an entry with a warning; without a warning channel it is refused.
+            _ => Err(bad(format!(
+                "{place} gives a title and a prefix, or names a default type and gives neither"
+            ))),
+        }
+    }
+    /// The need types (9.2.0, "needs_types"): the given list once an entry gives a title and a prefix, else the
+    /// five default types, each narrowed by an entry of its name.
+    fn need_types(
+        &self,
+        node: Option<&Node<'_>>,
+        reader: &mut Reader,
+        cancel: &dyn Cancellation,
+    ) -> Result<Vec<NeedType>> {
         let mut found: Vec<NeedType> = Vec::new();
         let mut complete = false;
-        for (directive, entry) in &entries {
-            let place = format!("needs.types.{directive}");
+        let mut declare = |directive: &str, entry: &Table<'_>| -> Result<()> {
+            check_cancel(cancel)?;
             // Docutils reads a directive name as `(?:(?!_)\w)+(?:[-._+:](?:(?!_)\w)+)*`; the profile reads the ASCII names.
             let simple = !directive.is_empty()
                 && directive.len() <= 64
@@ -957,103 +973,46 @@ impl Configuration {
                 });
             if !simple {
                 return Err(bad(format!(
-                    "{place}: a directive name is ASCII letters and digits joined by single - . _ + or :"
+                    "needs.types.{directive}: a directive name is ASCII letters and digits joined by single - . _ + or :"
                 )));
             }
             if found
                 .iter()
                 .any(|kind| same_name(&kind.directive, directive))
             {
-                return Err(bad(format!("{place}: the directive is declared twice")));
+                return Err(bad(format!(
+                    "needs.types.{directive}: the directive is declared twice"
+                )));
             }
-            let mut kind = NeedType {
-                directive: directive.clone(),
-                title: String::new(),
-                prefix: String::new(),
-                inherits: None,
-                id_regex: None,
-                fields: Vec::new(),
-                links: Vec::new(),
-            };
-            let (mut title, mut prefix) = (None, None);
-            for (key, value) in entry {
-                if !TYPE_KEYS.contains(key) {
-                    return Err(unknown(&place, key));
-                }
-                match *key {
-                    "title" => title = Some(text(*value, &format!("{place}.title"))?),
-                    "prefix" => prefix = Some(text(*value, &format!("{place}.prefix"))?),
-                    "color" | "style" => {
-                        text(*value, &format!("{place}.{key}"))?;
-                    }
-                    "inherits" => kind.inherits = Some(text(*value, &format!("{place}.inherits"))?),
-                    "id_regex" => {
-                        kind.id_regex =
-                            Some(Pattern::parse(value.string().ok_or_else(|| {
-                                bad(format!("{place}.id_regex is a string"))
-                            })?)?)
-                    }
-                    "fields" => {
-                        for (name, node) in members(*value, &format!("{place}.fields"))? {
-                            let base = self
-                                .fields
-                                .iter()
-                                .find(|field| same_name(&field.name, name));
-                            if base.is_some_and(|base| base.name != name)
-                                || self.links.iter().any(|link| same_name(&link.name, name))
-                            {
-                                return Err(bad(format!(
-                                    "{place}.fields.{name} differs from a declared name only in case, or names a link type"
-                                )));
-                            }
-                            kind.fields.push(reader.field(
-                                name,
-                                node,
-                                &format!("{place}.fields.{name}"),
-                                base,
-                            )?);
-                        }
-                    }
-                    "links" => {
-                        for (name, node) in members(*value, &format!("{place}.links"))? {
-                            let base = self.links.iter().find(|link| same_name(&link.name, name));
-                            if base.is_some_and(|base| base.name != name)
-                                || self.fields.iter().any(|field| same_name(&field.name, name))
-                            {
-                                return Err(bad(format!(
-                                    "{place}.links.{name} differs from a declared name only in case, or names a field"
-                                )));
-                            }
-                            kind.links.push(reader.link(
-                                name,
-                                node,
-                                &format!("{place}.links.{name}"),
-                                base,
-                            )?);
-                        }
-                    }
-                    "back_links" => {
-                        members(*value, &format!("{place}.back_links"))?;
-                    }
-                    _ => {}
-                }
-            }
-            match (title, prefix, default(directive)) {
-                (Some(title), Some(prefix), _) => {
-                    (kind.title, kind.prefix) = (title, prefix);
-                    complete = true;
-                }
-                (None, None, Some((_, title, prefix))) => {
-                    (kind.title, kind.prefix) = ((*title).to_owned(), (*prefix).to_owned())
-                }
-                // Sphinx-Needs ignores such an entry with a warning; without a warning channel it is refused.
-                _ => {
-                    return Err(bad(format!(
-                        "{place} gives a title and a prefix, or names a default type and gives neither"
-                    )));
-                }
-            }
+            let (kind, explicit) = self.read_type(directive, entry, reader, cancel)?;
+            complete |= explicit;
             found.push(kind);
+            Ok(())
+        };
+        if let Some(node) = node {
+            if let Some(list) = node.sequence() {
+                for entry in list {
+                    let entry = table(entry, "an entry of needs.types")?;
+                    let directive = entry
+                        .get("directive")
+                        .and_then(Node::as_str)
+                        .ok_or_else(|| bad("an entry of needs.types names its directive"))?;
+                    declare(directive, entry)?;
+                }
+            } else {
+                for (directive, entry) in table(node, "needs.types")?.iter() {
+                    let entry = table(entry, &format!("needs.types.{directive}"))?;
+                    if entry
+                        .get("directive")
+                        .is_some_and(|value| value.as_str() != Some(directive))
+                    {
+                        return Err(bad(format!(
+                            "needs.types.{directive}.directive differs from its key"
+                        )));
+                    }
+                    declare(directive, entry)?;
+                }
+            }
         }
         if !complete {
             found = DEFAULT_TYPES
@@ -1076,6 +1035,7 @@ impl Configuration {
                 .collect();
         }
         for kind in &found {
+            check_cancel(cancel)?;
             // `inherits` names one other type; a chain that returns to its start is no declaration.
             let (mut at, mut steps) = (kind, 0);
             while let Some(parent) = &at.inherits {

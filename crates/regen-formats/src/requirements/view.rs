@@ -278,3 +278,148 @@ pub fn unimplemented(name: &str) -> regen_core::Error {
         0,
     )
 }
+
+/// Bytes a part of a view holds beside its own size. Strings and vectors count their capacity.
+pub(crate) trait Footprint {
+    fn footprint(&self) -> usize;
+}
+impl Footprint for String {
+    fn footprint(&self) -> usize {
+        self.capacity()
+    }
+}
+impl Footprint for bool {
+    fn footprint(&self) -> usize {
+        0
+    }
+}
+impl<T: Footprint> Footprint for Spanned<T> {
+    fn footprint(&self) -> usize {
+        self.value.footprint()
+    }
+}
+impl<T: Footprint> Footprint for Option<T> {
+    fn footprint(&self) -> usize {
+        self.as_ref().map_or(0, Footprint::footprint)
+    }
+}
+impl<T: Footprint> Footprint for Vec<T> {
+    fn footprint(&self) -> usize {
+        self.capacity() * size_of::<T>() + self.iter().map(Footprint::footprint).sum::<usize>()
+    }
+}
+impl<A: Footprint, B: Footprint> Footprint for (A, B) {
+    fn footprint(&self) -> usize {
+        self.0.footprint() + self.1.footprint()
+    }
+}
+impl Footprint for TextNode {
+    fn footprint(&self) -> usize {
+        match self {
+            Self::Run(run) => run.footprint(),
+            Self::Element {
+                tag,
+                attributes,
+                children,
+                ..
+            } => tag.footprint() + attributes.footprint() + children.footprint(),
+        }
+    }
+}
+impl Footprint for Title {
+    fn footprint(&self) -> usize {
+        match self {
+            Self::Plain(run) => run.footprint(),
+            Self::Marked(text) => text.footprint(),
+        }
+    }
+}
+impl Footprint for Value {
+    fn footprint(&self) -> usize {
+        match self {
+            Self::String(value)
+            | Self::Plain(value)
+            | Self::Integer(value)
+            | Self::Real(value)
+            | Self::Date(value)
+            | Self::Enum(value) => value.footprint(),
+            Self::Boolean(_) | Self::Null(_) => 0,
+            Self::EnumSet(values) | Self::List(values) => values.footprint(),
+            Self::Text(text) => text.footprint(),
+        }
+    }
+}
+impl Footprint for Attribute {
+    fn footprint(&self) -> usize {
+        self.name.footprint() + self.value.footprint()
+    }
+}
+impl Footprint for Residue {
+    fn footprint(&self) -> usize {
+        match self {
+            Self::Map(members) => members.footprint(),
+            Self::List(values) => values.footprint(),
+            Self::String(value)
+            | Self::Identifier(value)
+            | Self::Time(value)
+            | Self::Number(value)
+            | Self::Opaque(value) => value.footprint(),
+            Self::Boolean(_) | Self::Null(_) => 0,
+        }
+    }
+}
+impl Footprint for Member {
+    fn footprint(&self) -> usize {
+        self.name.footprint() + self.value.footprint()
+    }
+}
+impl Footprint for Item {
+    fn footprint(&self) -> usize {
+        self.id.footprint()
+            + self.kind.footprint()
+            + self.title.footprint()
+            + self.text.footprint()
+            + self.attributes.footprint()
+            + self.residue.footprint()
+    }
+}
+impl Footprint for Link {
+    fn footprint(&self) -> usize {
+        self.kind.footprint()
+            + self.source.footprint()
+            + self.target.footprint()
+            + self.condition.footprint()
+            + self.residue.footprint()
+    }
+}
+impl Footprint for Content {
+    fn footprint(&self) -> usize {
+        match self {
+            Self::Item(id) | Self::Opaque(id) => id.footprint(),
+            Self::Heading { text, label } => text.footprint() + label.footprint(),
+            Self::Body(text) => text.footprint(),
+        }
+    }
+}
+impl Footprint for Node {
+    fn footprint(&self) -> usize {
+        self.content.footprint() + self.outline.footprint() + self.residue.footprint()
+    }
+}
+impl Footprint for Document {
+    fn footprint(&self) -> usize {
+        self.id.footprint()
+            + self.title.footprint()
+            + self.kind.footprint()
+            + self.outline.footprint()
+            + self.residue.footprint()
+    }
+}
+impl Footprint for View {
+    fn footprint(&self) -> usize {
+        self.items.footprint()
+            + self.links.footprint()
+            + self.documents.footprint()
+            + self.residue.footprint()
+    }
+}

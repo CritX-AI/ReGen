@@ -1,15 +1,15 @@
 diff --git a/original/granit-parser/CHANGELOG.md b/instrumented/granit-parser/CHANGELOG.md
-index 3e5485d..bb695c3 100644
+index 3e5485d..ea34594 100644
 --- a/original/granit-parser/CHANGELOG.md
 +++ b/instrumented/granit-parser/CHANGELOG.md
-@@ -1,5 +1,30 @@
+@@ -1,5 +1,39 @@
  # Changelog
  
 +## Local source variant `regen-yaml-eof.2`
 +
 +- This is a locally patched source variant of granit-parser 2.0.0, not stock
 +  upstream bytes. Its distinct Cargo identity is
-+  `regen-vendor-granit-parser` 2.0.0-regen.2; Rust dependency aliases preserve
++  `regen-vendor-granit-parser` 2.0.0-regen.3; Rust dependency aliases preserve
 +  the parser API.
 +- Literal and folded nonempty content lines ending directly at EOF no longer
 +  gain an invented LF under clip/keep chomping. YAML 1.2.2 production 165 admits
@@ -26,9 +26,18 @@ index 3e5485d..bb695c3 100644
 +  including DEL, C1 and noncharacters. Plain/block scalars and comments still
 +  require `c-printable`; raw forbidden C0 controls still reject. String and
 +  iterator inputs retain the same scalar values and source markers.
-+- The pristine archive and reproducible source delta are retained under
-+  `crates/regen-formats/source-provenance` in the embedding ReGen repository.
-+  This source notice and those source artifacts are not execution evidence.
++- `Options::scalar_extent` (default `None`, upstream behavior) holds each scalar
++  and tag to a number of source bytes that the embedding may change between
++  events (`ScalarExtent`). A `StrInput` hides the bytes beyond it while one
++  scalar or tag is read (`Input::fence`, `Input::unfence`; other inputs ignore
++  the option), and the scanner refuses a scalar or tag that reaches it with
++  `ErrorKind::ScalarExtentExceeded`, before its decoded text grows beyond what
++  that many source bytes decode to. Quoted values are checked before their
++  trailing whitespace and comment. A configured extent can refuse input that
++  the parser would accept without it.
++- The embedding ReGen repository carries the source patch under
++  `crates/regen-formats/source-provenance`. Its manifest pins the upstream
++  archives by download URL, byte length and SHA-256.
 +
  ## 2.0.0 (breaking changes)
  
@@ -282,7 +291,7 @@ index 58bd7ac..0000000
 - "windows-link",
 -]
 diff --git a/original/granit-parser/Cargo.toml b/instrumented/granit-parser/Cargo.toml
-index 7e5ed98..0217624 100644
+index 7e5ed98..f070d3b 100644
 --- a/original/granit-parser/Cargo.toml
 +++ b/instrumented/granit-parser/Cargo.toml
 @@ -10,10 +10,11 @@
@@ -296,7 +305,7 @@ index 7e5ed98..0217624 100644
 -version = "2.0.0"
 +rust-version = "1.98.1"
 +name = "regen-vendor-granit-parser"
-+version = "2.0.0-regen.2"
++version = "2.0.0-regen.3"
  authors = [
      "Ethiraric <ethiraric@gmail.com>",
      "David Aguilar <davvid@gmail.com>",
@@ -316,7 +325,7 @@ index 7e5ed98..0217624 100644
  autobenches = false
 -description = "A YAML parser with comment, tag and style support, written in pure Rust"
 -documentation = "https://docs.rs/granit-parser/latest/granit_parser"
-+description = "ReGen EOF-corrected fork of the granit-parser YAML parser"
++description = "ReGen's fork of granit-parser for YAML parsing; install `regen-cli` for the program"
 +documentation = "https://docs.rs/regen-vendor-granit-parser"
  readme = "README.md"
  keywords = [
@@ -331,7 +340,7 @@ index 7e5ed98..0217624 100644
  [features]
  comments = []
 diff --git a/original/granit-parser/LICENSE b/instrumented/granit-parser/LICENSE
-index e3e5394..1cdfd87 100644
+index e3e5394..215bc36 100644
 --- a/original/granit-parser/LICENSE
 +++ b/instrumented/granit-parser/LICENSE
 @@ -13,3 +13,11 @@ granit-parser modification notice:
@@ -341,21 +350,23 @@ index e3e5394..1cdfd87 100644
 +
 +Modifications by Jan Toennemann <jt@critx.ai>:
 +
-+The `regen-yaml-eof.2` source variant (regen-vendor-granit-parser 2.0.0-regen.2)
++The `regen-yaml-eof.2` source variant (regen-vendor-granit-parser 2.0.0-regen.3)
 +changes block-scalar EOF chomping, indentation-only scalars at EOF and
 +quoted-scalar character admission, with matching regression assertions. These changes are
 +licensed under MIT OR Apache-2.0, like the upstream package. All inherited
 +copyright and license notices above and in `.licenses/` remain unchanged.
 diff --git a/original/granit-parser/README.md b/instrumented/granit-parser/README.md
-index ef88cbc..b018b1f 100644
+index ef88cbc..9e3bd67 100644
 --- a/original/granit-parser/README.md
 +++ b/instrumented/granit-parser/README.md
-@@ -1,5 +1,9 @@
+@@ -1,5 +1,11 @@
++ReGen is published as several crates; this is the library for YAML parsing (a granit-parser fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
++
  # granit-parser
  
 +> ReGen fork of granit-parser 2.0.0 (MIT OR Apache-2.0). At EOF, literal and
 +> folded scalars no longer gain a line break the input did not contain.
-+> See `source-provenance/eof-block-scalar.patch` in regen-formats 2.0.0.
++> See `source-provenance/eof-block-scalar.patch` in regen-formats 2.1.0.
 +
  [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)](https://github.com/rust-secure-code/safety-dance/)
  [![panic-free](https://img.shields.io/badge/panic--free-%E2%9C%94%EF%B8%8F-brightgreen)](https://effective-rust.com/panic.html)
@@ -377,8 +388,312 @@ index e69381f..c48bee1 100644
  const PRINTABLE_ASCII_FAST_PATH_MIN_BYTES: usize = 32;
  const BYTE_LANES_ONES: u64 = 0x0101_0101_0101_0101;
  const BYTE_LANES_HIGH_BITS: u64 = 0x8080_8080_8080_8080;
+diff --git a/original/granit-parser/src/error.rs b/instrumented/granit-parser/src/error.rs
+index 21a095a..fc01bb9 100644
+--- a/original/granit-parser/src/error.rs
++++ b/instrumented/granit-parser/src/error.rs
+@@ -312,6 +312,12 @@ pub enum ErrorKind {
+     DocumentIndicatorInQuotedScalar,
+     /// A quoted scalar was not closed.
+     UnclosedQuotedScalar,
++    /// A scalar or tag extended over more source bytes than [`crate::Options::scalar_extent`]
++    /// allows: at least `bytes`.
++    ScalarExtentExceeded {
++        /// The source bytes read of the scalar or tag before it was refused.
++        bytes: usize,
++    },
+     /// A tab was used as indentation.
+     TabInIndentation,
+     /// A multiline quoted scalar had invalid indentation.
+@@ -549,6 +555,9 @@ impl fmt::Display for ErrorKind {
+                 "while scanning a quoted scalar, found unexpected document indicator",
+             ),
+             Self::UnclosedQuotedScalar => f.write_str("unclosed quote"),
++            Self::ScalarExtentExceeded { bytes } => {
++                write!(f, "a scalar or tag extends over more than {bytes} source bytes")
++            }
+             Self::TabInIndentation => f.write_str("tab cannot be used as indentation"),
+             Self::InvalidQuotedScalarIndent => {
+                 f.write_str("invalid indentation in multiline quoted scalar")
+diff --git a/original/granit-parser/src/input/str.rs b/instrumented/granit-parser/src/input/str.rs
+index 0bc1ffc..d185283 100644
+--- a/original/granit-parser/src/input/str.rs
++++ b/instrumented/granit-parser/src/input/str.rs
+@@ -23,6 +23,8 @@ pub struct StrInput<'a> {
+     /// This tracks how many characters the parser asked us to look ahead for so we can return the
+     /// correct value in [`Self::buflen`].
+     lookahead: usize,
++    /// The bytes [`Input::fence`] hides at the end of [`Self::buffer`]; zero when none are hidden.
++    hidden: usize,
+ }
+ 
+ impl<'a> StrInput<'a> {
+@@ -33,6 +35,7 @@ impl<'a> StrInput<'a> {
+             original: input,
+             buffer: input,
+             lookahead: 0,
++            hidden: 0,
+         }
+     }
+ 
+@@ -43,7 +46,7 @@ impl<'a> StrInput<'a> {
+     #[inline]
+     #[must_use]
+     fn consumed_bytes(&self) -> usize {
+-        self.original.len() - self.buffer.len()
++        self.original.len() - self.hidden - self.buffer.len()
+     }
+ 
+     /// Find the end of the next plain-scalar chunk in the current input buffer.
+@@ -191,6 +194,27 @@ impl Input for StrInput<'_> {
+         Some(self.consumed_bytes())
+     }
+ 
++    fn fence(&mut self, bytes: usize) -> Option<usize> {
++        if self.hidden != 0 || bytes >= self.buffer.len() {
++            return None;
++        }
++        let mut end = bytes;
++        while !self.buffer.is_char_boundary(end) {
++            end -= 1;
++        }
++        self.hidden = self.buffer.len() - end;
++        self.buffer = &self.buffer[..end];
++        Some(self.consumed_bytes() + end)
++    }
++
++    fn unfence(&mut self) {
++        if self.hidden != 0 {
++            let consumed = self.consumed_bytes();
++            self.hidden = 0;
++            self.buffer = &self.original[consumed..];
++        }
++    }
++
+     #[inline]
+     fn slice_bytes(&self, start: usize, end: usize) -> Option<&str> {
+         debug_assert!(start <= end);
+diff --git a/original/granit-parser/src/input.rs b/instrumented/granit-parser/src/input.rs
+index 84ad216..d47cf31 100644
+--- a/original/granit-parser/src/input.rs
++++ b/instrumented/granit-parser/src/input.rs
+@@ -213,6 +213,20 @@ pub trait Input {
+         true
+     }
+ 
++    /// Hide the input beyond the next `bytes` UTF-8 bytes (rounded down to a character boundary)
++    /// until [`Input::unfence`], so that reading sees the end of input there. Returns the byte
++    /// offset of the fence, or `None` where this input cannot hide its rest or has fewer bytes
++    /// left; the default cannot.
++    #[inline]
++    fn fence(&mut self, bytes: usize) -> Option<usize> {
++        let _ = bytes;
++        None
++    }
++
++    /// Show the input hidden by [`Input::fence`] again.
++    #[inline]
++    fn unfence(&mut self) {}
++
+     /// Take a terminal error reported by the underlying source.
+     ///
+     /// Infallible inputs use the default implementation. Fallible streaming inputs latch their
+diff --git a/original/granit-parser/src/lib.rs b/instrumented/granit-parser/src/lib.rs
+index dc5054c..dc211ba 100644
+--- a/original/granit-parser/src/lib.rs
++++ b/instrumented/granit-parser/src/lib.rs
+@@ -2,6 +2,8 @@
+ // Copyright 2023, Ethiraric.
+ // See the LICENSE file at the top-level directory of this distribution.
+ 
++//! [ReGen](https://regen.critx.ai/) is published as several crates; this is the library for YAML parsing (a granit-parser fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
++//!
+ //! YAML 1.2 parser implementation in pure Rust.
+ //!
+ //! `granit-parser` is a low-level event parser. It reads YAML input and yields a stream of
+@@ -135,7 +137,7 @@ mod scanner;
+ 
+ pub use crate::error::{ErrorKind, InputIoError, ScanError};
+ pub use crate::input::{str::StrInput, BorrowedInput, BufferedInput, FallibleBufferedInput, Input};
+-pub use crate::options::Options;
++pub use crate::options::{Options, ScalarExtent};
+ pub use crate::parser::{
+     Event, EventReceiver, ParseResult, Parser, ParserTrait, SpannedEventReceiver, StructureStyle,
+     Tag, TryEventReceiver, TryLoadError, TrySpannedEventReceiver, YamlVersion,
+diff --git a/original/granit-parser/src/options.rs b/instrumented/granit-parser/src/options.rs
+index 1df89ff..e5b53af 100644
+--- a/original/granit-parser/src/options.rs
++++ b/instrumented/granit-parser/src/options.rs
+@@ -75,7 +75,46 @@ pub struct Options {
+     /// The default is 16. The parser ignores reserved directives, so their parameters only reach
+     /// code driving [`crate::Scanner`] directly. A value of zero rejects the first parameter.
+     pub max_reserved_directive_params: usize,
++    /// Maximum number of UTF-8 source bytes one scalar or tag may extend over, read from a value
++    /// the embedding may change between events.
++    ///
++    /// The default is `None`: no limit. With a limit, a scanner over an input that can hide the
++    /// rest of its bytes ([`crate::Input::fence`]) reads one scalar or tag at most this far and
++    /// refuses it with [`crate::ErrorKind::ScalarExtentExceeded`] where it would extend further
++    /// before its decoded text grows beyond the extent and fixed escape lookahead.
++    /// Other inputs without byte offsets ignore it.
++    pub scalar_extent: Option<ScalarExtent>,
++}
++
++/// A limit on one scalar's source extent that the embedding can change while a parser runs, shared
++/// with the parser's options ([`Options::scalar_extent`]). Two values are equal where they share
++/// one limit.
++#[derive(Clone, Debug)]
++pub struct ScalarExtent(alloc::sync::Arc<core::sync::atomic::AtomicUsize>);
++impl ScalarExtent {
++    /// A limit of `bytes`.
++    #[must_use]
++    pub fn new(bytes: usize) -> Self {
++        Self(alloc::sync::Arc::new(core::sync::atomic::AtomicUsize::new(
++            bytes,
++        )))
++    }
++    /// Change the limit; the next scalar or tag the scanner reads is held to it.
++    pub fn set(&self, bytes: usize) {
++        self.0.store(bytes, core::sync::atomic::Ordering::Relaxed);
++    }
++    /// The limit now.
++    #[must_use]
++    pub fn get(&self) -> usize {
++        self.0.load(core::sync::atomic::Ordering::Relaxed)
++    }
++}
++impl PartialEq for ScalarExtent {
++    fn eq(&self, other: &Self) -> bool {
++        alloc::sync::Arc::ptr_eq(&self.0, &other.0)
++    }
+ }
++impl Eq for ScalarExtent {}
+ 
+ impl Options {
+     /// Controls whether scanners emit comment tokens and parsers emit comment events.
+@@ -103,6 +142,7 @@ impl Default for Options {
+             block_nesting_limit: 255,
+             max_directive_bytes: 1024,
+             max_reserved_directive_params: 16,
++            scalar_extent: None,
+         }
+     }
+ }
+diff --git a/original/granit-parser/src/parser.rs b/instrumented/granit-parser/src/parser.rs
+index aba8b75..8cd1ae3 100644
+--- a/original/granit-parser/src/parser.rs
++++ b/instrumented/granit-parser/src/parser.rs
+@@ -577,6 +577,9 @@ pub struct Parser<'input, T: BorrowedInput<'input>> {
+     ///
+     /// Key is the handle, and value is the prefix.
+     tags: BTreeMap<Cow<'input, str>, Cow<'input, str>>,
++    /// Space for directive tables still held by the document.
++    directive_bytes: usize,
++    scalar_extent: Option<crate::ScalarExtent>,
+     /// Whether we have emitted a terminal iterator result.
+     ///
+     /// Terminal means either [`Event::StreamEnd`] or a [`ScanError`]. Emitted means that it has
+@@ -966,6 +969,7 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
+         #[cfg(feature = "comments")]
+         let max_buffered_comment_events = options.max_buffered_comment_events;
+         let block_nesting_limit = options.block_nesting_limit;
++        let scalar_extent = options.scalar_extent.clone();
+         let scanner = Scanner::with_options(src, options);
+ 
+         Parser {
+@@ -1006,6 +1010,8 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
+             // valid anchor_id starts from 1
+             anchor_id_count: 1,
+             tags: BTreeMap::new(),
++            directive_bytes: 0,
++            scalar_extent,
+             stream_end_emitted: false,
+             keep_tags: false,
+         }
+@@ -1649,6 +1655,9 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
+             BTreeMap::new()
+         };
+ 
++        if !continuing && !self.keep_tags {
++            self.directive_bytes = 0;
++        }
+         loop {
+             let is_directive = matches!(
+                 self.peek_token()?.1,
+@@ -1678,6 +1687,23 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
+                     version = Some(YamlVersion::new(major, minor));
+                 }
+                 QueuedTokenType::TagDirective(handle, prefix) => {
++                    if let Some(extent) = &self.scalar_extent {
++                        // The map and duplicate set each allocate a B-tree node on
++                        // their first insert; include slack and both handle copies.
++                        self.directive_bytes = self
++                            .directive_bytes
++                            .saturating_add(1024)
++                            .saturating_add(handle.len().saturating_mul(2))
++                            .saturating_add(prefix.len());
++                        if self.directive_bytes > extent.get() {
++                            return Err(ScanError::from_kind(
++                                span.start,
++                                ErrorKind::ScalarExtentExceeded {
++                                    bytes: extent.get(),
++                                },
++                            ));
++                        }
++                    }
+                     if !document_tag_handles.insert(handle.clone()) {
+                         return Err(ScanError::from_kind(
+                             span.start,
+@@ -2205,7 +2231,7 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
+                             return Err(ScanError::from_kind(
+                                 span.start,
+                                 ErrorKind::ExpectedFlowMappingSeparator,
+-                            ))
++                            ));
+                         }
+                     }
+                 }
+@@ -2587,6 +2613,13 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
+         Ok((Event::MappingEnd, Span::empty(span.start)))
+     }
+ 
++    /// Storage allowance consumed by document directives and scanner lookahead.
++    #[must_use]
++    pub fn retained_storage(&self) -> usize {
++        self.directive_bytes
++            + self.scanner.queue_storage().saturating_sub(32 * 1024)
++            + self.token.as_ref().map_or(0, |token| token.1.owned_bytes())
++    }
+     /// Resolve a tag from the handle and the suffix.
+     fn resolve_tag(
+         &self,
+@@ -2594,6 +2627,24 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
+         handle: &Cow<'input, str>,
+         suffix: Cow<'input, str>,
+     ) -> Result<Cow<'input, Tag>, ScanError> {
++        if let Some(extent) = &self.scalar_extent {
++            let prefix = self
++                .tags
++                .get(&**handle)
++                .map_or(handle.len().max(18), |prefix| prefix.len());
++            if prefix
++                .saturating_add(handle.len())
++                .saturating_add(suffix.len())
++                > extent.get()
++            {
++                return Err(ScanError::from_kind(
++                    span.start,
++                    ErrorKind::ScalarExtentExceeded {
++                        bytes: extent.get(),
++                    },
++                ));
++            }
++        }
+         let original_handle = handle.to_string();
+         let suffix = suffix.into_owned();
+         let tag = if handle == "!!" {
 diff --git a/original/granit-parser/src/scanner.rs b/instrumented/granit-parser/src/scanner.rs
-index a0c9a6f..dcdef94 100644
+index a0c9a6f..64b20bc 100644
 --- a/original/granit-parser/src/scanner.rs
 +++ b/instrumented/granit-parser/src/scanner.rs
 @@ -20,8 +20,8 @@ use core::char;
@@ -392,24 +707,219 @@ index a0c9a6f..dcdef94 100644
      },
      error::{ErrorKind, ScanError},
      input::{BorrowedInput, SkipTabs, WhitespaceResult},
-@@ -3143,7 +3143,6 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
-         let mut string = String::new();
-         let mut leading_break = String::new();
-         let mut trailing_breaks = String::new();
+@@ -53,6 +53,10 @@ pub enum ScalarStyle {
+     Folded,
+ }
+ 
++/// Real lookahead after the extent, including a complete UTF-16 surrogate pair
++/// (`\uXXXX\uXXXX`) and a UTF-8 character at the cut.
++pub const SCALAR_LOOKAHEAD_BYTES: usize = 16;
++
+ /// Offset information for a [`Marker`].
+ ///
+ /// YAML inputs can come from either a full `&str` (stable backing storage) or a streaming
+@@ -542,6 +546,24 @@ pub(crate) enum QueuedTokenType<'input> {
+ }
+ 
+ impl<'input> QueuedTokenType<'input> {
++    pub(crate) fn owned_bytes(&self) -> usize {
++        let owned = |s: &Cow<'_, str>| match s {
++            Cow::Owned(s) => s.capacity(),
++            Cow::Borrowed(_) => 0,
++        };
++        match self {
++            Self::Scalar(_, s) | Self::Alias(s) | Self::Anchor(s) => owned(s),
++            Self::TagDirective(a, b) | Self::Tag(a, b) => owned(a) + owned(b),
++            Self::ReservedDirective(name, params) => {
++                name.capacity()
++                    + params.capacity() * size_of::<String>()
++                    + params.iter().map(String::capacity).sum::<usize>()
++            }
++            #[cfg(feature = "comments")]
++            Self::Comment(c) => owned(&c.text),
++            _ => 0,
++        }
++    }
+     fn into_public(self) -> TokenType<'input> {
+         match self {
+             Self::StreamStart => TokenType::StreamStart,
+@@ -788,6 +810,7 @@ pub struct Scanner<'input, T> {
+     /// follows. In this case, the token stays in the `VecDeque` but cannot be returned from
+     /// [`Self::next`] until we have more context.
+     tokens: VecDeque<QueuedToken<'input>>,
++    queued_text: usize,
+     /// Whether a terminal error has been emitted by the iterator.
+     failed: bool,
+     /// Error found after one or more already-scanned comment tokens.
+@@ -1292,6 +1315,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+             options,
+             mark: Marker::new(0, 1, 0).with_byte_offset(initial_byte_offset),
+             tokens: VecDeque::with_capacity(64),
++            queued_text: 0,
+             failed: false,
+             #[cfg(feature = "comments")]
+             deferred_error: None,
+@@ -1496,6 +1520,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+     #[cfg(feature = "comments")]
+     fn push_comment_token(&mut self) -> ScanResult {
+         let token = self.scan_comment_queued_token()?;
++        self.queued_text += token.1.owned_bytes();
+         self.tokens.push_back(token);
+         Ok(())
+     }
+@@ -1587,7 +1612,13 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+     fn insert_token(&mut self, pos: usize, tok: Token<'input>) {
+         let old_len = self.tokens.len();
+         assert!(pos <= old_len);
+-        self.tokens.insert(pos, tok.into());
++        let token = QueuedToken::from(tok);
++        self.queued_text += token.1.owned_bytes();
++        self.tokens.insert(pos, token);
++    }
++
++    pub(crate) fn queue_storage(&self) -> usize {
++        self.queued_text + self.tokens.capacity() * size_of::<QueuedToken<'_>>()
+     }
+ 
+     fn simple_key_token_index(&self, sk: &SimpleKey, mark: Marker) -> Result<usize, ScanError> {
+@@ -1773,6 +1804,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+         let Some(t) = self.tokens.pop_front() else {
+             unreachable!("fetch_more_tokens succeeded without producing a token")
+         };
++        self.queued_text -= t.1.owned_bytes();
+         self.token_available = false;
+         self.tokens_parsed += 1;
+ 
+@@ -1839,6 +1871,20 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+             if !need_more {
+                 break;
+             }
++            // The fixed scanner allowance covers small queues. Before a larger
++            // queue grows, admit both the old and replacement buffers.
++            if let Some(extent) = &self.options.scalar_extent {
++                let growth = if self.tokens.len() + 4 > self.tokens.capacity() {
++                    2 * self.tokens.capacity() * size_of::<QueuedToken<'_>>()
++                } else {
++                    0
++                };
++                if (self.queue_storage() + growth).saturating_sub(32 * 1024) > extent.get() {
++                    return Err(self.scan_error(ErrorKind::ScalarExtentExceeded {
++                        bytes: extent.get(),
++                    }));
++                }
++            }
+             self.fetch_next_token()?;
+         }
+         self.token_available = true;
+@@ -2411,8 +2457,8 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+         self.save_simple_key();
+         self.disallow_simple_key();
+ 
+-        let tok = self.scan_tag()?;
+-        self.tokens.push_back(tok.into());
++        let tok = self.with_scalar_extent(Self::scan_tag)?;
++        self.insert_token(self.tokens.len(), tok);
+         Ok(())
+     }
+ 
+@@ -2846,7 +2892,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+ 
+         let tok = self.scan_anchor(alias)?;
+ 
+-        self.tokens.push_back(tok.into());
++        self.insert_token(self.tokens.len(), tok);
+ 
+         Ok(())
+     }
+@@ -3116,6 +3162,35 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+         Ok(())
+     }
+ 
++    fn with_scalar_extent(
++        &mut self,
++        scan: impl FnOnce(&mut Self) -> Result<Token<'input>, ScanError>,
++    ) -> Result<Token<'input>, ScanError> {
++        let Some(bytes) = self.options.scalar_extent.as_ref().map(|limit| limit.get()) else {
++            return scan(self);
++        };
++        let bytes = bytes.saturating_sub(self.queue_storage().saturating_sub(32 * 1024));
++        let start = self.mark;
++        let begin = self.input.byte_offset();
++        let fence = self
++            .input
++            .fence(bytes.saturating_add(SCALAR_LOOKAHEAD_BYTES));
++        let token = scan(self);
++        let end = self.input.byte_offset();
++        if fence.is_some() {
++            self.input.unfence();
++        }
++        if let (Some(begin), Some(end)) = (begin, end) {
++            if end.saturating_sub(begin) > bytes {
++                return Err(ScanError::from_kind(
++                    start,
++                    ErrorKind::ScalarExtentExceeded { bytes },
++                ));
++            }
++        }
++        token
++    }
++
+     fn fetch_block_scalar(&mut self, literal: bool) -> ScanResult {
+         self.save_simple_key();
+         self.allow_simple_key();
+@@ -3131,19 +3206,6 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+         let start_mark = self.mark;
+         let mut chomping = Chomping::Clip;
+         let mut increment: usize = 0;
+-        let mut indent: usize = 0;
+-        let mut trailing_blank: bool;
+-        let mut leading_blank: bool = false;
+-        let style = if literal {
+-            ScalarStyle::Literal
+-        } else {
+-            ScalarStyle::Folded
+-        };
+-
+-        let mut string = String::new();
+-        let mut leading_break = String::new();
+-        let mut trailing_breaks = String::new();
 -        let mut chomping_break = String::new();
  
          // skip '|' or '>'
          self.skip_non_blank();
-@@ -3202,7 +3201,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+@@ -3202,8 +3264,30 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
  
          if self.input.next_is_break() {
              self.input.lookahead(2);
 -            self.read_break(&mut chomping_break);
 +            self.skip_break();
          }
++        self.with_scalar_extent(|scanner| {
++            scanner.block_scalar_body(start_mark, literal, increment, chomping)
++        })
++    }
++
++    fn block_scalar_body(
++        &mut self,
++        start_mark: Marker,
++        literal: bool,
++        increment: usize,
++        chomping: Chomping,
++    ) -> Result<Token<'input>, ScanError> {
++        let mut indent = 0;
++        let mut leading_blank = false;
++        let style = if literal {
++            ScalarStyle::Literal
++        } else {
++            ScalarStyle::Folded
++        };
++        let mut string = String::new();
++        let mut leading_break = String::new();
++        let mut trailing_breaks = String::new();
  
          self.ensure_current_char_is_printable()?;
-@@ -3243,8 +3242,6 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+ 
+@@ -3243,8 +3327,6 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                  _ if self.mark.line == start_mark.line() => String::new(),
                  // With no content lines, the header break is not scalar content.
                  Chomping::Clip => String::new(),
@@ -418,7 +928,16 @@ index a0c9a6f..dcdef94 100644
                  // Keep actual empty content lines, if any, but not the header break.
                  Chomping::Keep => trailing_breaks,
              };
-@@ -3321,15 +3318,9 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+@@ -3285,7 +3367,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+             }
+ 
+             // We are at the first content character of a content line.
+-            trailing_blank = self.input.next_is_blank();
++            let trailing_blank = self.input.next_is_blank();
+             if !literal && !leading_break.is_empty() && !leading_blank && !trailing_blank {
+                 string.push_str(&trailing_breaks);
+                 if trailing_breaks.is_empty() {
+@@ -3321,15 +3403,9 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
  
          // Chomp the tail.
          if chomping != Chomping::Strip {
@@ -437,7 +956,18 @@ index a0c9a6f..dcdef94 100644
              string.push_str(&leading_break);
          }
  
-@@ -3497,7 +3488,10 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+@@ -3448,7 +3524,9 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+         self.disallow_simple_key();
+ 
+         let token_index = self.tokens.len();
+-        let tok = self.scan_flow_scalar(single)?;
++        let start = self.mark;
++        let tok = self.with_scalar_extent(|scanner| scanner.scan_flow_scalar(single))?;
++        self.flow_scalar_trailing(single, start)?;
+ 
+         // From spec: To ensure JSON compatibility, if a key inside a flow mapping is JSON-like,
+         // YAML allows the following value to be specified adjacent to the “:”.
+@@ -3497,7 +3575,10 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                  ));
              }
  
@@ -449,7 +979,59 @@ index a0c9a6f..dcdef94 100644
  
              // Consume content before handling continuation-line indentation below.
              let mut leading_blanks = false;
-@@ -3784,7 +3778,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+@@ -3683,29 +3764,6 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+         self.skip_non_blank();
+         let end_mark = self.mark;
+ 
+-        // Ensure there is no invalid trailing content.
+-        self.skip_ws_to_eol(SkipTabs::Yes)?;
+-        self.ensure_current_char_is_printable()?;
+-        match self.input.peek() {
+-            // These can be encountered in flow sequences or mappings.
+-            ',' | '}' | ']' if self.flow_level > 0 => {}
+-            // An end-of-line / end-of-stream is fine. No trailing content.
+-            c if is_breakz(c) => {}
+-            // ':' can be encountered if our scalar is a key.
+-            // Outside of flow contexts, keys cannot span multiple lines
+-            ':' if self.flow_level == 0 && start_mark.line == self.mark.line => {}
+-            // Inside a flow context, this is allowed.
+-            ':' if self.flow_level > 0 => {}
+-            _ => {
+-                let kind = if single {
+-                    ErrorKind::InvalidTrailingSingleQuotedScalar
+-                } else {
+-                    ErrorKind::InvalidTrailingDoubleQuotedScalar
+-                };
+-                return Err(self.scan_error(kind));
+-            }
+-        }
+-
+         let style = if single {
+             ScalarStyle::SingleQuoted
+         } else {
+@@ -3741,6 +3799,21 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+         ))
+     }
+ 
++    fn flow_scalar_trailing(&mut self, single: bool, start: Marker) -> ScanResult {
++        self.skip_ws_to_eol(SkipTabs::Yes)?;
++        self.ensure_current_char_is_printable()?;
++        match self.input.peek() {
++            ',' | '}' | ']' if self.flow_level > 0 => Ok(()),
++            c if is_breakz(c) => Ok(()),
++            ':' if self.flow_level > 0 || start.line == self.mark.line => Ok(()),
++            _ => Err(self.scan_error(if single {
++                ErrorKind::InvalidTrailingSingleQuotedScalar
++            } else {
++                ErrorKind::InvalidTrailingDoubleQuotedScalar
++            })),
++        }
++    }
++
+     /// Consume a printable ASCII run without per-character buffer and marker updates.
+     fn consume_flow_scalar_ascii_chunk(&mut self, single: bool, buf: &mut FlowScalarBuf) -> bool {
+         let chunk = self.input.take_quoted_scalar_ascii_chunk(single);
+@@ -3784,7 +3857,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
          self.input.lookahead(2);
          loop {
              let character = self.input.peek();
@@ -458,7 +1040,37 @@ index a0c9a6f..dcdef94 100644
                  break;
              }
              match character {
-@@ -6056,7 +6050,7 @@ mod test {
+@@ -3895,7 +3968,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+                 return Err(ScanError::from_kind(
+                     *start_mark,
+                     ErrorKind::UnknownQuotedScalarEscape,
+-                ))
++                ));
+             }
+         }
+         self.skip_n_non_blank(2);
+@@ -3972,7 +4045,19 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
+         self.disallow_simple_key();
+ 
+         let token_index = self.tokens.len();
+-        let tok = self.scan_plain_scalar()?;
++        let tok = self.with_scalar_extent(Self::scan_plain_scalar)?;
++        // Scratch belongs to this scalar's allowance, not to subsequent events.
++        if self.options.scalar_extent.is_some() {
++            for scratch in [
++                &mut self.buf_whitespaces,
++                &mut self.buf_leading_break,
++                &mut self.buf_trailing_breaks,
++            ] {
++                if scratch.capacity() > 1024 {
++                    *scratch = String::new();
++                }
++            }
++        }
+ 
+         self.insert_token(token_index, tok);
+         Ok(())
+@@ -6056,7 +6141,7 @@ mod test {
          assert_eq!(first_scalar_value("|-\n"), "");
          assert_eq!(first_scalar_value("|+\n"), "");
          assert_eq!(first_scalar_value("|+\n\n"), "\n");
@@ -2404,7 +3016,7 @@ index cd0e882..0000000
 -source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 diff --git a/original/serde-saphyr/Cargo.toml b/instrumented/serde-saphyr/Cargo.toml
-index cc7ab8c..c477027 100644
+index cc7ab8c..db9fb50 100644
 --- a/original/serde-saphyr/Cargo.toml
 +++ b/instrumented/serde-saphyr/Cargo.toml
 @@ -10,23 +10,19 @@
@@ -2418,7 +3030,7 @@ index cc7ab8c..c477027 100644
 -version = "2.0.0"
 +rust-version = "1.98.1"
 +name = "regen-vendor-serde-saphyr"
-+version = "2.0.0-regen.1"
++version = "2.0.0-regen.2"
  build = false
 -exclude = [
 -    "Cargo.lock",
@@ -2432,7 +3044,7 @@ index cc7ab8c..c477027 100644
  autobenches = false
 -description = "YAML (de)serializer for Serde, emphasizing panic-free parsing, fast builds and good error reporting. Supports properties, include, tag and comment capture"
 -documentation = "https://docs.rs/serde-saphyr/latest/serde-saphyr/"
-+description = "ReGen dependency-bound fork of serde-saphyr using the matching EOF-corrected YAML parser"
++description = "ReGen's fork of serde-saphyr for Serde YAML support; install `regen-cli` for the program"
 +documentation = "https://docs.rs/regen-vendor-serde-saphyr"
  readme = "README.md"
  keywords = [
@@ -2453,7 +3065,7 @@ index cc7ab8c..c477027 100644
 -version = "2.0.0"
 +package = "regen-vendor-granit-parser"
 +path = "../granit-parser"
-+version = "=2.0.0-regen.2"
++version = "=2.0.0-regen.3"
  features = [
      "std",
      "error_messages",
@@ -2464,20 +3076,22 @@ index cc7ab8c..c477027 100644
 +
 +[workspace]
 diff --git a/original/serde-saphyr/README.md b/instrumented/serde-saphyr/README.md
-index c7d2bbd..1269a0b 100644
+index c7d2bbd..6ecb8bb 100644
 --- a/original/serde-saphyr/README.md
 +++ b/instrumented/serde-saphyr/README.md
-@@ -1,5 +1,14 @@
+@@ -1,5 +1,16 @@
++ReGen is published as several crates; this is the library for Serde YAML support (a serde-saphyr fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
++
  # serde-saphyr
  
 +> **ReGen fork of serde-saphyr (MIT OR Apache-2.0).** This is
-+> `regen-vendor-serde-saphyr` 2.0.0-regen.1. It selects the EOF-corrected
-+> `regen-vendor-granit-parser` 2.0.0-regen.2 without a downstream root `[patch]`.
++> `regen-vendor-serde-saphyr` 2.0.0-regen.2. It selects the EOF-corrected
++> `regen-vendor-granit-parser` 2.0.0-regen.3 without a downstream root `[patch]`.
 +> Unlike upstream, a build with neither `serialize` nor `deserialize` exposes
 +> the shared types but no YAML reader or writer. The original
 +> licenses and upstream documentation below remain intact; upstream badges
 +> do not qualify this fork. The original archive digests and exact delta are in
-+> `source-provenance/` in regen-formats 2.0.0.
++> `source-provenance/` in regen-formats 2.1.0.
 +
  [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)](https://github.com/rust-secure-code/safety-dance/)
  [![Miri](https://github.com/bourumir-wyngs/serde-saphyr/actions/workflows/miri.yml/badge.svg)](https://github.com/bourumir-wyngs/serde-saphyr/actions/workflows/miri.yml)

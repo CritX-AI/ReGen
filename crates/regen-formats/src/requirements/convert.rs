@@ -373,8 +373,11 @@ pub fn run_recorded(
 ) -> Result<(Vec<u8>, Losses)> {
     let mut losses = Losses::default();
     let output = match (mode, source, target) {
+        (_, _, Profile::Json) if table_source(mode) == Some(source) => {
+            records::to_table_view(source, bytes, context, limits, cancel, Some(&mut losses))
+        }
         ("json-records-to-requirements", Profile::Json, Profile::Json) => {
-            records::to_requirements(bytes, context, limits, cancel, &mut losses)
+            records::to_requirements(bytes, context, limits, cancel, Some(&mut losses))
         }
         ("requirements-to-json-records", Profile::Json, Profile::Json) => {
             records::from_requirements(bytes, context, limits, cancel, &mut losses)
@@ -415,6 +418,45 @@ pub fn run_recorded(
     }?;
     Ok((output, losses))
 }
+pub(crate) fn table_source(mode: &str) -> Option<Profile> {
+    match mode {
+        "json-table-to-requirements" => Some(Profile::Json),
+        #[cfg(feature = "csv")]
+        "csv-table-to-requirements" => Some(Profile::Csv),
+        #[cfg(feature = "jsonl")]
+        "jsonl-table-to-requirements" => Some(Profile::Jsonl),
+        _ => None,
+    }
+}
+// Table rows can make the same decision for several column roles.
+fn table_rule(mode: &str, rule: super::loss::By) -> super::loss::By {
+    if table_source(mode).is_none() {
+        return rule;
+    }
+    let rule = match rule {
+        ("json/string", "declared edge trim" | "contribution to joined text") => {
+            ("*", "declared cell trim or join")
+        }
+        (
+            "json/string",
+            "empty identifier continues item"
+            | "empty identifier selects note"
+            | "empty companion cell"
+            | "empty link cell",
+        ) => ("json/string", "empty control cell"),
+        ("json/array", "empty link cell" | "source table" | "array of link endpoints") => {
+            ("json/array", "table or link list")
+        }
+        _ => rule,
+    };
+    match (mode, rule) {
+        ("csv-table-to-requirements", ("json/string", why)) => ("csv/field", why),
+        ("csv-table-to-requirements", ("json/string-key", why)) => ("csv/name", why),
+        ("csv-table-to-requirements", ("json/object", why)) => ("csv/record", why),
+        ("csv-table-to-requirements", ("json/array", why)) => ("csv/table", why),
+        _ => rule,
+    }
+}
 /// The position of an excluding rule in the table of one conversion, by its source kind (`*` for a rule of any kind) and its
 /// condition; none where the table states no such rule.
 pub fn carrying_rule(
@@ -423,6 +465,7 @@ pub fn carrying_rule(
     target: Profile,
     rule: super::loss::By,
 ) -> Option<usize> {
+    let rule = table_rule(mode, rule);
     let table = tables()
         .iter()
         .find(|table| table.id == mode && table.source == source && table.target == target)?;
@@ -430,7 +473,9 @@ pub fn carrying_rule(
         entry.universe == "typed_values"
             && entry.effect.is_mapped()
             && entry.when == rule.1
-            && entry.source.is_some_and(|path| path.join("/") == rule.0)
+            && entry
+                .source
+                .map_or(rule.0 == "*", |path| path.join("/") == rule.0)
     })
 }
 /// The position of an excluding rule in the table of one conversion, by its source kind (`*` for a rule of any kind) and its
@@ -441,6 +486,7 @@ pub fn excluding_rule(
     target: Profile,
     rule: super::loss::By,
 ) -> Option<usize> {
+    let rule = table_rule(mode, rule);
     let table = tables()
         .iter()
         .find(|table| table.id == mode && table.source == source && table.target == target)?;
@@ -467,6 +513,14 @@ pub fn run(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
+    if (mode, source, target) == ("json-records-to-requirements", Profile::Json, Profile::Json)
+        && context.excluded.is_none()
+    {
+        return records::to_requirements(bytes, context, limits, cancel, None);
+    }
+    if table_source(mode) == Some(source) && target == Profile::Json && context.excluded.is_none() {
+        return records::to_table_view(source, bytes, context, limits, cancel, None);
+    }
     let (output, losses) = run_recorded(mode, source, target, bytes, context, limits, cancel)?;
     for dropped in &losses.dropped {
         let address = match dropped.extent {
@@ -482,9 +536,11 @@ pub fn run(
             None => context.exclude(&address, dropped.policy),
         }
     }
-    for (from, to, rule) in &losses.moved {
-        if let Some(rule) = carrying_rule(mode, source, target, *rule) {
-            context.moved(from, to, rule);
+    for (from, to, rule) in losses.moved {
+        if let Some(sink) = context.excluded
+            && let Some(rule) = carrying_rule(mode, source, target, rule)
+        {
+            sink.moved.borrow_mut().push((from, to, rule));
         }
     }
     Ok(output)

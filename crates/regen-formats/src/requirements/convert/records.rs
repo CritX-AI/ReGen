@@ -30,6 +30,8 @@ use crate::json::{Document as Json, Kind, Node, write_string};
 use crate::source::{append, check_cancel, unsupported};
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
 use std::collections::{BTreeMap, BTreeSet};
+mod table;
+pub(super) use table::to_table_view;
 
 /// What the two record conversions state about a round trip, beside their tables: the normalisations a view imposes on records.
 pub const VALIDITY: &str = "json-records-to-requirements, requirements-to-json-records: a view names a link by type, source and target. A link member of a record is therefore read as a list whether it is written as one string or as an array, and is written back as an array whose ends stand in the order of the items they name; records return with equal values under these two normalisations, and to the byte where they already follow them.";
@@ -83,8 +85,9 @@ fn string<'n>(node: &'n Node<'_>, what: &str) -> Result<&'n str> {
 /// A link the records state, before its other end is known to be a record.
 struct Pending<'m> {
     member: &'m LinkMember,
-    record: Spanned<String>,
+    record: usize,
     end: Spanned<String>,
+    location: Option<std::rc::Rc<str>>,
 }
 struct Builder<'m> {
     view: View,
@@ -117,8 +120,8 @@ impl<'m> Builder<'m> {
             return Err(Error::invalid(
                 RECORDS_INVALID,
                 format!(
-                    "the mapping gives the document {:?} two titles",
-                    placement.id.as_deref().unwrap_or_default()
+                    "the mapping gives document {} two titles; use one title for that document",
+                    crate::source::sample(placement.id.as_deref().unwrap_or_default())
                 ),
             ));
         }
@@ -170,45 +173,129 @@ impl<'m> Builder<'m> {
             _ => return unfit(),
         })
     }
-    fn record(
+    fn record_links(
         &mut self,
-        set: &'m Set,
-        slot: usize,
-        record: &Node<'_>,
-        address: &str,
-        losses: &mut Losses,
+        link: &'m LinkMember,
+        name: &str,
+        node: &Node<'_>,
+        id: &str,
+        here: impl Fn() -> String,
+        mut losses: Option<&mut Losses>,
     ) -> Result<()> {
-        let members = match &record.kind {
-            Kind::Object(members) => members,
-            Kind::Null => return refuse(NULL, "a record is null", record.span.start),
-            _ => return refuse(VALUE_KIND, "a record is an object", record.span.start),
+        let ends = match &node.kind {
+            Kind::Array(ends) => ends.as_slice(),
+            _ => std::slice::from_ref(node),
         };
-        let Some(id) = members.iter().find(|member| member.key == set.id()) else {
+        if ends.is_empty() {
+            return refuse(
+                VALUE_KIND,
+                format!(
+                    "the link member {name:?} names no identifier: a record without such a link has no such member"
+                ),
+                node.span.start,
+            );
+        }
+        let array = matches!(node.kind, Kind::Array(_));
+        for (ordinal, end) in ends.iter().enumerate() {
+            let text = string(end, &format!("an end of the link member {name:?}"))?;
+            if let Some(entries) = &mut losses {
+                let base = format!("/links/{}", token(&link.kind));
+                let to = if link.incoming {
+                    format!("{base}/{}", token(text))
+                } else {
+                    format!("{base}/{}/{}", token(id), token(text))
+                };
+                entries.moved(
+                    if array {
+                        format!("{}/{ordinal}", here())
+                    } else {
+                        here()
+                    },
+                    to,
+                    KEYED,
+                );
+            }
+            self.pending.push(Pending {
+                member: link,
+                record: self.view.items.len(),
+                location: None,
+                end: spanned(text, end),
+            });
+        }
+        if let Some(entries) = losses {
+            entries.drop_by(here(), MAPPING, if array { ENDPOINTS } else { CONSUMED });
+        }
+        Ok(())
+    }
+
+    fn record_id(&mut self, set: &Set, record: &Node<'_>) -> Result<Spanned<String>> {
+        let Some(node) = record.get(set.id()) else {
             return refuse(
                 IDENTIFIER,
                 format!("a record has no member {:?}, its identifier", set.id()),
                 record.span.start,
             );
         };
-        let key = string(&id.value, "the identifier of a record")?;
+        let key = string(node, "the identifier of a record")?;
         if key.is_empty() {
             return refuse(
                 IDENTIFIER,
                 "the identifier of a record is empty",
-                id.value.span.start,
+                node.span.start,
             );
         }
         if self.known.insert(key.to_owned(), None).is_some() {
             return refuse(
                 IDENTIFIER,
                 format!("two records have the identifier {key}"),
-                id.value.span.start,
+                node.span.start,
             );
         }
-        let id = spanned(key, &id.value);
+        Ok(spanned(key, node))
+    }
+
+    fn mint(&mut self, mapping: &Records, kind: &'m str, end: &Spanned<String>) -> Result<()> {
+        self.known.insert(end.value.clone(), Some(kind));
+        self.view.items.push(Item {
+            id: end.clone(),
+            kind: Some(Spanned::derived(kind.to_owned())),
+            title: None,
+            text: None,
+            attributes: Vec::new(),
+            residue: Vec::new(),
+        });
+        if let Some((i, (_, Some(place)))) = mapping
+            .minted
+            .iter()
+            .enumerate()
+            .find(|(_, (minted, _))| minted == kind)
+        {
+            self.place(place, mapping.sets.len() + i, end)?;
+        }
+        Ok(())
+    }
+
+    fn record(
+        &mut self,
+        set: &'m Set,
+        slot: usize,
+        record: &Node<'_>,
+        address: &str,
+        mut losses: Option<&mut Losses>,
+    ) -> Result<()> {
+        let members = match &record.kind {
+            Kind::Object(members) => members,
+            Kind::Null => return refuse(NULL, "a record is null", record.span.start),
+            _ => return refuse(VALUE_KIND, "a record is an object", record.span.start),
+        };
+        let id = self.record_id(set, record)?;
         // The record is the item; each member stands where the view holds what it says, and the key of a member the item spells otherwise does not return.
-        let at = format!("/items/{}", token(key));
-        losses.moved(address, at.clone(), RECORD);
+        let at = losses
+            .as_ref()
+            .map(|_| format!("/items/{}", token(&id.value)));
+        if let (Some(entries), Some(at)) = (&mut losses, &at) {
+            entries.moved(address, at.clone(), RECORD);
+        }
         let mut item = Item {
             id: id.clone(),
             kind: Some(Spanned::derived(set.kind.clone())),
@@ -219,30 +306,39 @@ impl<'m> Builder<'m> {
         };
         for member in members {
             let (name, node) = (member.key.as_ref(), &member.value);
-            let here = format!("{address}/{}", token(name));
+            let here = || format!("{address}/{}", token(name));
             match set.role(name) {
                 Some(Role::Id) => {
-                    losses.moved(here.clone(), at.clone(), KEYED);
-                    losses.drop_by(here, MAPPING, CONSUMED);
+                    if let (Some(entries), Some(at)) = (&mut losses, &at) {
+                        entries.moved(here(), at.clone(), KEYED);
+                        entries.drop_by(here(), MAPPING, CONSUMED);
+                    }
                 }
                 Some(Role::Title) => {
                     item.title = Some(Title::Plain(spanned(
                         string(node, "the title of a record")?,
                         node,
                     )));
-                    losses.moved(here.clone(), format!("{at}/title"), STRING);
-                    losses.drop_by(here, MAPPING, CONSUMED);
+                    if let (Some(entries), Some(at)) = (&mut losses, &at) {
+                        entries.moved(here(), format!("{at}/title"), STRING);
+                        entries.drop_by(here(), MAPPING, CONSUMED);
+                    }
                 }
                 Some(Role::Text) => {
                     item.text = Some(paragraph(string(node, "the text of a record")?, node));
-                    losses.moved(here.clone(), format!("{at}/text/0/c/0"), STRING);
-                    losses.drop_by(here, MAPPING, CONSUMED);
+                    if let (Some(entries), Some(at)) = (&mut losses, &at) {
+                        entries.moved(here(), format!("{at}/text/0/c/0"), STRING);
+                        entries.drop_by(here(), MAPPING, CONSUMED);
+                    }
                 }
                 Some(Role::Attribute(kind)) => {
                     item.attributes.push(Attribute {
                         name: Spanned::new(name.to_owned(), member.key_span.clone()),
                         value: self.value(*kind, node, name)?,
                     });
+                    let (Some(entries), Some(at)) = (&mut losses, &at) else {
+                        continue;
+                    };
                     let there = format!("{at}/attributes/{}", token(name));
                     let (to, rule) = match kind {
                         AttributeKind::Text => (format!("{there}/0/c/0"), STRING),
@@ -253,65 +349,17 @@ impl<'m> Builder<'m> {
                         AttributeKind::Boolean => (there.clone(), ("json/boolean", "")),
                         AttributeKind::String | AttributeKind::Date => (there.clone(), STRING),
                     };
-                    losses.moved(here.clone(), to, rule);
-                    losses.moved(here, there, NAME);
+                    entries.moved(here(), to, rule);
+                    entries.moved(here(), there, NAME);
                 }
                 Some(Role::Link(link)) => {
-                    // One string or an array: both read as a list (a declared collapse).
-                    let ends: Vec<&Node<'_>> = match &node.kind {
-                        Kind::Array(values) => values.iter().collect(),
-                        _ => vec![node],
-                    };
-                    if ends.is_empty() {
-                        return refuse(
-                            VALUE_KIND,
-                            format!(
-                                "the link member {name:?} names no identifier: a record without such a link has no such member"
-                            ),
-                            node.span.start,
-                        );
-                    }
-                    // Each end is the key of the link it names; the list that holds them, and its key, do not return.
-                    for (ordinal, end) in ends.into_iter().enumerate() {
-                        let text = string(end, &format!("an end of the link member {name:?}"))?;
-                        let key = |identifier: &str| {
-                            format!("/links/{}/{}", token(&link.kind), token(identifier))
-                        };
-                        let to = if link.incoming {
-                            key(text)
-                        } else {
-                            format!("{}/{}", key(&id.value), token(text))
-                        };
-                        losses.moved(
-                            if matches!(node.kind, Kind::Array(_)) {
-                                format!("{here}/{ordinal}")
-                            } else {
-                                here.clone()
-                            },
-                            to,
-                            KEYED,
-                        );
-                        self.pending.push(Pending {
-                            member: link,
-                            record: id.clone(),
-                            end: spanned(text, end),
-                        });
-                    }
-                    losses.drop_by(
-                        here.clone(),
-                        MAPPING,
-                        if matches!(node.kind, Kind::Array(_)) {
-                            ENDPOINTS
-                        } else {
-                            CONSUMED
-                        },
-                    );
+                    self.record_links(link, name, node, &id.value, here, losses.as_deref_mut())?;
                 }
-                Some(Role::Excluded) => losses.drop_by(
-                    format!("{address}/{}", token(name)),
-                    MAPPING,
-                    EXCLUDED_MEMBER,
-                ),
+                Some(Role::Excluded) => {
+                    if let Some(losses) = &mut losses {
+                        losses.drop_by(here(), MAPPING, EXCLUDED_MEMBER);
+                    }
+                }
                 None => {
                     return refuse(
                         MEMBER_UNMAPPED,
@@ -332,9 +380,46 @@ impl<'m> Builder<'m> {
     }
 }
 /// The members of the document that lead to no array of records: dropped under `mapping-exclusion`.
-fn outside(node: &Node<'_>, address: &str, paths: &[&[String]], losses: &mut Losses) {
+fn outside(
+    node: &Node<'_>,
+    profile: crate::Profile,
+    address: &str,
+    paths: &[&[String]],
+    declared: Option<&[String]>,
+    mut losses: Option<&mut Losses>,
+) -> Result<()> {
     if paths.iter().any(|path| path.is_empty()) {
-        return;
+        return Ok(());
+    }
+    if paths.is_empty() {
+        if declared.is_some_and(|pointers| !pointers.iter().any(|p| p == address)) {
+            return refuse(
+                MEMBER_UNMAPPED,
+                format!(
+                    "unselected content at {}; select its array or name this pointer under the mapping's top-level exclude",
+                    crate::source::sample(address)
+                ),
+                node.span.start,
+            );
+        }
+        if let Some(entries) = losses {
+            entries.drop_by(address, MAPPING, EXCLUDED_MEMBER);
+        }
+        return Ok(());
+    }
+    if declared.is_some()
+        && let Some(entries) = &mut losses
+    {
+        let kind = if matches!(node.kind, Kind::Array(_)) {
+            "json/array"
+        } else {
+            "json/object"
+        };
+        entries.drop_by(
+            address,
+            "table-control",
+            table::container(profile, address, (kind, "container above the records")),
+        );
     }
     match &node.kind {
         Kind::Object(members) => {
@@ -345,11 +430,14 @@ fn outside(node: &Node<'_>, address: &str, paths: &[&[String]], losses: &mut Los
                     .map(|path| &path[1..])
                     .collect();
                 let address = format!("{address}/{}", token(&member.key));
-                if below.is_empty() {
-                    losses.drop_by(address, MAPPING, EXCLUDED_MEMBER);
-                } else {
-                    outside(&member.value, &address, &below, losses);
-                }
+                outside(
+                    &member.value,
+                    profile,
+                    &address,
+                    &below,
+                    declared,
+                    losses.as_deref_mut(),
+                )?;
             }
         }
         Kind::Array(values) => {
@@ -360,23 +448,28 @@ fn outside(node: &Node<'_>, address: &str, paths: &[&[String]], losses: &mut Los
                     .map(|path| &path[1..])
                     .collect();
                 let address = format!("{address}/{ordinal}");
-                if below.is_empty() {
-                    losses.drop_by(address, MAPPING, EXCLUDED_MEMBER);
-                } else {
-                    outside(value, &address, &below, losses);
-                }
+                outside(
+                    value,
+                    profile,
+                    &address,
+                    &below,
+                    declared,
+                    losses.as_deref_mut(),
+                )?;
             }
         }
         _ => {}
     }
+    Ok(())
 }
-/// The view of a document of records.
-pub(crate) fn view(
-    document: &Json<'_>,
-    mapping: &Records,
+fn read_sets<'m>(
+    root: &Node<'_>,
+    profile: crate::Profile,
+    mut address_bytes: u64,
+    mapping: &'m Records,
     cancel: &dyn Cancellation,
-    losses: &mut Losses,
-) -> Result<View> {
+    mut losses: Option<&mut Losses>,
+) -> Result<Builder<'m>> {
     let mut builder = Builder {
         view: View::default(),
         known: BTreeMap::new(),
@@ -384,7 +477,7 @@ pub(crate) fn view(
         places: Vec::new(),
     };
     for (slot, set) in mapping.sets.iter().enumerate() {
-        let (mut node, mut address) = (document.root(), String::new());
+        let (mut node, mut address) = (root, String::new());
         for part in &set.records {
             let found = match &node.kind {
                 Kind::Object(members) => members
@@ -402,8 +495,9 @@ pub(crate) fn view(
                 return refuse(
                     VALUE_KIND,
                     format!(
-                        "the document holds nothing at {address}/{}, where the mapping names an array of records",
-                        token(part)
+                        "the document holds nothing below {} at member {}, where the mapping names an array of records",
+                        crate::source::sample(&address),
+                        crate::source::sample(part)
                     ),
                     node.span.start,
                 );
@@ -428,31 +522,88 @@ pub(crate) fn view(
                 );
             }
         };
-        for (ordinal, record) in records.iter().enumerate() {
-            check_cancel(cancel)?;
-            builder.record(set, slot, record, &format!("{address}/{ordinal}"), losses)?;
+        if let Some(table) = &set.table {
+            if losses.is_some() {
+                table::reserve_source_addresses(
+                    &address,
+                    records,
+                    set,
+                    &mut address_bytes,
+                    cancel,
+                )?;
+            }
+            table::rows(
+                &mut builder,
+                set,
+                table,
+                slot,
+                (&address, records, profile),
+                cancel,
+                losses.as_deref_mut(),
+            )?;
+        } else {
+            for (ordinal, record) in records.iter().enumerate() {
+                check_cancel(cancel)?;
+                builder.record(
+                    set,
+                    slot,
+                    record,
+                    &losses
+                        .as_ref()
+                        .map_or_else(String::new, |_| format!("{address}/{ordinal}")),
+                    losses.as_deref_mut(),
+                )?;
+            }
         }
     }
-    let paths: Vec<&[String]> = mapping
+    let declared = mapping
         .sets
-        .iter()
-        .map(|set| set.records.as_slice())
-        .collect();
-    outside(document.root(), "", &paths, losses);
+        .first()
+        .and_then(|set| set.table.as_ref())
+        .map(|_| mapping.exclude.as_slice());
+    if losses.is_some() || declared.is_some() {
+        let paths: Vec<&[String]> = mapping
+            .sets
+            .iter()
+            .map(|set| set.records.as_slice())
+            .collect();
+        outside(root, profile, "", &paths, declared, losses)?;
+    }
+    Ok(builder)
+}
+
+fn view(
+    document: &Json<'_>,
+    mapping: &Records,
+    cancel: &dyn Cancellation,
+    losses: Option<&mut Losses>,
+) -> Result<View> {
+    let mut builder = read_sets(
+        document.root(),
+        crate::Profile::Json,
+        0,
+        mapping,
+        cancel,
+        losses,
+    )?;
     // The other end of every link: a record, a minted item or a bare reference.
     let mut seen = BTreeSet::new();
     for Pending {
         member,
         record,
         end,
+        ..
     } in std::mem::take(&mut builder.pending)
     {
         check_cancel(cancel)?;
+        let Some(item) = builder.view.items.get(record) else {
+            return Err(Error::invalid(RECORDS_INVALID, "link row has no item"));
+        };
+        let record = item.id.clone();
         match (
             builder.known.get(end.value.as_str()).copied(),
             &member.endpoints,
         ) {
-            (None, Endpoints::Bare) => {}
             (None, Endpoints::Existing) => {
                 return refuse(
                     IDENTIFIER,
@@ -471,26 +622,7 @@ pub(crate) fn view(
                         end.span.as_ref().map_or(0, |span| span.start),
                     );
                 }
-                builder.known.insert(end.value.clone(), Some(kind.as_str()));
-                builder.view.items.push(Item {
-                    id: end.clone(),
-                    kind: Some(Spanned::derived(kind.clone())),
-                    title: None,
-                    text: None,
-                    attributes: Vec::new(),
-                    residue: Vec::new(),
-                });
-                let slot = mapping.sets.len()
-                    + mapping
-                        .minted
-                        .iter()
-                        .position(|(minted, _)| minted == kind)
-                        .unwrap_or(mapping.minted.len());
-                if let Some((_, Some(placement))) =
-                    mapping.minted.iter().find(|(minted, _)| minted == kind)
-                {
-                    builder.place(placement, slot, &end)?;
-                }
+                builder.mint(mapping, kind, &end)?;
             }
             (Some(Some(minted)), Endpoints::Mint(kind)) if minted != kind.as_str() => {
                 return refuse(
@@ -532,49 +664,38 @@ pub(crate) fn view(
             residue: Vec::new(),
         });
     }
+    order_links(&mut builder.view);
+    Ok(builder.view)
+}
+
+fn order_links(view: &mut View) {
+    if view.links.len() < 2 {
+        return;
+    }
     // Links stand by type in the order each is first named, and within a type by their source in the order of the items: the order
     // every format states them in, so the view reads back as itself from each. A source that is no item keeps its place of mention.
-    let position: BTreeMap<&str, usize> = builder
-        .view
+    let position: BTreeMap<&str, usize> = view
         .items
         .iter()
         .enumerate()
         .map(|(at, item)| (item.id.value.as_str(), at))
         .collect();
-    let mut types: Vec<&str> = Vec::new();
-    for link in &builder.view.links {
-        if !types.contains(&link.kind.value.as_str()) {
-            types.push(&link.kind.value);
+    let mut types = BTreeMap::new();
+    for link in &view.links {
+        let next = types.len();
+        if !types.contains_key(link.kind.value.as_str()) {
+            types.insert(link.kind.value.clone(), next);
         }
     }
-    let keys: Vec<(usize, usize)> = builder
-        .view
-        .links
-        .iter()
-        .map(|link| {
-            (
-                types
-                    .iter()
-                    .position(|kind| *kind == link.kind.value)
-                    .unwrap_or(usize::MAX),
-                position
-                    .get(link.source.value.as_str())
-                    .copied()
-                    .unwrap_or(usize::MAX),
-            )
-        })
-        .collect();
-    let mut order: Vec<usize> = (0..keys.len()).collect();
-    order.sort_by_key(|at| keys[*at]);
-    let mut links: Vec<Option<Link>> = std::mem::take(&mut builder.view.links)
-        .into_iter()
-        .map(Some)
-        .collect();
-    builder.view.links = order
-        .into_iter()
-        .filter_map(|at| links[at].take())
-        .collect();
-    Ok(builder.view)
+    view.links.sort_by_cached_key(|link| {
+        (
+            types.get(link.kind.value.as_str()).copied(),
+            position
+                .get(link.source.value.as_str())
+                .copied()
+                .unwrap_or(usize::MAX),
+        )
+    });
 }
 /// The rows of `requirements-to-json-records` by what they carry or drop.
 const BACK_RECORD: super::super::loss::By = ("json/object", "item, as a record");
@@ -679,7 +800,7 @@ pub(super) fn to_requirements(
     context: &Context<'_>,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    losses: &mut Losses,
+    losses: Option<&mut Losses>,
 ) -> Result<Vec<u8>> {
     let mapping = Records::of(context, limits)?;
     let document = Json::parse_with_cancel(bytes, limits, cancel)?;

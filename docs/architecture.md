@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Architecture: crates and data flow
 
-One executable, `regen`, composes five library [crates](glossary.md#crate), and every command takes the same path through them: capture the bytes you name, run a provider on them, install the complete result with its records. The figure follows those bytes; select a crate to read what it does there, open it to follow one task.
+Follow a conversion or a site build from the command line to the installed files. Both use `regen-build` to install the result. The conversion delegates parsing and writing to `regen-formats`; the site build combines pages from `regen-render` with copies of your assets.
+
+Select a step to see which [crates](glossary.md#crate) handle the bytes and where an optional record enters the path. `regen-core` defines the identities, limits and record shapes they share.
 
 ```regen-diagram
 {
@@ -31,10 +33,10 @@ One executable, `regen`, composes five library [crates](glossary.md#crate), and 
       "size": "fit",
       "nodes": [
         {"id":"command","label":"Read the command","technical":"regen convert | measure | run","group":"cli","stage":"read","child":"tasks","description":"You name the formats, the input and a new output directory. A feature this build lacks stops here and names itself. Open to see the seven tasks the guide walks through.","data":{"kind":"component","role":"input"}},
-        {"id":"capture","label":"Capture exact bytes","technical":"HostRoot::capture","group":"build","stage":"capture","description":"Every input is read once, inside the root, with its length and SHA-256. A file that changes during capture is refused (changed_source, exit 2). Later steps see only these bytes; the limits and identities come from regen-core."},
-        {"id":"convert","label":"Convert and measure","technical":"FormatProvider, measure","group":"providers","stage":"convert","focal":true,"child":"convert","description":"Parses with exact numbers, converts under one checked mode, writes the result with three records and, when asked, counts what arrived."},
-        {"id":"render","label":"Render pages and figures","technical":"template, site, diagram","group":"providers","stage":"render","child":"site","description":"Fills templates from your data, composes sites and guides, draws diagrams. Every value read is recorded against the bytes it wrote."},
-        {"id":"install","label":"Install the whole result","technical":"stage, read back, swap","group":"build","stage":"install","description":"Stages every file, reads it back, then swaps the output directory in one step. A stop earlier leaves the previous output as it was.","data":{"kind":"component","role":"store"}},
+        {"id":"capture","label":"Capture exact bytes","technical":"HostRoot::capture","group":"build","stage":"capture","description":"A measured conversion identifies each captured input by length and SHA-256. A change during capture stops the run. Plain file conversions can stream input instead."},
+        {"id":"convert","label":"Convert and measure","technical":"FormatProvider, measure","group":"providers","stage":"convert","focal":true,"child":"convert","description":"A conversion writes the requested format. Measurement counts what arrived. Each command can keep a separate run record."},
+        {"id":"render","label":"Render pages and figures","technical":"template, site, diagram","group":"providers","stage":"render","child":"site","description":"Fills templates, composes sites and guides, and draws diagrams. Complete site records retain page source maps."},
+        {"id":"install","label":"Install the whole result","technical":"stage, check, replace","group":"build","stage":"install","description":"A refusal before replacement preserves the previous output. An interrupted replacement can require recovery.","data":{"kind":"component","role":"store"}},
         {"id":"preview","label":"Preview on save","technical":"regen preview, docs-dev","group":"dev","stage":"serve","child":"guide","description":"Rebuilds when a named file changes and serves only complete generations; a broken save keeps the last good page.","data":{"kind":"component","role":"optional"}}
       ],
       "edges": [
@@ -62,7 +64,7 @@ One executable, `regen`, composes five library [crates](glossary.md#crate), and 
         {"id":"adapter","label":"Add a format","technical":"regen measure --candidate","group":"transform","child":"adapter","description":"Your converter runs outside ReGen and is measured with the same counts as a built-in conversion. When it is ready it joins the same provider registry."},
         {"id":"site","label":"Build a site or report","technical":"regen run, regen preview","group":"build","child":"site","description":"regen-render fills your templates from your data; regen-build installs public/; regen-dev rebuilds on save and serves the preview."},
         {"id":"guide","label":"Write a guide","technical":"regen docs-dev","group":"build","child":"guide","description":"regen-cli turns Markdown into pages and hands them to the site renderer. Fenced diagrams go through the diagram renderer."},
-        {"id":"diagram","label":"Draw a diagram","technical":"regen diagram","group":"build","child":"diagram","description":"regen-render checks the book, places the boxes and writes one page. The same renderer draws the figures in a guide."}
+        {"id":"diagram","label":"Draw a diagram","technical":"regen diagram","group":"build","child":"diagram","description":"regen-render checks every view, places the boxes and writes one page. The same renderer draws the figures in a guide."}
       ],
       "edges": [
         {"id":"convert-trace","from":"convert","to":"trace","label":"ADDS A TRACE","relation":"dependency","description":"A trace is the measured conversion with one more record."},
@@ -91,11 +93,11 @@ One executable, `regen`, composes five library [crates](glossary.md#crate), and 
       "size": "fit",
       "nodes": [
         {"id":"command","label":"Read the command","technical":"regen measure --from json --to toml","group":"cli","stage":"read","description":"You name both formats; a file name decides nothing. A format this build was compiled without stops here and names the missing feature.","data":{"kind":"component","role":"input"}},
-        {"id":"capture","label":"Capture the exact bytes","technical":"HostRoot::capture","group":"build","stage":"capture","description":"Reads the input once, inside the directory you ran the command in, with its length and SHA-256. Every later step works on these bytes. Parent directories, environment variables and the network are never consulted."},
+        {"id":"capture","label":"Capture the exact bytes","technical":"HostRoot::capture","group":"build","stage":"capture","description":"Reads the selected input under the authorized root. The measurement identifies these bytes by length and SHA-256."},
         {"id":"evaluate","label":"Run the plan","technical":"ProviderRegistry, evaluate","group":"build","stage":"convert","description":"One registry holds every provider, built in or your own. The evaluator hands the provider its inputs and a bounded place to write."},
-        {"id":"provider","label":"Parse, convert, write","technical":"FormatProvider","group":"formats","stage":"convert","focal":true,"description":"Parses with exact numbers and converts under one checked mode. It writes the result and three records: what was written, what was carried, which bytes came from where. A value with no counterpart stops the run and names its position."},
-        {"id":"measure","label":"Count what arrived","technical":"measure::conversion","group":"formats","stage":"measure","description":"Reads the result and its records and counts: carried, same value, same place, rules exercised. Each number names what it was counted over. regen convert leaves this step out.","data":{"kind":"component","role":"optional"}},
-        {"id":"install","label":"Install the whole directory","technical":"result.toml, three records, regen-metrics.json","group":"host","stage":"install","description":"Stages every file, reads it back, then swaps the output directory in one step. A refusal earlier leaves your previous output as it was. regen-cli then prints one line; exit 0 means the new directory is complete.","data":{"kind":"component","role":"store"}}
+        {"id":"provider","label":"Parse, convert, write","technical":"FormatProvider","group":"formats","stage":"convert","focal":true,"description":"Converts under the selected mode and records which source units reached the result. A JSON value TOML cannot represent stops the conversion at that value."},
+        {"id":"measure","label":"Count what arrived","technical":"measure::conversion","group":"formats","stage":"measure","description":"Counts units carried, unchanged values and positions, and rules exercised. Each count names its denominator. regen convert skips this step.","data":{"kind":"component","role":"optional"}},
+        {"id":"install","label":"Install the whole directory","technical":"regen-metrics.json","group":"host","stage":"install","description":"regen measure installs metrics, not a loose TOML file. With --evidence complete, regen-evidence.zip also retains the converted file and format records.","data":{"kind":"component","role":"store"}}
       ],
       "edges": [
         {"id":"to-capture","from":"command","to":"capture","label":"INPUT PATH"},
@@ -213,9 +215,9 @@ One executable, `regen`, composes five library [crates](glossary.md#crate), and 
       ]},
       "size": "fit",
       "nodes": [
-        {"id":"capture","label":"Capture every listed file","technical":"regen.project.json, site.json","group":"build","stage":"capture","description":"regen run reads exactly the project file in the directory you name. Every data file, template, style and copied file it lists is read once. A file that a template includes and the project does not list stops the build with dependency_incomplete.","data":{"kind":"component","role":"backend"}},
-        {"id":"render","label":"Fill the templates","technical":"site::render, template::render","group":"render","stage":"render","focal":true,"description":"Tera fills each template from your JSON. Inserted text is escaped for the place it lands in. The renderer notes which expression read which value."},
-        {"id":"install","label":"Install public/","technical":"regen-site.json or regen-render.json","group":"host","stage":"install","description":"The complete build replaces public/ in one step. Its record lists every file with its digest.","data":{"kind":"component","role":"store"}},
+        {"id":"capture","label":"Capture every listed file","technical":"regen.project.json, site.json","group":"build","stage":"capture","description":"regen run reads the selected project and its declared inputs. An undeclared template include stops the build with dependency_incomplete.","data":{"kind":"component","role":"backend"}},
+        {"id":"render","label":"Fill the templates","technical":"site::render, template::render","group":"render","stage":"render","focal":true,"description":"Tera fills each template from your JSON. HTML pages escape ordinary substitutions. For non-HTML pages the template controls escaping."},
+        {"id":"install","label":"Install public/","technical":"pages and assets","group":"host","stage":"install","description":"A site build installs the site alone. Optional run records stay under .regen/runs/, outside the public directory.","data":{"kind":"component","role":"store"}},
         {"id":"preview","label":"Rebuild on save and serve","technical":"watch::Watch, http::serve_bound","group":"dev","stage":"preview","description":"regen preview repeats the build when a listed file changes and serves the result on a loopback address. A build that fails keeps the previous one on screen. The browser can only read: no address rebuilds, writes or runs anything.","data":{"kind":"component","role":"optional"}}
       ],
       "edges": [
@@ -243,15 +245,15 @@ One executable, `regen`, composes five library [crates](glossary.md#crate), and 
       "size": "fit",
       "nodes": [
         {"id":"command","label":"Read the command","technical":"regen diagram --input orders.json","group":"cli","stage":"read","data":{"kind":"component","role":"input"}},
-        {"id":"capture","label":"Capture the book","technical":"HostRoot::capture","group":"build","stage":"capture"},
-        {"id":"check","label":"Check every field","technical":"diagram::decode","group":"render","stage":"check","description":"The format is closed: an unknown field, a missing view or a tenth box in one view is refused with its place. Nothing is shrunk or dropped to make a picture fit."},
-        {"id":"draw","label":"Place, route, write the page","technical":"diagram::render","group":"render","stage":"draw","focal":true,"description":"Positions come from the book alone, so the same book gives the same drawing. The page carries its fonts and opens offline."},
+        {"id":"capture","label":"Capture the source","technical":"HostRoot::capture","group":"build","stage":"capture"},
+        {"id":"check","label":"Check every field","technical":"diagram::decode","group":"render","stage":"check","description":"An unknown field, missing view or tenth box in an architecture view stops the render. Split larger diagrams into detail views."},
+        {"id":"draw","label":"Place, route, write the page","technical":"diagram::render","group":"render","stage":"draw","focal":true,"description":"ReGen computes positions from the diagram source, so the same input gives the same drawing. The page carries its fonts and opens offline."},
         {"id":"install","label":"Install three files","technical":"index.html, diagram-data.json, regen-diagram.json","group":"host","stage":"install","description":"The page, your input unchanged, and a receipt that binds both by digest.","data":{"kind":"component","role":"store"}}
       ],
       "edges": [
         {"id":"to-capture","from":"command","to":"capture","label":"INPUT PATH"},
         {"id":"to-check","from":"capture","to":"check","label":"EXACT BYTES"},
-        {"id":"to-draw","from":"check","to":"draw","label":"VALID BOOK"},
+        {"id":"to-draw","from":"check","to":"draw","label":"VALID DIAGRAM"},
         {"id":"to-install","from":"draw","to":"install","label":"PAGE, RECEIPT"}
       ]
     },
@@ -293,26 +295,33 @@ One executable, `regen`, composes five library [crates](glossary.md#crate), and 
 }
 ```
 
-regen-core takes part in every task: it holds the identities, limits and record shapes the other crates share.
+## Choosing an intermediate representation
+
+The input and output formats alone do not tell you how much memory a conversion needs. ReGen can stream CSV rows into a JSON array. To import the same table as requirements, it may need to resolve a link from the first row to the last.
+
+For a direct route, match `mode`, `from` and `to` in `regen capabilities --select conversions`. `representation.model` names the working model; `representation.plain` describes file output without evidence. [Intermediate representations and transformations](intermediate-representations.md) follows both CSV conversions through the Rust code and explains what each keeps in memory.
+
+### Connecting adapters
+
+`regen capabilities --select chains` lists the indirect routes available with `--via auto`. Each reader checks the preceding writer’s bytes. For example, in the [markup chain](convert.md#convert-markup-through-xhtml), the Markdown renderer produces an HTML fragment. The XHTML adapter supplies the document wrapper the XML reader needs.
+
+In a build with several steps, the [plan](agents/operations.md#build-plans-and-dag-rules) names which result each step reads.
 
 ## What each task needs
 
-| Task | Crates at work | Build features | What shapes it |
+The release archives and image contain the full build. For a smaller build, check the features for each task. The table omits the `regen-` prefix from crate names.
+
+| Task | Crates at work | Build features | Result or constraint |
 | --- | --- | --- | --- |
-| Convert and measure | cli, build, formats | JSON always; `yaml`, `toml`, `jsonl` in the default build | A value with no counterpart stops the run; three records sit beside every result |
-| Trace a value | cli, build, formats, render | `diagram` for `explore.html`, in the default build | The page shows what the records say and computes nothing |
-| Verify a claim | cli, build, formats | `toml` | You choose the comparison; a failed one installs nothing new |
-| Add a format | your converter, cli, formats, build | The default build, which serves `regen mcp`; `executable` when you want it | Counts over named totals, no overall score; you register, ReGen searches for nothing |
+| Convert and measure | cli, build, formats | JSON always; `yaml`, `toml`, `jsonl` in the default build | `convert` writes the result; `measure` writes metrics. Evidence is optional. |
+| Trace a value | cli, build, formats, render | `diagram` for `explore.html`, in the default build | The explorer takes its counts from the records. |
+| Check a JSON round trip through TOML | cli, build, formats | `toml` | A failed comparison installs nothing new. |
+| Add a format | your converter, cli, formats, build | Default build for `regen mcp`; `executable` for a local executable adapter | Measure against named totals, without an overall score. Register the provider explicitly; ReGen does not search for it. |
 | Build a site or report | cli, build, render, dev | `site`; `watch-http` for the preview | Every file is named; a broken save keeps the last good page |
-| Draw a diagram | cli, build, render | `diagram` | A closed format with a size limit per view; same book, same drawing |
+| [Draw and exchange diagrams](diagrams.md) | cli, build, render | `diagram`; `diagram-png` for PNG | Native JSON, Mermaid and PlantUML subsets, HTML, images and editable figures |
 | Write a guide | cli, render, build, dev | `documentation` | A guide is a site: one renderer, one installer |
+| [Edit from the browser](edit-from-browser.md) | cli, render, dev | Default CLI and the local browser and desktop extensions | Only the editor needs the private catalog. A selection opens the source without writing it. |
 
-The release archives and image contain the full build.
+If an interrupted install leaves a receipt, use the [recovery instructions](agents/installation.md#recover-actions) before writing another output.
 
-If an interrupted install leaves a receipt, use the [recovery instructions](agents/installation.md#recover-actions) before writing another output. For a build with several steps, the [plan](agents/operations.md#build-plans-and-dag-rules) names which result each step reads.
-
-Each decision, with what it costs and where the code enforces it, is on [Design decisions and trade-offs](decisions.md).
-
-## Next
-
-[Crates: purpose, design and use](crates.md): each crate on its own, with a quickstart and how it scales from a small project to a large one.
+See [Crates: purpose, design and use](crates.md) for entry points and [Design decisions and trade-offs](decisions.md) for the corresponding checks.

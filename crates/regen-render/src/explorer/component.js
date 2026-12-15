@@ -126,6 +126,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const {slot, inert, dialog, life, x, y, pop, refocus, observer, afterClose} = session;
     const restoreScroll = dialog && paneScroll();
     session = null; life.abort(); observer.disconnect();
+    if (document.fullscreenElement === null) navigator.keyboard?.unlock?.();
     if (pop && frame.hasAttribute('popover')) { if (frame.isConnected) frame.hidePopover(); frame.removeAttribute('popover'); }
     delete frame.dataset.rgFull;
     root.classList.remove('rg-full-page','rg-full-gutter'); root.style.removeProperty('--rg-full-padding');
@@ -181,7 +182,11 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const layerWidth = () => frame.style.setProperty('--rg-full-width', `${Math.max(innerWidth, root.clientWidth)}px`);
     window.addEventListener('resize', () => { if (frame.dataset.rgFull === 'layer') layerWidth(); check(); }, options);
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && frame.dataset.rgFull === 'native') finish(); }, options);
-    window.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); exit(); } }, {...options, capture:true});
+    // A panel open inside the frame takes the first Escape (it cancels rg-full-escape); the next one leaves.
+    window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !frame.dispatchEvent(new Event('rg-full-escape', {cancelable:true}))) return;
+      e.preventDefault(); e.stopImmediatePropagation(); exit();
+    }, {...options, capture:true});
     window.addEventListener('beforeprint', exit, options);
     try {
       if (!document.fullscreenEnabled || !frame.requestFullscreen) throw new Error();
@@ -189,6 +194,9 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       if (session !== current) return;
       frame.dataset.rgFull = 'native';
       if (current.leave || document.fullscreenElement !== frame) return exit();
+      // Where the browser lets the page keep a short Escape (holding it still leaves), the frame's own
+      // handler decides: an open panel closes first.
+      navigator.keyboard?.lock?.(['Escape']).catch(() => {});
     } catch {
       if (session !== current) return;
       if (current.leave || !visible(slot)) return finish();
@@ -229,10 +237,6 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
   const EFFECT = { mapped: 'carries', excluded: 'excludes', refused: 'refuses', silent: 'writes nothing itself' };
   const OUTCOME = { held: 'Held', refused: 'Refused', failed: 'Not held', unchecked: 'Not checked' };
   const TURN = { bytes: 'Reversible to the byte', values: 'Values recoverable', none: 'One-way' };
-  // What kind of statement a metric is, what it speaks about and who produced the number: said beside every metric.
-  const BASIS = { observation: 'observed on these inputs', table: 'read from the rule table', specification: 'read from a specification inventory' };
-  const REACH = { input: 'about this input', set: 'about this set of inputs', adapter: 'about the adapter', format: 'about the format' };
-  const CHECKED = { host: 'recomputed by the measuring host', comparator: 'by an evaluated comparison', producer: 'from the adapter\'s own records, not rechecked', declared: 'as declared' };
   const SAME = { value: 'Value unchanged', class: 'Class unchanged', address: 'Address unchanged', lexeme: 'Spelling unchanged' };
   const set = (node, attrs) => { for (const [key, value] of Object.entries(attrs)) if (value !== null && value !== undefined && value !== false) node.setAttribute(key, value === true ? '' : value); return node; };
   const el = (name, attrs = {}, ...children) => { const node = set(document.createElement(name), attrs); node.append(...children.filter(child => child !== null && child !== undefined)); return node; };
@@ -248,10 +252,6 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
   const titled = id => { const [family, ...rest] = id.split('.'), tail = rest.join(' ').replace(/_/g, ' '); return `${FAMILY[family] || family.replace(/_/g, ' ')}${tail && tail !== 'rules' ? `: ${tail}` : ''}`; };
   const figure = measure => measure.form === 'share' ? `${number(measure.value)} of ${number(measure.of)} ${unitName(measure.of,measure.unit)}`.trim() : measure.form === 'count' ? `${number(measure.value)} ${unitName(measure.value,measure.unit)}`.trim() : measure.word.replace(/_/g, ' ');
 
-  const QUESTIONS = {
-    account: 'Is everything accounted for?', omitted: 'What was left out?', trace: 'Where did this element go?',
-    difference: 'What differs?', rules: 'Which rules fired?', find: 'Where is my element?', space: 'File overview'
-  };
   // Each row retains the exact scene objects it represents. Counts of displayed records
   // are deliberately separate from measured units, rule applications and listing totals.
   function reviewGroups(scene, question, {term = '', selected = ''} = {}, cells=cellMap(scene)) {
@@ -304,7 +304,12 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
   };
   const declared = state => state==='excluded' || state==='omitted';
   const cellMap = scene => new Map(scene.layers.flatMap(f=>f.cells.map(c=>[c.id,c])));
-  const tabNames = {space:['Chain overview','panels'],account:['Accounted for','ledger'],omitted:['Left out','sieve'],trace:['Element trace','path'],difference:['What differs?','compare'],rules:['Rules fired','rules-used']};
+  const tabNames = {
+    space:['Chain overview','panels'], account:['Step coverage','ledger'],
+    omitted:['Exclusions and omissions','sieve'], trace:['Element trace','path'],
+    difference:['Differences','compare'], rules:['Rule use','rules-used']
+  };
+  const viewName=key=>key==='find'?'Find an element':tabNames[key][0];
   // Navigation and element kinds are not verdicts. All paths share a 32-unit view box.
   const symbols={panels:'M3 7l8-2v20l-8 2z M11 5l9 3v20l-9-3 M20 8l9-3v20l-9 3',ledger:'M4 5h24v22H4z M4 12h24 M12 12v15 M4 19h24',sieve:'M3 6h26L19 18v7l-6 3V18z',path:'M5 5h6v6H5z M21 21h6v6h-6z M8 11v10h16',compare:'M4 5h9v22H4z M19 5h9v22h-9z M6 12h5 M21 19h5', 'rules-used':'M4 6h16 M4 15h12 M4 24h9 M21 13l7 5-7 5z', 'trace-action':'M4 26V15h13V6 M11 10l6-5 6 5 M4 21h6v6H4z',
     'follow-forward':'M5 8h8v8h12m-7-7 7 7-7 7','follow-back':'M27 8h-8v8H7m7-7-7 7 7 7',
@@ -315,7 +320,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     'kind-id':'M9 4L6 28 M22 4l-3 24 M3 12h25 M2 20h25','kind-bool':'M4 9h24v14H4z M9 12v8 M19 12h5v8h-5z','kind-null':'M7 8h18v16H7z M10 21l12-10','kind-expression':'M11 6L3 16l8 10 M21 6l8 10-8 10','kind-number':'M5 10l5-4v21 M16 11c0-7 11-7 11 0l-10 15h11','kind-object':'M12 4H9v9l-4 3 4 3v9h3 M20 4h3v9l4 3-4 3v9h-3','kind-string':'M6 9h7v8l-5 6 M19 9h7v8l-5 6'};
   function briefs(scene,matrix,comp,flows) {
     const fired=flows.reduce((n,f)=>n+f.fired.length,0),rules=scene.steps.reduce((n,s)=>n+s.rules.length,0);
-    return {space:short(scene.steps.length,'step'),account:`${scene.steps.filter(s=>s.outcome==='held').length} of ${scene.steps.length} held`,
+    return {space:short(scene.steps.length,'step'),account:`${scene.steps.filter(s=>s.outcome==='held').length} of ${short(scene.steps.length,'step check')} held`,
       omitted:short(matrix.filter(r=>r.section==='Measured source').length,'row'),difference:`${number(comp.changed)} of ${short(comp.pairs,'listed pair')} differ`,rules:`${number(fired)} of ${number(rules)} fired`};
   }
   // Representatives are chosen along paths, not independently in each file: the
@@ -589,10 +594,10 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     return {start,limit,shown:list.slice(start,start+limit)};
   }
   // Follow each direction separately. Meeting a group does not identify a member.
-  function counterparts(c,out,into,cells){const ids=new Set(),edges=new Set();
+  function counterparts(c,out,into,cells){const ids=new Set(),edges=new Set(),forward=new Set();
     if(c)for(const [map,end] of [[out,'to'],[into,'from']]){const visited=new Set([c.id]),q=[c.id];
       for(let i=0;i<q.length;i++)for(const l of map.get(q[i])||[]){edges.add(l);const id=l[end];if(!id||visited.has(id))continue;
-        visited.add(id);ids.add(id);if(!(cells.get(id).count>1))q.push(id)}}return {ids,edges};
+        visited.add(id);ids.add(id);if(map===out)forward.add(id);if(!(cells.get(id).count>1))q.push(id)}}return {ids,edges,forward};
   }
   function travelAnchor(eye,point){return {x:eye.x-point.x,y:eye.y-point.y}}
   function foldBundles(links,port){
@@ -618,6 +623,132 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     return step.rules[Number(suffix[1])]?{step,rule:Number(suffix[1])}:null;
   }
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = {symbols,tabNames,kindIcon,MARK,foldLayout,flatFit,plateWindow,tickBuckets,counterparts,travelAnchor,foldBundles,reviewGroups,pathBoard,briefs,cellMap,ledger,endMarks,stepShare,linkArrival,policyMatrix,ruleFlows,comparisons,routePart,stepSelection}; return; }
+  // One stop per list, not three stops per metric. The native key owns both
+  // the geometry and the wording; only the active row gets a description.
+  function metricEvidence(root,key,signal){
+    const signs=new Map([...key.querySelectorAll('svg')].map(mark=>[mark.dataset.rgxSign,
+      {mark,label:mark.parentElement.querySelector('b').textContent}]));
+    const entries=m=>[signs.get(m.basis),signs.get(m.scope),signs.get(m.checked_by)];
+    const labels=items=>items.map(item=>item.label).join(', ');
+    function button(m,first){
+      const items=entries(m);
+      return el('button',{type:'button',class:'rgx-evidence',tabindex:first?0:-1,
+        'aria-label':`${titled(m.id)}: ${labels(items)}`},...items.map(item=>item.mark.cloneNode(true)));
+    }
+    const tip=el('div',{class:'rgx-metric-tip',id:`${root.id}~metric-tip`,role:'tooltip',popover:'manual',tabindex:-1});
+    let current=null,pinned=false,watch;
+    function hide(){
+      if(!current)return;
+      current.removeAttribute('aria-describedby');current=null;pinned=false;tip.remove();
+      listen();
+    }
+    function close(){
+      key.open=false;
+      if(current)hide();else listen();
+    }
+    function place(){
+      if(!current)return;
+      if(!current.checkVisibility()||!tip.isConnected)return hide();
+      const r=current.getBoundingClientRect(),width=document.documentElement.clientWidth;
+      const pane=current.closest('.rgx-panel,.rgx-strip,.rgx-wide').getBoundingClientRect();
+      if(r.bottom<Math.max(0,pane.top)||r.top>Math.min(innerHeight,pane.bottom)||r.right<0||r.left>width)return hide();
+      // Keep the next row reachable by mouse. In narrow windows use the roomier side vertically.
+      const beside=width-r.right>=tip.offsetWidth+8,above=r.top,below=innerHeight-r.bottom;
+      tip.style.maxHeight=`${beside?innerHeight-16:Math.max(above,below)-8}px`;
+      const left=beside?r.right:Math.max(8,Math.min(width-tip.offsetWidth-8,r.right-tip.offsetWidth));
+      const top=beside?Math.max(8,Math.min(innerHeight-tip.offsetHeight-8,r.top)) : below>=above?r.bottom:r.top-tip.offsetHeight;
+      tip.style.left=`${left}px`;tip.style.top=`${top}px`;
+    }
+    function show(b){
+      if(current===b)return;
+      hide();current=b;
+      tip.replaceChildren(...[...b.querySelectorAll('svg')].map(mark=>signs.get(mark.dataset.rgxSign).mark.parentElement.cloneNode(true)));
+      b.after(tip);b.setAttribute('aria-describedby',tip.id);tip.showPopover();place();listen();
+    }
+    function wire(region){
+      const on=(type,fn)=>region.addEventListener(type,e=>{
+        const b=e.target.closest('button.rgx-evidence');if(b)fn(b,e);
+      },{signal});
+      const group=b=>b.closest('.rgx-gauges,.rgx-strip,table');
+      // Removing a popover can fire pointerover on a different row under a stationary pointer.
+      on('pointermove',(b,e)=>{if(e.pointerType==='mouse'&&!pinned)show(b)});
+      region.addEventListener('pointerout',e=>{
+        if(!pinned&&current&&e.pointerType==='mouse'&&current!==document.activeElement&&!tip.contains(document.activeElement)&&
+           !current.contains(e.relatedTarget)&&!tip.contains(e.relatedTarget))hide();
+      },{signal});
+      on('focusin',b=>{
+        const old=group(b)?.querySelector('.rgx-evidence[tabindex="0"]');
+        if(old)old.tabIndex=-1;
+        b.tabIndex=0;
+        const pane=b.closest('.rgx-panel,.rgx-strip');
+        if(pane){
+          const r=b.getBoundingClientRect(),box=pane.getBoundingClientRect();
+          const top=Math.max(0,box.top),bottom=Math.min(innerHeight,box.bottom);
+          pane.scrollBy({top:r.top<top?r.top-top:Math.max(0,r.bottom-bottom),
+            left:r.left<box.left?r.left-box.left:Math.max(0,r.right-box.right)});
+        }else b.scrollIntoView({block:'nearest',inline:'nearest'});
+        show(b);
+      });
+      on('focusout',(b,e)=>{if(b===current&&!tip.contains(e.relatedTarget))hide()});
+      on('click',b=>{if(b===current&&pinned)hide();else{show(b);pinned=true}});
+      on('keydown',(b,e)=>{
+        if(e.altKey||e.ctrlKey||e.metaKey||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+        const list=group(b);if(!list)return;
+        const rows=[...list.querySelectorAll('button.rgx-evidence')].filter(n=>n.closest('.rgx-gauges,.rgx-strip,table')===list);
+        const i=rows.indexOf(b);
+        e.preventDefault();e.stopPropagation();
+        rows[{Home:0,End:rows.length-1,ArrowUp:i-1,ArrowDown:i+1}[e.key]]?.focus({preventScroll:true});
+      });
+    }
+    tip.addEventListener('focusout',e=>{
+      if(e.relatedTarget!==current&&!tip.contains(e.relatedTarget))hide();
+    },{signal});
+    function escape(e){
+      if(e.key!=='Escape'||(!current&&!key.open))return false;
+      e.preventDefault();e.stopImmediatePropagation();
+      if(current){
+        if(tip.contains(document.activeElement))current.focus({preventScroll:true});
+        hide();
+      }else{close();key.querySelector('summary').focus({preventScroll:true})}
+      return true;
+    }
+    function outside(e){
+      if(key.open&&!key.contains(e.target)){key.open=false;listen()}
+      if(current&&!current.contains(e.target)&&!tip.contains(e.target))hide();
+    }
+    function listen(){
+      if(!current&&!key.open){watch?.abort();watch=null;return}
+      if(watch)return;
+      watch=new AbortController();
+      const {signal}=watch,capture={capture:true,signal};
+      // A full-screen reader may have registered first. Let the original Escape reach help.
+      root.addEventListener('rg-full-escape',e=>e.preventDefault(),capture);
+      window.addEventListener('keydown',escape,capture);
+      window.addEventListener('pointerdown',outside,capture);
+      window.addEventListener('focusin',outside,capture);
+      window.addEventListener('scroll',place,capture);
+      window.addEventListener('resize',place,{signal});
+      window.addEventListener('beforeprint',hide,{signal});
+    }
+    key.addEventListener('toggle',listen,{signal});
+    signal.addEventListener('abort',close,{once:true});
+    // A standalone measurement page keeps its tables even with script.
+    const tables=root.querySelector('[data-rgx-tables]');
+    if(tables&&!root.querySelector('.rgs-reader')){
+      wire(tables);
+      signal.addEventListener('abort',()=>{
+        for(const b of tables.querySelectorAll('button.rgx-evidence'))b.replaceWith(el('span',{class:'rgx-evidence'},...b.children));
+      },{once:true});
+      for(const table of tables.querySelectorAll('.rgx-metrics table')){
+        table.querySelectorAll('span.rgx-evidence').forEach((row,i)=>{
+          const name=row.closest('tr').querySelector('code').textContent;
+          row.replaceWith(el('button',{type:'button',class:'rgx-evidence',tabindex:i?-1:0,
+            'aria-label':`${titled(name)}: ${row.textContent}`},...row.children));
+        });
+      }
+    }
+    return {button,words:m=>labels(entries(m)),hide,close,escape,wire};
+  }
   const mount = root => {
     if(!root?.matches('[data-regen-showcase]') || root.rgxExplorer)return;
     const block = root.querySelector('script[data-rgx-scene]'), entry = root.querySelector('[data-rgx-entry]');
@@ -625,7 +756,11 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     let scene; try { scene = JSON.parse(block.textContent); } catch { return; }
     if (scene.format !== 'regen.coverage-scene/1' || !Array.isArray(scene.layers) || !Array.isArray(scene.steps)) return;
     const life=new AbortController(),observed=observer=>{life.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});return observer};
-    const glyphs = new Map([...(root.querySelector('template[data-rgx-icons]')?.content.querySelectorAll('svg[data-rgx-icon]') || [])].map(icon => [icon.dataset.rgxIcon, icon]));
+    const template=root.querySelector('template[data-rgx-icons]')?.content;
+    const glyphs = new Map([...(template?.querySelectorAll('svg[data-rgx-icon]') || [])].map(icon => [icon.dataset.rgxIcon, icon]));
+    const metricKey=template?.querySelector('.rgx-metric-key')?.cloneNode(true);
+    if(!metricKey&&(scene.measures.length||scene.steps.some(step=>step.measures.length)))return;
+    const evidence=metricKey&&metricEvidence(root,metricKey,life.signal);
     // Carbon Design System, Copyright IBM Corp. 2016, 2023 (Apache-2.0).
     // Unchanged 32-unit bodies; src/explorer-icons.provenance.json identifies the sources.
     for(const [name,body] of Object.entries({
@@ -687,16 +822,16 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     }
 
     function renderMeasures(){
+      evidence?.hide();
       const cards = state.measures ? scene.steps.filter(step => step.measures.length && (!state.only || step.id === state.only)).map(step => { const chosen = step.measures.filter(measure => measure.headline); return { step, list: (chosen.length ? chosen : step.measures).slice(0, 3) }; }) : [];
-      const kinds = [...new Set(cards.flatMap(card => card.list.map(measure => `${BASIS[measure.basis]}, ${REACH[measure.scope]}`)))];
       leave(strip,bars.tools.querySelector('[data-rgx-toggle=measures]'));
-      strip.hidden = !state.measures; strip.replaceChildren(...cards.map(({ step, list }) => el('button', { type: 'button', class: 'rgx-card', 'data-rgx-step': step.id, 'data-rgs-outcome': step.outcome },
-        el('span', { class: 'rgx-verb' }, icon(step.outcome, step.outcome), step.label),
-        ...list.map(measure => el('span', { class: 'rgx-fact', 'aria-description': measure.id }, el('span', {}, titled(measure.id)), el('span', {}, measure.form === 'share' ? `${number(measure.value)}/${number(measure.of)}` : figure(measure)))),
-        kinds.length > 1 ? el('span', { class: 'rgx-basis' }, [...new Set(list.map(measure => `${BASIS[measure.basis]}, ${REACH[measure.scope]}`))].join('; ')) : null)),
-        );
+      strip.hidden=!state.measures;
+      strip.replaceChildren(...cards.map(({step,list},index)=>el('div',{class:'rgx-card','data-rgs-outcome':step.outcome},
+        el('button',{type:'button',class:'rgx-verb','data-rgx-step':step.id},icon(step.outcome,step.outcome),step.label),
+        ...list.map((m,i)=>el('div',{class:'rgx-fact'},el('span',{},titled(m.id)),
+          el('span',{},m.form==='share'?`${number(m.value)}/${number(m.of)}`:figure(m)),evidence.button(m,!index&&!i))))));
       if(state.measures && scene.measures.length)strip.append(el('details',{},el('summary',{},'Set measures'),gauges(scene.measures)));
-      if (state.measures) strip.prepend(el('p', { class: 'rgx-basis' }, cards.length ? `Headline metrics by transformation${kinds.length === 1 ? `, all ${kinds[0]}` : ''}. Select a transformation for every metric.` : 'These records carry no metrics.'));
+      if(state.measures&&!strip.childElementCount)strip.append('No metrics for this step.');
     }
     function stepFilters() {
       leave(bars.steps);
@@ -729,11 +864,11 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         for (const step of scene.steps) if (step.a === layer && step.scope?.outside && !out.has(cell.id) && !kids.has(cell.id) && !noted.has(step.id) && noted.add(step.id))
           items.push({ note: true, text: `Outside what ${step.label} measures (${step.scope.universe}): neither carried nor lost.${step.scope.reason ? ` ${step.scope.reason}` : ''}` }); }
       return items; };
-    // Measures: the metric's own name, its value with unit and denominator, then basis, scope and who checked it.
-    const gauges = measures => el('dl', { class: 'rgx-gauges' }, ...measures.flatMap(measure => { const share = measure.form === 'share' && measure.of ? measure.value / measure.of : null;
-      return [el('dt', {}, titled(measure.id), el('code', {}, measure.id)), el('dd', {}, el('span', { class: 'rgx-value' }, el('span', {}, figure(measure)), share !== null ? el('span', { class: 'rgx-meter', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.round(share * 100)}%` })) : null),
+    const gauges = measures => el('dl', { class: 'rgx-gauges' }, ...measures.flatMap((measure,i) => { const share = measure.form === 'share' && measure.of ? measure.value / measure.of : null;
+      return [el('dt', {}, titled(measure.id), el('code', {}, measure.id)), el('dd', {}, el('div', { class: 'rgx-value' },
+        el('span', {}, figure(measure), share !== null ? el('span', { class: 'rgx-meter', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.round(share * 100)}%` })) : null),
+        evidence.button(measure,!i)),
         measure.reason ? el('span', { class: 'rgx-why' }, measure.reason) : null,
-        el('span', { class: 'rgx-basis' }, `${BASIS[measure.basis]}, ${REACH[measure.scope]}, ${CHECKED[measure.checked_by]}`),
         measure.parts?.length ? el('details', {}, el('summary', {}, `${measure.parts.length} parts`), el('ul', {}, ...measure.parts.map(part => el('li', {}, `${part.key}: ${[part.value !== undefined ? `${number(part.value)}${part.of !== undefined ? ` of ${number(part.of)}` : ''}` : '', part.word ? part.word.replace(/_/g, ' ') : ''].filter(Boolean).join(', ')}`)))) : null)]; }));
     const tell = () => { const chosen = state.selection, lit = trace(), body = [];
       const heading = (text, sub) => el('header', { class: 'rgx-told' }, el('h3', { tabindex: -1 }, text), sub ? el('p', {}, sub) : null);
@@ -746,12 +881,12 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         body.push(list(items), actions(items.map((item, index) => `${index + 1}. ${item.text}`).join('\n'))); }
       else if (chosen?.step) { const step = chosen.step, rule = chosen.rule === undefined ? null : step.rules[chosen.rule], carried = step.own.filter(link => !rule || link.rule === rule);
         const ends = link => [link.from ? cells.get(link.from).label : `${WORD[link.state].toLowerCase()} here`, link.to ? cells.get(link.to).label : `ends: ${WORD[link.state].toLowerCase()}`].join(' → ');
-        const about = rule => [`${rule.basis === 'run' ? 'A rule of this run' : 'A rule of the adapter\'s table'} that ${EFFECT[rule.effect]}`, rule.when, rule.code, rule.general ? `instance of ${rule.general}` : ''].filter(Boolean).join(', ');
-        body.push(heading(rule ? rule.label : `${step.label}: ${step.title}`, rule ? `${step.label}, ${about(rule)}, ${rule.count ? `applied to ${number(rule.count)}` : 'not exercised in this run'}` : `${OUTCOME[step.outcome]}${step.reversible ? `, ${TURN[step.reversible]}` : ''}${step.summary ? `. ${step.summary}` : ''}`));
+        const about = rule => [`${rule.basis === 'run' ? 'Run rule' : 'Adapter rule'}: ${EFFECT[rule.effect]}`, rule.when, rule.code, rule.general ? `instance of ${rule.general}` : ''].filter(Boolean).join(', ');
+        body.push(heading(rule ? rule.label : step.title===step.label?step.label:`${step.label}: ${step.title}`, rule ? `${step.label}, ${about(rule)}, ${rule.count ? `applied to ${number(rule.count)}` : 'unused this run'}` : `${OUTCOME[step.outcome]}${step.reversible ? `, ${TURN[step.reversible]}` : ''}${step.summary ? `. ${step.summary}` : ''}`));
         if (!rule && step.scope) body.push(el('p', {}, `Measured over ${number(step.scope.measured)} ${unitName(step.scope.measured,step.scope.universe)}${step.scope.outside ? `; ${short(step.scope.outside,'element')} of ${step.a.label} are outside it. ${step.scope.reason}` : '.'}${step.totals ? ` ${number(step.totals.carried)} carried, ${number(step.totals.ended)} ended, ${number(step.totals.started)} begun here; ${short(step.totals.links,'link')} in all.` : ''}`));
         if (!rule && step.measures.length) body.push(el('h4', {}, 'Metrics'), gauges(step.measures));
         if (!rule && step.rules.length) body.push(el('h4', {}, step.adapter ? `Rules of ${step.adapter}` : 'Rules'), el('ul', { class: 'rgx-rules' }, ...step.rules.map((rule, index) => el('li', { 'data-rgs-outcome': rule.effect === 'refused' ? 'refused' : null, 'data-rgx-idle': rule.count ? null : true },
-          el('button', { type: 'button', 'data-rgx-rule': `${step.id}|${index}` }, el('span', {}, rule.label), el('span', { class: 'rgx-times' }, `${EFFECT[rule.effect]}, ${rule.count ? `×${number(rule.count)}` : 'not exercised in this run'}`))))));
+          el('button', { type: 'button', 'data-rgx-rule': `${step.id}|${index}` }, el('span', {}, rule.label), el('span', { class: 'rgx-times' }, `${EFFECT[rule.effect]}, ${rule.count ? `×${number(rule.count)}` : 'unused this run'}`))))));
         if (rule) { const items = tracing ? carried.map(link => ({ text: `${ends(link)}${link.count > 1 ? `, ${number(link.count)}` : ''}`, cell: link.from ? cells.get(link.from) : link.to ? cells.get(link.to) : null })) : [];
           if (rule.site) body.push(el('p', {}, 'Written at ', el('button', { type: 'button', 'data-rgx-go': rule.site }, `${layerOf.get(rule.site).label}: ${cells.get(rule.site).label}`)));
           if (items.length) body.push(el('h4', {}, `What it carried here (${number(items.length)} listed)`), list(items));
@@ -759,7 +894,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         else body.push(actions('')); }
       else { const chain = scene.layers.filter(layer => layer.place === 'chain').sort((a, b) => a.rank - b.rank);
         body.push(heading(scene.title, scene.summary || chain.map(layer => layer.label).join(' → ')),
-          el('p', {}, tracing ? 'Select an element to trace it from its origin to every target it reaches; select a transformation or a rule to see everything it carried.' : 'This producer supplied counts per rule, not element links; single elements cannot be followed. Select a transformation to read its metrics and rules.'),
+          el('p', {}, tracing ? 'Element trace follows listed links between files. Step coverage counts the units each step measured, carried or left out.' : 'This producer supplied counts per rule, not element links; single elements cannot be followed. Select a transformation to read its metrics and rules.'),
           el('ul', { class: 'rgx-steps' }, ...scene.steps.map(step => el('li', { 'data-rgs-outcome': step.outcome }, el('button', { type: 'button', 'data-rgx-step': step.id }, icon(step.outcome, step.outcome), el('span', {}, el('strong', {}, step.label), step.title === step.label ? '' : ` ${step.title}`),
             el('span', { class: 'rgx-times' }, [OUTCOME[step.outcome], step.headline ? `${number(step.headline.value)} of ${number(step.headline.of)} ${unitName(step.headline.of,step.headline.unit)}` : step.totals && step.scope ? `${number(step.totals.carried)} of ${number(step.scope.measured)} ${unitName(step.scope.measured,step.scope.universe)} carried` : '', step.reversible ? TURN[step.reversible].toLowerCase() : ''].filter(Boolean).join(', ')))))));
         if (scene.measures.length) body.push(el('h4', {}, 'The set of transformations'), gauges(scene.measures));
@@ -808,7 +943,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       const ask=tool('Details','record',()=>{state.details=!state.details;selection();if(!spatial())draw();},{'data-rgx-details':true});
       const search=el('input',{type:'search','aria-label':'Find an element',placeholder:'Find…',hidden:!tracing});
       const find=tool('Find an element','find',()=>{const on=!navigation.hasAttribute('data-rgx-finding');finding(on);if(on){packOverview();if(search.hasAttribute('data-rgx-folded'))disclose(true);search.focus({preventScroll:true})}},{class:'rgx-find','aria-expanded':'false',hidden:!tracing});
-      const tabs=el('div',{role:'tablist','aria-label':'Review questions'});
+      const tabs=el('div',{role:'tablist','aria-label':'Chain views'});
       for(const [key,[label,glyph]] of Object.entries(tabNames)) if(tracing || key!=='trace') {
         const b=action('',()=>question(key),{role:'tab',id:`${root.id}~tab-${key}`,'aria-label':label,'aria-controls':`${root.id}~${key==='space'?'overview':'answer'}`,'data-rgx-tab':key});
         b.append(icon(glyph),el('span',{},label),el('small'));tabs.append(b);
@@ -853,11 +988,16 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         const [first,...parts]=b.captionParts;tip.textContent=first;
         for(const [i,part] of parts.entries()){const next=document.createTextNode(`, ${part}`);tip.append(next);if(tip.scrollWidth<=tip.clientWidth)continue;
           next.remove();if(i===0&&b.compactBand){const {step,counts,unit}=b.compactBand;tip.append(`, ${step}: `,...[...counts].flatMap(([s,n])=>[icon(MARK[s]),` ${number(n)} `]),unit)}break}}
-      function hideTip(){tip.removeAttribute('data-hint');caption(document.activeElement===stage&&stage.querySelector('[data-cursor]')||tabs.querySelector('[aria-selected=true]'))}
+      function hideTip(){
+        tip.removeAttribute('data-hint');
+        if(!spatial())tip.textContent=position.key==='find'?'Search names, addresses, text or IDs.':'Scroll within this view. Select a mark for details.';
+        else caption(document.activeElement===stage&&stage.querySelector('[data-cursor]')||tabs.querySelector('[aria-selected=true]'));
+      }
       function showTip(event){
-        const b=event.target.closest('.rgx-bar button[title],.rgx-selection button[title],.fc-travel,.fc-more-peers,.rgx-listing,.fc-cover,.fc-joint,.fc-tile');
-        if(b?.matches('.fc-travel,.fc-more-peers'))tip.style.top=shell.querySelector('.rgx-overview-answer').offsetTop+'px';
-        tip.toggleAttribute('data-hint',!!b?.matches('.fc-travel,.fc-more-peers'));if(b)caption(b);else hideTip();
+        const b=event.target.closest('.rgx-bar button[title],.rgx-selection button[title],.fc-travel,.fc-facing,.fc-more-peers,.rgx-listing,.fc-cover,.fc-joint,.fc-tile');
+        const destination=b?.matches('.fc-travel,.fc-facing,.fc-more-peers');
+        if(destination)tip.style.top=shell.querySelector('.rgx-overview-answer').offsetTop+'px';
+        tip.toggleAttribute('data-hint',!!destination);if(b)caption(b);else hideTip();
       }
       shell.addEventListener('focusin',showTip);shell.addEventListener('pointerover',showTip);
       shell.addEventListener('focusout',hideTip);shell.addEventListener('pointerleave',hideTip);
@@ -921,6 +1061,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         leave(detail,ask.checkVisibility()?ask:button?.checkVisibility()?button:more);
       }
       function selection() {
+        evidence?.hide();
         const s=state.selection,c=s?.cell,links=c?[...(into.get(c.id)||[]),...(out.get(c.id)||[])]:s?.link?[s.link]:[];
         const ends=c?(out.get(c.id)||[]).filter(l=>!l.to):[],states=new Set((ends.length?ends:links).map(l=>l.state)),rules=new Set(links.map(l=>l.rule)),tone=states.size===1?[...states][0]:'';
         const rule=s?.step?.rules[s.rule] || (rules.size===1?links[0].rule:null);
@@ -933,7 +1074,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
           card.append(icon(c?kindIcon(c.kind,c.count):rule?'template':'information'),el('span',{},el('strong',{},title),text && `: ${text}`,...(onBoard?[]:[...new Set(ends.map(endLabel))].map(label=>el('span',{class:'fc-card-end'},label)))));
           if(tone)card.append(icon(MARK[tone]));
           const id=c?.id || s?.link?.from || s?.link?.to;
-          if(id && tracing)card.append(tool('Trace this element','trace-action',()=>traceCell(id)));
+          if(id && tracing && position.selected!==id)card.append(tool('Trace this element','trace-action',()=>traceCell(id)));
           card.append(tool('Details','record',()=>ask.click(),{'data-rgx-card-details':true}),tool('Clear selection','erase',()=>{select(null);if(position.selected){position.selected='';update();}},{'data-rgx-card-clear':true}));
         }
         leaveDetails();
@@ -962,8 +1103,15 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       function update(focus=false) {
         cancelAnimationFrame(pending);search.value=position.term;
         finding(position.key==='find');
-        const active=position.key==='find'?'trace':position.key;
-        for(const b of tabs.children){const key=b.dataset.rgxTab,on=key===active,brief=answers[key] || '';b.title=[QUESTIONS[key],brief].filter(Boolean).join(', ');b.lastElementChild.textContent=brief.match(/^[\d,]+(?: of [\d,]+)?/)?.[0].replace(' of ','/') || '';b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;}
+        const active=position.key==='find'||position.rows||position.offered?'trace':position.key;
+        for(const b of tabs.children){
+          const key=b.dataset.rgxTab,on=key===active,brief=answers[key] || '';
+          const hint=key==='trace'?'Follow listed links between files':key==='account'?'Counts by measured unit':'';
+          b.title=[viewName(key),hint,brief].filter(Boolean).join(': ');
+          // A fraction of checks that held is not a coverage fraction.
+          b.lastElementChild.textContent=key==='account'?'':brief.match(/^[\d,]+(?: of [\d,]+)?/)?.[0].replace(' of ','/') || '';
+          b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;
+        }
         hideTip();
         page.setAttribute('aria-labelledby',`${root.id}~tab-${active}`);
         const space=spatial(),tab=tabs.querySelector('[aria-selected=true]'),main=shell.querySelector('.rgx-main');
@@ -979,7 +1127,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         chainView.suspend();
         draw(focus);
       }
-      function question(key){disclose(false);history.length=0;position=initial(key);if(key==='trace' && state.selection?.cell)position.selected=state.selection.cell.id;zoomBoard=1;update();}
+      function question(key){disclose(false);history.length=0;position=initial(key);if(key==='trace' && state.selection?.cell)position.selected=state.selection.cell.id;zoomBoard=1;boardScroll.scrollTo(0,0);update();}
       function visit(next,replace=false,focus=true) {
         const inDetails=detail.contains(document.activeElement),link=inDetails&&document.activeElement.dataset.rgxPathCell;
         if(!replace)history.push({...position});position=next;if(next.selected)select({cell:cells.get(next.selected)});zoomBoard=1;update(focus&&!inDetails);
@@ -996,6 +1144,13 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       let adjustBoard;
       // A path heading can replace the mark under a stationary pointer. It belongs to the same board.
       const boardInput=window.RegenViewInput(boardScroll,life.signal,n=>adjustBoard(n),groupsBox);
+      // A board is a reading pane, even after a mark has taken focus. Keep
+      // pinch, drag and Alt+wheel zoom without turning a wheel scroll into zoom.
+      boardScroll.addEventListener('wheel',e=>{
+        if(e.altKey&&boardInput.active()&&!e.ctrlKey&&!e.metaKey)return;
+        readingWheel(e);
+      },{passive:false,signal:life.signal});
+      window.RegenContainScroll(shell,life.signal);
       function subBoard(subject,rows,offered) {if(!tracing)return;visit({...initial(position.key),subject,rows,offered});}
       function cellDetails(id) {
         const c=cells.get(id),rows=new Set(groups.flatMap(g=>g.rows.map(r=>r.link))),on=new Set([id]),pathLinks=new Set();
@@ -1026,7 +1181,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       // The drawing and its text alternative share one sequence of labelled
       // marks. Layout coordinates never enter the record or its counts.
       function surface(answer,focus,vertical=groupsBox.clientWidth<600) {
-        const heading=el('h3',{tabindex:-1},answer);
+        const heading=el('h3',{tabindex:-1},el('strong',{},position.rows||position.offered?viewName('trace'):viewName(position.key)),el('span',{},answer));
         const drawing=svg('svg',{class:'rgx-board',role:'group','aria-label':answer,'data-rgx-axis':vertical?'down':'across'},svg('title',{},answer));
         const tip=`${root.id}~board-tip`,stop=`${root.id}~board-stop`;
         drawing.append(svg('defs',{},...[[tip,'M0 0 7 4 0 8z'],[stop,'M4 0h3v8H4z']].map(([id,d])=>svg('marker',{id,markerUnits:'userSpaceOnUse',markerWidth:8,markerHeight:8,refX:7,refY:4,orient:'auto'},svg('path',{d,fill:'context-stroke'})))));
@@ -1061,9 +1216,10 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
           if(typeof id==='string' && cells.get(id)?.count>1)g.append(svg('rect',{class:'rgx-shape',x:x+3,y:y+3,width:w,height:h,rx:4}));
           g.append(svg('rect',{class:'rgx-shape',x,y,width:w,height:h,rx:cls==='zone'?6:4}));
           if(cls==='zone' && tone)g.append(svg('rect',{class:'rgx-zone-band',x:x+1,y:y+1,width:w-2,height:42,rx:4}));
-          if(glyph)g.append(placed(glyph,x+8,y+8));
-          const left=glyph?30:9,rows=cls==='zone'?Math.max(2,Math.ceil(advance(title,13)/(w-left-12))+1):Math.max(1,Math.min(cls==='chip' || cls==='terminal'?3:notes.some(Boolean)?2:4,Math.floor((h-(notes.some(Boolean)?36:20))/15)+1));
-          let line=label(g,x+left,y+19,title,w-left-6,'rgx-caption',rows,glyph?left-9:0);
+          const segment=cls==='segment';
+          if(glyph)g.append(placed(glyph,x+(segment?4:8),y+Math.min(6,(h-16)/2)));
+          const left=segment?23:glyph?30:9,rows=cls==='zone'?Math.max(2,Math.ceil(advance(title,13)/(w-left-12))+1):Math.max(1,Math.min(cls==='chip' || cls==='terminal'?3:notes.some(Boolean)?2:4,Math.floor((h-(notes.some(Boolean)?36:20))/15)+1));
+          let line=label(g,x+left,y+18,title,w-left-(segment?4:6),'rgx-caption',rows,glyph?left-9:0);
           notes.forEach((note,i)=>{if(!note)return;
             const marked=changed.includes(i),indent=marked?25:9,baseline=y+17+15*line;
             if(marked){const mark=placed(MARK.different,x+6,baseline-13);mark.classList.add('rgx-change');g.append(mark);}
@@ -1086,7 +1242,8 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         function line(d,tone,count=1) {
           if(tone)used.add(tone);wire.append(svg('path',{class:'rgx-connector',d,'data-rgx-tone':tone,'marker-end':`url(#${CSS.escape(END.has(tone)?stop:tip)})`,'stroke-width':count>99?5:count>9?4:count>1?3:2}));
         }
-        function finish(edges=[]) {
+        function finish(edges=[],minWidth=0) {
+          width=Math.max(width,minWidth);
           const fitScale=()=>Math.max(1,Math.min(1.6,(scroll.clientWidth-4)/width,(scroll.clientHeight-4)/height));
           const scale=()=>{const s=fitScale()*zoomBoard;set(drawing,{viewBox:`0 0 ${width} ${height}`,width:width*s,height:height*s});};
           const adjust=n=>{zoomBoard=Math.min(3,Math.max(1,n?zoomBoard*n:1));scale();if(!n)scroll.scrollTo(0,0);};
@@ -1125,25 +1282,39 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         const {selected,subject}=position, rows=position.rows || (selected?groups.flatMap(g=>g.rows):[]);
         const offered=position.offered || (!rows.length && !selected?scene.layers.find(f=>f.place==='chain')?.cells.filter(c=>!c.within && !c.whole).map(c=>c.id):[]) || [];
         const board=pathBoard(scene,rows,selected,roomy(),offered,position.individual,cells);
-        const answer=subject?`${subject}: ${short(rows.length,'listed link')}, ${short(board.columns.reduce((n,c)=>n+c.clusters.reduce((v,g)=>v+g.all.length,0),0),'element')}.`:selected?board.answer:'Find a value or select a container.';
-        const n=board.columns.length,room=groupsBox.clientWidth-28,slots=new Map();
-        for(const e of board.edges)slots.set(e.step,(slots.get(e.step)||0)+1);
-        const rails=4+4*Math.max(1,...slots.values()),minGap=114+rails*2,minCol=140;
-        const s=surface(answer,focus,room<600 || room<n*minCol+(n-1)*minGap),down=s.vertical;
+        const answer=subject?`${subject}: ${short(rows.length,'listed link')}, ${short(board.columns.reduce((n,c)=>n+c.clusters.reduce((v,g)=>v+g.all.length,0),0),'element')}.`:selected?board.answer:'Find an element or select a container to follow its listed links.';
+        const n=board.columns.length,room=groupsBox.clientWidth-28,byStep=new Map();
+        for(const e of board.edges)push(byStep,e.step,e);
+        const rails=12+5*Math.max(1,...[...byStep.values()].map(edges=>edges.length)),minGap=108+rails*2,minCol=140;
+        // A nonadjacent link needs a rail outside the file columns. Reserve a
+        // separate block for each step, including starts without a source.
+        const files=board.columns.map(c=>c.file);
+        const after=new Map(),before=new Map();
+        for(const st of byStep.keys())if(files.includes(st.a))push(after,st.a,st);else push(before,files.includes(st.b)?st.b:null,st);
+        const linear=!before.size&&after.size===byStep.size&&
+          [...byStep].every(([st,edges])=>files.indexOf(st.b)===files.indexOf(st.a)+1&&
+            edges.every(e=>e.rows.every(({link})=>!link.from||layerOf.get(link.from)===st.a)));
+        const s=surface(answer,focus,!linear || room<600 || room<n*minCol+(n-1)*minGap),down=s.vertical;
         const ideal=Math.max(126,...board.edges.map(e=>Math.min(260,advance(e.rule?.label || word(e.state),13)+42)));
         const gap=down?Math.min(264,room-24):Math.max(minGap,Math.min(ideal+rails*2,room/Math.max(1,n)*.51,(room-minCol*n)/Math.max(1,n-1)));
-        const cw=down?Math.min(420,room-rails-18):Math.max(minCol,Math.min(360,(room-gap*(n-1))/Math.max(1,n))),origins=new Map();
-        const chipWidth=down?gap-12:gap-rails*2,chipHeights=new Map();
+        const cw=down?Math.max(minCol,Math.min(420,room-2*rails)):Math.max(minCol,Math.min(360,(room-gap*(n-1))/Math.max(1,n)));
+        const chipWidth=down?Math.min(cw,gap):gap-rails*2,chipHeights=new Map();
         for(const e of board.edges){
           const title=e.rule?.label || word(e.state),words=title.split(/\s+/);
           let lines=1,used=0;
           for(const word of words){const w=advance(word,13);if(used && used+w>chipWidth-(lines===1?36:15)){lines++;used=0;}used+=w+advance(' ',13);}
           chipHeights.set(e,28+15*(Math.min(lines,3)-1+Number(e.count!==1)));
         }
-        let x=!down && board.edges.some(e=>!e.from)?gap+12:12,y=down && board.edges.some(e=>!e.from)?112:12,bottom=y;
+        let x=down?12+rails:12,y=12,bottom=y;
+        const origins=new Map();
+        function stepBlock(st){
+          origins.set(st,{x:down?x+(cw-chipWidth)/2:x+cw+rails,y:down?y+72:84});
+          if(down)y+=84+byStep.get(st).reduce((sum,e)=>sum+chipHeights.get(e)+8,0);
+        }
         for(const {file,clusters} of board.columns) {
+          for(const st of before.get(file)||[])stepBlock(st);
           const startY=y+(!down && file.lane?56:0);
-          origins.set(file.id,{x,y:startY});s.box(x,startY,cw,46,file.label,lines(file)[0] || '',file.kind || 'document',null,'artifact');
+          s.box(x,startY,cw,46,file.label,lines(file)[0] || '',file.kind || 'document',null,'artifact');
           let top=startY+52;
           for(const cl of clusters) {
             const head=cl.all.length===1?30:46;
@@ -1167,32 +1338,24 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
             }
             top+=height+8;
           }
-          origins.get(file.id).bottom=top;bottom=Math.max(bottom,top);
-          if(down)y=top+84+board.edges.filter(e=>e.step.a===file || typeof e.from==='string' && layerOf.get(e.from)===file).reduce((n,e)=>n+chipHeights.get(e)+8,0);else x+=cw+gap;
+          bottom=Math.max(bottom,top);
+          if(down)y=top;
+          for(const st of after.get(file)||[])stepBlock(st);
+          if(!down)x+=cw+gap;
         }
-        const tracks=new Map(),offsets=new Map();
+        for(const st of before.get(null)||[])stepBlock(st);
         for(const edge of board.edges) {
           const a=s.mappings.get(edge.from),b=s.mappings.get(edge.to);
           if(!a && !b)continue;
-          const ref=a || b,slot=tracks.get(edge.step)||0;tracks.set(edge.step,slot+1);
-          const h=chipHeights.get(edge),center=h/2,offset=offsets.get(edge.step) || 0;offsets.set(edge.step,offset+h+8);
-          const port=(node,side)=>{if(!node)return 0;const peers=board.edges.filter(e=>e[side]===edge[side]);return node.y+node.h*(1+peers.indexOf(edge))/(1+peers.length);};
-          let px,py,d;
-          if(down) {
-            const src=origins.get(edge.step.a?.id),next=origins.get(edge.step.b?.id);
-            px=24;py=src?src.bottom+68+offset:Math.max(84,(next?.y || 112)-h-10-offset);
-            const out=cw+18+slot*4,into=6+slot*4;
-            d=(a?`M${a.x+a.w} ${port(a,'from')} H${out} V${py+center} H${px+chipWidth}`:'')+
-              (b?` M${px} ${py+center} H${into} V${port(b,'to')} H${b.x}`:'');
-          } else {
-            const base=a?origins.get(edge.step.a?.id)?.x+cw:b.x-gap;
-            px=(Number.isFinite(base)?base:ref.x+ref.w)+rails;py=Math.max(84,ref.y-slot*8,origins.get(edge.step.a?.id)?.y || 0);
-            const first=tracks.get(edge.step.id) || py;tracks.set(edge.step.id,first);py=first+offset;
-            d=(a?`M${a.x+a.w} ${port(a,'from')} H${px-4-slot*4} V${py+center} H${px}`:'')+
-              (b?` M${px+chipWidth} ${py+center} H${px+chipWidth+4+slot*4} V${port(b,'to')} H${b.x}`:'');
-          }
-          if(!slot){const st=edge.step,h=st.headline;s.box(px,down?py-72:8,chipWidth,68,st.label,[OUTCOME[st.outcome],h && `${number(h.value)} of ${number(h.of)} ${unitName(h.of,h.unit)}`].filter(Boolean),st.outcome,null,'step-head',st.outcome);}
-          s.line(d,edge.state,edge.count);
+          const origin=origins.get(edge.step),px=origin.x,slot=byStep.get(edge.step).indexOf(edge);
+          const h=chipHeights.get(edge),ref=a||b;
+          const py=down?origin.y:Math.max(origin.y,ref.y+(ref.h-h)/2),mid=py+h/2;
+          origin.y=py+h+8;bottom=Math.max(bottom,origin.y);
+          const port=(node,side)=>{const peers=board.edges.filter(e=>e[side]===edge[side]);return node.y+node.h*(1+peers.indexOf(edge))/(1+peers.length);};
+          const out=down?x+cw+12+slot*5:px-12-slot*5,into=down?x-12-slot*5:px+chipWidth+5+slot*5;
+          if(!slot){const st=edge.step,h=st.headline;s.box(px,down?py-72:12,chipWidth,68,st.label,[OUTCOME[st.outcome],h && `${number(h.value)} of ${number(h.of)} ${unitName(h.of,h.unit)}`].filter(Boolean),st.outcome,null,'step-head',st.outcome);}
+          if(a)s.line(`M${a.x+a.w} ${port(a,'from')} H${out} V${mid} H${down?px+chipWidth:px}`,edge.state,edge.count);
+          if(b)s.line(`M${down?px:px+chipWidth} ${mid} H${into} V${port(b,'to')} H${b.x}`,edge.state,edge.count);
           const title=edge.rule?.label || word(edge.state);
           const end=(node,fallback)=>typeof node==='string'?cells.get(node).label:node?.title || (node?.members?short(node.members.length,'listed element'):fallback);
           const relation=`${end(edge.from,edge.step.label)} → ${end(edge.to,edge.step.label)}, ${title}, ${word(edge.state)} ×${number(edge.count)}`;
@@ -1200,8 +1363,8 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
           chip.g.toggleAttribute('data-rgx-step-match',state.only===edge.step.id);
           if(text)for(const node of [edge.from,edge.to])s.entries.get(node)?.parentElement.append(el('p',{},relation));
         }
-        if(board.remaining.length)s.box(12,Math.max(bottom,y,...[...tracks.values()].filter(v=>v>6).map(v=>v+456))+10,Math.max(230,cw),44,`${short(board.remaining.length,'more bundle')}, six per step shown at most`,'','none',()=>subBoard('More links',board.remaining.flatMap(e=>e.rows)),'fold');
-        s.finish(board.edges);
+        if(board.remaining.length)s.box(12,bottom+10,Math.max(230,cw),44,`${short(board.remaining.length,'more bundle')}, six per step shown at most`,'','none',()=>subBoard('More links',board.remaining.flatMap(e=>e.rows)),'fold');
+        s.finish(board.edges,down?x+cw+rails+12:0);
         if(focus && !selected && !subject)(find.offsetWidth?find:search).focus({preventScroll:true});
       }
       const measureQuestion={
@@ -1213,7 +1376,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       };
       function measures(s,items,x,y,width) {
         const cols=Math.max(1,Math.floor(width/196)),w=width/cols;
-        items.forEach((m,i)=>s.box(x+i%cols*w,y+Math.floor(i/cols)*68,w-4,64,measureQuestion[m.id] || titled(m.id),figure(m),'evidence',()=>inspect(titled(m.id),figure(m),m.reason,`Basis: ${BASIS[m.basis]}. Scope: ${REACH[m.scope]}. Checker: ${CHECKED[m.checked_by]}.`),'measure'));
+        items.forEach((m,i)=>s.box(x+i%cols*w,y+Math.floor(i/cols)*68,w-4,64,measureQuestion[m.id] || titled(m.id),figure(m),'evidence',()=>inspect(titled(m.id),el('div',{class:'rgx-value'},el('span',{},figure(m)),evidence.button(m,true)),m.reason),'measure'));
         return y+Math.ceil(items.length/cols)*68;
       }
       function drawLedger(focus) {
@@ -1239,20 +1402,18 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
           let top=y+(stack?32:0),at=x+head,bottom=top+34;
           if(!step.scope || !step.totals){
             if(step.links.length){const show=()=>tracing?subBoard(step.label,step.links.map(link=>({step,link}))):inspect(step.label,...step.links.map(link=>`${step.rules[link.rule]?.label || word(link.state)}, ${word(link.state)} ×${number(link.count)}`));
-              s.box(at,top+(stack?0:32),width-head,36,'Show listed links','','none',show,'fold');}
+              s.box(at,top+(stack?0:32),width-head,36,tracing?'Show listed links':'Show rule counts','','none',show,'fold');}
             const mark=top+(stack?40:72);s.box(x,mark,width,26,'Closure not established','','search',null,'closure');y=mark+36;continue;
           }
           const ends=[];
           function segment(left,w,p,level=0) {
             const count=number(p.count),label=p.reason || `${word(p.state)}, ${count} ${unitName(p.count,step.scope.universe)}`,center=left+w/2;
-            const labelWidth=advance(count,13)+28;
-            while((ends[level] ?? -Infinity)>center-labelWidth/2-2)level++;
-            ends[level]=center+labelWidth/2;
+            const labelWidth=advance(count,13)+28,leftLabel=clamp(center-labelWidth/2,x+head,x+head+bar-labelWidth);
+            while((ends[level] ?? -Infinity)>leftLabel-2)level++;
+            ends[level]=leftLabel+labelWidth;
             const baseline=top+12+level*26;
             s.band(left,top+(level && p.excess?8:0),w,p.excess?4:8,p.state,label,()=>open(p));
-            const leftLabel=center-labelWidth/2;
-            const mark=s.box(leftLabel,baseline,labelWidth,26,count,'',MARK[p.state],()=>open(p),'segment',p.state,null,[],label);
-            const line=mark.g.querySelector('tspan');set(line,{x:center,'text-anchor':'middle'});mark.g.querySelector('.rgx-glyph').setAttribute('x',center-advance(count,13)/2-17);line.removeAttribute('textLength');line.removeAttribute('lengthAdjust');line.textContent=count;
+            s.box(leftLabel,baseline,labelWidth,26,count,'',MARK[p.state],()=>open(p),'segment',p.state,null,[],label);
             bottom=Math.max(bottom,baseline+26);
           }
           for(const p of source.filter(p=>p.state!=='outside' && p.count)){
@@ -1315,16 +1476,17 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
           for(const r of list.slice(position.page,position.page+limit)) {
             const {rule,rows}=r,index=step.rules.indexOf(rule),open=()=>select(ruleChoice(step,index,rows));
             const a=r.source,b=r.target,rowsHigh=Math.max(1,a.length,b.length);
-            const rx=down?12:54+w,ry=down?y+(a.length?68:0):y+32*(rowsHigh-1);
+            const rx=down?12:54+w,ry=down?y+(a.length?76:0):y+32*(rowsHigh-1);
             const tone=rule.effect==='silent'?'not_written':rule.effect;
             const chip=s.box(rx,ry,down?width:w,60,rule.label,rule.count===1?'':`${number(rule.count)} uses`,'template',open,'rule',tone,null,[],`${rule.label}, ${short(rule.count,'application')}`);
             chip.g.dataset.rgxRuleKey=`${step.id}|${index}`;chip.g.toggleAttribute('data-rgx-current',state.selection?.step===step && state.selection?.rule===index);
             for(const [ports,to] of [[a,false],[b,true]])ports.forEach((p,i)=>{
-              const x=down?12+i*(w+12):to?96+2*w:12,py=down?(to?ry+76:y):y+64*i;
+              const x=down?12+(width-ports.length*w-(ports.length-1)*12)/2+i*(w+12):to?96+2*w:12,py=down?(to?ry+76:y):y+32*(rowsHigh-ports.length)+64*i;
               const label=`${p.label} ×${number(p.count)}`;
               s.box(x,py,w,60,p.label,short(p.count,'unit'),to && END.has(p.state)?MARK[p.state] || 'unchecked':kindIcon(p.label),()=>tracing?subBoard(`${step.label}: ${label}`,p.rows):open(),to && END.has(p.state)?'terminal':'kind',p.state);
+              const joint=ry+60*(i+1)/(ports.length+1);
               const d=down?`M${x+w/2} ${to?ry+60:py+60} V${to?py:ry}`:
-                `M${to?rx+w:x+w} ${to?ry+22:py+22} h20 V${to?py+22:ry+22} H${to?x:rx}`;
+                `M${to?rx+w:x+w} ${to?joint:py+30} h21 V${to?py+30:joint} H${to?x:rx}`;
               s.line(d,p.state,p.count);
             });
             y=down?ry+(b.length?146:70):y+rowsHigh*64+8;
@@ -1346,21 +1508,23 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
           const tone=g.fields.length?'different':'mapped',step=g.step,cap=specific?limit:full?2:1,offset=specific?position.page:0;
           const show=g.rows.slice(offset,offset+cap),more=n=>visit({...initial('difference'),subject:g.title,comparison:g,page:n});
           const ruleName=link=>step.rules[link.rule]?.label || word(link.state),chipWidth=link=>Math.min(260,Math.max(100,advance(ruleName(link),13)+44));
-          const sideWidth=(c,chip)=>Math.max(94,Math.min(s.vertical?width-20:Math.max(120,(width-chip-42)/2),Math.max(...[c.label,c.kind,c.text || c.address || ''].map(v=>advance(v || '',13)))+42));
+          const sideWidth=(c,chip)=>Math.max(94,Math.min(s.vertical?width-20:(width-chip-48)/2,Math.max(...[c.label,c.kind,c.text || c.address || ''].map(v=>advance(v || '',13)))+42));
           const span=Math.min(width,Math.max(advance(`${step.label}: ${g.title}`,13)+44,...show.map(({a,b,link})=>{
             const chip=chipWidth(link),wa=sideWidth(a,chip),wb=sideWidth(b,chip);
-            return s.vertical?Math.max(wa,wb,chip)+16:wa+wb+chip+32;
+            return s.vertical?Math.max(wa,wb,chip)+16:wa+wb+chip+48;
           })));
-          const nodeHeight=92,stride=s.vertical?2*nodeHeight+62:nodeHeight+8;
+          const nodeHeight=92,stride=s.vertical?2*nodeHeight+78:nodeHeight+8;
           s.box(8,y,span,58+show.length*stride,`${step.label}: ${g.title}`,g.rows.length>1?`${show.length}/${number(g.rows.length)}`:'',MARK[tone],null,'zone',tone,null,[],`${step.label}, ${g.title}, ${show.length} of ${short(g.rows.length,'listed pair')} shown`);
           y+=50;
           for(const {link,a,b} of show) {
             const chip=chipWidth(link),changed=['kind','text'].flatMap((field,i)=>g.fields.includes(field)?[i]:[]);
             const side=(c,x,top)=>s.box(x,top,sideWidth(c,chip),nodeHeight,c.label,[c.kind,c.text ?? c.address],kindIcon(c.kind,c.count),()=>traceCell(c.id),'element','',c.id,changed);
-            const left=side(a,14,y),cx=s.vertical?14:left.x+left.w+8,cy=s.vertical?y+nodeHeight+8:y+24;
+            const center=8+span/2,left=side(a,s.vertical?center-sideWidth(a,chip)/2:16,y);
+            const cx=s.vertical?center-chip/2:left.x+left.w+16,cy=s.vertical?y+nodeHeight+16:y+(nodeHeight-38)/2;
             s.box(cx,cy,chip,38,ruleName(link),'','template',()=>edgeDetails({state:link.state,count:link.count,step,rule:step.rules[link.rule],rows:[{step,link}]}),'chip',link.state,null,[],`${a.label} → ${b.label}, ${ruleName(link)}, ${word(link.state)} ×${number(link.count)}`);
-            const right=side(b,s.vertical?14:cx+chip+8,s.vertical?cy+46:y);
-            s.line(s.vertical?`M36 ${y+nodeHeight} V${right.y}`:`M${left.x+left.w} ${cy+19} H${right.x}`,tone,link.count);
+            const right=side(b,s.vertical?center-sideWidth(b,chip)/2:cx+chip+16,s.vertical?cy+54:y);
+            s.line(s.vertical?`M${center} ${y+nodeHeight} V${cy}`:`M${left.x+left.w} ${cy+19} H${cx}`,tone,link.count);
+            s.line(s.vertical?`M${center} ${cy+38} V${right.y}`:`M${cx+chip} ${cy+19} H${right.x}`,tone,link.count);
             y+=stride;
           }
           y+=10;
@@ -1378,10 +1542,11 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       }
       function draw(focus=false) {
         text=state.textMode;
+        if(focus)boardScroll.scrollTo(0,0);
         const {key, selected, group, page:offset}=position, chosen=groups[group], size=roomy()?12:6;
-        const name=selected?cells.get(selected)?.label:'', title=[QUESTIONS[key],name,chosen?.label].filter(Boolean);
+        const name=selected?cells.get(selected)?.label:'', title=[viewName(key),name,chosen?.label].filter(Boolean);
         leave(location);
-        location.replaceChildren(action(tabNames[key]?.[0] || 'Find',()=>question(key)));
+        location.replaceChildren(action(viewName(key),()=>question(key)));
         if(position.subject || chosen)location.append(el('span',{},position.subject || chosen.label));
         if(name)location.append(el('span',{},name));
         page.toggleAttribute('data-rgx-text',text);alt.setAttribute('aria-pressed',String(text));
@@ -1392,7 +1557,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         if(key==='rules')return drawRules(focus);
         if(key==='difference')return drawDifferences(focus);
         const n=groups.reduce((v,g)=>v+g.rows.length,0);
-        const heading=el('h3',{tabindex:-1},n?`${number(n)} ${n===1?'match':'matches'} in ${short(groups.length,'artifact')}.`:'No listed element matches.');
+        const heading=el('h3',{tabindex:-1},el('strong',{},viewName(key)),el('span',{},n?`${number(n)} ${n===1?'match':'matches'} in ${short(groups.length,'artifact')}.`:'No listed element matches.'));
         content.push(heading);
         if(briefNote)content.push(el('p',{},`${briefNote} Members without their own entry cannot be found by name.`));
         for(const [i,g] of (chosen?[chosen]:groups.slice(start,start+size)).entries()){
@@ -1439,7 +1604,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         if(!cell&&place.startsWith('card:'))card=take().slice(5);
         const at=place.indexOf(':'),kind=at<0?'':place.slice(0,at),id=place.slice(at+1);
         const selection=cell?null:stepSelection(card??place,scene.steps),step=selection?.step,rule=selection?.rule,member=cells.get(id);
-        if(!Object.hasOwn(QUESTIONS,key)||!tracing&&['trace','find'].includes(key)||only&&!scene.steps.some(s=>s.id===only)||
+        if(key!=='find'&&!Object.hasOwn(tabNames,key)||!tracing&&['trace','find'].includes(key)||only&&!scene.steps.some(s=>s.id===only)||
           card!==undefined&&(!['file','container'].includes(kind)||card&&!step)||
           place&&!cell&&(!step||card!==undefined)&&!(tracing&&(kind==='file'&&layers.has(id)||kind==='element'&&member||kind==='container'&&kids.has(id))))return show('');
         chainView.reset();setStepFilter(only??(rule===undefined?step?.id:''),only!==undefined);
@@ -1467,12 +1632,25 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       return {update,escape,show,part,traceCell,selection,spatial,packOverview,hideTip,release:boardInput.release,filter:()=>{filter();stepFilters();question(position.key);},resize:()=>{if(spatial())packOverview();else draw();}};
     }
 
+    // Keep native scrolling within a reading pane. A fresh gesture at an edge
+    // (including a pane with no overflow) belongs to neither camera nor article.
+    function readingWheel(e) {
+      e.stopPropagation();
+      if(e.ctrlKey||e.metaKey)return;
+      const pane=e.currentTarget,across=e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY);
+      const delta=across?(e.deltaX||e.deltaY):e.deltaY;
+      const at=across?pane.scrollLeft:pane.scrollTop;
+      const end=across?pane.scrollWidth-pane.clientWidth:pane.scrollHeight-pane.clientHeight;
+      if(delta<0?at<=0:at>=end-1)e.preventDefault();
+    }
+
     function mountChain(){
       const world=el('div',{class:'fc-world'}),lens=el('div',{class:'fc-camera'},world),ink=svg('svg',{class:'fc-ink','aria-hidden':true}),joints=el('div',{class:'fc-joints'});
       stage.append(lens,ink,joints);stage.setAttribute('role','application');
       const input=window.RegenViewInput(stage,life.signal),text=el('section',{class:'fc-listing',hidden:true,tabindex:-1});stage.after(text);window.RegenContainScroll(text,life.signal);
 
-      const help=`Arrows visit entries. [ and ], or comma and period, page the current member window. Enter opens a container or its details. Escape or Backspace leaves it. Shift with left or right follows a link, or turns to the next file. Home ${single?'opens the comparison':'unfolds the chain'}. After a press, wheel or pinch to enter or leave; drag along the chain to turn. A plain index tick means no link at this step.`;
+      const help=`Up and Down visit entries. Enter opens one. ${tracing?'Left and Right follow a selected element back or forward. Choose a branch with Up or Down and Enter, or select a highlighted counterpart. Brackets or comma and period page through members. A plain index tick means no link at this step. ':''}Shift with Left or Right turns pages when no element is selected. Escape or Backspace steps out. Home ${single?'opens the comparison':'unfolds the chain'}. After a press, wheel or pinch to enter or leave.`;
+      stage.setAttribute('aria-description',help);
       const panels=new Map(scene.layers.map(l=>[l,el('section',{class:'fc-panel','data-panel':l.id})]));world.append(...panels.values());
       const counts=links=>{const sums=new Map();for(const l of links)sums.set(l.state,(sums.get(l.state)||0)+l.count);return sums};
       const accounts=new Map(ledger(scene).map(row=>[row.step,row]));
@@ -1490,17 +1668,49 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       let size='',phone,slots,D,W,H,plate,pose='strip',step=single,layer=null,motion=0;
       const ports=new Map(),wires=[],slats=[],offsets=new Map(),pathbar=shell.querySelector('.rgx-overview-answer');
       let container=null,chosen=null,seen=null,filter='',entryBox=null,eye=null,arrival='';
-      const options=el('div',{class:'fc-options',hidden:true});stage.append(options);
+      const options=el('div',{class:'fc-options',role:'group','aria-label':'Navigation',hidden:true});stage.append(options);
+      options.addEventListener('wheel',readingWheel,{passive:false,signal:life.signal});
       const box=n=>{const r=n.getBoundingClientRect(),f=stage.getBoundingClientRect();return {x:r.x+r.width/2-f.x,y:r.y+r.height/2-f.y,w:r.width,h:r.height}};
       const routes=d=>((d>0?out:into).get((chosen||container)?.id)||[]).filter(l=>d>0?l.to:l.from);
       const endings=()=>chosen?(out.get(chosen.id)||[]).filter(l=>!l.to):[];
-      function arrive(l,d){leave(options,bars.tools.querySelector(`[data-follow="${d}"]`));options.hidden=true;const k=chosen||container,node=ports.get(k.id)||ports.get(layer.id);if(!node)return;
+      const destination=id=>`${layerOf.get(id).label}: ${naming(cells.get(id))}`;
+      const direction=d=>d>0?'forward':'back';
+      function arrive(id,via=''){
+        const node=ports.get((chosen||container).id)||ports.get(layer.id);
+        quitTravel();
         eye=box(node);const frame=stage.getBoundingClientRect();eye.screenX=frame.left+eye.x;eye.screenY=frame.top+eye.y;
-        arrival=linkArrival(l,d,layerOf);
-        const id=d>0?l.to:l.from;chosen=cells.get(id);layer=layerOf.get(id);container=parent(chosen);pose='solo';setSelection({cell:chosen})}
-      function follow(d){const routesHere=routes(d);if(!routesHere.length&&!chosen&&!container){turn(d);return}if(routesHere.length===1)return arrive(routesHere[0],d);
-        leave(options);
-        if(routesHere.length){options.hidden=false;options.replaceChildren(...routesHere.map(l=>{const id=d>0?l.to:l.from,b=el('button',{type:'button'},`${layerOf.get(id).label}: ${cells.get(id).label}, ${name(l)}`);b.onclick=()=>arrive(l,d);return b}));options.firstChild.focus({preventScroll:true})}}
+        arrival=via;chosen=cells.get(id);layer=layerOf.get(id);container=parent(chosen);setSelection({cell:chosen});
+      }
+      function choose(label,choices,describe,visit){
+        if(choices.length===1)return visit(choices[0]);
+        input.release();
+        const cancel=el('button',{type:'button'},'Cancel');cancel.onclick=up;
+        const buttons=choices.map(choice=>{
+          const button=el('button',{type:'button'},describe(choice));
+          button.onclick=()=>visit(choice);return button;
+        });
+        options.replaceChildren(el('strong',{},label),...buttons,cancel);
+        options.hidden=false;options.scrollTop=0;buttons[0].focus({preventScroll:true});
+      }
+      options.addEventListener('keydown',e=>{
+        if(e.key==='Backspace'){e.preventDefault();up();return}
+        const buttons=options.querySelectorAll('button'),at=Array.prototype.indexOf.call(buttons,e.target);
+        const next={ArrowDown:at+1,ArrowUp:at-1,Home:0,End:buttons.length-1}[e.key];
+        if(next===undefined)return;
+        e.preventDefault();const button=buttons[clamp(next,0,buttons.length-1)];
+        button.focus({preventScroll:true});
+        options.scrollTop=clamp(options.scrollTop,button.offsetTop+button.offsetHeight-options.clientHeight,button.offsetTop);
+      });
+      function follow(d){
+        if(!chosen&&!container)return turn(d);
+        const here=routes(d);
+        if(!here.length){live.textContent=[`No listed link ${direction(d)}.`,...endings().map(endLabel)].join(' ');return}
+        const target=l=>d>0?l.to:l.from;
+        choose(`Follow ${direction(d)}: ${short(here.length,'listed link')}`,here,l=>{
+          const id=target(l),c=cells.get(id);
+          return `${destination(id)}, ${c.address||id}. ${l.step.label}: ${name(l)}, ${number(l.count)} ${unitName(l.count,linkUnit)}`;
+        },l=>arrive(target(l),linkArrival(l,d,layerOf)));
+      }
       let cursor=0,asText=false,lastArrival='';
       function quitTravel(){pagedSelection=null;eye=null;arrival='';leave(options);options.hidden=true}
 
@@ -1790,11 +2000,11 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
           slat.hidden=!show;if(show)fixed.push(b);
         }
         for(const travel of joints.querySelectorAll('.fc-travel')){
-          const d=Number(travel.dataset.follow),missing=slats.filter(({slat})=>slat.hidden&&Math.sign(layerOf.get(slat.dataset.id).rank-layer.rank)===d);
+          const d=Number(travel.dataset.follow),missing=slats.filter(peer=>peer.slat.hidden&&peer.direction===d);
           const more=counters.get(d);if(!missing.length){more.remove();continue}
-          const peer=cells.get(missing[0].slat.dataset.id),label=`${short(missing.length,'more counterpart')}; show ${layerOf.get(peer.id).label}: ${title(peer)}`;
+          const label=`${short(missing.length,'more counterpart')}: ${missing.length===1?destination(missing[0].slat.dataset.id):`choose ${direction(d)}`}`;
           more.ariaLabel=more.title=label;more.textContent=`+${number(missing.length)}`;
-          more.onclick=()=>openLayer(layerOf.get(peer.id),parent(peer),peer);
+          more.onclick=()=>choose(label,missing,peer=>peer.slat.title,peer=>arrive(peer.slat.dataset.id));
           for(const {slat} of missing)slat.peerCount=more;
         }
         for(const tile of world.querySelectorAll('.fc-tile,.fc-cover')){
@@ -1904,7 +2114,8 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
           const label=endLabel(l);if(stops.has(label))continue;
           if(!ending){ending=el('section',{class:'fc-end-plate','aria-label':'Recorded outcomes'});joints.append(ending);
             // Let the browser scroll this region, even when the drawing owns input.
-            for(const type of ['keydown','wheel','pointerdown'])ending.addEventListener(type,e=>e.stopPropagation())}
+            ending.addEventListener('wheel',readingWheel,{passive:false});
+            for(const type of ['keydown','pointerdown'])ending.addEventListener(type,e=>e.stopPropagation())}
           const line=el('div',{'data-rgx-tone':l.state},icon(MARK[l.state]),el('strong',{},...breakName(label)));ending.append(line);stops.set(label,line);
         }
         plate=pose==='solo'?plateSize(members(layer,container),ancestors(container).length,ending):null;
@@ -1923,8 +2134,10 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
             const far=phone&&Math.abs(l.rank-(layer||step?.a).rank)>1;p.classList.toggle('fc-edge-on',far);
             const peers=[...marked.ids].filter(id=>chosen&&layerOf.get(id)===l);for(const [i,id] of peers.entries()){const k=cells.get(id),g=slots.get(l);
               // A counterpart is a whole face (glyph, name and backing). Its port stays on the wing.
-              const port=el('i',{class:'fc-port','aria-hidden':true}),slat=el('span',{class:'fc-facing','aria-hidden':true,'data-id':id,title:describe(k)},icon(kindIcon(k.kind,k.count)),el('strong',{},title(k)));
-              port.style.top=`${(i+1)*100/(peers.length+1)}%`;p.append(port);joints.append(slat);slats.push({port,slat,g});ports.set(id,slat)}
+              const label=`Go to ${destination(id)}, ${k.address||id}`;
+              const port=el('i',{class:'fc-port','aria-hidden':true}),slat=el('button',{type:'button',class:'fc-facing','data-id':id,title:label,'aria-label':label},icon(kindIcon(k.kind,k.count)),el('strong',{},title(k)));
+              slat.onclick=()=>arrive(id);
+              port.style.top=`${(i+1)*100/(peers.length+1)}%`;p.append(port);joints.append(slat);slats.push({port,slat,g,direction:marked.forward.has(id)?1:-1});ports.set(id,slat)}
           }
           else if(pose==='strip')coversHere.push(cover(l,p));
           else {const c=pose==='solo'?container:rootPlate(l);page(l,p,c,members(l,c),plate)}}
@@ -1949,8 +2162,9 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         }
         if(pose==='spread')spreadWires();else if(pose==='strip')for(const t of scene.steps)joint(t);
         const unfold=bars.tools.querySelector('[data-rgx-home]');if(unfold)hideTool(unfold,pose==='strip');hideTool(bars.tools.querySelector('[data-rgx-toggle=rules]'),pose==='spread'?!tracing||!step.own.some(l=>l.rule):pose!=='solo'||!marked.edges.size);
-        for(const d of [-1,1]){const b=bars.tools.querySelector(`[data-follow="${d}"]`),linked=pose==='solo'&&routes(d).length>0,adjacent=pose!=='strip'&&!chosen&&!container&&!!turnTarget(d);hideTool(b,!linked&&!adjacent);
-          b.title=b.ariaLabel=`${linked?'Follow':'Turn'} ${d>0?'forward':'back'}`;
+        for(const d of [-1,1]){const b=bars.tools.querySelector(`[data-follow="${d}"]`),here=pose==='solo'?routes(d):[],linked=here.length>0,adjacent=pose!=='strip'&&!chosen&&!container&&!!turnTarget(d);hideTool(b,!linked&&!adjacent);
+          const target=linked&&(here.length===1?destination(d>0?here[0].to:here[0].from):short(here.length,'listed link'));
+          b.title=b.ariaLabel=linked?`Follow ${direction(d)}: ${target}`:`Turn ${direction(d)}`;
           if(linked){const g=slots.get(layer),button=toolIcon(b.title,d>0?'follow-forward':'follow-back',{class:'fc-travel','data-follow':d,tabindex:-1});
             joints.append(button);const rx=button.offsetWidth/2,ry=button.offsetHeight/2;
             button.style.left=clamp(W/2+g.x+(phone?g.w*.25:d*(g.w/2+plate.rim+rx+3)),rx+2,W-rx-2)+'px';
@@ -1981,7 +2195,10 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         }list.append(sequence);
         const group=(label,items)=>{if(print){list.append(el('h4',{},label),...items());return}const d=el('details',{},el('summary',{},label));d.ontoggle=()=>{if(d.open&&d.childElementCount===1)d.append(...items())};list.append(d)};
         for(const l of scene.layers)group(l.label,()=>l.cells.map(k=>el('p',{},`${k.id}: ${describe(k)}`)));
-        for(const t of scene.steps)group(`${t.label}: ${OUTCOME[t.outcome]}`,()=>[el('p',{},t.summary||t.title),...t.own.map(l=>el('p',{},[l.from||'Starts here',l.to||'Ends here',word(l.state),name(l),number(l.count),l.reason].filter(Boolean).join(', '))),...t.measures.map(m=>el('p',{},`${titled(m.id)}: ${figure(m)}`))]);
+        const includeMetrics=!print||!root.querySelector('[data-rgx-tables]');
+        const metrics=items=>includeMetrics?items.map(m=>el('p',{},`${titled(m.id)}: ${figure(m)} (${evidence.words(m)})`,m.reason?`. ${m.reason}`:'')):[];
+        for(const t of scene.steps)group(`${t.label}: ${OUTCOME[t.outcome]}`,()=>[el('p',{},t.summary||t.title),...t.own.map(l=>el('p',{},[l.from||'Starts here',l.to||'Ends here',word(l.state),l.rule?.label,number(l.count),l.reason].filter(Boolean).join(', '))),...metrics(t.measures)]);
+        if(includeMetrics&&scene.measures.length)group('Set measures',()=>metrics(scene.measures));
         return list}
       function toggleText(){state.textMode=!asText;sync()}
       let paper,session;
@@ -2009,10 +2226,11 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
           if(input){e.preventDefault();input.value=+input.value+([']','.'].includes(e.key)?1:-1)*Number(input.dataset.page);input.oninput()}return;
         }
         if(e.altKey||e.ctrlKey||e.metaKey||e.target.matches('.fc-index input'))return;
-        const fn={Enter:()=>enter(e.target),' ':()=>enter(e.target),Home:home,Backspace:up,ArrowLeft:()=>e.shiftKey?(chosen?follow(-1):turn(-1)):adjacent(-1),ArrowRight:()=>e.shiftKey?(chosen?follow(1):turn(1)):adjacent(1),ArrowDown:()=>adjacent(1),ArrowUp:()=>adjacent(-1),PageUp:()=>enter(),PageDown:up,'+':()=>enter(),'-':up}[e.key];if(fn){e.preventDefault();e.stopPropagation();fn()}}
+        const sideways=d=>pose==='solo'&&(chosen||container&&(routes(-1).length||routes(1).length))?follow(d):e.shiftKey?turn(d):adjacent(d);
+        const fn={Enter:()=>enter(e.target),' ':()=>enter(e.target),Home:home,Backspace:up,ArrowLeft:()=>sideways(-1),ArrowRight:()=>sideways(1),ArrowDown:()=>adjacent(1),ArrowUp:()=>adjacent(-1),PageUp:()=>enter(),PageDown:up,'+':()=>enter(),'-':up}[e.key];if(fn){e.preventDefault();e.stopPropagation();fn()}}
       stage.addEventListener('keydown',key);
       let wheel=0,when=0,cool=0,drag=null,suppress=false;const fingers=new Map();
-      stage.addEventListener('wheel',e=>{if(!input.active()||e.target.closest('.fc-options'))return;e.preventDefault();e.stopPropagation();const now=performance.now();if(now<cool)return;if(now-when>220)wheel=0;when=now;
+      stage.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey||e.target.closest('.fc-options'))return;e.preventDefault();if(!input.active())return;e.stopPropagation();const now=performance.now();if(now<cool)return;if(now-when>220)wheel=0;when=now;
         const across=Math.abs(e.deltaX)>Math.abs(e.deltaY);wheel+=(across?e.deltaX:e.deltaY)*(e.deltaMode?16:1);if(Math.abs(wheel)>=60){across?turn(Math.sign(wheel)):wheel<0?enter(e.target):up();wheel=0;cool=now+300}},{passive:false});
       const distance=()=>{const [a,b]=fingers.values();return Math.hypot(a.x-b.x,a.y-b.y)};
       stage.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'&&!e.target.closest('.fc-options,.fc-index')){e.preventDefault();stage.focus({preventScroll:true})}if(!input.active()||e.button>1||e.target.closest('.fc-options,.fc-index'))return;fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(fingers.size===1){suppress=false;drag={x:e.clientX,y:e.clientY,t:performance.now(),middle:e.button===1}}else if(drag)drag.pinch=distance()});
@@ -2068,10 +2286,11 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       shell = el('div', { class: 'rgx-frame' },
         el('header', { class: 'rgx-bar' }, root.dataset.rgxReturn?.trim()?el('button',{type:'button','data-rgx-close':true},root.dataset.rgxReturn):toolIcon('Close','close',{'data-rgx-close':true})),
         el('div', { class: 'rgx-main', role:'tabpanel',id:`${root.id}~overview`,'aria-labelledby':`${root.id}~tab-space` }, el('div', { class: 'rgx-view' }, el('nav',{class:'rgx-overview-answer','aria-label':'Containment path'}),stage, strip), panel), live);
-      dialog = el('dialog', { class: 'rgx-dialog', 'aria-label':'Coverage explorer' }, shell);
+      dialog = el('dialog', { class: 'rgx-dialog', 'aria-label':tracing?'Element trace and step coverage':'Step coverage and rules' }, shell);
       (root.querySelector('.rgs-viewport') || root).append(dialog);
       watchRemoval(shell);
       review=reviewControls();
+      if(evidence){shell.querySelector('.rgx-tip').after(metricKey);evidence.wire(shell)}
       stepFilters();
       full = reader?.rgFullScreen || window.RegenFullScreen(shell, shell.querySelector('.rgx-bar'),life.signal);
       let frameWidth=0;
@@ -2115,6 +2334,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         const first=stops[0],last=stops.at(-1);
         if(first&&(event.target===document.body||(event.shiftKey?event.target===first:event.target===last))){event.preventDefault();(event.shiftKey?last:first).focus()}
       }
+      if(evidence?.escape(event))return;
       const fold=event.key==='Escape'&&shell.querySelector('.fc-path-fold[open]');
       if(event.key==='Escape'&&event.target.matches('.fc-path-fold summary')&&!fold){event.preventDefault();event.stopImmediatePropagation();chainView.up();return}
       if(fold){event.preventDefault();event.stopImmediatePropagation();fold.open=false;fold.firstChild.focus({preventScroll:true});return}
@@ -2140,6 +2360,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       publish();if(!before)return;
       const was=before,part=lastPart;before=null;lastPart=null;
       const closingUrl=ownsAddress?location.href:null;
+      evidence?.close();
       chainView.pause();chainView.suspend();
       full.closeWithin(shell,()=>{
         // Back or Forward can reach a different address during a native full-screen exit.
@@ -2159,7 +2380,8 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       if(!before)root.scrollIntoView({block:'start',behavior:'instant'});
       open(part);
     };
-    entry.hidden = false; entry.title=entry.textContent.trim(); entry.setAttribute('aria-haspopup', 'dialog'); entry.setAttribute('aria-expanded', 'false');
+    entry.hidden = false; entry.title=tracing?'Trace elements and inspect step coverage':'Inspect step coverage and rules';
+    entry.setAttribute('aria-description',entry.title); entry.setAttribute('aria-haspopup', 'dialog'); entry.setAttribute('aria-expanded', 'false');
     function unmount(){if(life.signal.aborted)return;close();life.abort();dialog?.remove();entry.hidden=true;delete root.rgxExplorer}
     // The marker travels with its host through full-screen reparenting. It needs
     // no document-wide observer while the reader is closed.

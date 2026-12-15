@@ -75,6 +75,79 @@ fn peak<T>(run: impl FnOnce() -> T) -> (u64, T) {
     )
 }
 
+#[test]
+fn commonmark_reference_storage_fits_beside_the_source() {
+    let text = "[manual]: /help?lang=en&amp;section=start \"Operator's guide\"\n";
+    for source in [
+        text.to_owned(),
+        (0..32)
+            .map(|i| text.replace("manual", &format!("part{i}")))
+            .collect(),
+    ] {
+        for memory_bytes in [2048, 8192, 128 * 1024] {
+            let limits = Limits {
+                memory_bytes,
+                ..Limits::bounded()
+            };
+            let (bytes, result) = peak(|| {
+                regen_formats::check(
+                    regen_formats::Profile::CommonMark,
+                    source.as_bytes(),
+                    &regen_formats::Context::default(),
+                    &limits,
+                    &NeverCancel,
+                )
+            });
+            assert!(
+                bytes + source.len() as u64 <= memory_bytes,
+                "{} input + {bytes} peak allocated, {memory_bytes} allowed",
+                source.len()
+            );
+            if memory_bytes == 128 * 1024 {
+                assert!(result.is_ok());
+            }
+        }
+    }
+}
+
+#[test]
+fn commonmark_owned_strings_are_admitted_before_parsing() {
+    for (source, memory_bytes) in [
+        (
+            format!("[r]: <{}&amp;>\n", "a".repeat(48 * 1024)),
+            64 * 1024,
+        ),
+        (format!("~~~{}&amp;\n", "a".repeat(64 * 1024)), 192 * 1024),
+        (
+            format!("> x <a{}\n> >\n", "a".repeat(64 * 1024)),
+            192 * 1024,
+        ),
+        (format!("`{}\nb`\n", "a".repeat(64 * 1024)), 192 * 1024),
+    ] {
+        #[cfg(debug_assertions)]
+        let before = regen_formats::markdown::parser_constructions();
+        let (allocated, result) = peak(|| {
+            regen_formats::check(
+                regen_formats::Profile::CommonMark,
+                source.as_bytes(),
+                &regen_formats::Context::default(),
+                &Limits {
+                    memory_bytes,
+                    ..Limits::bounded()
+                },
+                &NeverCancel,
+            )
+        });
+        #[cfg(debug_assertions)]
+        assert_eq!(regen_formats::markdown::parser_constructions(), before);
+        assert_eq!(
+            result.as_ref().err().map(|e| e.message.as_str()),
+            Some("CommonMark parser tree")
+        );
+        assert!(allocated + source.len() as u64 <= memory_bytes);
+    }
+}
+
 /// Compare the DB budget with the pinned standard library's actual B-tree
 /// allocations (including internal nodes), not with a second copy of its formula.
 #[test]

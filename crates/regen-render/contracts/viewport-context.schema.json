@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "properties": {
     "defaults": {"$ref": "#/$defs/presentation"},
-    "views": {"type": "object", "maxProperties": 32, "propertyNames": {"pattern": "^[A-Za-z0-9_-]{1,64}$"}, "additionalProperties": {"$ref": "#/$defs/presentation"}}
+    "views": {"type": "object", "maxProperties": 128, "propertyNames": {"pattern": "^([A-Za-z0-9][A-Za-z0-9._:/-]{0,127}|[-_][A-Za-z0-9_-]{0,63})$"}, "additionalProperties": {"$ref": "#/$defs/presentation"}}
   },
   "$defs": {
     "presentation": {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Conversion of a scripting-disabled WHATWG HTML body fragment. The candidate is
 //! rendered and read back before returning it; unsupported structure never disappears.
+use super::admission::plain::{self, Batch, Purpose};
 use super::{DomNode, Fragment, HtmlDocument, NodeValue, ParsePolicy, Recovery};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Tag};
 use regen_core::{
@@ -8,17 +9,16 @@ use regen_core::{
     contracts::{EquivalencePolicy, EquivalencePolicyTrivia, Limits},
 };
 use regen_formats::{
-    Profile,
-    html_conversion::{Mark, Marks, Reader},
-    markdown::{Occurrence, write_events},
-    source::{Budget, unsupported},
+    html_conversion::{Body, BodyChild, Mark, Marks, Reader},
+    markdown::{Frontmatter, Occurrence, render_html_in, write_events_in},
+    source::{Budget, Quantity, Refusal, unsupported},
 };
 
 #[derive(Debug)]
 pub struct BodyFragment;
 pub const READER: BodyFragment = BodyFragment;
 const HTML: &str = "http://www.w3.org/1999/xhtml";
-fn policy() -> ParsePolicy {
+pub(super) fn policy() -> ParsePolicy {
     ParsePolicy {
         fragment: Some(Fragment {
             namespace: HTML.into(),
@@ -117,24 +117,23 @@ fn mismatch(left: &DomNode, right: &DomNode, parent: usize) -> Option<usize> {
     }
     right.next().map(|_| at)
 }
-struct Events<'a, 'b> {
-    sequence: Vec<Occurrence<'a>>,
-    attributes: &'a [super::AttributeToken],
-    budget: Budget<'b>,
+pub(super) fn allowed_attribute(local: &str, key: &str) -> bool {
+    matches!(
+        (local, key),
+        ("a", "href" | "title") | ("img", "src" | "alt" | "title") | ("ol", "start")
+    )
 }
-impl<'a> Events<'a, '_> {
-    fn attribute_error(&self, node: &DomNode, key: &str) -> Error {
-        let at = node.source.as_ref().and_then(|span| {
-            let start = self
-                .attributes
-                .partition_point(|a| a.span.start < span.start);
-            self.attributes
-                .get(start..)?
-                .iter()
-                .take_while(|a| a.span.end <= span.end)
-                .find(|a| a.normalized_name == key)
-                .map(|a| a.span.start)
-        });
+struct Events<'a, 'b, 'c> {
+    sequence: Vec<Occurrence<'a>>,
+    bad_attribute: Option<(usize, usize)>,
+    budget: &'b mut Budget<'c>,
+}
+impl<'a> Events<'a, '_, '_> {
+    fn attribute_error(&self, node: &DomNode) -> Error {
+        let at = self
+            .bad_attribute
+            .filter(|(start, _)| node.source.as_ref().is_some_and(|s| s.start == *start))
+            .map(|(_, at)| at);
         let mut error = refuse(
             node,
             "html_markdown_attribute",
@@ -150,14 +149,18 @@ impl<'a> Events<'a, '_> {
         })
     }
     fn push(&mut self, node: &DomNode, event: Event<'a>) -> Result<()> {
-        self.budget.unit()?;
+        let capacity = self.sequence.capacity();
         self.budget.push(
             &mut self.sequence,
             Occurrence {
                 event,
                 span: node.source.as_ref().map_or(0..0, |s| s.start..s.end),
             },
-        )
+        )?;
+        if self.sequence.capacity() != capacity {
+            self.budget.release(capacity * size_of::<Occurrence<'_>>());
+        }
+        Ok(())
     }
     fn code_block(&mut self, node: &'a DomNode) -> Result<()> {
         let [code] = node.children.as_slice() else {
@@ -220,13 +223,8 @@ impl<'a> Events<'a, '_> {
             ));
         }
         for (ns, key, _) in attributes {
-            if !ns.is_empty()
-                || !matches!(
-                    (local, key.as_str()),
-                    ("a", "href" | "title") | ("img", "src" | "alt" | "title") | ("ol", "start")
-                )
-            {
-                return Err(self.attribute_error(node, key));
+            if !ns.is_empty() || !allowed_attribute(local, key) {
+                return Err(self.attribute_error(node));
             }
         }
         Ok(())
@@ -478,7 +476,111 @@ fn text_mark(
     }
     Ok(())
 }
+impl Body for DomNode {
+    fn child(&self, index: usize) -> Result<Option<BodyChild<'_>>> {
+        let Some(child) = self.children.get(index) else {
+            return Ok(None);
+        };
+        Ok(Some(match &child.value {
+            NodeValue::Text { text } => BodyChild::Text {
+                text,
+                layout: layout(local(self), child),
+            },
+            NodeValue::Element {
+                namespace,
+                local,
+                attributes,
+            } if namespace == HTML && child.template.is_none() => BodyChild::Element {
+                name: local,
+                kind: element_kind(local),
+                attributes,
+                children: child,
+                at: child.source.as_ref().map_or(0, |span| span.start),
+            },
+            _ => {
+                return Err(refuse(
+                    child,
+                    "html_xhtml_node",
+                    "use HTML elements and text without foreign content, templates or comments",
+                ));
+            }
+        }))
+    }
+}
+
+// A diagnostic-free HTML parse can still add a tbody, close a p or li,
+// or reconstruct a formatting element. Match the tree against the actual
+// tokenizer ledger, including end tags, before admitting the fragment.
+fn explicit(
+    parent: &DomNode,
+    tokens: &mut std::slice::Iter<'_, super::LexicalToken>,
+    cancel: &dyn Cancellation,
+) -> Result<()> {
+    for node in &parent.children {
+        regen_formats::source::check_cancel(cancel)?;
+        if matches!(node.value, NodeValue::Text { .. }) {
+            continue;
+        }
+        let Some(start) = tokens.next() else {
+            return Err(structure(node));
+        };
+        if start.kind != "start_tag"
+            || node.source.as_ref().map(|s| s.start) != Some(start.span.start)
+        {
+            // An implied node owns no interval. Locate the token that
+            // diverged from the authored structure, not the implied node.
+            return Err(structure(node).at(start.span.start));
+        }
+        explicit(node, tokens, cancel)?;
+        if !matches!(local(node), "br" | "hr" | "img")
+            && !tokens.next().is_some_and(|end| {
+                end.kind == "end_tag" && end.name.as_deref() == Some(local(node))
+            })
+        {
+            return Err(structure(node));
+        }
+    }
+    Ok(())
+}
+
+fn structure(node: &DomNode) -> Error {
+    refuse(
+        node,
+        "html_xhtml_structure",
+        "use explicitly nested body elements with matching end tags except for br, hr and img",
+    )
+}
+
 impl Reader for BodyFragment {
+    fn body(
+        &self,
+        bytes: &[u8],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        visit: &mut dyn FnMut(&dyn Body, u64) -> Result<()>,
+    ) -> Result<()> {
+        let doc = super::observed(bytes, "fragment", &policy(), limits, cancel, false, false)?;
+        if let Some(error) = doc.diagnostics.first() {
+            return Err(unsupported(
+                "html_xhtml_structure",
+                "correct the HTML parse error before converting the body fragment",
+                error.observed_interval.start,
+            ));
+        }
+        let [root] = doc.tree().children.as_slice() else {
+            return Err(structure(doc.tree()));
+        };
+        let mut tokens = doc.tokens.iter();
+        explicit(root, &mut tokens, cancel)?;
+        if let Some(extra) = tokens.next() {
+            return Err(unsupported(
+                "html_xhtml_structure",
+                "remove document wrappers and ignored markup from the fragment",
+                extra.span.start,
+            ));
+        }
+        visit(root, doc.accounted_bytes())
+    }
     fn validate(&self, bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) -> Result<()> {
         super::validate(bytes, "fragment", &policy(), limits, cancel).map(|_| ())
     }
@@ -596,54 +698,122 @@ impl Reader for BodyFragment {
         limits: &Limits,
         cancel: &dyn Cancellation,
     ) -> Result<Vec<u8>> {
-        let mut sub = *limits;
-        sub.memory_bytes /= 4;
-        let doc = super::parse(bytes, "source", &policy(), &sub, cancel)?;
-        if let Some(t) = doc.tokens.iter().find(|t| {
-            t.name
-                .as_deref()
-                .is_some_and(|n| matches!(n, "html" | "head" | "body"))
-                || t.kind == "doctype"
-        }) {
-            return Err(unsupported(
-                "html_markdown_wrapper",
-                "supply body contents rather than a document wrapper",
-                t.span.start,
-            ));
-        }
-        if let Some(d) = doc.diagnostics.first() {
-            return Err(unsupported(
-                "html_markdown_recovery",
-                "correct the HTML parse diagnostic before converting",
-                d.observed_interval.start,
-            ));
-        }
-        let candidate = candidate(&doc, &sub, cancel)?;
-        let rendered =
-            regen_formats::render_markdown(Profile::CommonMark, &candidate, &sub, cancel)?;
-        let actual = super::parse(&rendered, "rendered", &policy(), &sub, cancel)?;
-        if let Some(offset) = mismatch(doc.tree(), actual.tree(), 0) {
-            return Err(unsupported(
-                "html_markdown_relation",
-                "supply content whose rendered CommonMark restores the HTML fragment tree",
-                offset,
-            ));
-        }
-        Ok(candidate)
+        let mut output = Vec::new();
+        plain::parse(
+            bytes,
+            limits,
+            cancel,
+            bytes.len() as u64,
+            Purpose::Source,
+            |batch| {
+                convert_batch(batch, &mut output)?;
+                Ok(output.capacity())
+            },
+        )?;
+        Ok(output)
     }
 }
+
+fn convert_batch(mut batch: Batch<'_>, output: &mut Vec<u8>) -> Result<()> {
+    let candidate = candidate(&batch.tree, batch.bad_attribute, &mut batch.budget)?;
+    let budget = &mut batch.budget;
+    let limits = budget.limits;
+    budget.charge_named(candidate.capacity(), "CommonMark candidate")?;
+    let rendered = render_html_in(
+        &candidate,
+        Frontmatter::None,
+        budget.charged(),
+        limits,
+        budget.cancel,
+    )?;
+    budget.charge_named(rendered.capacity(), "rendered HTML")?;
+    // Identical bytes under the same fragment grammar already have the
+    // source tree. Only a different spelling needs a second native parse.
+    if rendered != batch.original {
+        plain::parse(
+            &rendered,
+            limits,
+            budget.cancel,
+            budget.charged(),
+            Purpose::Rendered,
+            |actual| {
+                if let Some(offset) = mismatch(&batch.tree, &actual.tree, 0) {
+                    return Err(unsupported(
+                        "html_markdown_relation",
+                        "supply content whose rendered CommonMark restores the HTML fragment tree",
+                        offset,
+                    ));
+                }
+                Ok(0)
+            },
+        )?;
+    }
+    budget.release(rendered.capacity());
+    drop(rendered);
+    if batch.last && output.is_empty() {
+        *output = candidate;
+        return Ok(());
+    }
+    // A verified top-level block ends with a structural blank line.
+    // The writer trims one newline only at the end of the document.
+    let separator = !output.is_empty() && !candidate.is_empty();
+    let len = output
+        .len()
+        .saturating_add(candidate.len())
+        .saturating_add(usize::from(separator));
+    if len as u64 > limits.output_bytes {
+        return Err(Refusal {
+            limit: "output_bytes",
+            what: "CommonMark candidate",
+            observed: len as u64,
+            allowed: limits.output_bytes,
+            quantity: Quantity::Bytes,
+            exact: false,
+        }
+        .record());
+    }
+    if len > output.capacity() {
+        let maximum = limits
+            .output_bytes
+            .min(limits.memory_bytes.saturating_sub(budget.charged()));
+        let capacity = output
+            .capacity()
+            .saturating_mul(2)
+            .min(usize::try_from(maximum).unwrap_or(usize::MAX))
+            .max(len);
+        budget.charge_named(capacity, "CommonMark candidate")?;
+        output
+            .try_reserve_exact(capacity - output.len())
+            .map_err(|e| Error::limit(format!("CommonMark candidate allocation: {e}")))?;
+    }
+    if separator {
+        output.push(b'\n');
+    }
+    output.extend_from_slice(&candidate);
+    Ok(())
+}
+
 fn candidate(
-    doc: &HtmlDocument<'_>,
-    limits: &Limits,
-    cancel: &dyn Cancellation,
+    doc: &DomNode,
+    bad_attribute: Option<(usize, usize)>,
+    budget: &mut Budget<'_>,
 ) -> Result<Vec<u8>> {
     let mut events = Events {
-        attributes: &doc.attributes,
+        bad_attribute,
         sequence: Vec::new(),
-        budget: Budget::new(limits, cancel, 0)?,
+        budget,
     };
-    events.walk(doc.tree())?;
-    write_events(&events.sequence, limits, cancel).map_err(|error| {
+    events.walk(doc)?;
+    let bytes = events.sequence.capacity() * size_of::<Occurrence<'_>>();
+    let result = write_events_in(
+        &events.sequence,
+        events.budget.limits,
+        events.budget.cancel,
+        events.budget.charged(),
+    );
+    drop(events);
+    budget.release(bytes);
+    result.map_err(|error| {
         if matches!(
             error.code,
             "markdown_list" | "markdown_heading" | "markdown_code"

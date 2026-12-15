@@ -18,11 +18,22 @@ use crate::{
 };
 use metadata::*;
 pub use population::*;
+#[cfg(test)]
+use regen_core::contracts::{Resource, ResourceSetFormat, ResourceSetResolution};
 use regen_core::{
-    ArtifactReader, ArtifactStorage, BindingStorage, Cancellation, Error, ReadError, Result,
-    StreamHasher, contracts::*,
+    ArtifactReader, ArtifactStorage, BindingStorage, Cancellation, CommonContract, Error,
+    ReadError, Result, StreamHasher,
+    contracts::{
+        ArtifactRef, Binding, Bool, BoundDocument, BuildNode, BuildNodeKind, BuildPlan,
+        ByteBinding, DiagnosticPhase, Digest, Dimension, DisclosureExtent, DisclosureKind,
+        Disposition, DispositionRecordDisposition, EvaluationPolicy, EvaluationPolicyIsolation,
+        ExpectedOutputKind, ExpectedRelation, HostObservationsTermination, Id, InverseMode,
+        Invocation, InvocationContractMajor, InvocationContractMinor, InvocationFormat, Isolation,
+        IsolationActual, IsolationRequested, Limits, Operation, OperationBinding, Oracle,
+        OutputEntryKind, OutputInventoryDisclosureState, PerInputScope, PerInputScopeKind,
+        Platform, ProvenanceEdgeRelation, ResourceKind, ResourceSet, Text, Universe, Verdict,
+    },
 };
-#[cfg(feature = "executable")]
 pub(crate) use schema::ReportSchema;
 pub(crate) use schema::{
     admit_report_evidence, load_report_schema, report_schema_key, report_schema_resource,
@@ -349,6 +360,16 @@ fn schema_value_with_storage(bytes: &[u8], limits: &Limits) -> Result<(serde_jso
         e
     })
 }
+pub(super) fn individual_declarations<'a>(mut roles: impl Iterator<Item = &'a str>) -> Result<()> {
+    if roles.any(|role| role == crate::OUTPUT_DECLARATION_TABLE_ROLE) {
+        return Err(Error::new(
+            Disposition::Unsupported,
+            "output_declaration_table",
+            "assurance requires individual output-declaration resources; split the table into declarations",
+        ));
+    }
+    Ok(())
+}
 fn admit_stage<'a>(
     n: &'a BuildNode<'a>,
     frozen: &Frozen,
@@ -356,10 +377,20 @@ fn admit_stage<'a>(
     schemas: &control::Schemas,
     limits: &Limits,
 ) -> Result<Stage<'a>> {
-    let (_, operation) = registry.operation(n.id.0, n.operation)?;
-    if crate::resource_closure_bounded(n.resources, limits.control_bytes)?
-        != n.resources.closure_sha256.0
-    {
+    let (registration, operation) = registry.operation(n.id.0, n.operation)?;
+    #[cfg(feature = "executable")]
+    if let Some(provider) = registration.executable {
+        provider.clear_observations();
+        let limits = provider.wire_limits(*n.operation.operation, limits)?;
+        provider.admit_invocation_counts(
+            n.inputs.len(),
+            n.resources.resources.len(),
+            n.outputs,
+            &limits,
+        )?;
+    }
+    let _ = registration;
+    if crate::resource_closure_bounded(n.resources, limits)? != n.resources.closure_sha256.0 {
         return Err(Error::invalid(
             "resource_closure",
             "auxiliary closure digest mismatch",
@@ -433,6 +464,7 @@ fn admit_stage<'a>(
         })?;
         validators.push(validator);
     }
+    individual_declarations(n.resources.resources.iter().map(|r| r.artifact.role.0))?;
     for resource in n
         .resources
         .resources
@@ -703,7 +735,9 @@ fn run<'a>(
         let invocation = Invocation {
             format: InvocationFormat,
             request_id: &request,
-            contract_major: InvocationContractMajor,
+            contract_major: InvocationContractMajor::new(
+                registration.provider.descriptor().contract_major.contract(),
+            ),
             contract_minor: InvocationContractMinor,
             operation: stage.node.operation,
             inputs: &refs,
@@ -712,20 +746,11 @@ fn run<'a>(
             evaluation,
             limits: &effective,
         };
-        let invocation_bytes = if is_executable(registration) {
-            crate::bounded_json(
-                &control::invocation_value(&invocation, &effective)?,
-                effective.control_bytes,
-            )?
-        } else {
-            crate::bounded_json(&invocation, effective.control_bytes)?
-        };
-        let invocation_evidence = evidence(
-            &format!("invocation-{}", regen_core::sha256(&invocation_bytes)),
-            "invocation",
-            invocation_bytes,
-            &frozen.store,
-        )?;
+        #[cfg(feature = "executable")]
+        if let Some(provider) = registration.executable {
+            provider.clear_observations();
+        }
+        let invocation_evidence = invocation_evidence(&invocation, registration, &frozen.store)?;
         frozen.budget.evidence(&invocation_evidence)?;
         let result_schema = stage
             .declarations
@@ -744,7 +769,11 @@ fn run<'a>(
         crate::check_cancel(cancel)?;
         let mut sink = StagingSink::with_store(
             &stage.declarations,
-            &effective,
+            if is_executable(registration) {
+                limits
+            } else {
+                &effective
+            },
             registry.payload_store.borrow().clone(),
         )?;
         let phase = if stage.node.id.0 == "extractor" {
@@ -782,7 +811,8 @@ fn run<'a>(
             if let Some(provider) = registration.executable {
                 let transport = provider.transport_observation();
                 if let Some(transport) = transport.as_ref() {
-                    let artifact = transport_evidence(transport, limits, &frozen.store)?;
+                    let artifact =
+                        transport_evidence(transport, provider.contract(), limits, &frozen.store)?;
                     frozen.budget.evidence(&artifact)?;
                     pending.transport = Some(artifact);
                 } else if disposition == Disposition::Completed {
@@ -955,43 +985,83 @@ fn evidence(
     bytes: Vec<u8>,
     store: &crate::PayloadStore,
 ) -> Result<AcceptedArtifact> {
-    let profile = BindingStorage::new(
-        "urn:regen:contract:common:1",
-        "1.0.0",
-        crate::COMMON_SCHEMA_SHA256,
-    )?;
+    bound_evidence(id, role, bytes, CommonContract::V2.binding()?, store)
+}
+fn bound_evidence(
+    id: &str,
+    role: &str,
+    bytes: Vec<u8>,
+    profile: BindingStorage,
+    store: &crate::PayloadStore,
+) -> Result<AcceptedArtifact> {
     Ok(AcceptedArtifact {
         metadata: ArtifactStorage::capture(id, role, "application/json", profile, &bytes)?,
         payload: crate::payload::Payload::evidence(bytes, store)?,
         kind: "report".into(),
     })
 }
+fn invocation_evidence(
+    invocation: &Invocation<'_>,
+    registration: &crate::Registration<'_>,
+    store: &crate::PayloadStore,
+) -> Result<AcceptedArtifact> {
+    let make = |bytes: Vec<u8>, contract: CommonContract| {
+        bound_evidence(
+            &format!("invocation-{}", regen_core::sha256(&bytes)),
+            "invocation",
+            bytes,
+            contract.binding()?,
+            store,
+        )
+    };
+    #[cfg(feature = "executable")]
+    if let Some(provider) = registration.executable {
+        let limits = provider.wire_limits(*invocation.operation.operation, invocation.limits)?;
+        provider.admit_invocation_counts(
+            invocation.inputs.len(),
+            invocation.resources.resources.len(),
+            invocation.expected_outputs,
+            &limits,
+        )?;
+        return make(
+            crate::bounded_json(
+                &provider.wire_invocation(invocation, &limits)?,
+                limits.control_bytes,
+            )?,
+            provider.contract(),
+        );
+    }
+    let _ = registration;
+    make(
+        crate::bounded_json(invocation, invocation.limits.control_bytes)?,
+        invocation.contract_major.contract(),
+    )
+}
 #[cfg(feature = "executable")]
 fn transport_evidence(
     observation: &crate::executable::TransportObservation,
+    contract: CommonContract,
     limits: &Limits,
     store: &crate::PayloadStore,
 ) -> Result<AcceptedArtifact> {
-    static SCHEMA_SHA: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    static V1_SHA: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         regen_core::sha256(crate::executable::TRANSPORT_OBSERVATION_SCHEMA_BYTES)
     });
+    static V2_SHA: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        regen_core::sha256(crate::executable::TRANSPORT_OBSERVATION_V2_SCHEMA_BYTES)
+    });
+    let (schema_id, schema_sha) = match contract {
+        CommonContract::V1 => ("urn:regen:host:transport-observation:1", V1_SHA.as_str()),
+        CommonContract::V2 => ("urn:regen:host:transport-observation:2", V2_SHA.as_str()),
+    };
     let bytes = crate::bounded_json(observation, limits.report_bytes)?;
-    let profile = BindingStorage::new(
-        "urn:regen:host:transport-observation:1",
-        "1.0.0",
-        SCHEMA_SHA.as_str(),
-    )?;
-    Ok(AcceptedArtifact {
-        metadata: ArtifactStorage::capture(
-            &format!("transport-{}", regen_core::sha256(&bytes)),
-            "transport-observation",
-            "application/json",
-            profile,
-            &bytes,
-        )?,
-        payload: crate::payload::Payload::evidence(bytes, store)?,
-        kind: "report".into(),
-    })
+    bound_evidence(
+        &format!("transport-{}", regen_core::sha256(&bytes)),
+        "transport-observation",
+        bytes,
+        BindingStorage::new(schema_id, contract.version(), schema_sha)?,
+        store,
+    )
 }
 fn report_body<'a>(
     artifact: &'a AcceptedArtifact,
@@ -2092,6 +2162,35 @@ struct ExperimentRequest<'scope, 'plan> {
     manifest_bytes: &'scope [u8],
     request_id: &'scope str,
 }
+
+fn experiment_manifest_profile(
+    plan: &BuildPlan<'_>,
+    manifest: &serde_json::Value,
+    registry: &ProviderRegistry<'_>,
+) -> Result<BindingStorage> {
+    let current = CommonContract::V2.binding()?;
+    if let Some(mapping) = node(plan, "mapping-comparator") {
+        let (_, operation) = registry.operation(mapping.id.0, mapping.operation)?;
+        let accepts = |profile: &BindingStorage| {
+            profile
+                .with_view(|binding| crate::supports(operation.inputs, "application/json", binding))
+        };
+        if !accepts(&current) {
+            let legacy = CommonContract::V1.binding()?;
+            // The mapping operation receives the original plan bytes, not a
+            // rewritten plan. Cite v1 only if the authored operation accepts
+            // that exact profile and the original plan actually fits it.
+            if accepts(&legacy)
+                && control::Schemas::for_contract(CommonContract::V1)?
+                    .check("BuildPlan", manifest)
+                    .is_ok()
+            {
+                return Ok(legacy);
+            }
+        }
+    }
+    Ok(current)
+}
 fn evaluate_inner(
     request: ExperimentRequest<'_, '_>,
     reader: &dyn ArtifactReader,
@@ -2128,15 +2227,23 @@ fn evaluate_inner(
         ));
     }
     let schemas = control::Schemas::new()?;
-    let actual_manifest = schema_value(manifest_bytes, limits)?;
+    let manifest_limits = Limits {
+        control_bytes: regen_core::site_accounting::plan_bytes(limits),
+        ..*limits
+    };
+    let actual_manifest = schema_value(manifest_bytes, &manifest_limits)?;
     schemas.check("BuildPlan", &actual_manifest)?;
-    let typed_manifest = schema_value(&crate::bounded_json(plan, limits.control_bytes)?, limits)?;
+    let typed_manifest = schema_value(
+        &crate::bounded_json(plan, manifest_limits.control_bytes)?,
+        &manifest_limits,
+    )?;
     if actual_manifest != typed_manifest {
         return Err(Error::invalid(
             "experiment_manifest",
             "typed experiment differs from caller-supplied exact bytes",
         ));
     }
+    drop(typed_manifest);
     if !plan.destinations.is_empty() {
         return Err(Error::invalid(
             "experiment_install",
@@ -2238,15 +2345,21 @@ fn evaluate_inner(
             "platform API arguments differ from frozen platform resource",
         ));
     }
-    let manifest = evidence(
+    let manifest_profile = experiment_manifest_profile(plan, &actual_manifest, registry)?;
+    drop(actual_manifest);
+    let manifest = bound_evidence(
         "experiment-manifest",
         "experiment-manifest",
         manifest_bytes.to_vec(),
+        manifest_profile,
         &frozen.store,
     )?;
     frozen.budget.evidence(&manifest)?;
     let policy_artifact = crate::bound_policy_resource(forward_node)?;
     let policy_bytes = crate::read(&frozen, policy_artifact, limits.control_bytes)?;
+    let policy_contract = CommonContract::from_binding(policy_artifact.profile)?;
+    control::Schemas::for_contract(policy_contract)?
+        .check("EvaluationPolicy", &schema_value(&policy_bytes, limits)?)?;
     let bound_policy =
         crate::binding::PolicyStorage::from_json(&policy_bytes, limits.control_bytes)?;
     let evaluated=registry.with_policy("forward", |selected| {
@@ -2357,11 +2470,15 @@ fn evaluate_inner(
             let source_inputs: Vec<_> = source_metadata.iter().map(|a| (*a, &frozen as &dyn ArtifactReader)).collect();
             let mut parser_evidence = Evidence::new(&frozen.budget);
             #[cfg(feature = "executable")]
-            if registry.entries.iter().any(|registration| registration.executable.is_some()) {
-                let schema = evidence("native-transport-schema", "native-transport-schema",
-                    crate::executable::TRANSPORT_OBSERVATION_SCHEMA_BYTES.to_vec(), &frozen.store)?;
-                frozen.budget.evidence(&schema)?;
-                parser_evidence.push(schema);
+            for (contract, id, bytes) in [
+                (CommonContract::V1, "native-transport-schema", crate::executable::TRANSPORT_OBSERVATION_SCHEMA_BYTES),
+                (CommonContract::V2, "native-transport-schema-v2", crate::executable::TRANSPORT_OBSERVATION_V2_SCHEMA_BYTES),
+            ] {
+                if registry.entries.iter().any(|entry| entry.executable.is_some_and(|provider| provider.contract() == contract)) {
+                    let schema = bound_evidence(id, "native-transport-schema", bytes.to_vec(), contract.binding()?, &frozen.store)?;
+                    frozen.budget.evidence(&schema)?;
+                    parser_evidence.push(schema);
+                }
             }
             let ledger_inputs:Vec<_>=ledger_metadata.iter().map(|a|(*a,&frozen as &dyn ArtifactReader)).collect();
             check_formats(forward_stage,&ledger_inputs,&context,&mut parser_evidence,"original_format_validity")?;
@@ -2790,20 +2907,18 @@ fn admit_nested_documents(
         let bytes = artifact.with_view(|a| crate::read(frozen, a, limits.control_bytes))?;
         let document = schema_value(&bytes, limits)?;
         let schema_bytes = crate::read(frozen, resource.artifact, limits.control_bytes)?;
-        let supplied = if schema_bytes == regen_core::COMMON_SCHEMA_BYTES {
-            if binding.id() != "urn:regen:contract:common:1" || binding.version() != "1.0.0" {
+        let supplied = if let Some(contract) = control::common_contract(binding.id())? {
+            if contract.bytes() != schema_bytes || binding.version() != contract.version() {
                 return Err(Error::invalid(
                     "bound_document_schema",
                     "canonical common schema identity mismatch",
                 ));
             }
-            schemas.document(&document)?;
+            control::Schemas::for_contract(contract)?.document(&document)?;
             None
         } else {
             let supplied = schema_value(&schema_bytes, limits)?;
-            if binding.id() == "urn:regen:contract:common:1"
-                || supplied.get("$id").and_then(serde_json::Value::as_str) != Some(binding.id())
-            {
+            if supplied.get("$id").and_then(serde_json::Value::as_str) != Some(binding.id()) {
                 return Err(Error::invalid(
                     "bound_document_schema",
                     "nested schema ID mismatch or shadowed canonical schema",
@@ -2962,21 +3077,18 @@ fn admit_config(
         .find(|r| r.kind == ResourceKind::Schema && r.artifact.sha256.0 == config.schema.sha256.0)
         .ok_or_else(|| Error::missing("offline configuration schema unavailable"))?;
     let bytes = crate::read(frozen, resource.artifact, limits.control_bytes)?;
-    let supplied = if bytes == regen_core::COMMON_SCHEMA_BYTES {
-        if config.schema.id.0 != "urn:regen:contract:common:1" || config.schema.version.0 != "1.0.0"
-        {
+    let supplied = if let Some(contract) = control::common_contract(config.schema.id.0)? {
+        if bytes != contract.bytes() || config.schema.version.0 != contract.version() {
             return Err(Error::invalid(
                 "schema_binding",
                 "canonical common schema identity mismatch",
             ));
         }
-        schemas.document(&value)?;
+        control::Schemas::for_contract(contract)?.document(&value)?;
         None
     } else {
         let supplied = schema_value(&bytes, limits)?;
-        if config.schema.id.0 == "urn:regen:contract:common:1"
-            || supplied.get("$id").and_then(serde_json::Value::as_str) != Some(config.schema.id.0)
-        {
+        if supplied.get("$id").and_then(serde_json::Value::as_str) != Some(config.schema.id.0) {
             return Err(Error::invalid(
                 "schema_binding",
                 "supplied schema ID mismatch or shadowed canonical schema",
@@ -3064,26 +3176,14 @@ fn check_formats(
                     DiagnosticPhase::Output
                 },
                 stage: validation_stage,
+                prepared: None,
             };
             let mut observe = |invocation: &Invocation<'_>,
                                registration: &crate::Registration<'_>,
                                disposition: Disposition,
                                reports: Vec<AcceptedArtifact>,
                                report_rejection: Option<&Error>| {
-                let bytes = if is_executable(registration) {
-                    crate::bounded_json(
-                        &control::invocation_value(invocation, invocation.limits)?,
-                        invocation.limits.control_bytes,
-                    )?
-                } else {
-                    crate::bounded_json(invocation, invocation.limits.control_bytes)?
-                };
-                let artifact = evidence(
-                    &format!("invocation-{}", regen_core::sha256(&bytes)),
-                    "invocation",
-                    bytes,
-                    &frozen.store,
-                )?;
+                let artifact = invocation_evidence(invocation, registration, &frozen.store)?;
                 frozen.budget.evidence(&artifact)?;
                 if !reports.is_empty() || report_rejection.is_some() {
                     let receipt = report_receipt(
@@ -3112,7 +3212,12 @@ fn check_formats(
                 if let Some(provider) = registration.executable {
                     let transport = provider.transport_observation();
                     if let Some(transport) = transport.as_ref() {
-                        let artifact = transport_evidence(transport, limits, &frozen.store)?;
+                        let artifact = transport_evidence(
+                            transport,
+                            provider.contract(),
+                            limits,
+                            &frozen.store,
+                        )?;
                         frozen.budget.evidence(&artifact)?;
                         if disposition == Disposition::Completed {
                             evidence_artifacts.push(artifact);

@@ -1,8 +1,10 @@
+ReGen is published as several crates; this is the library for HTML5 parsing (an html5ever fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+
 # html5ever
 
 > ReGen fork of html5ever 0.40.1 (MIT OR Apache-2.0): records original byte
 > positions and token and tree-builder events, with a bounded, cancellable sink.
-> See `source-provenance/instrumentation.patch` in regen-render 2.0.0.
+> See `source-provenance/instrumentation.patch` in regen-render 2.1.0.
 
 [![Build Status](https://github.com/servo/html5ever/actions/workflows/main.yml/badge.svg)](https://github.com/servo/html5ever/actions)
 [![crates.io](https://img.shields.io/crates/v/html5ever.svg)](https://crates.io/crates/html5ever)

@@ -1,1 +1,4 @@
 *.js text eol=lf
+extensions/regen-inspector/** text eol=lf
+extensions/regen-db/tests/dumps/*.sql -text
+.github/workflows/release.yml text eol=lf

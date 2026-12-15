@@ -63,7 +63,8 @@ pub(super) fn fragment(
     scope: &str,
     selected: &str,
     colors: &palette::CompiledPalette,
-    preview: Option<&PreviewContext>,
+    preview: Option<(&PreviewContext, Background)>,
+    confidence: Option<&case_outline::Confidence>,
     presentation: &crate::viewport::Context,
     level: u8,
     limits: &Limits,
@@ -117,8 +118,16 @@ pub(super) fn fragment(
             .views
             .iter()
             .all(|v| matches!(v.layout, Layout::AssuranceCase {}));
+    if let Some(points) = confidence {
+        out = gsn::map::render(out, book, colors, points, cancel)?;
+    }
+    let sources = if case && embedded {
+        case_outline::sources(book)
+    } else {
+        case_outline::Sources::new()
+    };
     if case {
-        case_outline::render(&mut out, book, scope, colors, embedded)?;
+        case_outline::render(&mut out, book, scope, colors, &sources, confidence)?;
     }
     if preview.is_none() && (book.views.len() > 1 || case) {
         out.raw("<nav class=\"rgd-index\" aria-label=\"Diagram views\"><ul>")?;
@@ -156,7 +165,7 @@ pub(super) fn fragment(
             .iter()
             .find(|v| v.id == view.id)
             .ok_or_else(|| invalid("palette view closure"))?;
-        let selection = preview.and_then(|c| c.selection.as_ref());
+        let selection = preview.and_then(|(context, _)| context.selection.as_ref());
         let frame = view_colors
             .frames
             .iter()
@@ -295,13 +304,13 @@ pub(super) fn fragment(
             out.raw("<ul class=\"rgd-notes\">")?;
             for note in &view.notes {
                 out.raw("<li>")?;
-                if case && let Some((path, url)) = case_outline::source_note(note) {
+                if case && let Some((_, label, url)) = case_outline::source_note(note) {
                     if embedded {
                         out.raw("<a href=\"")?;
                         out.escaped(url)?;
                         out.raw("\">")?;
                     }
-                    out.escaped(path)?;
+                    out.escaped(label)?;
                     if embedded {
                         out.raw("</a>")?;
                     } else {
@@ -359,7 +368,7 @@ pub(super) fn fragment(
                 out.raw("</code></p>")?;
             }
             if let Some(element) = node.data.case() {
-                case_detail(&mut out, element)?;
+                case_detail(&mut out, element, &sources)?;
             }
             if let Some(child) = node.child.as_ref().filter(|_| preview.is_none()) {
                 let target = book
@@ -433,10 +442,11 @@ pub(super) fn fragment(
             out.raw("</ol></details>")?;
         }
         out.raw("</section>")?;
-        if let Some(context) = preview {
+        if let Some((context, background)) = preview {
             image = Some(preview_image(
                 book,
                 context,
+                background,
                 colors,
                 &drawing,
                 &presentation.resolve(&view.id),
@@ -529,7 +539,11 @@ fn arrangement_rules(
 }
 /// The statement, status, marks and evidence binding of an assurance-case
 /// element, in the order the inspector shows them.
-fn case_detail(out: &mut Text, element: CaseElement<'_>) -> Result<()> {
+fn case_detail(
+    out: &mut Text,
+    element: CaseElement<'_>,
+    sources: &case_outline::Sources<'_>,
+) -> Result<()> {
     out.raw("<p data-rgd-statement>")?;
     out.escaped(element.statement)?;
     out.raw("</p>")?;
@@ -571,9 +585,10 @@ fn case_detail(out: &mut Text, element: CaseElement<'_>) -> Result<()> {
         out.raw("</p>")?;
     }
     if let Some(evidence) = element.evidence {
-        out.raw("<dl class=\"rgd-evidence\" data-rgd-evidence><dt>Evidence</dt><dd><code>")?;
-        out.escaped(&evidence.path)?;
-        out.raw("</code></dd><dt>SHA-256</dt><dd><code>")?;
+        out.raw("<dl class=\"rgd-evidence\" data-rgd-evidence><dt>Evidence</dt><dd>")?;
+        let source = sources.get(evidence.path.as_str()).copied();
+        case_outline::citation(out, &evidence.path, source)?;
+        out.raw("</dd><dt>SHA-256</dt><dd><code>")?;
         out.escaped(&evidence.sha256)?;
         out.raw("</code></dd><dt>Kind</dt><dd>")?;
         out.escaped(&evidence.kind.replace('_', " "))?;
@@ -586,7 +601,7 @@ fn case_detail(out: &mut Text, element: CaseElement<'_>) -> Result<()> {
     Ok(())
 }
 /// Reader-facing kind for the inspector. Authored records keep the exact value.
-fn node_type(node: &Node) -> &'static str {
+pub(super) fn node_type(node: &Node) -> &'static str {
     match &node.data {
         NodeData::Component { role } => match role {
             Role::Backend => "Component",
@@ -616,7 +631,7 @@ fn node_type(node: &Node) -> &'static str {
             .map_or("Component", |element| element.kind.label()),
     }
 }
-fn relation_type(edge: &Edge) -> &'static str {
+pub(super) fn relation_type(edge: &Edge) -> &'static str {
     match edge
         .after
         .as_ref()
@@ -639,7 +654,7 @@ fn relation_type(edge: &Edge) -> &'static str {
         Relation::Challenges => "Challenges",
     }
 }
-fn base64(out: &mut Text, bytes: &[u8]) -> Result<()> {
+pub(super) fn base64(out: &mut Text, bytes: &[u8]) -> Result<()> {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     for chunk in bytes.chunks(3) {
         let a = chunk[0];
@@ -663,13 +678,22 @@ fn base64(out: &mut Text, bytes: &[u8]) -> Result<()> {
     }
     Ok(())
 }
+#[derive(Clone, Copy)]
+pub(super) enum Page {
+    Preview,
+    Interactive {
+        argument: bool,
+        scripts: [&'static str; 2],
+    },
+}
 pub(super) fn document(
     book: &Book,
     config: &Config,
     fragment: &[u8],
     maximum: u64,
-    interactive: bool,
+    page: Page,
 ) -> Result<Vec<u8>> {
+    let interactive = !matches!(page, Page::Preview);
     let mut out = Text::new(maximum);
     out.raw("<!doctype html><html lang=\"en\" data-rgd-appearance=\"")?;
     out.raw(match config.appearance {
@@ -692,6 +716,8 @@ pub(super) fn document(
     out.raw("</style></head><body class=\"rgd-document")?;
     if !interactive {
         out.raw(" rgd-preview-document")?;
+    } else if matches!(page, Page::Interactive { argument: true, .. }) {
+        out.raw(" rgd-argument")?;
     }
     out.raw("\">")?;
     if interactive {
@@ -701,12 +727,20 @@ pub(super) fn document(
     if interactive {
         out.raw("<header><h1>")?;
         out.escaped(&book.title)?;
-        out.raw("</h1></header>")?;
+        out.raw("</h1><p>")?;
+        out.content(&book.description)?;
+        out.raw("</p></header>")?;
     }
     out.raw(std::str::from_utf8(fragment).map_err(|_| invalid("fragment UTF-8"))?)?;
     out.raw("<footer>")?;
     if interactive {
-        out.raw("<nav aria-label=\"Exact diagram artifacts\"><a href=\"diagram-data.json\">Exact source JSON</a><a href=\"regen-diagram.json\">Native rendering receipt</a></nav>")?;
+        out.raw("<nav aria-label=\"Exact diagram artifacts\">")?;
+        if matches!(page, Page::Interactive { argument: true, .. }) {
+            out.raw("<a href=\"diagram-data.json\">Diagram source</a><a href=\"trace.json\">Case trace</a>")?;
+        } else {
+            out.raw("<a href=\"diagram-data.json\">Exact source JSON</a>")?;
+        }
+        out.raw("<a href=\"regen-diagram.json\">Native rendering receipt</a></nav>")?;
     }
     out.raw("<details><summary>Rendering and font information</summary><p>Space Grotesk and Exo 2 are embedded local SIL Open Font License masters. Technical text uses the platform monospace fallback. Geometry is generated from authored descriptions, not measured runtime state.</p>")?;
     for (family, notice) in FONT_NOTICES {
@@ -717,10 +751,11 @@ pub(super) fn document(
         out.raw("</pre></details>")?;
     }
     out.raw("</details></footer></main>")?;
-    if interactive {
+    if let Page::Interactive { scripts, .. } = page {
         out.raw("<script>")?;
-        out.raw(crate::viewport::COMPONENT_JS)?;
-        out.raw(COMPONENT_JS)?;
+        for script in scripts {
+            out.raw(script)?;
+        }
         out.raw("</script>")?;
     }
     out.raw("</body></html>")?;
@@ -743,6 +778,7 @@ fn font_styles(out: &mut Text) -> Result<()> {
 fn preview_image(
     book: &Book,
     context: &PreviewContext,
+    background: Background,
     colors: &palette::CompiledPalette,
     drawing: &canvas::Drawing,
     options: &crate::viewport::Presentation,
@@ -769,7 +805,9 @@ fn preview_image(
     font_styles(&mut out)?;
     out.escaped(COMPONENT_CSS)?;
     out.escaped(crate::viewport::COMPONENT_CSS)?;
-    out.raw("</style><rect width=\"100%\" height=\"100%\" fill=\"var(--rgd-paper)\"/><g class=\"rgd-book\" data-rgd-preview=\"\" id=\"")?;
+    out.raw("</style>")?;
+    background.write_svg(&mut out, "var(--rgd-paper)")?;
+    out.raw("<g class=\"rgd-book\" data-rgd-preview=\"\" id=\"")?;
     out.escaped(&book.id)?;
     out.raw("\" data-rgv-labels=\"")?;
     out.raw(
@@ -961,7 +999,7 @@ fn reader_colors(colors: &palette::CompiledPalette) -> Result<Vec<u8>> {
             styles: &colors.styles,
             views: &colors.views,
         },
-        1_048_576,
+        4_194_304,
     )
 }
 

@@ -218,7 +218,7 @@ impl Fixture {
         }
     }
     fn implementation(&self, adapter: &str, descriptor: &[u8]) -> Value {
-        json!({"adapter_id":adapter,"version":if adapter == "regen-build" {"2.0.0"} else {"1.0.0"},
+        json!({"adapter_id":adapter,"version":if adapter == "regen-build" {env!("CARGO_PKG_VERSION")} else {"1.0.0"},
             "package_sha256":self.package.sha256(),"descriptor_sha256":sha256(descriptor),
             "runtime_closure":{"sha256":sha256(&self.runtime),"bytes":self.runtime.len()}})
     }
@@ -392,7 +392,7 @@ impl Fixture {
         }
         let identity = ExecutionIdentity {
             adapter_id: "regen-build",
-            version: "2.0.0",
+            version: env!("CARGO_PKG_VERSION"),
             package: &self.package,
             descriptor: &self.descriptor,
             runtime_closure: &self.runtime,

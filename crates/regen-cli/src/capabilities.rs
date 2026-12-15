@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `regen capabilities`: one record of what this build offers
-//! (`regen.capabilities/1`), printed by the command and returned by the
+//! (`regen.capabilities/2`), printed by the command and returned by the
 //! `regen_capabilities` tool of `regen mcp` as the same bytes. It answers what
 //! an agent otherwise learns by provoking a refusal: whether a format is
 //! compiled in, which conversions are checked and what their inverse is, how
@@ -11,7 +11,7 @@
 use super::*;
 use serde_json::{Value, json};
 
-pub(super) const FORMAT: &str = "regen.capabilities/1";
+pub(super) const FORMAT: &str = "regen.capabilities/2";
 /// The protocol revisions `regen mcp` answers, newest first. The first is served statelessly; the others after `initialize`.
 pub(super) const PROTOCOLS: [&str; 3] = ["2026-07-28", "2025-11-25", "2025-06-18"];
 /// The most bytes one supplied artifact may hold, decoded.
@@ -26,8 +26,13 @@ pub(super) const DEFAULT_RESULT: usize = 32 << 10;
 pub(super) const MAX_INLINE: usize = 64 << 10;
 /// Calls that may wait while one runs.
 pub(super) const WAITING: usize = 4;
-/// The modes of `convert` and `normalize`, the default first. `tests/capabilities.rs` holds the names to what the commands accept.
-const MODES: [&str; 2] = ["full", "quick"];
+/// The evidence levels of the operations that take one, the default first: what a run keeps beside its product.
+/// `tests/capabilities.rs` holds the names to what the commands accept.
+fn levels() -> &'static [&'static str] {
+    const LEVELS: [&str; 3] = ["none", "summary", "complete"];
+    // `complete` writes a ZIP, which a build without `evidence-zip` refuses.
+    &LEVELS[..if cfg!(feature = "evidence-zip") { 3 } else { 2 }]
+}
 
 /// The feature that compiles in each format the commands always name; `format_cli::FEATURE_FORMATS` has it for
 /// the formats a feature adds. The names themselves are `format_cli::FORMATS`, the one list the parsing, the
@@ -44,6 +49,7 @@ const CORE_FEATURES: [(&str, &str); 6] = [
 const FEATURES: &[(&str, bool)] = &[
     ("imports", cfg!(feature = "imports")),
     ("site", cfg!(feature = "site")),
+    ("scss", cfg!(feature = "scss")),
     ("watch", cfg!(feature = "watch")),
     ("watch-http", cfg!(feature = "watch-http")),
     ("documentation", cfg!(feature = "documentation")),
@@ -60,12 +66,15 @@ const FEATURES: &[(&str, bool)] = &[
     ("sysml-json", cfg!(feature = "sysml-json")),
     ("graph", cfg!(feature = "graph")),
     ("diagram", cfg!(feature = "diagram")),
+    ("diagram-png", cfg!(feature = "diagram-png")),
     ("executable", cfg!(feature = "executable")),
     ("mcp", cfg!(feature = "mcp")),
     ("xml", cfg!(feature = "xml")),
+    ("sql", cfg!(feature = "sql")),
     ("xhtml", cfg!(feature = "xhtml")),
     ("highlight", cfg!(feature = "highlight")),
     ("fonts", cfg!(feature = "fonts")),
+    ("evidence-zip", cfg!(feature = "evidence-zip")),
 ];
 
 /// One operation: what it is called, how far it reaches, and how each frontend reaches it.
@@ -100,7 +109,7 @@ const fn operation(
     }
 }
 /// Every operation of the command line. The tools of `regen mcp` are the rows that name one, in this order.
-pub(super) const OPERATIONS: [Operation; 28] = [
+pub(super) const OPERATIONS: [Operation; 32] = [
     operation(
         "regen.capabilities",
         "examine",
@@ -146,7 +155,7 @@ pub(super) const OPERATIONS: [Operation; 28] = [
         "examine",
         "regen measure",
         Some("regen_measure"),
-        &["regen.transformation-metrics/1", "regen.mcp-measure/1"],
+        &["regen.transformation-metrics/2", "regen.mcp-measure/1"],
         None,
     ),
     operation(
@@ -154,7 +163,10 @@ pub(super) const OPERATIONS: [Operation; 28] = [
         "examine",
         "regen measure --cases",
         Some("regen_measure_set"),
-        &["regen.transformation-metrics-set/1"],
+        &[
+            "regen.transformation-metrics-set/2",
+            "regen.mcp-measure-set/1",
+        ],
         None,
     ),
     operation(
@@ -162,7 +174,7 @@ pub(super) const OPERATIONS: [Operation; 28] = [
         "examine",
         "regen trace",
         Some("regen_trace"),
-        &["regen.element-trace/1"],
+        &["regen.element-trace/2"],
         None,
     ),
     operation(
@@ -191,7 +203,7 @@ pub(super) const OPERATIONS: [Operation; 28] = [
             "examine",
             "regen measure --time",
             None,
-            &["regen.transformation-metrics/1"],
+            &["regen.transformation-metrics/2", "regen.timing/1"],
             None,
         )
     },
@@ -208,7 +220,7 @@ pub(super) const OPERATIONS: [Operation; 28] = [
         "write",
         "regen roundtrip",
         None,
-        &["regen.roundtrip/1"],
+        &["regen.roundtrip/2"],
         None,
     ),
     operation(
@@ -275,7 +287,23 @@ pub(super) const OPERATIONS: [Operation; 28] = [
         "write",
         "regen diagram",
         None,
-        &[],
+        &[
+            "regen.diagram-publication/1",
+            "regen.diagram-exchange/1",
+            "regen.diagram/1",
+        ],
+        Some("diagram"),
+    ),
+    operation(
+        "regen.gsn",
+        "write",
+        "regen gsn",
+        None,
+        &[
+            "regen.gsn-publication/1",
+            "regen.gsn-trace/1",
+            "regen.diagram/1",
+        ],
         Some("diagram"),
     ),
     operation(
@@ -330,6 +358,30 @@ pub(super) const OPERATIONS: [Operation; 28] = [
         &[],
         None,
     ),
+    operation(
+        "regen.evidence-list",
+        "examine",
+        "regen evidence list",
+        None,
+        &[evidence_cli::LIST_FORMAT],
+        Some("evidence-zip"),
+    ),
+    operation(
+        "regen.evidence-read",
+        "examine",
+        "regen evidence read",
+        None,
+        &[],
+        Some("evidence-zip"),
+    ),
+    operation(
+        "regen.evidence-unpack",
+        "write",
+        "regen evidence unpack",
+        None,
+        &[],
+        Some("evidence-zip"),
+    ),
 ];
 
 /// The compile-time feature selection of this binary, in record order.
@@ -352,6 +404,9 @@ pub(super) fn format_names() -> Vec<&'static str> {
         .map(|(name, _)| *name)
         .collect();
     for &(name, _) in format_cli::FEATURE_FORMATS {
+        if !cfg!(feature = "sql") && matches!(name, "sql-pg" | "sql-sqlite") {
+            continue;
+        }
         if !names.contains(&name) {
             names.push(name);
         }
@@ -399,12 +454,14 @@ pub(super) fn package_sha256(limits: &Limits) -> Result<String> {
     let package = build::host::observe_running_package(limits.stream_bytes)?;
     Ok(OBSERVED.get_or_init(|| package.sha256().to_owned()).clone())
 }
-/// The conversions of `format_cli::conversions` between formats this build reads, each with its declared inverse and whether it has a rule table.
+/// The model and file path describe conversion without evidence, not the retention
+/// policy of a provider, a measurement or an inline result.
 fn conversions() -> Vec<Value> {
-    crate::format_cli::conversions().into_iter().filter_map(|(mode, from, to)| {
-        let (source, target) = (crate::format_cli::profile(from).ok()?, crate::format_cli::profile(to).ok()?);
+    format_cli::available_conversions().map(|(route, plain, from, to)| {
+        let (mode, source, target) = route.key();
         let table = regen_formats::rules::adapter(mode, source, target);
-        Some(json!({"mode":mode,"from":from,"to":to,"inverse":table.and_then(|table| table.round_trip).map(|trip| trip.inverse),"rule_table":table.is_some()}))
+        json!({"mode":mode,"from":from,"to":to,"inverse":table.and_then(|table| table.round_trip).map(|trip| trip.inverse),"rule_table":table.is_some(),
+            "representation":{"model":route.model(),"plain":plain.name()}})
     }).collect()
 }
 /// The record. It holds nothing of the host but the digest of the executable.
@@ -416,6 +473,22 @@ pub(super) fn record(limits: &Limits) -> Result<Value> {
     let operations: Vec<Value> = OPERATIONS.iter().map(|operation| {
         let mut entry = json!({"id":operation.id,"class":operation.class,"deterministic":operation.deterministic,"cli":operation.cli,"mcp":operation.mcp.filter(|_| cfg!(feature = "mcp")),"records":operation.records});
         if let Some(feature) = operation.feature.filter(|feature| !enabled(feature)) { entry["available"] = json!(false); entry["requires"] = json!(format!("feature {feature}")); }
+        // An operation with evidence levels lists what it can keep beside its product, on each transport it has.
+        if matches!(operation.id, "regen.convert" | "regen.normalize" | "regen.measure" | "regen.measure-set"
+            | "regen.measure-time" | "regen.explore" | "regen.trace" | "regen.roundtrip") {
+            let served = entry.get("mcp").is_some_and(|tool| !tool.is_null());
+            if let Some(fields) = entry.as_object_mut() {
+                fields.insert("evidence".into(), json!({"cli":levels(),"mcp":if served { levels() } else { &[][..] }}));
+            }
+        }
+        if operation.id == "regen.diagram"
+            && cfg!(feature = "diagram")
+            && let Some(fields) = entry.as_object_mut()
+        {
+            fields.insert("sources".into(), json!(diagram_cli::SOURCES));
+            fields.insert("targets".into(), json!(diagram_cli::TARGETS));
+            fields.insert("projections".into(), json!(["topology"]));
+        }
         if operation.id == "regen.map" && let Some(fields) = entry.as_object_mut() {
             fields.insert("mappings".into(), json!({"clippy-jsonl":cfg!(feature="imports"),"sarif":cfg!(feature="imports"),"junit":cfg!(all(feature="imports",feature="xml"))}));
         }
@@ -447,16 +520,24 @@ pub(super) fn record(limits: &Limits) -> Result<Value> {
         .iter().map(|(format, bytes)| json!({"format":format,"id":serde_json::from_slice::<Value>(bytes).ok().and_then(|schema| schema["$id"].as_str().map(str::to_owned)),"sha256":sha256(bytes),"bytes":bytes.len()})).collect();
     // What a requirements format reads beside its artifact: the role, the option that binds it and the member that supplies it.
     let resources: Vec<Value> = regen_formats::RESOURCE_ROLES.iter().zip(crate::format_cli::RESOURCE_OPTIONS).map(|(role, option)| json!({"role":role,"cli":option,"mcp":option.trim_start_matches("--").replace('-', "_")})).collect();
+    // The table mapping of json-rows-to-sql is bound by the same option and member as a requirements mapping.
+    #[cfg(feature = "sql")]
+    let resources = {
+        let mut resources = resources;
+        resources.push(json!({"role":"sql-tables","cli":"--mapping","mcp":"mapping","conversion":regen_formats::sql::FROM_ROWS}));
+        resources
+    };
     Ok(
         json!({"format":FORMAT,"product":"regen","version":env!("CARGO_PKG_VERSION"),"package_sha256":package_sha256(limits)?,
         "features":FEATURES.iter().filter(|(_, compiled)| *compiled).map(|(name, _)| *name).collect::<Vec<_>>(),
         "protocol":{"mcp":if cfg!(feature = "mcp") { &PROTOCOLS[..] } else { &PROTOCOLS[..0] }},
         "limits":{"artifact_bytes":MAX_ARTIFACT,"request_bytes":MAX_MESSAGE,"result_bytes":MAX_MESSAGE,"default_result_bytes":DEFAULT_RESULT,"inline_bytes":MAX_INLINE,"artifacts":MAX_ARTIFACTS,"running":1,"waiting":WAITING,"capacities":["bounded","large"]},
         "digest_spelling":"hex","views":{"detail":["summary","full"],"summary_format":crate::views::FORMAT},
-        "operations":operations,"formats":formats,"conversions":conversions(),"resources":resources,
-        // `convert` and `normalize` run full, or quick without the per-unit dispositions and provenance; the server returns those records and runs full.
-        "modes":{"cli":MODES,"mcp":&MODES[..usize::from(cfg!(feature = "mcp"))]},
-        // The form of a run's per-unit records: per unit up to a source size, compact above it or where asked; and the names they are installed under.
+        "operations":operations,"formats":formats,"conversions":conversions(),"chains":format_cli::chain::available().collect::<Vec<_>>(),"resources":resources,
+        // What `convert` and `normalize` keep beside the result: the levels, the default, and where each transport takes them.
+        "evidence":{"levels":levels(),"default":"none","cli":"--evidence","mcp":cfg!(feature = "mcp").then_some("evidence"),
+            "environment":regen_core::evidence::ENVIRONMENT,"companions":format_cli::COMPANION_FILES},
+        // The form of the per-unit records of `measure`, `roundtrip` and `trace`: per unit up to a source size, compact above it or where asked; and the names they are installed under.
         "records":{"selection":["auto","compact"],"per_unit_source_bytes":regen_formats::records::PER_UNIT_SOURCE_BYTES,"files":crate::format_cli::RECORD_FILES},"schemas":schemas}),
     )
 }

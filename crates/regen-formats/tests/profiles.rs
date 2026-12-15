@@ -342,7 +342,7 @@ fn conversions_into_json_write_the_json_formatters_exact_bytes() {
 }
 #[cfg(feature = "toml")]
 #[test]
-fn ta07_20_toml11_typed_precision_and_all_container_forms() {
+fn ta07_20_toml11_typed_precision_and_all_container_forms() -> regen_core::Result<()> {
     for source in [
         "",
         "s = \"\\x41\\e\"\nwhen = 1979-05-27T07:32Z\nlocal = 07:32\nsettings = {\n enabled = false,\n}\n",
@@ -354,17 +354,14 @@ fn ta07_20_toml11_typed_precision_and_all_container_forms() {
         roundtrip(Profile::Toml, source.as_bytes());
     }
     let source = b"t=07:32:00.12345678901234567890\nf=0.123456789012345678901\n";
-    let document = regen_formats::toml::Document::parse(source, &Limits::bounded()).unwrap();
-    let value = document.root().get("t").unwrap().as_value().unwrap();
-    match document.scalar(value).unwrap().unwrap() {
-        regen_formats::toml::Scalar::Datetime(value) => {
-            assert_eq!(value.fraction, "12345678901234567890")
-        }
-        _ => panic!("lost datetime type"),
-    }
-    let value = document.root().get("f").unwrap().as_value().unwrap();
+    let document = regen_formats::toml::Document::parse(source, &Limits::bounded())?;
     assert!(matches!(
-        document.scalar(value).unwrap(),
+        document.scalar(&document.root()["t"])?,
+        Some(regen_formats::toml::Scalar::Datetime(value))
+            if value.fraction == "12345678901234567890"
+    ));
+    assert!(matches!(
+        document.scalar(&document.root()["f"])?,
         Some(regen_formats::toml::Scalar::Float(
             regen_formats::toml::ExactFloat::Finite("0.123456789012345678901")
         ))
@@ -382,6 +379,7 @@ fn ta07_20_toml11_typed_precision_and_all_container_forms() {
             "{invalid}"
         );
     }
+    Ok(())
 }
 #[cfg(feature = "toml")]
 #[test]

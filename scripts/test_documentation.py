@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Source-owned documentation custody, links and native environment admission boundaries."""
 import base64
+from contextlib import redirect_stderr
+import gzip
 import hashlib
 import io
 import json
@@ -26,7 +28,7 @@ import documentation_notices
 # assembled by a shell, and Markdown synthesized by a template are not executable evidence.
 FORMAT_FEATURE = {"reqif": "reqif", "rst": "rst", "rst-needs": "rst", "needs-json": "rst",
                   "sysml": "sysml", "sysml-json": "sysml-json", "csv": "csv", "html": "html-convert",
-                  "xml": "xml", "xhtml": "xhtml"}
+                  "xml": "xml", "xhtml": "xhtml", "sql-pg": "sql", "sql-sqlite": "sql"}
 SHOWCASE = {
     "supplier-export": "inputs/requirements/projects/satellite",
     "specification-to-model": "inputs/requirements/projects/medical",
@@ -63,8 +65,17 @@ def command_features(command):
                 return {"xml"}
     if operation != "rules" and "--input " not in args:
         return set()
-    names = re.findall(r"--(?:from|to|via|format)(?:=|\s+)([\w-]+)", args)
-    return {FORMAT_FEATURE[name] for name in names if name in FORMAT_FEATURE}
+    if operation == "diagram" and re.search(r"--to(?:=|\s+)png\b", args):
+        return {"diagram-png"}
+    routes = re.findall(r"--(?:from|to|via|format)(?:=|\s+)([\w,-]+)", args)
+    features = {FORMAT_FEATURE[name] for route in routes for name in route.split(",") if name in FORMAT_FEATURE}
+    if mode := re.search(r"--conversion(?:=|\s+)([\w-]+)", args):
+        if mode[1] == "reqif-to-needs-config":
+            features.add("rst")
+        elif mode[1] in {"json-records-to-requirements", "requirements-to-json-records",
+                         "json-table-to-requirements", "jsonl-table-to-requirements", "csv-table-to-requirements"}:
+            features.add("requirements")
+    return features
 
 
 def page_features(text, includes):
@@ -81,7 +92,7 @@ def page_features(text, includes):
             include = includes[body]
             path = documentation.ROOT / (include.get("source") or include["template"])
             found.update(page_features(path.read_text(encoding="utf-8"), {}))
-        elif kind in ("sh", "bash", "shell", "powershell", "console"):
+        elif kind in ("sh", "bash", "shell", "powershell", "pwsh", "ps1", "console"):
             for command in re.sub(r"[\\`]\n\s*", " ", body).splitlines():
                 found.update(command_features(command))
                 if "examples/transformations/run.py " in command:
@@ -95,6 +106,12 @@ def page_features(text, includes):
     # Short additions to the runner command in the same recipe.
     if "examples/transformations/run.py " in text:
         found.update(re.findall(r"add `--group (graph|csv|xml|html-convert|sysml-json)`", prose))
+    # Record and table mappings need the requirements view even with JSON endpoints.
+    # The guide enables it with rst when no other example already selects it.
+    if "requirements" in found:
+        found.remove("requirements")
+        if found.isdisjoint({"reqif", "rst", "sysml", "sysml-json"}):
+            found.add("rst")
     if "sysml-json" in found:
         found.discard("sysml")
     if "xhtml" in found:
@@ -111,8 +128,11 @@ class DocumentationBoundary(unittest.TestCase):
                     for member in members}
         actual = {}
         page = (root / "docs/agents/features.md").read_text(encoding="utf-8")
-        for section in page.split("\n## ")[1:]:
+        for section in re.split(r"^#{2,3} ", page, flags=re.M)[1:]:
             heading, body = section.split("\n", 1)
+            heading = heading.replace("`", "")
+            if heading in expected:
+                actual[heading] = set()
             if "| Feature |" not in body:
                 continue
             for row in re.findall(r"^\| `([^`]+)`([^\n]*)", body, re.M):
@@ -151,6 +171,14 @@ regen convert --from xml --to xhtml --input page.xml --output document
 ```
 """
         self.assertEqual(page_features(text, {}), {"sysml-json", "xhtml"})
+
+    def test_named_table_mapping_needs_a_requirements_reader_beyond_the_csv_route(self):
+        command = "regen convert --from csv --to json --input readings.csv --output model"
+        mapped = command + " --conversion csv-table-to-requirements --mapping mapping.json"
+        self.assertEqual(page_features(f"`{command}`", {}), {"csv"})
+        self.assertEqual(page_features(f"`{mapped}`", {}), {"csv", "rst"})
+        text = f"`{mapped}`\n`regen convert --from reqif --to json --input spec.reqif --output items`"
+        self.assertEqual(page_features(text, {}), {"csv", "reqif"})
 
     def test_report_figure_follows_the_mapped_fields(self):
         module = runpy.run_path(str(documentation.ROOT / "examples/transformations/showcases/imports.py"))
@@ -238,8 +266,8 @@ regen convert --from xml --to xhtml --input page.xml --output document
         source = documentation.binding(self.stage / "example.rs.txt")
         node = {"id": "Sn4", "data": {"kind": "solution", "evidence": {"path": "example.rs", "sha256": source["sha256"]}}}
 
-        def check(url):
-            view = {"nodes": [node], "notes": [f"[example.rs]({url})"]}
+        def check(url, label="example.rs"):
+            view = {"id": "case", "nodes": [node], "notes": [f"[{label}]({url})"]}
             page = "```regen-diagram\n" + json.dumps({"views": [view]}) + "\n```"
             copies = documentation.check_case_evidence(page, {"example.rs": source})
             documentation.check_case_copies(self.stage, copies)
@@ -248,6 +276,11 @@ regen convert --from xml --to xhtml --input page.xml --output document
             with self.assertRaisesRegex(RuntimeError, "Sn4: example.rs: link to"):
                 check(wrong)
         check("../assets/source/example.rs.txt")
+        check("../assets/source/example.rs.txt", "Implementation (example.rs)")
+        with self.assertRaisesRegex(RuntimeError, "label must name the linked file"):
+            check("../assets/source/example.rs.txt", "Implementation (other.rs)")
+        with self.assertRaisesRegex(RuntimeError, "name a file cited by a solution"):
+            check("../assets/source/another/example.rs.txt", "Implementation (example.rs)")
         self.put("example.rs.txt", "different\n")
         with self.assertRaisesRegex(RuntimeError, "Sn4: example.rs: retain the cited bytes"):
             check("../assets/source/example.rs.txt")
@@ -260,19 +293,42 @@ regen convert --from xml --to xhtml --input page.xml --output document
                 documentation.build(self.root / "guide", profile="full", diagram_model_bundle=self.root / "bundle")
             command.assert_not_called()
 
-    def test_reading_order_checks_the_next_title_as_well_as_its_link(self):
-        rows = [{"slug": "", "source": "docs/start.md", "title": "Start"},
-                {"slug": "map", "source": "docs/map.md", "title": "Map"}]
-        home = ('<html data-guide-group="read"><p class="nav-group" id="nav-read">Read</p><ul>'
+    def test_invalid_assembly_evidence_is_refused_before_any_work(self):
+        with patch.object(documentation, "retain_sources", side_effect=AssertionError("no work before the selection is checked")):
+            for level in ("summary", "full", ""):
+                with self.subTest(level=level), self.assertRaisesRegex(RuntimeError, "complete records or none"):
+                    documentation.build(self.root / "guide", profile="guide", evidence=level)
+        self.assertFalse((self.root / "guide").exists())
+
+    def test_assembly_inventory_matches_the_requested_records(self):
+        for level in ("none", "complete"):
+            with self.subTest(level=level):
+                output = self.root / level
+                documentation.build(output, profile="guide", evidence=level)
+                manifest = json.loads((output / "ASSEMBLY.json").read_bytes())
+                actual = documentation.inventory(output)
+                del actual["ASSEMBLY.json"]
+                self.assertEqual(manifest["files"], actual)
+                self.assertIn("guide/index.html", actual)
+                for path in ("adapter.json", "guide/regen-site.json", "guide/offline-packet.json", "native-inputs/site.json"):
+                    self.assertEqual(path in actual, level == "complete", path)
+                self.assertEqual(any(path.startswith("guide/regen-site-pages/") for path in actual), level == "complete")
+
+    def test_reading_order_checks_destinations_titles_badges_and_tracks_without_pagers(self):
+        rows = [{"slug": "", "id": "home", "title": "Start"},
+                {"slug": "map", "id": "map", "title": "Map"},
+                {"slug": "agent", "id": "agent", "title": "Agents: Start"}]
+        home = ('<html data-guide-group="read"><nav aria-label="Documentation">'
+                '<p class="nav-group" id="nav-read">Read</p><ul>'
                 '<li><a href="index.html">Start</a></li><li><a href="map/index.html">Map</a></li></ul>'
+                '<details class="guide-agents"><a href="agent/index.html">Start</a></details></nav>'
+                '<a class="badge group-place" href="map&#x2F;index.html#map-read">Read</a>'
                 '<table aria-label="Reference table: Read the guide in order">'
-                '<tr><td>Read</td><td><a href="index.html">Start</a></td></tr>'
-                '<tr><td></td><td><a href="map/index.html">Map</a></td></tr></table>'
-                '<nav class="page-pager"><a href="map/index.html">Next: Map</a></nav>'
-                '<h2 id="next">Next</h2><p>Continue to <a href="map/index.html">{title}</a>.</p>')
-        map_page = '<html{state}><nav class="page-pager"><a href="../index.html">Start</a></nav>'
+                '<tr><td>Read</td><td><a href="index.html">Start</a></td><td>Introduction</td></tr>'
+                '<tr><td></td><td><a href="map/index.html">Map</a></td><td>Stations</td></tr></table>')
+        map_page = '<html{state}><a class="badge group-place" href="index.html#map-read">Read</a>'
         self.put("guide/map/index.html", map_page.format(state=' data-guide-group="read"'))
-        self.put("guide/index.html", home.format(title="Map"))
+        self.put("guide/index.html", home)
         self.put("index.html", '<a class="explore-entry" href="guide/map/index.html"><span data-guide-group="read">Map</span></a>')
         documentation.check_reading_order(self.stage, rows)
         for state in (' data-guide-group="other"', '', ' data-guide-group="read" data-guide-group="other"'):
@@ -281,9 +337,17 @@ regen convert --from xml --to xhtml --input page.xml --output document
                 with self.assertRaisesRegex(RuntimeError, r"guide/map/index\.html: set the page's guide group to 'read'"):
                     documentation.check_reading_order(self.stage, rows)
         self.put("guide/map/index.html", map_page.format(state=' data-guide-group="read"'))
-        self.put("guide/index.html", home.format(title="Glossary"))
-        with self.assertRaisesRegex(RuntimeError, "next page's route and title"):
-            documentation.check_reading_order(self.stage, rows)
+        for changed, reason in (
+                (home.replace('>Map</a></td>', '>Glossary</a></td>'), 'reading table'),
+                (home.replace('map/index.html">Map</a></li>', 'index.html">Map</a></li>'), 'route and title'),
+                (home.replace('#map-read', '#map-other'), 'badge'),
+                (home.replace('agent/index.html', 'index.html'), 'agent disclosure'),
+                (home + '<nav class="page-pager"><a href="map/index.html">Map</a></nav>', 'redundant pager'),
+                (home + '<h2 id="next">Next</h2><p>Continue.</p>', 'Next section')):
+            with self.subTest(reason=reason):
+                self.put("guide/index.html", changed)
+                with self.assertRaisesRegex(RuntimeError, reason):
+                    documentation.check_reading_order(self.stage, rows)
 
     def test_no_source_scope_drops_only_source_anchors_whose_page_is_absent(self):
         api = self.stage / "api"
@@ -400,6 +464,12 @@ regen convert --from xml --to xhtml --input page.xml --output document
         self.assertEqual(inline["outcome"], "external_not_fetched")
         self.assertEqual((self.stage / "index.html").read_bytes(), original.encode())
 
+    def test_missing_guide_attachment_is_a_required_publication_failure(self):
+        self.put("index.html", '<span data-regen-missing="kit.pdf">[Missing attachment: kit.pdf]</span>')
+        with self.assertRaisesRegex(documentation.LinkAuditFailure, "incomplete guide: supply kit.pdf") as failure:
+            documentation.check_links(self.stage, documentation.inventory(self.stage))
+        self.assertEqual(failure.exception.report["counts"]["required_failure"], 1)
+
     def test_embedded_reference_capture_does_not_hide_url_parse_errors(self):
         self.put("index.html", '<img src="data://[broken" alt="Invalid URI">')
         with self.assertRaises(documentation.LinkAuditFailure) as failure:
@@ -419,7 +489,7 @@ regen convert --from xml --to xhtml --input page.xml --output document
 
     def test_all_actual_packages_have_reading_and_api_population(self):
         rows, packages, targets = documentation.pages()
-        self.assertEqual(len(packages), 10)
+        self.assertEqual(len(packages), 11)
         self.assertEqual({row["title"] for row in rows if row["id"].startswith("crate-")}, set(packages))
         self.assertEqual(set(targets), set(packages))
         self.assertEqual(targets["regen-cli"], "regen")
@@ -450,6 +520,13 @@ regen convert --from xml --to xhtml --input page.xml --output document
                 for flag in absent:
                     self.assertNotIn(flag, arguments)
                 self.assertEqual("--cfg regen_api_no_source" in flags, scope == "public")
+                if scope == "public":
+                    self.assertNotIn("--workspace", arguments)
+                    _, names, targets = documentation.pages()
+                    selected = [arguments[i + 1] for i, key in enumerate(arguments) if key == "--package"]
+                    self.assertCountEqual(selected, set(names) - documentation.binary_only(names, targets))
+                else:
+                    self.assertIn("--workspace", arguments)
         with self.assertRaisesRegex(RuntimeError, "full profile only"):
             documentation.build(self.root / "guide-public", profile="guide", api_scope="public")
 
@@ -467,15 +544,16 @@ regen convert --from xml --to xhtml --input page.xml --output document
         portal = (documentation.ROOT / "examples/documentation/api.html").read_text(encoding="utf-8")
         self.assertEqual(portal.count(documentation.PORTAL_PRIVATE_SCOPE), 1)
         self.assertEqual(portal.count(documentation.PORTAL_BINARY_ITEM), 1)
-        # The public portal claims no dependency documentation and no ten package APIs.
+        # The public portal claims no dependency documentation or binary APIs.
         public = documentation.public_portal(portal)
-        for claim in ("All ten", "Dependency documentation", "LINKS.json", "private implementation items included",
+        for claim in ("All package APIs", "Dependency documentation", "LINKS.json", "private implementation items included",
                       documentation.PORTAL_BINARY_ITEM):
             self.assertNotIn(claim, public)
         self.assertIn(documentation.PORTAL_PUBLIC_SCOPE, public)
         self.assertIn("<h1>Public package APIs</h1>", public)
+        self.assertIn('href="../guide/reference/index.html"', public)
         with self.assertRaises(RuntimeError):
-            documentation.public_portal(portal.replace("<h1>All ten package APIs</h1>", "<h1>APIs</h1>"))
+            documentation.public_portal(portal.replace("<h1>All package APIs</h1>", "<h1>APIs</h1>"))
         _, names, targets = documentation.pages()
         self.assertEqual(documentation.binary_only(names, targets), {"regen-cli"})
 
@@ -537,6 +615,36 @@ regen convert --from xml --to xhtml --input page.xml --output document
         self.assertEqual(result["counts"]["verified_local"], 4)
         self.assertEqual(result["counts"]["external_not_fetched"], 0)
         self.assertEqual(result["browser_behavior"], "not_run")
+
+    def test_srcset_keeps_each_url_including_the_comma_in_a_data_uri(self):
+        data = "data:image/png;base64,AA=="
+        for name in ("a.png", "b.png"):
+            self.put(name, "")
+        for srcset, expected in ((f"{data} 1x, b.png 2x", [data, "b.png"]),
+                                 ("a.png, b.png", ["a.png", "b.png"]),
+                                 (f"{data}, b.png 2x", [data, "b.png"])):
+            with self.subTest(srcset=srcset):
+                self.put("index.html", f'<img srcset="{srcset}">')
+                rows = []
+                documentation.check_links(self.stage, documentation.inventory(self.stage), observe=rows.append)
+                self.assertEqual([(r["outcome"], r.get("target") or r["embedded_url"]["sha256"]) for r in rows],
+                                 [("external_not_fetched", hashlib.sha256(data.encode()).hexdigest())
+                                  if url == data else ("verified_local", url) for url in expected])
+
+    def test_still_and_motion_sources_are_required_local_resources(self):
+        self.put("index.html", '<img data-still-src="still.png" data-motion-src="motion.png">')
+        for name in ("still.png", "motion.png"):
+            self.put(name, "")
+        rows = []
+        documentation.check_links(self.stage, documentation.inventory(self.stage), observe=rows.append)
+        self.assertCountEqual([(r["kind"], r["outcome"], r["target"]) for r in rows],
+                              [("resource", "verified_local", name) for name in ("still.png", "motion.png")])
+        for name in ("still.png", "motion.png"):
+            with self.subTest(missing=name):
+                (self.stage / name).unlink()
+                with self.assertRaisesRegex(documentation.LinkAuditFailure, f"missing local resource: {re.escape(name)}"):
+                    documentation.check_links(self.stage, documentation.inventory(self.stage))
+                self.put(name, "")
 
     def test_fragment_selection_prefers_raw_id_then_decodes_once(self):
         self.put("index.html", '<a href="#part%20name">Raw</a><a href="#Gr%C3%BC%C3%9Fe">Unicode</a><a href="#part%2520name">Once</a><h2 id="part%20name">Raw target</h2><h2 id="part name">Decoded target</h2><h2 id="Grüße">Unicode target</h2>')
@@ -733,6 +841,8 @@ regen convert --from xml --to xhtml --input page.xml --output document
         (source / "LICENSE").write_bytes(b"Original license fixture\n")
         (source / "docs/__pycache__").mkdir()
         (source / "docs/__pycache__/private.pyc").write_bytes(b"not selected")
+        (source / "docs/.dd-12/.cargo").mkdir(parents=True)
+        (source / "docs/.dd-12/.cargo/config.toml").write_bytes(b"local build overlay")
         # A local materialization of pinned upstream test material never enters the source archive.
         (source / "docs/.regen-upstream/commonmark").mkdir(parents=True)
         (source / "docs/.regen-upstream/commonmark/spec.txt").write_bytes(b"materialized third-party material")
@@ -743,6 +853,48 @@ regen convert --from xml --to xhtml --input page.xml --output document
         import tarfile
         with tarfile.open(self.stage / "source.tar.gz", "r:gz") as archive:
             self.assertEqual(archive.extractfile("docs/page.md").read(), b"# Exact\r\n\r\nfalse 0 null\r\n")
+
+    def test_the_compressing_writer_gives_the_bytes_of_direct_compression(self):
+        chunks = [os.urandom(size) for size in (512, 10240, 1, 65536, 3)] + [b"\0" * 70000, b"text " * 999]
+        direct, piped = io.BytesIO(), io.BytesIO()
+        with gzip.GzipFile(fileobj=direct, mode="wb", filename="", mtime=0) as stream:
+            for chunk in chunks:
+                stream.write(chunk)
+        with gzip.GzipFile(fileobj=piped, mode="wb", filename="", mtime=0) as stream:
+            writer = documentation.CompressingWriter(stream)
+            for chunk in chunks:
+                writer.write(chunk)
+            self.assertEqual(writer.tell(), sum(map(len, chunks)))
+            writer.close()
+        self.assertEqual(piped.getvalue(), direct.getvalue())
+
+    def test_documents_scanned_in_workers_match_one_process(self):
+        for n in range(70):
+            self.put(f"page-{n}.html", f'<h1 id="top-{n}">Page</h1><a href="page-{(n + 1) % 70}.html#top-{(n + 1) % 70}">Next</a>'
+                                        f'<p style="background: url(\'image-{n}.svg\')">x</p><svg><rect fill="url(#g{n})"/></svg>')
+        self.put("page-7.html", '<meta http-equiv="refresh" content="soon">')
+        self.put("page-8.html", '<p style="color: /*">x</p>')
+        names = sorted(path.name for path in self.stage.glob("*.html"))
+        serial = {name: documentation.scan_document(str(self.stage / name)) for name in names}
+        scanned = dict(zip(names, documentation.scan_documents(self.stage, names), strict=True))
+        self.assertEqual(scanned.keys(), serial.keys())
+        for name in names:
+            if isinstance(serial[name], BaseException):
+                self.assertEqual((type(scanned[name]), str(scanned[name])), (type(serial[name]), str(serial[name])))
+            else:
+                self.assertEqual(scanned[name], serial[name])
+        self.assertIsInstance(scanned["page-7.html"], RuntimeError)
+        self.assertRegex(str(scanned["page-8.html"]), "unterminated CSS comment")
+        self.assertEqual(scanned["page-1.html"].references,
+                         [("page-2.html#top-2", "navigation"), ("image-1.svg", "resource"), ("#g1", "resource")])
+
+    def test_text_without_a_css_reference_spelling_yields_none(self):
+        self.assertEqual(list(documentation.css_urls("color: red; fill: #fff")), [])
+        self.assertEqual(list(documentation.css_urls("background: URL(a.svg)")), ["a.svg"])
+        self.assertEqual(list(documentation.css_urls("@IMPORT 'b.css';")), ["b.css"])
+        for malformed, cause in [("/* no end", "comment"), ("color: 'red", "string")]:
+            with self.subTest(malformed=malformed), self.assertRaisesRegex(RuntimeError, f"unterminated CSS {cause}"):
+                list(documentation.css_urls(malformed))
 
     def test_source_archive_includes_only_approved_brand_files(self):
         source = self.root / "source"
@@ -974,6 +1126,40 @@ regen convert --from xml --to xhtml --input page.xml --output document
                 streams.append(delivered)
         self.assertEqual(sum(stream.records for stream in streams), complete["counts"]["total"])
         self.assertEqual(sum(stream.bytes for stream in streams), sum(sizes.values()))
+
+    def test_guide_build_reuses_cargo_target_dir_when_configured(self):
+        fallback = self.root / "work" / "cargo"
+        shared = self.root / "shared-target"
+        self.assertEqual(documentation.guide_target_dir({}, fallback), fallback)
+        self.assertEqual(documentation.guide_target_dir({"CARGO_TARGET_DIR": "   "}, fallback), fallback)
+        self.assertEqual(documentation.guide_target_dir({"CARGO_TARGET_DIR": str(shared)}, fallback), shared)
+
+        class StopBeforeRun(RuntimeError):
+            pass
+
+        def capture_target_dir(env_override):
+            seen = []
+
+            def fake_run(command, **kwargs):
+                seen.append(command)
+                raise StopBeforeRun()
+
+            with patch.dict(os.environ, env_override, clear=False), \
+                    patch.object(documentation, "retain_sources", return_value={}), \
+                    patch.object(documentation, "check_case_evidence", return_value=[]), \
+                    patch.object(documentation.subprocess, "run", side_effect=fake_run):
+                if "CARGO_TARGET_DIR" not in env_override:
+                    os.environ.pop("CARGO_TARGET_DIR", None)
+                with redirect_stderr(io.StringIO()), self.assertRaises(StopBeforeRun):
+                    documentation.build(self.root / f"out-{len(env_override)}", profile="guide")
+            self.assertEqual(len(seen), 1)
+            command = seen[0]
+            return Path(command[command.index("--target-dir") + 1])
+
+        self.assertEqual(capture_target_dir({"CARGO_TARGET_DIR": str(shared)}), shared)
+        fallback_used = capture_target_dir({})
+        self.assertEqual(fallback_used.name, "cargo")
+        self.assertEqual(fallback_used.parent.parent, self.root)
 
     def test_api_scope_admission_rejects_ambiguity_and_unscoped_upstream(self):
         for roots in [("api/", "api/"), ("api/", "api/nested/"), ("../api/",), ("/api/",), ("api",)]:

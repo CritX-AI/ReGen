@@ -43,6 +43,68 @@ fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 #[test]
+fn identifier_routes_tokens_and_normalized_byte_budget() -> Result<()> {
+    for s in ["R1", "T-", "REQ_1", &format!("R{}", "0".repeat(127))] {
+        assert!(Identifiers::valid(s), "{s}");
+    }
+    for s in [
+        "",
+        "R",
+        "123",
+        "R A",
+        "x.y",
+        "α1",
+        "_A2",
+        &format!("R{}", "0".repeat(128)),
+    ] {
+        assert!(!Identifiers::valid(s), "{s}");
+    }
+    let ids = BTreeMap::from([("REQ_1".into(), 0)]);
+    for path in [
+        "https://example.test/",
+        "/index.html",
+        "a#b",
+        "bad/../x",
+        "a\\b",
+    ] {
+        assert!(Identifiers::new(&ids, vec![path.into()], 128).is_err());
+    }
+    let links = Identifiers::new(&ids, vec![String::new()], 50)?;
+    assert_eq!(
+        links
+            .annotate("REQ_10 xREQ_1 a.REQ_1 REQ_1/x REQ_1::f REQ_1.", false)?
+            .as_deref(),
+        Some("REQ_10 xREQ_1 a.REQ_1 REQ_1/x REQ_1::f <a href=\"#ID-REQ_1\">REQ_1</a>.")
+    );
+    assert!(
+        matches!(links.href("REQ_1"),Err(e) if e.code=="limit_exceeded" && e.message.contains("normalized_bytes"))
+    );
+    Ok(())
+}
+
+#[test]
+fn glossary_definition_links_whole_code_ids_only() -> Result<()> {
+    let source = with(&format!("[{}]", entry("reader", "reader", "")))
+        .replace("About reader.", "Use `G1`, not `G10`.");
+    let glossary = decode(source.as_bytes())?;
+    let ids = BTreeMap::from([("G1".into(), 0)]);
+    let links = Identifiers::new(&ids, vec!["../goals/index.html".into()], 128)?;
+    let mut page = glossary.page("glossary.md");
+    page.set_identifiers(&links);
+    let output = glossary.render_page(
+        &page,
+        PageParts {
+            body: &mut |_, s| Ok(s.to_owned()),
+            source: &mut |_, s| Ok(s.href.clone()),
+        },
+    )?;
+    assert!(output.html.contains(
+        "<a href=\"../goals/index.html#ID-G1\"><code>G1</code></a>, not <code>G10</code>"
+    ));
+    Ok(())
+}
+
+#[test]
 fn the_example_is_accepted_with_its_counts() {
     let glossary = example();
     let summary = glossary.summary();

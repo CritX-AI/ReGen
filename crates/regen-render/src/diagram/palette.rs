@@ -247,6 +247,9 @@ pub struct ViewColors {
     pub id: String,
     pub elements: Vec<Element>,
     pub frames: Vec<Frame>,
+    /// Palette key slots in the unselected drawing; literal overrides have no slot.
+    #[serde(skip)]
+    pub(crate) base_slots: Vec<Option<usize>>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct UnmatchedManual {
@@ -408,9 +411,9 @@ fn prepare_palette(p: &Palette) -> Result<Vec<[u8; 3]>> {
         paint_source(&r.paint, colors.len())?;
     }
     for (i, m) in p.manual.iter().enumerate() {
-        id(&m.id)?;
+        object_id(&m.id)?;
         if let Some(v) = &m.view {
-            id(v)?;
+            object_id(v)?;
         }
         paint_source(&m.paint, colors.len())?;
         for previous in &p.manual[..i] {
@@ -956,10 +959,14 @@ pub fn compile(
         .collect();
     for swatch in &palette.swatches {
         let slot = usize::from(swatch.slot);
-        colors[slot] = numeric::rgb(&swatch.color)?;
-        swatches[slot].color = swatch.color.clone();
+        let (color, entry) = colors
+            .get_mut(slot)
+            .zip(swatches.get_mut(slot))
+            .ok_or_else(|| invalid("palette slot is outside derived swatches"))?;
+        *color = numeric::rgb(&swatch.color)?;
+        entry.color.clone_from(&swatch.color);
         if let Some(label) = &swatch.label {
-            swatches[slot].label = label.clone();
+            entry.label.clone_from(label);
         }
     }
     let mut output = CompiledPalette {
@@ -1010,6 +1017,7 @@ pub fn compile(
             })
             .collect();
         let mut frames = Vec::with_capacity(elements.len() + 1);
+        let mut base_slots = Vec::with_capacity(elements.len());
         for selection in selections {
             crate::check(cancel)?;
             selected_facts(view, &mut facts, selection.as_ref());
@@ -1097,6 +1105,13 @@ pub fn compile(
                         }
                     }
                 }
+                if selection.is_none() {
+                    base_slots.push(match source {
+                        None => Some(slot),
+                        Some(PaintSource::Slot { slot }) => Some(usize::from(*slot)),
+                        Some(PaintSource::Color { .. }) => None,
+                    });
+                }
                 if let Some(source) = source {
                     color = match source {
                         PaintSource::Slot { slot } => {
@@ -1166,6 +1181,7 @@ pub fn compile(
             id: view.id.clone(),
             elements,
             frames,
+            base_slots,
         });
     }
     for (i, manual) in palette.manual.iter().enumerate() {

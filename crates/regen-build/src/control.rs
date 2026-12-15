@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Fixed wire/control metadata only; payload bytes never enter this module.
-use regen_core::{Error, Result, contracts::Limits};
+use regen_core::{CommonContract, Error, Result, contracts::Limits};
 use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 use std::{collections::BTreeSet, fmt};
@@ -10,6 +10,8 @@ mod object;
 pub(crate) use array::{ArrayRows, RowCount};
 mod provenance;
 pub(crate) use provenance::ProvenanceRows;
+#[cfg(test)]
+mod version_tests;
 
 pub(crate) fn protocol(message: impl Into<String>) -> Error {
     Error::new(
@@ -18,16 +20,21 @@ pub(crate) fn protocol(message: impl Into<String>) -> Error {
         message,
     )
 }
+fn count_depth(message: impl Into<String>) -> Error {
+    let mut error = protocol(message);
+    error.count_depth_limit = Some(regen_core::CountDepthLimit::Metadata);
+    error
+}
 /// Exact local-process invocation object encoding, shared with retained host
 /// evidence. Admission precedes Value allocation; key order is independent of
 /// serde_json's preserve_order feature. This handles control metadata, not data.
+#[cfg(feature = "executable")]
 pub(crate) fn invocation_value(
     invocation: &regen_core::contracts::Invocation<'_>,
-    limits: &Limits,
 ) -> Result<Value> {
+    let limits = invocation.limits;
     let bytes = crate::bounded_json(invocation, limits.control_bytes)?;
     let mut value = parse(&bytes, limits)?;
-    value["limits"] = serde_json::to_value(limits).map_err(|e| protocol(e.to_string()))?;
     value.sort_all_objects();
     Ok(value)
 }
@@ -197,8 +204,13 @@ pub(crate) fn preflight_json(bytes: &[u8], limits: &Limits) -> Result<(u64, u64)
             limits.memory_bytes / 2
         )));
     }
+    Ok((storage, count_values(bytes, limits)?))
+}
+
+fn count_values(bytes: &[u8], limits: &Limits) -> Result<u64> {
     struct Scan<'a> {
         count: &'a mut u64,
+        exceeded: &'a mut bool,
         depth: u64,
         limits: &'a Limits,
     }
@@ -210,6 +222,7 @@ pub(crate) fn preflight_json(bytes: &[u8], limits: &Limits) -> Result<(u64, u64)
         ) -> std::result::Result<(), D::Error> {
             *self.count += 1;
             if *self.count > self.limits.units || self.depth > self.limits.depth {
+                *self.exceeded = true;
                 return Err(serde::de::Error::custom("metadata count/depth"));
             }
             d.deserialize_any(self)
@@ -246,6 +259,7 @@ pub(crate) fn preflight_json(bytes: &[u8], limits: &Limits) -> Result<(u64, u64)
             while a
                 .next_element_seed(Scan {
                     count: self.count,
+                    exceeded: self.exceeded,
                     depth: self.depth + 1,
                     limits: self.limits,
                 })?
@@ -261,6 +275,7 @@ pub(crate) fn preflight_json(bytes: &[u8], limits: &Limits) -> Result<(u64, u64)
                 }
                 a.next_value_seed(Scan {
                     count: self.count,
+                    exceeded: self.exceeded,
                     depth: self.depth + 1,
                     limits: self.limits,
                 })?;
@@ -270,15 +285,25 @@ pub(crate) fn preflight_json(bytes: &[u8], limits: &Limits) -> Result<(u64, u64)
     }
     let mut d = serde_json::Deserializer::from_slice(bytes);
     let mut count = 0;
+    let mut exceeded = false;
     Scan {
         count: &mut count,
+        exceeded: &mut exceeded,
         depth: 0,
         limits,
     }
     .deserialize(&mut d)
-    .map_err(|e| protocol(e.to_string()))?;
+    .map_err(|e| scan_error(&e, exceeded))?;
     d.end().map_err(|e| protocol(e.to_string()))?;
-    Ok((storage, count))
+    Ok(count)
+}
+
+fn scan_error(error: &serde_json::Error, exceeded: bool) -> Error {
+    if exceeded {
+        count_depth(error.to_string())
+    } else {
+        protocol(error.to_string())
+    }
 }
 fn parse_accounted(bytes: &[u8], limits: &Limits) -> Result<(Value, u64, u64)> {
     // The scan's escape scratch is gone before Value construction, as before.
@@ -354,7 +379,7 @@ pub(crate) fn schema_reference(reference: &str) -> Result<(&str, Option<&str>)> 
             "offline references require whole documents or one unescaped definition name",
         ));
     }
-    if id == "urn:regen:contract:common:1" && name.is_none() {
+    if common_contract(id)?.is_some() && name.is_none() {
         return Err(Error::new(
             regen_core::contracts::Disposition::Unsupported,
             "schema_reference",
@@ -422,26 +447,88 @@ pub(crate) fn schema_references(
     Ok(())
 }
 
+/// Other schema namespaces are supplied by the operation. Common catalog IDs
+/// are reserved: an unknown revision cannot be supplied under a familiar name.
+pub(crate) fn common_contract(id: &str) -> Result<Option<CommonContract>> {
+    id.starts_with("urn:regen:contract:common:")
+        .then(|| CommonContract::from_id(id))
+        .transpose()
+}
+
 /// The shipped, exact frozen schema subset used by transport. Unknown schema
 /// keywords/patterns fail closed rather than pretending to implement Draft2020-12.
 pub(crate) struct Schemas {
-    root: Value,
+    contract: CommonContract,
+    root: &'static Value,
     common_conditions: bool,
 }
 impl Schemas {
     pub(crate) fn new() -> Result<Self> {
-        let root = parse(regen_core::COMMON_SCHEMA_BYTES, &Limits::bounded())?;
-        let common_conditions = condition::has_conditions(&root);
+        #[cfg(all(test, feature = "json"))]
+        crate::node_preparation_tests::count_schemas();
+        Self::for_contract(CommonContract::V2)
+    }
+
+    pub(crate) fn for_contract(contract: CommonContract) -> Result<Self> {
+        use std::sync::LazyLock;
+        fn catalog(contract: CommonContract) -> Result<(Value, bool)> {
+            let root = parse(contract.bytes(), &Limits::bounded())?;
+            let conditions = condition::has_conditions(&root);
+            Ok((root, conditions))
+        }
+        static V1: LazyLock<Result<(Value, bool)>> = LazyLock::new(|| catalog(CommonContract::V1));
+        static V2: LazyLock<Result<(Value, bool)>> = LazyLock::new(|| catalog(CommonContract::V2));
+        let (root, common_conditions) = match contract {
+            CommonContract::V1 => V1.as_ref(),
+            CommonContract::V2 => V2.as_ref(),
+        }
+        .map_err(Clone::clone)?;
         Ok(Self {
+            contract,
             root,
-            common_conditions,
+            common_conditions: *common_conditions,
         })
     }
+
+    fn owning_definition(root: &Value, value: &Value, name: &str) -> Result<Option<Self>> {
+        let Some(contract) = root
+            .get("$id")
+            .and_then(Value::as_str)
+            .map(common_contract)
+            .transpose()?
+            .flatten()
+        else {
+            return Ok(None);
+        };
+        let schemas = Self::for_contract(contract)?;
+        let definition = schemas.definition(name)?;
+        Ok(
+            std::ptr::eq(std::ptr::from_ref(value), std::ptr::from_ref(definition))
+                .then_some(schemas),
+        )
+    }
+
+    fn definition(&self, name: &str) -> Result<&Value> {
+        self.root
+            .get("$defs")
+            .and_then(|definitions| definitions.get(name))
+            .ok_or_else(|| protocol(format!("unknown common definition {name}")))
+    }
+
+    pub(crate) fn declared(value: &Value) -> Result<Self> {
+        let major = value
+            .get("contract_major")
+            .and_then(signed_integer)
+            .and_then(|n| u64::try_from(n).ok())
+            .ok_or_else(|| protocol("expected numeric contract_major"))?;
+        Self::for_contract(CommonContract::from_major(major)?)
+    }
     pub(crate) fn check(&self, name: &str, value: &Value) -> Result<()> {
+        let definition = self.definition(name)?;
         if self.common_conditions {
-            self.validate_conditions(&self.root, &self.root["$defs"][name], &[])?;
+            self.validate_conditions(self.root, definition, &[])?;
         }
-        self.validate(&self.root, &self.root["$defs"][name], value, 0, &[])
+        self.validate(self.root, definition, value, 0, &[])
     }
     pub(crate) fn supplied(
         &self,
@@ -488,21 +575,23 @@ impl Schemas {
     pub(crate) fn document(&self, value: &Value) -> Result<()> {
         let selected = self.document_schema(value)?;
         if self.common_conditions {
-            self.validate_conditions(&self.root, selected, &[])?;
+            self.validate_conditions(self.root, selected, &[])?;
         }
-        self.validate(&self.root, selected, value, 0, &[])
+        self.validate(self.root, selected, value, 0, &[])
     }
     fn document_schema<'a>(&'a self, value: &Value) -> Result<&'a Value> {
         let format = value
             .get("format")
             .ok_or_else(|| protocol("common document requires its exact format discriminator"))?;
-        let definitions = self.root["$defs"]
-            .as_object()
+        let definitions = self
+            .root
+            .get("$defs")
+            .and_then(Value::as_object)
             .ok_or_else(|| protocol("common definitions"))?;
         let mut selected = definitions
             .iter()
-            .filter(|(_, schema)| schema["properties"]["format"].get("const") == Some(format));
-        let (name, _) = selected
+            .filter(|(_, schema)| schema.pointer("/properties/format/const") == Some(format));
+        let (name, definition) = selected
             .next()
             .ok_or_else(|| protocol("unknown common document format"))?;
         if selected.next().is_some() {
@@ -515,7 +604,7 @@ impl Schemas {
                 "assurance reports require the separately admitted reconciliation evaluator",
             ));
         }
-        Ok(&self.root["$defs"][name])
+        Ok(definition)
     }
     /// Follow only schema-declared canonical BoundDocument references. Literal
     /// adapter data with `artifact`/`schema` field names is not a host reference.
@@ -527,7 +616,7 @@ impl Schemas {
         let (root, selected) = if let Some(schema) = schema {
             (schema, schema)
         } else {
-            (&self.root, self.document_schema(value)?)
+            (self.root, self.document_schema(value)?)
         };
         self.validate_conditions(root, selected, &[])?;
         let mut documents = Vec::new();
@@ -547,7 +636,7 @@ impl Schemas {
         }
         if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
             let (selected, target) = self.reference(root, reference, &[])?;
-            if std::ptr::eq(target, &self.root["$defs"]["BoundDocument"]) {
+            if Self::owning_definition(selected, target, "BoundDocument")?.is_some() {
                 documents.push(value);
                 return Ok(());
             }
@@ -644,8 +733,12 @@ impl Schemas {
         let (id, name) = schema_reference(reference)?;
         let selected = if id.is_empty() {
             root
-        } else if id == "urn:regen:contract:common:1" {
-            &self.root
+        } else if let Some(contract) = common_contract(id)? {
+            if self.contract == contract {
+                self.root
+            } else {
+                Self::for_contract(contract)?.root
+            }
         } else {
             &documents
                 .iter()
@@ -749,6 +842,17 @@ impl Schemas {
                 .and_then(Value::as_array)
                 .is_some_and(|a| !a.contains(v))
         {
+            if let Some(id) = v.as_str()
+                && matches!(
+                    root.get("$id").and_then(Value::as_str),
+                    Some("urn:regen:site:results:4" | "urn:regen:site:results:5")
+                )
+                && root
+                    .pointer("/$defs/generation/properties/capacity")
+                    .is_some_and(|capacity| std::ptr::eq(schema, capacity))
+            {
+                regen_core::capacity::SiteCapacity::from_id(id)?;
+            }
             return Err(protocol("schema constant/enum mismatch"));
         }
         let integer = signed_integer(v);

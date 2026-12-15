@@ -1,7 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Write a guide in Markdown
 
-The guide you are reading is made from Markdown files, one JSON file that lists the pages, and `regen docs-dev`, which rebuilds on every save.
+Turn a README and a set of Markdown chapters into a guide with navigation, checked links and downloadable sources. [Select your own pages](#document-your-own-project) or try the ReGen guide first.
+
+## Preview this guide
+
+From a ReGen checkout, run `docs-dev` with the default CLI's `documentation` feature. Choose a **new output directory outside the sources** for each session:
 
 ```sh
 regen docs-dev --source-root . --output /tmp/regen-docs --session docs-1
@@ -11,60 +15,72 @@ regen docs-dev --source-root . --output /tmp/regen-docs --session docs-1
 {"format":"regen.service-ready/1","session_id":"docs-1","kind":"development","url":"http://127.0.0.1:43005/", …}
 ```
 
-## Preview this guide
+Open the printed `url` and edit a selected Markdown file. The live preview updates automatically after a successful save. If an edit breaks the build, the preview shows the error and keeps the last good guide available. Fix the source and save again. Press Enter to stop.
 
-Follow the [guide data flow](architecture.md#doc-diagram-1-view-guide) to see how Markdown, templates and diagrams become these pages.
+**Open snapshot** opens a static tab that does not follow edits. Navigating to a page from the previous generation returns you to the live preview. An expired snapshot returns a 404 page with a link home. To serve an already built guide, use [inspect](reference.md#docs-dev-and-inspect).
 
-Run the command from a ReGen checkout and open the `url`. Edit a Markdown file, save, reload. A broken edit keeps the last good page and shows what went wrong. Press Enter to stop.
+### Search the guide
 
-**`--output` must be a new directory outside your sources.** Use a fresh one per session.
+Press `/` outside an editor to search across the guide. Type a phrase, command option or error code. Results show the page, the section and the matching passage. Exact phrases come first, followed by passages containing all the words. Use the arrow keys to move through results and Enter to open one. Escape clears the search.
+
+The link scrolls to the matching text and highlights it. Copy the address to share the match. The reference guide builds its index from the same pages it renders, including code, tables, included text and glossary entries. The index works offline. A successful preview rebuild refreshes the results; a failed save keeps the last good guide and index together.
+
+### Inspect a live guide
+
+To open the Markdown or template behind a passage in VSCodium, [install the extensions](edit-from-browser.md#install-the-extensions) and [prepare a live guide](edit-from-browser.md#prepare-a-live-guide). Use `docs-dev --evidence complete` for source inspection. The default `none` keeps no editor catalog; `summary` is unavailable.
+
+If a build exceeds the [catalog limit](agents/documentation.md#page-selection), you can still read the pages. Never use an earlier catalog to select their sources.
 
 ## Document your own project
 
-Add `docs/guide-pages.json` to your project:
+For a new guide, create `my-docs/README.md` and `my-docs/docs/guide.md` with a heading and a paragraph each. For an existing project, substitute your own paths and titles. Save this selection as `docs/guide-pages.json` under the project root:
 
 ```json
 {
   "format": "regen.guide-selection/1",
   "pages": [
-    {"source": "README.md", "title": "My project", "slug": "", "id": "home"},
-    {"source": "docs/guide.md", "title": "Guide", "slug": "guide", "id": "guide"}
+    {"source": "README.md", "title": "My project", "slug": "", "id": "p01-home"},
+    {"source": "docs/guide.md", "title": "Guide", "slug": "guide", "id": "p02-guide"}
   ],
   "supplementary_roots": [],
   "excluded_components": [".git", "target"]
 }
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `source` | The Markdown file, relative to the project root |
-| `title` | The name in the navigation |
-| `slug` | The address; `""` is the first page |
-| `id` | A stable name; the navigation is sorted by it |
-| `supplementary_roots` | Directories whose other `.md` files are added as extra pages |
-| `excluded_components` | Directory and file names to skip inside those roots |
+`source` is relative to the project root. `title` labels the page in navigation. List pages in reading order. The empty `slug` marks the entry page. To discover other `.md` files, list directories in `supplementary_roots` and names to skip in `excluded_components`.
 
-For a guide you distribute with your own project, a [`kind: guide` manifest](agents/cli.md#project-commands) builds the selected pages and `agents/all.txt` with `regen run`. It needs no copy of the reference shell.
-
-To preview the pages with the reference shell instead, run `docs-dev` with the resource root of your ReGen checkout:
+From the parent of `my-docs`, preview with ReGen's page template. Replace `/path/to/regen-checkout` with your local checkout:
 
 ```sh
 regen docs-dev --source-root my-docs --output /tmp/my-docs-out --session my-docs-1 \
   --resource-root /path/to/regen-checkout
 ```
 
-**Order pages with their `id`.** `p01-install` comes before `p02-usage`.
+Open the printed URL and follow **Guide**. Set `"title": "My project guide"` at the top level of the selection to replace **Source documentation** in the header and tab. If you have only part of the project, see [Read an incomplete excerpt](#read-an-incomplete-excerpt).
 
-The guide's name in the header and the browser tab is "Source documentation" until you give it one:
+### Build without the ReGen checkout
+
+For a project you distribute, create a plain-text template `docs/agents.txt` for the text edition and save this [guide manifest](agents/cli.md#project-commands) as `regen.project.json`:
 
 ```json
-"title": "My project guide"
+{
+  "format": "regen.project/2", "kind": "guide",
+  "config": "docs/guide-pages.json", "input": null,
+  "template": "docs/agents.txt", "resources": {}, "output": "public"
+}
 ```
 
+Run `regen run --root my-docs` to replace the dedicated `public/` directory with the selected pages and `agents/all.txt`. Open `my-docs/public/index.html`. Use `docs-dev` rather than `regen preview` for live guide editing.
+
+### Use a shared page template
+
+To use a [component library](agents/component-libraries.md) for the HTML pages, add `"libraries":{"ui":null}` and `"shell":"ui"` to a `regen.project/2` manifest. From the project root, run `regen run --library ui=../my-theme`. The project template still renders the text edition.
+
+For a chapter that exceeds the Markdown source limit, raise `limits.markdown_bytes` or run `regen run --limit markdown_bytes=8388608`. Normalized pages and attachments have [separate limits](agents/component-libraries.md#set-rendering-limits).
 
 ## Write pages
 
-Plain Markdown, plus tables, ~~strikethrough~~ and task lists:
+Use Markdown with tables, ~~strikethrough~~ and task lists:
 
 ```markdown
 | Key | Value |
@@ -75,17 +91,32 @@ Plain Markdown, plus tables, ~~strikethrough~~ and task lists:
 - [ ] Reviewed
 ```
 
-Link to another page by its file, as you would on GitHub: `[the guide](docs/guide.md)`. ReGen turns the link into the page's address and checks that the target and its `#heading` exist. A link to any other file in the project becomes a download of that exact file; images, video, captions, PDF and JSON open as themselves.
+From `README.md`, link to `[the guide](docs/guide.md)`. ReGen rewrites links to selected pages and checks targets and `#heading` fragments. If a link points to any other local file, including unselected Markdown, ReGen includes its exact bytes as an attachment. Review what you link before sharing.
 
-A reference such as `[full size][hi]` with `[hi]: diagram@2x.png` links to the local file. A bare email address becomes a mail link only if no local target matches. A missing target ending in `.md`, `.txt` or one of the guide’s media extensions (`.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.webm`, `.mp4`, `.vtt`, `.json`, `.pdf`, all lowercase) is a missing-file error instead. Use `mailto:` to force mail or `./` to require a file.
+Use `mailto:` for email and `./` to require a file. A reference such as `[hi]: diagram@2x.png` resolves locally first. See the [Markdown profile](agents/documentation.md#markdown-adapter-profile) for supported media and missing-file rules.
 
-Code in `json`, `toml`, `yaml`, `sh`, `console`, `rust`, `html` and `tera` fences is coloured by role. Colour never changes the text: copies and downloads stay exact.
+### Read an incomplete excerpt
 
-Each page offers its original Markdown as a download, and headings get stable anchors. Readers who use a screen reader get named tables and named checkboxes without extra markup.
+ReGen refuses missing files by default. In 2.1, add `"missing_links": "placeholder"` to the selection to show absent images and attachments as labels and addresses. The guide marks incomplete pages and editions; `regen run --json` lists each occurrence. Restore the files before publication.
 
-## Add a diagram
+A missing selected page or include, unsafe path, unreadable file or case mismatch still stops the build. Match every directory and filename exactly. ReGen 2.0 refuses selections with `missing_links`.
 
-Put a diagram book in a `regen-diagram` fence and it renders in place, with selection, zoom and linked detail views. The next page shows the format.
+### Highlight a note
+
+Start a block quote with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on its own line. The page summary skips these notes.
+
+```markdown
+> [!NOTE]
+> Keep the generated guide outside the source directory.
+```
+
+## Build an interactive example
+
+Use a diagram when readers need to follow links in their own order. Use a guided story when one observation sets up the next.
+
+### Add a diagram
+
+Put a [complete diagram](diagrams.md) in a `regen-diagram` fence for selection, zoom and linked views. For the [portable subset](diagrams.md#exchange-diagrams), use `regen-mermaid` or `regen-plantuml`. Plain `mermaid` and `plantuml` fences show source.
 
 ````markdown
 ```regen-diagram
@@ -93,9 +124,9 @@ Put a diagram book in a `regen-diagram` fence and it renders in place, with sele
 ```
 ````
 
-## Add a guided story
+### Add a guided story
 
-A `regen-exploration` fence renders a short sequence of moments a reader steps through:
+In a `regen-exploration` fence, give each moment a title, an observation and a clue. This story asks readers to distinguish an observation from its possible causes:
 
 ```regen-exploration
 {
@@ -125,11 +156,11 @@ A `regen-exploration` fence renders a short sequence of moments a reader steps t
 }
 ```
 
-On a scene frame, **Enter full screen** shows the picture beside the current moment, or above it on a narrow screen. Follow the story, choose a moment from the list or open the transcript without leaving full screen. Scenes with images, anchors, exercises and comparisons are described in the [exploration contract](agents/exploration.md).
+The [exploration contract](agents/exploration.md) covers scenes with images, anchors, exercises and comparisons. Readers can use the transcript or move between moments in full screen.
 
 ## Include generated content
 
-A table of rules, a list built from a record: write it once as data, and include it in a page. Declare each include in `docs/guide-pages.json`, then name it in a `regen-include` fence where it belongs:
+To keep a table or list in sync with its source, declare it in `docs/guide-pages.json` and use its name in a `regen-include` fence:
 
 ```json
 "includes": {
@@ -146,19 +177,36 @@ rule-list
 ```
 ````
 
-`source` names a Markdown file, such as a `.md` page your [site build](site.md#write-a-page-in-another-format) wrote. `template` names a [Tera](https://keats.github.io/tera/docs/#templates) template that writes Markdown from one data file, which it sees as `data`; the data is JSON, TOML or YAML by its extension, or by `"format"`. The template escapes nothing unless it says so. Either way the fragment is read as Markdown of the page it lands in: its links resolve from that page and its headings join the page's contents.
+`source` names Markdown, such as a [page generated by a site build](site.md#write-a-page-in-another-format). A [Tera](https://keats.github.io/tera/docs/#templates) `template` reads one JSON, TOML or YAML file as `data`. The extension or `format` selects the reader. Escape values yourself; the template writes Markdown without automatic escaping.
 
-**Only the files an include names are read**, and only when a page uses the include. An unknown name or an include inside an included fragment stops the build; a heading anchor the page already uses gets a number, as repeated headings do. `adapter.json` records each include a page used with the digests of what it read and wrote.
+Links resolve relative to the including page. Headings join its outline; duplicate anchors get a number. Unknown or nested includes stop the build. The [include record](agents/documentation.md#includes) in `adapter.json` identifies the inputs and result by digest.
+
+### Link identifiers to their definitions
+
+If a table defines `REQ-1` in its first column, add `defines` to the include. Set `page` to the ID of the page that embeds it:
+
+```json
+"includes": {
+  "requirements": {
+    "source": "build/requirements.md",
+    "defines": {"page": "requirements", "kind": "first-cell"}
+  }
+}
+```
+
+Embed `requirements` once on that page. ReGen links `REQ-1` in prose, inline code and table cells to the defining row, even from earlier pages. Select the ID in the row to share its `#ID-REQ-1` address. These links work offline without JavaScript.
+
+Use `list-item` for a list such as `- **REQ-1.** Keep the original.` or `cell-codes` for a group of identifiers written as separate code spans in the first column. Use `[the original](id:REQ-1)` to require a target: an unknown ID stops the build. See [Identifier links](agents/documentation.md#identifier-links) for matching rules and limits.
 
 ## Add a glossary
 
-A glossary defines the terms your pages use, so a reader who does not know one can look it up where it stands. Write the terms in `docs/glossary.json` and name it, with the page it fills, in `docs/guide-pages.json`:
+Write terms in `docs/glossary.json`. In `docs/guide-pages.json`, select a glossary page and name its ID with the glossary file:
 
 ```json
 "glossary": {"source": "docs/glossary.json", "page": "glossary"}
 ```
 
-The page `glossary` keeps its Markdown as the introduction; every entry follows it with its own anchor, so `[packet](glossary.md#packet)` links the entry. Each entry states every form it is written in:
+The page's Markdown introduces the entries. Each entry has its own anchor and lists the forms to match:
 
 ```json
 {"id": "assumption-of-use", "term": "assumption of use",
@@ -167,17 +215,19 @@ The page `glossary` keeps its Markdown as the introduction; every entry follows 
  "definition": "A condition you must make true before relying on a result."}
 ```
 
-The guide opens dark. Choose **Light** under **Reading options** for a light page. Your choice stays in this tab when storage is available. **Reset reading options** returns to dark.
+Term help starts off. Readers can turn on hints or links under **Reading options**.
 
-Readers turn term help on under **Reading options**: *hints* underlines the terms quietly and explains one on hover or focus; *links* makes every use a link to its entry. They can skip topics they know, keep only the first use on a page or mark single terms on the glossary page. Off is the default, so nothing changes for a reader who does not need it.
-
-Where a word could mean two terms, write `[[assumption-of-use|this assumption]]` to say which, or give each sense the pages it applies on with `"contexts": ["case/**"]` and `["!case/**"]`. ReGen never guesses: a word two terms claim on one page stays plain, and the build lists it. Numbered items such as `AoU-6` are entries with `"case": "sensitive"` and `"instance_of"` their concept. The [glossary example](../examples/glossary/README.md) shows all of it; the rules are in [Glossaries and term help](agents/glossary.md).
+ReGen rejects automatic terms whose page contexts provably overlap. If it cannot decide that in advance, it leaves ambiguous matches unmarked and reports them. Write `[[assumption-of-use|this assumption]]` to choose a meaning, or restrict matches by page with `contexts`. See the [glossary example](../examples/glossary/README.md) and [matching rules](agents/glossary.md).
 
 ## Publish
 
-The guide displays raw HTML in Markdown as text. Use a local file for an SVG image: the renderer accepts percent-encoded SVG data URLs, while the presentation controller accepts base64 SVG data URLs. An offline guide cannot link to an inventory outside its tree. For links to a sibling manual, build a routed collection at its declared prefix; it is not a standalone offline guide.
+Before sharing, check the rendered pages and the files they link to. The guide omits HTML comments and displays other raw HTML as text. Use local files for SVG images so both the renderer and presentation controller can read them. Keep offline links inside the guide's inventory. For links to sibling manuals, build a routed collection at its declared prefix.
 
-`docs-dev` is for writing. To produce the static guide with its sources and a complete link check, use the repository's assembler, `scripts/documentation.py`; the [documentation producer](agents/documentation.md) page has the commands and their prerequisites.
+For a guide with a public address, set `public_url` in `docs/guide-pages.json` to the site's root URL, ending in `/`. The ReGen guide uses that address for its shared links and their preview image. Leave it out for a local build.
+
+### Assemble the ReGen guide
+
+To assemble ReGen's own static guide with its original sources and link checks, use `scripts/documentation.py`, not `docs-dev`. Check the [assembler prerequisites](agents/documentation.md#prerequisites) and [build commands](agents/documentation.md#generation). The [guide data flow](architecture.md#doc-diagram-1-view-guide) shows which sources the build retains.
 
 ```regen-diagram
 {
@@ -215,22 +265,12 @@ The guide displays raw HTML in Markdown as text. Use a local file for an SVG ima
 }
 ```
 
-For a guide with a public address, set `public_url` in `docs/guide-pages.json` to the site's root URL, ending in `/`. The ReGen guide uses that address for its shared links and their preview image. Leave it out for a local build.
-
 ### Rebuild only what changed
 
 Keep a cache directory between builds and name it each time:
 
 ```sh
-python3 scripts/documentation.py --cache target/docs-cache --output target/docs-2
+python3 scripts/documentation.py --profile guide --cache target/docs-cache --output target/docs-2
 ```
 
-The API pages and the guide come from the cache when nothing they are built from changed, and are rebuilt otherwise. The output is still a new directory, byte for byte what a fresh build writes from the same inputs. Delete the cache directory to start over.
-
-"Changed" means a change to what the build declares as its inputs: the sources, the toolchain, the Cargo settings and the ReGen executable. A step whose inputs ReGen cannot declare, such as an external adapter program, always runs again. For built-in steps ReGen trusts its own declaration of what they read ([details](agents/operations.md#incremental-evaluation)).
-
-## Next
-
-[Draw a diagram from JSON](diagrams.md): the figures in this guide, and how to write your own.
-
-Options for `docs-dev` and `inspect` are in [Commands, options and formats](reference.md#docs-dev-and-inspect).
+Choose a new output directory even on a cache hit. The assembler reuses guide and API results when declared sources, toolchain, Cargo settings and ReGen executable match. Steps with undeclared inputs, such as external adapters, always rerun. Built-in steps rely on accurate input declarations ([RG-AoU-5](assumptions.md#ID-RG-AoU-5), [incremental evaluation](agents/operations.md#incremental-evaluation)). Delete the cache to start over.

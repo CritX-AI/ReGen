@@ -228,8 +228,10 @@ fn reuse_and_administration(backend: &'static str) {
         destination_before
     );
     let mut wrong_model = stored.clone();
-    wrong_model.envelope.head.model.toolchain =
-        crate::support::binding("different-toolchain", b"not the selected model observation");
+    wrong_model.envelope.head.model.toolchain = Some(crate::support::binding(
+        "different-toolchain",
+        b"not the selected model observation",
+    ));
     wrong_model.envelope.head.seal().unwrap();
     let wrong_model = c.input(
         "wrong-model.json",

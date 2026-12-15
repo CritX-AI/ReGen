@@ -325,7 +325,8 @@ fn documentation_output(
         .unwrap();
     fs::create_dir(directory.0.join(stage))?;
     let mut command = Command::new(env!("CARGO_BIN_EXE_regen"));
-    command.arg("documentation");
+    // These cases read the guide's records, kept only on request.
+    command.args(["documentation", "--evidence", "complete"]);
     if let Some(memo) = memo {
         command.arg("--memo-cache").arg(memo);
     }
@@ -365,9 +366,47 @@ fn documentation_email_autolink_preserves_missing_link_errors() -> std::io::Resu
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         String::from_utf8_lossy(&output.stderr).trim_end(),
-        "regen: docs_link: documentation Markdown README.md: README.md:3: unresolved link `missing.md`; link to the source file, not the generated page"
+        "regen: docs_link: documentation Markdown README.md: README.md:3: unresolved link `missing.md`; link to the source file, not the generated page. The file is missing; set \"missing_links\": \"placeholder\" in the guide selection to build an incomplete guide that names it."
     );
     assert_eq!(fs::read_dir(directory.0.join("refused"))?.count(), 0);
+    Ok(())
+}
+
+#[cfg(feature = "documentation")]
+#[test]
+fn documentation_rewrites_locate_each_missing_target() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = documentation_fixture(
+        "# Guide\n\n![Side view](img/side.jpg)\n\n[Parts](manual.pdf) and [list](manual.pdf)\n",
+    );
+    directory.write(
+        "inputs/guide-settings.json",
+        br#"{"format":"regen.guide-settings/1","missing_links":"placeholder"}"#,
+    );
+    let output = documentation_output(&directory, "built", None)?;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let record: Value = serde_json::from_slice(&fs::read(directory.0.join("built/adapter.json"))?)?;
+    assert_eq!(
+        record.pointer("/settings/missing_links"),
+        Some(&json!("placeholder"))
+    );
+    let rows = record
+        .pointer("/pages/0/rewrites")
+        .and_then(Value::as_array)
+        .ok_or("no rewrites")?;
+    assert_eq!(
+        rows.iter()
+            .map(|r| json!([r["source"], r["line"], r["url"], r["kind"]]))
+            .collect::<Vec<_>>(),
+        [
+            json!(["README.md", 3, "img/side.jpg", "image"]),
+            json!(["README.md", 5, "manual.pdf", "attachment"]),
+            json!(["README.md", 5, "manual.pdf", "attachment"])
+        ]
+    );
     Ok(())
 }
 
@@ -517,7 +556,7 @@ fn landing_fixture() -> Directory {
 fn branded(directory: &Directory, stage: &str, memo: Option<&Path>) -> Output {
     fs::create_dir(directory.0.join(stage)).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_regen"));
-    command.arg("documentation");
+    command.args(["documentation", "--evidence", "complete"]);
     if let Some(memo) = memo {
         command.arg("--memo-cache").arg(memo);
     }

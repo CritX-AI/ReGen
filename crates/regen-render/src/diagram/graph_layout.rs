@@ -603,7 +603,6 @@ struct Zone<'a> {
 struct Header<'a> {
     label: &'a str,
     bounds: Rect,
-    chevron: bool,
 }
 struct Plan<'a> {
     bounds: Vec<Rect>,
@@ -932,49 +931,74 @@ fn face(view: &View, node: usize) -> (Option<String>, Option<String>) {
     }
 }
 
+// Symmetric insets keep the heading centered and clear of the chevron's 12px point.
+const PHASE_INSET: f64 = 24.0;
+const PHASE_GAP: f64 = 32.0;
+
 fn high_plan<'a>(
     view: &'a View,
     phases: &'a [Group],
     boundary: &'a str,
     orchestration: Option<&str>,
     crosscuts: &[String],
-) -> Result<Plan<'a>> {
+) -> Plan<'a> {
     let (w, h) = node_size(view);
-    let slot_w = (w + 112.0).max(rounded(
-        phases
-            .iter()
-            .map(|phase| phase.label.chars().count())
-            .max()
-            .unwrap_or(0) as f64
-            * 9.0
-            + 48.0,
-    ));
+    let heading = phases
+        .iter()
+        .flat_map(|phase| phase.label.lines())
+        .map(|line| super::text::width(line, 14.0))
+        .fold(0.0, f64::max);
+    let slot_w = (w + 112.0).max(rounded(heading + 2.0 * PHASE_INSET + PHASE_GAP));
+    let column = slot_w - PHASE_GAP;
     let mut plan = empty_plan(view);
-    let mut counts = vec![0; phases.len()];
-    for node in &view.nodes {
-        if let Some(stage) = node.stage.as_deref() {
-            counts[member(view, phases, Some(stage), "phase")?] += 1;
-        }
-    }
-    let rows = counts.iter().copied().max().unwrap_or(1);
+    let body_y = 176.0;
     let bar_h = if orchestration.is_some() {
         h + 64.0
     } else {
         0.0
     };
-    let body_y = 176.0;
-    let body_h = rows as f64 * (h + 80.0) + 80.0 + bar_h;
+    let mut tallest = 0.0_f64;
+    let mut x = 64.0;
+    // Each phase owns one column. Its header and nodes share the same center.
+    for (i, phase) in phases.iter().enumerate() {
+        let bounds = Rect {
+            x,
+            y: 96.0,
+            width: column,
+            height: 48.0,
+        };
+        let top = body_y + 48.0 + if i == 0 { 0.0 } else { bar_h };
+        let mut offset = 0.0;
+        for (slot, node) in plan.bounds.iter_mut().zip(&view.nodes) {
+            if node.stage.as_deref() == Some(phase.id.as_str()) {
+                *slot = Rect {
+                    x: bounds.cx() - w / 2.0,
+                    y: top + offset,
+                    width: w,
+                    height: h,
+                };
+                offset += h + 80.0;
+            }
+        }
+        plan.headers.push(Header {
+            label: &phase.label,
+            bounds,
+        });
+        tallest = tallest.max(offset);
+        x += slot_w;
+    }
+    let body_h = tallest + 80.0 + bar_h;
     let source = Rect {
         x: 64.0,
         y: body_y,
-        width: slot_w - 32.0,
+        width: column,
         height: body_h,
     };
+    let span = x - source.x - PHASE_GAP;
     let cluster = Rect {
-        x: 64.0 + slot_w,
-        y: body_y,
-        width: (phases.len() - 1) as f64 * slot_w - 32.0,
-        height: body_h,
+        x: source.x + slot_w,
+        width: span - slot_w,
+        ..source
     };
     plan.zones.push(Zone {
         id: "sources",
@@ -988,50 +1012,25 @@ fn high_plan<'a>(
         bounds: cluster,
         dashed: false,
     });
-    for (i, phase) in phases.iter().enumerate() {
-        plan.headers.push(Header {
-            label: &phase.label,
-            bounds: Rect {
-                x: 64.0 + i as f64 * slot_w,
-                y: 96.0,
-                width: slot_w - 32.0,
-                height: 48.0,
-            },
-            chevron: true,
-        });
-    }
-    let mut slots = vec![0; phases.len()];
-    for (i, node) in view.nodes.iter().enumerate() {
+    for (place, node) in plan.bounds.iter_mut().zip(&view.nodes) {
         if orchestration == Some(node.id.as_str()) {
-            plan.bounds[i] = Rect {
+            *place = Rect {
                 x: cluster.x + 32.0,
                 y: cluster.y + 48.0,
                 width: cluster.width - 64.0,
                 height: h,
             };
         } else if let Some(row) = crosscuts.iter().position(|id| *id == node.id) {
-            plan.bounds[i] = Rect {
-                x: 64.0,
+            *place = Rect {
+                x: source.x,
                 y: body_y + body_h + 64.0 + row as f64 * (h + 32.0),
-                width: phases.len() as f64 * slot_w - 32.0,
+                width: span,
                 height: h,
             };
-        } else {
-            let phase = member(view, phases, node.stage.as_deref(), "phase")?;
-            plan.bounds[i] = Rect {
-                x: 64.0 + phase as f64 * slot_w + rounded((slot_w - 32.0 - w) / 2.0),
-                y: body_y
-                    + 48.0
-                    + if phase == 0 { 0.0 } else { bar_h }
-                    + slots[phase] as f64 * (h + 80.0),
-                width: w,
-                height: h,
-            };
-            slots[phase] += 1;
         }
     }
     extent(&mut plan);
-    Ok(plan)
+    plan
 }
 
 fn shape(node: &Node) -> Shape {
@@ -1072,26 +1071,31 @@ fn tag(node: &Node) -> &'static str {
 
 fn header(canvas: &mut Canvas<'_>, header: &Header<'_>) -> Result<()> {
     let bounds = header.bounds;
-    if header.chevron {
-        canvas.raw("<path class=\"rgd-box\" d=\"M ")?;
-        canvas.number(bounds.x)?;
-        canvas.raw(" ")?;
-        canvas.number(bounds.y)?;
-        canvas.raw(" H ")?;
-        canvas.number(bounds.right() - 12.0)?;
-        canvas.raw(" L ")?;
-        canvas.number(bounds.right())?;
-        canvas.raw(" ")?;
-        canvas.number(bounds.cy())?;
-        canvas.raw(" L ")?;
-        canvas.number(bounds.right() - 12.0)?;
-        canvas.raw(" ")?;
-        canvas.number(bounds.bottom())?;
-        canvas.raw(" H ")?;
-        canvas.number(bounds.x)?;
-        canvas.raw(" Z\"/>")?;
+    canvas.raw("<path class=\"rgd-box\" d=\"M ")?;
+    canvas.number(bounds.x)?;
+    canvas.raw(" ")?;
+    canvas.number(bounds.y)?;
+    canvas.raw(" H ")?;
+    canvas.number(bounds.right() - 12.0)?;
+    canvas.raw(" L ")?;
+    canvas.number(bounds.right())?;
+    canvas.raw(" ")?;
+    canvas.number(bounds.cy())?;
+    canvas.raw(" L ")?;
+    canvas.number(bounds.right() - 12.0)?;
+    canvas.raw(" ")?;
+    canvas.number(bounds.bottom())?;
+    canvas.raw(" H ")?;
+    canvas.number(bounds.x)?;
+    canvas.raw(" Z\"/>")?;
+    let lines = super::text::lines(header.label, bounds.width - 2.0 * PHASE_INSET, 14.0, 2)?;
+    // Center the block of 20px lines, with the group baseline 14px into each.
+    let mut baseline = bounds.cy() + if lines.len() == 2 { -6.0 } else { 4.0 };
+    for line in lines {
+        canvas.text(bounds.cx(), baseline, &line, "group", "middle")?;
+        baseline += 20.0;
     }
-    canvas.label_lines(bounds, header.label, "group", 4)
+    Ok(())
 }
 
 /// A monotone native-coordinate expansion. Only requested bands grow; outer
@@ -1196,7 +1200,7 @@ fn label_clearance(
         crate::check(cancel)?;
         x.clear();
         y.clear();
-        let mut fans = [[(0_usize, 0.0_f64); 4]; MAX_GRAPH_NODES];
+        let mut fans = [[(0_u32, 0.0_f64); 4]; MAX_GRAPH_NODES];
         for (i, route) in routes.iter().enumerate() {
             let from = index(view, route.from)?;
             let to = index(view, route.to)?;
@@ -1243,10 +1247,10 @@ fn label_clearance(
                     // 20px mask + 8px route gap + 4px neighboring-path gap. One
                     // port sits at the middle of a chip and needs no extra height.
                     if count > 1 {
-                        height = height.max((count + 1) as f64 * 32.0);
+                        height = height.max(f64::from(count + 1) * 32.0);
                     }
                 } else {
-                    width = width.max((count + 1) as f64 * rounded(mask_width + 12.0));
+                    width = width.max(f64::from(count + 1) * rounded(mask_width + 12.0));
                 }
             }
             x.request(bounds.x, bounds.right(), width);
@@ -1510,15 +1514,30 @@ fn fitted<'a>(
         let (width, height) = world(arrangement.width, arrangement.content);
         width <= f64::from(preset_w) && height <= f64::from(preset_h)
     };
+    // A fixed preset asks for its canvas and then for every reading width:
+    // the shapes both ask for are solved once.
+    let kept = arrange::Passes::default();
     let mut found = Vec::new();
     if preset {
         // A fixed preset is the canvas of the widest arrangement; narrower
         // pages still get the fitted ones.
-        found.extend(arrange::arrangements(view, model, &scratch, &tags, &template, true, Some(&holds)).map_err(|error| if error.disposition == regen_core::contracts::Disposition::InvalidInput { fail(view, "readable layout does not fit the requested preset; choose fit or split into child views") } else { error })?);
+        let selection = arrange::Selection::Preset(&holds);
+        let fixed =
+            arrange::arrangements(view, model, &scratch, &tags, &template, selection, &kept);
+        let message = "readable layout does not fit the requested preset; choose fit or split into child views";
+        found.extend(fixed.map_err(|error| match error.disposition {
+            regen_core::contracts::Disposition::InvalidInput => fail(view, message),
+            _ => error,
+        })?);
     }
     if !(preset && primary) {
+        let selection = if primary {
+            arrange::Selection::Primary
+        } else {
+            arrange::Selection::Responsive
+        };
         found.extend(arrange::arrangements(
-            view, model, &scratch, &tags, &template, primary, None,
+            view, model, &scratch, &tags, &template, selection, &kept,
         )?);
     }
     let mut sheets = Vec::new();
@@ -1588,7 +1607,7 @@ fn planned<'a>(
             boundary,
             orchestration,
             crosscuts,
-        } => high_plan(view, phases, boundary, orchestration.as_deref(), crosscuts)?,
+        } => high_plan(view, phases, boundary, orchestration.as_deref(), crosscuts),
         _ => return Err(fail(view, "unsupported graph layout")),
     };
     let mut placements: Vec<_> = view
@@ -1768,7 +1787,7 @@ mod tests {
     const PHONE_VIEWS: [&str; 10] = [
         "diagrams-0/overview",
         "diagrams-0/rendering",
-        "architecture/renderer-detail",
+        "architecture/monitor-detail",
         "data-flow/handoffs",
         "flowchart/review",
         "palette-mappings/overview",
@@ -1793,7 +1812,53 @@ mod tests {
     }
 
     #[test]
-    fn full_label_width_expands_its_channel_without_inflating_cards() {
+    fn fixed_canvas_observes_cancellation_between_selections() -> Result<()> {
+        struct CancelAfter {
+            polls: std::cell::Cell<usize>,
+            allowed: usize,
+        }
+        impl Cancellation for CancelAfter {
+            fn is_cancelled(&self) -> bool {
+                let polls = self.polls.get();
+                self.polls.set(polls + 1);
+                polls >= self.allowed
+            }
+        }
+        let mut view = authored(
+            json!({"kind":"architecture","direction":"right"}),
+            json!([{"id":"a","label":"A"}]),
+            json!([]),
+        );
+        view.size = Size::DocInline;
+        let (model, back) = model(&view)?
+            .ok_or_else(|| fail(&view, "architecture test view has no graph model"))?;
+        let limits = Limits::bounded();
+        let preset = CancelAfter {
+            polls: 0.into(),
+            allowed: usize::MAX,
+        };
+        fitted(&view, &model, back, &limits, &preset, true)?;
+        let responsive = CancelAfter {
+            polls: 0.into(),
+            allowed: preset.polls.get(),
+        };
+        let Err(error) = fitted(&view, &model, back, &limits, &responsive, false) else {
+            return Err(fail(
+                &view,
+                "expected cancellation after selecting the fixed canvas",
+            ));
+        };
+        assert_eq!(
+            error.disposition,
+            regen_core::contracts::Disposition::Cancelled
+        );
+        assert_eq!(error.code, "cancelled");
+        assert_eq!(error.message, "document operation cancelled");
+        Ok(())
+    }
+
+    #[test]
+    fn full_label_text_is_kept_without_inflating_cards() {
         let label = "Inspect the complete generated artifact and native trace";
         let wide = authored(
             json!({"kind":"architecture","direction":"right"}),
@@ -1817,39 +1882,18 @@ mod tests {
             .geometry
         };
         let (labelled, bare) = (geometry(&wide), geometry(&plain));
-        let boxes = |value: &serde_json::Value| -> Vec<(f64, f64, f64, f64)> {
+        let sizes = |value: &serde_json::Value| -> Vec<(u64, u64)> {
             value["nodes"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .map(|node| {
                     let b = &node["bounds"];
-                    let n = |key: &str| b[key].as_f64().unwrap() / 100.0;
-                    (n("x"), n("y"), n("width"), n("height"))
+                    (b["width"].as_u64().unwrap(), b["height"].as_u64().unwrap())
                 })
                 .collect()
         };
-        let (with, without) = (boxes(&labelled), boxes(&bare));
-        // Cards keep their text-fitted size; only the channel between them grows.
-        for (a, b) in with.iter().zip(&without) {
-            assert_eq!((a.2, a.3), (b.2, b.3));
-        }
-        let mask = &labelled["paths"][0]["data"]["labels"][0]["bounds"];
-        let (left, right) = (
-            mask["x"].as_f64().unwrap(),
-            mask["x"].as_f64().unwrap() + mask["width"].as_f64().unwrap(),
-        );
-        let gap = |b: &[(f64, f64, f64, f64)]| {
-            (b[0].0 - (b[1].0 + b[1].2))
-                .max(b[1].0 - (b[0].0 + b[0].2))
-                .max((b[0].1 - (b[1].1 + b[1].3)).max(b[1].1 - (b[0].1 + b[0].3)))
-        };
-        assert!(
-            gap(&with) > gap(&without)
-                || with
-                    .iter()
-                    .all(|b| right <= b.0 - 4.0 || left >= b.0 + b.2 + 4.0 || true)
-        );
+        assert_eq!(sizes(&labelled), sizes(&bare));
         assert_eq!(
             labelled["paths"][0]["data"]["labels"][0]["text"],
             label.to_uppercase()
@@ -1898,6 +1942,10 @@ mod tests {
         .collect();
         for (page, source) in [
             ("diagrams", include_str!("../../../../docs/diagrams.md")),
+            (
+                "assurance-cases",
+                include_str!("../../../../docs/assurance-cases.md"),
+            ),
             ("convert", include_str!("../../../../docs/convert.md")),
             ("verify", include_str!("../../../../docs/verify.md")),
             ("trace", include_str!("../../../../docs/trace.md")),
@@ -2026,6 +2074,56 @@ mod tests {
                 && leg[3] > card[1] + 0.01
                 && leg[1] < card[3] - 0.01
         }
+    }
+
+    #[test]
+    fn cross_band_events_stay_outside_frames_and_bypass_unrelated_states()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        for source in [
+            include_str!("../../../regen-state/contracts/architecture.json"),
+            include_str!("../../../../examples/diagrams/graph/state-machine.json"),
+        ] {
+            let book: Book = serde_json::from_str(source)?;
+            let view = book.views.first().ok_or("missing overview")?;
+            let (model, back) = model(view)?.ok_or("missing band model")?;
+            let limits = Limits::bounded();
+            let sheets = fitted(view, &model, back, &limits, &regen_core::NeverCancel, false)?;
+            for sheet in sheets {
+                for (edge, route) in view.edges.iter().zip(&sheet.solution.routed) {
+                    let a = *sheet
+                        .bounds
+                        .get(index(view, &edge.from)?)
+                        .ok_or("missing source")?;
+                    let b = *sheet
+                        .bounds
+                        .get(index(view, &edge.to)?)
+                        .ok_or("missing target")?;
+                    for frame in &sheet.frames {
+                        let wall = frame.bounds;
+                        if !wall.intersects(a) || !wall.intersects(b) {
+                            for (label, mask) in &route.labels {
+                                assert!(!wall.intersects(*mask), "{label} inside {}", frame.label);
+                            }
+                        }
+                        if !wall.intersects(a) && !wall.intersects(b) {
+                            for [start, end] in route.points.array_windows() {
+                                assert!(
+                                    !passes(
+                                        (start.x, start.y),
+                                        (end.x, end.y),
+                                        [wall.x, wall.y, wall.right(), wall.bottom()]
+                                    ),
+                                    "{} through {}",
+                                    edge.id,
+                                    frame.label
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     #[test]
@@ -2888,10 +2986,11 @@ mod tests {
     }
 
     #[test]
-    fn high_level_separates_sources_cluster_and_crosscut() {
+    fn high_level_separates_sources_cluster_and_crosscut()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
         let view = authored(
             serde_json::json!({"kind":"high_level",
-            "phases":[{"id":"input","label":"Source"},{"id":"render","label":"Render"}],
+            "phases":[{"id":"input","label":"Source material for publication in every supported language\nincluding attachments"},{"id":"render","label":"Render"}],
             "boundary":"Proposed cluster","orchestration":"schedule","crosscuts":["access"]}),
             serde_json::json!([{"id":"source","label":"Source","stage":"input","data":{"kind":"component","role":"input"}},
                 {"id":"render","label":"Render","stage":"render"},{"id":"schedule","label":"Schedule"},
@@ -2899,7 +2998,7 @@ mod tests {
             serde_json::json!([{"id":"sr","from":"source","to":"render","label":"JSON"},
                 {"id":"trigger","from":"schedule","to":"render","relation":"trigger"}]),
         );
-        validate(&view).unwrap();
+        validate(&view)?;
         let Layout::HighLevel {
             phases,
             boundary,
@@ -2909,14 +3008,44 @@ mod tests {
         else {
             unreachable!()
         };
-        let plan = high_plan(&view, phases, boundary, orchestration.as_deref(), crosscuts).unwrap();
-        let source = plan.zones[0].bounds;
-        let cluster = plan.zones[1].bounds;
-        assert!(plan.bounds[0].right() < cluster.x);
-        assert!(plan.bounds[0].x >= source.x);
-        assert!(plan.bounds[1].x >= cluster.x && plan.bounds[1].right() <= cluster.right());
-        assert!(plan.bounds[2].bottom() < plan.bounds[1].y);
-        assert!(plan.bounds[3].y > cluster.bottom());
+        let plan = high_plan(&view, phases, boundary, orchestration.as_deref(), crosscuts);
+        let [source, cluster] = plan.zones.as_slice() else {
+            return Err("expected two zones".into());
+        };
+        let [input, render, schedule, access] = plan.bounds.as_slice() else {
+            return Err("expected four nodes".into());
+        };
+        let [first, second] = plan.headers.as_slice() else {
+            return Err("expected two phase headers".into());
+        };
+        assert!(input.right() < cluster.bounds.x && input.x >= source.bounds.x);
+        assert!(render.x >= cluster.bounds.x && render.right() <= cluster.bounds.right());
+        assert!(schedule.bottom() < render.y && access.y > cluster.bounds.bottom());
+        let (long, short) = first.label.split_once('\n').ok_or("expected two lines")?;
+        let width = super::super::text::width(long, 14.0);
+        assert!(width > input.width + 80.0);
+        assert!(width + 48.0 <= first.bounds.width);
+
+        let drawing = draw(
+            &view,
+            "phases",
+            &Limits::bounded(),
+            &regen_core::NeverCancel,
+            DrawMode::INTERACTIVE,
+        )?;
+        let svg = std::str::from_utf8(&drawing.svg)?;
+        for (node, phase, label, offset) in [
+            (input, first, long, -10.0),
+            (input, first, short, 10.0),
+            (render, second, "Render", 0.0),
+        ] {
+            let x = node.cx();
+            let y = phase.bounds.cy() + 4.0 + offset;
+            assert!(svg.contains(&format!(
+                r#"<text x="{x}" y="{y}" class="rgd-group" text-anchor="middle">{label}</text>"#
+            )));
+        }
+        Ok(())
     }
 
     #[test]

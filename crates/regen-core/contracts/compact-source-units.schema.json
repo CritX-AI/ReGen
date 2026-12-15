@@ -1,7 +1,7 @@
 {
   "$schema":"https://json-schema.org/draft/2020-12/schema",
   "$id":"urn:regen:compact-source-units:2",
-  "type":"array","minItems":3,"maxItems":1000003,
+  "type":"array","minItems":3,"maxItems":8388611,
   "prefixItems":[
     {"const":"regen.source-units.compact/2"},
     {"$ref":"urn:regen:contract:common:1#/$defs/ArtifactRef"},

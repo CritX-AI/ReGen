@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Owned cooperative payload custody; no mmap, path discovery or digest imports.
+use regen_core::site_accounting::{self as accounting, admit_count};
 use regen_core::{
     ArtifactReader, ByteLease, ByteLedger, Cancellation, Error, ReadError, Result, StreamHasher,
     contracts::*,
@@ -8,9 +9,26 @@ use std::{
     borrow::Cow,
     fs::{File, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
+
+/// Open a witnessed page or a private spool name without following a replacement
+/// symlink or blocking on a replacement FIFO.
+pub(crate) fn open_named(path: &Path, write: bool) -> std::io::Result<File> {
+    let mut options = File::options();
+    options.read(true).write(write);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(
+            (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK)
+                .bits()
+                .cast_signed(),
+        );
+    }
+    options.open(path)
+}
 
 pub(crate) const CHUNK: usize = 65_536;
 /// The capacity up to which an in-memory payload buffer grows by doubling.
@@ -30,11 +48,20 @@ struct Usage {
     bytes: u64,
     memory: u64,
     files: u64,
+    handle_bytes: u64,
     next: u64,
+    /// Free bytes last reported for a staging store's filesystem, less what
+    /// was written since.
+    available: Option<u64>,
+    generated: std::collections::BTreeMap<String, (PathBuf, crate::host::InstalledCopy)>,
+    selected: Option<(String, crate::host::InstalledCopy, PathBuf, File)>,
 }
 #[derive(Debug)]
 struct Store {
     directory: Option<PathBuf>,
+    /// Named files on the output's filesystem that the installation adopts by
+    /// rename: generated products staged as they are accepted.
+    staging: Option<crate::host::PageStaging>,
     limits: Limits,
     usage: Mutex<Usage>,
     custody: ByteLedger,
@@ -69,6 +96,7 @@ impl PayloadStore {
         Self {
             inner: Arc::new(Store {
                 directory: None,
+                staging: None,
                 limits: *limits,
                 usage: Mutex::new(Usage::default()),
                 custody,
@@ -79,11 +107,35 @@ impl PayloadStore {
         Self {
             inner: Arc::new(Store {
                 directory: Some(directory),
+                staging: None,
                 limits: *limits,
                 usage: Mutex::new(Usage::default()),
                 custody,
             }),
         }
+    }
+    /// Generated products written as named files beside the installation's
+    /// stage, adopted by rename when the output is installed. Their bytes
+    /// count against output bytes and free disk space, not memory.
+    pub(crate) fn staging(
+        staging: crate::host::PageStaging,
+        limits: &Limits,
+        custody: ByteLedger,
+    ) -> Self {
+        Self {
+            inner: Arc::new(Store {
+                directory: Some(staging.directory().to_path_buf()),
+                staging: Some(staging),
+                limits: *limits,
+                usage: Mutex::new(Usage::default()),
+                custody,
+            }),
+        }
+    }
+    /// Whether products are staged on disk for adoption by the installation.
+    #[must_use]
+    pub fn is_staging(&self) -> bool {
+        self.inner.staging.is_some()
     }
     pub fn is_file_backed(&self) -> bool {
         self.inner.directory.is_some()
@@ -102,28 +154,99 @@ impl PayloadStore {
             .lock()
             .map_err(|_| Error::invalid("payload_store", "poisoned payload quota"))
     }
+    pub(crate) fn register_generated(
+        &self,
+        path: PathBuf,
+        receipt: crate::host::InstalledCopy,
+    ) -> Result<()> {
+        self.lock()?
+            .generated
+            .insert(receipt.binding().destination.clone(), (path, receipt));
+        Ok(())
+    }
+    /// Select a witnessed installed file for the next stream if its identity
+    /// and the freshly rendered product agree. Otherwise stage the new bytes.
+    /// # Errors
+    /// Refuses an unavailable storage scope.
+    pub fn select_generated(
+        &self,
+        destination: &str,
+        artifact: &regen_core::ArtifactStorage,
+    ) -> Result<()> {
+        let mut usage = self.lock()?;
+        usage.selected = None;
+        if let Some((path, receipt)) = usage.generated.remove(destination)
+            && receipt.binding().length == artifact.len()
+            && receipt.binding().sha256 == artifact.digest()
+            && let Some(expected) = receipt.identity()
+            && let Ok(file) = open_named(&path, false)
+            && let Ok(metadata) = file.metadata()
+            && metadata.is_file()
+            && crate::host::FileIdentity::of(&file, &metadata) == Some(expected)
+        {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                if metadata.nlink() != 1 {
+                    return Ok(());
+                }
+            }
+            usage.selected = Some((artifact.id().into(), receipt, path, file));
+        }
+        Ok(())
+    }
     pub(crate) fn begin(&self, limits: &Limits) -> Result<Writer> {
+        self.begin_for(limits, None)
+    }
+    pub(crate) fn begin_for(&self, limits: &Limits, id: Option<&str>) -> Result<Writer> {
         let lease = self.inner.custody.reserve(0)?;
         let mut usage = self.lock()?;
-        let maximum = self
-            .inner
-            .limits
-            .artifacts
-            .saturating_add(self.inner.limits.resources)
-            .saturating_add(self.inner.limits.streams);
-        if usage.files >= maximum
-            || (usage.files + 1).saturating_mul(4096)
-                > self.inner.limits.memory_bytes.min(limits.memory_bytes) / 16
-        {
-            return Err(Error::limit("payload handles/metadata"));
-        }
+        admit_handles(usage.files + 1, &self.inner.limits)?;
         let identity = usage
             .next
             .checked_add(1)
             .ok_or_else(|| Error::limit("payload identities"))?;
+        let selected = usage
+            .selected
+            .take()
+            .filter(|(name, ..)| Some(name.as_str()) == id);
+        let path = if selected.is_none() {
+            self.inner
+                .directory
+                .as_ref()
+                .map(|directory| directory.join(format!("payload-{identity}")))
+        } else {
+            None
+        };
+        let strings = if let Some((_, receipt, path, _)) = &selected {
+            let binding = receipt.binding();
+            (binding.destination.capacity()
+                + binding.resource.capacity()
+                + path.capacity()
+                + binding.sha256.capacity()) as u64
+        } else {
+            path.as_ref().map_or(0, PathBuf::capacity) as u64
+        };
+        let handle_bytes = handle_charge(strings);
+        let observed = usage.handle_bytes.saturating_add(handle_bytes);
+        admit_count(
+            "payload handle metadata bytes",
+            observed,
+            &self.inner.limits,
+            |candidate| {
+                accounting::payload_handle_share(candidate)
+                    .min(accounting::payload_handle_share(limits))
+            },
+        )?;
         usage.next = identity;
-        let backing = if let Some(directory) = &self.inner.directory {
-            let path = directory.join(format!("payload-{identity}"));
+        let mut retained = None;
+        let backing = if let Some((_, receipt, path, file)) = selected {
+            retained = Some(receipt);
+            Backing::File {
+                file: Mutex::new(Some(file)),
+                path: Some(path),
+            }
+        } else if let Some(path) = path {
             let mut options = OpenOptions::new();
             options.read(true).write(true).create_new(true);
             #[cfg(unix)]
@@ -140,6 +263,7 @@ impl PayloadStore {
             Backing::Memory(Vec::new())
         };
         usage.files += 1;
+        usage.handle_bytes += handle_bytes;
         drop(usage);
         let mut writer = Writer {
             payload: Payload {
@@ -149,17 +273,26 @@ impl PayloadStore {
                 length: 0,
                 charged: 0,
                 memory: 0,
+                handle_bytes,
                 materialize_maximum: limits.memory_bytes / 8,
+                identity: None,
+                retained,
+                adopted: std::sync::atomic::AtomicBool::new(false),
             },
             hash: StreamHasher::default(),
             spool_maximum: limits.spool_bytes,
             memory_maximum: limits.memory_bytes / 4,
         };
         #[cfg(unix)]
-        if let Backing::File { path, .. } = &mut writer.payload.backing {
+        if self.inner.staging.is_none()
+            && let Backing::File { path, .. } = &mut writer.payload.backing
+        {
             // Custody/accounting already exist: a failed unlink drops the owner,
             // closes the held descriptor and cleans only its own named file.
-            std::fs::remove_file(path.as_ref().expect("new owned spool path")).map_err(io_error)?;
+            let named = path
+                .as_ref()
+                .ok_or_else(|| Error::invalid("payload_file", "missing owned spool path"))?;
+            std::fs::remove_file(named).map_err(io_error)?;
             *path = None;
         }
         Ok(writer)
@@ -214,6 +347,21 @@ impl PayloadStore {
         Ok(payload)
     }
 }
+
+fn admit_handles(count: u64, limits: &Limits) -> Result<()> {
+    admit_count("payload handles", count, limits, |candidate| {
+        candidate
+            .artifacts
+            .saturating_add(candidate.resources)
+            .saturating_add(candidate.streams)
+    })
+}
+
+fn handle_charge(strings: u64) -> u64 {
+    // Payload is inline in its owner's collection. File/path backing and a
+    // receipt's binding own only the string capacities on top of that slot.
+    accounting::payload_handle_charge(size_of::<Payload>() as u64, strings)
+}
 #[derive(Debug)]
 enum Backing {
     Memory(Vec<u8>),
@@ -230,7 +378,13 @@ pub(crate) struct Payload {
     length: u64,
     charged: u64,
     memory: u64,
+    handle_bytes: u64,
     materialize_maximum: u64,
+    /// The identity checked when reopening a completed named payload.
+    identity: Option<crate::host::FileIdentity>,
+    pub(crate) retained: Option<crate::host::InstalledCopy>,
+    /// A staged file the installation has renamed into its stage.
+    adopted: std::sync::atomic::AtomicBool,
 }
 impl Drop for Payload {
     fn drop(&mut self) {
@@ -243,9 +397,11 @@ impl Drop for Payload {
                 false
             };
             closed
-                && path
-                    .as_ref()
-                    .is_none_or(|path| std::fs::remove_file(path).is_ok())
+                && (self.adopted.load(std::sync::atomic::Ordering::Acquire)
+                    || self.retained.is_some()
+                    || path
+                        .as_ref()
+                        .is_none_or(|path| std::fs::remove_file(path).is_ok()))
         } else {
             if let Backing::Memory(bytes) = &mut self.backing {
                 drop(std::mem::take(bytes));
@@ -261,6 +417,7 @@ impl Drop for Payload {
             {
                 usage.bytes -= self.charged;
                 usage.memory -= self.memory;
+                usage.handle_bytes -= self.handle_bytes;
                 usage.files -= 1;
             }
         } else if let Some(store) = &self.store {
@@ -287,34 +444,41 @@ impl Payload {
             .files
             .checked_add(1)
             .ok_or_else(|| Error::limit("evidence handles"))?;
-        let maximum = store
-            .inner
-            .limits
-            .artifacts
-            .saturating_add(store.inner.limits.resources)
-            .saturating_add(store.inner.limits.streams);
-        if files > maximum || files.saturating_mul(4096) > store.inner.limits.memory_bytes / 16 {
-            return Err(Error::limit("evidence handles/metadata"));
-        }
+        admit_handles(files, &store.inner.limits)?;
+        let handle_bytes = handle_charge(0);
+        admit_count(
+            "payload handle metadata bytes",
+            usage.handle_bytes.saturating_add(handle_bytes),
+            &store.inner.limits,
+            accounting::payload_handle_share,
+        )?;
         if memory > store.inner.limits.memory_bytes / 4 {
             return Err(Error::limit("shared evidence memory"));
         }
         if total > store.inner.limits.spool_bytes {
-            return Err(Error::limit("evidence spool"));
+            return Err(Error::limit(format!(
+                "spool_bytes: observed {total}, allowed {}; reduce the evidence payloads",
+                store.inner.limits.spool_bytes,
+            )));
         }
         let lease = store.custody().reserve(length)?;
         usage.bytes = total;
         usage.files = files;
+        usage.handle_bytes += handle_bytes;
         usage.memory = memory;
         drop(usage);
         Ok(Self {
             length,
             charged: length,
             memory: bytes.capacity() as u64,
+            handle_bytes,
             backing: Backing::Memory(bytes),
             store: Some(store.clone()),
             lease: Some(lease),
             materialize_maximum: 0,
+            identity: None,
+            retained: None,
+            adopted: std::sync::atomic::AtomicBool::new(false),
         })
     }
     pub(crate) fn len(&self) -> u64 {
@@ -323,7 +487,38 @@ impl Payload {
     pub(crate) fn capacity(&self) -> u64 {
         self.memory
     }
-    pub(crate) fn overlaps(&self, path: &std::path::Path) -> bool {
+    /// The named file of a product available for adoption, with its identity
+    /// when its writing finished.
+    pub(crate) fn staged(&self) -> Option<(&Path, Option<crate::host::FileIdentity>)> {
+        if self.retained.is_some() || !self.store.as_ref().is_some_and(PayloadStore::is_staging) {
+            return None;
+        }
+        match &self.backing {
+            Backing::File {
+                path: Some(path), ..
+            } => Some((path.as_path(), self.identity)),
+            _ => None,
+        }
+    }
+    /// Rename the checked file to `target`, transferring custody to installation.
+    pub(crate) fn adopt(&self, target: &Path) -> Result<()> {
+        let path = self
+            .staged()
+            .ok_or_else(|| Error::invalid("payload_file", "not a staged product"))?
+            .0;
+        if self.adopted.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(Error::invalid(
+                "payload_file",
+                "staged product already adopted",
+            ));
+        }
+        // The installer checked (and, when needed, synced) the named file.
+        std::fs::rename(path, target).map_err(io_error)?;
+        self.adopted
+            .store(true, std::sync::atomic::Ordering::Release);
+        Ok(())
+    }
+    pub(crate) fn overlaps(&self, path: &Path) -> bool {
         self.store
             .as_ref()
             .and_then(|store| store.inner.directory.as_ref())
@@ -338,19 +533,44 @@ impl Payload {
             return Err(ReadError::OutOfBounds);
         }
         let count = (self.length - offset).min(buffer.len() as u64) as usize;
+        let (buffer, _) = buffer.split_at_mut(count);
         match &self.backing {
             Backing::Memory(bytes) => {
-                buffer[..count].copy_from_slice(&bytes[offset as usize..offset as usize + count])
+                let offset = usize::try_from(offset).map_err(|_| ReadError::ChangedBytes)?;
+                let source = bytes
+                    .get(offset..offset + count)
+                    .ok_or(ReadError::ChangedBytes)?;
+                buffer.copy_from_slice(source);
             }
-            Backing::File { file, .. } => {
-                let mut guard = file.lock().map_err(|_| ReadError::Unavailable)?;
-                let file = guard.as_mut().ok_or(ReadError::Unavailable)?;
-                if file.metadata().map_err(|_| ReadError::Unavailable)?.len() != self.length {
+            Backing::File { file, path } => {
+                let mut reopened;
+                let mut held;
+                let file = if let (Some(path), Some(_)) = (path, self.identity) {
+                    if self.adopted.load(std::sync::atomic::Ordering::Acquire) {
+                        return Err(ReadError::Unavailable);
+                    }
+                    let Ok(opened) = open_named(path, false) else {
+                        return Err(ReadError::Unavailable);
+                    };
+                    reopened = opened;
+                    &mut reopened
+                } else {
+                    held = file.lock().map_err(|_| ReadError::Unavailable)?;
+                    held.as_mut().ok_or(ReadError::Unavailable)?
+                };
+                let Ok(metadata) = file.metadata() else {
+                    return Err(ReadError::Unavailable);
+                };
+                if metadata.len() != self.length
+                    || self.identity.is_some_and(|expected| {
+                        crate::host::FileIdentity::observe(&metadata) != Some(expected)
+                    })
+                {
                     return Err(ReadError::ChangedBytes);
                 }
                 file.seek(SeekFrom::Start(offset))
                     .map_err(|_| ReadError::Unavailable)?;
-                file.read_exact(&mut buffer[..count])
+                file.read_exact(buffer)
                     .map_err(|_| ReadError::ChangedBytes)?;
             }
         }
@@ -403,6 +623,45 @@ pub(crate) struct Writer {
     spool_maximum: u64,
     memory_maximum: u64,
 }
+fn reserve_append(
+    store: &PayloadStore,
+    usage: &mut Usage,
+    needed: u64,
+    spool_maximum: u64,
+) -> Result<u64> {
+    let total = usage
+        .bytes
+        .checked_add(needed)
+        .ok_or_else(|| Error::limit("payload spool"))?;
+    if let Some(staging) = &store.inner.staging {
+        let allowed = store.inner.limits.output_bytes;
+        if total > allowed {
+            return Err(Error::limit(format!(
+                "staged generated output bytes: observed {total}, allowed {allowed}; reduce the generated output or split the site"
+            )));
+        }
+        let available = match usage.available.filter(|n| *n >= needed) {
+            Some(n) => n,
+            None => staging.available().map_err(io_error)?,
+        };
+        if available < needed {
+            usage.available = None;
+            return Err(Error::limit(format!(
+                "{}: staging generated output: free disk bytes: needed {needed}, available {available}; free space on the output filesystem",
+                staging.output()
+            )));
+        }
+        usage.available = Some(available - needed);
+    } else {
+        let spool_limit = store.inner.limits.spool_bytes.min(spool_maximum);
+        if total > spool_limit {
+            return Err(Error::limit(format!(
+                "spool_bytes: observed {total}, allowed {spool_limit}; reduce retained inputs or generated output"
+            )));
+        }
+    }
+    Ok(total)
+}
 impl Writer {
     pub(crate) fn len(&self) -> u64 {
         self.payload.length
@@ -424,14 +683,19 @@ impl Writer {
             .store
             .as_ref()
             .ok_or_else(|| Error::invalid("payload_store", "writer lacks custody"))?;
-        let mut usage = store.lock()?;
-        let total = usage
-            .bytes
-            .checked_add(bytes.len() as u64)
-            .ok_or_else(|| Error::limit("payload spool"))?;
-        if total > store.inner.limits.spool_bytes.min(self.spool_maximum) {
-            return Err(Error::limit("shared payload spool"));
+        if let Some(receipt) = &self.payload.retained {
+            if next > receipt.binding().length {
+                return Err(Error::invalid(
+                    "output_changed",
+                    "rendered product differs from the selected receipt",
+                ));
+            }
+            self.hash.update(bytes);
+            self.payload.length = next;
+            return Ok(());
         }
+        let mut usage = store.lock()?;
+        let total = reserve_append(store, &mut usage, bytes.len() as u64, self.spool_maximum)?;
         self.payload
             .lease
             .as_mut()
@@ -449,8 +713,12 @@ impl Writer {
                         .memory
                         .checked_add(capacity)
                         .ok_or_else(|| Error::limit("payload capacity"))?;
-                    if peak > (store.inner.limits.memory_bytes / 4).min(self.memory_maximum) {
-                        return Err(Error::limit("shared payload memory"));
+                    let memory_limit =
+                        (store.inner.limits.memory_bytes / 4).min(self.memory_maximum);
+                    if peak > memory_limit {
+                        return Err(Error::limit(format!(
+                            "shared payload memory: observed {peak}, allowed {memory_limit} bytes; select a file-backed payload store or reduce retained inputs"
+                        )));
                     }
                     let size = usize::try_from(capacity)
                         .map_err(|_| Error::limit("payload platform capacity"))?;
@@ -478,30 +746,82 @@ impl Writer {
                     .ok_or_else(|| Error::invalid("payload_file", "closed spool"))?;
                 file.seek(SeekFrom::Start(self.payload.length))
                     .map_err(io_error)?;
-                file.write_all(bytes).map_err(io_error)?;
+                file.write_all(bytes).map_err(|error| {
+                    if let Some(staging) = &store.inner.staging
+                        && matches!(error.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded)
+                    {
+                        usage.available = None;
+                        let available = staging.available().map_or_else(|_| "unavailable".into(), |n| n.to_string());
+                        return Error::limit(format!("{}: staging generated output: free disk bytes: needed {}, available {available}; free space on the output filesystem or increase its quota",
+                            staging.output(), bytes.len()));
+                    }
+                    io_error(error)
+                })?;
             }
         }
         self.payload.length = next;
         self.hash.update(bytes);
         Ok(())
     }
-    pub(crate) fn finish(self) -> Result<(Payload, String)> {
-        if let Backing::File { file, .. } = &self.payload.backing {
-            let guard = file
-                .lock()
+    /// Close a completed named stream; only writers and individual readers need
+    /// descriptors. An anonymous spool keeps its descriptor as its byte authority.
+    pub(crate) fn seal_file(&mut self) -> Result<()> {
+        if self.payload.identity.is_some() {
+            return Ok(());
+        }
+        if let Backing::File { file, .. } = &mut self.payload.backing {
+            let slot = file
+                .get_mut()
                 .map_err(|_| Error::invalid("payload_file", "poisoned spool"))?;
-            if guard
+            let held = slot
                 .as_ref()
-                .ok_or_else(|| Error::invalid("payload_file", "closed spool"))?
-                .metadata()
-                .map_err(io_error)?
-                .len()
-                != self.payload.length
-            {
+                .ok_or_else(|| Error::invalid("payload_file", "closed spool"))?;
+            let metadata = held.metadata().map_err(io_error)?;
+            if metadata.len() != self.payload.length {
                 return Err(Error::invalid("payload_file", "spool length changed"));
             }
+            if self
+                .payload
+                .store
+                .as_ref()
+                .is_some_and(PayloadStore::is_staging)
+            {
+                let identity = crate::host::FileIdentity::observe(&metadata).ok_or_else(|| {
+                    Error::invalid("payload_file", "missing staged file identity")
+                })?;
+                if self
+                    .payload
+                    .retained
+                    .as_ref()
+                    .is_some_and(|receipt| Some(identity) != receipt.identity())
+                {
+                    return Err(Error::invalid(
+                        "output_changed",
+                        "installed page changed during evaluation",
+                    ));
+                }
+                self.payload.identity = Some(identity);
+                drop(slot.take());
+            }
         }
-        Ok((self.payload, self.hash.finish()))
+        Ok(())
+    }
+
+    pub(crate) fn finish(mut self) -> Result<(Payload, String)> {
+        self.seal_file()?;
+        let digest = self.hash.finish();
+        if self
+            .payload
+            .retained
+            .as_ref()
+            .is_some_and(|receipt| digest != receipt.binding().sha256)
+        {
+            return Err(Error::invalid(
+                "output_changed",
+                "rendered page changed during evaluation",
+            ));
+        }
+        Ok((self.payload, digest))
     }
 }
 pub(crate) fn read_error(error: ReadError) -> Error {
@@ -546,6 +866,39 @@ mod tests {
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn staged_output_refuses_one_byte_over_the_shared_v2_ceiling() -> Result<()> {
+        use regen_core::capacity::SiteCapacity;
+        for capacity in SiteCapacity::SELECTABLE {
+            let limits = capacity.limits();
+            let directory = Directory::new();
+            let store = directory
+                .root()
+                .page_store("out", &limits, ByteLedger::new(limits.spool_bytes))?
+                .ok_or_else(|| Error::missing("page staging unavailable"))?;
+            let mut usage = Usage {
+                bytes: limits.output_bytes,
+                ..Usage::default()
+            };
+            let Err(error) = reserve_append(&store, &mut usage, 1, limits.spool_bytes) else {
+                return Err(Error::invalid("test", "accepted output_bytes + 1"));
+            };
+            assert_eq!(error.disposition, Disposition::LimitExceeded);
+            assert!(
+                error.message.contains(&format!(
+                    "observed {}, allowed {}",
+                    limits.output_bytes + 1,
+                    limits.output_bytes
+                )),
+                "{error}"
+            );
+            assert!(error.message.contains("split the site"), "{error}");
+            assert!(!error.message.contains("--capacity"), "{error}");
+        }
+        Ok(())
+    }
     fn limits() -> Limits {
         let mut limits = Limits::bounded();
         limits.memory_bytes = 8 << 20;
@@ -562,12 +915,79 @@ mod tests {
         )
         .unwrap()
     }
+    // The following workload must use the selected store even after provider composition.
+    #[cfg(feature = "json")]
+    fn composed_store(store: PayloadStore, limits: &Limits) -> Result<PayloadStore> {
+        let package = crate::host::observe_running_package(limits.stream_bytes)?;
+        let descriptor = crate::json::with_descriptor(&package, |d| {
+            crate::descriptor_json(d, limits.control_bytes)
+        })?;
+        let identity = crate::ExecutionIdentity {
+            adapter_id: "regen-build",
+            version: env!("CARGO_PKG_VERSION"),
+            package: &package,
+            descriptor: &descriptor,
+            runtime_closure: b"{}",
+        };
+        let plan = BuildPlan {
+            format: BuildPlanFormat,
+            inputs: &[],
+            nodes: &[],
+            destinations: &[],
+            limits,
+        };
+        crate::json::with_registry_store(
+            &plan,
+            &identity,
+            &regen_core::BorrowedReader::default(),
+            &[],
+            Some(store),
+            |registry, _, _| Ok(registry.payload_store.borrow().clone()),
+        )
+    }
+
+    #[cfg(target_os = "linux")]
     #[test]
-    fn interleaved_file_streams_exceed_memory_mode_without_materialization() {
+    fn a_full_device_after_page_admission_reports_space_and_remedy() -> Result<()> {
         let directory = Directory::new();
         let root = directory.root();
         let limits = limits();
-        let store = root.payload_store("selected-spool", &limits).unwrap();
+        let store = root
+            .page_store("out", &limits, ByteLedger::new(limits.spool_bytes))?
+            .ok_or_else(|| Error::missing("page staging"))?;
+        let mut writer = store.begin(&limits)?;
+        let Backing::File { file, .. } = &mut writer.payload.backing else {
+            return Err(Error::missing("file-backed page"));
+        };
+        *file
+            .get_mut()
+            .map_err(|error| Error::limit(error.to_string()))? = Some(
+            File::options()
+                .write(true)
+                .open("/dev/full")
+                .map_err(io_error)?,
+        );
+        let error = writer
+            .write(b"page", 4)
+            .err()
+            .ok_or_else(|| Error::missing("free-space refusal"))?;
+        assert!(
+            error.message.contains("needed 4, available ")
+                && error
+                    .message
+                    .contains("free space on the output filesystem")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn interleaved_file_streams_exceed_memory_mode_without_materialization() -> Result<()> {
+        let directory = Directory::new();
+        let root = directory.root();
+        let limits = limits();
+        let store = root.payload_store("selected-spool", &limits)?;
+        #[cfg(feature = "json")]
+        let store = composed_store(store, &limits)?;
         assert!(root.payload_store("selected-spool", &limits).is_err());
         let declarations = [declaration("left"), declaration("right")];
         let mut sink = StagingSink::with_store(&declarations, &limits, store.clone()).unwrap();
@@ -614,6 +1034,7 @@ mod tests {
         assert_eq!(store.retained_bytes().unwrap(), 0);
         drop(store);
         assert!(!directory.0.join("selected-spool").exists());
+        Ok(())
     }
     #[test]
     fn aggregate_spool_rejection_poisons_and_releases_partial_custody() {
@@ -1015,7 +1436,8 @@ mod tests {
         );
     }
     #[test]
-    fn review_custody_partial_journal_returns_explicit_recovery_observation() {
+    fn review_custody_partial_journal_returns_explicit_recovery_observation()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
         struct StopAfterJournalCreate;
         impl crate::host::InstallHooks for StopAfterJournalCreate {
             fn at(&self, point: crate::host::InstallPoint) -> std::io::Result<()> {
@@ -1055,14 +1477,18 @@ mod tests {
             Some(".regen-recovery-out.json")
         );
         assert!(observation.error.is_some());
+        let journal = std::fs::read(directory.0.join(".regen-recovery-out.json"))?;
         assert_eq!(
-            std::fs::read(directory.0.join(".regen-recovery-out.json")).unwrap(),
-            b""
+            serde_json::from_slice::<serde_json::Value>(&journal)?
+                .get("phase")
+                .and_then(serde_json::Value::as_str),
+            Some("prepared")
         );
         assert!(!directory.0.join(".regen-stage-out").exists());
         drop(generation);
         drop(root);
         assert!(custody.reserve(1).is_err());
+        Ok(())
     }
     fn source(directory: &Directory) -> ArtifactStorage {
         let mut file = File::create(directory.0.join("source")).unwrap();

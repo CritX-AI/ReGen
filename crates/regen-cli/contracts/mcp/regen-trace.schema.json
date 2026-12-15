@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:regen:cli:mcp:regen-trace:2",
+  "$id": "urn:regen:cli:mcp:regen-trace:3",
   "title": "Follow every element through a transformation",
-  "description": "Trace one transformation (regen_measure inputs) or steps reading successive outputs. Layers hold elements; steps link, start or end them by rule. Select an element to follow it.",
+  "description": "Trace one transformation (regen_measure inputs) or steps reading successive outputs. Steps link, start or end elements by rule. Select an element to follow it.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -87,6 +87,13 @@
     "loss": {
       "$ref": "#/$defs/artifact"
     },
+    "evidence": {
+      "enum": [
+        "none",
+        "summary",
+        "complete"
+      ]
+    },
     "capacity": {
       "enum": [
         "bounded",
@@ -94,10 +101,8 @@
       ]
     },
     "records": {
-      "enum": [
-        "auto",
-        "compact"
-      ]
+      "type": "string",
+      "maxLength": 32
     },
     "conversion": {
       "type": "string",

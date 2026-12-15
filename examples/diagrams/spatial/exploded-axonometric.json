@@ -2,7 +2,7 @@
   "format":"regen.diagram/1",
   "id":"teaching-sensor-parts",
   "title":"Teaching teardown: a simple sensor enclosure",
-  "description":"Invented physical parts demonstrate a static exploded enclosure and a nested circuit-board assembly. Dimensions are illustrative model units, not a fabrication specification.",
+  "description":"To reach the sensor board, identify the enclosure parts above it in this illustration, which is not a fabrication drawing.",
   "root":"sensor-parts",
   "views":[{
     "id":"sensor-parts",

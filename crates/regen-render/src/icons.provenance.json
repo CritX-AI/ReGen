@@ -145,6 +145,116 @@
       "descriptor_sha256": "1e3e70daab94bfcd78e8e8ca7604d6b0e01218794ada562613b15a5a512ca35a",
       "view_box": "0 0 32 32",
       "body_sha256": "692217feaf02bb61c713969acbc15b6c77c0d2506959e9edf1a2128c450a5059"
+    },
+    {
+      "name": "arrow--left",
+      "constant": "ARROW_LEFT",
+      "upstream_path": "packages/icons/src/svg/32/arrow--left.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/arrow--left.svg",
+      "upstream_sha256": "2426bbe8cae91f42fe01d11e769ab1b743ebf24b112e12a76683a180eff01396",
+      "descriptor": "package/es/arrow--left/32.js",
+      "descriptor_sha256": "6e2db84d7199c0d9d65d458968e023268edb96d33b5b10ddb2bd97eaaf925f6f",
+      "view_box": "0 0 32 32",
+      "body_sha256": "80221d21e8c36071e1f4709cc0d82a73a3de6e369510326c008ae5d397421b9d"
+    },
+    {
+      "name": "table-of-contents",
+      "constant": "TABLE_OF_CONTENTS",
+      "upstream_path": "packages/icons/src/svg/32/table-of-contents.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/table-of-contents.svg",
+      "upstream_sha256": "d14a8259ecb78fde4fedae326f6dd82a54da6014099b86d6015726da53508185",
+      "descriptor": "package/es/table-of-contents/32.js",
+      "descriptor_sha256": "406a293671d605f5539523eee1b2c1b9c8aa1e94ae0dc483022fb525d3b7bda7",
+      "view_box": "0 0 32 32",
+      "body_sha256": "da82179b2662e16120303ad904c0e704e6e8ed2050ea275989ec255e08163df9"
+    },
+    {
+      "name": "flow--data",
+      "constant": "FLOW_DATA",
+      "upstream_path": "packages/icons/src/svg/32/flow--data.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/flow--data.svg",
+      "upstream_sha256": "fbe12e87a0101f21d7e86305e892f5e3b8d63056608239d8ef2960c8736d09a5",
+      "descriptor": "package/es/flow--data/32.js",
+      "descriptor_sha256": "b910d498ff09060f1bee679bf1e74eeea34a05d34d69d76ebce8cb3cab34dfd9",
+      "view_box": "0 0 32 32",
+      "body_sha256": "95f9ef1960bed87758afd4c71dec385cbfbf15746d933e8188a29bed9ec33dff"
+    },
+    {
+      "name": "information",
+      "constant": "INFORMATION",
+      "upstream_path": "packages/icons/src/svg/32/information.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/information.svg",
+      "upstream_sha256": "212c79a2cd1ac9aa269819cf9b921653fd4c2e134c3c94d2c793f2ea62c3b1b0",
+      "descriptor": "package/es/information/32.js",
+      "descriptor_sha256": "7dc395c478ada5065d0e92c4b84aa22beb2bcf3e91a83ee0e1eff574e6e5cc5c",
+      "view_box": "0 0 32 32",
+      "body_sha256": "c905617545c8c8c726178704d2202068b420598b716712e291eabf565fab1fa6"
+    },
+    {
+      "name": "reset",
+      "constant": "RESET",
+      "upstream_path": "packages/icons/src/svg/32/reset.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/reset.svg",
+      "upstream_sha256": "95e900ede1ca7dd0b3d37765ac17ee7096b0c23f319fe78ba322fd03a47e9454",
+      "descriptor": "package/es/reset/32.js",
+      "descriptor_sha256": "d0d9c2bd29948d4ede50dff3da28992afb6a52516c3e38fa475e91b13a10e6c6",
+      "view_box": "0 0 32 32",
+      "body_sha256": "6d94fe8f9f9d5149047ec5954f94530b3303ad567c544900bf1d97fb34fb5b88"
+    },
+    {
+      "name": "maximize",
+      "constant": "MAXIMIZE",
+      "upstream_path": "packages/icons/src/svg/32/maximize.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/maximize.svg",
+      "upstream_sha256": "1455a56166063a1dcbb43f3202bda7b970d3bd6c7ba0959fd8be481bb3d9cdf9",
+      "descriptor": "package/es/maximize/32.js",
+      "descriptor_sha256": "0b984719b071c99320eaa9e06b9576e48ea39d8224f61bf467ff4e90dfa565d8",
+      "view_box": "0 0 32 32",
+      "body_sha256": "e15fd787e9c4406b13931aa4e43c21e660f85d14bb0c8b325c8f364a8382263b"
+    },
+    {
+      "name": "minimize",
+      "constant": "MINIMIZE",
+      "upstream_path": "packages/icons/src/svg/32/minimize.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/minimize.svg",
+      "upstream_sha256": "bee704bb9d90afcddfafb4a47cf15ecd263c2a9993699abfced7720646fbf3dc",
+      "descriptor": "package/es/minimize/32.js",
+      "descriptor_sha256": "d70286eca6b7fb270511cdab4336c852bc623315cf0571a305fe2c6aa513d11d",
+      "view_box": "0 0 32 32",
+      "body_sha256": "9d205085b5d93f1842c109252d07c773fcebcea3e0c764d31e5a9b0ae34b1f87"
+    },
+    {
+      "name": "zoom--in",
+      "constant": "ZOOM_IN",
+      "upstream_path": "packages/icons/src/svg/32/zoom--in.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/zoom--in.svg",
+      "upstream_sha256": "e4e5b6e83da71a25f4d142276565e1b55a28302a580259b1e7459d571f58084a",
+      "descriptor": "package/es/zoom--in/32.js",
+      "descriptor_sha256": "f684691986c6c420376a41f7f72237cdf6fff0078abb155e11bec973d27781c5",
+      "view_box": "0 0 32 32",
+      "body_sha256": "69aa49c6dfe2f9e23df5ff5c5867fd610b1399cbe9ed95626460d7ca7200c5cf"
+    },
+    {
+      "name": "zoom--out",
+      "constant": "ZOOM_OUT",
+      "upstream_path": "packages/icons/src/svg/32/zoom--out.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/zoom--out.svg",
+      "upstream_sha256": "a840f85b02dc6f33386e6f049ab9bdce32e046768059a1cb7a5ba8477fa43d3c",
+      "descriptor": "package/es/zoom--out/32.js",
+      "descriptor_sha256": "c695d45beb159ce4f0151b84135d3fe3d95ba77485e4e2dc28ff8d449cd9ad6f",
+      "view_box": "0 0 32 32",
+      "body_sha256": "ec16b6bcc13cfa2bcc96ef26254ae167f11bf96505525e57ed7a9bc24a0eb800"
+    },
+    {
+      "name": "fit-to-screen",
+      "constant": "FIT_TO_SCREEN",
+      "upstream_path": "packages/icons/src/svg/32/fit-to-screen.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/fit-to-screen.svg",
+      "upstream_sha256": "539865a2f8065db48be2e19bf43ffbe81cfa96f8e1c1c5e21ede0950e71fb3ac",
+      "descriptor": "package/es/fit-to-screen/32.js",
+      "descriptor_sha256": "6a83f230aaf38e8c79a199236050a9e75979fbe32f2bc2fd3216713a618dd42e",
+      "view_box": "0 0 32 32",
+      "body_sha256": "28b82f744d39fd9b238b5ac7d6fcb39b42e47dbc9a9211fb60210caff28b4002"
     }
   ]
 }

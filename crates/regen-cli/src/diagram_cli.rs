@@ -1,20 +1,80 @@
 // SPDX-License-Identifier: Apache-2.0
-//! CLI-owned controls; presentation admission and installation use ordinary native seams.
+//! Exchange a diagram or render its views, then install the complete directory.
 use super::*;
 
+pub(super) const SOURCES: &[&str] = &["regen", "mermaid", "plantuml"];
+pub(super) const TARGETS: &[&str] = &[
+    "html",
+    "tikz",
+    "cetz",
+    "svg",
+    #[cfg(feature = "diagram-png")]
+    "png",
+    "regen",
+    "mermaid",
+    "plantuml",
+];
+
 pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8)> {
-    args.allowed(
-        &[
-            "--root",
-            "--input",
-            "--output",
-            "--config",
-            "--view",
-            "--request",
-            "--capacity",
-        ],
-        false,
-    )?;
+    if args.command == "gsn" {
+        args.allowed(
+            &["--root", "--input", "--output", "--request", "--capacity"],
+            true,
+        )?;
+        if args.sources.len() > 32 {
+            return Err(Error::limit("gsn accepts at most 32 sources"));
+        }
+    } else {
+        args.allowed(
+            &[
+                "--root",
+                "--input",
+                "--output",
+                "--config",
+                "--from",
+                "--to",
+                "--projection",
+                "--view",
+                "--request",
+                "--capacity",
+            ],
+            false,
+        )?;
+    }
+    let from = args.values.get("--from").map_or("regen", String::as_str);
+    let to = args.values.get("--to").map_or("html", String::as_str);
+    if !SOURCES.contains(&from) {
+        return Err(Error::invalid(
+            "usage",
+            "--from requires regen, mermaid or plantuml",
+        ));
+    }
+    if !TARGETS.contains(&to) && to != "png" {
+        return Err(Error::invalid(
+            "usage",
+            "--to requires html, tikz, cetz, svg, png, regen, mermaid or plantuml",
+        ));
+    }
+    if let Some(projection) = args.values.get("--projection")
+        && (projection != "topology" || from != "regen" || !matches!(to, "mermaid" | "plantuml"))
+    {
+        return Err(Error::invalid(
+            "usage",
+            "use --projection topology only with a native diagram and --to mermaid or --to plantuml",
+        ));
+    }
+    if SOURCES.contains(&to) && args.values.contains_key("--config") {
+        return Err(Error::invalid(
+            "usage",
+            "omit --config when writing diagram source; it configures rendering only",
+        ));
+    }
+    if to == "regen" && args.values.contains_key("--view") {
+        return Err(Error::invalid(
+            "usage",
+            "--to regen preserves the entire diagram; omit --view",
+        ));
+    }
     args.get("--input")?;
     let output = args.get("--output")?;
     if args.values.contains_key("--config") && args.values.contains_key("--view") {
@@ -36,6 +96,14 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
         }
     }
     args.protect_inputs(output, Some(args.root_path()))?;
+    #[cfg(not(feature = "diagram-png"))]
+    if to == "png" {
+        return Err(Error::new(
+            Disposition::Unsupported,
+            "diagram_png_unavailable",
+            "PNG output needs --features diagram-png. Rebuild regen-cli or use --to svg with the diagram feature.",
+        ));
+    }
     #[cfg(not(feature = "diagram"))]
     {
         let _ = limits;
@@ -46,216 +114,244 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
         ))
     }
     #[cfg(feature = "diagram")]
-    enabled::run(args, limits)
+    enabled::run(args, from, to, limits)
 }
 
 #[cfg(feature = "diagram")]
 mod enabled {
     use super::*;
-    use regen_core::{ArtifactStorage, BindingStorage, BorrowedReader, BoundedBytes};
-    use regen_render::diagram::{self, provider::DiagramProvider};
+    use regen_core::{ArtifactStorage, BindingStorage, BoundedBytes};
+    use regen_render::{
+        diagram,
+        diagram::exchange::{self, Notation, Origin},
+        html,
+    };
     use serde_json::{Value, json};
-    use std::borrow::Cow;
 
-    fn encode(value: &Value, limits: &Limits) -> Result<Vec<u8>> {
+    fn encode(value: &impl serde::Serialize, limits: &Limits) -> Result<Vec<u8>> {
         let mut bytes = BoundedBytes::new(limits.control_bytes.min(limits.memory_bytes / 8));
         serde_json::to_writer(&mut bytes, value)
             .map_err(|_| Error::limit("diagram CLI control bytes"))?;
         Ok(bytes.into_bytes())
     }
-    fn binding(id: &str, bytes: &[u8]) -> Result<BindingStorage> {
-        BindingStorage::new(id, "1.0.0", sha256(bytes))
-    }
-    struct Captured {
-        artifact: ArtifactStorage,
-        bytes: Cow<'static, [u8]>,
-    }
-    #[derive(Default)]
-    struct Controls(Vec<Captured>);
-    impl Controls {
-        fn add(
-            &mut self,
-            id: &str,
-            role: &str,
-            profile: BindingStorage,
-            bytes: impl Into<Cow<'static, [u8]>>,
-        ) -> Result<Value> {
-            let bytes = bytes.into();
-            let artifact = ArtifactStorage::capture(id, role, "application/json", profile, &bytes)?;
-            let value = serde_json::to_value(&artifact)
-                .map_err(|e| Error::invalid("diagram_controls", e.to_string()))?;
-            self.0.push(Captured { artifact, bytes });
-            Ok(value)
+
+    fn notation(name: &str) -> Option<Notation> {
+        match name {
+            "mermaid" => Some(Notation::Mermaid),
+            "plantuml" => Some(Notation::PlantUml),
+            _ => None,
         }
-        fn reader(&self) -> Result<BorrowedReader<'_>> {
-            let mut reader = BorrowedReader::default();
-            for captured in &self.0 {
-                reader.insert(&captured.artifact, &captured.bytes)?;
-            }
-            Ok(reader)
-        }
-    }
-    fn resource(id: &str, artifact: Value, kind: &str) -> Value {
-        json!({"logical_id":id,"artifact":artifact,"kind":kind,"base":null})
-    }
-    fn operation(
-        implementation: &Value,
-        name: &str,
-        profile: &BindingStorage,
-        config: &Value,
-        schema: &BindingStorage,
-    ) -> Value {
-        json!({"implementation":implementation,"operation":name,"profile":profile,
-            "config":{"artifact":config,"schema":schema}})
-    }
-    // Each resource is a real byte-bound ordinary evaluator input, not hidden
-    // renderer state. The input diagram itself is never serialized through Value.
-    fn prepare(
-        controls: &mut Controls,
-        input: Vec<u8>,
-        config: Vec<u8>,
-        implementation: &Value,
-        limits: &Limits,
-    ) -> Result<Vec<u8>> {
-        let common = binding(
-            "urn:regen:contract:common:1",
-            regen_core::COMMON_SCHEMA_BYTES,
-        )?;
-        let config_profile = binding(diagram::CONFIG_ID, diagram::CONFIG_SCHEMA)?;
-        let source = controls.add(
-            "diagram-source",
-            "diagram-source",
-            diagram::data_profile()?,
-            input,
-        )?;
-        let config = controls.add(
-            "diagram-config",
-            "configuration",
-            config_profile.clone(),
-            config,
-        )?;
-        let mut resources = Vec::new();
-        for (index, (id, bytes)) in [
-            (
-                "urn:regen:contract:common:1",
-                regen_core::COMMON_SCHEMA_BYTES,
-            ),
-            ("regen.profiles/1", regen_core::PROFILES_BYTES),
-            (diagram::DATA_ID, diagram::DATA_SCHEMA),
-            (diagram::CONFIG_ID, diagram::CONFIG_SCHEMA),
-            (diagram::RESULT_ID, diagram::RESULT_SCHEMA),
-            ("urn:regen:diagram:palette:1", diagram::PALETTE_SCHEMA),
-            ("urn:regen:diagram:metadata:1", diagram::METADATA_SCHEMA),
-            (
-                "urn:regen:diagram:view-context:1",
-                diagram::VIEW_CONTEXT_SCHEMA,
-            ),
-            (
-                "urn:regen:diagram:colors:1",
-                diagram::palette::COLORS_SCHEMA,
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let name = format!("schema-{index}");
-            let artifact = controls.add(&name, "schema", binding(id, bytes)?, bytes)?;
-            resources.push(resource(&name, artifact, "schema"));
-        }
-        for (id, bytes) in [
-            ("diagram-palette-numeric", diagram::PALETTE_NUMERIC),
-            ("diagram-palette-default", diagram::DEFAULT_PALETTE),
-            ("diagram-preview-policy", diagram::PREVIEW_POLICY),
-        ] {
-            let artifact = controls.add(id, "presentation-policy", binding(id, bytes)?, bytes)?;
-            resources.push(resource(id, artifact, "data"));
-        }
-        let mut parsers = Vec::new();
-        for (index, profile) in [diagram::data_profile()?, diagram::html_profile()?]
-            .into_iter()
-            .enumerate()
-        {
-            let name = format!("parse-{index}");
-            let bytes = encode(
-                &json!({"format":"regen.diagram-parse/1","profile":profile}),
-                limits,
-            )?;
-            let artifact = controls.add(&name, "configuration", config_profile.clone(), bytes)?;
-            resources.push(resource(&name, artifact.clone(), "data"));
-            let parser = operation(
-                implementation,
-                "parse",
-                &profile,
-                &artifact,
-                &config_profile,
-            );
-            let name = format!("validator-{index}");
-            let artifact = controls.add(
-                &name,
-                "format-validator",
-                common.clone(),
-                encode(&parser, limits)?,
-            )?;
-            resources.push(resource(&name, artifact, "data"));
-            parsers.push(parser);
-        }
-        let policy = json!({
-            "dimensions":["format_validity"],
-            "equivalence":{"id":{"id":"diagram-exact-payload","version":"1.0.0","sha256":sha256(diagram::DATA_SCHEMA)},
-                "object_order":"significant","number":"exact_spelling","negative_zero":"distinct","nan":"unsupported",
-                "unicode":"scalar_exact","absence":"distinct_from_null","record_order":"significant","multiplicity":"preserved",
-                "trivia":"significant","datetime":"typed_components","allowed_losses":[]},
-            "inverse_mode":"primary_output_only","inverse":null,"comparator":null,"extractor":parsers[0],
-            "expected_relation":null,"isolation":"trusted_in_process","payload_disclosure_required":false
-        });
-        let artifact = controls.add(
-            "evaluation-policy",
-            "evaluation-policy",
-            common.clone(),
-            encode(&policy, limits)?,
-        )?;
-        resources.push(resource("policy.json", artifact, "data"));
-        let mut expected = Vec::new();
-        let mut destinations = Vec::new();
-        for output in diagram::plan_outputs()? {
-            let kind = if output.report {
-                "report"
-            } else {
-                "primary_required"
-            };
-            let declaration = json!({"id":output.id,"role":output.id,"media_type":output.media_type,
-                "profile":output.profile,"kind":kind,"maximum_bytes":limits.report_bytes});
-            let name = format!("declaration-{}", expected.len());
-            let artifact = controls.add(
-                &name,
-                "output-declaration",
-                common.clone(),
-                encode(&declaration, limits)?,
-            )?;
-            resources.push(resource(&name, artifact, "data"));
-            expected.push(json!({"role":output.id,"kind":kind,"minimum":1,"maximum":1,
-                "media_profiles":[{"media_type":output.media_type,"profile":output.profile}]}));
-            destinations.push(json!({"artifact_id":output.id,"relative_path":output.destination}));
-        }
-        let mut plan = json!({"format":"regen.build-plan/1","inputs":[source],"nodes":[{
-            "id":"diagram","kind":"adapter","operation":operation(implementation, "render", &diagram::profile()?, &config, &config_profile),
-            "inputs":[{"role":"diagram-source","artifact_id":"diagram-source"}],
-            "resources":{"format":"regen.resources/1","resolution":"portable-relative-exact/1","resources":resources,"closure_sha256":"0".repeat(64)},
-            "outputs":expected,"depends_on":[]}],"destinations":destinations,"limits":limits});
-        let provisional = encode(&plan, limits)?;
-        let document = Document::parse(&provisional, limits)?;
-        build::wire::with_plan(&document, |typed| {
-            plan["nodes"][0]["resources"]["closure_sha256"] =
-                json!(build::resource_closure_sha256(typed.nodes[0].resources)?);
-            Ok(())
-        })?;
-        encode(&plan, limits)
     }
 
-    pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
+    fn profile(name: &str) -> Option<&'static str> {
+        match name {
+            "regen" => Some("regen.diagram/1"),
+            "mermaid" => Some("mermaid/12.4.1"),
+            "plantuml" => Some("plantuml/1.2026.10"),
+            _ => None,
+        }
+    }
+
+    /// The geometry's source is the native diagram, not the input notation.
+    /// Bind the two separately and keep the original spelling out of the sidecar.
+    struct Exchange<'a> {
+        from: &'a str,
+        to: &'a str,
+        original: &'a [u8],
+        input_spans: Option<&'a [Origin]>,
+        topology: Option<&'a exchange::Topology>,
+    }
+
+    impl Exchange<'_> {
+        fn publish(
+            &self,
+            files: Vec<project_cli::File<'_>>,
+            mut report: Value,
+            view: Option<&diagram::View>,
+            output_spans: Option<&[Origin]>,
+            limits: &Limits,
+            install: impl FnOnce(&[project_cli::File<'_>], Value) -> Result<(Value, u8)>,
+        ) -> Result<(Value, u8)> {
+            if self.from == "regen" && !SOURCES.contains(&self.to) {
+                return install(&files, report);
+            }
+            let layout = view.map(|v| v.layout.kind());
+            let projection = match self.to {
+                "regen" => "book",
+                "mermaid" | "plantuml" if self.topology.is_some() => "topology",
+                "mermaid" | "plantuml" => match layout {
+                    Some("state_machine") => "flat-state-machine",
+                    Some("flowchart") => "flowchart",
+                    Some("uml_class") => "uml-class",
+                    _ => "portable-graph",
+                },
+                _ => "presentation",
+            };
+            let normalization = match (self.from, layout) {
+                ("regen", _) => None,
+                (_, Some("state_machine")) => Some(
+                    "text syntax, comments and spacing; diagram and edge identifiers generated; [*] maps to start and end, absent events to ε",
+                ),
+                _ => Some(
+                    "text syntax, comments and spacing; diagram and edge identifiers generated",
+                ),
+            };
+            let omitted = self
+                .topology
+                .map(|projection| projection.omitted.as_slice())
+                .or_else(|| {
+                    output_spans.map(|_| {
+                        &[
+                            "other views",
+                            "diagram and view titles, descriptions and size",
+                            "edge identifiers",
+                        ][..]
+                    })
+                });
+            let mut trace = json!({
+                "format":"regen.diagram-exchange/1",
+                "source":{"notation":self.from,"profile":profile(self.from),"sha256":sha256(self.original),"bytes":self.original.len(),
+                    "media_type":if self.from=="regen" {"application/json"} else {"text/plain"},
+                    "origins":self.input_spans},
+                "view":view.filter(|_| self.to != "regen").map(|v| &v.id),
+                "target":{"notation":self.to,"profile":profile(self.to),"origins":output_spans,
+                    "files":files.iter().map(|f| json!({"path":f.path,"bytes":f.bytes.len(),
+                        "media_type":f.media,"sha256":sha256(f.bytes)})).collect::<Vec<_>>()},
+                "projection":projection,
+                "normalization":normalization,
+                "omitted_from_text":omitted,
+                "evidence_status":"presentation-not-evidence"
+            });
+            if let Some(topology) = self.topology {
+                let fields = trace
+                    .as_object_mut()
+                    .ok_or_else(|| Error::missing("diagram exchange record"))?;
+                fields.insert("source_layout".into(), json!(layout));
+                fields.insert("aliases".into(), json!(topology.aliases));
+            }
+            let bytes = encode(&trace, limits)?;
+            let sidecar = "diagram-exchange.json";
+            let fields = report
+                .as_object_mut()
+                .ok_or_else(|| Error::missing("diagram publication record"))?;
+            fields.insert(
+                "exchange".into(),
+                json!({"path":sidecar,"sha256":sha256(&bytes),"bytes":bytes.len()}),
+            );
+            if let Some(paths) = fields.get_mut("files").and_then(Value::as_array_mut) {
+                paths.push(json!(sidecar));
+            }
+            let mut products = files;
+            products.push(project_cli::File {
+                path: sidecar.into(),
+                media: "application/json",
+                bytes: &bytes,
+            });
+            install(&products, report)
+        }
+    }
+
+    pub(super) fn run(args: &Args, from: &str, to: &str, limits: &Limits) -> Result<(Value, u8)> {
         let root_path = args.values.get("--root").map_or(".", String::as_str);
         let root = HostRoot::authorize(Path::new(root_path))?;
-        let input = root.capture(args.get("--input")?, limits.control_bytes)?;
+        let install = |files: &[project_cli::File<'_>], mut report: Value| {
+            let request = args
+                .values
+                .get("--request")
+                .map_or("diagram-publication", String::as_str);
+            let (generation, destinations) = project_cli::stage(files, request, limits)?;
+            let output = args.get("--output")?;
+            let initial = installation(root.install(&generation, &destinations, output, limits));
+            let code = report_installation(&mut report, &root, output, initial, limits, true);
+            Ok((report, code))
+        };
+        if args.command == "gsn" {
+            let input = root.capture(args.get("--input")?, limits.control_bytes.min(1 << 20))?;
+            let projection = project(args, &root, &input, limits)?;
+            let mut files = products(&projection.rendered, limits)?;
+            files.push(project_cli::File {
+                path: "trace.json".into(),
+                bytes: &projection.trace,
+                media: "application/json",
+            });
+            let report = json!({"format":"regen.gsn-publication/1","transformation":"completed",
+                "convenience":{"entry":"index.html"},"files":files.iter().map(|f| &f.path).collect::<Vec<_>>(),
+                "evidence":"not_checked","completeness":"not_assessed"});
+            return install(&files, report);
+        }
+        let original = root.capture(args.get("--input")?, limits.control_bytes.min(1 << 20))?;
+        let imported = notation(from)
+            .map(|language| exchange::read(language, &original, limits, &NeverCancel))
+            .transpose()?;
+        let mut exchange = Exchange {
+            from,
+            to,
+            original: &original,
+            input_spans: imported.as_ref().map(|item| item.origins.as_slice()),
+            topology: None,
+        };
+        let selection = args.values.get("--view").map(String::as_str);
+        let imported_view = imported.as_ref().and_then(|item| item.book.views.first());
+        if SOURCES.contains(&to) {
+            let native;
+            let book = if let Some(input) = &imported {
+                &input.book
+            } else {
+                native = diagram::decode(&original, limits, &NeverCancel)?;
+                &native
+            };
+            let strict;
+            let reduced;
+            let serialized;
+            let (path, media, bytes, spans) = if let Some(language) = notation(to) {
+                let written = if args.values.contains_key("--projection") {
+                    reduced =
+                        exchange::write_topology(language, book, selection, limits, &NeverCancel)?;
+                    exchange.topology = Some(&reduced);
+                    &reduced.written
+                } else {
+                    strict = exchange::write(language, book, selection, limits, &NeverCancel)?;
+                    &strict
+                };
+                let name = match language {
+                    Notation::Mermaid => "diagram.mmd",
+                    Notation::PlantUml => "diagram.puml",
+                };
+                (
+                    name,
+                    "text/plain",
+                    written.bytes.as_slice(),
+                    Some(written.origins.as_slice()),
+                )
+            } else {
+                let bytes = if imported.is_some() {
+                    serialized = encode(book, limits)?;
+                    serialized.as_slice()
+                } else {
+                    original.as_slice()
+                };
+                ("diagram-data.json", "application/json", bytes, None)
+            };
+            let files = vec![project_cli::File {
+                path: path.into(),
+                media,
+                bytes,
+            }];
+            let report = json!({"format":"regen.diagram-publication/1","transformation":"completed",
+                "convenience":{"entry":path},"files":[path]});
+            let view = if spans.is_some() {
+                let id = selection.unwrap_or(&book.root);
+                book.views.iter().find(|view| view.id == id)
+            } else {
+                imported_view
+            };
+            return exchange.publish(files, report, view, spans, limits, install);
+        }
+        let normalized = imported
+            .as_ref()
+            .map(|item| encode(&item.book, limits))
+            .transpose()?;
+        let input = normalized.as_deref().unwrap_or(&original);
         let config = if let Some(path) = args.values.get("--config") {
             root.capture(path, limits.control_bytes)?
         } else {
@@ -267,124 +363,161 @@ mod enabled {
             });
             encode(&value, limits)?
         };
-        // Check config keys before observing its values. The provider's native
-        // JSON/diagram admission checks the raw input without reserializing it.
-        Document::parse(&config, limits)?;
-        let observed_config = parse_json(&config)?;
-        let package = build::host::observe_running_package(limits.stream_bytes)?;
-        let baseline_descriptor = build::json::with_descriptor(&package, |descriptor| {
-            build::descriptor_json(descriptor, limits.control_bytes)
-        })?;
-        let runtime = encode(
-            &json!({"compiled_package_sha256":package.sha256(),
-            "runtime_custody":"not_independently_qualified","isolation":"trusted_in_process"}),
-            limits,
-        )?;
-        let baseline_identity = ExecutionIdentity {
-            adapter_id: "regen-build",
-            version: env!("CARGO_PKG_VERSION"),
-            package: &package,
-            descriptor: &baseline_descriptor,
-            runtime_closure: &runtime,
-        };
-        diagram::provider::with_descriptor_for(limits, package.sha256(), |descriptor| {
-            let descriptor_bytes = build::descriptor_json(descriptor, limits.control_bytes)?;
-            let identity = ExecutionIdentity {
-                adapter_id: "regen-diagram-render",
-                version: env!("CARGO_PKG_VERSION"),
-                package: &package,
-                descriptor: &descriptor_bytes,
-                runtime_closure: &runtime,
-            };
-            let implementation = json!({"adapter_id":identity.adapter_id,"version":identity.version,
-                "package_sha256":package.sha256(),"descriptor_sha256":sha256(&descriptor_bytes),
-                "runtime_closure":{"sha256":sha256(&runtime),"bytes":runtime.len()}});
-            let mut controls = Controls::default();
-            let plan_bytes = prepare(&mut controls, input, config, &implementation, limits)?;
-            // The frozen plan binds actual source/config/schema/parser/policy/
-            // declaration/implementation bytes and selected limits, not paths.
-            let generated_request;
-            let request = if let Some(request) = args.values.get("--request") {
-                request.as_str()
-            } else {
-                generated_request = format!(
-                    "diagram-{}",
-                    sha256(
-                        format!("regen.diagram-cli-request/1\n{}", sha256(&plan_bytes)).as_bytes()
+        if to != "html" {
+            use diagram::publication::{self, Format, ImageFormat};
+            Document::parse(&config, limits)?;
+            let config = serde_json::from_slice(&config)
+                .map_err(|error| Error::invalid("diagram_render", error.to_string()))?;
+            let (figures, extension, media, preview) = match to {
+                "svg" => (
+                    publication::render_images(
+                        input,
+                        &config,
+                        ImageFormat::Svg,
+                        limits,
+                        &NeverCancel,
+                    )?,
+                    "svg",
+                    "image/svg+xml",
+                    None,
+                ),
+                #[cfg(feature = "diagram-png")]
+                "png" => (
+                    publication::render_images(
+                        input,
+                        &config,
+                        ImageFormat::Png,
+                        limits,
+                        &NeverCancel,
+                    )?,
+                    "png",
+                    "image/png",
+                    None,
+                ),
+                "tikz" | "cetz" => {
+                    let format = if to == "tikz" {
+                        Format::Tikz
+                    } else {
+                        Format::Cetz
+                    };
+                    (
+                        publication::render(input, &config, format, limits, &NeverCancel)?,
+                        format.extension(),
+                        "text/plain",
+                        Some(format.preview()),
                     )
-                );
-                &generated_request
+                }
+                _ => return Err(Error::missing("diagram publication target")),
             };
-            let reader = controls.reader()?;
-            let provider = DiagramProvider::new(descriptor)?;
-            let document = Document::parse(&plan_bytes, limits)?;
-            build::wire::with_plan(&document, |plan| {
-                build::json::with_registry(
-                    plan,
-                    &baseline_identity,
-                    &reader,
-                    &[build::json::CompiledRegistration {
-                        node: None,
-                        provider: &provider,
-                        identity: &identity,
-                    }],
-                    |registry, _, _| {
-                        // The products are held under the capacity of this run: a
-                        // registry's own store admits a share of the bounded memory.
-                        if limits.memory_bytes > Limits::bounded().memory_bytes {
-                            registry.set_payload_store(build::PayloadStore::memory_shared(
-                                limits,
-                                regen_core::ByteLedger::new(limits.spool_bytes),
-                            ));
-                        }
-                        let evaluation =
-                            match build::evaluate(plan, request, &reader, registry, &NeverCancel) {
-                                Ok(evaluation) => evaluation,
-                                Err(error) => {
-                                    return provider_failure_result(
-                                        error,
-                                        &registry.take_provider_diagnostics(),
-                                        limits.report_bytes.min(limits.memory_bytes / 8),
-                                        args.json,
-                                    );
-                                }
-                            };
-                        // All fallible report serialization/reads precede install.
-                        let mut report = parse_json(&evaluation.report_json()?)?;
-                        let diagram_report = evaluation
-                            .generation
-                            .get("diagram-report")
-                            .ok_or_else(|| Error::missing("accepted diagram report"))?
-                            .read_bytes(limits.report_bytes, &NeverCancel)?;
-                        report["diagram"] = parse_json(&diagram_report)?;
-                        report["destinations"] = json!(
-                            evaluation
-                                .destinations
-                                .iter()
-                                .map(|(id, path)| json!({"artifact_id":id,"relative_path":path}))
-                                .collect::<Vec<_>>()
-                        );
-                        report["capture_limitations"] = json!(build::host::CAPTURE_LIMITATION);
-                        report["convenience"] = json!({"request_id":request,"configuration":observed_config,
-                            "input":args.get("--input")?,"config_file":args.values.get("--config"),
-                            "root":root_path,"output":args.get("--output")?,
-                            "generated":{"configuration":!args.values.contains_key("--config"),"request":!args.values.contains_key("--request")},
-                            "capacity":regen_core::capacity::SiteCapacity::of(limits).map(|capacity| capacity.id()),
-                            "evidence_status":"presentation-not-evidence"});
-                        let output = args.get("--output")?;
-                        let initial = installation(root.install(
-                            &evaluation.generation,
-                            &evaluation.destinations,
-                            output,
-                            limits,
-                        ));
-                        let code =
-                            report_installation(&mut report, &root, output, initial, limits, true);
-                        Ok((report, code))
+            let mut files =
+                Vec::with_capacity(figures.len() * if preview.is_some() { 2 } else { 1 });
+            for figure in &figures {
+                files.push(project_cli::File {
+                    path: format!("{}/figure.{extension}", figure.directory),
+                    bytes: &figure.source,
+                    media,
+                });
+                if let Some(wrapper) = preview {
+                    files.push(project_cli::File {
+                        path: format!("{}/preview.{extension}", figure.directory),
+                        bytes: wrapper.as_bytes(),
+                        media,
+                    });
+                }
+            }
+            let entry = files
+                .get(usize::from(preview.is_some()))
+                .ok_or_else(|| Error::missing("publication entry"))?;
+            let report = json!({"format":"regen.diagram-publication/1","transformation":"completed",
+                "convenience":{"entry":entry.path,"media_type":entry.media},"files":files.iter().map(|f| &f.path).collect::<Vec<_>>()});
+            return exchange.publish(files, report, imported_view, None, limits, install);
+        }
+        let source = ArtifactStorage::capture(
+            "diagram-source",
+            "diagram-source",
+            "application/json",
+            diagram::data_profile()?,
+            input,
+        )?;
+        let configuration = ArtifactStorage::capture(
+            "diagram-config",
+            "configuration",
+            "application/json",
+            BindingStorage::new(diagram::CONFIG_ID, "1.0.0", sha256(diagram::CONFIG_SCHEMA))?,
+            &config,
+        )?;
+        let rendered = diagram::render(
+            &configuration,
+            &config,
+            &source,
+            input,
+            limits,
+            &NeverCancel,
+        )?;
+        let files = products(&rendered, limits)?;
+        let mut destinations = Vec::new();
+        let mut geometry = None;
+        if args.json {
+            for product in &rendered.products {
+                if product.report {
+                    geometry = Some(parse_json(&product.bytes)?);
+                }
+                destinations.push(json!({"artifact_id":product.artifact.id(),"relative_path":product.destination}));
+            }
+        }
+        let report = json!({"format":"regen.diagram-publication/1","transformation":"completed",
+            "convenience":{"entry":"index.html","capacity":regen_core::capacity::SiteCapacity::of(limits).map(|c| c.id())},
+            "diagram":geometry,"destinations":destinations});
+        exchange.publish(files, report, imported_view, None, limits, install)
+    }
+
+    fn project(
+        args: &Args,
+        root: &HostRoot,
+        input: &[u8],
+        limits: &Limits,
+    ) -> Result<diagram::gsn::Projection> {
+        let mut sources = BTreeMap::new();
+        let mut remaining = 16 << 20;
+        for (key, path) in &args.sources {
+            let bytes = root
+                .capture(path, remaining.min(1 << 20))
+                .map_err(|mut error| {
+                    error.message = format!("{key} ({path}): {}", error.message);
+                    error
+                })?;
+            remaining -= bytes.len() as u64;
+            sources.insert(key.clone(), bytes);
+        }
+        diagram::gsn::transform(input, &sources, limits, &NeverCancel)
+    }
+
+    fn products<'a>(
+        rendered: &'a diagram::Rendered,
+        limits: &Limits,
+    ) -> Result<Vec<project_cli::File<'a>>> {
+        let mut files = Vec::with_capacity(rendered.products.len());
+        for product in &rendered.products {
+            if product.artifact.media_type() == "text/html" {
+                html::validate(
+                    &product.bytes,
+                    product.artifact.id(),
+                    &html::ParsePolicy {
+                        recovery: html::Recovery::Strict,
+                        fragment: None,
+                        scripting: false,
                     },
-                )
-            })
-        })?
+                    limits,
+                    &NeverCancel,
+                )?;
+            }
+            files.push(project_cli::File {
+                path: product.destination.into(),
+                bytes: &product.bytes,
+                media: product.artifact.media_type(),
+            });
+        }
+        Ok(files)
     }
 }
 
@@ -411,6 +544,20 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error.code, "usage");
+    }
+
+    #[test]
+    fn source_output_refuses_render_controls_before_capture() {
+        for options in [
+            ["--to", "regen", "--view", "diagram"],
+            ["--to", "regen", "--config", "config.json"],
+            ["--to", "mermaid", "--config", "config.json"],
+            ["--to", "plantuml", "--config", "config.json"],
+        ] {
+            assert!(
+                matches!(run(&args(&options), &Limits::bounded()), Err(e) if e.code == "usage")
+            );
+        }
     }
 
     #[test]

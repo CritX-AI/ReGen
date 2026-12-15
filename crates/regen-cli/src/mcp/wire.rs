@@ -72,7 +72,7 @@ pub(super) fn result(id: &Value, body: &[u8]) -> Vec<u8> {
     envelope(id, "result", body)
 }
 /// A protocol error. The message is fixed text: nothing of the request is repeated.
-pub(super) fn error(id: &Value, code: i64, message: &'static str) -> Vec<u8> {
+pub(super) fn error(id: &Value, code: i64, message: &str) -> Vec<u8> {
     envelope(
         id,
         "error",
@@ -102,14 +102,25 @@ pub(super) fn complete(id: &Value, body: &[u8], server: &Value) -> Vec<u8> {
     line.extend_from_slice(body.get(1..).unwrap_or(b"}"));
     result(id, &line)
 }
-/// A tool result: the record as structured content, byte for byte, and the same bytes as text. With `server`
-/// it is a result of revision 2026-07-28.
-pub(super) fn tool(id: &Value, record: &[u8], is_error: bool, server: Option<&Value>) -> Vec<u8> {
+/// A tool result: the record as structured content, byte for byte, and the same bytes as text; a conversion's
+/// companion follows as an embedded resource. With `server` it is a result of revision 2026-07-28.
+pub(super) fn tool(
+    id: &Value,
+    record: &[u8],
+    is_error: bool,
+    server: Option<&Value>,
+    attachment: Option<&Value>,
+) -> Vec<u8> {
     let text =
         serde_json::to_vec(&String::from_utf8_lossy(record)).unwrap_or_else(|_| b"\"\"".to_vec());
     let mut body = br#"{"content":[{"type":"text","text":"#.to_vec();
     body.extend(text);
-    body.extend_from_slice(br#"}],"structuredContent":"#);
+    body.push(b'}');
+    if let Some(item) = attachment {
+        body.push(b',');
+        body.extend(serde_json::to_vec(item).unwrap_or_else(|_| b"null".to_vec()));
+    }
+    body.extend_from_slice(br#"],"structuredContent":"#);
     body.extend_from_slice(record);
     body.extend_from_slice(if is_error {
         &br#","isError":true}"#[..]

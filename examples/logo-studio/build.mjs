@@ -15,7 +15,7 @@ await mkdir(output);await mkdir(join(output,'model'));
 const files=[];
 async function copy(sourceRoot,source,target,maximum=4*1048576){const bytes=await readSelected(sourceRoot,source,maximum);await mkdir(dirname(join(output,target)),{recursive:true});await writeFile(join(output,target),bytes,{flag:'wx'});const record={path:target,bytes:bytes.length,sha256:sha256(bytes)};files.push({...record,source});return record;}
 const observations=[];let total=identityBytes.length;
-for(const [field,name] of [['model','model.json'],['state_schema','state.schema.json'],['command_schema','command.schema.json'],['projection_schema','projection.schema.json'],['snapshot_schema','snapshot.schema.json'],['numeric_policy','numeric.json'],['source','source.bundle'],['toolchain','toolchain.txt'],['native_provider','native.bin'],['wasm_module','model.wasm'],['dependency_inventory','Cargo.lock']]){
+for(const [field,name] of [['model','model.json'],['state_schema','state.schema.json'],['command_schema','command.schema.json'],['projection_schema','projection.schema.json'],['snapshot_schema','snapshot.schema.json'],['numeric_policy','numeric.json'],['wasm_module','model.wasm']]){
   const record=await copy(modelRoot,name,`model/${name}`,64*1048576-total);total+=record.bytes;
   if(record.sha256!==identity[field]?.sha256||('bytes' in identity[field]&&record.bytes!==identity[field].bytes))throw new Error(`Prepared observation mismatch: ${field}`);
   observations.push({field,...record});
@@ -24,7 +24,19 @@ const identityRef=await copy(modelRoot,'identity.json','model/identity.json',104
 await copy(modelRoot,'initial-state.json','model/initial-state.json',1048576);
 for(const name of ['index.html','main.mjs','style.css'])await copy(here,`web/${name}`,name);
 for(const [source,target] of [['crates/regen-state/browser/local-studio.mjs','local-studio.mjs'],['crates/regen-state/browser/bundle.mjs','bundle.mjs'],['crates/regen-state/browser/bundle.mjs','crates/regen-state/browser/bundle.mjs'],['crates/regen-state/browser/model-host.mjs','model-host.mjs'],['crates/regen-dev/browser/model-worker.mjs','crates/regen-dev/browser/model-worker.mjs'],['crates/regen-dev/browser/view-tailoring.mjs','view-tailoring.mjs']])await copy(root,source,target);
-for(const skill of ['regen-adapter-engineering','regen-transformation-verification','regen-logo-studio'])await copy(root,`skills/${skill}/SKILL.md`,`skills/${skill}/SKILL.md`);
+for (const [skill, references] of [
+  ['regen-adapter-engineering', ['executable-adapters', 'handoff', 'implementation', 'measured-loop']],
+  ['regen-transformation-verification', ['claim-and-oracle', 'consumers', 'coverage', 'sources', 'upstream', 'use-cases']],
+  ['regen-logo-studio', ['model', 'reuse-and-svg']],
+]) {
+  const local = skill === 'regen-logo-studio';
+  const members = ['SKILL.md', 'examples/commands.json', 'examples/calls.json', ...references.map(name => `references/${name}.md`)];
+  if (skill === 'regen-adapter-engineering') members.push('examples/worked.md');
+  for (const member of members) {
+    const path = `skills/${skill}/${member}`;
+    await copy(root, local ? `examples/logo-studio/${path}` : path, path);
+  }
+}
 await copy(root,'LICENSE','LICENSE');
 for(const name of ['space-grotesk-variable.woff2','exo-2-variable.woff2','space-grotesk-OFL.txt','exo-2-OFL.txt'])
   await copy(root,`crates/regen-render/src/fonts/${name}`,`fonts/${name}`);

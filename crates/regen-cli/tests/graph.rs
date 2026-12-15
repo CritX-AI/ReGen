@@ -557,7 +557,7 @@ mod enabled {
         let bounded = success(&directory.run(&[]));
         assert_eq!(
             bounded["convenience"]["capacity"],
-            "regen.site-capacity.bounded/1"
+            "regen.site-capacity.bounded/2"
         );
         assert!(
             fs::metadata(directory.0.join("out/index.html"))
@@ -569,7 +569,7 @@ mod enabled {
         let large = success(&directory.run(&["--capacity", "large"]));
         assert_eq!(
             large["convenience"]["capacity"],
-            "regen.site-capacity.large/1"
+            "regen.site-capacity.large/2"
         );
         assert_ne!(
             large["convenience"]["request_id"],

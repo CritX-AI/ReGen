@@ -1,18 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
 #![cfg_attr(not(windows), forbid(unsafe_code))]
-//! Byte identity and storage behind the borrowed, frozen public contracts.
+//! Bind an artifact to its exact bytes and pass its identity between a reader, a provider and an output sink.
+//!
+//! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
+//! with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
 pub mod capacity;
+pub mod compact;
 pub mod contracts;
+mod copy_binding;
+pub use copy_binding::CopyBinding;
 mod custody;
+pub mod diagnostic;
+pub mod evidence;
 pub mod graph;
 #[doc(hidden)]
 pub mod host_fs;
 pub mod requirement_set;
+pub mod site_accounting;
 pub mod unit_identity;
 pub use custody::{ByteLease, ByteLedger};
 /// Exact frozen public resources, owned and shipped by this package.
 pub const COMMON_SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/common.schema.json");
+/// Version 2 of the common contract; the version 1 bytes remain available above.
+pub const COMMON_SCHEMA_V2_BYTES: &[u8] = include_bytes!("../contracts/common-v2.schema.json");
 pub const PROFILES_BYTES: &[u8] = include_bytes!("../contracts/profiles.json");
 /// Closed auxiliary Index report for explicitly empty domain/branch inventories.
 /// This supplements `UnitRef[]`; it does not create synthetic source units.
@@ -40,6 +51,184 @@ use contracts::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use std::{collections::BTreeMap, fmt};
+
+/// Version of the common contract cited by an offline record or executable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommonContract {
+    V1,
+    V2,
+}
+
+impl CommonContract {
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::V1 => "urn:regen:contract:common:1",
+            Self::V2 => "urn:regen:contract:common:2",
+        }
+    }
+
+    #[must_use]
+    pub const fn version(self) -> &'static str {
+        match self {
+            Self::V1 => "1.0.0",
+            Self::V2 => "2.0.0",
+        }
+    }
+
+    #[must_use]
+    pub const fn major(self) -> u64 {
+        match self {
+            Self::V1 => 1,
+            Self::V2 => 2,
+        }
+    }
+
+    #[must_use]
+    pub const fn bytes(self) -> &'static [u8] {
+        match self {
+            Self::V1 => COMMON_SCHEMA_BYTES,
+            Self::V2 => COMMON_SCHEMA_V2_BYTES,
+        }
+    }
+
+    #[must_use]
+    pub fn digest(self) -> &'static str {
+        use std::sync::LazyLock;
+        static V1: LazyLock<String> = LazyLock::new(|| sha256(COMMON_SCHEMA_BYTES));
+        static V2: LazyLock<String> = LazyLock::new(|| sha256(COMMON_SCHEMA_V2_BYTES));
+        match self {
+            Self::V1 => &V1,
+            Self::V2 => &V2,
+        }
+    }
+
+    /// Bind the shipped schema by ID, version, and digest.
+    ///
+    /// # Errors
+    /// The shipped binding does not satisfy the binding syntax.
+    pub fn binding(self) -> Result<BindingStorage> {
+        BindingStorage::new(self.id(), self.version(), self.digest())
+    }
+
+    /// Select a shipped contract by ID.
+    ///
+    /// # Errors
+    /// The ID does not identify a shipped common contract.
+    pub fn from_id(id: &str) -> Result<Self> {
+        match id {
+            id if id == Self::V1.id() => Ok(Self::V1),
+            id if id == Self::V2.id() => Ok(Self::V2),
+            _ => Err(unknown_version("common_contract", id)),
+        }
+    }
+
+    /// Select a shipped contract by its wire major.
+    ///
+    /// # Errors
+    /// The major does not identify a shipped common contract.
+    pub fn from_major(major: u64) -> Result<Self> {
+        match major {
+            1 => Ok(Self::V1),
+            2 => Ok(Self::V2),
+            _ => Err(unknown_version(
+                "common_contract",
+                &format!("urn:regen:contract:common:{major}"),
+            )),
+        }
+    }
+
+    /// Select a shipped contract only if the binding identifies its exact bytes.
+    ///
+    /// # Errors
+    /// The ID or version is unknown, or the digest differs from the shipped schema.
+    pub fn from_binding(binding: &Binding<'_>) -> Result<Self> {
+        let contract = Self::from_id(binding.id.0)?;
+        if binding.version.0 != contract.version() {
+            return Err(unknown_version(
+                "common_contract",
+                &format!("{} at version {}", binding.id.0, binding.version.0),
+            ));
+        }
+        if binding.sha256.0 != contract.digest() {
+            return Err(Error::invalid(
+                "common_contract",
+                format!(
+                    "{} digest does not match the shipped contract",
+                    binding.id.0
+                ),
+            ));
+        }
+        Ok(contract)
+    }
+
+    #[must_use]
+    pub const fn max_limits(self) -> Limits {
+        match self {
+            Self::V1 => capacity::SiteCapacity::LargeV1.limits(),
+            Self::V2 => capacity::SiteCapacity::LARGEST.limits(),
+        }
+    }
+
+    /// Use the original common contract where it can describe the selected limits.
+    /// Limits must be validated separately.
+    #[must_use]
+    pub fn for_limits(limits: &Limits) -> Self {
+        if Self::V1.clamp_limits(limits) == *limits {
+            Self::V1
+        } else {
+            Self::V2
+        }
+    }
+
+    #[must_use]
+    pub fn clamp_limits(self, limits: &Limits) -> Limits {
+        let max = self.max_limits();
+        macro_rules! clamp {
+            ($($field:ident),+) => {
+                Limits { $($field: limits.$field.min(max.$field)),+ }
+            }
+        }
+        clamp!(
+            control_bytes,
+            frame_bytes,
+            stream_bytes,
+            input_resource_bytes,
+            output_bytes,
+            report_bytes,
+            stderr_bytes,
+            spool_bytes,
+            memory_bytes,
+            artifacts,
+            resources,
+            outputs,
+            streams,
+            open_streams,
+            frames,
+            units,
+            diagnostics,
+            depth,
+            dag_nodes,
+            dag_edges,
+            wall_ms,
+            cpu_ms,
+            cancel_grace_ms,
+            kill_grace_ms,
+            handshake_ms,
+            credit_bytes,
+            queue_bytes,
+            expansion_nodes,
+            alias_depth
+        )
+    }
+}
+
+fn unknown_version(code: &'static str, id: &str) -> Error {
+    Error::invalid(
+        code,
+        format!("this record cites {id}; read it with a ReGen release that knows it"),
+    )
+}
 
 fn hex_digest(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -86,9 +275,14 @@ pub fn valid_id(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._:/-".contains(&b))
 }
+/// A lexical rule for relative logical names: 1 to 4,096 ASCII bytes from letters, digits and
+/// `._@+/-`, with `/` separating parts and no empty, `.` or `..` part, so no drive, root,
+/// backslash or parent step. It does not say a file system can store the name: file systems
+/// have their own limits (for example on a component's length), and archives add their own
+/// restrictions, such as Windows device names and trailing dots.
 pub fn portable_path(s: &str) -> bool {
     !s.is_empty()
-        && s.len() <= 4096
+        && s.len() as u64 <= site_accounting::MAX_PATH_BYTES
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._@+/-".contains(&b))
         && s.split('/').all(|p| !p.is_empty() && p != "." && p != "..")
@@ -142,16 +336,28 @@ impl MapLimit {
         }
     }
 }
+/// Set by host report admission and read by the CLI when selecting conversion records.
+#[doc(hidden)]
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CountDepthLimit {
+    Metadata,
+    DispositionsOrProvenance,
+}
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Error {
     pub disposition: Disposition,
     pub code: &'static str,
     pub message: String,
+    /// Optional recovery advice, separate from the diagnostic's message and phase.
+    pub hint: Option<&'static str>,
     pub offset: Option<u64>,
     /// One-based mapping line; offset, when present, is in the report.
     pub mapping_line: Option<usize>,
     pub map_limit: Option<MapLimit>,
+    #[doc(hidden)]
+    pub count_depth_limit: Option<CountDepthLimit>,
     pub phase: DiagnosticPhase,
 }
 impl Error {
@@ -160,9 +366,11 @@ impl Error {
             disposition,
             code,
             message: message.into(),
+            hint: None,
             offset: None,
             mapping_line: None,
             map_limit: None,
+            count_depth_limit: None,
             phase: DiagnosticPhase::Admission,
         }
     }
@@ -220,6 +428,9 @@ impl fmt::Display for Error {
         write!(f, "{}: {}", self.code, self.message)?;
         if let Some(n) = self.offset {
             write!(f, " (byte {n})")?;
+        }
+        if let Some(hint) = self.hint {
+            write!(f, ". {hint}")?;
         }
         Ok(())
     }
@@ -423,7 +634,6 @@ pub fn validate_artifact(a: &ArtifactRef<'_>) -> Result<()> {
     if !valid_id(a.id.0)
         || !valid_id(a.role.0)
         || !media_ok
-        || a.bytes > 1_073_741_824
         || !valid_digest(a.sha256.0)
         || !valid_id(a.profile.id.0)
         || !valid_version(a.profile.version.0)
@@ -437,6 +647,15 @@ pub fn validate_artifact(a: &ArtifactRef<'_>) -> Result<()> {
         return Err(Error::invalid(
             "artifact",
             "invalid exact artifact metadata",
+        ));
+    }
+    if a.bytes > 1_073_741_824 {
+        return Err(Error::invalid(
+            "artifact",
+            format!(
+                "{}: artifact admission: artifact bytes: observed {}, allowed 1073741824; reduce the parsed or generated artifact",
+                a.id.0, a.bytes
+            ),
         ));
     }
     Ok(())
@@ -545,7 +764,8 @@ impl ArtifactStorage {
 }
 
 impl Limits {
-    pub fn bounded() -> Self {
+    #[must_use]
+    pub const fn bounded() -> Self {
         Self {
             control_bytes: 1_048_576,
             frame_bytes: 1_048_576,
@@ -580,19 +800,63 @@ impl Limits {
     }
     /// Explicit native manual assembly profile. Default operations and WASM
     /// model capacity stay unchanged; this is admission, not an OS allocation.
-    /// These are the limits of `capacity::SiteCapacity::LargeV1`, the largest
-    /// named site capacity, and the hard ceiling of `validate`.
-    pub fn native_documentation() -> Self {
-        let mut limits = Self::bounded();
-        limits.memory_bytes = 1_073_741_824;
-        limits.report_bytes = 67_108_864;
-        limits
+    /// These are the limits of `capacity::SiteCapacity::LargeV1`.
+    #[must_use]
+    pub const fn native_documentation() -> Self {
+        capacity::SiteCapacity::LargeV1.limits()
+    }
+    /// Sentinel for a parser that does not count source units, such as a plain `convert` or
+    /// `normalize` at evidence `none`. An authored plan or descriptor must use a positive unit
+    /// count within the declared contract's limits.
+    pub const UNCOUNTED_UNITS: u64 = u64::MAX;
+    /// These limits with no ceiling on source units ([`Limits::UNCOUNTED_UNITS`]), for a reader or writer
+    /// on the plain path. Every other limit is unchanged.
+    #[must_use]
+    pub const fn without_unit_ceiling(mut self) -> Self {
+        self.units = Self::UNCOUNTED_UNITS;
+        self
+    }
+    /// The ceiling on source units, or `None` where these limits count none ([`Limits::UNCOUNTED_UNITS`]).
+    #[must_use]
+    pub const fn unit_ceiling(&self) -> Option<u64> {
+        if self.units == Self::UNCOUNTED_UNITS {
+            None
+        } else {
+            Some(self.units)
+        }
     }
     pub fn validate(&self) -> Result<()> {
+        self.validate_units(Some(self.units))
+    }
+
+    /// Validate a format reader's budget. Only a parser may opt out of counting
+    /// source units. Plans, descriptors and invocations must use [`Self::validate`].
+    ///
+    /// # Errors
+    /// A selected limit is zero or exceeds its native ceiling.
+    pub fn validate_parser_budget(&self) -> Result<()> {
+        self.validate_units(self.unit_ceiling())
+    }
+
+    fn validate_units(&self, counted: Option<u64>) -> Result<()> {
         // The ordinary selection is deliberately smaller than the hard native
         // ceiling. A caller must select and bind every larger limit explicitly.
-        let max = Self::native_documentation();
-        macro_rules! bound { ($($n:ident),*) => { $(if self.$n == 0 || self.$n > max.$n { return Err(Error::limit(concat!(stringify!($n), " outside selected positive bound"))); })* }; }
+        let max = CommonContract::V2.max_limits();
+        let check = |field: &str, value: u64, ceiling: u64| {
+            if (1..=ceiling).contains(&value) {
+                Ok(())
+            } else {
+                Err(Error::limit(format!(
+                    "{field} outside selected positive bound: observed {value}; choose a value from 1 to {ceiling} (fixed maximum)"
+                )))
+            }
+        };
+        if let Some(units) = counted {
+            check("units", units, max.units)?;
+        }
+        macro_rules! bound {
+            ($($n:ident),*) => { $(check(stringify!($n), self.$n, max.$n)?;)* };
+        }
         bound!(
             control_bytes,
             frame_bytes,
@@ -609,7 +873,6 @@ impl Limits {
             streams,
             open_streams,
             frames,
-            units,
             diagnostics,
             depth,
             dag_nodes,
@@ -824,16 +1087,103 @@ impl BoundedBytes {
 }
 impl std::io::Write for BoundedBytes {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if (self.bytes.len() as u64)
-            .checked_add(bytes.len() as u64)
-            .is_none_or(|n| n > self.maximum)
-        {
-            return Err(std::io::Error::other("bounded report byte limit"));
+        let observed = (self.bytes.len() as u64).saturating_add(bytes.len() as u64);
+        if observed > self.maximum {
+            return Err(std::io::Error::other(format!(
+                "observed {observed}, allowed {}",
+                self.maximum,
+            )));
         }
         self.bytes.extend_from_slice(bytes);
         Ok(bytes.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
+    }
+}
+
+#[test]
+fn authored_limits_require_a_bounded_unit_count() {
+    let mut limits = Limits::bounded();
+    assert!(limits.validate().is_ok());
+    assert_eq!(CommonContract::for_limits(&limits), CommonContract::V1);
+    limits.units += 1;
+    assert!(limits.validate().is_ok());
+    assert_eq!(CommonContract::for_limits(&limits), CommonContract::V2);
+    let maximum = CommonContract::V2.max_limits().units;
+    assert_eq!(maximum, 8_388_608);
+    limits.units = maximum;
+    assert!(limits.validate().is_ok());
+    for units in [0, maximum + 1, u64::MAX] {
+        limits.units = units;
+        assert!(limits.validate().is_err());
+    }
+}
+
+#[test]
+fn common_contract_binding_rejects_another_versions_schema() -> Result<()> {
+    let shipped = CommonContract::V2.binding()?;
+    assert_eq!(shipped.digest(), sha256(COMMON_SCHEMA_V2_BYTES));
+    assert_eq!(
+        shipped.with_view(CommonContract::from_binding)?,
+        CommonContract::V2
+    );
+    let mismatched =
+        BindingStorage::new(shipped.id(), shipped.version(), CommonContract::V1.digest())?;
+    assert!(matches!(
+        mismatched.with_view(CommonContract::from_binding),
+        Err(e) if e.message.contains("digest does not match")
+    ));
+    Ok(())
+}
+
+#[cfg(test)]
+mod portable_path_tests {
+    use super::portable_path;
+    /// The lexical rule only: what the predicate accepts and refuses as text. File system
+    /// limits are not asserted; a 4,096-byte single part is lexically accepted.
+    #[test]
+    fn portable_path_is_a_lexical_rule_for_relative_names() {
+        for path in [
+            "a",
+            "a/b",
+            "dir/file.json",
+            "a._@+-b/c",
+            "case/0/main/x.json",
+        ] {
+            assert!(portable_path(path), "{path}");
+        }
+        let longest = "a".repeat(4096);
+        assert!(portable_path(&longest));
+        let refused = [
+            // Separators other than `/`, and a part left empty by one.
+            "a\\b",
+            "a//b",
+            "a/",
+            // A root or drive prefix.
+            "/a",
+            "C:/a",
+            "C:a",
+            "\\\\server/share",
+            // Parent steps and the current directory.
+            "..",
+            "a/../b",
+            ".",
+            "./a",
+            "a/.",
+            // Empty, and outside the allowed bytes.
+            "",
+            "a b",
+            "\u{e4}",
+            "a:b",
+        ];
+        for path in refused {
+            assert!(!portable_path(path), "{path}");
+        }
+        let over = "a".repeat(4097);
+        assert!(!portable_path(&over));
+        let long_parts = format!("{}/{}", "a".repeat(2047), "b".repeat(2048));
+        assert!(portable_path(&long_parts));
+        assert!(!portable_path(&format!("{long_parts}c")));
     }
 }

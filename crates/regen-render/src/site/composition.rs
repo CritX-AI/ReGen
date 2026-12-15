@@ -39,6 +39,16 @@ pub(super) fn mounted(config: &Config, path: &str) -> String {
 }
 pub(super) fn validate_mount(config: &Config) -> Result<()> {
     if !config.mount.is_empty() {
+        if config
+            .mount
+            .split('/')
+            .next()
+            .is_some_and(|s| s.eq_ignore_ascii_case(".regen"))
+        {
+            return Err(invalid(
+                "the .regen directory is private and cannot be a serving mount",
+            ));
+        }
         if !config.mount.split('/').all(|p| {
             !p.is_empty()
                 && p.bytes()
@@ -83,9 +93,12 @@ pub(super) fn inventory(
     if inventory.format != "regen.site-static-inventory/1" {
         return Err(invalid("wrong static inventory format"));
     }
-    if inventory.entries.len() as u64 > limits.resources {
-        return Err(Error::limit("static inventory population"));
-    }
+    site_accounting::admit_count(
+        "declared external static entries",
+        inventory.entries.len() as u64,
+        limits,
+        site_accounting::installed_count,
+    )?;
     let mut paths = routes::Paths::default();
     let mut identities = BTreeMap::new();
     let mut total = 0u64;
@@ -102,12 +115,13 @@ pub(super) fn inventory(
         entry.artifact.validate()?;
         let mut fragments = BTreeSet::new();
         for fragment in &entry.fragments {
-            fragment_count = fragment_count
-                .checked_add(1)
-                .ok_or_else(|| Error::limit("declared static fragments"))?;
-            if fragment_count > limits.units {
-                return Err(Error::limit("declared static fragments"));
-            }
+            fragment_count += 1;
+            site_accounting::admit_count(
+                "declared external static fragments",
+                fragment_count,
+                limits,
+                |l| l.units,
+            )?;
             if fragment.is_empty()
                 || fragment.chars().any(char::is_control)
                 || !fragments.insert(fragment)
@@ -138,7 +152,7 @@ pub(super) fn inventory(
         fulfillment: "declared_not_observed",
     }))
 }
-pub(super) fn root_keys(document: &Document<'_>) -> Result<()> {
+pub(super) fn root_keys(document: &Document<'_>, images: bool) -> Result<()> {
     const RESERVED: &[&str] = &[
         "project",
         "site",
@@ -153,11 +167,14 @@ pub(super) fn root_keys(document: &Document<'_>) -> Result<()> {
         "alternates",
         "assets",
         "asset_base",
+        "libraries",
+        "library_stylesheets",
+        "library_scripts",
         "site_root",
         "__tera_context",
     ];
     for member in document.root().object()? {
-        if RESERVED.contains(&member.key.as_ref()) {
+        if RESERVED.contains(&member.key.as_ref()) || (images && member.key == "images") {
             return Err(invalid(
                 "root context collides with reserved/generated context",
             ));

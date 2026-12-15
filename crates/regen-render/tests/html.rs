@@ -768,3 +768,84 @@ fn table_anchor_diagnostic_refusal_stops_foster_formatting_recovery() {
         [3, 4],
     );
 }
+
+#[cfg(feature = "tera")]
+mod page_bounds {
+    use super::*;
+    use regen_core::Cancellation;
+    use std::cell::Cell;
+
+    const PAGE: &[u8] =
+        b"<!doctype html><main><p title='1234' title='dupe'>abc def ghi &amp; more</p></main>";
+
+    fn page<'a>(
+        source: &'a [u8],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> regen_core::Result<html::HtmlDocument<'a>> {
+        html::page_parse(source, "rendered", limits, cancel)
+    }
+
+    fn refusal(
+        result: regen_core::Result<html::HtmlDocument<'_>>,
+    ) -> regen_core::Result<regen_core::Error> {
+        result
+            .err()
+            .ok_or_else(|| regen_core::Error::missing("expected page refusal"))
+    }
+
+    #[test]
+    fn depth_and_observation_count_admit_the_exact_page() -> regen_core::Result<()> {
+        let mut limits = Limits::bounded();
+        limits.depth = 5;
+        limits.units = 16;
+        page(PAGE, &limits, &NeverCancel)?;
+        limits.depth -= 1;
+        let error = refusal(page(PAGE, &limits, &NeverCancel))?;
+        assert_eq!(error.message, "HTML native tree depth");
+        limits.depth += 1;
+        limits.units -= 1;
+        let error = refusal(page(PAGE, &limits, &NeverCancel))?;
+        assert_eq!(
+            error.message,
+            "HTML observation/tree records: observed 16, allowed 15; reduce the size of the page"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn one_extra_attribute_byte_exceeds_the_exact_page_budget() -> regen_core::Result<()> {
+        let source = b"<!doctype html><p title='12345'>x</p>";
+        let mut limits = Limits::bounded();
+        limits.memory_bytes = page(source, &limits, &NeverCancel)?.accounted_bytes();
+        page(source, &limits, &NeverCancel)?;
+        let error = refusal(page(
+            b"<!doctype html><p title='123456'>x</p>",
+            &limits,
+            &NeverCancel,
+        ))?;
+        assert_eq!(error.message, "HTML source custody storage");
+        limits.memory_bytes -= 1;
+        let error = refusal(page(source, &limits, &NeverCancel))?;
+        assert_eq!(error.message, "HTML source custody storage");
+        Ok(())
+    }
+
+    #[test]
+    fn cancellation_at_the_last_poll_refuses_the_page() -> regen_core::Result<()> {
+        struct Remaining(Cell<usize>);
+        impl Cancellation for Remaining {
+            fn is_cancelled(&self) -> bool {
+                let n = self.0.get();
+                self.0.set(n.saturating_sub(1));
+                n == 0
+            }
+        }
+        let limits = Limits::bounded();
+        page(PAGE, &limits, &Remaining(Cell::new(73)))?;
+        let error = refusal(page(PAGE, &limits, &Remaining(Cell::new(72))))?;
+        assert_eq!(error.disposition, Disposition::Cancelled);
+        assert_eq!(error.message, "document operation cancelled");
+        Ok(())
+    }
+}

@@ -1,7 +1,25 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Metrics: what ReGen counts
 
-`regen measure` converts and counts: how much of the source arrived, whether each value is still the same, whether the way back restores it, and which rules acted. Every number is a count over a named total; there is no overall score. Select a family for what it counts.
+A conversion can carry every value without restoring the original bytes. Use `regen measure` to check what arrived, what changed and which rules ran. For a pair with a declared inverse, check the return path separately.
+
+## Read a measurement
+
+Use `input.json` from [your first conversion](start.md#convert-a-file). The command replaces `measured/`:
+
+```sh
+regen measure --from json --to toml --input input.json --output measured --inverse
+```
+
+```text
+Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 76 units not carried; restored: values; 9 of 16 rules exercised. Installed measured/regen-metrics.json. Evidence none from the default: no record kept.
+```
+
+Read each count against its own total. All three values and all three names reached the TOML file. The 76 units not carried therefore cannot mean 76 missing values. The return comparison reports `restored: values`, while the rule count says that this input exercised nine of the 16 rules. Inspect the [measured conversion](verify.md) to see what changed.
+
+## Choose a metric
+
+Select a family to see its population and denominator. [Transformation metrics](agents/metrics.md) lists all 45 metric IDs with their basis, scope and checker.
 
 ```regen-diagram
 {
@@ -25,7 +43,7 @@
         {"id":"exercise","label":"Rules exercised","technical":"exercise.*","group":"rules","description":"Rules at least one value followed, over the rules of the table, and kinds no rule covers. 9 of 16 rules exercised."},
         {"id":"refusal","label":"Acceptance and refusal","technical":"acceptance.*, refusal.*","group":"rules","description":"For a stopped run: whether the code was declared, nothing was written and the position points at the value. For a set: completed cases over all cases."},
         {"id":"agreement","label":"Agreement","technical":"agreement.*","group":"compared","description":"Against a reference you supply: equal bytes, equal values, and element by element what is missing, different or extra."},
-        {"id":"size","label":"Size and time","technical":"size.*, timing","group":"compared","description":"Bytes of each file and record, units by kind, and with --time the repeated run's times and whether it wrote the same bytes."}
+        {"id":"size","label":"Size and time","technical":"size.*, timing","group":"compared","description":"File sizes and units by kind. With --time, regen-timing.json records the repeated run's times and whether it wrote the same bytes."}
       ],
       "edges": [
       ]
@@ -34,22 +52,8 @@
 }
 ```
 
-```sh
-regen measure --from json --to toml --input input.json --output measured --inverse
-```
+## Follow an element through a conversion
 
-```text
-Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 76 units not carried; restored: values; 9 of 16 rules exercised. Installed measured/regen-metrics.json.
-```
-
-Inspect the [measured conversion](verify.md) to see why carrying every value and restoring every byte are different results.
-
-Measure your own converter's output with `--candidate`, and a fixed set of cases with `--cases`; add `--explore` for a page that follows every value.
+Measure your converter’s output with `--candidate` or a fixed set with `--cases`. Use `--explore` to compare aggregate results. To follow individual elements, measure one case with `--trace --explore`. A sampled or grouped trace does not list every element. `--cases` does not accept `--trace`.
 
 With the `xml` feature, measure the [worked note](../examples/transformations/inputs/note.xml) from XML to JSON with `--trace --explore`. Select `<!--source note-->` to follow its bytes to the JSON string `"source note"`. The inverse writes the XML normal form: the document type and namespace binding return, but the comment and processing instruction do not.
-
-## Next
-
-[Adapters: add a format](adapters.md): add a format of your own and measure it the same way.
-
-All 45 metric ids with their basis, scope and checker, the records and the element trace: [Transformation metrics](agents/metrics.md) in the agent track.

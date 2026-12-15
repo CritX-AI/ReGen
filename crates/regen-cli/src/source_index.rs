@@ -34,7 +34,9 @@ pub fn run(format: &str, input: impl Read, limits: &Limits) -> Result<Vec<u8>> {
         .read_to_end(&mut bytes)
         .map_err(|e| Error::invalid("stdin", e.to_string()))?;
     if bytes.len() as u64 > maximum {
-        return Err(Error::limit("source-index stdin"));
+        return Err(Error::limit(format!(
+            "source-index stdin: more than {maximum} bytes; index a smaller document"
+        )));
     }
     let mut output = BoundedBytes::new(
         limits
@@ -61,7 +63,10 @@ pub fn run(format: &str, input: impl Read, limits: &Limits) -> Result<Vec<u8>> {
         |node| {
             count += 1;
             if count > limits.units.min(100000) {
-                return Err(Error::limit("source-index node population"));
+                return Err(Error::limit(format!(
+                    "source-index: at least {count} nodes, allowed {}",
+                    limits.units.min(100000)
+                )));
             }
             if !first {
                 output

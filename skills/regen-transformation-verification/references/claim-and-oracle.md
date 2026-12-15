@@ -1,10 +1,10 @@
 # Claim, bindings and oracle
 
-Steps 1 to 3 of the skill in full. Every source path is relative to the caller-selected ReGen source root.
+Define the claim, bind the original inputs and choose an independent comparison before examining the candidate's output.
 
 ## Source location and execution authority
 
-Every source path below is **relative to the caller-selected matching ReGen source root**, not this installed/bundled skill. Locate that source and read applicable repository instructions; do not assume adjacent documentation or test corpora were installed with the skill. Missing fixtures/native tools/features are explicit prerequisites or unobserved cells, not permissions to downgrade, skip or fabricate evidence; building the selected source is routine. Fetch pinned archives only where the session permits network access. Run every relevant check without asking. Where a check is genuinely unavailable, finish the verification design and hand off its exact command as **not run** with the reason.
+Source paths refer to the caller-selected matching ReGen checkout, not the installed skill. Read its instructions first. Documentation, source fixtures and native tools may require that checkout. Follow the workspace's execution policy. Fetch pinned archives only where the session permits network access. If a fixture, feature, tool or permission is missing, record the affected cell, command and reason as **not run**.
 
 ## Freeze the claim and population before running the candidate
 

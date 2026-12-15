@@ -4,7 +4,7 @@
 
 - This is a locally patched source variant of granit-parser 2.0.0, not stock
   upstream bytes. Its distinct Cargo identity is
-  `regen-vendor-granit-parser` 2.0.0-regen.2; Rust dependency aliases preserve
+  `regen-vendor-granit-parser` 2.0.0-regen.3; Rust dependency aliases preserve
   the parser API.
 - Literal and folded nonempty content lines ending directly at EOF no longer
   gain an invented LF under clip/keep chomping. YAML 1.2.2 production 165 admits
@@ -21,9 +21,18 @@
   including DEL, C1 and noncharacters. Plain/block scalars and comments still
   require `c-printable`; raw forbidden C0 controls still reject. String and
   iterator inputs retain the same scalar values and source markers.
-- The pristine archive and reproducible source delta are retained under
-  `crates/regen-formats/source-provenance` in the embedding ReGen repository.
-  This source notice and those source artifacts are not execution evidence.
+- `Options::scalar_extent` (default `None`, upstream behavior) holds each scalar
+  and tag to a number of source bytes that the embedding may change between
+  events (`ScalarExtent`). A `StrInput` hides the bytes beyond it while one
+  scalar or tag is read (`Input::fence`, `Input::unfence`; other inputs ignore
+  the option), and the scanner refuses a scalar or tag that reaches it with
+  `ErrorKind::ScalarExtentExceeded`, before its decoded text grows beyond what
+  that many source bytes decode to. Quoted values are checked before their
+  trailing whitespace and comment. A configured extent can refuse input that
+  the parser would accept without it.
+- The embedding ReGen repository carries the source patch under
+  `crates/regen-formats/source-provenance`. Its manifest pins the upstream
+  archives by download URL, byte length and SHA-256.
 
 ## 2.0.0 (breaking changes)
 

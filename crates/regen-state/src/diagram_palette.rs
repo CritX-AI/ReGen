@@ -50,6 +50,7 @@ impl Default for State {
                 format: "regen.diagram-config/1".into(),
                 theme: "critx-ai-2026".into(),
                 appearance: diagram::Appearance::System,
+                background: diagram::Background::Transparent,
                 view: None,
                 palette: Some(palette::default_palette().clone()),
             },
@@ -65,7 +66,7 @@ impl State {
             ));
         }
         if self.book_json.len() > MAX_BOOK {
-            return Err(Error::limit("palette workbench book exceeds 256KiB"));
+            return Err(Error::limit("palette workbench diagram exceeds 256KiB"));
         }
         let book = diagram::decode(self.book_json.as_bytes(), limits, cancel)?;
         if self.configuration.format != "regen.diagram-config/1"
@@ -766,6 +767,51 @@ mod tests {
         assert!(reusable.view.is_none());
         assert!(reusable.palette.is_some());
     }
+    #[test]
+    fn a_full_argument_has_a_control_and_viewport_entry_for_every_view() -> Result<()> {
+        let limits = crate::capacity::CapacityProfile::BoundedV1.limits();
+        let views = (1..=128).map(|i| serde_json::json!({
+            "id":format!("part-{i}"),"title":format!("Part {i}"),"description":"Argument",
+            "layout":{"kind":"assurance_case"},"size":"fit","edges":[],
+            "nodes":[{"id":format!("G{i}"),"label":"Claim","data":{"kind":"goal","statement":"Claim","undeveloped":true}}]
+        })).collect::<Vec<_>>();
+        let state = State {
+            book_json: serde_json::json!({"format":"regen.diagram/1","id":"book","root":"part-1","title":"Case","description":"Example","views":views}).to_string(),
+            ..State::default()
+        };
+        let book = state.validate(&limits, &regen_core::NeverCancel)?;
+        let context = PreviewContext {
+            format: "regen.diagram-view/1".into(),
+            view: "part-128".into(),
+            selection: None,
+            appearance: diagram::Appearance::Light,
+            presentation: None,
+        };
+        let controls =
+            project(&state, &book, &context, &limits, &regen_core::NeverCancel)?.controls;
+        assert!(
+            controls
+                .views
+                .iter()
+                .map(|v| &v.id)
+                .eq(book.views.iter().map(|v| &v.id))
+        );
+        for (schema, pointer) in [
+            (
+                PROJECTION_SCHEMA,
+                "/properties/controls/properties/views/maxItems",
+            ),
+            (
+                regen_render::viewport::CONTEXT_SCHEMA,
+                "/properties/views/maxProperties",
+            ),
+        ] {
+            let contract: Value = wire::decode(schema)?;
+            assert_eq!(contract.pointer(pointer).and_then(Value::as_u64), Some(128));
+        }
+        Ok(())
+    }
+
     #[test]
     fn projection_admits_every_element_one_colored_view_admits() {
         let colors: serde_json::Value = serde_json::from_slice(palette::COLORS_SCHEMA).unwrap();

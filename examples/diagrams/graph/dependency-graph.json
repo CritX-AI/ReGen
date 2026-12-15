@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "regen-dependency-design-exercise",
   "title": "Shared dependencies and a design cycle",
-  "description": "A hypothetical package-design exercise using ReGen-like names. These are authored relationships, not a Cargo dependency scan or a claim about current repository dependencies.",
+  "description": "Before changing a shared contract, trace the packages that depend on it and find the cycle in this proposed design.",
   "root": "dependencies",
   "views": [{
     "id": "dependencies",
@@ -16,7 +16,7 @@
       {"id": "render", "label": "Presentation renderer", "technical": "hypothetical package"},
       {"id": "parser", "label": "Source parser", "technical": "hypothetical package"},
       {"id": "core", "label": "Shared contracts", "technical": "hypothetical package"},
-      {"id": "serde", "label": "Serde", "technical": "1.x, crates.io, illustrative", "data": {"kind": "component", "role": "external"}}
+      {"id": "serde", "label": "Serde", "technical": "1.0.229, crates.io, illustrative", "data": {"kind": "component", "role": "external"}}
     ],
     "edges": [
       {"id": "cli-provider", "from": "cli", "to": "provider", "relation": "dependency"},

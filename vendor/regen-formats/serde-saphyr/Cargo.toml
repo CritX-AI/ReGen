@@ -14,14 +14,14 @@ include = ["src", "LICENSE*", "Cargo.toml", "README.md"]
 edition = "2024"
 rust-version = "1.98.1"
 name = "regen-vendor-serde-saphyr"
-version = "2.0.0-regen.1"
+version = "2.0.0-regen.2"
 build = false
 autolib = false
 autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "ReGen dependency-bound fork of serde-saphyr using the matching EOF-corrected YAML parser"
+description = "ReGen's fork of serde-saphyr for Serde YAML support; install `regen-cli` for the program"
 documentation = "https://docs.rs/regen-vendor-serde-saphyr"
 readme = "README.md"
 keywords = [
@@ -1150,7 +1150,7 @@ optional = true
 [dependencies.granit-parser]
 package = "regen-vendor-granit-parser"
 path = "../granit-parser"
-version = "=2.0.0-regen.2"
+version = "=2.0.0-regen.3"
 features = [
     "std",
     "error_messages",

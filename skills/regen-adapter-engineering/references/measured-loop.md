@@ -1,13 +1,13 @@
 # The measured loop
 
-Step 7 of the skill in full. Read `docs/agents/metrics.md` and `docs/agents/mcp.md`, "The development loop", in the ReGen source. Transformation metrics are development signals for the measured bytes. This step follows implementation and precedes the handoff; it replaces neither.
+Use `docs/agents/metrics.md` and `docs/agents/mcp.md` in the matching ReGen source for the CLI and server contracts. Measure the same inputs and references after each change. These counts describe the supplied bytes, not the converter in general.
 
 ## Order
 
 1. **Model.** Declare the format's kinds (`regen.format-model/1`) before code. `regen model --check MODEL.json` reads your model; `--elements LIST.json --input FILE` holds an element list to it.
 2. **Table.** Draft the rule table as data (`regen.adapter-rules/1`). `regen rules --check TABLE.json [--source-model FILE] [--target-model FILE]` must report `accepted: true` and no `unaddressed` kind in `table.source_kinds`: every kind is carried, refused with a code, or excluded.
-3. **Freeze the cases** before the candidate runs (`regen.measure-cases/1`: inputs, expected outcomes, references with a stated origin) and keep `population.manifest_sha256`.
-4. **Run the candidate yourself**, supply each output as the case's `candidate`, and measure: `regen measure --from A --to B --cases CASES.json --rules TABLE.json --expect-population SHA256 --output DIR`.
+3. **Freeze the cases** before the candidate runs (`regen.measure-cases/1`: inputs, expected outcomes, references with a stated origin). The population digest binds ordered IDs, input and reference digests and supplied source lists. Freeze policies, rules, expectations and oracle implementations separately. Keep the first `population.manifest_sha256` for later rounds.
+4. **Measure the supplied output.** Bind each output as its case's `candidate`. Run `regen measure --from A --to B --cases CASES.json --rules TABLE.json --output DIR`. On subsequent rounds add `--expect-population SHA256`. A changed population stops the command. A refused, held or missing case can still give exit 0: read `regen-metrics-set.json` and the individual `members/ID.metrics.json` files.
 5. **Trace one case** with `regen trace` and the pair's options (`--select ended` lists what ended and why), or `regen measure … --trace`, which installs the trace beside the metrics.
 6. **Fix and repeat** on the same frozen set.
 
@@ -16,6 +16,8 @@ Step 7 of the skill in full. Read `docs/agents/metrics.md` and `docs/agents/mcp.
 Read in this order: `exercise.undeclared` (must be 0); `acceptance.inputs` beside the fidelity shares; `exercise.rules` with its unfired rules; `agreement.elements`, then `agreement.values` and `agreement.bytes`; with `--inverse`, the round-trip and normal-form laws where the table declares an inverse.
 
 ## Reach in this build
+
+`--candidate` compares elements at the same semantic address. It does not execute the forward converter, calculate `loss.units` from its dispositions or install the candidate. A moved value can have a new address without changing its value. Compare against an independently authored target and trace the changed occurrence before calling it lost. `--evidence complete` retains a run archive but cannot add a forward stage to a supplied pair.
 
 - With `--candidate`, any two formats the build reads are measured as a pair, and a side it cannot read is measured from that side's element list (`regen.element-list/1`: `--input-elements`, `--candidate-elements`; in a case `input_elements`, `candidate_elements`).
 - `--rules` adds your table's metrics; rule exercise for it comes only from the candidate's rule trace (`regen.rule-trace/1`: `--rule-trace`, `rule_trace`), otherwise it is `unsupported`. `--inverse-candidate` supplies the candidate's own reconstruction.
@@ -31,7 +33,7 @@ Give each unfired rule an input from the specification or a pinned suite; never 
 
 - A server started with `regen mcp --root ABS` reads `{"file": PATH}` under that root as the commands read it, so a round costs paths and the record names files as the command does. With supplied bytes the server names each artifact by its role (`input`, `candidate`, `reference`, `cases/ID/input`), so the record matches the command's only for files of those names.
 - `regen_model` returns its record whole without `detail` or `select`. The other tools in this loop return the summary (`regen.view/1`) by default; `detail: "full"` returns the record, `select: ["metric:exercise."]` the parts. `--output`, `--explore` and `--time` exist only on the commands; a record bound as evidence comes from the command, which installs it.
-- Building and starting the server for a measurement is routine; register only a provider the owner supplied.
+- The measurement tools do not register or execute an external candidate. Keep execution and the original candidate files under the owner's control.
 
 ## The worked example
 

@@ -1,8 +1,18 @@
 # Consumer surfaces
 
-Step 7 of the skill in full.
+Choose observations that can distinguish the expected result from a plausible wrong result. A file that exists can still contain stale content or point to the wrong original.
 
-## Verify each relevant real consumer surface
+## Inspect the original records
+
+For a complete measurement in `measured/`, use `regen evidence list measured/regen-evidence.zip`, then `regen evidence unpack measured/regen-evidence.zip --output kept` into a fresh directory. Compare the manifest bindings with the actual retained inputs and products. A compiled conversion can have `forward/format-inventory.json` and `forward/result.json`. A supplied pair has no `forward/` conversion. Do not treat every inventory as admissible to `verify-inventory`: the [YAML example](../examples/commands.json) expects exit 3 and `disclosure` for its format inventory. Report the refusal rather than changing the disclosure.
+
+## Exercise a documentation consumer
+
+For a guide with an HTML page and `agents/all.txt`, change a shared input in a disposable copy. Check both editions for the independently expected new value and absence of the old one. For a diagram, compare labels, edge direction and selected view to the source. A topology export cannot establish role preservation. For a linked case, check the original's byte length and digest and follow each trace pointer into that original. A support edge is not a verdict.
+
+For browser-to-editor navigation, follow `docs/edit-from-browser.md` in the matching source. Pair only a trusted local folder using a complete build and private catalog. Check the exact file and selection opened for a known source occurrence. After editing the source, verify that stale locations cannot silently select a different occurrence. Refresh the live generation or rebuild and reattach the static catalog before retesting. Keep reports, codes and pairing links out of captures. A browser screenshot alone does not verify the editor action.
+
+## Record each surface separately
 
 A library-only check does not establish CLI, installation or browser behavior.
 - **API:** use the public borrowed provider/evaluator or `crates/regen-build/examples/offline.rs`; retain actual artifacts, closure, result and typed failures. Trusted in-process context separation is not hostile-code isolation.

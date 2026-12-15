@@ -1291,8 +1291,12 @@ fn the_shipped_case_and_the_guide_fences_conform_to_the_published_schema() {
             include_str!("../../../../docs/diagrams.md"),
         ),
         (
-            "docs/assurance-case.md",
-            include_str!("../../../../docs/assurance-case.md"),
+            "docs/assurance-cases.md",
+            include_str!("../../../../docs/assurance-cases.md"),
+        ),
+        (
+            "docs/qualification.md",
+            include_str!("../../../../docs/qualification.md"),
         ),
     ] {
         for (index, fence) in fences(text).into_iter().enumerate() {
@@ -1309,7 +1313,7 @@ fn the_shipped_case_and_the_guide_fences_conform_to_the_published_schema() {
     }
     assert!(
         cases >= 2,
-        "the guide and the case page each embed an assurance case"
+        "the GSN tutorial and qualification page each embed an assurance case"
     );
     // The schema refuses what native admission refuses: a trailing slash, a
     // dot segment, whitespace-only or control-character text.
@@ -1677,36 +1681,33 @@ fn assurance_case_draws_a_shared_solution_once_with_both_supports_and_a_complete
 }
 
 #[test]
-fn assurance_case_embeds_through_the_documentation_fence() {
+fn assurance_case_embeds_through_the_documentation_fence() -> Result<(), Box<dyn std::error::Error>>
+{
     // The regen-diagram fence of the human guide renders as a scoped component,
     // as the documentation build renders every fence of a page.
-    let guide = include_str!("../../../../docs/diagrams.md");
+    let guide = include_str!("../../../../docs/assurance-cases.md");
     let fence = guide
         .split("```regen-diagram\n")
         .skip(1)
-        .map(|part| part.split("\n```").next().unwrap())
+        .filter_map(|part| part.split_once("\n```").map(|(source, _)| source))
         .find(|source| source.contains("\"assurance_case\""))
-        .expect("the guide embeds an assurance case");
-    let html = String::from_utf8(
-        render_fragment(
-            fence.as_bytes(),
-            "doc-diagram-3",
-            None,
-            &Limits::bounded(),
-            &NeverCancel,
-        )
-        .unwrap(),
-    )
-    .unwrap();
+        .ok_or("the guide embeds an assurance case")?;
+    let html = String::from_utf8(render_fragment(
+        fence.as_bytes(),
+        "doc-diagram-1",
+        None,
+        &Limits::bounded(),
+        &NeverCancel,
+    )?)?;
     assert!(html.contains("data-diagram=\"assurance_case\""));
-    assert!(html.contains("id=\"doc-diagram-3-view-"));
-    let book = decode(fence.as_bytes(), &Limits::bounded(), &NeverCancel).unwrap();
-    let shared = book.views[0]
+    assert!(html.contains("id=\"doc-diagram-1-view-"));
+    let book = decode(fence.as_bytes(), &Limits::bounded(), &NeverCancel)?;
+    let view = book.views.first().ok_or("missing case view")?;
+    let shared = view
         .nodes
         .iter()
         .filter(|node| {
-            book.views[0]
-                .edges
+            view.edges
                 .iter()
                 .filter(|edge| edge.to == node.id && edge.relation == Relation::SupportedBy)
                 .count()
@@ -1714,6 +1715,7 @@ fn assurance_case_embeds_through_the_documentation_fence() {
         })
         .count();
     assert_eq!(shared, 1, "the guide's case shows a shared Solution");
+    Ok(())
 }
 
 #[test]

@@ -58,10 +58,12 @@ pub(super) struct Scene<'a> {
     pub relaxed: bool,
 }
 /// One routed relation: its corner points and the labels placed on it.
+#[derive(Clone)]
 pub(super) struct Routed {
     pub points: Vec<Point>,
     pub labels: Vec<(String, Rect)>,
 }
+#[derive(Clone)]
 pub(super) struct Solution {
     pub routed: Vec<Routed>,
     /// Drawing order; later routes hop over earlier ones.
@@ -344,37 +346,213 @@ fn borders(frame: Rect) -> [Segment; 4] {
         Segment { a, b: d },
     ]
 }
-/// Cost of crossing frame borders, or `None` when the segment would run along one.
-fn wall_cost(segment: Segment, walls: &[Rect], cost: u64) -> Option<u64> {
-    if cost == 0 {
-        return Some(0);
+/// Whether a box can be crossed by any segment of a ray from `a` along its
+/// row or column: the part of `crosses_box` that does not depend on the reach.
+fn spans_ray(a: Point, row: bool, b: Rect) -> bool {
+    if row {
+        a.y > b.y + 0.01 && a.y < b.bottom() - 0.01
+    } else {
+        a.x > b.x + 0.01 && a.x < b.right() - 0.01
     }
-    let mut total = 0;
-    for wall in walls {
-        for border in borders(*wall) {
-            if segment.horizontal() == border.horizontal() {
-                let (distance, overlap) = if segment.horizontal() {
+}
+/// What can stop or charge a ray along one row or column of the routing grid,
+/// with every part of the tests that does not depend on the ray's reach
+/// already decided. Positions are along the line: x on a row, y on a column.
+/// The remaining comparisons are those of `clearance`, `intersection` and
+/// `crossing` for a segment of this line, term by term.
+struct Line {
+    /// Cards and titles with clearance whose band the line passes through.
+    boxes: Vec<Rect>,
+    /// Other relations' leads: parallel ones within clearance, as the open
+    /// interval an overlap must enter, and the positions of crossing ones.
+    lead_tracks: Vec<(f64, f64)>,
+    lead_crossings: Vec<f64>,
+    /// Earlier legs: parallel ones within clearance, and crossing ones with
+    /// whether one of their own ends lies within a hop of the crossing.
+    tracks: Vec<(f64, f64)>,
+    crossings: Vec<(f64, bool)>,
+    /// Frame borders: parallel ones within their closer clearance, and the
+    /// positions of the borders the line crosses strictly inside.
+    wall_tracks: Vec<(f64, f64)>,
+    wall_crossings: Vec<f64>,
+}
+impl Line {
+    fn gather(
+        from: Point,
+        row: bool,
+        boxes: &[Rect],
+        leads: &[Segment],
+        previous: &[Segment],
+        frames: &[Segment],
+    ) -> Self {
+        let mut line = Self {
+            boxes: boxes
+                .iter()
+                .copied()
+                .filter(|b| spans_ray(from, row, *b))
+                .collect(),
+            lead_tracks: Vec::new(),
+            lead_crossings: Vec::new(),
+            tracks: Vec::new(),
+            crossings: Vec::new(),
+            wall_tracks: Vec::new(),
+            wall_crossings: Vec::new(),
+        };
+        // `clearance`'s overlap of a parallel leg, as the interval it tests.
+        let span = |old: Segment| {
+            if row {
+                (old.a.x.min(old.b.x) + 0.01, old.a.x.max(old.b.x) - 0.01)
+            } else {
+                (old.a.y.min(old.b.y) + 0.01, old.a.y.max(old.b.y) - 0.01)
+            }
+        };
+        // Distance to a parallel leg, and for a perpendicular one the point
+        // `intersection` would find and whether the line lies in its span.
+        let across = |old: Segment| -> (f64, Point, bool) {
+            if row {
+                (
+                    (from.y - old.a.y).abs(),
+                    Point {
+                        x: old.a.x,
+                        y: from.y,
+                    },
+                    from.y >= old.a.y.min(old.b.y) - 0.01 && from.y <= old.a.y.max(old.b.y) + 0.01,
+                )
+            } else {
+                (
+                    (from.x - old.a.x).abs(),
+                    Point {
+                        x: from.x,
+                        y: old.a.y,
+                    },
+                    from.x >= old.a.x.min(old.b.x) - 0.01 && from.x <= old.a.x.max(old.b.x) + 0.01,
+                )
+            }
+        };
+        let along = |p: Point| if row { p.x } else { p.y };
+        for &old in leads {
+            let (distance, p, spanned) = across(old);
+            if old.horizontal() == row {
+                if distance < 11.99 {
+                    line.lead_tracks.push(span(old));
+                }
+            } else if spanned {
+                line.lead_crossings.push(along(p));
+            }
+        }
+        for &old in previous {
+            let (distance, p, spanned) = across(old);
+            if old.horizontal() == row {
+                if distance < 11.99 {
+                    line.tracks.push(span(old));
+                }
+            } else if spanned {
+                let close = [old.a, old.b]
+                    .iter()
+                    .any(|end| (p.x - end.x).abs() + (p.y - end.y).abs() < 16.0);
+                line.crossings.push((along(p), close));
+            }
+        }
+        for &border in frames {
+            if border.horizontal() == row {
+                // `wall_cost` reads a border's ends as they were built, low end first.
+                let (distance, span) = if row {
                     (
-                        (segment.a.y - border.a.y).abs(),
-                        segment.a.x.min(segment.b.x) < border.b.x - 0.01
-                            && segment.a.x.max(segment.b.x) > border.a.x + 0.01,
+                        (from.y - border.a.y).abs(),
+                        (border.a.x + 0.01, border.b.x - 0.01),
                     )
                 } else {
                     (
-                        (segment.a.x - border.a.x).abs(),
-                        segment.a.y.min(segment.b.y) < border.b.y - 0.01
-                            && segment.a.y.max(segment.b.y) > border.a.y + 0.01,
+                        (from.x - border.a.x).abs(),
+                        (border.a.y + 0.01, border.b.y - 0.01),
                     )
                 };
-                if distance < 7.99 && overlap {
-                    return None;
+                if distance < 7.99 {
+                    line.wall_tracks.push(span);
                 }
-            } else if crossing(segment, border).is_some() {
-                total += cost;
+            } else if row {
+                if from.y > border.a.y.min(border.b.y) + 0.01
+                    && from.y < border.a.y.max(border.b.y) - 0.01
+                {
+                    line.wall_crossings.push(border.a.x);
+                }
+            } else if from.x > border.a.x.min(border.b.x) + 0.01
+                && from.x < border.a.x.max(border.b.x) - 0.01
+            {
+                line.wall_crossings.push(border.a.y);
             }
         }
+        line
     }
-    Some(total)
+    /// Whether a segment from `a` to `b` along this line runs along or
+    /// through another relation's lead (`intersection` or no `clearance`).
+    fn meets_lead(&self, a: f64, b: f64) -> bool {
+        let (low, high) = (a.min(b), a.max(b));
+        self.lead_tracks
+            .iter()
+            .any(|&(start, end)| low < end && high > start)
+            || self
+                .lead_crossings
+                .iter()
+                .any(|&p| p >= low - 0.01 && p <= high + 0.01)
+    }
+    /// `clearance` of a segment from `a` to `b` along this line against the
+    /// earlier legs.
+    fn clearance(&self, a: f64, b: f64) -> Option<u64> {
+        let (low, high) = (a.min(b), a.max(b));
+        if self
+            .tracks
+            .iter()
+            .any(|&(start, end)| low < end && high > start)
+        {
+            return None;
+        }
+        let mut penalty = 0;
+        for &(p, close) in &self.crossings {
+            if p >= low - 0.01 && p <= high + 0.01 {
+                if close || (p - a).abs() < 16.0 || (p - b).abs() < 16.0 {
+                    return None;
+                }
+                penalty += 120;
+            }
+        }
+        Some(penalty)
+    }
+    /// `wall_cost` of a segment from `a` to `b` along this line.
+    fn wall_cost(&self, a: f64, b: f64, cost: u64) -> Option<u64> {
+        if cost == 0 {
+            return Some(0);
+        }
+        let (low, high) = (a.min(b), a.max(b));
+        if self
+            .wall_tracks
+            .iter()
+            .any(|&(start, end)| low < end && high > start)
+        {
+            return None;
+        }
+        Some(
+            self.wall_crossings
+                .iter()
+                .filter(|&&p| p > low + 0.01 && p < high - 0.01)
+                .count() as u64
+                * cost,
+        )
+    }
+}
+/// `value.round() as u64` for `0 <= value < 2^53`: the fractional part is
+/// exact, and a half rounds away from zero. The callers scale a grid segment
+/// length by four or a Manhattan distance by six, both within the view bounds.
+fn whole(value: f64) -> u64 {
+    debug_assert!((0.0..9_007_199_254_740_992.0).contains(&value));
+    // Signed conversions are single instructions on x86-64; the unsigned ones are not.
+    let truncated = value as i64;
+    let whole = if value - truncated as f64 >= 0.5 {
+        truncated + 1
+    } else {
+        truncated
+    };
+    whole as u64
 }
 fn axes(values: &mut Vec<f64>, maximum: f64) {
     values.retain(|v| *v >= 16.0 && *v <= maximum - 16.0 && v.is_finite());
@@ -527,7 +705,7 @@ fn route(
         let (dx, dy) = ((here.x - target.x).abs(), (here.y - target.y).abs());
         // The remaining length counts half again: the search commits to the
         // direct shapes first and still weighs every bend and crossing in full.
-        let distance = ((dx + dy) * 6.0).round() as u64;
+        let distance = whole((dx + dy) * 6.0);
         // Legs still needed: one if the next leg can run straight into the goal.
         let turns = match direction {
             0 => u64::from(dx > 0.01 && dy > 0.01),
@@ -559,6 +737,30 @@ fn route(
         begin * 3,
     )));
     let mut result = None;
+    // Cards and titles with their clearance, the other relations' leads and
+    // the frame borders, computed once for the whole search. Along each ray
+    // only those that can meet its line are tested (`spans_ray`, `meets_ray`).
+    let boxes: Vec<Rect> = placements
+        .iter()
+        .map(|p| expanded(p.bounds, keep))
+        .chain(scene.obstacles.iter().map(|b| expanded(*b, 4.0)))
+        .collect();
+    let leads: Vec<Segment> = reserved
+        .iter()
+        .filter(|(index, _)| *index != owner)
+        .map(|(_, lead)| *lead)
+        .collect();
+    let frames: Vec<Segment> = if style.wall == 0 {
+        Vec::new()
+    } else {
+        scene.walls.iter().flat_map(|wall| borders(*wall)).collect()
+    };
+    // What a ray meets depends only on its line, so each row and column of
+    // the grid gathers its own lists once, when a ray first runs along it.
+    let gather =
+        |from: Point, row: bool| Line::gather(from, row, &boxes, &leads, previous, &frames);
+    let mut rows: Vec<Option<Line>> = (0..ys.len()).map(|_| None).collect();
+    let mut columns: Vec<Option<Line>> = (0..xs.len()).map(|_| None).collect();
     // A guided search reaches a clean route within a few hundred turn points;
     // beyond that the relation has none here, and the planner makes room instead.
     let mut budget = if style.guided { 1400 } else { usize::MAX };
@@ -590,23 +792,37 @@ fn route(
             if dir == direction {
                 continue;
             }
+            let from = point(pos);
+            let row = direction == 1;
+            if available == 0 {
+                continue;
+            }
+            let line = if row {
+                rows[y].get_or_insert_with(|| gather(from, true))
+            } else {
+                columns[x].get_or_insert_with(|| gather(from, false))
+            };
             for offset in 1..=available {
                 if offset % 32 == 0 {
                     out.checkpoint()?;
                 }
                 let next = (pos as isize + step * offset as isize) as usize;
+                // The same grid point as `point(next)`: a row keeps its y, a column its x.
                 let segment = Segment {
-                    a: point(pos),
-                    b: point(next),
+                    a: from,
+                    b: if row {
+                        Point {
+                            x: xs[next - y * xs.len()],
+                            y: from.y,
+                        }
+                    } else {
+                        Point {
+                            x: from.x,
+                            y: ys[next / xs.len()],
+                        }
+                    },
                 };
-                if placements
-                    .iter()
-                    .any(|p| crosses_box(segment, expanded(p.bounds, keep)))
-                    || scene
-                        .obstacles
-                        .iter()
-                        .any(|b| crosses_box(segment, expanded(*b, 4.0)))
-                {
+                if line.boxes.iter().any(|b| crosses_box(segment, *b)) {
                     break;
                 }
                 if segment.length() < shortest
@@ -614,18 +830,35 @@ fn route(
                 {
                     continue;
                 }
+                let turned = if dir == 0 {
+                    start_axis != 0 && direction != start_axis
+                } else {
+                    true
+                };
+                let entered = next == goal && end_axis != 0 && direction != end_axis;
+                // Every further term is a cost of zero or more: a state this
+                // step cannot improve needs none of the tests below.
+                let least = cost
+                    + whole(segment.length() * 4.0)
+                    + if turned { style.turn } else { 0 }
+                    + if entered { style.turn } else { 0 };
+                let new_state = next * 3 + direction;
+                if least >= distance[new_state] {
+                    continue;
+                }
                 let mut tolerated = 0;
-                if reserved.iter().any(|(index, lead)| {
-                    *index != owner
-                        && (intersection(segment, *lead).is_some()
-                            || clearance(segment, std::slice::from_ref(lead)).is_none())
-                }) {
+                let (a, b) = if row {
+                    (from.x, segment.b.x)
+                } else {
+                    (from.y, segment.b.y)
+                };
+                if line.meets_lead(a, b) {
                     match shared {
                         Some(cost) => tolerated += cost,
                         None => continue,
                     }
                 }
-                let crossed = match (clearance(segment, previous), shared) {
+                let crossed = match (line.clearance(a, b), shared) {
                     (Some(crossed), _) => crossed,
                     (None, Some(cost)) => {
                         tolerated += cost;
@@ -633,24 +866,12 @@ fn route(
                     }
                     (None, None) => continue,
                 };
-                let wall_cost = match (wall_cost(segment, scene.walls, style.wall), shared) {
+                let wall_cost = match (line.wall_cost(a, b, style.wall), shared) {
                     (Some(cost), _) => cost,
                     (None, Some(cost)) => cost / 4,
                     (None, None) => continue,
                 } + tolerated;
-                let turned = if dir == 0 {
-                    start_axis != 0 && direction != start_axis
-                } else {
-                    true
-                };
-                let entered = next == goal && end_axis != 0 && direction != end_axis;
-                let candidate = cost
-                    + (segment.length() * 4.0).round() as u64
-                    + if turned { style.turn } else { 0 }
-                    + if entered { style.turn } else { 0 }
-                    + crossed / 120 * style.crossing
-                    + wall_cost;
-                let new_state = next * 3 + direction;
+                let candidate = least + crossed / 120 * style.crossing + wall_cost;
                 if candidate < distance[new_state] {
                     distance[new_state] = candidate;
                     parents[new_state] = state;
@@ -911,10 +1132,10 @@ fn label(
             }
         }
     };
-    let passes: &[bool] = if scene.style.wall > 0 && !scene.walls.is_empty() {
+    let passes: &[bool] = if scene.relaxed {
         &[false, true]
     } else {
-        &[true]
+        &[false]
     };
     for &across in passes {
         // Keep existing successful placements, including those on shorter legs.
@@ -1094,6 +1315,34 @@ fn cycle_route(
             "cycle route needs a reserved exterior left corridor; choose fit or split the view",
         ));
     }
+    // A clear return needs only the part of the exterior lane between its
+    // ports. Going around the whole drawing adds a hairpin at each end.
+    let bracket = [
+        start,
+        Point { x: left, ..start },
+        Point { x: left, ..end },
+        end,
+    ];
+    if scene.walls.is_empty()
+        && (start.y - end.y).abs() >= 16.0
+        && bracket.array_windows().all(|&[a, b]| {
+            let leg = Segment { a, b };
+            !placements
+                .iter()
+                .any(|p| crosses_box(leg, expanded(p.bounds, 12.0)))
+                && !scene
+                    .obstacles
+                    .iter()
+                    .any(|b| crosses_box(leg, expanded(*b, 4.0)))
+                && reserved.iter().all(|(index, lead)| {
+                    *index == owner || clearance(leg, std::slice::from_ref(lead)) == Some(0)
+                })
+                && clearance(leg, previous).is_some()
+        })
+    {
+        return Ok(bracket.to_vec());
+    }
+    // A blocked arm or level ports need separate approaches to the lane.
     let entry_x = left + 16.0;
     let bottom = placements
         .iter()
@@ -1371,10 +1620,24 @@ pub(super) fn solve(
                 .then(a.cmp(&b))
         });
     }
+    // A skipped band is not a cheaper way to reach a distant target. Use the
+    // cards, not the leads (which can end outside their frames), for membership.
+    let mut obstacles = scene.obstacles.to_vec();
     for &index in &order {
         out.checkpoint()?;
         let r = &routes[index];
         let (a, b, from, to, start, end) = ends[index];
+        obstacles.truncate(scene.obstacles.len());
+        obstacles.extend(
+            scene
+                .walls
+                .iter()
+                .filter(|wall| !wall.intersects(a.bounds) && !wall.intersects(b.bounds)),
+        );
+        let scene = &Scene {
+            obstacles: &obstacles,
+            ..*scene
+        };
         let start_lead = lead(a, start, from, reach[index].0);
         let end_lead = lead(b, end, to, reach[index].1);
         let leads = [
@@ -1511,8 +1774,21 @@ pub(super) fn solve(
     }
     let mut labels: Vec<Label> = Vec::new();
     let mut routed = Vec::with_capacity(routes.len());
-    for (index, (r, item)) in routes.iter().zip(solved).enumerate() {
+    for (index, ((r, item), (a, b, ..))) in routes.iter().zip(solved).zip(ends).enumerate() {
         let (points, segments) = item.ok_or_else(|| invalid("unrouted relation"))?;
+        // Cross-band labels belong in the channel between frames. Give the
+        // sample search and the exact interval search the same exclusions.
+        obstacles.truncate(scene.obstacles.len());
+        obstacles.extend(
+            scene
+                .walls
+                .iter()
+                .filter(|wall| !wall.intersects(a.bounds) || !wall.intersects(b.bounds)),
+        );
+        let scene = &Scene {
+            obstacles: &obstacles,
+            ..*scene
+        };
         let mut record = Vec::new();
         let source_scope = if r.from_note == Some("CYCLE") {
             segments.as_slice()
@@ -1943,10 +2219,11 @@ mod tests {
     }
 
     #[test]
-    fn highlighted_cycles_use_a_vertical_corridor_left_of_every_node() {
+    fn highlighted_cycles_use_a_vertical_corridor_left_of_every_node()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
         let view = view();
         let limits = Limits::bounded();
-        let out = Canvas::new(&view, "cycle", 800, 600, &limits, &NeverCancel).unwrap();
+        let out = Canvas::new(&view, "cycle", 800, 600, &limits, &NeverCancel)?;
         let placements = [
             Placed {
                 id: "a",
@@ -1986,17 +2263,18 @@ mod tests {
             &[],
             &[],
             0,
-        )
-        .unwrap();
-        assert!(points.windows(2).any(|p| p[0].x == p[1].x
-            && p[0].x < 64.0
-            && p[0].y.max(p[1].y) > 432.0
-            && p[0].y.min(p[1].y) < 96.0));
-        assert!(points.windows(2).all(|p| {
+        )?;
+        let [start, first, second, end] = points.as_slice() else {
+            return Err("expected two turns".into());
+        };
+        assert!(first.x < 64.0 && (first.x - second.x).abs() < 0.01);
+        assert!((first.y - start.y).abs() < 0.01 && (second.y - end.y).abs() < 0.01);
+        assert!(points.array_windows().all(|&[a, b]| {
             placements
                 .iter()
-                .all(|node| !crosses_box(Segment { a: p[0], b: p[1] }, expanded(node.bounds, 12.0)))
+                .all(|node| !crosses_box(Segment { a, b }, expanded(node.bounds, 12.0)))
         }));
+        Ok(())
     }
 
     #[test]

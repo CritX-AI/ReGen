@@ -116,7 +116,7 @@ impl Fixture {
             })
             .collect()
     }
-    pub fn render(&self) -> Result<site::Site> {
+    pub fn render(&self) -> Result<site::Inspection> {
         let bytes = bytes(&self.config)?;
         let artifact = ArtifactStorage::capture(
             "site-config",
@@ -125,7 +125,7 @@ impl Fixture {
             binding(site::CONFIG_ID, site::CONFIG_SCHEMA)?,
             &bytes,
         )?;
-        site::render(
+        site::inspect(
             Resource {
                 name: "site.json",
                 kind: ResourceKind::Data,
@@ -133,7 +133,7 @@ impl Fixture {
                 bytes: &bytes,
             },
             &self.resources(),
-            &Limits::bounded(),
+            &site::Generation::full(&Limits::bounded()),
             &NeverCancel,
         )
     }
@@ -196,7 +196,20 @@ pub fn prepare(mut fixture: Fixture, implementation: &Value) -> Result<Prepared>
             _ => resources.push(resource(&blob.name, artifact, "data")),
         }
     }
-    let outputs = site::plan_outputs(&fixture.config, &fixture.resources(), &limits)?;
+    let outputs = site::plan_outputs_with(
+        &fixture.config,
+        &fixture.resources(),
+        &site::Generation::full(&limits),
+    )?;
+    let evidence = fixture.add(
+        "evidence.json",
+        "fixture-site-evidence",
+        ResourceKind::Data,
+        "site-evidence",
+        ("application/json", json.clone()),
+        br#""complete""#.to_vec(),
+    )?;
+    resources.push(resource("evidence.json", evidence, "data"));
     for (index, (id, schema)) in [
         (
             "urn:regen:contract:common:1",

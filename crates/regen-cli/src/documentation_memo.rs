@@ -30,6 +30,8 @@ pub(super) struct Declared<'a> {
     pub config: &'a [u8],
     pub blobs: &'a [Blob],
     pub generation: &'a site::Generation,
+    /// Whether the guide's records are rendered beside it.
+    pub records: Records,
     pub regen_brand: bool,
     pub diagram_studio: bool,
     pub pages: &'a [u8],
@@ -56,6 +58,7 @@ impl Declared<'_> {
                 "configuration":{"sha256":sha256(self.config),"bytes":self.config.len()},
                 "resources":resources,
                 "generation":self.generation.record(),
+                "evidence":self.records.name(),
                 "regen_brand":self.regen_brand,
                 "diagram_studio":self.diagram_studio,
                 "pages_sha256":sha256(self.pages),
@@ -109,6 +112,7 @@ fn reproduce(
     store: &MemoStore,
     outputs: &[StoredOutput],
     landing: bool,
+    evidence: Records,
     limits: &Limits,
     cancellation: &dyn Cancellation,
 ) -> Result<Rendered> {
@@ -184,9 +188,10 @@ fn reproduce(
         && (!products
             .iter()
             .any(|product| product.destination == "index.html")
-            || !inputs.iter().any(|(path, _)| {
-                *path == format!("{}site.json", documentation_landing::INPUT_PREFIX)
-            }))
+            || (evidence == Records::Complete)
+                != inputs.iter().any(|(path, _)| {
+                    *path == format!("{}site.json", documentation_landing::INPUT_PREFIX)
+                }))
     {
         return Err(unusable("stored landing is incomplete"));
     }
@@ -295,6 +300,7 @@ impl Selection {
                 &store,
                 &outputs,
                 declared.landing.is_some(),
+                declared.records,
                 limits,
                 cancellation,
             ) {

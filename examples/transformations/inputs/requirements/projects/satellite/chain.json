@@ -54,7 +54,7 @@
    "metrics": "measure/model/regen-metrics.json",
    "command": [
     "mkdir -p out/measure",
-    "regen measure --from reqif --to sysml --input satellite.reqif --output out/measure/model --destination satellite.sysml --trace --mapping mapping.json --loss loss.json",
+    "regen measure --from reqif --to sysml --input satellite.reqif --output out/measure/model --destination satellite.sysml --trace --evidence complete --mapping mapping.json --loss loss.json",
     "regen convert --from sysml --to json --input satellite.sysml --output out/measure/model-read-back --destination satellite.sysml.json"
    ],
    "mapping": "mapping-json",
@@ -69,7 +69,7 @@
    "metrics": "measure/document/regen-metrics.json",
    "command": [
     "mkdir -p out/measure",
-    "regen measure --from reqif --to rst-needs --input satellite.reqif --output out/measure/document --destination requirements.rst --trace --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json"
+    "regen measure --from reqif --to rst-needs --input satellite.reqif --output out/measure/document --destination requirements.rst --trace --evidence complete --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json"
    ],
    "needs_config": "ubproject-toml",
    "mapping": "mapping-json",

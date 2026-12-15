@@ -13,7 +13,7 @@
 edition = "2018"
 rust-version = "1.98.1"
 name = "regen-vendor-tera"
-version = "1.20.1-regen.2"
+version = "1.20.1-regen.3"
 authors = ["Vincent Prouillet <hello@prouilletvincent.com>"]
 build = false
 include = [
@@ -27,7 +27,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "ReGen bounded source-observed fork of the Tera template engine"
+description = "ReGen's fork of Tera for template rendering; install `regen-cli` for the program"
 documentation = "https://docs.rs/regen-vendor-tera"
 homepage = "https://keats.github.io/tera/"
 readme = "README.md"
@@ -92,12 +92,12 @@ optional = true
 
 [dependencies.pest]
 package = "regen-vendor-pest"
-version = "=2.9.4-regen.1"
+version = "=2.9.4-regen.2"
 path = "../pest"
 
 [dependencies.pest_derive]
 package = "regen-vendor-pest-derive"
-version = "=2.9.4-regen.1"
+version = "=2.9.4-regen.2"
 path = "../pest_derive"
 
 [dependencies.rand]

@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "publication-model",
   "title": "Publication object model",
-  "description": "Illustrative authored class design, not extracted or verified source structure.",
+  "description": "To change the publication lifecycle, first find the class that owns each operation in this proposed design.",
   "root": "classes",
   "views": [{
     "id": "classes",

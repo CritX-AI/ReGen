@@ -1,19 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Documentation producer
 
-> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Install ReGen and convert a file](../start.md).
+> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-**Use this page to:** generate, inspect or integrate the native documentation assembly; look up its showcase component, adapter profile, services, inventories and ceilings.
+To build this manual from Markdown, choose a [generation profile](#generation), check the [prerequisites](#prerequisites) and select the [pages](#page-selection). Use the [development service](#development-service) to follow edits or the [inspection service](#inspection-service) to read a fixed inventory.
 
 ## Scope
 
-- The documentation profile produces this source-selected manual; it is not a general Markdown website generator.
-- Reading generated pages needs no local installation.
-- Shortest commands: [Write a guide in Markdown](../documentation.md).
+This profile assembles the source-selected ReGen manual. Readers need no local installation. For a Markdown guide in your own project, start with [Write a guide in Markdown](../documentation.md).
 
-## Observations and boundaries
+### Observations and boundaries
 
-Record-specific boundaries sit with the record. General rules (showcase checks, `render-coverage`, `LINKS.json`, `regen inspect`, site reports): [Evidence and authority](evidence.md).
+Use the [inventories](#inventories) to distinguish the Markdown adapter's source bindings, the native site's products and the assembled files. For the scope of showcase checks, `render-coverage`, `LINKS.json`, `regen inspect` and site reports, see [Evidence and authority](evidence.md).
 
 ## Static artifact component
 
@@ -24,23 +22,37 @@ Record-specific boundaries sit with the record. General rules (showcase checks, 
 - External form (presentation manifest): `bytes` (byte count) and a local `href` replace `content`. The component neither reads external content nor verifies the host's capture.
 - Relation: `from`, `to`, verb `label`, optional `check` (one typed check the producer computed). Relations sharing a target and a label are one transformation with several inputs and at most one check; without `check` it is stated as not checked.
 - Check: `outcome` (`held`, `refused` or `failed`), `title`, `summary`; optional `evidence`, `facts`, `measure` (`covered`, `total`, `unit`), `reversible` (`bytes`, `values` or `none`), `parts` (`carried` or `omitted`, each with a `detail`).
-- Output: one result line per checked transformation (claim, outcome, measure, reversibility in words) and one native figure of every related artifact; other records stay inspectable.
-- A source beyond the selected native control and output bounds refuses; no record is dropped.
-- Figure: up to three native arrangements, no camera (layers left to right, layers top down, one indented column); the frame width picks the widest whose names and verbs render at 11.5 pixels or more.
-- Runs: orthogonal, at most two bends, each carrying verb, outcome, `covered/total` and reversibility mark just before its target. Marks: Carbon icons from `regen_render::icons`.
+
+The component writes one result line per checked transformation, with the claim, outcome, measure and reversibility in words. One native figure shows all related artifacts. Other records remain inspectable. Exceeding the selected native control or output bounds stops rendering without dropping records.
+
+### Fit the figure to its host
+
+The figure has up to three arrangements: layers from left to right, layers from top to bottom and one indented column. Instead of moving a camera, the frame selects the widest arrangement whose names and verbs render at 11.5 pixels or more. Orthogonal runs have at most two bends. Each shows the verb, outcome, `covered/total` and reversibility mark just before the target, with Carbon icons from `regen_render::icons`.
+
 - `showcase/component.css`, `showcase/component.js` (public constants `COMPONENT_CSS`, `COMPONENT_JS`): capture once per page, after the diagram stylesheet supplying the shared `--rgd-*` colors.
 - Controller: matches its own native presentation ids and resolves their captured artifact-id bindings; event payloads are never selectors, URLs or commands.
 - Layout: the default `auto` pairs the heading and results at a showcase width of 46rem or more. In a narrower box, the tally stays with the heading and the rows follow the drawing. Set `data-rgs-layout="stack"` on the host to keep that reading order at every width. Layout belongs to the host, not the retained manifest.
 - Within `.rgs-layout`, a host stylesheet can target `[data-rgs-part]` by name: `header`, `results`, `drawing`, `key`, `tools`, `levels`. Parts without content can be absent. Style the parts rather than reordering them: document order is reading and keyboard order. The drawing slot holds the lineage or its selected detail; the key and controls follow outside it.
-- **Enter full screen** expands the reader with its current selection and controls. Escape or **Exit full screen** returns focus to that control. Diagram books, explorations and coverage explorers offer the same action inside their frames.
-- **Trace raw bytes**: lists all retained artifacts; selecting one opens its record: facts, every part with its detail, evidence, exact content.
-- `explore` (optional root member; `trace`, `metrics`: ids of retained artifacts with inline content): names a `regen.element-trace/1` and a `regen.transformation-metrics/1` record or set. **Explore coverage** opens the [coverage explorer](../../crates/regen-render/README.md#coverage-explorer) on those records. “Coverage records” follows the figure with a statement of the listing, the totals of each transformation, and closed disclosures for the paths and for each transformation's metrics. Without `explore` none of this is written.
-- Review questions group recorded step outcomes, ended links and their handling rules, bidirectional paths, differences and comparisons, and exercised rules. **Element trace** connects listed cells across artifacts; the find field offers starting points by file. The path runs downward in a narrow frame. Select **Details** to open its path below the board. Declared ends of the measured source and units outside it have separate sections. Bars share a scale only within one step and one unit. Counts of listed links are not rule applications. **Chain overview** opens on the comparison for one step and on the unfolded chain for several. Choose Up for the parent or select an enclosing frame or a name in the path. Enclosing levels lists the folded names in a narrow path. An ending value stays on its last page beside the outcome and its recorded rule or reason. Press a joint for a step comparison, or a file to browse its containers. Arrows visit entries, Enter opens one, Shift with left or right follows it, Backspace steps out, and Home returns to the opening overview; **Text view** keeps the selected groups in reading order.
-- The explorer opens on a fitted **Chain overview**; an element address opens its trace. Focus a question icon for its brief answer. **More tools** holds the tools that do not fit beside the questions on any board. Step badges filter the boards, except that a trace keeps its path and marks the selected step. A key entry highlights an outcome without navigating. **Details** opens the long record. In a short frame pressed icons clear the active step, highlight and selection; **More tools** opens their full rows.
-- Without JavaScript the stack reads as a static article with all levels and retained records. The key stays with the drawing in full screen.
-- HTML outputs also get a native text-only reading projection (existing inert HTML renderer) with own source binding, provenance and complete loss records; downloads keep the original generated HTML.
 
-### Hosting the explorer
+### Inspect the retained records
+
+**Trace raw bytes** lists all retained artifacts. Select one to read its facts, every part and detail, evidence and exact content. For HTML outputs, the inert HTML renderer also produces a text-only reading projection with its own source binding, provenance and complete loss records. Downloads keep the original generated HTML.
+
+**Enter full screen** expands the reader with its current selection and controls. The key stays with the drawing. Escape or **Exit full screen** returns focus to the control. Diagrams, explorations and coverage explorers offer the same action inside their frames. Without JavaScript, the stack reads as a static article with all levels and retained records.
+
+To offer **Explore**, add the optional root member `explore`. Its `trace` and `metrics` name retained inline artifacts: a `regen.element-trace/1` and a `regen.transformation-metrics/1` record or set. The [coverage explorer](../../crates/regen-render/README.md#coverage-explorer) opens on those records. **Coverage records** follows the figure with a statement of the listing, totals for each transformation and closed disclosures for the paths and each transformation's metrics. Omit `explore` to omit both features.
+
+### Read a chain or follow a value
+
+**Chain overview** opens a comparison for one step or unfolds a longer chain. Press a joint to compare a step or a file to browse its containers. Choose **Up** for the parent, an enclosing frame or a name in the path. **Enclosing levels** lists names folded into a narrow path. An ending value stays on its last page beside the outcome and recorded rule or reason.
+
+- **Step coverage** counts measured units by outcome. **Exclusions and omissions** separates declared ends of the measured source from units outside it. Compare bars only within one step and one unit.
+- **Element trace** connects listed elements across artifacts. Start from an element address or find a starting point by file. A narrow frame shows the path vertically. Choose **Details** to open it below the board. Listed links do not count rule applications.
+- Step badges filter the boards. A trace keeps its path and marks the selected step instead. A key entry highlights an outcome without navigating. **Details** opens the long record. **More tools** holds tools that do not fit beside the tabs. In short frames, pressed icons clear the active step, highlight and selection; **More tools** opens their full rows.
+
+Use Up and Down to visit entries, Enter to open one, Left and Right to follow a selected value, Backspace to step out and Home to return to the opening overview. **Text view** keeps selected groups in reading order.
+
+## Hosting the explorer
 
 Size the scene root to the host figure. Render `Scene::embedded` and the
 `explorer::ENTRY` button inside it. A nonempty `data-rgx-return` sets the
@@ -56,15 +68,19 @@ close icon.
 </figure>
 ```
 
-A part is stable for its scene. Hosts can store it as an opaque string and pass it back unchanged.
-`''` opens the unfiltered overview. `step:<id>` selects a step, `step:<id>:<rule index>` its rule,
-and `step:<id>:outcome:<section>:<state>` selects a spine outcome and opens Details. `file:<id>` opens a file,
-`container:<id>` opens a container, and `element:<id>` selects a member there, with its recorded ending if it has one.
-A bare element ID opens its trace instead; `view ` distinguishes a place that matches a bare ID.
-`question:<key>` opens `account`, `omitted`, `difference`, `rules`, `trace` or `find`. A following `|<place>` restores a recorded selection; a board inspection without its own address reopens the question, including the element on a trace.
-Trace and find need element records. `card:<selection>|<page>` keeps a page open with a different card or no card.
-`filter:<id>` restores a step filter, optionally followed by `|` and the place within it; an empty filter ID means all steps.
-A part that names nothing in the scene shows the overview; the part last reported by `rgx-change` is always the part shown.
+### Address a selection
+
+A part is stable within its scene. Store it as an opaque string and pass it back unchanged to restore the selection. To open a specific place, use these forms:
+
+- `''` opens the unfiltered overview. `step:<id>` selects a step, `step:<id>:<rule index>` its rule and `step:<id>:outcome:<section>:<state>` a spine outcome with **Details** open.
+- `file:<id>` opens a file and `container:<id>` opens a container. `element:<id>` selects a member there with its recorded ending, if any. A bare element ID opens its trace instead. Use `view ` to distinguish a place that matches a bare ID.
+- `question:<key>` opens `account`, `omitted`, `difference`, `rules`, `trace` or `find`. Append `|<place>` to restore a recorded selection. A board inspection without its own address reopens the question, including the element on a trace. Trace and find require element records.
+- `card:<selection>|<page>` keeps a page open with a different card or no card.
+- `filter:<id>` restores a step filter. Append `|` and a place to navigate within it. An empty filter ID means all steps.
+
+A part that names nothing in the scene opens the overview. The last `rgx-change` always reports the part shown.
+
+### Mount, route and close the explorer
 
 - Set the attributes before mounting. Roots present at script startup mount
   automatically. `window.regenExplorer.mount(root)` mounts just that root.
@@ -83,10 +99,9 @@ A part that names nothing in the scene shows the overview; the part last reporte
   tool, container, pose or question drill-down, then closes at the top level.
   Only unused Escapes bubble. A viewport-sized explorer supplies modal
   semantics, contains focus and makes its surroundings inert.
-- Use this interface rather than inspecting, observing or styling the dialog
-  or its contents. **Explore coverage** opens the comparison in a one-step scene and resumes the reader’s place in a longer chain. `open('')` returns either to its opening overview; its part is `''`.
-  `root.rgxExplorer.camera.homed` is false during a held look-around and true
-  after recentring.
+- **Explore** opens the comparison in a one-step scene and resumes the reader’s place in a longer chain. `open('')` returns either scene to its opening overview; its part is `''`. `root.rgxExplorer.camera.homed` is false during a held look-around and true after recentering.
+
+Use this interface rather than inspecting, observing or styling the dialog or its contents.
 
 ## Closed producer
 
@@ -94,18 +109,37 @@ A part that names nothing in the scene shows the overview; the part last reporte
 - The Clippy import joins mapped fields to the source index by exact report byte range. Its share counts indexed report elements that supply a field, including the completion marker. The specification import counts declared and undeclared fields without assigning source positions. Neither import declares an inverse.
 - The five conversion chains read retained records: the [requirements projects](../../examples/transformations/inputs/requirements/projects/produce.py), the [CSV table](../../examples/transformations/showcases/csv/showcase.json), the [XML tree](../../examples/transformations/showcases/xml/showcase.json) and the [HTML fragment](../../examples/transformations/showcases/html/showcase.json). Each share counts carried typed values. A held row requires a reconciled source inventory, a named policy for every trace end, no undeclared kind pairs and no failed inverse check. The inverse mark reports the measured grade, or one-way for a conversion without an inverse. Each download must match the byte count and digest in `showcase.json`. The host supplies `showcase-trace.json` separately to `render_fragment_with_trace`; the component checks its binding and embeds the complete explorer without repeating the raw trace in the page.
 
-`document-engine` computes its case during the guide build:
+### Record the eight showcase cases
 
-- Inputs: fixed maintained files under `examples/documentation/showcase/` and the null example under `examples/transformations/inputs/`, captured through the adapter's authorized source root.
-- Runs `format_cli`'s actual provider and evaluator path and the `regen roundtrip` comparison.
-- The three stage reports retain the exact build plan, configuration and control artifacts, generated inventory, loss dispositions and provenance. They reference one retained `shared-schemas` record by digest and JSON pointer; original schema bytes and metadata stay inspectable there.
-- Report: `regen_render::template::render` with an explicit template, include and policy closure; source observations retained.
-- Producer and renderer sources are inspectable. A per-generation cache reuses the computed case across pages.
-- Every artifact is static: editing inputs requires a new native generation.
+Before a release or deployed guide build, record all eight showcase cases with the all-features CLI. The projects need optional formats such as ReqIF, RST, SysML, CSV and XML. Rebuild with default features before checking or writing the agent index, which lists only the default build's capabilities.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target"
+cargo build --locked --offline --release --all-features -p regen-cli
+python3 scripts/record_guide_cases.py --binary "$CARGO_TARGET_DIR/release/regen"
+cargo build --locked --offline --release -p regen-cli
+python3 scripts/agent_index.py check --regen "$CARGO_TARGET_DIR/release/regen"
+```
+
+The recorder replays the seven project figures in temporary directories, writes `examples/documentation/showcase/projects.json` only when every selected download matches, and runs the standalone job below. If a transformation differs, update its library records and measurement packet together before recording the guide.
+
+### Refresh the document-engine record
+
+The guide reads the `document-engine` case recorded by `scripts/record_guide_cases.py` or by the standalone job:
+
+- Job: `regen documentation --record-showcase SOURCE_ROOT` measures the `document-engine` case on its own and writes `examples/documentation/showcase/document-engine.json` (`regen.documentation-showcase-case/1`: the ReGen version, the example's five input documents with their lengths and SHA-256, the showcase, and its captured records, each kept under `examples/documentation/showcase/document-engine/` and bound by length and SHA-256).
+- Build: a guide build and `docs-dev` read that record and run no conversion. They refuse it by name, with the job to run, when it is missing, was measured by another ReGen version, or a file it read or a captured record has changed since.
+- The record binds the measurement and display code by version. Editing those sources alone does not stop a guide build.
+
+The job captures the maintained files under `examples/documentation/showcase/` and the null example under `examples/transformations/inputs/` through the adapter's authorized source root. It runs `format_cli`'s provider and evaluator path and the `regen roundtrip` comparison. To produce the report, it calls `regen_render::template::render` with the explicit template, includes and policies and retains the source observations.
+
+The three stage reports retain the exact build plan, configuration and control artifacts, generated inventory, loss dispositions and provenance. Each references one retained `shared-schemas` record by digest and JSON pointer. Inspect the original schema bytes and metadata there.
+
+A per-generation cache shares the static case across pages. After editing an input, measure the case again with the job above.
 
 ## Stage checks
 
-The default guide's home page shows the closed producer's case: JSON-to-TOML conversion, actual JSON reconstruction, the selected comparison and a reusable HTML report, with exact downloads and native trace records. Every transformation carries a check computed in that run.
+The default guide's home page shows the closed producer's case: JSON-to-TOML conversion, actual JSON reconstruction, the selected comparison and a reusable HTML report, with exact downloads and native trace records. Every transformation carries a check computed when the case was measured.
 
 - Format: the input is first written by the JSON format's own writer (the opt-in `regen roundtrip --preformat native` step); original bytes stay retained as `input`.
 - The whole case is measured once into a metrics set and an element trace ([transformation metrics](metrics.md)). Each step's `measure` and sentence are read from its record, so the result lines, the lineage and the explorer state the same counts. Rows count scalar values (*observed* in one `docs-dev` generation: Format, Convert and Reconstruct `12 of 12 values`, Render `11 of 12`).
@@ -120,7 +154,7 @@ The default guide's home page shows the closed producer's case: JSON-to-TOML con
 - Each range is read back as HTML text and compared with the value; the report counts as reversible only when every value passes.
 - The example input has one value the templates do not read: exactly one omission, shown beside the null refusal.
 
-## Producer artifacts
+### Producer artifacts
 
 Planned under `guide/assets/showcase/document-engine/`, in the native site inventory, which binds the retained asset bytes.
 
@@ -128,21 +162,84 @@ Planned under `guide/assets/showcase/document-engine/`, in the native site inven
 - `adapter.json`: manifest digest and closed producer selection.
 - Inline: small inputs, converted and reconstructed representations, checks, the generated report, and the two measurement records as evidence artifacts: `metrics` (`regen.transformation-metrics-set/1`) and `element-trace` (`regen.element-trace/1`), named by the manifest's `explore` member.
 - Captured assets: complete trace records and the shared schema bundle. Panels show exact digests, byte counts and download links; no shortened text stands in for an original; nothing is fetched in the background.
-- Assembly root `index.html`: a native site product over the same computed case and a maintained landing template; its static-inventory declaration is bound to the actual guide products. Its reports and exact inputs: `native-inputs/landing/`.
-- Production keeps source, archive and available API links; `docs-dev` uses the same landing producer without claiming absent API archives.
-- Mounts: the host gives each `guide/<destination>` serving occurrence a mounted artifact identity; `native-inputs/landing/guide-mounts.json` retains that binding and the original native guide binding (unchanged bytes, digest, media type, profile). A host mounting relation, not another transformation or a native copy.
-- The root static inventory uses mounted identities, so unmounted `index.html`, report and sitemap identities cannot collide with root outputs.
+
+### Mount guide products on the landing page
+
+The assembly's root `index.html` is a native site product built from the same case and a maintained landing template. Its static inventory declares the actual guide products. Production keeps source, archive and available API links. `docs-dev` uses the same producer without linking absent API archives.
+
+The host gives each `guide/<destination>` serving occurrence its own mounted artifact identity. The root inventory uses those identities so the guide's unmounted `index.html`, report and sitemap identities cannot collide with root outputs. Mounting neither transforms nor copies the native product.
+
+With `--evidence complete`, `native-inputs/landing/` holds the reports and exact inputs. `native-inputs/landing/guide-mounts.json` retains both bindings for each mount: the serving identity and the original native guide identity, with unchanged bytes, digest, media type and profile.
 
 ## Component fences
 
-- `regen-diagram`: a complete `regen.diagram/1` book ([contract](diagrams.md)).
+- `regen-diagram`: a complete `regen.diagram/1` diagram ([contract](diagrams.md)).
+- `regen-mermaid` and `regen-plantuml`: one [portable text diagram](diagrams.md#portable-source-notation), parsed as data and rendered in the same diagram viewer. An unsupported statement stops the build. Use `mermaid` or `plantuml` without the prefix to display code.
 - `regen-exploration`: a `regen.exploration/1` document ([contract](exploration.md#documentation-fence)).
 - `regen-showcase`: the [closed producer](#closed-producer) and its optional layout.
-- Other fence languages remain ordinary escaped code.
-- Budget: at most sixteen diagram and exploration fences per page in total. A malformed or over-budget component fails generation; no fallback to a code sample.
-- Components (renderer-owned SVG and semantic HTML) are generated before native site planning; the enclosing original Markdown bytes stay the source. Authored raw HTML is not trusted markup.
-- Shell resources, captured once: one viewport resource pair plus each component's stylesheet and controller, beside the shell's CritX.AI 2026 tokens, local IBM Plex Sans, the shared token palette `regen-syntax.css` and `regen-fonts.css`, which loads the Terminess subset (`regen_render::fonts`) from `assets/fonts/<sha256>/` or, with `--font-base-url`, from a caller-selected content-addressed HTTPS directory. The library's `SHARED_BASE` is an `example.org` value, not a deployed default.
-- Link policy: links inside a fence (exploration `technical` departures) follow the source-relative policy of ordinary Markdown links. A selected `guide.md` becomes its actual relative HTML route; retained attachments are captured as exact originals; unregistered or root-relative unavailable targets fail explicitly, never bypassing offline routing or silently losing a link.
+- `regen-matrix`: a [support matrix](#support-matrices) with two labeled axes and a status for every pair.
+
+Other fences display escaped code. The syntax highlighter recognizes `powershell`, `pwsh` and `ps1` as PowerShell. It classifies tokens without executing the example. Copying a block preserves the source text, including backticks at line ends.
+
+A page can include up to 16 fragments. The page and its fragments share one limit of 16 diagrams, explorations, showcases and matrices in total. Components receive distinct IDs in reading order. An invalid component or an exceeded limit stops generation.
+
+### Component sources, resources and links
+
+ReGen generates the renderer's SVG and semantic HTML before native site planning. The enclosing original Markdown bytes remain the source. Authored raw HTML is not trusted markup.
+
+The shell captures one viewport resource pair and each component's stylesheet and controller once, alongside the CritX.AI 2026 tokens, local IBM Plex Sans, shared token palette `regen-syntax.css` and `regen-fonts.css`. The last loads the Terminess subset (`regen_render::fonts`) from `assets/fonts/<sha256>/` or, with `--font-base-url`, a caller-selected content-addressed HTTPS directory. The library's `SHARED_BASE` is an `example.org` value, not a deployed default.
+
+Links in a fence, such as exploration `technical` departures, follow the source-relative policy of ordinary Markdown links. A selected `guide.md` becomes its actual relative HTML route. ReGen captures retained attachments as exact originals and refuses unregistered or unavailable root-relative targets.
+
+## Support matrices
+
+Use `regen-matrix` to compare support across two sets of items. Declare both axes in display order. In `cells`, give each row one string with one legend mark per column, left to right. The order of the row keys in `cells` does not affect the result.
+
+To group consecutive items, add `groups` to either axis or both. Each pair gives a name and a positive integer count. For example, `"groups": [["Reports", 2], ["Sources", 3]]` labels the first two items **Reports** and the next three **Sources**. The counts must cover the axis exactly. Groups do not change item names, order or cell keys.
+
+To set identifiers such as format names in monospace, add `"code": true` to `rows`, `columns` or both. The item names still serve as keys. In hints, enclose commands, parameters and literal values in paired backticks, as in ``Use `--via json` ``. Empty or unmatched backticks stay visible. The same notation appears in the tooltip and the printed notes.
+
+Add `rows.hints` or `columns.hints` to explain a condition shared by supported pairs. Each maps an item name on that axis to plain text. Use top-level `hints` for details about one pair, keyed first by row name and then by column name. All three maps are optional.
+
+A cell gives the legend meaning, then the row, column and pair hints in that order. Identical hints appear once. Use `-` for an unavailable pair: it omits both axis hints but keeps any pair hint explaining the omission.
+
+For example, both report editions include the summary. Only the archive contains source files, so only that pair carries the file format.
+
+````markdown
+```regen-matrix
+{
+  "title": "Report contents",
+  "rows": {"label": "Edition", "items": ["Brief", "Archive"],
+           "hints": {"Archive": "Download the ZIP file."}},
+  "columns": {"label": "Content", "items": ["Summary", "Source files"],
+              "hints": {"Source files": "UTF-8 Markdown"}},
+  "legend": [["Y", "Included"], ["-", "Omitted"]],
+  "symbols": {"Y": "right", "-": "dash"},
+  "cells": {"Brief": "Y-", "Archive": "YY"},
+  "hints": {"Brief": {"Source files": "The brief links to the archive."}}
+}
+```
+````
+
+Omit `symbols` to display the legend marks. To draw icons, assign a different symbol to every mark and no other keys. The conversion matrix uses `right` (blue outline) for direct conversions, `right-filled` (orange) for chains, `align-middle` (neutral) for normalization and `dash` for unavailable pairs. Give each symbol a meaning in the legend. Put feature requirements in the axis or pair hints.
+
+### Matrix limits and diagnostics
+
+The fence takes one JSON object with the fields described here. Limits are inclusive:
+
+- The fence body fits in 16,384 UTF-8 bytes, including line endings. Each axis has 1 to 24 distinct item names. The title, axis labels, item names and legend descriptions each take 1 to 64 UTF-8 bytes, without control characters or leading or trailing whitespace.
+- If present, `groups` takes 1 to 24 pairs. Group names follow the same text limits as item names and must be distinct within the axis. Omit `groups` for an ungrouped axis.
+- The legend has 1 to 8 distinct marks and distinct descriptions. Each mark is one ASCII letter, digit or hyphen. Case matters. An empty cell is not a status.
+- Each axis hint takes 1 to 160 UTF-8 bytes and each pair hint takes 1 to 240. Use declared item names only. Control characters and leading or trailing whitespace are invalid.
+- Supply each declared row exactly once. An unknown row, missing or extra mark, undeclared mark or invalid field stops the build (`docs_matrix`). Malformed JSON and duplicate members use the JSON reader’s diagnostics. For `limit_exceeded`, shorten labels or divide the matrix into smaller fences.
+
+### Read a matrix on screen or in print
+
+Hover over a mark or tap it to see both coordinates and the details. Tab into the table once, then use the arrow keys to move between cells. Home and End go to the ends of the row; hold Ctrl to reach the first or last cell of the table. Escape dismisses the details. Enter shows them again.
+
+Without interactive details, the table is followed by a list of columns by status for each row, including unsupported pairs. Row groups precede row names and column groups appear within each status. Numbers in brackets refer to the notes below the rows. Print uses this list and its notes. A custom shell can load `assets['regen-matrix.css']` and defer `assets['regen-matrix.js']` when present. The separate project text template still controls `agents/all.txt`.
+
+For a directional example, see [Supported conversions](../convert.md#supported-conversions).
 
 ## Glossary and term help
 
@@ -155,6 +252,8 @@ A guide may name one `regen.glossary/1` glossary and the selected page it fills:
 - `regen-terms.js` offers off (default), hints and links under **Reading options**; `?terms=hints` selects a mode for one view.
 
 ## Generation
+
+Choose `--profile guide` for the manual and exact public sources. The default, `full`, also builds the API reference and collects dependency notices. Both require a new output directory; see [prerequisites](#prerequisites).
 
 Guide and exact public sources:
 
@@ -183,15 +282,36 @@ Complete API assembly, in-checkout development output:
 python3 scripts/documentation.py --case-sensitive-output --output target/regen-documentation
 ```
 
-- `--profile`: `guide` or `full`; omitted selects `full`.
-- `--cache DIR`: explicit persistent cache (in a checkout only below `target/`, never inside the output). `api/`: rustdoc trees keyed `regen.documentation-api-key/2` on the Cargo command, `rustc`/`cargo`/`rustdoc -vV`, the allow-listed environment Cargo and rustdoc read (`RUSTDOCFLAGS`, `RUSTFLAGS`, `CARGO_*`, `RUSTC*`, `RUSTDOC*`, `RUSTUP_*`, `PATH`, `HOME`, `LANG`, `LC_ALL`, build variables; the cache's build directory `CARGO_BUILD_BUILD_DIR` included, since rustdoc writes it into source links of build-script-generated code; `*_TOKEN` credentials excluded; other variables are not inputs), Cargo configuration files, files `RUSTDOCFLAGS` names, every file under `crates/`, `vendor/`, `extensions/`, the root manifests, and files a literal include, `#[path]` or pest grammar names outside them; a computed include whose literal path may leave those trees (absolute, escaping the crate after `CARGO_MANIFEST_DIR`, or based on another `env!`) disables the cache. `RECORD.json` and `last-key.json` hold variable names and SHA-256 digests of values and paths, never a value. Real-Cargo comparison: `python3 scripts/check_documentation_api_cache.py target/api-cache-check` under the validation guard (cold build in the build directory the cache uses, then a stored and a reused build; trees byte-identical). A build without `--cache` uses another build directory, so the API source pages and search index of build-script-generated code (for example `web_atoms`, `libsqlite3_sys`, `serde`) name a different path and differ from a cached tree. In the public scope (`--api-scope public`, `--no-deps`) rustdoc links an item another workspace crate defines or re-exports to that crate's pages only when that crate's directory exists as rustdoc starts, and Cargo clears a crate's directory as its own rustdoc job starts; run in parallel, the links depended on timing. The producer therefore runs `cargo check` with the same selection first, creates every documented crate's directory and runs `cargo doc -j 1`, so every crate sees every other one as documented in every run (`rustdoc_one_at_a_time`; the deploy assembly does the same for its public tree and private-items archive). In that scope the assembly also removes rustdoc Source anchors whose source page it did not write, records their number under `api_postprocess` in `ASSEMBLY.json`, and refuses any source-page reference that remains, in a page or a script. Cargo writes into a fresh target directory with intermediates in `api/cargo-build`; a hit is verified per file and copied with readback. `guide/`: the native guide memo. The summary line gains `incremental`, one outcome record per node; `ASSEMBLY.json` is unchanged.
-- Both: native guide under `guide/`, package README guides, exact Markdown downloads, source archive, native provenance.
-- `full` adds every owned package API (all ten product packages, excluding the test package), private implementation items and dependency APIs; it calls `cargo doc`, all-feature metadata and the full dependency-notice collector.
-- `guide` calls none of those and names the omitted API population explicitly: no placeholder APIs, no full license audit.
-- Entry: `index.html` in the output directory, or mount the complete directory (for example at `/regen/`; the manual then starts at `/regen/guide/index.html`). Links and assets are relative.
-- No stage rewrites or post-processes rendered HTML. The generator starts no server and deploys nothing.
+Open `index.html` in the output directory or mount the complete directory. For example, at `/regen/` the manual starts at `/regen/guide/index.html`. Links and assets are relative. The generator neither starts a server nor deploys files.
 
-`--diagram-model-bundle`: an explicitly prepared diagram model bundle ("Build the optional local application" in the [Studio guide](../../examples/diagram-studio/README.md)).
+Both `--profile` selections produce the native guide under `guide/`, package README guides, exact Markdown downloads, a source archive and native provenance. The assembler leaves rendered guide HTML unchanged.
+
+- `full` calls `cargo doc`, requests all-feature metadata and runs the full dependency-notice collector. By default it includes every workspace product and helper package API except the test package, private implementation items and dependency APIs.
+- `guide` skips those steps and names the omitted API population explicitly. It supplies neither placeholder APIs nor a full license audit.
+
+### Reuse a guide or API build
+
+Set `--cache DIR` to keep a persistent cache. In a checkout, put it below `target/` and always outside the output. `guide/` holds the native guide memo. `api/` holds rustdoc trees. Cargo uses a fresh target directory and keeps intermediates in `api/cargo-build`. On a hit, the assembler verifies each file and reads it back after copying. The summary gains `incremental`, one outcome per node; `ASSEMBLY.json` stays unchanged.
+
+The `regen.documentation-api-key/2` key binds the following inputs:
+
+- The Cargo command, `rustc`/`cargo`/`rustdoc -vV`, Cargo configuration files and files named by `RUSTDOCFLAGS`.
+- The environment Cargo and rustdoc read: `RUSTDOCFLAGS`, `RUSTFLAGS`, `CARGO_*`, `RUSTC*`, `RUSTDOC*`, `RUSTUP_*`, `PATH`, `HOME`, `LANG`, `LC_ALL` and build variables. This includes `CARGO_BUILD_BUILD_DIR`, which rustdoc writes into source links for build-script-generated code. The key excludes `*_TOKEN` credentials and variables outside the list. `RECORD.json` and `last-key.json` retain variable names and SHA-256 digests of values and paths, never the values.
+- The root manifests, every file under `crates/`, `vendor/`, `extensions/` and `providers/`, and outside files named by a literal include, `#[path]` or pest grammar. A computed include disables the cache if its literal path might escape those trees: an absolute path, a path escaping the crate after `CARGO_MANIFEST_DIR`, or one based on another `env!`.
+
+To compare a cold, stored and reused build with real Cargo, run `python3 scripts/check_documentation_api_cache.py target/api-cache-check` under the validation guard. The comparison uses the cache's build directory for all three trees and checks byte identity. A build without `--cache` uses a different directory. Paths in API source pages and the search index for generated code (for example `web_atoms`, `libsqlite3_sys`, `serde`) then differ from the cached tree.
+
+### Resolve links in the public API
+
+In the public scope (`--api-scope public`, `--no-deps`), rustdoc links to an item another workspace crate defines or re-exports only if that crate's directory exists when rustdoc starts. Cargo clears each crate's directory as its job starts. Parallel jobs therefore made the links depend on timing.
+
+The producer runs `cargo check` with the same selection, creates every documented crate's directory, then runs `cargo doc -j 1`. Each crate sees the others as documented (`rustdoc_one_at_a_time`). The deploy assembly uses the same sequence for its public tree and private-items archive.
+
+In the public scope the assembler removes rustdoc Source anchors for source pages it did not write. It records the count under `api_postprocess` in `ASSEMBLY.json` and refuses any source-page reference left in a page or script.
+
+### Include Diagram Studio
+
+Pass `--diagram-model-bundle` with an explicitly prepared diagram model bundle ("Build the optional local application" in the [Studio guide](../../examples/diagram-studio/README.md)).
 
 - Landing page and guide navigation link to `guide/studio/index.html`, the [Studio](diagrams.md#studio) gallery with exact local sources and explicit Open actions. Without the bundle: no link, ordinary native prerequisites.
 - Runs the observed Rust/WASM model locally: no backend, browser extension or remote resource.
@@ -200,16 +320,17 @@ python3 scripts/documentation.py --case-sensitive-output --output target/regen-d
 - `ASSEMBLY.json` binds the Studio manifest and inventory; its complete source and link gate covers the companion application. Native guide reports cover the guide, not the Studio application's model execution.
 - Interactive WASM needs the complete assembly served over HTTP, not a directly opened HTML file.
 
-## Prerequisites
+### Prerequisites
 
-- Both profiles: Python 3.11 or newer; this checkout's source-owned scripts; installed Rust **1.100.0**, a native linker and the locked Cargo dependency cache (producers use `--locked --offline`; missing dependencies are not fetched); exclusive source and output-parent custody, since path checks and the final rename are no sandbox ([host limits](installation.md#host-authorization-and-durability-limits)); sufficient caller-owned temporary build space.
+- Both profiles: Python 3.11 or newer; this checkout's source-owned scripts; the checkout's pinned Rust **1.100.1**, a native linker and the locked Cargo dependency cache (producers use `--locked --offline`; missing dependencies are not fetched); exclusive source and output-parent custody, since path checks and the final rename are no sandbox ([host limits](installation.md#host-authorization-and-durability-limits)); sufficient caller-owned temporary build space.
 - `full` only: Cargo and rustdoc; `rust-docs` for original Rust notices; a case-sensitive output filesystem.
 - `--output`: a new directory. Existing output is refused. An output that contains an input, source, configuration, declaration or control file is refused with `input_output_overlap`; nothing is replaced. In-checkout development output is allowed only below `target/`.
 - The normal CLI includes the `regen-cli/documentation` feature (existing native site renderer, pinned `pulldown-cmark`); minimal builds omit it unless explicitly selected.
-- **Check it.** Build the CLI with the documentation feature, then run the `regen-dev` service and CLI documentation tests:
+
+Build the CLI with the documentation feature, then run the `regen-dev` service and CLI documentation tests:
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --features documentation --bin regen
+cargo +1.100.1 build --locked --offline -p regen-cli --features documentation --bin regen
 ```
 
 ## Adapter command
@@ -227,8 +348,8 @@ regen documentation [--glossary PATH --glossary-page PAGE_ID] SOURCE_ROOT PREPAR
 - `--glossary PATH --glossary-page PAGE_ID`: optional, together: [Glossary and term help](#glossary-and-term-help).
 - Stage missing (observed): `docs_output`, "the stage must be an existing directory, and guide/ inside it must be new", naming the path; exit 2.
 - `guide/` already in the stage (observed): `docs_output: guide output must be new`; exit 2.
-- Explicitly selects `Limits::native_documentation()` ([Limits](#limits)); the exact effective limits are captured before native planning.
-- Complete provenance is retained, or generation refuses before installation.
+- Uses the selected documentation capacity (`large` by default).
+- The default is pages without records. Use `--evidence none` to override `REGEN_EVIDENCE`, or `--evidence complete` to require complete records in the assembly stage.
 - Run large builds and render jobs under a caller-owned memory and concurrency guard.
 
 ## Producer composition
@@ -241,17 +362,18 @@ regen documentation [--glossary PATH --glossary-page PAGE_ID] SOURCE_ROOT PREPAR
 6. Both: freeze the combined output inventory; expose the new assembly only after all stages complete. On failure the owned temporary work directory, with any uncertain native recovery state, is retained for explicit inspection: no automatic retry or adoption.
 
 ```sh
-cargo +1.100.0 doc --locked --offline --workspace --all-features --document-private-items
+cargo +1.100.1 doc --locked --offline --workspace --all-features --document-private-items
 ```
 
-Step 2:
+### API generation and link checks
 
-- Private implementation items are architecture reference, not supported consumer APIs.
+In step 2, the default full build includes private implementation items as architecture reference, not supported consumer APIs.
+
 - Dependency documentation gives rustdoc the metadata for inherited external-trait links and retains real native implementation resources; no missing lookup file is synthesized.
 - Set `--default-theme dark`; inherit no ambient rustdoc flags.
 - Check each member's actual entry: the `regen-cli` executable crate produces `regen/index.html`, not an invented library `regen_cli`.
 
-Step 5:
+In step 5, separate link findings from checks that require a browser:
 
 - Release gate: first-party guide and API navigation, assets and source inspection. Outside it: dependency API references (explicitly generated upstream pages remain reference material); search, controls, page readiness, CSS semantics and browser conformance, which need actual browser checks.
 - Missing references and remote media remain explicit findings; none silently becomes a pass.
@@ -259,12 +381,12 @@ Step 5:
 - Conditional per-trait augmentation that was not emitted is recorded unavailable; no script or implementation count is invented.
 - Script navigation controls remain unexecuted observations, never filesystem links or general rendering-resource permission.
 
-## Case-sensitive API filenames
+### Case-sensitive API filenames
 
 - Cause: the pinned `rustix` documentation emits both `_exit` and `_Exit`; neither page may be dropped, renamed or overwrite the other.
 - `--case-sensitive-output` explicitly selects exact-case output admission, after exercising the actual output filesystem with two distinct names. Without it: portable case-fold collision refusal.
 - `ASSEMBLY.json` records `filesystem_requirement: "case_sensitive"`; recipients must preserve it. Case-insensitive extraction is not qualified.
-- All ten owned APIs, dependency APIs and original generated bytes remain present.
+- All workspace package APIs, dependency APIs and original generated bytes remain present.
 - Reopen the transfer profile when upstream rustdoc can produce a collision-free complete tree; omitting dependency generation leaves inherited trait links unresolved.
 - Full rustdoc assemblies needing case-sensitive aliases are ineligible for the portable `regen inspect` profile; no page is omitted or renamed to fit.
 
@@ -279,7 +401,7 @@ regen inspect --root /tmp/regen-guide --inventory ASSEMBLY.json \
 
 Shared by `regen inspect` and `regen docs-dev`:
 
-- Ready: one `regen.service-ready/1` JSON line with the actual loopback URL, status URL, entrypoints, session identity and private editor catalog path (or null).
+- Ready: one `regen.service-ready/1` JSON line with the actual loopback URL, status URL, entrypoints, session identity and private editor catalog path (null without source inspection).
 - Stop: a newline (cooperative). EOF is not a stop request.
 - No supervision, restart, deployment or installation.
 - Media: `video/webm`, `video/mp4` and `text/vtt` from the closed media selection.
@@ -312,58 +434,96 @@ regen docs-dev --source-root /path/to/ReGen \
 - Watches original Markdown, authored shell resources, attachments, and selection and control data; not generated JSON. Rebuilds no APIs, archives or release notices.
 - Pipeline: [Producer composition](#producer-composition) step 3, with native completion. No arbitrary builder command.
 - Showcase downloads keep their inventory-bound bytes. CSV is served as `text/csv`; JSON Lines keeps the producer's `application/jsonl` or `application/x-ndjson`. The separate element trace is served as `application/json`.
-- Bad edit: a labelled last-good generation stays in the existing preview chrome; obsolete captures are not published.
+- Open the printed URL to follow saved changes. The preview keeps your page and scroll position across rebuilds. A failed edit leaves the last successful page visible with the diagnostic. Correct the source and save again. The live preview opens source files and external links in separate tabs.
 - Installation or publication uncertainty: stops instead of retrying.
-- Retention: two successful generations; ordinary failed and obsolete private attempts are removed.
-- Original source and report storage remain separate.
+- **Open snapshot** opens a fixed `/g/GENERATION/` URL. The server keeps the current and previous generations. Navigating to a retained older HTML page in the browser returns to the live preview. Expired pages return 404 with a link back to the preview.
 - Idle discovery: exact byte hashes and the selected Markdown file set, once per second; unchanged documents are not renormalized.
 - `--inputs-root DIR`: explicit `pages.json` and prepared controls. `--resource-root DIR`: renderer resource root. `--source-routing FILE`: routing file, relative to the input root. `--http IP:PORT`: listener, default `127.0.0.1:0`.
 
-### Page selection
+### Source catalog
+
+The default session keeps each generation's pages without records. The ready line's catalog path is null. For source inspection, select `--evidence complete`. Each generation then keeps its index, page reports, adapter record and native inputs in a private directory. `editor-session.json` names the generation and describes its bound sources. The service never exposes these files over HTTP.
+
+If the selected capacity refuses the records or catalog, the service prints the quantities and serves the generation without a catalog. No earlier catalog stays current. ReGen refuses `--mode` and names its replacement.
+
+Authored templates have precise source locations. Live guide catalogs can identify the Markdown range for a bound element. A document-only binding opens the file without selecting a range. See the [editor catalog](cli.md#private-editor-catalog).
+
+The landing page and guide have separate reports. For a live landing page, the editor matches the private landing catalog to the current session, generation and `landing.html` source. `native-inputs/landing/showcase-sources.json` binds the catalog digest to the captured inputs, record and checkout implementation files used for navigation. It identifies contributors to the figure, not exact byte origins for individual drawing elements.
+
+## Page selection
 
 `docs/guide-pages.json`, format `regen.guide-selection/1`; unknown fields refuse with `docs_selection`:
 
 - `pages[]` in the [selection schema](../../crates/regen-cli/contracts/guide-selection.schema.json): `source` (root-relative Markdown), `title`, `slug` (`""` is the entry page), `id`, optional `description` and optional `features` (an ordered array of build feature names used by the page and its examples). The page template receives `page.data.features`, empty when omitted. Every workspace member needs a row with `source` `MEMBER/README.md` and `id` `crate-NAME`, or the assembler refuses.
 - `supplementary_roots`: at most 8 directories. Every other `.md` below them becomes a page with `id` and `slug` `source-PATH` (path without `.md`, `/` as `-`, lowercase) and title `PARENT: first heading`. Symlinks refuse.
 - `excluded_components`: at most 128 lowercase names. A directory or file with that name, or one starting with `.env`, is skipped below the supplementary roots and cannot be named by a retained showcase artifact. `supplementary_exclusions` skips names only during page discovery.
+- `missing_links`: `"refuse"` (default) or `"placeholder"`. Supply a string, never an object or `null`. ReGen 2.0 refuses a selection that contains this member.
 - `glossary`: optional `{source, page}`: the glossary file and the id of the page it fills ([Glossary and term help](#glossary-and-term-help)).
-- `title`: optional site title, one line of 1 to 200 characters; absent: `Source documentation` (`ReGen 2.0` for ReGen's own guide). It is `project.title` in the page shell and the prefix of each page description.
-- `includes`: optional, at most 256: `{NAME: {"source": PATH}}` for a Markdown fragment, or `{NAME: {"template": PATH, "data": PATH, "format"?: "json"|"toml"|"yaml"}}` for a Tera template rendered in the plain-text context (no autoescape) with the data, read by ReGen's readers, as `data`. Names are IDs; paths are portable and relative to the source root. See [Includes](#includes).
-- `docs-dev` prepares `title` and `includes` as the control `guide-settings.json` (`regen.guide-settings/1`: `format`, `title`, `includes`); `regen documentation` reads it from `PREPARED_INPUT_ROOT` when present, and `scripts/documentation.py` writes it when the selection has either member. Invalid settings refuse with `docs_settings`.
-- Population: at most 96 pages after supplementary discovery.
-- A Markdown file linked but not selected is retained as exact source text (`.md.txt`), not rendered.
-- This guide lists its pages explicitly with `supplementary_roots` `[]`, because of the editor catalog bound:
+- `title`: optional site title, one line of 1 to 200 characters; absent: `Source documentation` (`ReGen` for ReGen's own guide). It is `project.title` in the page shell and the prefix of each page description.
+- `includes`: optional, at most 256: `{NAME: {"source": PATH}}` for a Markdown fragment, or `{NAME: {"template": PATH, "data": PATH, "format"?: "json"|"toml"|"yaml"}}` for a Tera template rendered in the plain-text context (no autoescape) with the data, read by ReGen's readers, as `data`. Both forms accept an optional `defines` declaration. Names are IDs; paths are portable and relative to the source root. See [Includes](#includes).
+
+### Resolve missing links and prepared settings
+
+With `"placeholder"`, a genuinely absent local Markdown link or image target appears as text, never a broken hyperlink or synthetic file. A linked but unselected Markdown file is present: the guide retains it as exact source text (`.md.txt`) without rendering it. The publication link check refuses placeholders.
+
+`regen run --json` returns `missing_links`, `unresolved_references`, `unresolved_targets` and `warnings` in the `guide` object. Each warning names the `source`, one-based `line`, original `url`, `kind` (`image` or `attachment`) and resolved `target_source`. Repeated uses have separate entries. Prepared builds list the same occurrences in `adapter.json` under each page's `rewrites`.
+
+`docs-dev` prepares `title` and `includes` as `guide-settings.json` (`regen.guide-settings/1`: `format`, `title`, `includes`). `regen documentation` reads it from `PREPARED_INPUT_ROOT` when present. `scripts/documentation.py` writes it when the selection has either member. Invalid settings yield `docs_settings`.
+
+### Budget for discovered pages
+
+The repository documentation assembly selects at most 96 pages. This guide also discovers Markdown under `crates`, `examples` and `extensions`. Each extra page counts toward the editor catalog budget when using [`docs-dev --evidence complete`](../edit-from-browser.md#prepare-a-live-guide). Guide projects apply [the project limits](component-libraries.md#set-rendering-limits) after supplementary discovery.
 
 | Editor catalog bound (observed) | Value |
 | --- | --- |
 | Admitted by `docs-dev` | `regen-site.json` plus every `regen-site-pages/*.json`, within the selected capacity's report limit: 64 MiB under the default `large`, 16 MiB under `--capacity bounded` |
-| Refusal | `limit_exceeded: editor aggregate report bytes`; at start: `service_initial_build`, exit 2 |
+| Warning | The diagnostic names the budget that prevents source inspection for this generation. Pages remain available without a catalog. Check [Tuning size limits](../workload-size.md) before rebuilding. |
 | Cost with the maintained shell | About 171 KB per page plus 3.75 KB per page for every page in the guide, before body text |
-| Measured | 39 pages: 15,614,973 bytes. 51 pages: 21,926,820 bytes, refused. `regen documentation` itself admits 64 MiB and generated both. |
-
-## Source catalog
-
-`editor-session.json` describes bound sources and is private: it is never part of the public HTTP inventory. Authored templates have precise source locations. Markdown originals are whole documents, not inferred DOM-to-Markdown spans.
+| Earlier measurements | 39 pages: 15,614,973 bytes. 51 pages: 21,926,820 bytes. Only the smaller case fits the 16 MiB budget. Both fit the 64 MiB budget. |
 
 ## Includes
 
-- A fenced block with info string `regen-include` holds one include name. The fragment replaces the fence and is parsed as Markdown of the including page: links resolve from that page, glossary annotation applies, rewrites it records carry `included: NAME`.
-- Closed reads: only the files an include declares, captured through the source root (watched by `docs-dev`), and only when a page uses the include. Ceilings: a Markdown source and a rendered fragment at most the Markdown source ceiling; a template and its data at most the attachment ceiling.
+Put one include name in a fenced block with the info string `regen-include`. The fragment replaces the fence. ReGen parses it as Markdown of the including page, resolves links from that page, applies glossary annotation and marks rewrites with `included: NAME`.
+
+- Closed reads: only the files an include declares, captured through the source root (watched by `docs-dev`). A `defines` declaration requires the include. Other includes are read only where embedded. Ceilings: a Markdown source and a rendered fragment at most the Markdown source ceiling; a template and its data at most the attachment ceiling.
 - Refusals (`docs_include`): an undeclared name; a `regen-include` fence inside an included fragment (no nesting); a fragment that is not UTF-8; a template error (named with its template). Data errors keep the reader's code (`toml_syntax`, `duplicate_key`, …).
 - Included heading anchors are distinct from the page's and from earlier includes' (`-1`, `-2`, as for repeated headings). Included headings join `contents` after the page heading they follow, with `generated: true` and `included: NAME` and no source byte range.
 - Record: `adapter.json` `pages[].includes[]`: `name`, then `source`, `sha256`, `bytes`, or `template`, `template_sha256`, `data`, `format`, `data_sha256`, `data_bytes`; and `output_sha256`, `output_bytes` of the Markdown that was parsed. `adapter.json` `settings` repeats the prepared settings.
 
+### Identifier links
+
+An include can declare `"defines":{"page":"PAGE_ID","kind":"first-cell"}`. ReGen indexes its rendered Markdown before resolving references. Embed each such include exactly once on the named selected page. No other guide, companion root or text edition supplies targets. Without `defines`, the guide has no identifier index.
+
+| `kind` | Definition sites |
+| --- | --- |
+| `first-cell` | Leading ID in the first cell of each table body row, optionally followed by a space and a description |
+| `list-item` | Leading ID of each list item, for example `- **A-1.** Statement` |
+| `cell-codes` | Each complete inline code span outside links and images in the first cell of a body row. A group can have none. |
+
+Leading IDs can be plain, emphasized or a single code span. A final period after a plain ID is punctuation. Use 2 to 128 ASCII bytes: start with a letter, use letters, digits, `_` or `-`, and include a digit or hyphen. The fragment is `#ID-` followed by the exact spelling. The uppercase prefix separates definitions from heading and glossary anchors.
+
+- Exact, case-sensitive matches in prose and entire inline code spans link to the selected page and fragment. Word characters, hyphens, path separators, `@` and `#` join tokens. Dotted names and `::` qualifications stay intact. Unknown tokens stay plain. `[label](id:ID)` requires a definition.
+- Existing links, image labels, headings, table heads, raw HTML events, code blocks and embedded components do not acquire links. Explicit glossary references retain their targets. Identifier links do not count as glossary references.
+- `docs_identifier`: correct an invalid or duplicate ID, an empty definition include, a missing or repeated placement, the wrong page or an unresolved required reference. `missing_links` does not relax these checks.
+- At most 16,384 IDs or the Markdown event limit, whichever is smaller. Definition Markdown together fits the product budget. Each page charges the relative path length plus twice the ID length plus 40 bytes per reference against `normalized_bytes`. The complete page still has to fit its normal limits.
+
 ## Markdown adapter profile
 
-- Profile `regen-docs-markdown/1`: pinned pulldown-cmark 0.13.6 with tables, strikethrough and task lists.
-- Not claimed: the generic `commonmark0312` conformance profile, generic CommonMark qualification, original field spans.
-- Fenced code and headings are preserved. Heading ids are deterministic and duplicate-aware.
+`regen-docs-markdown/1` pins pulldown-cmark 0.13.6 with tables, strikethrough, task lists and GitHub alerts. A labeled alert keeps its links and inline markup. The summary skips block quotes, including alerts. The adapter preserves fenced code and headings and assigns deterministic IDs that distinguish duplicate headings.
+
+This profile is separate from `commonmark0312`. Its records do not establish generic CommonMark conformance or supply original field spans.
+
+### Route links and retain attachments
+
 - Known relative document links are rewritten to native offline routes. Other regular-file references become exact retained source attachments.
 - Media attachments `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.webm`, `.mp4`, `.vtt`, `.json` and `.pdf` keep their file name and media type, selected by exact lowercase extension and copied byte for byte.
 - Bare mailbox reference targets resolve locally first. Missing names with a listed media extension, `.md` or `.txt` are missing links; other bare mailboxes become `mailto:` links. `./` requires a local target; `mailto:` always selects mail.
 - Every other attachment gains `.txt` and is served as `text/plain`: a linked source HTML template is read as source, not executed as a page.
 - Directory links: a directory with an included README links that rendered page; other directories link the complete retained source listing.
 - Fragments on non-page attachments are disclosed as normalization losses, not imaginary HTML anchors.
+
+### Present prose and tables
+
 - Task-list checkbox: named by its item text, or `Completed task` / `Open task` when the item has no text; stays disabled.
 - Table scroll region: named by the nearest preceding heading (`Reference table: Credentials`), else by its ordinal on the page; a repeated name gains a counter, so region names are unique per page. No table caption syntax.
 - Markdown comments are omitted from the visible body. Raw HTML is escaped. For inline SVG images the site renderer accepts percent-encoded `data:image/svg+xml,` URLs; the presentation controller accepts only base64 SVG data URLs. Use a local SVG file when both must read it.
@@ -375,14 +535,15 @@ regen docs-dev --source-root /path/to/ReGen \
 These controls, source disclosures, artwork and animation belong to the reference documentation shell. A `kind: guide` project uses a system-font shell without marks and ships only the components it selects.
 
 - Brand: Cobalt and Oxide on the Mineral tokens, with the R1 mark from `examples/documentation/newbrand/`. The reading and code faces, IBM Plex Sans and Terminess, come from `crates/regen-render/src/fonts/`; capture provenance and font licenses travel with the output.
-- Cobalt marks actions, links and keyboard focus; Oxide is the secondary accent. The lineage view reserves teal for held, amber for refused and purple for failed. Read the outcome label as well as the colour. An outline selects an item without changing its recorded outcome.
+- Cobalt marks actions, links and keyboard focus; Oxide is the secondary accent. The lineage view reserves teal for held, amber for refused and purple for failed. Read the outcome label as well as the color. An outline selects an item without changing its recorded outcome.
 - Artwork: the seven separately licensed ReGen marks are captured as native assets under `guide/assets/brand/`, bound in `adapter.json` and the native resource and output inventories, and retained in the source archive. Rights: "ReGen artwork" in [Licenses](../license.md).
 - **Reading options**: dark by default, or choose light; more text spacing; hidden guide navigation; reset. Stored in `sessionStorage` for this tab only. With a glossary also term help (mode, experience, known topics, first use), stored in `localStorage`. Reader controls, not evidence of clinical or AuDHD usability benefit.
 - Without JavaScript: dark appearance, ordinary links, native contents links, native disclosures.
 - The link beside the header wordmark opens the ReGen repository on GitHub.
-- Navigation: groups **Transform**, **Check and trace**, **Requirements**, **Build and share**, **Inside ReGen** and **Look up** in story order, current page marked; disclosures **For coding agents and integrators** and **Packages and source notes**; page outline beside the article on wide screens; previous and next links at the end.
-- Order: templates receive `navigation` sorted by `id` within each language, whatever the row order in `pages.json`; previous and next links follow it. Encode reading order in page ids (`p01-begin`), or select pages by explicit id in a template, as the maintained shell's groups do.
-- Filter: optional, local; matches guide titles and current-page contents labels, not all document bodies or products.
+- Navigation: seven groups in [map order](../map.md), current page marked; disclosures **For coding agents and integrators** and **Packages and source notes**; page outline beside the article on wide screens.
+- Order: within each language, unnumbered pages follow declaration order. Numbered pages come first, lowest `order` first, with ties by `id`. A shell can also select explicit ids to form groups.
+- **On this page** lists section headings below the page title. Each deeper heading level moves one step inward. A page with only its title has no outline. The source path still lists the title and its original byte range.
+- [Search the guide](../documentation.md#search-the-guide) finds passages in the rendered articles, including code and table cells. Opening a result reveals and highlights the match.
 - Source disclosure: downloads the page's exact Markdown; normalized HTML and heading ids are derived views.
 - **Explore this page’s source path**, on every reference guide page: native disclosures with the actual original digest and byte length, parser-derived heading byte ranges, normalized resource name and native destination. **Show all stages** and **Collapse stages** change inspection only.
 - API reference (`full`): `api/index.html`; select a package, then the owning module or item and its rustdoc source reader. Rustdoc search covers that API collection, not authored guides or the CritX product family.
@@ -408,8 +569,7 @@ Streaming link checker for such assemblies:
 ## Inventories
 
 - `SOURCE.json`, `source.tar.gz`: explicit public source roots, original member bytes and exact bindings. The pinned upstream conformance suites are present as pins only ([Materialization](formats.md#materialization)).
-- `native-inputs/`, `adapter.json`: exact native config, plaintext template captures, normalized JSON and explicit retained-path lineage.
-- `guide/regen-site.json`, `guide/regen-site-pages/`: native guide resources, products, reports and source navigation; the complete planning and rendering inventory, of the guide only.
+- With `--evidence complete` only (`scripts/documentation.py --evidence complete`, which passes it on): `native-inputs/`, `adapter.json`: exact native config, plaintext template captures, normalized JSON and explicit retained-path lineage; `guide/regen-site.json`, `guide/regen-site-pages/`: native guide resources, products, reports and source navigation; the complete planning and rendering inventory, of the guide only. The default assembly (`--evidence none`) holds the guide's pages and downloads and none of these; the pages are the same at both levels apart from the source binding comment a record-keeping build appends.
 - `licenses/inventory.json`, `THIRD-PARTY-NOTICES.txt`: conservative locked dependency and original Rust and third-party notice closure; any notice-source gap is disclosed in the inventory.
 - `LINKS.json`: first-party gate, complete per-source counts and a bounded finding preview. `LINK-OBSERVATIONS.jsonl.gz`: every original reference occurrence and its outcome, as a byte-bound gzip JSONL stream.
 - `ASSEMBLY.json`: all other final regular files, including rustdoc, retained sources and notices; source inventory binding; actual package and API population; toolchain and command profile; scope boundaries between independently produced trees. Externally copied trees are not natively rendered.
@@ -426,21 +586,22 @@ Rules:
 
 ## Limits
 
-Declared admission and capacity ceilings: not an eager allocation, an OS memory guard, or whole-machine CPU or RSS guarantees. Exceeding one fails the complete build; no smaller page or API population is silently labelled complete.
+Declared admission and capacity ceilings: not an eager allocation, an OS memory guard, or whole-machine CPU or RSS guarantees. Exceeding one fails the complete build; no smaller page or API population is silently labeled complete.
 
 | Scope | Limits |
 | --- | --- |
-| `Limits::native_documentation()`, selected as capacity `large` | Control 1 MiB; aggregate encoded reports 64 MiB; selected memory accounting 1 GiB; resources and outputs 1024; remaining bounded limits unchanged. Default for `documentation` and `docs-dev`; see [CLI contract](cli.md#documentation-commands) |
-| `Limits::bounded()` | Memory 256 MiB; reports 16 MiB |
+| `SiteCapacity::DOCUMENTATION` (`LargeV2`, `regen.site-capacity.large/2`) | Default for `documentation`, `docs-dev` and `editor-session`. Accounted working memory 16 GiB; generated outputs 262,144; sources and copies 1,048,576 each; control 1 MiB; aggregate encoded reports 64 MiB. See [CLI contract](cli.md#documentation-commands) |
+| `bounded` (`regen.site-capacity.bounded/2`) | Accounted working memory 1 GiB; generated outputs 16,384; sources and copies 65,536 each; aggregate encoded reports 16 MiB |
+| Evidence and products | The evidence-memory base is 256 MiB for `bounded` and 1 GiB for `large`. In-memory products share one eighth of that base (32 MiB or 128 MiB), independent of the larger working-memory allowance. Streamed copies do not count as in-memory products. |
 | WASM model | Capacity unchanged |
-| Markdown adapter | Each Markdown source and each attachment 1/32, each normalized body and its JSON record 1/16 of the capacity's product bytes (`memory_bytes / 8`): 1 MiB and 2 MiB under `bounded`, 4 MiB and 8 MiB under `large`, the default. A refusal names the ceiling, the input's size where known and the capacity that admits it. Selected pages 96; diagram and exploration fences per page 16 |
+| Markdown adapter | Each Markdown source and each attachment may use 1/32 of the product budget; each normalized body and its JSON record may use 1/16. The limits are 1 MiB and 2 MiB under `bounded`, 4 MiB and 8 MiB under `large`. A refusal names the ceiling, the input's size where known and the capacity that admits it. The repository assembly selects up to 96 pages. For a guide project, set `limits.max_pages`. Each page may contain 16 includes and up to 16 rendered components across the page and its includes |
 | Static artifact component | Artifacts 32; relations 12 |
 | Glossary | The file at the Markdown source ceiling; entries 2,048 under `bounded`, 8,192 under `large`; the other ceilings in [Glossaries and term help](glossary.md#limits) |
 | Complete assembly | Files 65,536; per file 64 MiB, including the compressed source and observation archives; uncompressed source bytes 256 MiB; total 1 GiB |
-| Link observations | Per record 64 KiB; uncompressed log 1 GiB; streamed, no whole observation graph in memory |
+| Link observations | Per record 64 KiB; uncompressed log 2 GiB; streamed, no whole observation graph in memory |
 | Cargo subprocess | Deadline 1800 seconds |
 | Service documentation profile (`regen inspect`, `regen docs-dev`) | Originals 4,096; captured input 64 MiB; output files 100,000; aggregate output 8 GiB; per resource 64 MiB; inventory metadata 16 MiB; HTTP connections 16, the native limit; process ceiling 2 GiB. HTTP bodies are file-backed, not preloaded |
-| Ordinary project preview | 256 files; 8 MiB |
+| Ordinary project preview | 256 generated routes; at most 8 MiB held in memory. Site products beyond that share and copied assets use private disk snapshots. |
 
 ## Website composition
 
@@ -448,7 +609,7 @@ Declared admission and capacity ceilings: not an eager allocation, an OS memory 
 - Not required: dashboard WASM, a hosted shell or an alternate manual renderer.
 - Authored Markdown, HTML templates, assets and exact source attachments stay in source control. Generated manuals are never committed, edited after generation or bundled into source releases or future release payloads. Immutable prior archives are not rewritten.
 
-## Distribute the static files
+### Distribute the static files
 
 1. Run the focused source regressions and the browser inspection recipe: [Qualification and testing](qualification.md#check-recipes).
 2. Give the website owner the reviewed tree and its destination filesystem requirements. Preparation does not rebuild the tree.

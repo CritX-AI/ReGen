@@ -99,6 +99,26 @@ fn incomplete_site_requests_never_replace_current_output() {
     assert_eq!(json(&output)["diagnostics"][0]["code"], "site_unavailable");
 }
 
+#[cfg(not(all(feature = "site", feature = "evidence-zip")))]
+#[test]
+fn configured_editor_requires_the_site_and_archive_readers() {
+    let output = Directory::new().run(&[
+        "editor-session",
+        "--config",
+        "site.json",
+        "--report-root",
+        "public",
+        "--report",
+        "regen-site.json",
+    ]);
+    assert_eq!(output.status.code(), Some(3));
+    assert!(
+        json(&output)
+            .pointer("/diagnostics/0/message")
+            .and_then(Value::as_str)
+            .is_some_and(|message| message.contains("site,evidence-zip"))
+    );
+}
 #[cfg(not(feature = "site"))]
 #[test]
 fn first_use_site_commands_are_unavailable_before_source_capture() {
@@ -378,17 +398,28 @@ mod first_use {
         let bounded = success(&directory.render(&[]));
         assert_eq!(
             bounded["convenience"]["capacity"],
-            "regen.site-capacity.bounded/1"
+            "regen.site-capacity.bounded/2"
         );
         let large = success(&directory.render(&["--capacity", "large"]));
         assert_eq!(
             large["convenience"]["capacity"],
-            "regen.site-capacity.large/1"
+            "regen.site-capacity.large/2"
         );
-        assert_eq!(
-            directory.render(&["--capacity", "huge"]).status.code(),
-            Some(2)
-        );
+        for name in ["huge", "regen.site-capacity.bounded/2"] {
+            let output = directory.render(&["--capacity", name]);
+            assert_eq!(output.status.code(), Some(2));
+            let value = json(&output);
+            assert_eq!(
+                value.pointer("/diagnostics/0/code").and_then(Value::as_str),
+                Some("site_capacity")
+            );
+            assert!(
+                value
+                    .pointer("/diagnostics/0/message")
+                    .and_then(Value::as_str)
+                    .is_some_and(|message| message.contains(name))
+            );
+        }
     }
 
     #[test]
@@ -653,7 +684,8 @@ mod first_use {
         }
     }
     #[test]
-    fn site_keeps_multilingual_mount_routes_and_exact_opaque_assets() {
+    fn site_keeps_multilingual_mount_routes_and_exact_opaque_assets()
+    -> Result<(), Box<dyn std::error::Error>> {
         let directory = project();
         let first = success(&directory.site(&[]));
         assert!(
@@ -672,18 +704,28 @@ mod first_use {
                 fs::read(directory.0.join(format!("out/manual/assets/{destination}"))).unwrap()
             );
         }
-        let copies = first["site"]["copies"].as_array().unwrap();
+        let rows = first
+            .get("inventory")
+            .and_then(Value::as_array)
+            .ok_or("inventory missing")?;
+        let installed = snapshot(&directory.0.join("out"));
+        assert_eq!(rows.len(), installed.len());
+        for row in rows {
+            let path = row
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("inventory path missing")?;
+            let bytes = installed.get(path).ok_or("listed file not installed")?;
+            assert_eq!(row["bytes"], bytes.len());
+            assert_eq!(row["sha256"], sha256(bytes));
+        }
         assert!(
-            copies
-                .iter()
-                .any(|row| row["output"]["media_type"] == "text/css")
+            rows.iter()
+                .any(|r| r["resource"] == "style.css" && r["media_type"] == "text/css")
         );
-        assert!(
-            copies
-                .iter()
-                .any(|row| row["output"]["media_type"] == "application/octet-stream")
-        );
-        verify_receipts(&directory, &first);
+        assert!(rows.iter().any(
+            |r| r["resource"] == "unknown.bin" && r["media_type"] == "application/octet-stream"
+        ));
         let before = snapshot(&directory.0.join("out"));
         let second = success(&directory.site(&[]));
         assert_eq!(
@@ -694,110 +736,405 @@ mod first_use {
         let fresh = project();
         success(&fresh.site(&[]));
         assert_eq!(snapshot(&fresh.0.join("out")), before);
+        Ok(())
+    }
+    #[cfg(feature = "evidence-zip")]
+    #[test]
+    fn a_failed_companion_stage_preserves_the_generation_and_interrupted_names_are_not_current()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = project();
+        success(&directory.site(&["--evidence", "complete"]));
+        let public = directory.0.join("out");
+        let old = snapshot(&public);
+        let private = directory.0.join(".regen/runs/out");
+        let current = private.join("regen-evidence.zip");
+        let previous = private.join("previous-regen-evidence.zip");
+        let record = fs::read(&current)?;
+        // A directory where the record would be set aside stops the build
+        // after staging and before anything current changes.
+        fs::create_dir(&previous)?;
+        directory.write(
+            "project/home-en.json",
+            br#"{"title":"Updated","description":"","data":{"message":"Hello","number":42}}"#,
+        );
+        assert!(!directory.site(&["--evidence", "complete"]).status.success());
+        assert_eq!(snapshot(&public), old);
+        assert_eq!(fs::read(&current)?, record);
+        assert!(previous.is_dir());
+        fs::remove_dir(&previous)?;
+        // On-disk state after an interrupted run staged and withdrew.
+        let next = private.join("next-1-2-regen-evidence.zip");
+        fs::copy(&current, &next)?;
+        fs::rename(&current, &previous)?;
+        success(&directory.site(&["--evidence", "none"]));
+        assert!(!current.exists() && !next.exists() && !previous.exists());
+        assert!(fs::read_to_string(public.join("manual/en/index.html"))?.contains("Updated"));
+        Ok(())
+    }
+    fn private_names(private: &Path) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(private)
+            .map(|entries| {
+                entries
+                    .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
     }
     #[test]
-    fn site_capacity_and_mode_are_explicit_recorded_and_refuse_unknown_names() {
+    fn first_installers_cannot_enter_while_the_output_is_locked()
+    -> Result<(), Box<dyn std::error::Error>> {
         let directory = project();
-        let marker = directory.0.join("out/manual/regen-tailored-build.txt");
-        let shards = |directory: &Directory| {
-            snapshot(&directory.0.join("out"))
-                .keys()
-                .filter(|name| name.starts_with("manual/regen-site-pages/"))
-                .count()
-        };
-        let full = success(&directory.site(&[]));
-        assert_eq!(full["site"]["format"], "regen.site-report/2");
-        assert_eq!(
-            full["site"]["generation"]["capacity"],
-            "regen.site-capacity.bounded/1"
+        let lock_dir = directory.0.join(".regen/cache/site/out");
+        fs::create_dir_all(&lock_dir)?;
+        let lock = fs::File::create_new(lock_dir.join("regen-run.lock"))?;
+        lock.lock()?;
+        for level in ["none", "summary"] {
+            let result = directory.site(&["--evidence", level]);
+            assert!(!result.status.success());
+            assert!(String::from_utf8_lossy(&result.stdout).contains("site_build_running"));
+            assert!(!directory.0.join("out").exists());
+            assert!(!directory.0.join(".regen/runs").exists());
+        }
+        drop(lock);
+        success(&directory.site(&["--evidence", "summary"]));
+        assert!(
+            directory
+                .0
+                .join(".regen/runs/out/regen-summary.json")
+                .is_file()
         );
-        assert_eq!(
-            full["site"]["generation"]["limits"]["report_bytes"],
-            16_777_216
+        Ok(())
+    }
+
+    /// A second process holding the output's record lock, as a build does from
+    /// staging its record to publishing it, makes every other build of that
+    /// output refuse before it changes the site or the record.
+    #[cfg(feature = "evidence-zip")]
+    #[test]
+    fn a_build_refuses_while_another_build_holds_the_record_lock()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = project();
+        success(&directory.site(&["--evidence", "complete"]));
+        let public = directory.0.join("out");
+        let old = snapshot(&public);
+        let private = directory.0.join(".regen/runs/out");
+        let record = fs::read(private.join("regen-evidence.zip"))?;
+        let names = private_names(&private);
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(directory.0.join(".regen/cache/site/out/regen-run.lock"))?;
+        lock.try_lock()?;
+        directory.write(
+            "project/home-en.json",
+            br#"{"title":"Updated","description":"","data":{"message":"Hello","number":42}}"#,
         );
-        assert_eq!(
-            full["site"]["generation"]["limits"]["memory_bytes"],
-            268_435_456
-        );
-        assert_eq!(full["site"]["generation"]["mode"], "full");
-        assert_eq!(full["site"]["generation"]["omitted"], json!([]));
-        assert_eq!(full["tailored_build"], Value::Null);
-        assert!(!marker.exists());
-        let complete = snapshot(&directory.0.join("out"));
-        let pages = shards(&directory);
-        assert!(pages > 0);
-        // Naming the defaults is the same request and the same bytes.
-        let explicit = success(&directory.site(&["--capacity", "bounded", "--mode", "full"]));
-        assert_eq!(
-            full["convenience"]["request_id"],
-            explicit["convenience"]["request_id"]
-        );
-        assert_eq!(snapshot(&directory.0.join("out")), complete);
-        let large = success(&directory.site(&["--capacity", "large"]));
-        assert_eq!(
-            large["site"]["generation"]["capacity"],
-            "regen.site-capacity.large/1"
-        );
-        assert_eq!(
-            large["site"]["generation"]["limits"]["report_bytes"],
-            67_108_864
-        );
-        assert_eq!(
-            large["site"]["generation"]["limits"]["memory_bytes"],
-            1_073_741_824
-        );
-        assert_ne!(
-            full["convenience"]["request_id"],
-            large["convenience"]["request_id"]
-        );
-        verify_receipts(&directory, &large);
-        for (mode, omitted, reports) in [
-            (
-                "dev",
-                json!(["page_reports.page.rendering.observations"]),
-                pages,
-            ),
-            ("quick", json!(["page_reports"]), 0),
-        ] {
-            let value = success(&directory.site(&["--mode", mode]));
-            assert_eq!(value["site"]["generation"]["mode"], mode);
-            assert_eq!(value["site"]["generation"]["omitted"], omitted);
-            assert_eq!(value["tailored_build"]["mode"], mode);
-            assert_ne!(
-                full["convenience"]["request_id"],
-                value["convenience"]["request_id"]
+        for level in ["none", "summary", "complete"] {
+            let output = directory.site(&["--evidence", level]);
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
             );
-            let notice = fs::read_to_string(&marker).unwrap();
-            assert!(notice.starts_with(&format!("ReGen tailored build: mode {mode}\n")));
-            assert_eq!(shards(&directory), reports);
-            for name in ["manual/index.html", "manual/en/index.html"] {
-                let page = fs::read_to_string(directory.0.join("out").join(name)).unwrap();
-                let complete = std::str::from_utf8(&complete[name]).unwrap();
-                // The same escaped page. Its source binding names this build's own
-                // closure, which includes the mode; the trailing statement is added.
-                let body = |page: &'_ str| -> String {
-                    page.rsplit_once("<!--regen-source-binding/1 ")
-                        .unwrap()
-                        .0
-                        .to_owned()
-                };
-                // One fixed visible statement is the last element of the body.
-                let statement = String::from_utf8(regen_render::site::tailored_banner(
-                    regen_core::capacity::GenerationMode::from_name(mode).unwrap(),
-                ))
-                .unwrap();
-                assert_eq!(page.matches(&statement).count(), 1);
-                assert!(page.contains(&format!("{statement}</body>")));
-                assert!(!complete.contains("data-regen-tailored-build"));
-                assert_eq!(body(&page).replacen(&statement, "", 1), body(complete));
-                assert!(page.ends_with(&format!(
-                    "regen-site.json--><!--regen-tailored-build/1 {mode}-->"
-                )));
-                assert!(complete.ends_with("regen-site.json-->"));
+            assert!(
+                !output.status.success() && text.contains("site_build_running"),
+                "{level}: {text}"
+            );
+            assert_eq!(snapshot(&public), old, "{level}");
+            assert_eq!(fs::read(private.join("regen-evidence.zip"))?, record);
+            assert_eq!(private_names(&private), names, "{level}");
+        }
+        drop(lock);
+        success(&directory.site(&["--evidence", "none"]));
+        assert!(!private.join("regen-evidence.zip").exists());
+        assert!(fs::read_to_string(public.join("manual/en/index.html"))?.contains("Updated"));
+        Ok(())
+    }
+    /// Two real builds of one output race: one keeps a complete record, the
+    /// other installs other pages without one. Whatever the interleaving, a
+    /// current record binds exactly the installed files, and a build that
+    /// reports success with a record left that record current.
+    #[cfg(feature = "evidence-zip")]
+    #[test]
+    fn racing_builds_never_leave_a_record_beside_other_pages()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = project();
+        directory.write(
+            "project/other-en.json",
+            br#"{"title":"Other","description":"","data":{"message":"Other","number":7}}"#,
+        );
+        let private = directory.0.join(".regen/runs/out");
+        let public = directory.0.join("out");
+        let spawn = |extra: &[&str]| {
+            Command::new(env!("CARGO_BIN_EXE_regen"))
+                .args(["site", "--root"])
+                .arg(&directory.0)
+                .args(["--config", "project/site.json", "--output", "out", "--json"])
+                .args(extra)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+        };
+        for round in 0..12 {
+            let first = spawn(&["--evidence", "complete"])?;
+            let second = spawn(&[
+                "--evidence",
+                "none",
+                "--source",
+                "home-en.json=project/other-en.json",
+            ])?;
+            let (first, second) = (first.wait_with_output()?, second.wait_with_output()?);
+            // A build may also find the other's installation in progress and
+            // refuse; every refusal says why.
+            for output in [&first, &second] {
+                assert!(
+                    output.status.success()
+                        || json(output).pointer("/diagnostics/0/code").is_some()
+                        || output.status.code() == Some(8)
+                            && json(output).get("installation").is_some(),
+                    "round {round}: {:?}",
+                    output.status
+                );
             }
-            verify_receipts(&directory, &value);
-            // Human output names the tailored build.
-            let human = Command::new(env!("CARGO_BIN_EXE_regen"))
+            let current = private.join("regen-evidence.zip");
+            if current.exists() {
+                let manifest = Command::new(env!("CARGO_BIN_EXE_regen"))
+                    .args(["evidence", "read"])
+                    .arg(&current)
+                    .arg("manifest.json")
+                    .stdin(std::process::Stdio::null())
+                    .output()?;
+                assert!(manifest.status.success());
+                let manifest: Value = serde_json::from_slice(&manifest.stdout)?;
+                let installed = snapshot(&public);
+                let outputs = manifest
+                    .get("outputs")
+                    .and_then(Value::as_array)
+                    .ok_or("record outputs")?;
+                assert_eq!(outputs.len(), installed.len(), "round {round}");
+                for row in outputs {
+                    let bytes = installed
+                        .get(row.get("key").and_then(Value::as_str).ok_or("output key")?)
+                        .ok_or("bound file not installed")?;
+                    assert_eq!(
+                        row.get("sha256"),
+                        Some(&json!(sha256(bytes))),
+                        "round {round}"
+                    );
+                }
+            } else {
+                assert!(
+                    !first.status.success() || second.status.success(),
+                    "round {round}"
+                );
+            }
+        }
+        Ok(())
+    }
+    /// A build at `none` neither reads nor verifies private records: an
+    /// unreadable record and the entire inspection copy are set aside.
+    #[cfg(feature = "evidence-zip")]
+    #[test]
+    fn an_evidence_free_build_sets_records_aside_without_reading_them()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = project();
+        success(&directory.site(&["--evidence", "complete"]));
+        let private = directory.0.join(".regen/runs/out");
+        fs::write(private.join("regen-evidence.zip"), b"not a record")?;
+        directory.write(
+            ".regen/runs/out/inspection/manual/regen-site.json",
+            b"changed",
+        );
+        directory.write(
+            ".regen/runs/out/inspection/manual/regen-site-pages/page-1.json",
+            b"{}",
+        );
+        directory.write(".regen/runs/out/inspection/notes.txt", b"mine");
+        directory.write(
+            ".regen/runs/out/inspection/manual/regen-site-pages/notes.json",
+            b"mine too",
+        );
+        success(&directory.site(&["--evidence", "none"]));
+        let names = private_names(&private);
+        assert!(
+            !names
+                .iter()
+                .any(|n| n.contains("regen-evidence.zip") || n == "inspection"),
+            "{names:?}"
+        );
+        let withdrawn: Vec<_> = names
+            .iter()
+            .filter(|n| n.starts_with("withdrawn-inspection-"))
+            .collect();
+        assert_eq!(withdrawn.len(), 1, "{names:?}");
+        let kept = private.join(withdrawn.first().ok_or("no withdrawn copy")?);
+        assert_eq!(
+            fs::read(kept.join("manual/regen-site-pages/notes.json"))?,
+            b"mine too"
+        );
+        assert_eq!(fs::read(kept.join("manual/regen-site.json"))?, b"changed");
+        assert_eq!(
+            fs::read(kept.join("manual/regen-site-pages/page-1.json"))?,
+            b"{}"
+        );
+        assert_eq!(fs::read(kept.join("notes.txt"))?, b"mine");
+        Ok(())
+    }
+    #[test]
+    fn run_counts_the_manifest_and_does_not_report_unperformed_readback()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = project();
+        directory.write("regen.project.json", br#"{"format":"regen.project/1","kind":"site","config":"project/site.json","input":null,"template":null,"resources":{},"output":"out"}"#);
+        let site = success(&directory.site(&["--verify"]));
+        let run = success(&directory.run(&["run", "--verify"]));
+        let reads = |v: &Value| v.pointer("/trust/inputs/read").and_then(Value::as_u64);
+        assert_eq!(
+            reads(&run),
+            Some(reads(&site).ok_or("missing read count")? + 1)
+        );
+        fs::create_dir(directory.0.join(".regen-stage-out"))?;
+        let refused = directory.run(&["run"]);
+        assert!(!refused.status.success());
+        assert_eq!(
+            json(&refused).pointer("/trust/installed"),
+            Some(&json!({"recognized":0,"read":0}))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn removed_mode_names_only_applicable_replacements() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = project();
+        let site = directory.site(&["--mode", "quick"]);
+        assert!(!site.status.success());
+        assert!(site.stderr.is_empty());
+        assert!(String::from_utf8_lossy(&site.stdout).contains("--evidence none"));
+        let preview = directory.run(&["preview", "--mode", "dev"]);
+        let message = format!(
+            "{}{}",
+            String::from_utf8_lossy(&preview.stdout),
+            String::from_utf8_lossy(&preview.stderr)
+        );
+        assert!(
+            !preview.status.success()
+                && message.contains("--mode")
+                && !message.contains("--evidence"),
+            "{message}"
+        );
+        directory.write("regen.project.json", br#"{"format":"regen.project/1","kind":"site","config":"project/site.json","input":null,"template":null,"resources":{},"output":"out"}"#);
+        directory.write("project/page.html", b"{% include \"absent.html\" %}");
+        let run = directory.run(&["run"]);
+        let message = format!(
+            "{}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+        assert!(
+            !run.status.success()
+                && message.contains("absent.html")
+                && message.contains("project's resources"),
+            "{message}"
+        );
+        Ok(())
+    }
+    /// A template prerequisite outside the site's closure names `--source`.
+    #[test]
+    fn a_missing_template_prerequisite_names_the_source_option() {
+        let directory = project();
+        directory.write(
+            "project/page.html",
+            br#"<!doctype html><html><head><title>t</title></head><body>{% include "fragment.html" %}</body></html>"#,
+        );
+        let output = directory.site(&[]);
+        assert!(output.stderr.is_empty());
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(!output.status.success());
+        assert!(
+            text.contains("fragment.html")
+                && text.contains("declare template prerequisites with --source NAME=FILE"),
+            "{text}"
+        );
+    }
+    /// Generated pages and captured sources both cross the old shared cap.
+    #[test]
+    fn site_summary_admits_more_than_the_legacy_shared_count()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = Directory::new();
+        let pages: Vec<_> = (0..1025)
+            .map(|i| {
+                let slug = if i == 0 { String::new() } else { format!("p{i}") };
+                json!({"translation_id":format!("p{i}"),"language":"en","slug":slug,"template":"page.html","data":format!("p{i}.json")})
+            })
+            .collect();
+        let config = json!({"format":"regen.site-config/1","site_id":"many","site":{"title":"Many","base_url":"https://example.org","default_language":"en"},
+            "languages":[{"code":"en","name":"English","direction":"ltr","data":"en.json"}],"pages":pages,
+            "shared":"shared.json","assets":[],"mode":"deployed","adapted_origins":[]});
+        directory.write("project/site.json", &serde_json::to_vec(&config)?);
+        for name in ["en.json", "shared.json"] {
+            directory.write(&format!("project/{name}"), b"{}");
+        }
+        for i in 0..1025 {
+            directory.write(
+                &format!("project/p{i}.json"),
+                br#"{"title":"t","description":""}"#,
+            );
+        }
+        directory.write("project/page.html", b"<!doctype html><html><head><title>{{ page.title }}</title></head><body></body></html>");
+        let output = success(&directory.site(&["--evidence", "summary"]));
+        assert_eq!(
+            output
+                .pointer("/convenience/capacity")
+                .and_then(Value::as_str),
+            Some("regen.site-capacity.bounded/2")
+        );
+        assert!(directory.0.join("out/p1024/index.html").is_file());
+        assert!(directory.0.join("out/sitemap.xml").is_file());
+        assert!(
+            directory
+                .0
+                .join(".regen/runs/out/regen-summary.json")
+                .is_file()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn workers_deliver_the_same_site_and_the_same_summary() -> Result<(), Box<dyn std::error::Error>>
+    {
+        // `REGEN_SITE_WORKERS` sets the number of page workers of a process
+        // (1 to 8); one worker is the single-threaded build.
+        type Built = (BTreeMap<String, Vec<u8>>, Vec<u8>);
+        let site = |workers: &str| -> Result<Built, Box<dyn std::error::Error>> {
+            let directory = Directory::new();
+            let pages: Vec<_> = (0..200)
+                .map(|i| {
+                    let slug = if i == 0 { String::new() } else { format!("p{i}") };
+                    json!({"translation_id":format!("p{i}"),"language":"en","slug":slug,"template":"page.html","data":format!("p{i}.json")})
+                })
+                .collect();
+            let config = json!({"format":"regen.site-config/1","site_id":"workers","site":{"title":"Workers","base_url":"https://example.org","default_language":"en"},
+                "languages":[{"code":"en","name":"English","direction":"ltr","data":"en.json"}],"pages":pages,
+                "shared":"shared.json","assets":[],"mode":"deployed","adapted_origins":[]});
+            directory.write("project/site.json", &serde_json::to_vec(&config)?);
+            directory.write("project/en.json", b"{}");
+            directory.write("project/shared.json", br#"{"note":"Shared <text> & more"}"#);
+            for i in 0..200 {
+                let next = if i == 199 {
+                    "/".to_owned()
+                } else {
+                    format!("/p{}/", i + 1)
+                };
+                directory.write(
+                    &format!("project/p{i}.json"),
+                    &serde_json::to_vec(&json!({"title":format!("Page {i}"),"description":format!("About {i}"),"next":next}))?,
+                );
+            }
+            directory.write("project/page.html", br#"<!doctype html><html><head><title>{{ page.title }}</title></head><body><main id="main"><h1>{{ page.title }}</h1><p>{{ page.description }}</p><p>{{ shared.note }}</p><a href="{{ page.next }}#main">Next</a></main></body></html>"#);
+            let output = Command::new(env!("CARGO_BIN_EXE_regen"))
+                .env("REGEN_SITE_WORKERS", workers)
                 .args(["site", "--root"])
                 .arg(&directory.0)
                 .args([
@@ -805,32 +1142,129 @@ mod first_use {
                     "project/site.json",
                     "--output",
                     "out",
-                    "--mode",
-                    mode,
+                    "--evidence",
+                    "summary",
+                    "--json",
                 ])
-                .output()
-                .unwrap();
-            assert!(human.status.success());
-            assert!(
-                String::from_utf8_lossy(&human.stdout)
-                    .contains(&format!("Tailored build (--mode {mode})"))
+                .output()?;
+            success(&output);
+            let summary = fs::read(directory.0.join(".regen/runs/out/regen-summary.json"))?;
+            Ok((snapshot(&directory.0.join("out")), summary))
+        };
+        let (one, summary) = site("1")?;
+        assert_eq!(one.len(), 201);
+        for workers in ["2", "8"] {
+            let (many, other) = site(workers)?;
+            assert!(one == many, "{workers} workers");
+            assert_eq!(
+                String::from_utf8_lossy(&summary),
+                String::from_utf8_lossy(&other),
+                "{workers} workers"
             );
         }
-        // A following complete build removes every tailored statement.
+        Ok(())
+    }
+    #[test]
+    fn site_capacity_and_evidence_never_change_delivered_bytes() {
+        let directory = project();
         success(&directory.site(&[]));
-        assert_eq!(snapshot(&directory.0.join("out")), complete);
-        for arguments in [
-            ["--capacity", "huge"],
-            ["--capacity", "regen.site-capacity.large/1"],
-            ["--capacity", "Large"],
-            ["--mode", "fast"],
-            ["--mode", "Full"],
-        ] {
-            let output = directory.site(&arguments);
-            assert_eq!(output.status.code(), Some(2), "{arguments:?}");
-            assert_eq!(super::json(&output)["installation"], "not_attempted");
-            assert_eq!(snapshot(&directory.0.join("out")), complete);
+        let plain = snapshot(&directory.0.join("out"));
+        assert_eq!(plain.len(), 5);
+        assert!(plain.keys().all(|p| p.ends_with(".html")
+            || p.ends_with("sitemap.xml")
+            || p.starts_with("manual/assets/")));
+        // A plain installation keeps its private cache but creates no run record.
+        assert!(!directory.0.join(".regen/runs").exists());
+        assert!(
+            directory
+                .0
+                .join(".regen/cache/site/out/installed.json")
+                .is_file()
+        );
+        for bytes in plain.values() {
+            assert!(
+                !bytes
+                    .windows(b"regen-source-binding/1".len())
+                    .any(|w| w == b"regen-source-binding/1")
+            );
         }
+        for level in ["summary", "complete", "none"] {
+            let out = directory.site(&["--evidence", level]);
+            if level == "complete" && !cfg!(feature = "evidence-zip") {
+                assert!(!out.status.success());
+                continue;
+            }
+            let result = success(&out);
+            assert_eq!(
+                result.pointer("/evidence/level").and_then(Value::as_str),
+                Some(level)
+            );
+            let dir = directory.0.join(".regen/runs/out");
+            assert_eq!(dir.join("regen-summary.json").is_file(), level == "summary");
+            assert_eq!(
+                dir.join("regen-evidence.zip").is_file(),
+                level == "complete"
+            );
+            assert_eq!(snapshot(&directory.0.join("out")), plain);
+        }
+        success(&directory.site(&["--capacity", "large"]));
+        assert_eq!(snapshot(&directory.0.join("out")), plain);
+        for (mode, replacement) in [
+            ("quick", "--evidence none"),
+            ("dev", "--evidence complete"),
+            ("full", "--evidence complete"),
+        ] {
+            let output = directory.site(&["--mode", mode]);
+            assert_eq!(output.status.code(), Some(2));
+            assert!(output.stderr.is_empty());
+            assert!(String::from_utf8_lossy(&output.stdout).contains(replacement));
+        }
+        for name in [
+            "huge",
+            "Large",
+            "regen.site-capacity.large/1",
+            "regen.site-capacity.large/2",
+        ] {
+            let output = directory.site(&["--capacity", name]);
+            assert_eq!(output.status.code(), Some(2));
+            assert_eq!(
+                json(&output)
+                    .pointer("/diagnostics/0/code")
+                    .and_then(Value::as_str),
+                Some("site_capacity")
+            );
+        }
+        assert_eq!(snapshot(&directory.0.join("out")), plain);
+    }
+    #[cfg(feature = "evidence-zip")]
+    #[test]
+    fn invalid_sites_are_refused_at_every_evidence_level() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let directory = project();
+        let valid = snapshot(&directory.0.join("project"));
+        let cases: &[(&str, &[u8], &str)] = &[
+            ("page.html", b"<script>{{ page.title }}</script>", "unsafe_html_context"),
+            ("page.html", b"<p>{{ page.title | safe }}</p>", "untrusted_safe"),
+            ("page.html", br#"{% import "missing.html" as x %}"#, "missing.html"),
+            ("home-en.json", br#"{"title":"one","title":"two","description":""}"#, "duplicate"),
+            ("page.html", br#"<!doctype html><html><head><title>x</title></head><body><img src="absent.png"></body></html>"#, "absent.png"),
+            ("page.html", br#"<!doctype html><html><head><title>x</title></head><body>{% if language.code == "de" %}<a href="en/index.html#absent">other</a>{% endif %}</body></html>"#, "#absent"),
+            ("page.html", br#"<p>{{ forgotten::home() }}</p>"#, "Macro namespace"),
+        ];
+        for (name, broken, cause) in cases {
+            directory.write(&format!("project/{name}"), broken);
+            for level in ["none", "summary", "complete"] {
+                let result = directory.site(&["--evidence", level]);
+                assert!(!result.status.success(), "{level}: {cause}");
+                assert!(result.stderr.is_empty(), "{level}: {cause}");
+                assert!(json(&result).to_string().contains(cause));
+            }
+            directory.write(
+                &format!("project/{name}"),
+                valid.get(*name).ok_or("missing fixture file")?,
+            );
+        }
+        Ok(())
     }
     #[test]
     fn explicit_prerequisites_are_root_relative_and_changed_invalid_sources_preserve_last_good() {
@@ -1054,8 +1488,236 @@ mod first_use {
         assert!(!directory.site(&[]).status.success());
         assert_eq!(snapshot(&directory.0.join("out")), before);
     }
+    #[cfg(feature = "evidence-zip")]
     #[test]
-    fn explicit_deployed_context_static_inventory_and_original_lineage_remain_native() {
+    fn configured_editor_binds_mounted_mixed_pages_and_only_selected_originals()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = project();
+        let mut site = config();
+        let pages = site
+            .get_mut("pages")
+            .and_then(Value::as_array_mut)
+            .ok_or("pages")?;
+        for language in ["de", "en"] {
+            pages.push(json!({"translation_id":"agents","language":language,"slug":"",
+                "file":"agents.txt","template":"parts/agents+text.tera","data":format!("home-{language}.json")}));
+        }
+        site.as_object_mut()
+            .ok_or("config")?
+            .insert("minify".into(), json!({"css":true}));
+        let config_bytes = serde_json::to_vec(&site)?;
+        directory.write("project/site.json", &config_bytes);
+        directory.write("selected/home.json", DATA);
+        directory.write("selected/plain.tera", b"{{ page.title }}");
+        let overrides = [
+            "--source",
+            "home-en.json=selected/home.json",
+            "--source",
+            "parts/agents+text.tera=selected/plain.tera",
+        ];
+        let mut build = overrides.to_vec();
+        build.extend(["--evidence", "complete"]);
+        success(&directory.site(&build));
+        let before = snapshot(&directory.0.join("out"));
+        let inspect = |root: &str, report: &str, bindings: &[&str]| {
+            let mut args = vec!["editor-session", "--report-root", root, "--report", report];
+            args.extend_from_slice(bindings);
+            args.extend(["--config", "project/site.json", "--capacity", "bounded"]);
+            directory.run(&args)
+        };
+        let report = "manual/regen-site.json";
+        let selected = inspect("out", report, &overrides);
+        assert!(selected.status.success(), "{}", json(&selected));
+        let catalog = json(&selected);
+        assert_eq!(
+            catalog.get("format"),
+            Some(&json!("regen.editor-session/2"))
+        );
+        assert_eq!(catalog.get("live"), Some(&json!(false)));
+        assert_eq!(catalog.get("site_id"), Some(&json!("cli-site")));
+        let index = Path::new(
+            catalog
+                .pointer("/report/root")
+                .and_then(Value::as_str)
+                .ok_or("report root")?,
+        )
+        .join(report);
+        assert_eq!(
+            catalog.pointer("/report/sha256"),
+            Some(&json!(sha256(&fs::read(&index)?)))
+        );
+        let sources = catalog
+            .get("sources")
+            .and_then(Value::as_array)
+            .ok_or("sources")?;
+        let locator = |name: &str| {
+            let id = format!("source-{}", sha256(name.as_bytes()));
+            sources
+                .iter()
+                .find(|row| row.get("id").and_then(Value::as_str) == Some(&id))
+                .and_then(|row| row.get("path"))
+                .and_then(Value::as_str)
+        };
+        assert_eq!(locator("home-en.json"), Some("selected/home.json"));
+        assert_eq!(
+            locator("parts/agents+text.tera"),
+            Some("selected/plain.tera")
+        );
+        assert_eq!(locator("page.html"), Some("project/page.html"));
+        assert_eq!(locator("root.json"), Some("project/root.json"));
+        assert_eq!(locator("style.css"), None);
+        assert_eq!(locator("unknown.bin"), None);
+        assert_eq!(sources.len(), 9);
+        assert_eq!(snapshot(&directory.0.join("out")), before);
+        for bad in [
+            inspect(
+                "out",
+                report,
+                &["--source", "parts/agents+text.tera=selected/plain.tera"],
+            ),
+            inspect("missing", report, &overrides),
+            inspect("project", report, &overrides),
+            inspect("out", "regen-site.json", &overrides),
+            inspect("out", report, &["--source", "home-en.json=../escape.json"]),
+            inspect("out", report, &["--source", "home-en.json=.regen/secret"]),
+        ] {
+            assert!(!bad.status.success(), "{}", json(&bad));
+        }
+        for (path, changed) in [
+            (
+                "project/site.json",
+                [config_bytes.as_slice(), b"\n"].concat(),
+            ),
+            ("selected/home.json", b"{}".to_vec()),
+            ("project/page.html", b"changed template".to_vec()),
+            ("out/manual/en/agents.txt", b"changed output".to_vec()),
+        ] {
+            let saved = fs::read(directory.0.join(path))?;
+            directory.write(path, &changed);
+            let refused = inspect("out", report, &overrides);
+            assert!(!refused.status.success(), "{path}");
+            assert_eq!(
+                json(&refused).pointer("/diagnostics/0/code"),
+                Some(&json!("editor_generation"))
+            );
+            directory.write(path, &saved);
+        }
+        directory.write("selected/home.json", &vec![b' '; 8 * 1024 * 1024 + 1]);
+        assert_eq!(inspect("out", report, &overrides).status.code(), Some(5));
+        directory.write("selected/home.json", DATA);
+        fs::write(index, b"{}")?;
+        assert!(!inspect("out", report, &overrides).status.success());
+        Ok(())
+    }
+
+    #[cfg(feature = "evidence-zip")]
+    #[test]
+    fn configured_editor_keeps_the_rebuild_command_in_json_under_a_long_root()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = Directory::new();
+        let name = "project".repeat(12);
+        success(&directory.run(&["init", "--kind", "site", "--output", &name]));
+        let project = Directory(directory.0.join(name));
+        let inspect = || -> Result<(), Box<dyn std::error::Error>> {
+            let refused = project.run(&[
+                "editor-session",
+                "--report-root",
+                "public",
+                "--report",
+                "regen-site.json",
+                "--config",
+                "site.json",
+                "--source",
+                "components.html=components.html",
+                "--source",
+                "reader.js=reader.js",
+                "--source",
+                "presentation.js.html=presentation.js",
+            ]);
+            assert!(!refused.status.success());
+            let failure = json(&refused);
+            let message = failure
+                .pointer("/diagnostics/0/message")
+                .and_then(Value::as_str)
+                .ok_or("diagnostic")?;
+            assert!(
+                message.contains("regen run --root . --evidence complete"),
+                "{message}"
+            );
+            assert!(message.contains("regen site"), "{message}");
+            assert_eq!(message.matches("--evidence complete").count(), 1);
+            assert!(!message.contains('…'), "{message}");
+            Ok(())
+        };
+        for level in ["none", "summary"] {
+            success(&project.run(&["run", "--evidence", level]));
+            inspect()?;
+        }
+        success(&project.run(&["run", "--evidence", "complete"]));
+        project.write("home.json", b"{}");
+        inspect()
+    }
+
+    #[cfg(feature = "evidence-zip")]
+    #[test]
+    fn configured_editor_opens_a_starter_run_with_project_resource_bindings()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = Directory::new();
+        success(&directory.run(&["init", "--kind", "site", "--output", "starter"]));
+        let starter = Directory(directory.0.join("starter"));
+        let run = starter.run(&["run", "--evidence", "complete"]);
+        assert!(run.status.success(), "{}", json(&run));
+        let mut args = vec![
+            "editor-session",
+            "--report-root",
+            "public",
+            "--report",
+            "regen-site.json",
+            "--config",
+            "site.json",
+        ];
+        // Project resources are explicit: the report cannot supply their file names.
+        assert!(!starter.run(&args).status.success());
+        args.extend([
+            "--source",
+            "components.html=components.html",
+            "--source",
+            "reader.js=reader.js",
+            "--source",
+            "presentation.js.html=presentation.js",
+        ]);
+        let selected = starter.run(&args);
+        assert!(selected.status.success(), "{}", json(&selected));
+        let catalog = json(&selected);
+        let sources = catalog
+            .get("sources")
+            .and_then(Value::as_array)
+            .ok_or("sources")?;
+        for file in [
+            "home.json",
+            "page.html",
+            "presentation.js",
+            "components.html",
+            "site.json",
+        ] {
+            let row = sources
+                .iter()
+                .find(|row| row.get("path").and_then(Value::as_str) == Some(file))
+                .ok_or(file)?;
+            assert_eq!(
+                row.get("sha256"),
+                Some(&json!(sha256(&fs::read(starter.0.join(file))?)))
+            );
+        }
+        assert!(!starter.0.join("public/regen-site.json").exists());
+        assert!(!starter.0.join("public/editor-session.json").exists());
+        Ok(())
+    }
+
+    #[cfg(feature = "evidence-zip")]
+    #[test]
+    fn explicit_deployed_context_static_inventory_and_original_lineage_remain_native()
+    -> Result<(), Box<dyn std::error::Error>> {
         let directory = project();
         let mut configuration = config();
         configuration["mode"] = json!("deployed");
@@ -1073,32 +1735,103 @@ mod first_use {
             "project/site.json",
             &serde_json::to_vec(&configuration).unwrap(),
         );
-        let value = success(&directory.site(&[]));
+        success(&directory.site(&["--evidence", "complete"]));
+        let mut archive = regen_core::evidence::read::Archive::open(std::io::BufReader::new(
+            fs::File::open(directory.0.join(".regen/runs/out/regen-evidence.zip"))?,
+        ))?;
+        let mut index = Vec::new();
+        archive.read("manual/regen-site.json", &mut index)?;
+        let index: Value = serde_json::from_slice(&index)?;
         let html = fs::read_to_string(directory.0.join("out/manual/en/index.html")).unwrap();
         assert!(html.contains("root value"));
         assert_eq!(hrefs(html.as_bytes()), ["/guide/manual/"]);
         assert!(!directory.0.join("out/manual/offline-packet.json").exists());
         assert_eq!(
-            value["site"]["static_inventory"]["fulfillment"],
-            "declared_not_observed"
+            index
+                .pointer("/static_inventory/fulfillment")
+                .and_then(Value::as_str),
+            Some("declared_not_observed")
         );
-        let files = snapshot(&directory.0.join("out"));
-        let page = files
+        let shard = index
+            .get("page_reports")
+            .and_then(Value::as_array)
+            .ok_or("missing page reports")?
             .iter()
-            .filter(|(name, _)| name.starts_with("manual/regen-site-pages/"))
-            .map(|(_, bytes)| {
-                regen_render::site::page_report::decode(
-                    bytes,
-                    &regen_core::contracts::Limits::bounded(),
-                )
-                .unwrap()
-            })
-            .find(|page| page["page"]["language"] == "en")
-            .unwrap();
+            .find(|p| p.get("language").and_then(Value::as_str) == Some("en"))
+            .ok_or("missing English record")?;
+        let shard_path = shard
+            .pointer("/report/destination")
+            .and_then(Value::as_str)
+            .ok_or("missing shard path")?;
+        let mut bytes = Vec::new();
+        archive.read(shard_path, &mut bytes)?;
+        let page = regen_render::site::page_report::decode(
+            &bytes,
+            &regen_core::contracts::Limits::bounded(),
+        )?;
         let origin = &page["page"]["origins"]["/page/data/message"];
         assert_eq!(origin["basis"], "adapter_declared");
         assert_eq!(origin["span"]["sha256"], sha256(b"Hello original source"));
         assert_eq!(origin["pointer"], Value::Null);
+        let source = format!("source-{}=project/original.txt", sha256(b"original.txt"));
+        let inspect = || {
+            directory.run(&[
+                "editor-session",
+                "--report-root",
+                "out",
+                "--report",
+                "manual/regen-site.json",
+                "--capacity",
+                "bounded",
+                "--source",
+                &source,
+            ])
+        };
+        let selected = inspect();
+        assert!(
+            selected.status.success(),
+            "{}",
+            String::from_utf8_lossy(&selected.stderr)
+        );
+        let catalog = json(&selected);
+        let span: regen_render::SourceSpan =
+            serde_json::from_value(origin.get("span").ok_or("missing original span")?.clone())?;
+        assert_eq!(
+            catalog.pointer("/sources/0/id").and_then(Value::as_str),
+            Some(span.artifact_id.as_str())
+        );
+        let source = fs::read(
+            directory.0.join(
+                catalog
+                    .pointer("/sources/0/path")
+                    .and_then(Value::as_str)
+                    .ok_or("missing source path")?,
+            ),
+        )?;
+        let (start, end) = (span.start, span.end);
+        assert_eq!(source.get(start..end), Some(b"Hello".as_slice()));
+        let selected_root = Path::new(
+            catalog
+                .pointer("/report/root")
+                .and_then(Value::as_str)
+                .ok_or("missing report root")?,
+        );
+        assert_eq!(fs::read(selected_root.join(shard_path))?, bytes);
+        let selected_index = selected_root.join(
+            catalog
+                .pointer("/report/path")
+                .and_then(Value::as_str)
+                .ok_or("missing index path")?,
+        );
+        assert_eq!(
+            Some(sha256(&fs::read(&selected_index)?).as_str()),
+            catalog.pointer("/report/sha256").and_then(Value::as_str)
+        );
+        directory.write("out/manual/en/index.html", b"page from another generation");
+        assert!(!inspect().status.success());
+        success(&directory.site(&[]));
+        assert!(!selected_index.exists());
+        Ok(())
     }
     #[test]
     fn exact_explicit_trust_selection_is_not_replaced_by_filename_trust() {

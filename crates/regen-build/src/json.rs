@@ -16,6 +16,7 @@ fn data_resource(resource: &Resource<'_>) -> bool {
     resource.kind == ResourceKind::Data
         && ![
             "output-declaration",
+            "output-declaration-table",
             "evaluation-policy",
             "parser-configuration",
             "output-parser-configuration",
@@ -28,7 +29,7 @@ pub fn with_descriptor<T>(
     use_descriptor: impl FnOnce(&AdapterDescriptor<'_>) -> T,
 ) -> T {
     let id = Id("regen-build");
-    let version = Version("2.0.0");
+    let version = Version(env!("CARGO_PKG_VERSION"));
     let package_sha256 = Digest(package.sha256());
     let json_id = Id("json-rfc8259-unique-utf8");
     let profile_version = Version("1.0.0");
@@ -343,20 +344,87 @@ impl<'a> JsonProvider<'a> {
             }
             self.selection_bytes.set(retained);
         }
-        for r in invocation.resources.resources {
-            if r.kind == ResourceKind::Data && r.artifact.role.0 == OUTPUT_DECLARATION_ROLE {
-                let declaration_bytes =
-                    crate::read(context.reader, r.artifact, limits.control_bytes)?;
-                let declaration = DeclarationStorage::from_json(&declaration_bytes)?;
-                let stream = declaration
-                    .with_view(|d| sink.begin(d))
-                    .map_err(crate::sink_error)?;
-                sink.write(stream, &bytes).map_err(crate::sink_error)?;
-                sink.end(stream).map_err(crate::sink_error)?;
-            }
-        }
+        emit_declarations(context, sink, &bytes)?;
         Ok(selection)
     }
+}
+
+fn emit_declarations(
+    context: &InvocationContext<'_>,
+    sink: &mut dyn OutputSink,
+    bytes: &[u8],
+) -> Result<()> {
+    let limits = context.invocation.limits;
+    let resources = context.invocation.resources.resources;
+    let mut kind = None;
+    for r in resources {
+        let table = r.artifact.role.0 == crate::OUTPUT_DECLARATION_TABLE_ROLE;
+        if !table && r.artifact.role.0 != OUTPUT_DECLARATION_ROLE {
+            continue;
+        }
+        if kind
+            .replace(table)
+            .is_some_and(|previous| previous || table)
+        {
+            return Err(Error::invalid(
+                "output_declaration_table",
+                "supply one table or individual output declarations, never both",
+            ));
+        }
+        let profile = r.artifact.profile;
+        if r.kind != ResourceKind::Data
+            || r.artifact.media_type
+                != if table {
+                    crate::OUTPUT_DECLARATION_TABLE_MEDIA
+                } else {
+                    "application/json"
+                }
+            || !crate::common_profile(profile)?
+        {
+            return Err(Error::invalid(
+                "output_declaration_schema",
+                "JSON output declarations must be common-schema data",
+            ));
+        }
+    }
+    if kind.is_none() {
+        return Ok(());
+    }
+    let mut charged = 0u64;
+    for r in resources {
+        let mut emit = |declaration: DeclarationStorage| -> Result<()> {
+            let stream = declaration
+                .with_view(|d| sink.begin(d))
+                .map_err(crate::sink_error)?;
+            sink.write(stream, bytes).map_err(crate::sink_error)?;
+            sink.end(stream).map_err(crate::sink_error)
+        };
+        if r.kind == ResourceKind::Data && r.artifact.role.0 == OUTPUT_DECLARATION_ROLE {
+            let declaration_bytes = crate::read(context.reader, r.artifact, limits.control_bytes)?;
+            charged = charged.saturating_add(
+                declaration_bytes.len() as u64 + size_of::<DeclarationStorage>() as u64,
+            );
+            if charged > limits.memory_bytes / 8 {
+                return Err(Error::limit("output declaration storage"));
+            }
+            let document =
+                Document::parse_with_cancel(&declaration_bytes, limits, context.cancellation)?;
+            emit(DeclarationStorage::from_node(document.root())?)?;
+        }
+        if r.kind == ResourceKind::Data && r.artifact.role.0 == crate::OUTPUT_DECLARATION_TABLE_ROLE
+        {
+            let table = crate::read(
+                context.reader,
+                r.artifact,
+                crate::declaration_table_bytes(limits),
+            )?;
+            let schemas = crate::control::Schemas::new()?;
+            crate::table_entries(&table, limits, &mut charged, |position, entry| {
+                emit(crate::checked_entry(entry, position, limits, &schemas)?)
+            })?;
+        }
+    }
+    Ok(())
 }
 impl OperationProvider for JsonProvider<'_> {
     fn descriptor(&self) -> &AdapterDescriptor<'_> {
@@ -416,22 +484,51 @@ pub fn with_registry<T>(
         &crate::text::TextProvider<'_>,
     ) -> Result<T>,
 ) -> Result<T> {
+    with_registry_store(plan, identity, reader, additional, None, use_registry)
+}
+
+/// Compose providers with the caller's payload store, including its shared byte ledger.
+/// `None` selects the same bounded memory store as [`with_registry`].
+///
+/// # Errors
+/// Refuses invalid plan, provider or policy bindings.
+///
+/// There is no separate callback registration that can vouch for a parser:
+/// ```compile_fail
+/// let _ = regen_build::ParseBroker::default();
+/// ```
+pub fn with_registry_store<T>(
+    plan: &BuildPlan<'_>,
+    identity: &ExecutionIdentity<'_>,
+    reader: &dyn regen_core::ArtifactReader,
+    additional: &[CompiledRegistration<'_>],
+    store: Option<crate::PayloadStore>,
+    use_registry: impl FnOnce(
+        &mut ProviderRegistry<'_>,
+        &[JsonProvider<'_>],
+        &crate::text::TextProvider<'_>,
+    ) -> Result<T>,
+) -> Result<T> {
     with_composition(
         plan,
         identity,
         reader,
         additional,
+        store,
         #[cfg(feature = "executable")]
         None,
         use_registry,
     )
 }
 
+/// Payload storage for one composition; `None` selects the bounded memory store.
+pub(crate) type Hosting = Option<crate::PayloadStore>;
 pub(crate) fn with_composition<T>(
     plan: &BuildPlan<'_>,
     identity: &ExecutionIdentity<'_>,
     reader: &dyn regen_core::ArtifactReader,
     additional: &[CompiledRegistration<'_>],
+    store: Hosting,
     #[cfg(feature = "executable")] executable: Option<(
         &crate::executable::ExecutableProvider<'_>,
         &ExecutionIdentity<'_>,
@@ -446,11 +543,19 @@ pub(crate) fn with_composition<T>(
     let slots = (plan.nodes.len() as u64)
         .saturating_add(additional.len() as u64)
         .saturating_add(1);
-    if plan.nodes.len() as u64 > plan.limits.dag_nodes
-        || slots.saturating_mul(4096) > plan.limits.memory_bytes / 16
-    {
-        return Err(Error::limit("compiled application composition"));
-    }
+    use regen_core::site_accounting::{admit_count, dag_admission_charge, dag_admission_share};
+    admit_count(
+        "compiled application nodes",
+        plan.nodes.len() as u64,
+        plan.limits,
+        |limits| limits.dag_nodes,
+    )?;
+    admit_count(
+        "compiled application registration bytes",
+        dag_admission_charge(slots, 0, 0, 0, 0),
+        plan.limits,
+        dag_admission_share,
+    )?;
     with_descriptor(identity.package, |descriptor| {
         crate::text::with_descriptor(identity.package, |text_descriptor| {
             let selection_bytes = Cell::new(0);
@@ -459,7 +564,9 @@ pub(crate) fn with_composition<T>(
                 .iter()
                 .map(|n| JsonProvider::new(descriptor, n, &selection_bytes))
                 .collect();
-            let mut registry = ProviderRegistry::default();
+            let mut registry = ProviderRegistry::with_store(
+                store.unwrap_or_else(|| crate::PayloadStore::memory_bounded(plan.limits)),
+            );
             let text_descriptor_bytes = crate::descriptor_json(
                 text_descriptor,
                 plan.limits
@@ -468,7 +575,7 @@ pub(crate) fn with_composition<T>(
             )?;
             let text_identity = ExecutionIdentity {
                 adapter_id: "regen-text",
-                version: "2.0.0",
+                version: env!("CARGO_PKG_VERSION"),
                 package: identity.package,
                 descriptor: &text_descriptor_bytes,
                 runtime_closure: identity.runtime_closure,
@@ -529,11 +636,7 @@ fn parser_config<'a>(node: &'a BuildNode<'a>) -> Result<BoundDocument<'a>> {
         .next()
         .ok_or_else(|| Error::missing("explicit parser-configuration resource is required"))?
         .artifact;
-    if configs.next().is_some()
-        || artifact.profile.id.0 != "urn:regen:contract:common:1"
-        || artifact.profile.version.0 != "1.0.0"
-        || artifact.profile.sha256.0 != COMMON_SCHEMA_SHA256
-    {
+    if configs.next().is_some() || !crate::common_profile(artifact.profile)? {
         return Err(Error::invalid(
             "parser_configuration",
             "one common-schema parser configuration is required",

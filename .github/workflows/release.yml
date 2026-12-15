@@ -1,11 +1,8 @@
-# Push the release commit to main and wait for CI. Dispatch rehearse from main.
-# Tag the checked commit v<version>, then dispatch publish from main.
-# Rehearsal leaves run artifacts only. Publication writes release assets, the image, then crates.
-# Re-run failed jobs to keep their commit and artifacts. A new dispatch rebuilds the
-# image and must match its published digest while main still points at the tag.
-# Published assets, images and crates cannot be withdrawn. Use a new version for
-# incomplete or mismatched published assets. Never move the tag.
+# Release ReGen. The maintainer procedure is RELEASING.md at the repository root.
+# Rehearsal keeps results, not files. Only a verified publishing bundle is shared.
+# Read destinations after interruption; never re-run a publishing job.
 name: Release ReGen
+run-name: Release ReGen ${{ inputs.correlation }}
 on:
   workflow_dispatch:
     inputs:
@@ -17,8 +14,51 @@ on:
         description: Rehearse or publish the release
         required: true
         type: choice
-        options: [rehearse, publish]
-        default: rehearse
+        options:
+          - rehearse
+          - publish
+      correlation:
+        description: Effect digest and decimal claim fence
+        required: true
+        type: string
+      commit:
+        description: Full SHA of the checked commit
+        required: true
+        type: string
+      workflow_sha256:
+        description: SHA-256 of .github/workflows/release.yml at that commit
+        required: true
+        type: string
+      inventory_sha256:
+        description: Publish only. SHA-256 of the sealed inventory
+        required: false
+        type: string
+        default: ''
+      expires:
+        description: Publish only. UTC time after which the job starts no request, as 2026-12-31T18:00:00Z
+        required: false
+        type: string
+        default: ''
+      children:
+        description: Publish only. Absent child ids in inventory order, separated by commas
+        required: false
+        type: string
+        default: ''
+      bundle:
+        description: Publish only. Transfer bundle as <draft release id>/<inventory asset id>
+        required: false
+        type: string
+        default: ''
+      draft:
+        description: Publish only. Id of the destination draft when release-draft is not listed
+        required: false
+        type: string
+        default: ''
+      rebuild:
+        description: Publish only. Keys to rebuild and compare with the sealed bytes before any write
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -31,36 +71,55 @@ defaults:
 env:
   UV_SHA: 5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
   VERSION: ${{ inputs.version }}
+  MODE: ${{ inputs.mode }}
+  DISPATCH_INPUTS: ${{ toJSON(github.event.inputs) }}
   CARGO_INCREMENTAL: '0'
   CARGO_PROFILE_DEV_DEBUG: '0'
 jobs:
+  gate:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      assets: ${{ steps.check.outputs.assets }}
+      image: ${{ steps.check.outputs.image }}
+      crates: ${{ steps.check.outputs.crates }}
+      rebuild_archives: ${{ steps.check.outputs.rebuild_archives }}
+      rebuild_crates: ${{ steps.check.outputs.rebuild_crates }}
+      platforms: ${{ steps.check.outputs.platforms }}
+    steps:
+      - &checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - &uv
+        uses: astral-sh/setup-uv@681c641aba71e4a1c380be3ab5e12ad51f415867 # v7.1.6
+        id: uv
+        with:
+          version: '0.13.8'
+          checksum: ${{ env.UV_SHA }}
+          enable-cache: false
+      - &python
+        name: Select native Python
+        run: |
+          uv venv --managed-python --python 3.14.0 "$RUNNER_TEMP/venv"
+          if [[ $RUNNER_OS == Windows ]]; then bin=Scripts; else bin=bin; fi
+          echo "$RUNNER_TEMP/venv/$bin" >> "$GITHUB_PATH"
+      - name: Check the dispatch before any write-permitted job
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B ci/release.py gate
   archives:
+    needs: &build-needs
+      - gate
+      - bundle
+    if: ${{ !cancelled() && needs.gate.result == 'success' && (inputs.mode == 'rehearse' || (needs.bundle.result == 'success' && needs.gate.outputs.rebuild_archives == 'true')) }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            uv_sha: 5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
-            runner: ubuntu-26.04
-            container: archlinux@sha256:97119fd9e21219b02b3c14ba256c9d3c0d031d07fc26c836c41ed793beeb5b74
-            rustup: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
-            binstall: 6de9f8fef45a831a7a31e8829e8d73479a67cb6007964ac0b2aa651eebb1eefd
-            tool_ext: tgz
-            suffix: .tar.gz
-          - target: x86_64-pc-windows-msvc
-            uv_sha: 529e78a9cec6cd7e3e014f7ecd8bda0c113969d4ed0f2efeedb85c30943325b8
-            runner: windows-2025-vs2026
-            rustup: 38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db
-            binstall: 72b0b451ea85173c6b7d484913051dd53bfa2155f065fce8ee4494ff54d95aa4
-            tool_ext: zip
-            suffix: .zip
-          - target: aarch64-apple-darwin
-            uv_sha: 6b71028a6b904f2ae3340ef52e595512de807d06c0a20eaef2f692581b246558
-            runner: xcode-27
-            rustup: 63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f
-            binstall: e76299031c8240273cbb5d3244c133f6219f92b0d7704853759686c92345cda8
-            tool_ext: zip
-            suffix: .tar.gz
+        include: ${{ fromJSON(needs.gate.outputs.platforms) }}
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
     timeout-minutes: 90
@@ -79,7 +138,7 @@ jobs:
         run: |
           echo "Server = https://archive.archlinux.org/repos/2026/11/08/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
           for attempt in {1..6}; do
-            if pacman -Sy --noconfirm --needed base-devel git jq; then break; fi
+            if pacman -Sy --noconfirm --needed base-devel git jq docker docker-buildx; then break; fi
             echo "Arch checkout tools installation attempt $attempt/6 failed."
             if [[ $attempt == 6 ]]; then
               echo '::error::Could not install Arch checkout tools after 6 attempts.'
@@ -88,28 +147,12 @@ jobs:
             sleep 30
           done
           test "$(getconf GNU_LIBC_VERSION)" = 'glibc 2.44'
-      - &checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout
       - name: Trust the checkout inside the Linux container
         if: runner.os == 'Linux'
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - &uv
-        uses: astral-sh/setup-uv@681c641aba71e4a1c380be3ab5e12ad51f415867 # v7.1.6
-        id: uv
-        with:
-          version: '0.13.8'
-          checksum: ${{ env.UV_SHA }}
-          enable-cache: false
-      - &python
-        name: Select native Python
-        run: |
-          uv venv --managed-python --python 3.14.0 "$RUNNER_TEMP/venv"
-          if [[ $RUNNER_OS == Windows ]]; then bin=Scripts; else bin=bin; fi
-          echo "$RUNNER_TEMP/venv/$bin" >> "$GITHUB_PATH"
+      - *uv
+      - *python
       - name: Install pinned native tools
         run: |
           set -euo pipefail
@@ -132,7 +175,8 @@ jobs:
           fi
           cd "$GITHUB_WORKSPACE"
           rustup toolchain install
-          test "$(rustup show active-toolchain | cut -d' ' -f1)" = "1.100.0-$TARGET"
+          pin=$(awk -F '"' '/^channel = / {print $2; exit}' rust-toolchain.toml)
+          test "$(rustup show active-toolchain | cut -d' ' -f1 | tr -d '\r')" = "$pin-$TARGET"
           printf 'CARGO_HOME=%s\nRUSTUP_HOME=%s\n' "$CARGO_HOME" "$RUSTUP_HOME" >> "$GITHUB_ENV"
           echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
       - name: Build and install the archive
@@ -145,31 +189,33 @@ jobs:
               jq -r '.packages[] | "\(.name) = { path = \(.manifest_path | sub("[/\\\\]Cargo.toml$"; "") | @json) }"'
           } > .cargo/config.toml
           cargo fetch --locked
-          cargo build --locked --offline --release -p regen-cli --all-features
-          binary=target/release/regen
-          if [[ $RUNNER_OS == Windows ]]; then binary+=.exe; fi
-          python -B ci/dist.py package --binary "$binary" --target "$TARGET" --output dist
+          python -B ci/dist.py build --target "$TARGET" --output dist --pull-base
           python -B ci/dist.py install --target "$TARGET" --output dist
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: archive-${{ matrix.target }}
-          path: |
-            dist/regen-${{ inputs.version }}-${{ matrix.target }}${{ matrix.suffix }}
-            dist/SHA256SUMS
-          if-no-files-found: error
+      - name: Check the Linux archive in the image
+        if: inputs.mode == 'rehearse' && runner.os == 'Linux'
+        env:
+          TMPDIR: /tmp/regen-image-check
+        run: python -B ci/image.py build dist "$GITHUB_SHA"
+      - &download-for-comparison
+        name: Read verified files for comparison
+        if: inputs.mode == 'publish'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: &sealed-location
+          name: sealed
+          path: sealed
+      - name: Compare this archive
+        if: inputs.mode == 'publish'
+        run: python -B ci/release.py compare-rebuild sealed dist "$TARGET"
   rehearse:
+    needs: *build-needs
+    if: ${{ !cancelled() && needs.gate.result == 'success' && (inputs.mode == 'rehearse' || (needs.bundle.result == 'success' && needs.gate.outputs.rebuild_crates == 'true')) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
       - *checkout
       - *uv
       - *python
-      - name: Test release contracts
-        run: |
-          python -B scripts/test_release.py
-          python -B scripts/test_release_workflow.py
-      - &toolchain
-        name: Install the pinned Rust toolchain
+      - name: Install the pinned Rust toolchain
         run: |
           set -euo pipefail
           export CARGO_HOME="$RUNNER_TEMP/cargo" RUSTUP_HOME="$RUNNER_TEMP/rustup"
@@ -181,153 +227,186 @@ jobs:
           ./rustup-init -y --default-toolchain none --no-modify-path
           cd "$GITHUB_WORKSPACE"
           rustup toolchain install
-          pin=$(python -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
-          test "$(rustup show active-toolchain | cut -d' ' -f1)" = "$pin-x86_64-unknown-linux-gnu"
+          pin=$(awk -F '"' '/^channel = / {print $2; exit}' rust-toolchain.toml)
+          test "$(rustup show active-toolchain | cut -d' ' -f1 | tr -d '\r')" = "$pin-x86_64-unknown-linux-gnu"
           printf 'CARGO_HOME=%s\nRUSTUP_HOME=%s\n' "$CARGO_HOME" "$RUSTUP_HOME" >> "$GITHUB_ENV"
           echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
-      - name: Build from the crate archives
-        env:
-          MODE: ${{ inputs.mode }}
+      - name: Test release contracts
+        run: python -B -m unittest discover -s ci/tests
+      - name: Rehearse editor and browser packages
+        if: inputs.mode == 'rehearse'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo install --locked --version '=0.2.127' wasm-bindgen-cli
+          python -B ci/editor_assets.py --fetch
+      - name: Seal the crates against a registry overlay and install regen-cli from it
         run: |
           set -euo pipefail
           args=()
-          if [[ $MODE == publish ]]; then args+=(--for-publish); fi
-          python ci/release.py rehearse "$VERSION" "${args[@]}"
-  image:
-    timeout-minutes: 30
-    needs: [archives, rehearse]
-    runs-on: ubuntu-26.04
-    outputs:
-      record: ${{ steps.select.outputs.record }}
-      digest: ${{ steps.build.outputs.digest }}
-    steps:
-      - *checkout
-      - *uv
-      - *python
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: archive-*
-          path: built
-      - name: Select release assets
-        id: select
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -B ci/release.py select-assets "$VERSION"
-      - name: Build and check the image
-        id: build
-        run: |
-          set -euo pipefail
-          python -B ci/image.py context selected context
-          image="ghcr.io/critx-ai/regen:v$VERSION"
-          builder=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
-          docker buildx version >> "$GITHUB_STEP_SUMMARY"
-          echo "Builder image: $builder" >> "$GITHUB_STEP_SUMMARY"
-          docker buildx create --use --driver docker-container --driver-opt "image=$builder"
-          docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
-            --build-arg SOURCE_DATE_EPOCH=0 --build-arg "REVISION=$GITHUB_SHA" --build-arg "VERSION=$VERSION" \
-            --tag "$image" --output type=oci,dest=image.tar,rewrite-timestamp=true --metadata-file metadata.json context
-          digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' metadata.json)
-          docker load -i image.tar
-          test "$(docker image inspect --format '{{.Descriptor.Digest}}' "$image")" = "$digest"
-          python -B ci/image.py check docker "$image" context/payload/regen "$GITHUB_SHA"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          printf 'Checked %s@%s.\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: release-assets
-          path: selected/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: checked-image
-          path: image.tar
-          if-no-files-found: error
-  publish-assets:
-    timeout-minutes: 15
-    if: inputs.mode == 'publish' && github.ref == 'refs/heads/main'
-    needs: image
-    environment: release
+          if [[ $MODE == publish ]]; then args+=(--no-install); fi
+          python ci/release.py seal-crates "$VERSION" crate-archives "${args[@]}"
+      - *download-for-comparison
+      - name: Compare the rebuilt crates
+        if: inputs.mode == 'publish'
+        run: python -B ci/release.py compare-rebuild sealed crate-archives crates
+  bundle:
+    needs: gate
+    if: inputs.mode == 'publish'
     permissions:
       contents: write
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     steps:
       - *checkout
       - *uv
       - *python
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: release-assets
-          path: selected
-      - name: Publish the checked release assets
+      - name: Fetch the transfer bundle, verify it and read the release destination
         env:
           GH_TOKEN: ${{ github.token }}
-          SELECTED_RECORD: ${{ needs.image.outputs.record }}
-        run: python -B ci/release.py publish-assets "$VERSION"
-  publish-image:
+        run: python -B ci/release.py fetch-bundle sealed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: transfer
+        with:
+          name: sealed
+          path: sealed/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Record the verified transfer
+        env:
+          ARTIFACT_ID: ${{ steps.transfer.outputs.artifact-id }}
+        run: printf 'Verified transfer run %s, artifact %s (1 day).\n' "$GITHUB_RUN_ID" "$ARTIFACT_ID" >> "$GITHUB_STEP_SUMMARY"
+  compare:
+    needs:
+      - gate
+      - bundle
+      - archives
+      - rehearse
+    if: ${{ !cancelled() && inputs.mode == 'publish' && needs.gate.result == 'success' && needs.bundle.result == 'success' }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
-    if: inputs.mode == 'publish' && github.ref == 'refs/heads/main'
-    needs: [image, publish-assets]
-    environment: release
+    steps:
+      - name: Require each requested comparison job to pass
+        env:
+          ARCHIVES: ${{ needs.archives.result }}
+          CRATES: ${{ needs.rehearse.result }}
+          REQUIRE_ARCHIVES: ${{ needs.gate.outputs.rebuild_archives }}
+          REQUIRE_CRATES: ${{ needs.gate.outputs.rebuild_crates }}
+        run: |
+          [[ $REQUIRE_ARCHIVES != true || $ARCHIVES == success ]]
+          [[ $REQUIRE_CRATES != true || $CRATES == success ]]
+  preflight:
+    needs:
+      - gate
+      - bundle
+    if: ${{ !cancelled() && inputs.mode == 'publish' && needs.gate.result == 'success' && needs.bundle.result == 'success' }}
     permissions:
+      contents: read
+      packages: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *uv
+      - *python
+      - &sealed
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: *sealed-location
+      - name: Check the image and crate destinations without writing
+        env:
+          CRATES_IO_OWNER: ${{ vars.CRATES_IO_OWNER }}
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_SELECTED: ${{ needs.gate.outputs.image }}
+        run: |
+          set -euo pipefail
+          if [[ $IMAGE_SELECTED == true ]]; then
+            export REGISTRY_AUTH_FILE="$RUNNER_TEMP/registry/auth.json"
+            mkdir -m 700 "$RUNNER_TEMP/registry"
+            trap 'skopeo logout ghcr.io > /dev/null 2>&1 || true; rm -rf "$RUNNER_TEMP/registry"' EXIT
+            printf %s "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          fi
+          python -B ci/release.py preflight sealed
+  publish-assets:
+    needs:
+      - gate
+      - compare
+      - preflight
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.compare.result == 'success' && needs.preflight.result == 'success' && needs.gate.outputs.assets == 'true' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *uv
+      - *python
+      - *sealed
+      - name: Write the listed release children
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B ci/release.py publish-assets sealed
+  publish-image:
+    needs:
+      - gate
+      - compare
+      - preflight
+      - publish-assets
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.compare.result == 'success' && needs.preflight.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.publish-assets.result) && needs.gate.outputs.image == 'true' }}
+    permissions:
+      contents: read
       packages: write
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: checked-image
-      - name: Push the checked image
+      - *checkout
+      - *uv
+      - *python
+      - *sealed
+      - name: Push the sealed image layout
+        id: push
         env:
-          EXPECTED: ${{ needs.image.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          export DOCKER_CONFIG="$RUNNER_TEMP/registry"
-          mkdir -m 700 "$DOCKER_CONFIG"
-          printf %s "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          image="ghcr.io/critx-ai/regen:v$VERSION"
-          inspect() { docker buildx imagetools inspect "$image" > remote.txt; }
-          check_digest() {
-            [[ $(awk '$1=="Digest:" {print $2; exit}' remote.txt) == "$EXPECTED" ]] || {
-              echo 'Existing image digest differs. Investigate and use a new version; never replace the tag.' >&2; exit 1;
-            }
-          }
-          if inspect 2> inspect.err; then
-            check_digest
-          elif grep -Eq '(: not found|manifest unknown|NAME_UNKNOWN|MANIFEST_UNKNOWN)$' inspect.err; then
-            docker load -i image.tar
-            test "$(docker image inspect --format '{{.Descriptor.Digest}}' "$image")" = "$EXPECTED"
-            docker push "$image"
-            inspect
-            check_digest
-          else
-            cat inspect.err >&2; exit 1
-          fi
-          printf 'Published %s@%s.\n' "$image" "$EXPECTED" >> "$GITHUB_STEP_SUMMARY"
+          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/registry/auth.json"
+          mkdir -m 700 "$RUNNER_TEMP/registry"
+          skopeo --version
+          printf %s "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          python -B ci/image.py push sealed
+      - name: Pull the image anonymously
+        run: |
+          set -euo pipefail
+          image=$(python -B ci/image.py pinned sealed)
           mkdir -m 700 "$RUNNER_TEMP/anonymous"
-          if DOCKER_CONFIG="$RUNNER_TEMP/anonymous" docker pull "$image@$EXPECTED"; then
-            echo 'Anonymous pull succeeded.' >> "$GITHUB_STEP_SUMMARY"
+          if DOCKER_CONFIG="$RUNNER_TEMP/anonymous" docker pull "$image"; then
+            echo "Anonymous pull of $image succeeded." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo '::error::Anonymous pull failed. Make ghcr.io/critx-ai/regen public, then re-run the failed jobs.'
+            echo '::error::Anonymous pull failed. Make ghcr.io/critx-ai/regen public; the image child is applied, do not dispatch it again.'
             exit 1
           fi
       - name: Log out
         if: always()
-        run: DOCKER_CONFIG="$RUNNER_TEMP/registry" docker logout ghcr.io
-  publish:
-    if: inputs.mode == 'publish' && github.ref == 'refs/heads/main'
-    needs: publish-image
-    environment: release
+        run: |
+          REGISTRY_AUTH_FILE="$RUNNER_TEMP/registry/auth.json" skopeo logout ghcr.io || true
+          rm -rf "$RUNNER_TEMP/registry"
+  publish-crates:
+    needs:
+      - gate
+      - compare
+      - preflight
+      - publish-assets
+      - publish-image
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.compare.result == 'success' && needs.preflight.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.publish-assets.result) && contains(fromJSON('["success","skipped"]'), needs.publish-image.result) && needs.gate.outputs.crates == 'true' }}
+    environment: crates-io
     runs-on: ubuntu-26.04
     timeout-minutes: 330
     steps:
       - *checkout
       - *uv
       - *python
-      - *toolchain
-      - name: Publish missing versions
+      - *sealed
+      - name: Upload the listed sealed crates
         env:
+          GH_TOKEN: ${{ github.token }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
           CRATES_IO_OWNER: ${{ vars.CRATES_IO_OWNER }}
-        run: |
-          set -euo pipefail
-          python ci/release.py publish "$VERSION"
+        run: python -B ci/release.py publish-crates sealed

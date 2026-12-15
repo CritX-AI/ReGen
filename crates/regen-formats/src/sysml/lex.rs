@@ -327,8 +327,8 @@ pub fn lex<'a>(
     cancel: &dyn Cancellation,
     mut trivia: impl FnMut(Range<usize>, Trivia) -> Result<()>,
 ) -> Result<Lexed<'a>> {
-    // Admission covers the input; the token list and the bracket table are charged as they grow.
-    let source = admit(bytes, limits, 4, cancel)?;
+    // The input is held; the token list and the bracket table are charged as they grow.
+    let source = admit(bytes, limits, 1, cancel)?;
     if bytes.len() > u32::MAX as usize / 2 {
         return Err(Error::limit("SysML input offsets"));
     }
@@ -460,6 +460,8 @@ pub fn lex<'a>(
                 _ => {}
             }
         }
+        // One token is one scalar: a name, a string or a documentation comment is copied whole into the view.
+        budget.scalar(at - start, "SysML token")?;
         budget.push(
             &mut tokens,
             Token {
@@ -485,7 +487,7 @@ pub fn lex<'a>(
 /// The tokens `from..to` on one line: a space between two tokens except where the notation is
 /// commonly written without one and joining them yields the same two tokens.
 pub fn pretty(lexed: &Lexed<'_>, from: usize, to: usize) -> String {
-    let mut out = String::new();
+    let mut out = String::with_capacity(lexed.span(from, to).len() + to - from);
     for index in from..to {
         let text = lexed.text(index);
         if index > from {

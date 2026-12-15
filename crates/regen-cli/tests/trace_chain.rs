@@ -112,6 +112,24 @@ fn a_chain_is_one_trace_of_the_steps_the_command_measures() {
             .status
             .success()
     );
+    // A measurement installs its metrics and trace; the converted file is `regen convert`'s.
+    assert!(
+        directory
+            .run(&[
+                "convert",
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "format/result.json",
+                "--output",
+                "converted",
+            ])
+            .status
+            .success()
+    );
+    directory.write("run/result.toml", &directory.read("converted/result.toml"));
     let before = fs::read_dir(&directory.0).unwrap().count();
     let single = directory.printed(&[
         "trace",
@@ -392,7 +410,7 @@ fn trace_refuses_invalid_steps_and_usage_without_installing() {
         );
         assert!(
             !String::from_utf8_lossy(&output.stdout).contains("PRIVATE")
-                && !output.stderr.is_empty()
+                && output.stderr.is_empty()
         );
         // Without --json the refusal is on standard error alone.
         let plain = directory.run(&["trace", "--steps", name]);
@@ -407,7 +425,7 @@ fn trace_refuses_invalid_steps_and_usage_without_installing() {
         &["trace", "--steps", "absent.json"],
         &["trace", "--from", "json", "--to", "json"],
         &["trace", "--steps", "steps.json", "--max-elements", "8"],
-        &["trace", "--steps", "steps.json", "--output", "out"],
+        &["trace", "--steps", "steps.json", "--evidence", "partial"],
     ] {
         assert!(
             directory

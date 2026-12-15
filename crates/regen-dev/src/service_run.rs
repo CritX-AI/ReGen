@@ -3,7 +3,7 @@ use crate::{
     service::{Builder, Session},
     watch::Cancel,
 };
-use regen_core::{Cancellation, Error, Result};
+use regen_core::{Cancellation, Error, Result, contracts::Disposition};
 use std::{
     io::{BufRead, Write},
     net::SocketAddr,
@@ -15,6 +15,17 @@ pub struct Development<'a> {
     pub output: &'a Path,
     pub interval: Duration,
 }
+
+fn readiness_error(error: impl std::fmt::Display) -> Error {
+    Error::new(
+        Disposition::ProviderError,
+        "stdout",
+        format!(
+            "could not write service readiness: {error}; service stopped, check stdout and any generated files before retrying"
+        ),
+    )
+}
+
 /// Bind the existing native transport, emit exactly one readiness JSON line,
 /// and own all connections until cooperative newline cancellation. EOF is inert.
 pub fn run(
@@ -65,12 +76,11 @@ pub fn run(
     let ready = session.ready(address, editor_session)?;
     {
         let mut stdout = std::io::stdout().lock();
-        serde_json::to_writer(&mut stdout, &ready)
-            .map_err(|_| Error::invalid("service_ready", "readiness unavailable"))?;
+        serde_json::to_writer(&mut stdout, &ready).map_err(readiness_error)?;
         stdout
             .write_all(b"\n")
-            .and_then(|_| stdout.flush())
-            .map_err(|_| Error::invalid("service_ready", "readiness unavailable"))?;
+            .and_then(|()| stdout.flush())
+            .map_err(readiness_error)?;
     }
     let server_session = session.clone();
     let server_stop = cancellation.clone();

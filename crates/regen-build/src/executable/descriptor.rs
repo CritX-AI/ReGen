@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use crate::control::{Schemas, parse, protocol};
-use regen_core::{BindingStorage, Result, contracts::*};
+use crate::control::{Schemas, common_contract, parse, protocol};
+use regen_core::{
+    BindingStorage, CommonContract, Result,
+    contracts::{
+        AdapterDescriptor, AdapterDescriptorContractMajor, AdapterDescriptorFormat,
+        AdapterDescriptorMinorMax, AdapterDescriptorMinorMin, Binding, Bool, ByteBinding,
+        Dependency, DependencyKind, Digest, Disposition, Id, Limits, MediaProfile, Operation,
+        OperationDescriptor, OperationDescriptorDeterminism, Version,
+    },
+};
 use serde::Deserialize;
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Media {
     media_type: String,
     profile: BindingStorage,
 }
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Op {
     operation: Operation,
@@ -23,13 +31,13 @@ struct Op {
     required_capabilities: Vec<String>,
     streaming: bool,
 }
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Bytes {
     sha256: String,
     bytes: u64,
 }
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Dep {
     id: String,
@@ -39,21 +47,31 @@ struct Dep {
     notices: Vec<Bytes>,
     kind: String,
 }
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DescriptorStorage {
-    format: String,
+    #[serde(rename = "format")]
+    _format: String,
     id: String,
     version: String,
     package_sha256: String,
-    contract_major: u64,
-    minor_min: u64,
-    minor_max: u64,
+    #[serde(rename = "contract_major", deserialize_with = "read_contract")]
+    contract: CommonContract,
+    #[serde(rename = "minor_min")]
+    _minor_min: u64,
+    #[serde(rename = "minor_max")]
+    _minor_max: u64,
     operations: Vec<Op>,
     license_expression: String,
     notices: Vec<Bytes>,
     dependencies: Vec<Dep>,
     targets: Vec<String>,
+}
+
+fn read_contract<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<CommonContract, D::Error> {
+    CommonContract::from_major(u64::deserialize(d)?).map_err(serde::de::Error::custom)
 }
 struct B<'a> {
     id: Id<'a>,
@@ -83,9 +101,29 @@ struct OpBacking<'a> {
 impl DescriptorStorage {
     pub fn from_json(bytes: &[u8], limits: &Limits) -> Result<Self> {
         let value = parse(bytes, limits)?;
-        Schemas::new()?.check("AdapterDescriptor", &value)?;
+        let major = value
+            .get("contract_major")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or_else(|| protocol("descriptor contract_major must be an unsigned integer"))?;
+        let contract = CommonContract::from_major(major).map_err(|error| {
+            let id = value
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("executable");
+            regen_core::Error::new(
+                error.disposition,
+                error.code,
+                format!("{id}: {}", error.message),
+            )
+        })?;
+        Schemas::for_contract(contract)?.check("AdapterDescriptor", &value)?;
         let d: Self = serde_json::from_value(value).map_err(|e| protocol(e.to_string()))?;
         for o in &d.operations {
+            for binding in [&o.config_schema, &o.result_schema] {
+                if common_contract(binding.id())?.is_some() {
+                    binding.with_view(CommonContract::from_binding)?;
+                }
+            }
             if o.determinism != "pure_deterministic"
                 || !o.required_capabilities.is_empty()
                 || !o.inverse_relations.is_empty()
@@ -219,19 +257,13 @@ impl DescriptorStorage {
         let dep_refs: Vec<_> = deps.iter().collect();
         let targets: Vec<_> = self.targets.iter().map(|t| Id(t)).collect();
         let target_refs: Vec<_> = targets.iter().collect();
-        // Constant values were checked against the frozen schema at admission.
-        let _ = (
-            &self.format,
-            self.contract_major,
-            self.minor_min,
-            self.minor_max,
-        );
+        // Format and minor version were checked against the selected schema.
         f(&AdapterDescriptor {
             format: AdapterDescriptorFormat,
             id: &id,
             version: &version,
             package_sha256: &package,
-            contract_major: AdapterDescriptorContractMajor,
+            contract_major: AdapterDescriptorContractMajor::new(self.contract),
             minor_min: AdapterDescriptorMinorMin,
             minor_max: AdapterDescriptorMinorMax,
             operations: &op_refs,

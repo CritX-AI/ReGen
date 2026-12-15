@@ -50,7 +50,13 @@ struct Tables<'a> {
 impl<'a> Tables<'a> {
     fn reserve(&mut self) -> Result<()> {
         if self.entries >= self.maximum_entries {
-            return Err(Error::limit("page report table storage"));
+            let mut error = Error::limit(format!(
+                "page report table entries: observed {}, allowed {}; simplify the page",
+                self.entries + 1,
+                self.maximum_entries,
+            ));
+            error.hint = Some(super::SUMMARY_HINT);
+            return Err(error);
         }
         self.entries += 1;
         Ok(())
@@ -248,6 +254,8 @@ impl<'a> PageReport<'a> {
         mode: GenerationMode,
         limits: &Limits,
     ) -> Result<Self> {
+        #[cfg(test)]
+        super::collection_tests::COUNTS.with_borrow_mut(|n| n.encoders += 1);
         if mode == GenerationMode::Quick {
             return Err(invalid("a quick build has no page reports"));
         }
@@ -679,7 +687,11 @@ impl Expansion {
 /// References are acyclic and expansion is charged before each owned copy.
 pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Value> {
     if bytes.len() as u64 > limits.report_bytes {
-        return Err(Error::limit("encoded page report bytes"));
+        return Err(Error::limit(format!(
+            "encoded page report report_bytes: observed {} bytes, allowed {} bytes; use a larger reading capacity",
+            bytes.len(),
+            limits.report_bytes,
+        )));
     }
     let document = regen_formats::json::Document::parse(bytes, limits)?;
     document.root().closed(&[
@@ -723,9 +735,12 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Value> {
                     .ok_or_else(|| Error::limit("page report table population"))
             },
         )?;
-    if entries > limits.units.min(limits.memory_bytes / 4096) {
-        return Err(Error::limit("page report table population"));
-    }
+    regen_core::site_accounting::admit_count(
+        "encoded page report table entries",
+        entries,
+        limits,
+        |l| l.units.min(l.memory_bytes / 4096),
+    )?;
     let mut expansion = Expansion {
         remaining: limits.memory_bytes / 4,
     };

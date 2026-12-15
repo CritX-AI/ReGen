@@ -57,7 +57,7 @@ impl Fixture {
             {"logical_id":"outputs/output.json","artifact":metadata("declaration"),"kind":"data","base":null},
             {"logical_id":"config/parser.json","artifact":metadata("parser-config"),"kind":"data","base":null}
         ]);
-        let implementation = json!({"adapter_id":"regen-build","version":"2.0.0","package_sha256":package.sha256(),"descriptor_sha256":sha256(&descriptor),"runtime_closure":{"sha256":sha256(&runtime),"bytes":runtime.len()}});
+        let implementation = json!({"adapter_id":"regen-build","version":env!("CARGO_PKG_VERSION"),"package_sha256":package.sha256(),"descriptor_sha256":sha256(&descriptor),"runtime_closure":{"sha256":sha256(&runtime),"bytes":runtime.len()}});
         let plan = json!({"format":"regen.build-plan/1","inputs":[metadata("input")],"nodes":[{"id":"select","kind":"select","operation":{"implementation":implementation,"operation":"transform","profile":profile,"config":{"artifact":metadata("config"),"schema":schema_binding}},"inputs":[{"artifact_id":"input","role":"input"}],"resources":{"format":"regen.resources/1","resolution":"portable-relative-exact/1","resources":resources,"closure_sha256":"0".repeat(64)},"outputs":[{"role":"primary","kind":"primary_required","minimum":1,"maximum":1,"media_profiles":[{"media_type":"application/json","profile":profile}]}],"depends_on":[]}],"destinations":[{"artifact_id":"output","relative_path":"result.json"}],"limits":Limits::bounded()});
         let mut fixture = Self {
             plan,
@@ -177,20 +177,24 @@ impl Fixture {
         }
         let identity = ExecutionIdentity {
             adapter_id: "regen-build",
-            version: "2.0.0",
+            version: env!("CARGO_PKG_VERSION"),
             package: &self.package,
             descriptor: &self.descriptor,
             runtime_closure: &self.runtime,
         };
         with_plan(&document, |plan| {
-            regen_build::json::with_registry(
+            let ledger = regen_core::ByteLedger::new(limits.spool_bytes);
+            let store = regen_build::PayloadStore::memory_shared(&limits, ledger.clone());
+            regen_build::json::with_registry_store(
                 plan,
                 &identity,
                 &reader,
                 &[],
+                Some(store),
                 |registry, providers, _text| {
                     let mut evaluation =
                         evaluate(plan, "dag-regression", &reader, registry, &NeverCancel)?;
+                    assert!(evaluation.generation.custody().same_scope(&ledger));
                     for provider in providers {
                         for observation in &mut evaluation.nodes {
                             if observation.node_id == provider.node_id() {
@@ -628,7 +632,7 @@ fn mixed_profile_fixture(reuse_source_configuration: bool) -> Fixture {
         regen_build::descriptor_json(descriptor, Limits::bounded().control_bytes)
     })
     .unwrap();
-    let implementation = json!({"adapter_id":"regen-text","version":"2.0.0","package_sha256":fixture.package.sha256(),"descriptor_sha256":sha256(&text_descriptor),"runtime_closure":{"sha256":sha256(&fixture.runtime),"bytes":fixture.runtime.len()}});
+    let implementation = json!({"adapter_id":"regen-text","version":env!("CARGO_PKG_VERSION"),"package_sha256":fixture.package.sha256(),"descriptor_sha256":sha256(&text_descriptor),"runtime_closure":{"sha256":sha256(&fixture.runtime),"bytes":fixture.runtime.len()}});
     fixture.plan["nodes"][0]["kind"] = "adapter".into();
     fixture.plan["nodes"][0]["operation"]["implementation"] = implementation.clone();
     fixture.plan["nodes"][0]["outputs"][0]["media_profiles"] =

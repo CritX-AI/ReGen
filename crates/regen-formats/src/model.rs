@@ -95,6 +95,8 @@ pub fn declared_beside(profile: Profile, peer: Option<Profile>) -> Option<Model>
     let _ = peer;
     let kinds = match profile {
         Profile::Json => JSON.as_slice(),
+        #[cfg(feature = "sql")]
+        Profile::SqlPg | Profile::SqlSqlite => &[("document", "document")],
         #[cfg(feature = "csv")]
         Profile::Csv => &[
             ("document", "document"),

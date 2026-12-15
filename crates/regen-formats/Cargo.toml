@@ -6,11 +6,12 @@ rust-version = "1.98.1"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://regen.critx.ai/guide/regen-formats/"
 readme = "README.md"
 include = ["src", "contracts", "source-provenance", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 keywords = ["parsing", "serialization", "json", "commonmark"]
 categories = ["parser-implementations", "encoding"]
-description = "Source-bound structured data and CommonMark providers for ReGen"
+description = "ReGen's library for structured data and markup formats; install `regen-cli` for the program"
 
 [features]
 default = []
@@ -23,10 +24,11 @@ markdown = ["json", "dep:pulldown-cmark"]
 html-convert = ["markdown"]
 frontmatter = ["markdown", "yaml", "toml"]
 xml = ["json"]
+sql = ["json"]
 xhtml = ["xml"]
 # The requirements formats: the shared view, then one feature a format.
 requirements = ["json"]
-reqif = ["requirements"]
+reqif = ["requirements", "dep:flate2", "dep:zip"]
 rst = ["requirements", "toml"]
 sysml = ["requirements"]
 sysml-json = ["sysml"]
@@ -43,6 +45,8 @@ toml = { workspace = true, optional = true }
 toml_parser = { workspace = true, optional = true }
 toml_edit = { workspace = true, optional = true }
 pulldown-cmark = { workspace = true, optional = true }
+flate2 = { workspace = true, features = ["zlib-rs"], optional = true }
+zip = { workspace = true, optional = true }
 
 [[example]]
 name = "conformance"

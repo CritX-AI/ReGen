@@ -151,7 +151,7 @@ pub fn product_maximum(limits: &Limits) -> u64 {
     limits
         .output_bytes
         .min(limits.report_bytes)
-        .min(limits.memory_bytes / 64)
+        .min(regen_core::capacity::product_bytes(limits) / 8)
 }
 /// The bytes of each product of one graph drawing, measured before any is produced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -186,7 +186,7 @@ impl Sizes {
             && products
                 .iter()
                 .try_fold(0u64, |total, bytes| total.checked_add(*bytes))
-                .is_some_and(|total| total <= limits.memory_bytes / 8)
+                .is_some_and(|total| total <= regen_core::capacity::product_bytes(limits))
             && pages.iter().all(|(id, bytes)| {
                 usize::try_from(*bytes)
                     .ok()

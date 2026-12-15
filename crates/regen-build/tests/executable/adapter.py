@@ -86,6 +86,9 @@ with open(DESCRIPTOR, "rb") as source:
 # Descriptor itself must be a registered owned asset; read only after launch.
 descriptor_value = json.loads(descriptor)
 limits = {k: min(v, descriptor_value["operations"][0]["limits"][k]) for k, v in hello["limits"].items()}
+if MODE in ("common-v1", "common-v2"):
+    assert hello["limits"] == limits, "host must send the already-clamped offer"
+    assert limits["resources"] == (1024 if MODE == "common-v1" else 2048)
 ack = {"protocol_major": 2 if MODE == "major" else 1, "minor": 0,
        "features": ["duplex-credit/1"] if MODE == "raw-feature" else ["raw-data/1"] if MODE == "feature" else ["raw-data/1", "duplex-credit/1"],
        "limits": limits, "nonce": hello["nonce"], "descriptor_sha256": hashlib.sha256(descriptor).hexdigest()}
@@ -97,6 +100,8 @@ control(2, ack)
 kind, request, payload = receive()
 assert kind == 3 and not payload
 inv = request["invocation"]
+assert inv["contract_major"] == descriptor_value["contract_major"]
+assert inv["limits"] == limits
 if MODE.startswith("parser-") or MODE == "index-evidence-budget":
     # Capture the object bytes actually received, not a reconstructed JSON value.
     assert last_control_bytes.startswith(b'{"invocation":') and last_control_bytes.endswith(b'}')
@@ -142,6 +147,85 @@ if MODE in ("escape", "undeclared", "network"):
         sys.exit(0)
     raise RuntimeError("ambient capability was not refused")
 
+def stream_copies():
+    import resource
+
+    def begin(artifact, direction):
+        kind, frame, _ = receive()
+        assert kind == 6 and frame["content"] == {"artifact": artifact, "direction": direction}
+        return frame["stream_id"]
+
+    def grant(stream, remaining):
+        control(7, {"request_id": rid, "stream_id": stream,
+                    "grant_bytes": min(limits["credit_bytes"], remaining)})
+
+    def end(stream, artifact, length, digest):
+        kind, frame, _ = receive()
+        assert kind == 9 and frame["stream_id"] == stream
+        assert frame["bytes"] == length == artifact["bytes"]
+        assert frame["sha256"] == digest == artifact["sha256"]
+
+    config = inv["operation"]["config"]["artifact"]
+    declarations = []
+    seen = set()
+    for artifact, direction in [(config, "input")] + [
+        (r["artifact"], "resource") for r in inv["resources"]["resources"]
+    ]:
+        if artifact["id"] in seen:
+            continue
+        seen.add(artifact["id"])
+        stream = begin(artifact, direction)
+        body = bytearray()
+        while len(body) < artifact["bytes"]:
+            grant(stream, artifact["bytes"] - len(body))
+            kind, frame, payload = receive()
+            assert kind == 8 and frame == (stream, len(body))
+            body.extend(payload)
+        end(stream, artifact, len(body), hashlib.sha256(body).hexdigest())
+        if artifact == config:
+            assert json.loads(body) == {}
+        if artifact["role"] == "output-declaration":
+            declarations.append(json.loads(body))
+
+    entries = []
+    for index, (artifact, declaration) in enumerate(zip(
+        (a for a in inv["inputs"] if a["id"] not in seen), declarations, strict=True
+    )):
+        source = begin(artifact, "input")
+        target = 2 * index + 1
+        control(6, {"request_id": rid, "stream_id": target,
+                    "content": {"direction": "output", "declaration": declaration}})
+        offset = 0
+        digest = hashlib.sha256()
+        while offset < artifact["bytes"]:
+            # Withhold input credit until the provider has received output credit.
+            kind, frame, _ = receive()
+            assert kind == 7 and frame["stream_id"] == target
+            grant(source, artifact["bytes"] - offset)
+            kind, position, payload = receive()
+            assert kind == 8 and position == (source, offset)
+            assert len(payload) == frame["grant_bytes"]
+            data(target, offset, payload)
+            if MODE == "streaming-abort":
+                sys.exit(1)
+            offset += len(payload)
+            digest.update(payload)
+        end(source, artifact, offset, digest.hexdigest())
+        control(9, {"request_id": rid, "stream_id": target, "bytes": offset, "sha256": digest.hexdigest()})
+        product = {key: declaration[key] for key in ("id", "role", "media_type", "profile")}
+        product.update(bytes=offset, sha256=digest.hexdigest(), display_name=None)
+        entries.append({"artifact": product, "kind": declaration["kind"]})
+
+    phase("peak-rss-kib:" + str(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss))
+    control(11, {"request_id": rid, "disposition": "completed", "outputs": {
+        "format": "regen.outputs/1", "request_id": rid, "entries": entries, "inverse_mode": "primary_output_only",
+        "disclosure_state": "unknown", "disclosures": [], "source_carrying_codec": False}, "reports": [], "diagnostics": []})
+
+
+if MODE in ("streaming-copy", "streaming-abort", "nonstreaming-output"):
+    stream_copies()
+    sys.exit(0)
+
 expected = []
 seen = set()
 for artifact in inv["inputs"] + [inv["operation"]["config"]["artifact"]] + [r["artifact"] for r in inv["resources"]["resources"]]:
@@ -155,9 +239,8 @@ output_credit = {}
 outputs = []
 declarations = []
 primary = None
-output_offset = 0
-begun = False
-early_before_complete = False
+early_input = None
+early_output_begun = False
 
 # The direct fixture has a finite 1MiB data corpus, not production buffering.
 while len(closed) < len(expected):
@@ -172,8 +255,13 @@ while len(closed) < len(expected):
         artifact = metadata["content"]["artifact"]
         assert stream > 0 and stream % 2 == 0 and artifact in expected and stream not in inputs
         inputs[stream] = [artifact, bytearray()]
-        # Batched credit deliberately covers multiple split DATA frames.
-        if artifact["bytes"]:
+        if MODE == "early-output" and artifact["id"] == inv["inputs"][0]["id"]:
+            if artifact["bytes"] <= 0:
+                raise ValueError("early-output fixture requires a non-empty primary input")
+            # Wait for declarations before starting output and granting input credit.
+            early_input = (stream, artifact)
+        elif artifact["bytes"]:
+            # Batched credit deliberately covers multiple split DATA frames.
             control(7, {"request_id": rid, "stream_id": stream, "grant_bytes": min(limits["credit_bytes"], artifact["bytes"])})
     elif kind == 8:
         stream, offset = metadata
@@ -195,29 +283,21 @@ while len(closed) < len(expected):
             declaration = json.loads(content)
             if any(e["role"] == declaration["role"] for e in inv["expected_outputs"]):
                 declarations.append(declaration)
-                if MODE == "early-output" and not begun:
-                    begun = True
-                    early_before_complete = len(closed) < len(expected)
-                    control(6, {"request_id": rid, "stream_id": 1, "content": {"direction": "output", "declaration": declaration}})
         if artifact["id"] == inv["inputs"][0]["id"]:
             primary = bytes(content)
     elif kind == 7:
         output_credit[metadata["stream_id"]] = output_credit.get(metadata["stream_id"], 0) + metadata["grant_bytes"]
     else:
         raise RuntimeError("unexpected host frame")
-    if MODE == "early-output" and begun and not outputs:
-        raw = primary or b""
-        while output_offset < len(raw) and output_credit.get(1, 0):
-            count = min(output_credit[1], limits["frame_bytes"], 2, len(raw) - output_offset)
-            data(1, output_offset, raw[output_offset:output_offset + count])
-            output_credit[1] -= count
-            output_offset += count
-        if output_offset == len(raw):
-            digest = hashlib.sha256(raw).hexdigest()
-            control(9, {"request_id": rid, "stream_id": 1, "bytes": len(raw), "sha256": digest})
-            artifact = {k: declarations[0][k] for k in ("id", "role", "media_type", "profile")}
-            artifact.update({"bytes": len(raw), "sha256": digest, "display_name": None})
-            outputs.append({"artifact": artifact, "kind": declarations[0]["kind"]})
+    if MODE == "early-output" and early_input is not None and early_input[1]["id"] not in closed and declarations and not early_output_begun:
+        # Start output before granting any credit to the final input.
+        control(6, {"request_id": rid, "stream_id": 1, "content": {"direction": "output", "declaration": declarations[0]}})
+        early_output_begun = True
+        stream, artifact = early_input
+        control(7, {"request_id": rid, "stream_id": stream, "grant_bytes": min(limits["credit_bytes"], artifact["bytes"])})
+
+if MODE == "early-output" and not early_output_begun:
+    raise RuntimeError("early-output fixture did not begin output before the primary input closed")
 
 def mapping_reports():
     # This fixture implements one actual grammar, not a generic JSON data IR.
@@ -318,10 +398,8 @@ if MODE == "missing-output":
     phase("missing-output")
     declarations = declarations[:1]
 for index, declaration in enumerate(declarations):
-    if MODE == "early-output" and index == 0 and outputs:
-        continue
     stream = 2 * index + 1
-    if not (MODE == "early-output" and begun and index == 0):
+    if not (early_output_begun and index == 0):
         control(6, {"request_id": rid, "stream_id": stream, "content": {"direction": "report" if declaration["kind"] == "report" else "output", "declaration": declaration}})
     if MODE == "oversize-data":
         # Only an actual prefix/metadata is emitted; no huge payload is built.
@@ -423,7 +501,7 @@ for index, declaration in enumerate(declarations):
         phase("zero-credit")
         data(stream, 0, b"x")
         sys.exit(0)
-    offset = output_offset if MODE == "early-output" and index == 0 else 0
+    offset = 0
     while offset < len(raw):
         if output_credit.get(stream, 0) == 0:
             kind, metadata, payload = receive()
@@ -456,7 +534,7 @@ inventory = {"format": "regen.outputs/1", "request_id": rid, "entries": outputs,
 complete = {"request_id": rid, "disposition": "completed", "outputs": inventory, "reports": [], "diagnostics": []}
 complete["reports"] = [entry["artifact"] for entry in outputs if entry["kind"] == "report"]
 if MODE == "early-output":
-    assert early_before_complete
+    assert early_output_begun
     complete["diagnostics"] = [{"code": "early-provisional-output", "severity": "info", "message": "output began before all input/resource streams closed", "phase": "output", "related_ids": [], "spans": [], "units": []}]
 if MODE == "parser-diagnostic":
     complete["diagnostics"] = [{"code": "parser-observation", "severity": "warning",

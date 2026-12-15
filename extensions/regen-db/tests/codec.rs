@@ -255,7 +255,7 @@ fn lexical_json_duplicates_differ_from_jsonb_unique_tree() {
     assert!(cell::row(&mut tree, &pg("jsonb"), PG, &budget(), true).is_err());
 }
 #[test]
-fn bounded_external_sort_retains_multiplicity_and_cleans_spool() {
+fn bounded_external_sort_retains_multiplicity_and_cleans_spool() -> Result<()> {
     let mut limits = Limits {
         sort_run_bytes: 100,
         sort_fan_in: 2,
@@ -303,6 +303,22 @@ fn bounded_external_sort_retains_multiplicity_and_cleans_spool() {
         Disposition::LimitExceeded
     );
     assert_eq!(scratch.live_bytes(), 0);
+    let mut single = Vec::new();
+    let digest = codec::encode_table(
+        &mut Cursor::new(b"[{\"t\":\"int\",\"v\":\"3\"}]\n"),
+        &t,
+        PG,
+        &mut scratch,
+        &tiny,
+        |bytes| {
+            single.extend_from_slice(bytes);
+            Ok(())
+        },
+    )?;
+    assert_eq!(digest.rows, 1);
+    assert_eq!(single, b"[{\"t\":\"int\",\"v\":\"3\"}]\n");
+    assert_eq!(scratch.live_bytes(), 0);
+    Ok(())
 }
 #[test]
 fn empty_tables_zero_bytes_and_domain_separated_id() {

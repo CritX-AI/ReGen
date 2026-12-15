@@ -2,6 +2,8 @@
 // Copyright 2023, Ethiraric.
 // See the LICENSE file at the top-level directory of this distribution.
 
+//! [ReGen](https://regen.critx.ai/) is published as several crates; this is the library for YAML parsing (a granit-parser fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+//!
 //! YAML 1.2 parser implementation in pure Rust.
 //!
 //! `granit-parser` is a low-level event parser. It reads YAML input and yields a stream of
@@ -135,7 +137,7 @@ mod scanner;
 
 pub use crate::error::{ErrorKind, InputIoError, ScanError};
 pub use crate::input::{str::StrInput, BorrowedInput, BufferedInput, FallibleBufferedInput, Input};
-pub use crate::options::Options;
+pub use crate::options::{Options, ScalarExtent};
 pub use crate::parser::{
     Event, EventReceiver, ParseResult, Parser, ParserTrait, SpannedEventReceiver, StructureStyle,
     Tag, TryEventReceiver, TryLoadError, TrySpannedEventReceiver, YamlVersion,

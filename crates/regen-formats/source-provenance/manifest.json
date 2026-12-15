@@ -5,8 +5,8 @@
     "path": "eof-block-scalar.patch",
     "construction": "git diff --no-index --binary between original and instrumented trees, each with package-name directories",
     "reconstruction": "Extract each pristine archive into its package-name directory with its top-level archive directory stripped; apply eof-block-scalar.patch with strip count 2 from that package-directory root.",
-    "meaning": "Exact source-byte delta for YAML block-scalar EOF values, behavior-focused regressions, downstream fork identities and Rust minimums, and a crate root that builds shared types without either codec; not execution or qualification evidence",
-    "sha256": "cad6e654bb40f6cdd131865287487583c2f62a689df2701621b3a18bf5c6192e"
+    "meaning": "Exact source-byte delta for YAML block-scalar EOF values, a scalar and tag source-extent limit the embedding sets, behavior-focused regressions, downstream fork identities and Rust minimums, and a crate root that builds shared types without either codec; not execution or qualification evidence",
+    "sha256": "abc32de205c8b8738f108ee9bc3bfc606b14c625d4f89ebf13bb5325e413a931"
   },
   "archives": "The unmodified registry archives are pinned, not carried in this repository: each package records its registry download URL, size and SHA-256. `python3 scripts/materialize_upstream.py --suite crates` downloads and verifies them into .regen-upstream/crates/, where regenerate.py reads them.",
   "packages": [
@@ -14,20 +14,20 @@
       "name": "granit-parser",
       "upstream": "2.0.0",
       "package": "regen-vendor-granit-parser",
-      "cargo_version": "2.0.0-regen.2",
+      "cargo_version": "2.0.0-regen.3",
       "source_variant": "regen-yaml-eof.2",
       "archive": "crates/granit-parser-2.0.0.crate",
       "sha256": "da55feca5d1625466bae068f9fd4b87892caeae70c3fe671ddb0f50d41aebf37",
       "bytes": 238842,
       "url": "https://static.crates.io/crates/granit-parser/granit-parser-2.0.0.crate",
       "license": "MIT OR Apache-2.0",
-      "changes": "Remove synthetic LF appended at EOF after a nonempty literal/folded content line under clip/keep and after an indentation-only empty scalar under keep. Actual line breaks, folding, content spaces beyond explicit indentation, original spans, tags and anchors retain the upstream event/scanner path. Replace contradictory EOF regression expectations with YAML 1.2.2 productions 70, 165 and 168; retain the upstream JEF9 discrepancy in private qualification evidence rather than making a header break into scalar content."
+      "changes": "Literal and folded block scalars at EOF retain real content and line breaks. YAML 1.2.2 productions 70, 165 and 168 do not turn a header break into scalar content, including the unterminated whitespace-only line in JEF9. Options::scalar_extent (default None) bounds the source extent of a scalar or tag scanned from StrInput. The scanner reports ErrorKind::ScalarExtentExceeded on exhaustion. For quoted values the extent excludes following whitespace and comments."
     },
     {
       "name": "serde-saphyr",
       "upstream": "2.0.0",
       "package": "regen-vendor-serde-saphyr",
-      "cargo_version": "2.0.0-regen.1",
+      "cargo_version": "2.0.0-regen.2",
       "source_variant": "regen-yaml-dependency.1",
       "archive": "crates/serde-saphyr-2.0.0.crate",
       "sha256": "a253edfdea34032da21af84e16fcc94f4c7a6ba237f9f3bc2dbf43cea8535c44",
@@ -48,7 +48,7 @@
   ],
   "vendor_tree": {
     "files": 702,
-    "sha256": "829193f2590878905baac3535c6b920ff1a637487baf950bb801266690d7ce56",
+    "sha256": "0ee9e99578ac40998c612b1ae436ce1a8906304d7dc7c715384a28ffaa2317df",
     "binding": "SHA256 of sorted UTF-8 package-relative path, NUL, lowercase file SHA256, LF records for tracked files under vendor/regen-formats; reconstruction requires a Git checkout",
     "entries": [
       {
@@ -113,11 +113,11 @@
       },
       {
         "path": "granit-parser/CHANGELOG.md",
-        "sha256": "43b1e0b26244b39bda1856538415fdeeeba2572ab00bbe55b7d07d5b5a52cd1b"
+        "sha256": "33392719fcb2b3ce7075c81fc387504b95a13e77fdcd944d229df523ece8efda"
       },
       {
         "path": "granit-parser/Cargo.toml",
-        "sha256": "ed9a606bfd73ba8f6dc43f0642c31f7bb5afeafdf52a91d659d9e3ce37c9dc83"
+        "sha256": "bdb4eb1eb99d0a77e59518a30994fae73d1617b1f1723fbaf59d17ef10514342"
       },
       {
         "path": "granit-parser/Cargo.toml.orig",
@@ -125,11 +125,11 @@
       },
       {
         "path": "granit-parser/LICENSE",
-        "sha256": "796d2f66e19db384041e7397d59275a6f614e35230ae33b2b1abafc114db08cf"
+        "sha256": "83ae7b631c417b3ce5c8443078dd79403679ec5edcb771a0dc5965c1fd3f68a2"
       },
       {
         "path": "granit-parser/README.md",
-        "sha256": "f4d0c25fdb6f791fbc578d64e8682f92650977284f70262e244f6eba1f4efd73"
+        "sha256": "51c86ae136ce1c18028809c1be3437b7d06d04e529fe427a33113f9552417081"
       },
       {
         "path": "granit-parser/SECURITY.md",
@@ -161,11 +161,11 @@
       },
       {
         "path": "granit-parser/src/error.rs",
-        "sha256": "55060dc9ca9f1a0eee398e7ab9e364c1686a1a0bb6a3d963a3122909a12aa99d"
+        "sha256": "28e1298acfa370b82c33bd6012b0a7c8a04e1c117fc5e1aa573636dbe0be5b24"
       },
       {
         "path": "granit-parser/src/input.rs",
-        "sha256": "6c949575c500d25d074e1b280ed6d45bac3518b3767676c6a6f34b647c6c2880"
+        "sha256": "f7f45b70fb8171a7fa73f6029a36de724aa169d26e68fe6538fc4a89fca5892d"
       },
       {
         "path": "granit-parser/src/input/buffered.rs",
@@ -173,11 +173,11 @@
       },
       {
         "path": "granit-parser/src/input/str.rs",
-        "sha256": "40bc1bcceabffa5d8ad0e0b6b83980d971097bda3b9818ea05acb460dddffb13"
+        "sha256": "08254515fca428116e4edc0406fecf2e5ed89cbe9a3fe0c3c3ca9d33d252bc6b"
       },
       {
         "path": "granit-parser/src/lib.rs",
-        "sha256": "3e8bed1a8a95036b5c5bced95a61db4133bbc6b09624fa6ca44f55ba6a63fc26"
+        "sha256": "2434568b161cb51fbe45cb416408fa4a158d6effdc05542dcacfb96bd46de008"
       },
       {
         "path": "granit-parser/src/macros.rs",
@@ -185,11 +185,11 @@
       },
       {
         "path": "granit-parser/src/options.rs",
-        "sha256": "96ac8a83b710fd317fb89f3d681e88a8dba9d99f9217cdff57a397443ac5c5d5"
+        "sha256": "c4891c47aa3c1f2d92020f36a45b9759e386d63b91a374909b137e1e48159874"
       },
       {
         "path": "granit-parser/src/parser.rs",
-        "sha256": "61fc97384585ded36ccd18c7af775c7ba0bffd2b388337d992b3751a2b4ead2b"
+        "sha256": "9d775846be7a0f41de5703512b9d79de2b88b0a661d520314fc3b2e1ec8d6157"
       },
       {
         "path": "granit-parser/src/parser_stack.rs",
@@ -197,7 +197,7 @@
       },
       {
         "path": "granit-parser/src/scanner.rs",
-        "sha256": "b2bead215a6dfb976f290864ade04cd2ed2590d67d0f41cf6e12c72b02b1f673"
+        "sha256": "097bc808cb04d768e61816f8ff605b9f98fc5780698f550fbdffb4cf9132112e"
       },
       {
         "path": "granit-parser/tests/ZVU8.rs",
@@ -433,7 +433,7 @@
       },
       {
         "path": "serde-saphyr/Cargo.toml",
-        "sha256": "20b908eb36ca4db89a708261b837dda7ef5a9ec70e361b60438c7809fe0e5406"
+        "sha256": "fd39bca90aacce872f6f3c03757141227af07cb78037902d66c71e4fa5182574"
       },
       {
         "path": "serde-saphyr/Cargo.toml.orig",
@@ -449,7 +449,7 @@
       },
       {
         "path": "serde-saphyr/README.md",
-        "sha256": "e44d9a8dfcb5138c219d861165fafba9bb18beeda633a67a4678b75237e7a82c"
+        "sha256": "6517844322b4473164f6ab761ec5557f59b5153ebb651fcfbbb39e291f7f95c7"
       },
       {
         "path": "serde-saphyr/SECURITY.md",

@@ -23,7 +23,7 @@ Include the ReGen version, OS/architecture, what went wrong, its impact and a mi
 
 ## Exact pins
 
-The [Rust](https://www.rust-lang.org/) toolchain is pinned to **1.100.0**. `Cargo.lock` records the dependency graph and checksums. Explicit `regen-vendor-*` fork packages retain upstream archives, licenses and reconstruction provenance; they are not unmodified upstream packages.
+The [Rust](https://www.rust-lang.org/) toolchain is pinned to **1.100.1**. `Cargo.lock` records the dependency graph and checksums. Explicit `regen-vendor-*` fork packages retain upstream archives, licenses and reconstruction provenance; they are not unmodified upstream packages.
 
 Pins prevent surprise upgrades, not malicious dependencies.
 

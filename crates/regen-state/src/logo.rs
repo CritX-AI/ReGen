@@ -118,15 +118,6 @@ pub enum Context {
     Avatar,
     Signature,
 }
-impl Context {
-    fn index(self) -> usize {
-        match self {
-            Self::Mark => 0,
-            Self::Avatar => 1,
-            Self::Signature => 2,
-        }
-    }
-}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
@@ -251,7 +242,12 @@ pub fn project(state: &State) -> Result<Projection> {
     })
 }
 impl Snapshots {
-    fn validate(&self, state: &State, identity: &wire::Identity) -> Result<()> {
+    /// Check the snapshot book against the model identity and authored state.
+    ///
+    /// # Errors
+    /// Returns an error for a different model, an excessive revision or count,
+    /// invalid or duplicate IDs, stale dependencies or SVG, or multiple selections.
+    pub fn validate(&self, state: &State, identity: &wire::Identity) -> Result<()> {
         if &self.model != identity {
             return Err(wire::mismatch());
         }
@@ -260,7 +256,7 @@ impl Snapshots {
         }
         let mut ids = BTreeSet::new();
         let mut selected = 0;
-        let mut render: [Option<String>; 3] = [None, None, None];
+        let (mut mark, mut avatar, mut signature) = (None, None, None);
         for snapshot in &self.snapshots {
             if !regen_core::valid_id(&snapshot.id)
                 || !ids.insert(&snapshot.id)
@@ -274,32 +270,25 @@ impl Snapshots {
                     "Logo snapshot dependencies differ from authored state",
                 ));
             }
-            // Render with the original authored basis: display-only revision metadata is retained exactly.
-            let index = snapshot.context.index();
-            if render[index].is_none() {
+            // A rename can leave earlier captures valid. Their accessible name and
+            // revision are part of the SVG, so cache only an exact authored basis.
+            let cached = match snapshot.context {
+                Context::Mark => &mut mark,
+                Context::Avatar => &mut avatar,
+                Context::Signature => &mut signature,
+            };
+            let key = (snapshot.authored_revision, &snapshot.name);
+            if cached.as_ref().is_none_or(|(basis, _)| *basis != key) {
                 let mut basis = state.clone();
                 basis.revision = snapshot.authored_revision;
-                if snapshot.context != Context::Signature {
-                    basis.name = snapshot.name.clone();
-                }
-                render[index] = Some(svg(&basis, snapshot.context)?);
+                basis.name.clone_from(&snapshot.name);
+                *cached = Some((key, svg(&basis, snapshot.context)?));
             }
-            // Different capture revisions can coexist for unaffected contexts.
-            let expected = render[index]
-                .as_ref()
-                .ok_or_else(|| Error::invalid("snapshot", "Missing projection"))?;
-            if snapshot.svg != *expected {
-                let mut basis = state.clone();
-                basis.revision = snapshot.authored_revision;
-                if snapshot.context != Context::Signature {
-                    basis.name = snapshot.name.clone();
-                }
-                if snapshot.svg != svg(&basis, snapshot.context)? {
-                    return Err(Error::invalid(
-                        "stale_snapshot",
-                        "Snapshot SVG differs from exact model projection",
-                    ));
-                }
+            if cached.as_ref().is_none_or(|(_, svg)| snapshot.svg != *svg) {
+                return Err(Error::invalid(
+                    "stale_snapshot",
+                    "Snapshot SVG differs from exact model projection",
+                ));
             }
             selected += usize::from(snapshot.selection == Selection::Selected);
         }

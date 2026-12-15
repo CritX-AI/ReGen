@@ -105,16 +105,7 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<Vec<u8>> {
     };
     let key = args.get("--input")?;
     if is_map {
-        struct Interrupt(std::sync::Arc<std::sync::atomic::AtomicBool>);
-        impl Cancellation for Interrupt {
-            fn is_cancelled(&self) -> bool {
-                self.0.load(std::sync::atomic::Ordering::Relaxed)
-            }
-        }
-        let interrupt = Interrupt(Default::default());
-        let flag = interrupt.0.clone();
-        ctrlc::set_handler(move || flag.store(true, std::sync::atomic::Ordering::Relaxed))
-            .map_err(|e| Error::invalid("interrupt_handler", e.to_string()))?;
+        let interrupt = format_cli::interrupt::command()?;
         let mapping = report_map::compile(
             &map_capture(
                 args.get("--mapping")?,

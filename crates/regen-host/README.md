@@ -1,62 +1,37 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Generic native current-state host
 
+> [!NOTE]
+> This package is the storage library in the ReGen suite. For the `regen` command, install [`regen-cli`](../regen-cli/README.md) with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
+
+Store a registered model's current state and reconcile an interrupted write
+against its previous head. Use `regen-state::Registry` and `PureModel` with a
+memory store for temporary state or a JSON file for persistence. YAML and SQLite
+are independent features. The `delegated` backend is reserved.
+
 ## Scope and evidence
 
-This crate coordinates one current-state store with the existing byte-observed
-`regen-state::Registry` and `PureModel`. It is not a workflow executor, archive,
-SQL connector, SDK, HTTP server, session service, effect grant or CritX engine
-transaction. The reserved frozen `delegated` backend is not implemented here.
-Memory is explicitly nondurable. JSON is always available; YAML and SQLite are
-independent optional features with no web or async runtime dependency.
+Keep the last observed head independently of the store. A cold read tells you
+what is stored now; only a separate anchor lets you check continuity. If a
+write has an uncertain outcome, retain the original request and use `reconcile`
+before considering another mutation.
 
-Durability depends on the storage backend and platform. Test the chosen combination before relying on it.
+Durability depends on the storage backend and platform. Test the chosen
+combination before relying on it.
 
 ## Composition
 
-- `Host<B: Store>`: named `Initialization` inputs, anchored `read`, `mutate`,
-  same-request `reconcile`, explicit `resolve_uninstalled`, quiescent `export`
-  and `import`.
-- `Authentication`: the embedding host independently checks real native
-  principal/session/capability/issuance/revocation/clock observations. Neither a
-  wire actor/session correlation string nor an object deserialized from a request
-  can supply `NativeObservation`. Administrative operations have a separate seam:
-  `Read` authorizes current state plus its complete receipt inventory; `Export`
-  separately authorizes the quiescent exact-head export.
-- `model::Models`: an already admitted `Registry`, selected complete resources
-  and actual `ArtifactReader`. Validation, reduction, public `project` and
-  operand-bearing `snapshot` reuse ordinary registered calls and declared outputs,
-  not a second evaluator or schema-ID oracle. Both read APIs return owning
-  `ObservedModelOutput { document, bytes }`, require completed results and retain
-  the exact input state with `semantic_changed=false`. Project accepts only state;
-  Snapshot requires a real schema-bound command and accepts an optional exact
-  prior model snapshot collection. All inputs bind observed bytes and selected
-  schemas/limits; retained prior bytes must use the model's snapshot schema.
-  Input IDs must remain disjoint from declared outputs and resources. To reuse an
-  emitted snapshot with the same fixed output declarations, explicitly capture
-  its unchanged bytes under a caller-owned input handle using `model::document`;
-  do not pass its output-port ID back as an input. A no-op preserves the exact
-  supplied prior input document, with no hidden alias rewriting by the helper.
-  Emitted buffers are moved, not cloned; retaining a borrowed unchanged prior
-  needs one owning copy. Neither API writes store state, receipts, or a Head.
-  The returned snapshot collection is **not** a frozen `regen.snapshot/1` wrapper;
-  a consumer must separately bind that wrapper to the captured Head, model,
-  recipe and semantic dependencies through `revisions::validate_snapshot_binding`.
-- `backend::Store`: bounded native transaction, read-only reconciliation and
-  explicit non-executing recovery. Candidate preparation and the physical
-  `before_install` admission callback run under the same cooperating native lock.
-  The callback is checked after serialization/staging and immediately before
-  memory replacement, file rename or SQLite commit. Native callers implementing
-  this trait must preserve that ordering; low-level backend access is trusted
-  embedding code, not a remotely exposed authority surface.
-  Reconciliation first admits the exact original request bytes, full expected head,
-  native actor/session and installed receipt under that same lock; fresh native
-  authority is required before cleanup. A locator alone cannot authorize cleanup.
-  Wrong-workspace requests do not receive current or pending heads in responses
-  or backend failures.
-- `backend::Memory`, `file::FileStore`, optional `sqlite::Sqlite`: same host API.
-- `time::Clock`, `Budget`, caller cancellation and `file::Faults`: explicit time,
-  one fixed transaction deadline, bounded lock wait and fault-boundary seams.
+Use `Host<B: Store>` with `backend::Memory`, `file::FileStore` or the optional
+`sqlite::Sqlite`. All three support named `Initialization` inputs, anchored
+`read`, `mutate`, same-request `reconcile`, explicit `resolve_uninstalled` and
+quiescent `export` and `import`.
+
+Through `Authentication`, the embedding host independently checks the native
+principal, session, capability, issuance, revocation and clock observations.
+Neither an actor or session string on the wire nor a deserialized request
+can supply `NativeObservation`. Authorize administrative operations separately:
+`Read` covers current state and its complete receipt inventory; `Export` covers
+a quiescent export at an exact head.
 
 The owning frozen wire is in `regen-state::store`; matching borrowed declarations
 and callback views are in `regen-state::store_contracts`. Required nullable members
@@ -70,6 +45,45 @@ boot/generation observations; it is not a network session, TLS authenticator or
 human-presence check. Historical-session admission after issuer restart is an
 embedding policy decision, separate from the new issuer's live-window generation.
 
+### Project state and reuse snapshots
+
+Supply `model::Models` with an admitted `Registry`, the complete selected
+resources and an `ArtifactReader`. Validation, reduction, `project` and `snapshot`
+use registered calls and declared outputs. `project` accepts only state.
+`snapshot` requires a schema-bound command and optionally accepts a prior
+collection under the model's snapshot schema. Bind all inputs to observed
+bytes and the selected schemas and limits.
+
+Both read APIs require completed results, retain the exact input state with
+`semantic_changed=false` and return owning `ObservedModelOutput { document, bytes }`.
+Neither writes store state, receipts or a Head. Emitted buffers move to the
+caller; retaining an unchanged borrowed prior requires one owning copy.
+
+Keep input IDs distinct from declared outputs and resources. To reuse a snapshot
+with the same output declarations, capture its unchanged bytes under a caller-owned
+input handle with `model::document`; do not pass the output-port ID back as input.
+A no-op preserves the supplied prior document exactly. The returned collection
+is not a frozen `regen.snapshot/1` wrapper. Bind that wrapper separately to the
+captured Head, model, recipe and semantic dependencies through
+`revisions::validate_snapshot_binding`.
+
+### Implement a storage backend
+
+`backend::Store` provides bounded transactions, read-only reconciliation and
+explicit recovery without executing the command. Keep low-level access inside
+trusted native code. Use `time::Clock`, `Budget`, caller cancellation and
+`file::Faults` for one transaction deadline, bounded lock wait and fault injection.
+
+Prepare the candidate and check `before_install` under the same cooperating
+native lock. Run the callback after serialization and staging, immediately
+before memory replacement, file rename or SQLite commit.
+
+Under that same lock, reconciliation first checks the original request bytes,
+full expected head, native actor and session, and installed receipt. Cleanup
+requires fresh native authority; a locator alone is insufficient. Neither a
+response nor a backend failure may disclose current or pending heads to a
+request for the wrong workspace.
+
 ## Commit and request identity
 
 `Head.head_sha256` uses the existing `regen.state.head/1` body rule, excluding only
@@ -80,19 +94,22 @@ substrings are not the receipt identity. A committed receipt holds the old
 `expected_head` and a noncircular `CommittedState`, never the resulting full Head.
 Whole authored bytes, complete head and receipts are installed together.
 
-Authored and metadata revisions are distinct. Real no-op, rejection or stale-CAS
-conflict can retain a receipt and advance metadata without advancing authored
-revision. The model's own counters and rendering/installation counters are not
-borrowed as store revisions. Recorded commit receipts truthfully say
-`readback=not_observed` and `render=not_requested`: an immutable receipt cannot be
-rewritten after observing its own enclosing commit. The separate host response
-reports exact native readback of a candidate installed by **that invocation**.
-Historical receipt lookup/reconciliation and pre-install conflicts report
-`readback_observed=false`; receipt presence does not claim that an old committed
-state is still current. Rendering is not performed here and rendering failure
-cannot roll back an authored state commit.
-Memory commits report `readback_observed=false`: replacing the in-process value
-is not a separate native byte readback.
+A no-op, rejection or stale compare-and-swap (CAS) conflict can retain a receipt
+and advance metadata without advancing the authored revision. Model, rendering
+and installation counters remain separate from store revisions.
+
+Recorded commit receipts say `readback=not_observed` and `render=not_requested`.
+An immutable receipt cannot record the later readback of its own enclosing
+commit. Look in the host response for exact native readback of the candidate
+installed by **that invocation**. Rendering happens separately; a rendering
+failure cannot roll back an authored state commit.
+
+Historical receipt lookup, reconciliation and pre-install conflicts report
+`readback_observed=false`. A receipt does not establish that the recorded state
+is still current. Memory commits also report `readback_observed=false` because
+replacing the in-process value performs no separate native byte readback.
+
+### Check continuity before reusing a request
 
 CAS compares workspace, epoch, lineage, entire model identity and full expected
 head. Independent continuity anchors detect lower revisions, same-revision
@@ -101,12 +118,14 @@ without an independently retained anchor does not establish global rollback
 protection or ancestry through unseen history. A self-consistent hash is not an
 authentication signature.
 
-Dedup keys are workspace/epoch/request ID plus exact original command bytes and
-independently observed actor/session byte bindings. Native authentication and any
-independently supplied continuity anchor are checked before duplicate lookup.
-Same binding returns the original recorded disposition before live-window or
-model re-evaluation; changed binding conflicts without executing or overwriting
-that receipt. Receipt capacity is at most 4096, with explicit
+To identify a duplicate, the host checks workspace, epoch and request ID along
+with the exact original command bytes and independently observed actor and
+session bindings. Native authentication and any independent continuity anchor
+precede duplicate lookup. A match returns the recorded disposition before
+live-window checks or model reevaluation. A changed binding causes a conflict
+without executing the command or overwriting the receipt.
+
+The store retains at most 4096 receipts, with explicit
 24-hour `recorded_at`/`retain_until` bounds. Expired records are removed only during
 a later successful metadata transaction; idle storage is not a timed erasure
 service. Young records are never evicted to make room. The whole-envelope limit
@@ -126,11 +145,19 @@ absence is not evidence that no mutation occurred.
 
 ## Limits and byte custody
 
-Ceilings are state 8 MiB, raw command 1 MiB, snapshot/projection 8 MiB, complete
-stored envelope and each pending marker 16 MiB, depth 64, lock wait 2 seconds and
-transaction 5 seconds. `Limits` may lower these ceilings. Pending-marker admission
-includes both heads and the complete original receipt; the longest phase is
-admitted before marker creation, and phase updates reuse the bounded buffer.
+Use `Limits` to lower any of these ceilings:
+
+| Resource | Ceiling |
+| --- | --- |
+| State, snapshot or projection | 8 MiB each |
+| Raw command | 1 MiB |
+| Complete stored envelope or pending marker | 16 MiB each |
+| Depth | 64 |
+| Lock wait | 2 seconds |
+| Transaction | 5 seconds |
+
+The host budgets each pending marker for both heads, the complete original
+receipt and the longest phase before creation. Phase updates reuse that buffer.
 The frozen state-rejection limit of 128 diagnostics is selected before invoking
 the model; admitted diagnostics are retained exactly, not silently dropped or
 truncated. Input lengths precede domain decoding; bounded
@@ -139,6 +166,8 @@ EOF and post-read custody. Metadata has its own bounded control budget rather
 than treating model resource declarations as domain commands. The original
 transaction deadline is retained through model evaluation, native staging,
 physical admission and readback; expensive work does not create a fresh deadline.
+
+### Account for the encoded envelope
 
 The closed `regen.host.storage/1` leaf contains schema version 1, the unchanged
 `regen.state/1` envelope, exact state artifact bytes and exact receipt byte custody.
@@ -180,6 +209,8 @@ An installed non-executing recovery therefore carries its reconciliation receipt
 not the superseded uninstalled mutation disposition. Uncertain mutation results retain the exact
 candidate/phase/locator instead of reporting unconditional failure or success.
 
+### Reconcile an uncertain mutation
+
 1. Query **the same original request** with `reconcile`, not a mutation retry.
 2. If the installed candidate matches, readback/cleanup can finish and the original
    receipt is returned unchanged.
@@ -203,15 +234,18 @@ If corruption destroys the only original binding, this library cannot invent
 that evidence or automatically recover authority. Preserve the root and trusted
 external evidence for the embedding recovery owner.
 
-This is **not** hostile-directory race protection: no descriptor-relative
-`openat`/`O_NOFOLLOW` security claim is made, and a hostile process able to replace
-roots/locks or edit files violates the exclusive-root assumption. Native locks,
-rename-over-existing, file/directory sync, filesystem/hardware caches and process
-crash behavior differ by OS/filesystem. Unsupported operations fail visibly.
-Cancellation/deadlines are checked between native operations and SQLite steps;
-they cannot preempt a blocked kernel syscall or guarantee hard real-time latency.
-There is no universal crash-durability, power-loss, network-filesystem or
-multi-host-consensus claim. Qualification must name the actual OS/filesystem.
+### Select the platform for durability checks
+
+Use an exclusive root. The path checks do not provide descriptor-relative
+`openat`/`O_NOFOLLOW` protection against processes that replace roots or locks
+or edit files. Locks, replacement, file and directory sync, caches and crash
+behavior vary by OS and filesystem. Unsupported operations fail visibly.
+
+Cancellation and deadline checks run between native operations and SQLite
+steps. They cannot preempt a blocked kernel call or guarantee hard real-time
+latency. Name the OS and filesystem in qualification results; local tests do
+not establish power-loss recovery, network filesystem behavior or consensus
+across hosts.
 
 ## SQLite feature
 
@@ -344,15 +378,17 @@ rollback anchor or a backup/history service.
 Run the state and backend tests, then build the example:
 
 ```sh
-cargo +1.100.0 test --locked --offline -p regen-host --no-default-features --test current_state consumer_
-cargo +1.100.0 test --locked --offline -p regen-host --all-features --test current_state consumer_
-cargo +1.100.0 test --locked --offline -p regen-state
-cargo +1.100.0 test --locked --offline -p regen-host --all-features
-cargo +1.100.0 clippy --locked --offline -p regen-host --all-targets --all-features -- -D warnings
-cargo +1.100.0 build --locked --offline --release -p regen-host --all-features --example current_state
+cargo +1.100.1 test --locked --offline -p regen-host --no-default-features --test current_state consumer_
+cargo +1.100.1 test --locked --offline -p regen-host --all-features --test current_state consumer_
+cargo +1.100.1 test --locked --offline -p regen-state
+cargo +1.100.1 test --locked --offline -p regen-host --all-features
+cargo +1.100.1 clippy --locked --offline -p regen-host --all-targets --all-features -- -D warnings
+cargo +1.100.1 build --locked --offline --release -p regen-host --all-features --example current_state
 ```
 
-For an actual local smoke, supply three existing exclusive directories:
+### Transfer a state and reject a stale head
+
+For a local check, supply three existing exclusive directories:
 `SOURCE_ROOT`, `DESTINATION_ROOT`, and a separate `ARTIFACT_ROOT`; also supply
 `TOOLCHAIN_OBSERVATION`. Choose one `BACKEND` (`json`, `yaml` or `sqlite`) for
 the whole sequence. Repeat with fresh roots to observe another backend. These
@@ -396,6 +432,8 @@ unchanged source payload, destination workspace `destination`, imported channels
 `[23,0]` and title `local source`, and an empty destination receipt inventory.
 Reopen after the rejected stale import and compare with `imported-read.json`;
 do not treat a command's failure alone as proof of unchanged state.
+
+### Interpret the test results
 
 Focused `consumer_` regressions invoke this same argument parser and native
 consumer path, covering reuse, explicit empty/quiescent/head inputs, exact export,

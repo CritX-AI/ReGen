@@ -4,8 +4,8 @@ use super::graph::{Graph, member, string};
 use crate::{
     json::{self, Kind},
     requirements::view::{
-        Attribute, Content, Document, Item, Link, Member, Node, Residue, Spanned, TextNode, Title,
-        Value, View,
+        Attribute, Content, Document, Footprint, Item, Link, Member, Node, Residue, Spanned,
+        TextNode, Title, Value, View,
     },
 };
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
@@ -368,8 +368,15 @@ fn outline(
     children: &BTreeMap<Option<usize>, Vec<usize>>,
     items: &BTreeMap<usize, Spanned<String>>,
     i: usize,
+    charge: &mut impl FnMut(u64) -> Result<()>,
 ) -> Result<Node> {
     let n = graph.node(i)?;
+    let names = ["declaredName", "declaredShortName"]
+        .into_iter()
+        .filter_map(|field| n.get(field))
+        .map(|field| field.span.len())
+        .sum::<usize>();
+    charge((4 * size_of::<Node>() + names + items.get(&i).map_or(0, |id| id.value.len())) as u64)?;
     let mut residue = Vec::new();
     let content = if let Some(id) = items.get(&i) {
         Content::Item(id.clone())
@@ -389,7 +396,7 @@ fn outline(
             .get(&Some(i))
             .into_iter()
             .flatten()
-            .map(|&j| outline(graph, children, items, j))
+            .map(|&j| outline(graph, children, items, j, charge))
             .collect::<Result<_>>()?,
         residue,
     })
@@ -510,6 +517,7 @@ fn items(
     cancel: &dyn Cancellation,
     charge: &mut impl FnMut(u64) -> Result<()>,
 ) -> Result<Vec<Item>> {
+    charge((index.ids.len() * size_of::<Item>()) as u64)?;
     let mut items = Vec::with_capacity(index.ids.len());
     for &i in &graph.order {
         let Some(id) = index.ids.get(&i) else {
@@ -589,7 +597,7 @@ fn items(
             }
             attrs.push(Attribute { name: title, value });
         }
-        items.push(Item {
+        let item = Item {
             id: id.clone(),
             kind: Some(Spanned::new(
                 kind(class).unwrap_or_default().into(),
@@ -599,26 +607,31 @@ fn items(
             text: has_documentation.then_some(body),
             attributes: attrs,
             residue,
-        });
+        };
+        charge(item.footprint() as u64)?;
+        items.push(item);
     }
     Ok(items)
 }
 
+/// What the projection's graph keeps an element (`graph::Graph`): its node, identifier entry, parent and order.
+const GRAPH_BYTES: u64 = 128;
 pub(super) fn view(
     capture: bool,
     doc: &json::Document<'_>,
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<View> {
-    let mut available = limits.memory_bytes.saturating_sub(doc.storage_bytes());
+    let mut budget = crate::source::Budget::new(limits, cancel, doc.storage_bytes())?;
     let mut charge = |n: u64| {
-        available = available
-            .checked_sub(n)
-            .ok_or_else(|| Error::limit("SysML JSON projection storage"))?;
-        Ok::<_, Error>(())
+        budget.charge_named(
+            usize::try_from(n).unwrap_or(usize::MAX),
+            "SysML JSON projection storage",
+        )
     };
-    charge((doc.source().len() as u64).saturating_mul(3))?;
-    charge((doc.root().array().map_or(0, <[_]>::len) as u64).saturating_mul(512))?;
+    // The graph keeps a reference, an identifier entry, a parent and a place an element; the view is charged as each
+    // part of it is projected.
+    charge((doc.root().array().map_or(0, <[_]>::len) as u64).saturating_mul(GRAPH_BYTES))?;
     let graph = Graph::read(doc.root(), limits, cancel)?;
     let mut view = View::default();
     let mut index = index(&graph, limits, cancel, &mut charge)?;
@@ -635,8 +648,19 @@ pub(super) fn view(
         }
     };
     for &i in children.get(&None).into_iter().flatten() {
-        let mut node = outline(&graph, &children, &ids, i)?;
+        let mut node = outline(&graph, &children, &ids, i, &mut charge)?;
         if matches!(graph.class(i)?, "Package" | "LibraryPackage") {
+            charge(
+                (4 * size_of::<Document>()
+                    + graph
+                        .node(i)?
+                        .get("declaredName")
+                        .map_or(0, |n| n.span.len())
+                    + graph
+                        .node(i)?
+                        .get("declaredShortName")
+                        .map_or(0, |n| n.span.len())) as u64,
+            )?;
             flush(&mut loose, &mut view);
             let n = graph.node(i)?;
             view.documents.push(Document {
@@ -651,6 +675,9 @@ pub(super) fn view(
                 ..Document::default()
             });
         } else {
+            if loose.is_empty() {
+                charge((4 * size_of::<Document>() + size_of::<Member>() + 4) as u64)?;
+            }
             loose.push(node);
         }
     }
@@ -660,9 +687,18 @@ pub(super) fn view(
         return Ok(view);
     }
     // Keep one ordered source object per element, including members the projection never interprets.
-    let mut elements = Vec::new();
-    for n in doc.root().array()? {
-        let mut bytes = Vec::new();
+    let rows = doc.root().array()?;
+    charge((rows.len() * size_of::<Residue>()) as u64)?;
+    let mut elements = Vec::with_capacity(rows.len());
+    for n in rows {
+        // Compact JSON cannot exceed the source spelling of the value. Retain
+        // that capacity while the ordered copy is part of the view.
+        let capacity = n
+            .span
+            .len()
+            .min(usize::try_from(limits.output_bytes).unwrap_or(usize::MAX));
+        charge(capacity as u64)?;
+        let mut bytes = Vec::with_capacity(capacity);
         json::Value::Source(n).write_json(&mut bytes, limits.output_bytes)?;
         let raw = String::from_utf8(bytes).map_err(|e| Error::invalid("utf8", e.to_string()))?;
         elements.push(Residue::String(Spanned::new(raw, n.span.clone())));

@@ -12,6 +12,8 @@ use regen_core::{
     Result, StreamHandle, contracts::*,
 };
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+pub(crate) mod decisions;
 mod mapping;
 mod mapping_carriers;
 mod policy;
@@ -20,11 +22,44 @@ mod units;
 pub struct FormatProvider<'a> {
     descriptor: &'a AdapterDescriptor<'a>,
     profile: Profile,
+    /// Only a per-unit dispositions or provenance writer sets this at its declared byte limit.
+    #[doc(hidden)]
+    pub per_unit_overflow: Option<&'a AtomicBool>,
+    /// Set after the primary output and inventory, before addressing the optional records.
+    #[doc(hidden)]
+    pub records_started: Option<&'a AtomicBool>,
+    /// Counts the record work of a run: `[0]` each record stream begun (an inventory, dispositions,
+    /// provenance, a unit table) and each record model built, `[1]` each value written into one of those
+    /// streams. A run that declares no record leaves both at zero.
+    #[doc(hidden)]
+    pub audit: Option<&'a [AtomicU64; 2]>,
+    /// Writes the compact rows a complete run record requires. Between profiles without a typed-value
+    /// address model the rows state units by occurrence: a carried value names the output's root value,
+    /// and the run is refused where the output's unit table holds none (otherwise such a run is refused
+    /// as before). Every output unit is the location of an edge of its own: where nobody resolved its
+    /// origin, the edge's source states that, instead of the edge leaving the unit unnamed.
+    #[doc(hidden)]
+    pub complete_rows: bool,
+    /// Counts each source unit's outcome where it is decided, for a summary: the decision of a record's
+    /// dispositions runs, and no row, table or record stream is written unless one is declared.
+    pub tally: Option<&'a crate::records::Tally>,
+    /// The path the run takes, chosen by the embedding before anything is read ([`RunPath`]). On the plain path a
+    /// parse checks the artifact with its reader alone ([`crate::check`]) and a serialization writes its result
+    /// alone: no inventory, unit reference, record, address index or output digest is built, and no ceiling on
+    /// source units applies. A plain provider refuses a declared record, inventory or tally instead of building
+    /// one. The default is the evidence path, which is what every provider was before.
+    pub path: RunPath,
+    /// The run's slot for what a plain check read ([`crate::Handoff`]): the check of the source artifact leaves its
+    /// validated view there and the conversion of that artifact takes it. The embedding owns it for one run.
+    pub handoff: Option<&'a crate::Handoff>,
     #[cfg(feature = "html-convert")]
     pub html: Option<&'a dyn crate::html_conversion::Reader>,
+    #[cfg(feature = "sql")]
+    pub sql: Option<&'a dyn crate::sql::Codec>,
     #[cfg(feature = "yaml")]
     saphyr: bool,
 }
+
 impl std::fmt::Debug for FormatProvider<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FormatProvider")
@@ -44,8 +79,17 @@ impl<'a> FormatProvider<'a> {
         Ok(Self {
             descriptor,
             profile,
+            per_unit_overflow: None,
+            records_started: None,
+            audit: None,
+            complete_rows: false,
+            tally: None,
+            path: RunPath::Evidence,
+            handoff: None,
             #[cfg(feature = "html-convert")]
             html: None,
+            #[cfg(feature = "sql")]
+            sql: None,
             #[cfg(feature = "yaml")]
             saphyr: false,
         })
@@ -61,8 +105,17 @@ impl<'a> FormatProvider<'a> {
         Ok(Self {
             descriptor,
             profile: Profile::Yaml,
+            per_unit_overflow: None,
+            records_started: None,
+            audit: None,
+            complete_rows: false,
+            tally: None,
+            path: RunPath::Evidence,
+            handoff: None,
             #[cfg(feature = "html-convert")]
             html: None,
+            #[cfg(feature = "sql")]
+            sql: None,
             saphyr: true,
         })
     }
@@ -111,6 +164,15 @@ impl<'a> FormatProvider<'a> {
         let declarations = declarations(context)?;
         // The resources a requirements format reads beside the artifact, by the role the run binds them under.
         let resource = |role: &str| -> Result<Option<Vec<u8>>> {
+            // A dump's table mapping may be as large as the schema it describes.
+            #[cfg(feature = "sql")]
+            let maximum = if role == "sql-tables" {
+                crate::sql::MAPPING_BYTES.max(limits.control_bytes)
+            } else {
+                limits.control_bytes
+            };
+            #[cfg(not(feature = "sql"))]
+            let maximum = limits.control_bytes;
             let mut found = invocation
                 .resources
                 .resources
@@ -118,9 +180,7 @@ impl<'a> FormatProvider<'a> {
                 .filter(|resource| resource.artifact.role.0 == role);
             match (found.next(), found.next()) {
                 (None, _) => Ok(None),
-                (Some(resource), None) => {
-                    read(context, resource.artifact, limits.control_bytes).map(Some)
-                }
+                (Some(resource), None) => read(context, resource.artifact, maximum).map(Some),
                 _ => Err(Error::invalid(
                     "format_resources",
                     format!("more than one resource has the role {role}"),
@@ -136,13 +196,43 @@ impl<'a> FormatProvider<'a> {
         );
         // What a conversion states it dropped under a named policy; recorded with the units below.
         let exclusions = crate::Exclusions::default();
+        // Only a run that writes records, or counts their outcomes, collects what a conversion states it dropped
+        // or moved.
+        let recorded = self.tally.is_some()
+            || declarations.iter().any(|declared| {
+                matches!(declared.role.as_str(), "dispositions" | "provenance")
+                    || declared.role == crate::records::SOURCE_UNITS_ROLE
+                    || declared.role == crate::records::OUTPUT_UNITS_ROLE
+                    || declared.role == "source-units"
+            });
+        #[cfg(feature = "sql")]
+        let tables = resource("sql-tables")?;
         let bound = crate::Context {
             #[cfg(feature = "html-convert")]
             html: self.html,
+            #[cfg(feature = "sql")]
+            sql: crate::sql::Context {
+                codec: self.sql,
+                options: crate::sql::Options {
+                    tables: tables.as_deref(),
+                    strict: match resource("sql-strict")?.as_deref() {
+                        None => false,
+                        Some(b"true") => true,
+                        Some(_) => {
+                            return Err(Error::invalid(
+                                "sql_options",
+                                "expected sql-strict resource to contain true",
+                            ));
+                        }
+                    },
+                },
+            },
             needs_configuration: needs_configuration.as_deref(),
             mapping: requirements_mapping.as_deref(),
             loss: requirements_loss.as_deref(),
-            excluded: Some(&exclusions),
+            excluded: recorded.then_some(&exclusions),
+            // Set per artifact below, where a plain run hands a check's reading to its conversion.
+            handoff: None,
         };
         match *invocation.operation.operation {
             Operation::Parse | Operation::Index => {
@@ -195,12 +285,16 @@ impl<'a> FormatProvider<'a> {
                 check_profile(input.profile, self.profile.id(), profiles_digest)?;
                 *error_source = Some(input);
                 let bytes = read(context, input, limits.stream_bytes)?;
-                if let Some(declaration) = declarations.iter().find(|d| d.role == "source-units") {
+                if self.path == RunPath::Evidence
+                    && let Some(declaration) =
+                        declarations.iter().find(|d| d.role == "source-units")
+                {
                     let mut stream = Report::begin(
                         declaration,
                         sink,
                         limits.report_bytes,
                         context.cancellation,
+                        self.audit,
                     )?;
                     stream.write(b"[")?;
                     let mut first = true;
@@ -225,36 +319,57 @@ impl<'a> FormatProvider<'a> {
                     result?;
                     stream.write(b"]")?;
                     stream.finish()?;
+                } else if self.path == RunPath::Plain {
+                    // A plain conversion's check: the reader alone, under the plain path's limits. It inventories
+                    // nothing, so it refuses to be asked for units.
+                    if extract
+                        || declarations
+                            .iter()
+                            .any(|declared| declared.role == "source-units")
+                    {
+                        return Err(Error::invalid(
+                            "format_output",
+                            "a plain conversion checks an artifact and reports nothing about it",
+                        ));
+                    }
+                    // The check of the source artifact leaves what it read for its conversion; an output's is dropped.
+                    #[cfg(feature = "requirements")]
+                    let bound = crate::Context {
+                        handoff: self
+                            .handoff
+                            .filter(|_| input.role.0 == "source")
+                            .map(|slot| crate::Handed {
+                                verified: Some(input.sha256.0),
+                                ..slot.bind(&bytes)
+                            }),
+                        ..bound
+                    };
+                    crate::check(
+                        self.profile,
+                        &bytes,
+                        &bound,
+                        &RunPath::Plain.limits(limits),
+                        context.cancellation,
+                    )?;
                 } else {
                     if extract {
                         return Err(Error::missing(
                             "index requires a bound source-units report declaration",
                         ));
                     }
-                    // Nothing is reported: the artifact is read to its end. Above the size of per-unit records its
-                    // leaves and syntax are counted as the groups a record of it states, so the unit limit bounds
-                    // its typed values and not its characters.
-                    if bytes.len() > crate::records::PER_UNIT_SOURCE_BYTES {
-                        crate::source_units_grouped(
-                            self.profile,
-                            &bytes,
-                            &bound,
-                            input.id.0,
-                            limits,
-                            context.cancellation,
-                            |_| Ok(()),
-                        )?;
-                    } else {
-                        crate::source_units_in(
-                            self.profile,
-                            &bytes,
-                            &bound,
-                            input.id.0,
-                            limits,
-                            context.cancellation,
-                            |_| Ok(()),
-                        )?;
-                    }
+                    // Nothing is reported: the artifact is read to its end and its units are counted against the
+                    // unit limit, without building a unit reference. Above the size of per-unit records its leaves
+                    // and syntax are counted as the groups a record of it states, so the unit limit bounds its
+                    // typed values and not its characters.
+                    crate::source_units_checked(
+                        self.profile,
+                        &bytes,
+                        &bound,
+                        bytes.len() > crate::records::PER_UNIT_SOURCE_BYTES,
+                        input.id.0,
+                        limits,
+                        context.cancellation,
+                    )?;
                 }
                 Ok(())
             }
@@ -343,8 +458,14 @@ impl<'a> FormatProvider<'a> {
                     comparison_artifacts: invocation.inputs,
                     expected_relation: None,
                 };
-                let mut report =
-                    Report::begin(declaration, sink, limits.report_bytes, context.cancellation)?;
+                // A comparison's result is the operation's product, not a record of it.
+                let mut report = Report::begin(
+                    declaration,
+                    sink,
+                    limits.report_bytes,
+                    context.cancellation,
+                    None,
+                )?;
                 report.json(&result)?;
                 report.finish()
             }
@@ -372,11 +493,24 @@ impl<'a> FormatProvider<'a> {
                     root.field("unsupported")?.constant("reject")?;
                     binding_equal(root.field("profile")?, invocation.operation.profile)?;
                     final_newline = root.field("final_newline")?.boolean()?;
+                    let (contract_id, contract) = crate::conversion_contract(
+                        profile_from_id(
+                            invocation
+                                .inputs
+                                .first()
+                                .ok_or_else(|| Error::missing("serialization input"))?
+                                .profile
+                                .id
+                                .0,
+                            self.profile,
+                        )?,
+                        self.profile,
+                    );
                     let (_, mode) = bound_document(
                         context,
                         root.field("conversion_policy")?,
-                        "urn:regen:formats:conversion:1",
-                        crate::CONVERSION_SCHEMA_BYTES,
+                        contract_id,
+                        contract,
                         |policy| {
                             policy.closed(&["format", "mode"])?;
                             policy
@@ -497,20 +631,111 @@ impl<'a> FormatProvider<'a> {
                     ));
                 }
                 *error_source = Some(input);
-                let output = if *invocation.operation.operation == Operation::Serialize {
+                // A plain run declares its result alone and states no exclusion, before anything is read.
+                if self.path == RunPath::Plain && (declarations.len() != 1 || self.tally.is_some())
+                {
+                    return Err(Error::invalid(
+                        "format_output",
+                        "a plain conversion declares its result alone and writes no record",
+                    ));
+                }
+                let run_limits = self.path.limits(limits);
+                // A plain conversion takes what the check of this artifact read, where the run's slot holds it.
+                #[cfg(feature = "requirements")]
+                let bound = crate::Context {
+                    handoff: self
+                        .handoff
+                        .filter(|_| self.path == RunPath::Plain)
+                        .map(|slot| crate::Handed {
+                            verified: Some(input.sha256.0),
+                            ..slot.bind(&source)
+                        }),
+                    ..bound
+                };
+                // In grouped JSON normalization all typed occurrences precede the spelling
+                // groups and the writer preserves their order. Only the depth cut of the
+                // provenance edges is needed; do not build two address maps to recover it.
+                let aligned = source_profile == Profile::Json
+                    && self.profile == Profile::Json
+                    && conversion == "same-profile"
+                    && source.len() > crate::records::PER_UNIT_SOURCE_BYTES
+                    && invocation.evaluation.equivalence.trivia == EquivalencePolicyTrivia::Ignored
+                    && invocation.evaluation.equivalence.number
+                        != EquivalencePolicyNumber::IeeeBits
+                    && declarations
+                        .iter()
+                        .any(|d| d.role == crate::records::SOURCE_UNITS_ROLE);
+                let mut deep = Vec::new();
+                let output = if aligned {
+                    let mut out = Vec::new();
+                    let mut depth = 0;
+                    // Source bytes, syntax root and document root occupy slots 0 through 2.
+                    deep.extend([false; 3]);
+                    crate::json::stream_with(
+                        &source,
+                        &run_limits,
+                        context.cancellation,
+                        Some(&mut out),
+                        run_limits.output_bytes,
+                        &mut |event, budget| {
+                            use crate::json::Event;
+                            if matches!(event, Event::Close { .. }) {
+                                depth -= 1;
+                                return Ok(());
+                            }
+                            if deep.len() as u64 >= run_limits.units {
+                                return Err(Error::limit("source unit population"));
+                            }
+                            budget.push(&mut deep, depth > 2)?;
+                            if matches!(event, Event::Open { .. }) {
+                                depth += 1;
+                            }
+                            Ok(())
+                        },
+                    )?;
+                    crate::finish_lines(
+                        out,
+                        final_newline,
+                        source.len(),
+                        &run_limits,
+                        context.cancellation,
+                    )?
+                } else if *invocation.operation.operation == Operation::Serialize {
                     conversion_bytes(
                         &conversion,
                         self.profile,
                         source_profile,
                         &source,
                         &bound,
-                        limits,
+                        &run_limits,
                         context.cancellation,
                         final_newline,
                     )?
                 } else {
-                    crate::render_markdown(self.profile, &source, limits, context.cancellation)?
+                    crate::render_markdown(
+                        self.profile,
+                        &source,
+                        &run_limits,
+                        context.cancellation,
+                    )?
                 };
+                // A plain conversion writes its result and is done: the host stages and digests it for installation,
+                // under the output ceiling the conversion's holding declares.
+                if self.path == RunPath::Plain {
+                    if let Some(ceiling) = crate::holding(&conversion, source_profile, self.profile)
+                        .ceilings(RunPath::Plain, limits)
+                        .output
+                    {
+                        ceiling.admit(output.len() as u64, "serialized output bytes")?;
+                    }
+                    declaration.with_view(|d| -> Result<()> {
+                        let mut sink = sink.borrow_mut();
+                        let handle = sink.begin(d).map_err(sink_error)?;
+                        sink.write(handle, &output).map_err(sink_error)?;
+                        sink.end(handle).map_err(sink_error)
+                    })?;
+                    return check_cancel(context.cancellation);
+                }
                 let metadata = ArtifactStorage::capture(
                     &declaration.id,
                     &declaration.role,
@@ -544,52 +769,23 @@ impl<'a> FormatProvider<'a> {
                             disclosures: &[],
                             source_carrying_codec: &Bool(false),
                         };
-                        let mut stream =
-                            Report::begin(report, sink, limits.report_bytes, context.cancellation)?;
+                        let mut stream = Report::begin(
+                            report,
+                            sink,
+                            limits.report_bytes,
+                            context.cancellation,
+                            self.audit,
+                        )?;
                         stream.json(&inventory)?;
                         stream.finish()
                     })?;
                 }
-                let stated = exclusions.take_stated();
-                // What the conversion states it moved to another address of its output, by the address in the source.
-                #[allow(unused_mut)]
-                let mut moves = exclusions.take_moved();
-                #[cfg(debug_assertions)]
-                if let Some(supplied) = crate::supplied_moves() {
-                    moves.clear();
-                    for (from, to, rule) in supplied {
-                        moves.entry(from).or_default().push((to, rule));
-                    }
-                }
-                // The rule table of the conversion: the rules that rewrite the value they carry, and the kinds with one
-                // excluding row of their own, which a value excluded with a value above it takes.
-                let rules = crate::rules::adapter(&conversion, source_profile, self.profile);
-                let own_rules: Vec<(&'static [&'static str], usize)> =
-                    rules.map_or_else(Vec::new, |table| {
-                        let excluding = || {
-                            table.rules.iter().enumerate().filter(|(_, rule)| {
-                                rule.universe == "typed_values"
-                                    && rule.effect == crate::rules::Effect::Excluded
-                            })
-                        };
-                        excluding()
-                            .filter_map(|(index, rule)| {
-                                rule.source
-                                    .filter(|kind| {
-                                        excluding()
-                                            .filter(|(_, other)| other.source == Some(*kind))
-                                            .count()
-                                            == 1
-                                    })
-                                    .map(|kind| (kind, index))
-                            })
-                            .collect()
-                    });
+
                 // A named policy is bound by the loss selection the run supplied, else by the bytes of the conversion contract.
                 let stated_digest = regen_core::sha256(
                     requirements_loss
                         .as_deref()
-                        .unwrap_or(crate::CONVERSION_SCHEMA_BYTES),
+                        .unwrap_or(crate::conversion_contract(source_profile, self.profile).1),
                 );
                 let exact_output = source_profile == self.profile
                     && conversion == "same-profile"
@@ -617,13 +813,33 @@ impl<'a> FormatProvider<'a> {
                         "a compact run declares its dispositions, its provenance and both unit tables together",
                     ));
                 }
+                // A dump conversion records whole documents, not relations between individual values.
+                let documents = matches!(source_profile, Profile::SqlPg | Profile::SqlSqlite)
+                    || matches!(self.profile, Profile::SqlPg | Profile::SqlSqlite);
+                // A counted run groups as a compact record does, so that it counts the rows that record has.
                 let grouped = crate::is_requirements(source_profile)
                     || crate::is_requirements(self.profile)
-                    || (compact && source.len() > crate::records::PER_UNIT_SOURCE_BYTES);
+                    || ((compact || self.tally.is_some())
+                        && source.len() > crate::records::PER_UNIT_SOURCE_BYTES);
+                let recording = declarations
+                    .iter()
+                    .any(|report| matches!(report.role.as_str(), "dispositions" | "provenance"));
                 let need_native = *invocation.operation.operation == Operation::Serialize
-                    && declarations.iter().any(|report| {
-                        matches!(report.role.as_str(), "dispositions" | "provenance")
-                    });
+                    && !documents
+                    && (recording || self.tally.is_some());
+                // A counted run builds the comparison a record's dispositions need, and no record.
+                if need_native
+                    && recording
+                    && let Some(started) = self.records_started
+                {
+                    started.store(true, Ordering::Relaxed);
+                }
+                if need_native
+                    && recording
+                    && let Some([collectors, _]) = self.audit
+                {
+                    collectors.fetch_add(1, Ordering::Relaxed);
+                }
                 if need_native
                     && (source.len() as u64).saturating_add(output.len() as u64)
                         > limits.memory_bytes / 8
@@ -637,6 +853,12 @@ impl<'a> FormatProvider<'a> {
                 // The address index of an artifact has the share the measuring host gives it: a quarter.
                 let mut index_limits = *limits;
                 index_limits.memory_bytes /= 4;
+                // A refusal from here to the indexes belongs to the record or the summary: `--evidence none` avoids it.
+                // The typed-value models and address indexes a record or a summary needs are one collector.
+                if need_native {
+                    collector();
+                }
+                let record_step = need_native.then(RecordStep::enter);
                 let source_model = if need_native {
                     crate::semantic::Model::parse_in(
                         source_profile,
@@ -664,7 +886,17 @@ impl<'a> FormatProvider<'a> {
                 } else {
                     output_model.as_ref()
                 };
-                if compact && (source_model.is_none() || output_model_view.is_none()) {
+                // Without an address model on either side, a run that admits it states its rows by occurrence, and a
+                // carried value names the output's root value, which the output's own unit table must then hold.
+                let addressless = compact
+                    && self.complete_rows
+                    && source_model.is_none()
+                    && output_model_view.is_none();
+                let rooted = std::cell::Cell::new(false);
+                if compact
+                    && !addressless
+                    && (source_model.is_none() || output_model_view.is_none())
+                {
                     return Err(unsupported(
                         "compact_records",
                         "compact records refer to typed values by their address, and this profile has no typed-value address model; its records are written per unit",
@@ -673,8 +905,9 @@ impl<'a> FormatProvider<'a> {
                 }
                 let source_index = source_model
                     .as_ref()
+                    .filter(|_| !aligned)
                     .map(|model| {
-                        model.index_as(
+                        model.index_rows(
                             source_profile,
                             &source,
                             grouped,
@@ -686,8 +919,9 @@ impl<'a> FormatProvider<'a> {
                     })
                     .transpose()?;
                 let output_index = output_model_view
+                    .filter(|_| !aligned)
                     .map(|model| {
-                        model.index_as(
+                        model.index_rows(
                             self.profile,
                             &output,
                             grouped,
@@ -698,215 +932,26 @@ impl<'a> FormatProvider<'a> {
                         )
                     })
                     .transpose()?;
-                // The reason of each rule a record can state, keyed by why it states it and in rule order: after the seven
-                // general reasons in the dictionary of a compact record, and the text of the per-unit one. Every reason a row
-                // can state is known before the first row: the rules the statements name, the excluding rows of the kinds
-                // this source holds where it states an exclusion, and the rewriting rules of the kind pairs both artifacts hold.
-                // Each source value the conversion moved, itself or with a value above it: the unit at the address the
-                // statement names (a value below the moved one keeps its place under it), and the rule it follows: the
-                // statement's for the moved value, and for a value moved with it the rule of its own kind pair where the
-                // table declares one. Only the values of the moved subtrees are held; the index walks to each address.
-                // A member name and its value share one address: the rule's kinds say which the statement moves, and where
-                // the unit of its target kind at `to` is of the other sort, a name stands for a value or the reverse
-                // (`crossed`); the unit of the other sort at `from` is then not moved.
-                let moved_nodes: std::collections::BTreeMap<usize, Moved> =
-                    match (&source_index, &output_index) {
-                        (Some(a), Some(b)) if !moves.is_empty() => {
-                            let declared =
-                                |rule: usize| rules.and_then(|table| table.rules.get(rule));
-                            let of_target = |rule: usize, found: Option<usize>| {
-                                found.filter(|found| {
-                                    declared(rule)
-                                        .and_then(|declared| declared.effect.target())
-                                        .is_some_and(|kind| kind == b.kind(*found).as_slice())
-                                })
-                            };
-                            // The unit at `from` a statement crosses with: of its rule's source kind, with no unit of the target kind
-                            // of its own sort at `to` and one of the other sort.
-                            let crossing = |from: &str, to: &str, rule: usize| {
-                                [false, true]
-                                    .into_iter()
-                                    .filter_map(|name| a.resolve(from, name))
-                                    .find(|unit| {
-                                        declared(rule).is_some_and(|declared| {
-                                            declared.source.is_some_and(|kind| {
-                                                kind == a.kind(*unit).as_slice()
-                                            })
-                                        }) && of_target(rule, b.resolve(to, a.is_name(*unit)))
-                                            .is_none()
-                                            && of_target(rule, b.resolve(to, !a.is_name(*unit)))
-                                                .is_some()
-                                    })
-                            };
-                            let document =
-                                if matches!(source_profile, Profile::Xml | Profile::Xhtml) {
-                                    a.document().ok()
-                                } else {
-                                    None
-                                };
-                            (0..a.len())
-                                .filter_map(|node| {
-                                    // The empty pointer denotes the root value, not its enclosing document unit.
-                                    if Some(node) == document {
-                                        return None;
-                                    }
-                                    let (pointer, length, statements) =
-                                        a.stated_at(node, &moves)?;
-                                    let from = &pointer[..length];
-                                    let suffix = &pointer[length..];
-                                    // A statement that crosses moves its one unit; any other moves the units under its address, each
-                                    // of its own sort.
-                                    let carrying: Vec<&(String, usize)> = statements
-                                        .iter()
-                                        .filter(|(to, rule)| crossing(from, to, *rule).is_none())
-                                        .collect();
-                                    if length < pointer.len() {
-                                        let (to, rule) = carrying.first()?;
-                                        let target =
-                                            b.resolve(&format!("{to}{suffix}"), a.is_name(node));
-                                        let own = target.and_then(|target| {
-                                            rules?.observed_at(
-                                                "typed_values",
-                                                &a.kind(node),
-                                                Some(b.kind(target).as_slice()),
-                                            )
-                                        });
-                                        return Some((
-                                            node,
-                                            Moved {
-                                                target,
-                                                rule: own.unwrap_or(*rule),
-                                                crossed: false,
-                                            },
-                                        ));
-                                    }
-                                    if let Some((to, rule)) = statements
-                                        .iter()
-                                        .find(|(to, rule)| crossing(from, to, *rule) == Some(node))
-                                    {
-                                        return Some((
-                                            node,
-                                            Moved {
-                                                target: b.resolve(to, !a.is_name(node)),
-                                                rule: *rule,
-                                                crossed: true,
-                                            },
-                                        ));
-                                    }
-                                    // The statement whose rule is of the unit's kind; else the first, the unit moving with the one of
-                                    // its address the rule is about, under the rule of its own kind pair where the table declares one.
-                                    let kind = a.kind(node);
-                                    let fitting = carrying.iter().find(|(_, rule)| {
-                                        declared(*rule).is_some_and(|declared| {
-                                            declared
-                                                .source
-                                                .is_none_or(|source| source == kind.as_slice())
-                                        })
-                                    });
-                                    let (to, rule) = fitting.or(carrying.first())?;
-                                    let target = b.resolve(to, a.is_name(node));
-                                    let own =
-                                        target.filter(|_| fitting.is_none()).and_then(|target| {
-                                            rules?.observed_at(
-                                                "typed_values",
-                                                &kind,
-                                                Some(b.kind(target).as_slice()),
-                                            )
-                                        });
-                                    Some((
-                                        node,
-                                        Moved {
-                                            target,
-                                            rule: own.unwrap_or(*rule),
-                                            crossed: false,
-                                        },
-                                    ))
-                                })
-                                .collect()
-                        }
-                        _ => std::collections::BTreeMap::new(),
-                    };
-                // A record conversion of the requirements formats reads and writes JSON: a record and an item are containers of
-                // members, each compared on its own, by the relation of the requirements formats.
-                let records = crate::REQUIREMENTS_MODES.contains(&conversion.as_str())
-                    && source_profile == Profile::Json
-                    && self.profile == Profile::Json;
-                // Where the build has no relation between the values of the two profiles, a value paired with a unit of the
-                // output says so, naming the two, instead of standing unknown without a word.
-                let incomparable = matches!((&source_index, &output_index), (Some(a), Some(b)) if !a.compares_with(b, *invocation.operation.operation == Operation::Serialize && conversion != "same-profile"));
-                let mut keyed: std::collections::BTreeSet<(Why, usize)> = stated
-                    .values()
-                    .filter_map(|(_, rule)| *rule)
-                    .map(|rule| (Why::Excluded, rule))
-                    .collect();
-                if !stated.is_empty()
-                    && let Some(index) = &source_index
-                {
-                    keyed.extend(
-                        own_rules
-                            .iter()
-                            .filter(|(kind, _)| index.has_kind(kind))
-                            .map(|(_, rule)| (Why::Excluded, *rule)),
-                    );
-                }
-                keyed.extend(
-                    moved_nodes
-                        .values()
-                        .filter(|moved| moved.target.is_some())
-                        .map(|moved| {
-                            (
-                                if moved.crossed {
-                                    Why::Renamed
-                                } else {
-                                    Why::Moved
-                                },
-                                moved.rule,
-                            )
-                        }),
+                drop(record_step);
+                let decisions = decisions::Decisions::new(
+                    &exclusions,
+                    &conversion,
+                    source_profile,
+                    self.profile,
+                    source_index.as_ref(),
+                    output_index.as_ref(),
+                    *invocation.operation.operation == Operation::Serialize
+                        && conversion != "same-profile",
                 );
-                if incomparable {
-                    keyed.insert((Why::Incomparable, 0));
-                }
-                if let (Some(table), Some(a), Some(b)) = (rules, &source_index, &output_index) {
-                    keyed.extend(
-                        table
-                            .rules
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, rule)| {
-                                rule.effect.rewrites()
-                                    && rule.source.is_none_or(|kind| a.has_kind(kind))
-                                    && rule.effect.target().is_some_and(|kind| b.has_kind(kind))
-                            })
-                            .map(|(index, _)| (Why::Rewritten, index)),
-                    );
-                }
-                let rule_reasons: Vec<((Why, usize), String)> = keyed
-                    .into_iter()
-                    .map(|(why, rule)| {
-                        let reason: fn(&str, &str, &str, usize) -> String = match why {
-                            Why::Excluded => crate::exclusion_reason,
-                            Why::Moved => crate::moved_reason,
-                            Why::Renamed => crate::renamed_reason,
-                            Why::Rewritten => crate::rewritten_reason,
-                            Why::Incomparable => {
-                                |_, source, target, _| crate::incomparable_reason(source, target)
-                            }
-                        };
-                        (
-                            (why, rule),
-                            reason(&conversion, source_profile.id(), self.profile.id(), rule),
-                        )
-                    })
-                    .collect();
-                let reason_of =
-                    |key: (Why, usize)| rule_reasons.iter().position(|(known, _)| *known == key);
+                let moves = &decisions.moves;
                 // Actual native semantic addresses bind normalized data nodes.
                 // Host/C independently re-extract and recheck these assertions.
-                if let Some(report) = declarations.iter().find(|d| d.role == "dispositions") {
+                let dispositions = declarations.iter().find(|d| d.role == "dispositions");
+                if dispositions.is_some() || self.tally.is_some() {
                     let equivalent = if exact_output {
                         true
-                    } else if source_model.is_none()
+                    } else if !documents
+                        && source_model.is_none()
                         && *invocation.operation.operation == Operation::Serialize
                         && source_profile == self.profile
                     {
@@ -926,9 +971,7 @@ impl<'a> FormatProvider<'a> {
                     } else {
                         false
                     };
-                    let checked_conversion = *invocation.operation.operation
-                        == Operation::Serialize
-                        && conversion != "same-profile";
+
                     let permitted = loss.as_ref().is_some_and(|p| {
                         invocation
                             .evaluation
@@ -937,7 +980,7 @@ impl<'a> FormatProvider<'a> {
                             .iter()
                             .any(|id| id.0 == p.id())
                     });
-                    let output_digest = regen_core::sha256(&output);
+                    let output_digest = metadata.digest();
                     let output_identity = regen_core::sha256(
                         format!(
                             "{}\0{output_digest}\0{}",
@@ -946,15 +989,37 @@ impl<'a> FormatProvider<'a> {
                         )
                         .as_bytes(),
                     );
-                    let mut stream =
-                        Report::begin(report, sink, limits.report_bytes, context.cancellation)?;
-                    let mut table = source_table
-                        .map(|table| {
-                            Report::begin(table, sink, limits.report_bytes, context.cancellation)
+                    let mut rows = dispositions
+                        .map(|report| {
+                            Report::begin(
+                                report,
+                                sink,
+                                limits.report_bytes,
+                                context.cancellation,
+                                self.audit,
+                            )
                         })
                         .transpose()?;
-                    stream.write(b"[")?;
-                    if let Some(table) = table.as_mut() {
+                    if source_table.is_none()
+                        && let Some(stream) = rows.as_mut()
+                    {
+                        stream.overflow = self.per_unit_overflow;
+                    }
+                    let mut table = source_table
+                        .map(|table| {
+                            Report::begin(
+                                table,
+                                sink,
+                                limits.report_bytes,
+                                context.cancellation,
+                                self.audit,
+                            )
+                        })
+                        .transpose()?;
+                    if let Some(stream) = rows.as_mut() {
+                        stream.write(b"[")?;
+                    }
+                    if let (Some(table), Some(stream)) = (table.as_mut(), rows.as_mut()) {
                         table.write(b"[")?;
                         table.row(&crate::records::UNITS_FORMAT)?;
                         table.row(input)?;
@@ -963,114 +1028,69 @@ impl<'a> FormatProvider<'a> {
                         stream.row(&crate::source::UNIVERSE_VERSION)?;
                         stream.row(&[input])?;
                         metadata.with_view(|output| stream.row(&[output]))?;
-                        stream.row(
-                            &DISPOSITION_REASONS
-                                .iter()
-                                .copied()
-                                .chain(rule_reasons.iter().map(|(_, reason)| reason.as_str()))
-                                .collect::<Vec<_>>(),
-                        )?;
+                        stream.row(&decisions.reasons().collect::<Vec<_>>())?;
                     }
                     let mut first = true;
                     let mut emit = |unit: &UnitRef<'_>| -> Result<()> {
                         if let Some(table) = table.as_mut() {
                             table.row(&crate::records::unit_row(unit))?;
-                        } else {
+                        } else if let Some(stream) = rows.as_mut() {
                             if !first {
                                 stream.write(b",")?
                             }
                             first = false;
                         }
-                        let alias = source_index
-                            .as_ref()
-                            .is_some_and(|index| index.is_reference(unit))
+                        let node = source_index.as_ref().and_then(|index| {
+                            if compact {
+                                index.row(unit)
+                            } else {
+                                index.unit(unit)
+                            }
+                        });
+                        let alias = node
+                            .zip(source_index.as_ref())
+                            .is_some_and(|(node, index)| index.is_reference_node(node))
                             || unit.path.iter().any(|part| part.0 == "alias-expansion");
-                        // A value the conversion states it moved is paired with the unit at the address the statement names,
-                        // never with what stands at its own address; any other value with the unit at its own address.
-                        let moved = if moved_nodes.is_empty()
-                            || *unit.universe != Universe::TypedValues
-                        {
-                            None
-                        } else {
-                            source_index
-                                .as_ref()
-                                .zip(output_index.as_ref())
-                                .and_then(|(a, b)| {
-                                    a.unit(unit).and_then(|source| {
-                                        moved_nodes.get(&source).map(|moved| {
-                                            (
-                                                moved.target.map(|target| (a, source, b, target)),
-                                                moved.rule,
-                                                moved.crossed,
-                                            )
-                                        })
-                                    })
-                                })
-                        };
-                        let native_pair = match moved {
-                            Some((pair, ..)) => pair,
-                            None => source_index.as_ref().zip(output_index.as_ref()).and_then(
-                                |(a, b)| {
-                                    a.unit(unit).and_then(|source| {
-                                        a.corresponding(source, b)
-                                            .map(|target| (a, source, b, target))
-                                    })
-                                },
-                            ),
-                        };
-                        let native_result = if exact_output && unit.span.is_some() {
-                            Some(true)
-                        } else if let Some((a, source_node, b, target)) = native_pair {
-                            let spelling = if exact_output
-                                || invocation.evaluation.equivalence.trivia
-                                    != EquivalencePolicyTrivia::Significant
-                            {
-                                Some(true)
-                            } else {
-                                b.with_unit(target, |target| {
-                                    Ok(unit.span.zip(target.span).map(|(a, b)| {
-                                        source.get(a.start as usize..a.end as usize)
-                                            == output.get(b.start as usize..b.end as usize)
-                                    }))
-                                })?
-                            };
-                            if spelling != Some(true) {
-                                spelling
-                            } else {
-                                let (policy, cancel) =
-                                    (invocation.evaluation.equivalence, context.cancellation);
-                                // A moved value is compared by value alone: its address is another by statement; a name that
-                                // stands for a value, or a value for a name, by its text.
-                                let compared = if moved.is_some_and(|(_, _, crossed)| crossed) {
-                                    Ok(a.text(source_node).is_some()
-                                        && a.text(source_node) == b.text(target))
-                                } else if records {
-                                    Ok(a.compare_shape(source_node, b, target, moved.is_none()))
-                                } else if moved.is_some() {
-                                    a.compare_anywhere(
-                                        source_node,
-                                        b,
-                                        target,
-                                        policy,
-                                        checked_conversion,
-                                        cancel,
-                                    )
+                        let decisions::Decision {
+                            disposition,
+                            target,
+                            dropped,
+                            reason,
+                            reason_index,
+                        } = if aligned && *unit.universe == Universe::TypedValues {
+                            let reason_index = usize::from(!exact_output);
+                            decisions::Decision {
+                                disposition: if exact_output {
+                                    "passthrough"
                                 } else {
-                                    a.compare(
-                                        source_node,
-                                        b,
-                                        target,
-                                        policy,
-                                        checked_conversion,
-                                        cancel,
-                                    )
-                                };
-                                match compared {
-                                    Ok(value) => Some(value),
-                                    Err(error) if error.disposition == Disposition::Unsupported => {
-                                        stream
-                                            .sink
-                                            .borrow_mut()
+                                    "mapped"
+                                },
+                                target: None,
+                                dropped: None,
+                                reason: decisions::DISPOSITION_REASONS
+                                    .get(reason_index)
+                                    .ok_or_else(|| Error::missing("JSON disposition reason"))?,
+                                reason_index,
+                            }
+                        } else {
+                            decisions.decide(
+                                node,
+                                *unit.universe,
+                                unit.span.map(|span| (span.start, span.end)),
+                                alias,
+                                &source,
+                                &output,
+                                exact_output,
+                                equivalent,
+                                permitted,
+                                documents,
+                                invocation.evaluation.equivalence,
+                                context.cancellation,
+                                |error| {
+                                    // Compact table rows omit their derived UnitId. A diagnostic is a full
+                                    // reference, so reconstruct that one identity on the exceptional path.
+                                    let emit = |reference: &UnitRef<'_>| {
+                                        sink.borrow_mut()
                                             .diagnostic(&Diagnostic {
                                                 code: &Id(error.code),
                                                 severity: DiagnosticSeverity::Warning,
@@ -1078,162 +1098,48 @@ impl<'a> FormatProvider<'a> {
                                                 phase: DiagnosticPhase::Comparison,
                                                 related_ids: &[],
                                                 spans: &[],
-                                                units: &[unit],
+                                                units: &[reference],
                                             })
-                                            .map_err(sink_error)?;
-                                        None
+                                            .map_err(sink_error)
+                                    };
+                                    if compact
+                                        && let Some((index, node)) = source_index.as_ref().zip(node)
+                                    {
+                                        index.with_unit(node, emit)
+                                    } else {
+                                        emit(unit)
                                     }
-                                    Err(error) => return Err(error),
-                                }
-                            }
-                        } else {
-                            None
+                                },
+                            )?
                         };
-                        // A value that differs from its pair where the rule that maps the pair declares that it rewrites the
-                        // value (`"value": "rewritten"`): the rule's doing, and mapped. Under any other rule a difference is failed.
-                        let rewritten = native_pair
-                            .filter(|_| native_result == Some(false))
-                            .and_then(|(a, source, b, target)| {
-                                let table = rules?;
-                                let (from, to) = (a.kind(source), b.kind(target));
-                                let rule = match moved {
-                                    Some((_, rule, _)) => rule,
-                                    None => table.observed_at(
-                                        "typed_values",
-                                        &from,
-                                        Some(to.as_slice()),
-                                    )?,
-                                };
-                                table
-                                    .rules
-                                    .get(rule)
-                                    .filter(|declared| {
-                                        declared.effect.rewrites()
-                                            && declared
-                                                .source
-                                                .is_none_or(|kind| kind == from.as_slice())
-                                            && declared
-                                                .effect
-                                                .target()
-                                                .is_some_and(|kind| kind == to.as_slice())
-                                    })
-                                    .map(|_| rule)
-                            });
-                        // A typed value the conversion states it dropped, itself or with a value above it, under a named policy:
-                        // with the rule its statement names, or, below the stated value, the excluding row of its own kind.
-                        let dropped = if stated.is_empty()
-                            || native_result == Some(true)
-                            || *unit.universe != Universe::TypedValues
-                        {
-                            None
-                        } else {
-                            source_index.as_ref().and_then(|index| {
-                                index.unit(unit).and_then(|node| {
-                                    index.stated_at(node, &stated).map(
-                                        |(pointer, length, (policy, rule))| {
-                                            let own = (length < pointer.len())
-                                                .then(|| {
-                                                    let kind = index.kind(node);
-                                                    own_rules
-                                                        .iter()
-                                                        .find(|(declared, _)| {
-                                                            *declared == kind.as_slice()
-                                                        })
-                                                        .map(|(_, rule)| *rule)
-                                                })
-                                                .flatten();
-                                            (policy, own.or(*rule))
-                                        },
-                                    )
-                                })
-                            })
+                        if let Some(tally) = self.tally {
+                            let path: Vec<&str> = unit.path.iter().map(|part| part.0).collect();
+                            tally.add(*unit.universe, &path, disposition)?;
+                        }
+                        // The row of the decision, where the run writes its dispositions.
+                        let Some(stream) = rows.as_mut() else {
+                            return Ok(());
                         };
-                        let byte_passthrough = exact_output && unit.span.is_some();
-                        let mapped = !byte_passthrough
-                            && !alias
-                            && *unit.universe == Universe::TypedValues
-                            && (native_result == Some(true)
-                                || rewritten.is_some()
-                                || (source_model.is_none() && (equivalent || checked_conversion)));
-                        let excluded = permitted
-                            && (alias
-                                || matches!(
-                                    unit.universe,
-                                    Universe::SourceBytes
-                                        | Universe::LexicalTrivia
-                                        | Universe::Syntax
-                                ));
-                        let disposition = if byte_passthrough {
-                            "passthrough"
-                        } else if mapped {
-                            "mapped"
-                        } else if excluded || dropped.is_some() {
-                            "excluded"
-                        } else if native_result == Some(false) {
-                            "failed"
-                        } else {
-                            "unknown"
-                        };
-                        // A value a named rule excludes, moves or rewrites states that rule's reason; any other the general one of
-                        // its disposition.
-                        let by_rule = dropped
-                            .and_then(|(_, rule)| rule)
-                            .and_then(|rule| reason_of((Why::Excluded, rule)));
-                        let carried_by = match (moved, rewritten) {
-                            (Some((Some(_), rule, crossed)), _) => {
-                                reason_of((if crossed { Why::Renamed } else { Why::Moved }, rule))
-                            }
-                            (None, Some(rule)) => reason_of((Why::Rewritten, rule)),
-                            _ => None,
-                        };
-                        // A value whose pair the build cannot compare names the two profiles.
-                        let uncompared =
-                            (incomparable && native_pair.is_some() && native_result.is_none())
-                                .then(|| reason_of((Why::Incomparable, 0)))
-                                .flatten();
-                        let dropped = dropped.map(|(policy, _)| policy.as_str());
-                        let general = if byte_passthrough {
-                            0
-                        } else if mapped && native_pair.is_some() {
-                            1
-                        } else if mapped {
-                            2
-                        } else if dropped.is_some() {
-                            3
-                        } else if excluded {
-                            4
-                        } else if native_result == Some(false) {
-                            5
-                        } else {
-                            6
-                        };
-                        let (reason_index, reason) = match by_rule
-                            .filter(|_| general == 3)
-                            .or(carried_by.filter(|_| general == 1))
-                            .or(uncompared.filter(|_| general == 6))
-                        {
-                            Some(rule) => (
-                                DISPOSITION_REASONS.len() + rule,
-                                rule_reasons[rule].1.as_str(),
-                            ),
-                            None => (general, DISPOSITION_REASONS[general]),
-                        };
+                        let byte_passthrough = disposition == "passthrough";
+                        let mapped = disposition == "mapped";
+                        let native_pair = output_index.as_ref().zip(target);
                         if compact {
                             use regen_core::unit_identity::OccurrenceRef;
-                            let target = if byte_passthrough || (mapped && exact_output) {
-                                Some(crate::records::reference(unit))
-                            } else if mapped {
-                                // The typed value at the same address of the output, or its root value where no pair is known.
-                                Some(OccurrenceRef {
-                                    owner: 0,
-                                    universe: Universe::TypedValues,
-                                    occurrence: native_pair.map_or(2, |(_, _, index, target)| {
-                                        index.occurrence(target)
-                                    }),
-                                })
-                            } else {
-                                None
-                            };
+                            let target =
+                                if byte_passthrough || (mapped && (exact_output || aligned)) {
+                                    Some(crate::records::reference(unit))
+                                } else if mapped {
+                                    rooted.set(rooted.get() || native_pair.is_none());
+                                    // The typed value at the same address of the output, or its root value where no pair is known.
+                                    Some(OccurrenceRef {
+                                        owner: 0,
+                                        universe: Universe::TypedValues,
+                                        occurrence: native_pair
+                                            .map_or(2, |(index, target)| index.occurrence(target)),
+                                    })
+                                } else {
+                                    None
+                                };
                             let stated_policy = dropped
                                 .map(|policy| {
                                     BindingStorage::new(policy, "1.0.0", stated_digest.as_str())
@@ -1261,19 +1167,19 @@ impl<'a> FormatProvider<'a> {
                             stream.json(&crate::source::rebind_unit(
                                 unit,
                                 &declaration.id,
-                                &output_digest,
+                                output_digest,
                                 &output_identity,
-                            ))?
+                            ))?;
                         } else if mapped {
-                            if let Some((_, _, index, target)) = native_pair {
+                            if let Some((index, target)) = native_pair {
                                 index.with_unit(target, |target| stream.json(target))?
                             } else {
                                 stream.json(&output_root(
                                     &declaration.id,
-                                    &output_digest,
+                                    output_digest,
                                     &output_identity,
                                     output.len() as u64,
-                                ))?
+                                ))?;
                             }
                         }
                         stream.write(b"],\"policy\":")?;
@@ -1294,16 +1200,37 @@ impl<'a> FormatProvider<'a> {
                         stream.json(&reason)?;
                         stream.write(b"}")
                     };
-                    if let Some(model) = &source_model {
-                        model.visit_as(
-                            source_profile,
-                            &source,
-                            grouped,
+                    if documents {
+                        let mut inventory = Inventory::new(
                             input.id.0,
+                            &source,
                             limits,
                             context.cancellation,
                             &mut emit,
-                        )?
+                        )?;
+                        inventory.root(source_profile.id())?;
+                    } else if let Some(model) = &source_model {
+                        if compact {
+                            model.visit_rows(
+                                source_profile,
+                                &source,
+                                grouped,
+                                input.id.0,
+                                limits,
+                                context.cancellation,
+                                &mut emit,
+                            )?;
+                        } else {
+                            model.visit_as(
+                                source_profile,
+                                &source,
+                                grouped,
+                                input.id.0,
+                                limits,
+                                context.cancellation,
+                                &mut emit,
+                            )?
+                        }
                     } else {
                         crate::source_units_in(
                             source_profile,
@@ -1315,35 +1242,57 @@ impl<'a> FormatProvider<'a> {
                             &mut emit,
                         )?
                     }
-                    stream.write(b"]")?;
-                    stream.finish()?;
+                    if let Some(mut stream) = rows {
+                        stream.write(b"]")?;
+                        stream.finish()?;
+                    }
                     if let Some(mut table) = table {
                         table.write(b"]")?;
                         table.finish()?;
                     }
                 }
-                // Each output address a value was moved to, with the address it came from; the first statement stands. And
-                // each output unit a moved value is paired with, with that value.
-                let mut returned: std::collections::BTreeMap<String, (String, usize)> =
-                    std::collections::BTreeMap::new();
-                for (from, statements) in &moves {
-                    for (to, rule) in statements {
-                        returned.entry(to.clone()).or_insert((from.clone(), *rule));
-                    }
-                }
                 let mut reached: std::collections::BTreeMap<usize, usize> =
                     std::collections::BTreeMap::new();
-                for (source, moved) in &moved_nodes {
+                for (source, moved) in &decisions.moved_nodes {
                     if let Some(target) = moved.target {
                         reached.entry(target).or_insert(*source);
                     }
                 }
                 if let Some(report) = declarations.iter().find(|d| d.role == "provenance") {
-                    let mut stream =
-                        Report::begin(report, sink, limits.report_bytes, context.cancellation)?;
+                    // Provenance needs membership only, not a copy of each full endpoint pointer.
+                    let returned: std::collections::BTreeSet<_> =
+                        moves.values().flatten().map(|(to, _)| to.key()).collect();
+                    let was_moved = |pointer: &str| {
+                        let mut at = pointer;
+                        loop {
+                            if returned.contains(&crate::Destination::flat_key(at)) {
+                                return true;
+                            }
+                            let Some((parent, _)) = at.rsplit_once('/') else {
+                                return false;
+                            };
+                            at = parent;
+                        }
+                    };
+                    let mut stream = Report::begin(
+                        report,
+                        sink,
+                        limits.report_bytes,
+                        context.cancellation,
+                        self.audit,
+                    )?;
+                    if output_table.is_none() {
+                        stream.overflow = self.per_unit_overflow;
+                    }
                     let mut table = output_table
                         .map(|table| {
-                            Report::begin(table, sink, limits.report_bytes, context.cancellation)
+                            Report::begin(
+                                table,
+                                sink,
+                                limits.report_bytes,
+                                context.cancellation,
+                                self.audit,
+                            )
                         })
                         .transpose()?;
                     let compact_edges = table.is_some();
@@ -1356,11 +1305,10 @@ impl<'a> FormatProvider<'a> {
                         start: 0,
                         end: input.bytes,
                     };
-                    let output_digest = regen_core::sha256(&output);
                     let output_id = Id(&declaration.id);
                     let output_context_span = Span {
                         artifact_id: &output_id,
-                        sha256: &Digest(&output_digest),
+                        sha256: &Digest(metadata.digest()),
                         start: 0,
                         end: output.len() as u64,
                     };
@@ -1371,7 +1319,9 @@ impl<'a> FormatProvider<'a> {
                     // In a grouped record an edge states a container: the root, its members and their
                     // members (each item, each link type, each document). A typed value below one is
                     // covered by that edge and counted; its own disposition record names its output.
-                    let below = if grouped {
+                    let below = if aligned {
+                        deep.iter().filter(|value| **value).count() as u64
+                    } else if grouped {
                         output_index.as_ref().map_or(0, |index| {
                             (0..index.len())
                                 .filter(|node| index.depth(*node) > 2)
@@ -1437,44 +1387,82 @@ impl<'a> FormatProvider<'a> {
                             })
                         })
                     };
-                    if serialize {
+                    if documents {
+                        Inventory::new(&declaration.id, &output, limits, context.cancellation, |unit| {
+                            // A compact record names the output document by its row of the output's unit table.
+                            if let Some(table) = table.as_mut() {
+                                table.row(&crate::records::unit_row(unit))?;
+                            }
+                            emit(&mut stream, &At::Unit(unit), &whole_input, (0,
+                                "The output document derives from the input document. Individual tables, rows and values are not traced."
+                            ))
+                        })?.root(self.profile.id())?;
+                    } else if serialize {
                         let mut covered = 0u64;
+                        let mut root_held = false;
+                        let mut pointer = String::new();
                         let mut output_unit = |unit: &UnitRef<'_>| -> Result<()> {
                             if let Some(table) = table.as_mut() {
                                 table.row(&crate::records::unit_row(unit))?;
                             }
+                            root_held |= *unit.universe == Universe::TypedValues
+                                && unit.occurrence.0 == 2
+                                && unit.path.is_empty()
+                                && unit.span.is_some_and(|span| {
+                                    span.start == 0 && span.end == output.len() as u64
+                                });
+                            let native_output = output_index.as_ref().and_then(|index| {
+                                let node = if compact_edges {
+                                    index.row(unit)
+                                } else {
+                                    index.unit(unit)
+                                };
+                                node.map(|node| (index, node))
+                            });
+                            if aligned && *unit.universe == Universe::TypedValues {
+                                if *usize::try_from(unit.occurrence.0)
+                                    .ok()
+                                    .and_then(|at| deep.get(at))
+                                    .ok_or_else(|| {
+                                        Error::invalid(
+                                            "format_report",
+                                            "output population differs from the JSON writer",
+                                        )
+                                    })?
+                                {
+                                    covered += 1;
+                                    return Ok(());
+                                }
+                                return stream.row(&(
+                                    At::Unit(unit),
+                                    [crate::records::reference(unit)],
+                                    relation,
+                                    0,
+                                    0,
+                                ));
+                            }
                             if grouped
-                                && *unit.universe == Universe::TypedValues
-                                && output_index
-                                    .as_ref()
-                                    .and_then(|index| {
-                                        index.unit(unit).map(|node| index.depth(node))
-                                    })
-                                    .is_some_and(|depth| depth > 2)
+                                && native_output.is_some_and(|(index, node)| index.depth(node) > 2)
                             {
                                 covered += 1;
                                 return Ok(());
                             }
                             // A value the conversion moved here comes from the address its statement names, and from
                             // nothing else; any other value from the source unit at its own address.
-                            let native_source = source_index
-                                .as_ref()
-                                .zip(output_index.as_ref())
-                                .and_then(|(a, b)| {
-                                    b.unit(unit).and_then(|node| {
-                                        match (
-                                            reached.get(&node),
-                                            (!returned.is_empty())
-                                                .then(|| b.stated_at(node, &returned))
-                                                .flatten(),
-                                        ) {
-                                            (Some(source), _) => Some(*source),
-                                            (None, Some(_)) => None,
-                                            (None, None) => b.corresponding(node, a),
+                            let native_source = source_index.as_ref().zip(native_output).and_then(
+                                |(a, (b, node))| {
+                                    if let Some(source) = reached.get(&node) {
+                                        return Some((a, *source));
+                                    }
+                                    if !returned.is_empty() {
+                                        b.pointer_into(node, &mut pointer);
+                                        if was_moved(&pointer) {
+                                            return None;
                                         }
-                                        .map(|source| (a, source))
-                                    })
-                                });
+                                    }
+                                    b.corresponding(node, a).map(|source| (a, source))
+                                },
+                            );
                             // A unit that owns an interval, or has an actual source, is a known location: its own
                             // interval, or the whole output where it owns none. Any other origin is unresolved.
                             let location = if unit.span.is_some() || native_source.is_some() {
@@ -1482,7 +1470,29 @@ impl<'a> FormatProvider<'a> {
                             } else {
                                 At::Unknown(1, UNRESOLVED_ORIGIN)
                             };
+                            if compact_edges
+                                && self.complete_rows
+                                && matches!(location, At::Unknown(..))
+                            {
+                                return emit(
+                                    &mut stream,
+                                    &At::Unit(unit),
+                                    &At::Unknown(1, UNRESOLVED_ORIGIN),
+                                    (1, UNRESOLVED_ORIGIN),
+                                );
+                            }
                             match native_source {
+                                Some((index, node)) if compact_edges => stream.row(&(
+                                    &location,
+                                    [regen_core::unit_identity::OccurrenceRef {
+                                        owner: 0,
+                                        universe: Universe::TypedValues,
+                                        occurrence: index.occurrence(node),
+                                    }],
+                                    relation,
+                                    0,
+                                    0,
+                                )),
                                 Some((index, node)) => index.with_unit(node, |source| {
                                     emit(
                                         &mut stream,
@@ -1497,15 +1507,27 @@ impl<'a> FormatProvider<'a> {
                             }
                         };
                         if let Some(model) = output_model_view {
-                            model.visit_as(
-                                self.profile,
-                                &output,
-                                grouped,
-                                &declaration.id,
-                                limits,
-                                context.cancellation,
-                                &mut output_unit,
-                            )?
+                            if compact_edges {
+                                model.visit_rows(
+                                    self.profile,
+                                    &output,
+                                    grouped,
+                                    &declaration.id,
+                                    limits,
+                                    context.cancellation,
+                                    &mut output_unit,
+                                )?;
+                            } else {
+                                model.visit_as(
+                                    self.profile,
+                                    &output,
+                                    grouped,
+                                    &declaration.id,
+                                    limits,
+                                    context.cancellation,
+                                    &mut output_unit,
+                                )?
+                            }
                         } else {
                             crate::source_units_in(
                                 self.profile,
@@ -1516,6 +1538,13 @@ impl<'a> FormatProvider<'a> {
                                 context.cancellation,
                                 &mut output_unit,
                             )?
+                        }
+                        if addressless && rooted.get() && !root_held {
+                            return Err(unsupported(
+                                "compact_records",
+                                "this output holds no root value for the carried values of its compact records to name; its records are written per unit",
+                                0,
+                            ));
                         }
                         if compact_edges && covered != below {
                             return Err(Error::invalid(
@@ -1603,37 +1632,7 @@ impl OperationProvider for FormatProvider<'_> {
         }
     }
 }
-/// Why a record states the reason of one rule of the conversion's table, or of the pair of profiles.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Why {
-    /// The rule excludes the value ([`crate::exclusion_reason`]).
-    Excluded,
-    /// The conversion states that the rule carries the value to another address ([`crate::moved_reason`]).
-    Moved,
-    /// As [`Why::Moved`], a member name for a value or the reverse ([`crate::renamed_reason`]).
-    Renamed,
-    /// The rule rewrites the value it carries ([`crate::rewritten_reason`]).
-    Rewritten,
-    /// The build has no comparison between the values of the two profiles ([`crate::incomparable_reason`]); no rule.
-    Incomparable,
-}
-/// Where a value the conversion moved stands in the output, the rule it follows, and whether a name stands for a value there or the reverse.
-#[derive(Clone, Copy)]
-struct Moved {
-    target: Option<usize>,
-    rule: usize,
-    crossed: bool,
-}
-/// What a disposition record can state as its reason, in the order of the reason dictionary of a compact record.
-const DISPOSITION_REASONS: [&str; 7] = [
-    "Exact unchanged same-profile source interval; host must check actual bytes.",
-    "Actual emitted native nodes compare at the same complete semantic address under pinned policy/conversion. Nullable units retain span:null; any selectors denote real document contexts, not unit-owned ranges. Independent C must recheck.",
-    "Complete CommonMark relation supplies only a coarse root assertion; non-root contextual preservation remains unproved.",
-    "The conversion states that it drops this value under the named policy; the value stays in the denominator.",
-    "Exact authorized normalization excludes original syntax/trivia or actual alias-reference expansion, retaining the denominator.",
-    "Actual native nodes or significant known interval spellings differ under selected policy.",
-    "No selected native/contextual proof establishes this occurrence.",
-];
+
 const CONTRIBUTORS: &str = "Actual typed contributors are resolved at native semantic addresses. Other syntax/rendering contributions remain whole-document or artifact-scoped and are not asserted as checked preservation.";
 const UNRESOLVED_ORIGIN: &str =
     "Unresolved implied output origin is artifact-scoped; no unit-owned interval is invented.";
@@ -1936,6 +1935,7 @@ fn sink_error(error: regen_core::SinkError) -> Error {
         ),
     }
 }
+
 /// The sink of one invocation, shared by the reports written side by side.
 type SharedSink<'a, 's> = &'a std::cell::RefCell<&'s mut dyn OutputSink>;
 struct Report<'a, 's> {
@@ -1943,19 +1943,31 @@ struct Report<'a, 's> {
     handle: StreamHandle,
     maximum: u64,
     written: u64,
+    overflow: Option<&'a AtomicBool>,
+    audit: Option<&'a [AtomicU64; 2]>,
     cancel: &'a dyn regen_core::Cancellation,
     /// Whether a row was written: the separator of the next one.
     rows: bool,
-    /// One serialized value, before it is written as a whole.
+    /// Pending serialized bytes, flushed in bounded chunks or after the final row.
     scratch: Vec<u8>,
 }
 impl<'a, 's> Report<'a, 's> {
+    /// Begin a report stream. With `audit`, the stream is one record collector of the run, counted where it
+    /// begins, and each value it writes is one row.
     fn begin(
         declaration: &Declaration,
         sink: SharedSink<'a, 's>,
         maximum: u64,
         cancel: &'a dyn regen_core::Cancellation,
+        audit: Option<&'a [AtomicU64; 2]>,
     ) -> Result<Self> {
+        if let Some([collectors, _]) = audit {
+            collectors.fetch_add(1, Ordering::Relaxed);
+        }
+        // A comparison's result is the operation's product; every other report stream is a record of the run.
+        if declaration.role != "comparison" {
+            collector();
+        }
         let handle = declaration
             .with_view(|d| sink.borrow_mut().begin(d))
             .map_err(sink_error)?;
@@ -1964,6 +1976,8 @@ impl<'a, 's> Report<'a, 's> {
             handle,
             maximum: maximum.min(declaration.maximum_bytes),
             written: 0,
+            overflow: None,
+            audit,
             cancel,
             rows: false,
             scratch: Vec::new(),
@@ -1977,21 +1991,33 @@ impl<'a, 's> Report<'a, 's> {
         self.rows = true;
         self.json(value)
     }
+    fn byte_limit(&self) -> Error {
+        if let Some(overflow) = self.overflow {
+            overflow.store(true, Ordering::Relaxed);
+        }
+        Error::limit("format report bytes")
+    }
     fn write(&mut self, bytes: &[u8]) -> Result<()> {
         check_cancel(self.cancel)?;
         self.written = self
             .written
             .checked_add(bytes.len() as u64)
             .filter(|n| *n <= self.maximum)
-            .ok_or_else(|| Error::limit("format report bytes"))?;
-        self.sink
-            .borrow_mut()
-            .write(self.handle, bytes)
-            .map_err(sink_error)
+            .ok_or_else(|| self.byte_limit())?;
+        self.scratch.extend_from_slice(bytes);
+        self.drain(false)
     }
-    /// One serialized value as one write. A serializer emits a token at a time and every write of the sink is
-    /// accounted and hashed, so a value is first written to the scratch of the report, under what the report
-    /// still admits.
+    fn drain(&mut self, finish: bool) -> Result<()> {
+        if !self.scratch.is_empty() && (finish || self.scratch.len() >= 32 * 1024) {
+            self.sink
+                .borrow_mut()
+                .write(self.handle, &self.scratch)
+                .map_err(sink_error)?;
+            self.scratch.clear();
+        }
+        Ok(())
+    }
+    /// Charge each value before appending it and hand the sink a chunk at a time.
     fn json(&mut self, value: &impl Serialize) -> Result<()> {
         struct Capped<'a> {
             bytes: &'a mut Vec<u8>,
@@ -2011,30 +2037,34 @@ impl<'a, 's> Report<'a, 's> {
                 Ok(())
             }
         }
-        let mut scratch = std::mem::take(&mut self.scratch);
-        scratch.clear();
+        if let Some([_, rows]) = self.audit {
+            rows.fetch_add(1, Ordering::Relaxed);
+        }
+        check_cancel(self.cancel)?;
+        let before = self.scratch.len();
         let mut writer = Capped {
-            bytes: &mut scratch,
-            maximum: self.maximum - self.written,
+            bytes: &mut self.scratch,
+            maximum: self.maximum - self.written + before as u64,
             exceeded: false,
         };
         let result = serde_json::to_writer(&mut writer, value);
         let exceeded = writer.exceeded;
-        let written = match result {
-            Ok(()) => self.write(&scratch),
-            Err(_) if exceeded => Err(Error::limit("format report bytes")),
+        match result {
+            Ok(()) => {
+                self.written += (self.scratch.len() - before) as u64;
+                self.drain(false)
+            }
+            Err(_) if exceeded => Err(self.byte_limit()),
             Err(error) => Err(Error::new(
                 Disposition::ProviderError,
                 "format_report_json",
                 error.to_string(),
             )),
-        };
-        self.scratch = scratch;
-        written
+        }
     }
-    fn finish(self) -> Result<()> {
-        // A value is one write, so a cancellation that arrived while it was written is met here: a report is
-        // closed only where nothing asked for the run to stop.
+    fn finish(mut self) -> Result<()> {
+        check_cancel(self.cancel)?;
+        self.drain(true)?;
         check_cancel(self.cancel)?;
         self.sink.borrow_mut().end(self.handle).map_err(sink_error)
     }
@@ -2143,9 +2173,11 @@ pub fn with_descriptor_limits<T>(
     let input = [&media];
     // The profiles a serialization into this one also reads: the checked conversions that write it.
     let mut sources: Vec<Profile> = Vec::new();
-    sources.extend(crate::data_conversions().filter_map(|(_, source, target)| {
-        (*target == profile && source.available()).then_some(*source)
-    }));
+    for &(_, source, target) in crate::data_conversions() {
+        if target == profile && source.available() && !sources.contains(&source) {
+            sources.push(source);
+        }
+    }
     for (_, source, target) in crate::REQUIREMENTS_CONVERSIONS {
         if *target == profile
             && *source != profile
@@ -2240,9 +2272,11 @@ pub fn with_descriptor_limits<T>(
     let descriptor = AdapterDescriptor {
         format: AdapterDescriptorFormat,
         id: &Id(&name),
-        version: &Version("2.0.0"),
+        version: &Version(env!("CARGO_PKG_VERSION")),
         package_sha256: &Digest(package_sha256),
-        contract_major: AdapterDescriptorContractMajor,
+        contract_major: AdapterDescriptorContractMajor::new(
+            regen_core::CommonContract::for_limits(limits),
+        ),
         minor_min: AdapterDescriptorMinorMin,
         minor_max: AdapterDescriptorMinorMax,
         operations: &operations[..count],
@@ -2260,6 +2294,7 @@ pub fn media_type(profile: Profile) -> &'static str {
         Profile::Json | Profile::NeedsJson | Profile::SysmlJson => "application/json",
         Profile::Jsonl => "application/x-ndjson",
         Profile::Csv => "text/csv",
+        Profile::SqlPg | Profile::SqlSqlite => "application/sql",
         Profile::Yaml => "application/yaml",
         Profile::Toml => "application/toml",
         Profile::Html => "text/html",
@@ -2287,6 +2322,8 @@ fn profile_from_id(id: &str, selected: Profile) -> Result<Profile> {
         "toml11" => Profile::Toml,
         "jsonl-utf8-any-value" => Profile::Jsonl,
         "csv-rfc4180-header-utf8" => Profile::Csv,
+        "sql-pg-plain-utf8" => Profile::SqlPg,
+        "sql-sqlite-dump-utf8" => Profile::SqlSqlite,
         "commonmark0312" => Profile::CommonMark,
         "whatwg-html-body-fragment-utf8-noscript" => Profile::Html,
         "commonmark0312-frontmatter"
@@ -2314,6 +2351,67 @@ fn profile_from_id(id: &str, selected: Profile) -> Result<Profile> {
     }
     Ok(profile)
 }
+/// Run a checked conversion on a complete artifact without building an evaluation or evidence.
+/// The caller binds the format's resources in `context`, then stages and installs the result.
+/// For row conversions that cannot hold both artifacts, use `StreamingConversion` instead.
+///
+/// # Errors
+///
+/// Refuses unavailable formats or conversions, missing or invalid resources, invalid input,
+/// capacity overruns and cancellation. The plain parser limits do not count source units.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the conversion mode, profiles, input, resources, budget and newline policy are independent"
+)]
+pub fn convert_plain(
+    mode: &str,
+    source: Profile,
+    target: Profile,
+    bytes: &[u8],
+    context: &crate::Context<'_>,
+    limits: &Limits,
+    cancel: &dyn regen_core::Cancellation,
+    final_newline: bool,
+) -> Result<Vec<u8>> {
+    source.require()?;
+    target.require()?;
+    let limits = RunPath::Plain.limits(limits);
+    let ceilings = Holding::Tree.ceilings(RunPath::Plain, &limits);
+    if let Some(ceiling) = ceilings.input {
+        ceiling.admit(bytes.len() as u64, "conversion input bytes")?;
+    }
+    Budget::new(&limits, cancel, bytes.len() as u64)?;
+    let bound = crate::Context {
+        excluded: None,
+        handoff: None,
+        ..*context
+    };
+    let output = conversion_bytes(
+        mode,
+        target,
+        source,
+        bytes,
+        &bound,
+        &limits,
+        cancel,
+        final_newline,
+    )?;
+    if let Some(ceiling) = ceilings.output {
+        ceiling.admit(output.len() as u64, "serialized output bytes")?;
+    }
+    #[cfg(feature = "jsonl")]
+    if target == Profile::Json
+        && (source == Profile::Jsonl || limits.depth < 2)
+        && crate::StreamingConversion::select(mode, source, target).is_some()
+    {
+        let mut depth = JsonOutputDepth::new((), limits.depth);
+        depth.observe(&output);
+        depth.check()?;
+    }
+    check_cancel(cancel)?;
+    Ok(output)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn conversion_bytes(
     mode: &str,
@@ -2341,16 +2439,19 @@ pub(crate) fn conversion_bytes(
             crate::csv::from_jsonl(bytes, final_newline, limits, cancel)
         };
     }
+    #[cfg(feature = "html-convert")]
+    if crate::MARKUP_CONVERSIONS.contains(&(mode, source, target)) {
+        let pair = (source, target);
+        return crate::html_conversion::convert(pair, bytes, bound, limits, cancel, final_newline);
+    }
     #[cfg(any(feature = "toml", feature = "yaml", feature = "jsonl"))]
     let json = || Document::parse_with_cancel(bytes, limits, cancel);
     let output: Vec<u8> = match (mode, source, target) {
-        #[cfg(feature = "html-convert")]
-        ("commonmark-to-html-checked", Profile::CommonMark, Profile::Html) => {
-            return crate::html_conversion::reader(bound)?.render(bytes, limits, cancel);
-        }
-        #[cfg(feature = "html-convert")]
-        ("html-to-commonmark-checked", Profile::Html, Profile::CommonMark) => {
-            crate::html_conversion::reader(bound)?.markdown(bytes, limits, cancel)
+        #[cfg(feature = "sql")]
+        triple if crate::sql::PAIRS.contains(&triple) => {
+            bound
+                .sql
+                .convert((source, target), mode, bytes, limits, cancel)
         }
         #[cfg(feature = "xml")]
         ("xml-to-json-checked", Profile::Xml, Profile::Json) => {
@@ -2418,7 +2519,7 @@ pub(crate) fn conversion_bytes(
         )),
     }?;
     let newline = final_newline && !(target == Profile::Jsonl && output.is_empty());
-    crate::finish_lines(output, newline, limits)
+    crate::finish_lines(output, newline, bytes.len(), limits, cancel)
 }
 fn render_policy(context: &InvocationContext<'_>, node: &Node<'_>) -> Result<()> {
     node.closed(&["id", "version", "sha256"])?;
@@ -2617,6 +2718,7 @@ fn output_root<'a>(
     identity: &str,
     length: u64,
 ) -> crate::source::ReboundUnit<'a> {
+    referenced();
     crate::source::ReboundUnit {
         id: unit_id(
             identity,

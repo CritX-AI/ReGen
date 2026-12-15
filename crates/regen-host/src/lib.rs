@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
-//! Generic native current-state persistence. No HTTP, engine effects, scheduler or shadow store.
+//! Store the current state of a registered model and reconcile an interrupted write against its previous head.
+//!
+//! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
+//! with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
 pub mod backend;
 pub mod engine;
 pub mod file;
@@ -582,22 +585,7 @@ impl<B: Store> Host<'_, B> {
                     &self.limits,
                     &budget,
                 )?;
-                let mut candidate = current.clone();
-                let mut receipts = Vec::with_capacity(retained);
-                let mut exact = Vec::with_capacity(retained);
-                for (r, b) in candidate
-                    .envelope
-                    .receipts
-                    .drain(..)
-                    .zip(candidate.receipt_bytes.drain(..))
-                {
-                    if time::seconds(&r.retain_until)? > now {
-                        receipts.push(r);
-                        exact.push(b);
-                    }
-                }
-                candidate.envelope.receipts = receipts;
-                candidate.receipt_bytes = exact;
+                let mut candidate = candidate(current, now)?;
                 let mut disposition = if let Some(reason) =
                     compare_expected(&command.expected_head, &prior)
                 {
@@ -827,22 +815,7 @@ impl<B: Store> Host<'_, B> {
                         Some(expected),
                         now,
                     )?;
-                    let mut candidate = current.clone();
-                    let mut receipts = Vec::new();
-                    let mut exact = Vec::new();
-                    for (r, b) in candidate
-                        .envelope
-                        .receipts
-                        .drain(..)
-                        .zip(candidate.receipt_bytes.drain(..))
-                    {
-                        if time::seconds(&r.retain_until)? > now {
-                            receipts.push(r);
-                            exact.push(b);
-                        }
-                    }
-                    candidate.envelope.receipts = receipts;
-                    candidate.receipt_bytes = exact;
+                    let mut candidate = candidate(current, now)?;
                     if candidate.envelope.receipts.len() >= self.limits.receipts {
                         return Err(Error::limit("reconciliation receipt capacity"));
                     }
@@ -1120,6 +1093,33 @@ impl<B: Store> Host<'_, B> {
             .map_err(|failure| failure.for_workspace(&expected.workspace))
     }
 }
+/// Copy only live receipts and their original encodings into the next state.
+fn candidate(current: &Stored, now: u64) -> Result<Stored> {
+    let mut receipts = Vec::new();
+    let mut receipt_bytes = Vec::new();
+    for (receipt, bytes) in current.envelope.receipts.iter().zip(&current.receipt_bytes) {
+        if time::seconds(&receipt.retain_until)? > now {
+            receipts.push(receipt.clone());
+            receipt_bytes.push(bytes.clone());
+        }
+    }
+    Ok(Stored {
+        storage_format: current.storage_format.clone(),
+        schema_version: current.schema_version,
+        state_payload: current.state_payload.clone(),
+        receipt_bytes,
+        envelope: StateEnvelope {
+            head: current.envelope.head.clone(),
+            state: current.envelope.state.clone(),
+            sync_profile: current.envelope.sync_profile.clone(),
+            receipt_floor: current.envelope.receipt_floor.clone(),
+            format: current.envelope.format,
+            backend: current.envelope.backend,
+            receipts,
+        },
+    })
+}
+
 fn command_envelope_valid(command: &Command) -> bool {
     command.expected_head.validate().is_ok()
         && command.capability.validate().is_ok()

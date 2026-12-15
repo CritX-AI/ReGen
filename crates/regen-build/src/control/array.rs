@@ -4,6 +4,7 @@
 use super::*;
 use regen_core::{Cancellation, contracts::Disposition};
 use serde_json::value::RawValue;
+mod compact;
 
 pub(crate) struct ArrayRows<'a> {
     rows: Vec<&'a RawValue>,
@@ -24,11 +25,7 @@ pub(crate) enum RowCount {
 }
 impl<'a> ArrayRows<'a> {
     pub(crate) fn new(bytes: &'a [u8], limits: &Limits) -> Result<Self> {
-        if bytes.len() as u64 > limits.control_bytes || bytes.len() as u64 > limits.memory_bytes / 4
-        {
-            return Err(Error::limit("array report wire storage"));
-        }
-        struct Rows<'l>(&'l Limits);
+        struct Rows<'l>(&'l Limits, &'l mut bool);
         impl<'de> Visitor<'de> for Rows<'_> {
             type Value = Vec<&'de RawValue>;
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -42,6 +39,7 @@ impl<'a> ArrayRows<'a> {
                 while let Some(row) = sequence.next_element::<&'de RawValue>()? {
                     // A carrier of `units` unit rows also states its header rows; what a row counts is decided as it is read.
                     if rows.len() as u64 >= self.0.units.saturating_add(CARRIER_HEADER_ROWS) {
+                        *self.1 = true;
                         return Err(serde::de::Error::custom("array report unit bound"));
                     }
                     if rows.len() == rows.capacity() {
@@ -62,9 +60,14 @@ impl<'a> ArrayRows<'a> {
                 Ok(rows)
             }
         }
+        if bytes.len() as u64 > limits.control_bytes || bytes.len() as u64 > limits.memory_bytes / 4
+        {
+            return Err(Error::limit("array report wire storage"));
+        }
         let mut parser = serde_json::Deserializer::from_slice(bytes);
-        let rows = serde::Deserializer::deserialize_seq(&mut parser, Rows(limits))
-            .map_err(|error| protocol(error.to_string()))?;
+        let mut exceeded = false;
+        let rows = serde::Deserializer::deserialize_seq(&mut parser, Rows(limits, &mut exceeded))
+            .map_err(|e| scan_error(&e, exceeded))?;
         parser.end().map_err(|error| protocol(error.to_string()))?;
         Ok(Self {
             rows,
@@ -76,6 +79,9 @@ impl<'a> ArrayRows<'a> {
     }
     pub(crate) fn get(&self, index: usize) -> Option<&'a [u8]> {
         self.rows.get(index).map(|row| row.get().as_bytes())
+    }
+    pub(super) fn iter(&self) -> impl Iterator<Item = &'a [u8]> + '_ {
+        self.rows.iter().map(|row| row.get().as_bytes())
     }
     pub(crate) fn retained_bytes(&self) -> u64 {
         self.wire_bytes
@@ -100,40 +106,52 @@ impl<'a> ArrayRows<'a> {
         cancel: &dyn Cancellation,
         mut visit: impl FnMut(usize, Value, u64) -> Result<RowCount>,
     ) -> Result<()> {
+        self.walk(limits, cancel, |index, bytes, selected| {
+            let (value, storage, count) = parse_accounted(bytes, selected)?;
+            Ok((visit(index, value, storage)?, count))
+        })
+    }
+
+    fn walk(
+        &self,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        mut visit: impl FnMut(usize, &[u8], &Limits) -> Result<(RowCount, u64)>,
+    ) -> Result<()> {
         let remaining = (limits.memory_bytes / 2)
             .checked_sub(self.retained_bytes())
             .ok_or_else(|| Error::limit("array report retained storage"))?;
         if !self.rows.is_empty() && limits.depth == 0 {
-            return Err(protocol("metadata count/depth"));
+            return Err(count_depth("metadata count/depth"));
         }
         let mut selected = *limits;
         selected.memory_bytes = remaining.saturating_mul(2);
         selected.depth = limits.depth.saturating_sub(1);
         let (mut values, mut units, mut headers) = (1u64, 0u64, 0u64);
         if values > limits.units {
-            return Err(protocol("metadata count/depth"));
+            return Err(count_depth("metadata count/depth"));
         }
-        for (index, raw) in self.rows.iter().enumerate() {
+        for (index, bytes) in self.iter().enumerate() {
             crate::check_cancel(cancel)?;
-            let (value, storage, count) = super::parse_accounted(raw.get().as_bytes(), &selected)?;
-            match visit(index, value, storage)? {
+            let (kind, count) = visit(index, bytes, &selected)?;
+            match kind {
                 RowCount::Values => {
                     values = values
                         .checked_add(count)
                         .filter(|count| *count <= limits.units)
-                        .ok_or_else(|| protocol("metadata count/depth"))?
+                        .ok_or_else(|| count_depth("metadata count/depth"))?;
                 }
                 RowCount::Unit => {
                     units = units
                         .checked_add(1)
                         .filter(|count| *count <= limits.units)
-                        .ok_or_else(|| Error::limit("tabular report unit rows"))?
+                        .ok_or_else(|| Error::limit("tabular report unit rows"))?;
                 }
                 RowCount::Header => {
                     headers = headers
                         .checked_add(1)
                         .filter(|count| *count <= CARRIER_HEADER_ROWS)
-                        .ok_or_else(|| protocol("tabular report header rows"))?
+                        .ok_or_else(|| protocol("tabular report header rows"))?;
                 }
             }
         }
@@ -237,6 +255,10 @@ impl Schemas {
     }
     /// True means the complete original array was admitted. False requests the
     /// ordinary bounded decoder; unsupported constraints are never discarded.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "J-INTERFACE: keep branch admission, compact dispatch and the ordinary decoder on the same row budget"
+    )]
     pub(crate) fn supplied_array_bytes(
         &self,
         root: &Value,
@@ -250,8 +272,8 @@ impl Schemas {
         }
         let (base, schema) = self.array_schema(root, root, references)?;
         let streamable = |schema: &Value, union: bool| {
-            !schema.get("const").is_some()
-                && !schema.get("enum").is_some()
+            schema.get("const").is_none()
+                && schema.get("enum").is_none()
                 && schema
                     .get("uniqueItems")
                     .is_none_or(|value| value == &Value::Bool(false))
@@ -300,7 +322,33 @@ impl Schemas {
             .iter()
             .map(|(_, branch)| tabular_header(branch))
             .collect();
-        rows.values_as(limits, cancel, |index, value, _| {
+        let compact: Vec<_> = branches
+            .iter()
+            .map(|(base, branch)| {
+                // In the provenance carrier the owning schema also owns the local Location definition.
+                std::ptr::eq(*base, *branch)
+                    .then(|| compact::Shape::of(branch))
+                    .flatten()
+            })
+            .collect();
+        rows.walk(limits, cancel, |index, bytes, selected| {
+            let mut active = alive.iter().enumerate().filter(|(_, admits)| **admits);
+            if let Some((branch, _)) = active.next()
+                && active.next().is_none()
+                && headers
+                    .get(branch)
+                    .copied()
+                    .flatten()
+                    .is_some_and(|header| index >= header)
+                && compact
+                    .get(branch)
+                    .copied()
+                    .flatten()
+                    .is_some_and(|shape| shape.admits(bytes, selected))
+            {
+                return Ok((RowCount::Unit, 0));
+            }
+            let (value, _, count) = parse_accounted(bytes, selected)?;
             for ((base, branch), alive) in branches.iter().zip(&mut alive) {
                 if !*alive {
                     continue;
@@ -314,7 +362,7 @@ impl Schemas {
                     match self.validate(base, item, &value, 1, references) {
                         Ok(()) => (),
                         Err(error) if error.disposition == Disposition::ProtocolError => {
-                            *alive = false
+                            *alive = false;
                         }
                         Err(error) => return Err(error),
                     }
@@ -326,7 +374,7 @@ impl Schemas {
                 .zip(&alive)
                 .filter(|(_, alive)| **alive)
                 .map(|(header, _)| *header);
-            Ok(match remaining.next() {
+            let kind = match remaining.next() {
                 Some(Some(header)) if remaining.all(|other| other == Some(header)) => {
                     if index < header {
                         RowCount::Header
@@ -335,7 +383,8 @@ impl Schemas {
                     }
                 }
                 _ => RowCount::Values,
-            })
+            };
+            Ok((kind, count))
         })?;
         if alive.iter().filter(|alive| **alive).count() != 1 {
             return Err(protocol("schema array branch mismatch"));
@@ -349,6 +398,56 @@ mod tests {
     use super::*;
     use regen_core::NeverCancel;
     use serde_json::json;
+
+    #[test]
+    fn compact_disposition_rows_keep_exact_numbers_and_refuse_nul() -> Result<()> {
+        let limits = Limits::bounded();
+        let schemas = Schemas::new()?;
+        let schema = parse(regen_core::COMPACT_DISPOSITIONS_SCHEMA_BYTES, &limits)?;
+        for (reference, reason, accepts) in [
+            ("0/3/0", "0", true),
+            ("0/3/0", "0e0", true),
+            ("0/3/0", "9007199254740992", false),
+            (r"0/3/\u0000", "0", false),
+        ] {
+            let bytes = format!(
+                r#"["regen.dispositions.compact/2","1.0.0",[],[],["reason"],["{reference}","mapped",[],null,{reason}]]"#
+            );
+            let admitted =
+                schemas.supplied_array_bytes(&schema, bytes.as_bytes(), &[], &limits, &NeverCancel);
+            if accepts {
+                assert!(admitted?, "{bytes}");
+            } else {
+                assert!(admitted.is_err(), "{bytes}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn policy_binding_requires_an_object_with_unique_closed_fields() -> Result<()> {
+        let limits = Limits::bounded();
+        let schemas = Schemas::new()?;
+        let schema = parse(regen_core::COMPACT_DISPOSITIONS_SCHEMA_BYTES, &limits)?;
+        let digest = regen_core::sha256(b"policy");
+        let binding = format!(r#"{{"id":"syntax","version":"1.0.0","sha256":"{digest}"}}"#);
+        for (policy, accepts) in [
+            (binding.clone(), true),
+            (binding.replace("syntax", "?"), false),
+            (binding.replace("1.0.0", "v1"), false),
+            (binding.replace(&digest, "short"), false),
+            (binding.replace('{', r#"{"id":"duplicate","#), false),
+            (format!(r#"["syntax","1.0.0","{digest}"]"#), false),
+        ] {
+            let bytes = format!(
+                r#"["regen.dispositions.compact/2","1.0.0",[],[],["reason"],["0/3/0","excluded",[],{policy},0]]"#
+            );
+            let result =
+                schemas.supplied_array_bytes(&schema, bytes.as_bytes(), &[], &limits, &NeverCancel);
+            assert_eq!(result.is_ok_and(|admitted| admitted), accepts, "{policy}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn array_union_uses_one_whole_branch_not_one_branch_per_row() {

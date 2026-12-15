@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:run-summary:1",
+  "$comment": "At most 4096 UTF-8 bytes including whitespace. Hash compact UTF-8 JSON arrays of [role,key,bytes,sha256] tuples sorted by role then key bytes. Each measured denominator equals its six counters summed; not_measured denotes an unchecked dimension, never measured zero.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "regen.run-summary/1"},
+    "evidence": {"const": "summary"},
+    "producer": {"oneOf": [
+      {"$ref": "urn:regen:run-evidence:1#/$defs/producer"},
+      {"type":"object","additionalProperties":false,"properties":{"version":{"$ref":"urn:regen:contract:common:1#/$defs/Version"}},"required":["version"]}
+    ]},
+    "operation": {"$ref": "urn:regen:run-evidence:1#/$defs/operation"},
+    "inputs": {"$ref": "#/$defs/files"},
+    "outputs": {"$ref": "#/$defs/files"},
+    "basis": {"const": "producer"},
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source_bytes": {"$ref": "#/$defs/universe"},
+        "lexical_trivia": {"$ref": "#/$defs/universe"},
+        "syntax": {"$ref": "#/$defs/universe"},
+        "typed_values": {"$ref": "#/$defs/universe"},
+        "domain_obligations": {"$ref": "#/$defs/universe"},
+        "program_branches": {"$ref": "#/$defs/universe"}
+      },
+      "required": ["source_bytes","lexical_trivia","syntax","typed_values","domain_obligations","program_branches"]
+    },
+    "per_element": {"const": "not_recorded"},
+    "checks": {"const": "not_recorded"}
+  },
+  "required": ["format","evidence","producer","operation","inputs","outputs","basis","counts","per_element","checks"],
+  "if": {"properties":{"operation":{"enum":["regen.measure","regen.measure-time","regen.measure-set","regen.explore","regen.trace"]}}},
+  "else": {"properties":{"producer":{"required":["sha256"]}}},
+  "$defs": {
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
+        "bytes": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
+        "set_sha256": {"$ref": "urn:regen:contract:common:1#/$defs/Digest"},
+        "sha256": {"$ref": "urn:regen:contract:common:1#/$defs/Digest"}
+      },
+      "required": ["count","bytes","set_sha256"],
+      "if": {"properties": {"count": {"const": 1}}},
+      "then": {"required": ["sha256"]},
+      "else": {"not": {"required": ["sha256"]}}
+    },
+    "universe": {
+      "oneOf": [
+        {"const": "not_measured"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "denominator": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
+            "mapped": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
+            "consumed": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
+            "passthrough": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
+            "excluded": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
+            "failed": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
+            "unknown": {"$ref": "urn:regen:contract:common:1#/$defs/Count"}
+          },
+          "required": ["denominator","mapped","consumed","passthrough","excluded","failed","unknown"]
+        }
+      ]
+    }
+  }
+}

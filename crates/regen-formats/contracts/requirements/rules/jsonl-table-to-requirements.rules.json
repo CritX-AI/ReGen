@@ -1,0 +1,29 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "jsonl-table-to-requirements",
+ "source": "jsonl-utf8-any-value",
+ "target": "json-rfc8259-unique-utf8",
+ "rules": [
+  {"universe":"typed_values","source":[],"when":"","effect":{"kind":"mapped","target":[]}},
+  {"universe":"typed_values","source":["json","string"],"when":"identifier, link endpoint","effect":{"kind":"mapped","target":["json","string-key"]}},
+  {"universe":"typed_values","source":["json","string"],"when":"attribute or text","effect":{"kind":"mapped","target":["json","string"]}},
+  {"universe":"typed_values","source":null,"when":"declared cell trim or join","effect":{"kind":"mapped","target":["json","string"],"value":"rewritten"}},
+  {"universe":"typed_values","source":["json","string"],"when":"empty control cell","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":["json","string-key"],"when":"member the mapping consumes","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":["json","array"],"when":"table or link list","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":["json","object"],"when":"source row","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":null,"when":"unassigned column","effect":{"kind":"refused","code":"records_member_unmapped"}},
+  {"universe":"typed_values","source":null,"when":"invalid or unresolved identifier","effect":{"kind":"refused","code":"records_identifier"}},
+  {"universe":"typed_values","source":null,"when":"cell conflicts with its role","effect":{"kind":"refused","code":"records_value_kind"}},
+  {"universe":"typed_values","source":["json","null"],"when":"null set of records","effect":{"kind":"refused","code":"records_null"}},
+  {"universe":"typed_values","source":["jsonl","ordered-record-stream"],"when":"source table","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":null,"when":"member the mapping excludes","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":["json","object"],"when":"container above the records","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":["json","array"],"when":"container above the records","effect":{"kind":"excluded"}},
+  {"universe":"syntax","source":null,"when":"","effect":{"kind":"excluded"}},
+  {"universe":"lexical_trivia","source":null,"when":"","effect":{"kind":"excluded"}},
+  {"universe":"source_bytes","source":null,"when":"","effect":{"kind":"excluded"}}
+ ],
+ "round_trip":null,
+ "held_by":[{"test":"table_cells","file":"crates/regen-formats/tests/table_requirements.rs","corpus":"sensor readings, multiline and joined text, notes in place, excluded cells and existing links"},{"test":"nested_table_containers","file":"crates/regen-formats/tests/table_requirements.rs","corpus":"stream root and nested objects and arrays above a selected table"}]
+}

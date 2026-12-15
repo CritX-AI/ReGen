@@ -6,17 +6,70 @@ mod site_support;
 use regen_render::site::{self, ResourceKind};
 use site_support::{Fixture, binding};
 
-fn output<'a>(site: &'a site::Site, path: &str) -> &'a site::Product {
+fn output<'a>(site: &'a site::Inspection, path: &str) -> &'a site::Product {
     site.products
         .iter()
         .find(|p| p.destination == path)
         .unwrap_or_else(|| panic!("no product {path}"))
 }
-fn refused(result: regen_core::Result<site::Site>) -> regen_core::Error {
+fn refused(result: regen_core::Result<site::Inspection>) -> regen_core::Error {
     match result {
         Ok(_) => panic!("the build was admitted"),
         Err(error) => error,
     }
+}
+#[test]
+fn selected_evidence_is_detached_from_identical_delivered_bytes() -> regen_core::Result<()> {
+    let fixture = Fixture::new(true)?;
+    let config = site_support::bytes(&fixture.config)?;
+    let artifact = regen_core::ArtifactStorage::capture(
+        "config",
+        "configuration",
+        "application/json",
+        binding(site::CONFIG_ID, site::CONFIG_SCHEMA)?,
+        &config,
+    )?;
+    let render = |complete| {
+        site::render_with(
+            site::Resource {
+                name: "site.json",
+                kind: ResourceKind::Data,
+                artifact: &artifact,
+                bytes: &config,
+            },
+            &fixture.resources(),
+            &site::Generation::site(&regen_core::contracts::Limits::bounded(), complete),
+            &regen_core::NeverCancel,
+        )
+    };
+    let plain = render(false)?;
+    let observed = render(true)?;
+    assert!(plain.members.is_empty());
+    let members: Vec<_> = observed
+        .members
+        .iter()
+        .map(|p| p.destination.as_str())
+        .collect();
+    assert!(members.contains(&"regen-site.json") && members.contains(&"offline-packet.json"));
+    assert_eq!(
+        members
+            .iter()
+            .filter(|p| p.starts_with("regen-site-pages/"))
+            .count(),
+        4
+    );
+    assert_eq!(plain.products.len(), 6);
+    assert_eq!(plain.products.len(), observed.products.len());
+    for (a, b) in plain.products.iter().zip(&observed.products) {
+        assert_eq!((&a.destination, &a.bytes), (&b.destination, &b.bytes));
+        assert!(!members.contains(&a.destination.as_str()));
+        assert!(
+            !a.bytes
+                .windows(b"regen-source-binding/1".len())
+                .any(|w| w == b"regen-source-binding/1")
+        );
+    }
+    Ok(())
 }
 fn tera() -> (&'static str, regen_core::BindingStorage) {
     (
@@ -84,7 +137,7 @@ fn a_text_page_is_written_byte_exact_with_its_media_type_and_no_html_processing(
     );
     assert_eq!(
         std::str::from_utf8(&text.bytes).unwrap(),
-        "# Agents de\n- Ueber uns (text/html) ueber-uns/index.html\n- Agents de (text/plain) agents.txt\n- Start (text/html) index.html\n<b>&amp; \"q\"\n"
+        "# Agents de\n- Start (text/html) index.html\n- Ueber uns (text/html) ueber-uns/index.html\n- Agents de (text/plain) agents.txt\n<b>&amp; \"q\"\n"
     );
     assert_eq!(
         output(&first, "en/agents/agents.txt").artifact.media_type(),
@@ -109,6 +162,15 @@ fn a_text_page_is_written_byte_exact_with_its_media_type_and_no_html_processing(
         .unwrap()
         .to_owned();
     assert!(!sitemap.contains("agents.txt") && sitemap.contains("https://example.org/guide/en/"));
+    let alternates = concat!(
+        "<xhtml:link rel=\"alternate\" hreflang=\"de\" href=\"https://example.org/guide/ueber-uns/\"/>",
+        "<xhtml:link rel=\"alternate\" hreflang=\"en\" href=\"https://example.org/guide/en/about/\"/>",
+    );
+    for location in ["ueber-uns/", "en/about/"] {
+        assert!(sitemap.contains(&format!(
+            "<loc>https://example.org/guide/{location}</loc>{alternates}</url>"
+        )));
+    }
     assert!(
         first
             .report

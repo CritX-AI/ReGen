@@ -14,11 +14,13 @@
 //! deterministic: leftmost, then longest, whole words, and never guessed
 //! between two entries.
 mod glob;
+mod identifiers;
 mod matcher;
 mod page;
 #[cfg(test)]
 mod tests;
 
+pub use identifiers::Identifiers;
 use matcher::{Claim, Owner, Trie};
 pub use matcher::{Found, Inline, Links, Piece, Record, inlines, references};
 pub use page::{Heading, PageParts, RenderedPage};
@@ -693,6 +695,7 @@ impl Glossary {
             glossary: self,
             path: path.to_owned(),
             applicable,
+            identifiers: None,
         }
     }
     /// The browser data: what the component needs to match, filter and explain
@@ -774,8 +777,13 @@ pub struct Page<'g> {
     glossary: &'g Glossary,
     path: String,
     applicable: Vec<bool>,
+    identifiers: Option<&'g Identifiers<'g>>,
 }
 impl<'g> Page<'g> {
+    /// Resolve local identifiers in prose and definitions, outside explicit term links.
+    pub fn set_identifiers(&mut self, identifiers: &'g Identifiers<'g>) {
+        self.identifiers = Some(identifiers);
+    }
     pub fn glossary(&self) -> &'g Glossary {
         self.glossary
     }

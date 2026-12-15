@@ -94,7 +94,7 @@ fn declared(id: &str, media: &str, bytes: u64) -> serde_json::Value {
     value["bytes"] = json!(bytes);
     value
 }
-fn page(site: &site::Site) -> &site::PageRecord {
+fn page(site: &site::Inspection) -> &site::PageRecord {
     site.report
         .pages
         .iter()
@@ -230,7 +230,8 @@ fn root_context_cannot_replace_any_reserved_or_generated_key() {
 }
 
 #[test]
-fn complete_large_static_binding_is_declared_but_never_buffered_or_emitted() {
+fn complete_large_static_binding_is_declared_but_never_buffered_or_emitted()
+-> regen_core::Result<()> {
     let mut fixture = Fixture::new(false).unwrap();
     inventory(
         &mut fixture,
@@ -243,8 +244,11 @@ fn complete_large_static_binding_is_declared_but_never_buffered_or_emitted() {
         &mut fixture,
         "<!doctype html><html><body><video src=\"{{ site_root }}media/movie.mp4\"></video><a href=\"{{ site_root }}documents/#section\">Document</a></body></html>",
     );
-    let planned =
-        site::plan_outputs(&fixture.config, &fixture.resources(), &Limits::bounded()).unwrap();
+    let planned = site::plan_outputs_with(
+        &fixture.config,
+        &fixture.resources(),
+        &site::Generation::full(&Limits::bounded()),
+    )?;
     let rendered = fixture.render().unwrap();
     let declaration = rendered.report.static_inventory.as_ref().unwrap();
     assert_eq!(declaration.fulfillment, "declared_not_observed");
@@ -270,6 +274,7 @@ fn complete_large_static_binding_is_declared_but_never_buffered_or_emitted() {
             .sum::<usize>()
             < 1024 * 1024
     );
+    Ok(())
 }
 
 #[test]
@@ -375,7 +380,8 @@ fn page_report_paths_share_the_complete_collision_domain_before_rendering() {
 }
 
 #[test]
-fn serving_mount_changes_real_paths_not_canonical_identity_in_both_modes() {
+fn serving_mount_changes_real_paths_not_canonical_identity_in_both_modes() -> regen_core::Result<()>
+{
     for offline in [false, true] {
         let mut fixture = Fixture::new(offline).unwrap();
         fixture.config.mount = "study".into();
@@ -435,8 +441,11 @@ fn serving_mount_changes_real_paths_not_canonical_identity_in_both_modes() {
                 "/guide/study/assets/logo.svg"
             })
         );
-        let plans =
-            site::plan_outputs(&fixture.config, &fixture.resources(), &Limits::bounded()).unwrap();
+        let plans = site::plan_outputs_with(
+            &fixture.config,
+            &fixture.resources(),
+            &site::Generation::full(&Limits::bounded()),
+        )?;
         assert_eq!(
             plans.iter().map(|p| &p.destination).collect::<Vec<_>>(),
             rendered
@@ -446,6 +455,7 @@ fn serving_mount_changes_real_paths_not_canonical_identity_in_both_modes() {
                 .collect::<Vec<_>>()
         );
     }
+    Ok(())
 }
 
 #[test]

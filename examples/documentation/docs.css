@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* ReGen 2.0 documentation shell on the CritX.AI 2026 system.
+/* ReGen documentation shell on the CritX.AI 2026 system.
    Sections: faces, identity tokens, type, reading base, code and syntax,
    tables, component recipes, state signals, shell layout, landing, materials,
    then narrow, motion, print and forced-colour media, and the generated Carbon
@@ -30,11 +30,10 @@
   --rg-text: var(--ink); --rg-muted: var(--cx-muted-ink); --rg-line: var(--line);
   --rg-accent: var(--context-ink); --rg-hot: var(--focus);
   --link-hover: color-mix(in srgb, var(--context-ink) 68%, var(--ink));
-  /* The two hues of the active identity: seam, etching, weave and two-ink artwork. */
+  /* The two hues of the active identity: seam, streams and two-ink artwork. */
   --identity-first: var(--fluorite-bright); --identity-second: var(--verdigris-bright);
   --identity-second-ink: var(--verdigris-ink);
   --seam-mid: var(--silver);
-  --etch-cut: color-mix(in srgb, var(--raised) 28%, #000); --etch-edge: var(--silver);
   --cx-target: 44px; --cx-ui-duration: 120ms;
   /* Faces and their roles. Width and weight build the hierarchy inside one family. */
   --cx-content: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
@@ -69,17 +68,16 @@
 }
 :root.cx-brand[data-documentation-reading][data-theme="light"] {
   --seam-mid: var(--line-strong);
-  --etch-cut: color-mix(in srgb, var(--raised) 55%, #fff); --etch-edge: var(--line-strong);
 }
 
-/* ReGen 2.0: Cobalt is the signal, Oxide the sparing second hue. Every value
+/* ReGen: Cobalt is the signal, Oxide the sparing second hue. Every value
    has a role: ground, a
    plane at 6% and 12% Cobalt tint, ink, muted ink and incision edge, each
    accent shaped to 4.5:1 on the 12% plane. Light mirrors the derivation with
    the fixed anchors swapped. Outcome hues are reserved for lineage outcomes. */
 :root.cx-brand[data-documentation-reading][data-identity="regen"] {
   color-scheme: dark;
-  --cobalt: #7ca5f4; --oxide: #e78f78;
+  --cobalt: #7ca5f4; --oxide: #e78f78; --olivine: #c1d980;
   --void: #181c23; --surface: #1e2430; --raised: #242c3c;
   --ink: #f5f7fa; --cx-muted-ink: #8c98b1; --dim: #8c98b1;
   --line: #42557b; --line-strong: #677796;
@@ -91,8 +89,6 @@
   --info-ink: var(--cobalt); --info-plane: var(--raised); --info-line: var(--line);
   --warning-ink: var(--oxide); --warning-plane: color-mix(in srgb, var(--oxide) 6%, var(--void)); --warning-line: color-mix(in srgb, var(--oxide) 45%, var(--void));
   --identity-first: var(--cobalt); --identity-second: var(--oxide); --identity-second-ink: var(--oxide);
-  /* The glass of the wordmark's eGen, for the release number beside it: face gradient from foot to head, and how much of it shows. Its lit edge is half ink, its bevel ink. */
-  --mark-face-low: #55617a; --mark-face-mid: #8490aa; --mark-face-high: #c0c8d6; --mark-face-opacity: .72; --mark-bevel-opacity: .7;
   /* Diagram, viewport and lineage components read these. */
   --rgd-paper: var(--void); --rgd-paper-2: var(--surface); --rgd-surface: var(--surface);
   --rgd-ink: var(--ink); --rgd-muted: var(--cx-muted-ink); --rgd-soft: var(--cx-muted-ink);
@@ -103,12 +99,11 @@
 }
 :root.cx-brand[data-documentation-reading][data-identity="regen"][data-theme="light"] {
   color-scheme: light;
-  --cobalt: #4069b8; --oxide: #a9513a;
+  --cobalt: #4069b8; --oxide: #a9513a; --olivine: #516916;
   --void: #f5f7fa; --surface: #eef2fa; --raised: #e6edf9;
   --ink: #181c23; --cx-muted-ink: #5e6b84; --dim: #5e6b84;
   --line: #aec0e3; --line-strong: #7888a6;
   --on-bright: #f5f7fa; --action-hover: #365693; --action-ink: #f5f7fa;
-  --mark-face-low: #4a5670; --mark-face-mid: #66748f; --mark-face-high: #8fa0c0; --mark-face-opacity: .6; --mark-bevel-opacity: .45;
   --rgs-held: #059790; --rgs-refused: #968904; --rgs-failed: #8b3486;
 }
 
@@ -165,15 +160,38 @@ article li > p { margin-bottom: .5rem; }
 article li::marker { color: var(--cx-muted-ink); font-variant-numeric: tabular-nums; }
 article input[type="checkbox"] { inline-size: 1.125rem; block-size: 1.125rem; margin-inline-end: .5rem; vertical-align: -.15em; }
 img { max-width: 100%; height: auto; }
+/* Only the web guide needs directions above the embedded README. */
+.readme-note { display: flex; align-items: baseline; gap: .625rem; margin-block: .75rem 1.5rem; padding: .875rem 1rem; border-radius: var(--radius-panel); background: var(--context-plane); color: var(--half-ink); font-size: .9375rem; --cx-art-size: 1rem; }
+.readme-note::before { color: var(--context-ink); flex: none; }
+.readme-note p { margin: 0; max-width: 74ch; }
+@media print { .readme-note { display: none; } }
 /* The controlled header owns identity; suppress duplicate README marks here. */
 article img[src$="/regen-v3-rendezvous.svg"], article img[src$="/regen-v3-rendezvous-light.svg"] { display: none; }
+/* The offline README keeps the four destinations and labels, not a cached CI verdict. */
+article > p:has(> a[href$="/releases/latest"] > strong) {
+  display: flex; flex-wrap: wrap; gap: .5rem; max-width: none;
+  & a {
+    display: inline-flex; align-items: center; color: var(--context-ink); background: var(--raised);
+    border: 1px solid var(--line); font-size: .8125rem; line-height: 1.75rem; text-decoration: none;
+  }
+  & a::before { content: ""; margin-inline: .5rem; width: 1rem; height: 1rem; background-color: currentColor; mask: var(--badge-mark, var(--carbon-logo-github)) center / contain no-repeat; }
+  & a[href^="https://crates.io/"] { --badge-mark: var(--carbon-cube); }
+  & a[href*="/container/"] { --badge-mark: var(--carbon-terminal); }
+  & a[href*="/actions/"] { --badge-mark: var(--carbon-list-checked); }
+  & strong { background: var(--surface); color: var(--ink); padding-inline: .5rem; font-weight: 500; }
+  & a:is(:hover, :focus-visible) { border-color: currentColor; }
+  & a:is(:hover, :focus-visible) strong { text-decoration: underline; }
+}
 /* README screenshots follow the reader's theme, as set in reading options. */
 article img[src*="/assets/readme/"][src$="-light.png"] { display: none; }
 :root[data-theme="light"] article img[src*="/assets/readme/"][src$="-light.png"] { display: inline; }
 :root[data-theme="light"] article img[src*="/assets/readme/"][src$="-dark.png"] { display: none; }
 /* A quotation in a guide is a quiet note: plane and fine edge, no side stripe. */
-blockquote { margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid var(--context-rule); border-radius: var(--radius-panel); background: var(--context-plane); }
-blockquote > :last-child { margin-bottom: 0; }
+blockquote, .guide-alert { margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid var(--context-rule); border-radius: var(--radius-panel); background: var(--context-plane); }
+blockquote > :last-child, .guide-alert > :last-child { margin-bottom: 0; }
+.guide-alert { max-width: 74ch; overflow-wrap: anywhere; }
+.guide-alert > strong:first-child { display: block; color: var(--rg-accent); font-weight: 600; }
+.guide-alert > strong + p { margin-top: .375rem; }
 :root[data-reading-spacing="relaxed"] main { line-height: 1.95; letter-spacing: .02em; word-spacing: .08em; }
 :root[data-reading-spacing="relaxed"] main p { margin-bottom: 1.8rem; }
 :root[data-reading-spacing="relaxed"] code, :root[data-reading-spacing="relaxed"] pre { letter-spacing: normal; word-spacing: normal; }
@@ -181,7 +199,7 @@ blockquote > :last-child { margin-bottom: 0; }
 /* A section opens on the dissolving seam: solid where the text begins, fading
    at its free end. The first 1.5rem is a 2px index tick in the signal hue. */
 article > h2 { position: relative; margin-top: 3rem; padding-top: 1.5rem; }
-article > h2::before, .site-header::after, .page-pager::before, .source-note::before {
+article > h2::before, .site-header::after, .source-note::before {
   content: ""; position: absolute; inset: 0 0 auto; block-size: 1px; pointer-events: none;
   background: linear-gradient(110deg, var(--identity-first), var(--seam-mid) 48%, var(--identity-second));
   mask-image: linear-gradient(to right, #000 calc(100% - min(24%, 8rem)), transparent);
@@ -313,8 +331,8 @@ table[data-layout="rows"] :is(th, td):first-child { padding-block-start: .5rem; 
 .cx-ui .btn:active:not(:disabled, [aria-disabled=true]) { background-color: var(--action-hover); }
 .cx-ui :is(.btn-secondary, .btn-ghost):active:not(:disabled, [aria-disabled=true]) { color: var(--context-ink); background-color: var(--context-hover); }
 /* A pressed button is a choice: ink and real weight, no painted box. */
-.cx-ui .btn:is([aria-pressed], .repository-link) { padding: .625rem .5rem; color: var(--half-ink); background-color: transparent; border-color: transparent; font-weight: 500; }
-.cx-ui .btn:is([aria-pressed], .repository-link):is(:hover, :active):not(:disabled) { color: var(--ink); background-color: transparent; border-color: transparent; }
+.cx-ui .btn:is([aria-pressed], .repository-link, .corporate-mark) { padding: .625rem .5rem; color: var(--half-ink); background-color: transparent; border-color: transparent; font-weight: 500; }
+.cx-ui .btn:is([aria-pressed], .repository-link, .corporate-mark):is(:hover, :active):not(:disabled) { color: var(--ink); background-color: transparent; border-color: transparent; }
 .cx-ui .btn[aria-pressed=true] { color: var(--ink); font-weight: 650; }
 .cx-ui .btn:is(:disabled, [aria-disabled=true]) { color: var(--dim); background: var(--surface); border-color: var(--line); border-style: dashed; cursor: not-allowed; }
 
@@ -361,7 +379,7 @@ table[data-layout="rows"] :is(th, td):first-child { padding-block-start: .5rem; 
   min-block-size: var(--cx-target); border-radius: var(--radius-control); color: var(--ink); cursor: pointer;
   font-weight: 550; line-height: 1.5; font-feature-settings: "case" 1;
 }
-.cx-ui :is(.source-path > li > details, .source-note, .guide-packages, .guide-agents)[open] > summary { color: var(--ink); font-weight: 650; }
+.cx-ui :is(.source-path > li > details, .source-note)[open] > summary { color: var(--ink); font-weight: 650; }
 .cx-ui summary:not(.btn)[data-icon]::before { margin-inline: .25rem .5rem; }
 .cx-ui summary::marker { color: var(--cx-muted-ink); }
 
@@ -397,7 +415,7 @@ table[data-layout="rows"] :is(th, td):first-child { padding-block-start: .5rem; 
 .docs-navigation a, .page-contents a {
   background: linear-gradient(var(--signal) 0 0) 0 50% / 0 6px no-repeat;
 }
-.docs-navigation a[aria-current="page"], .page-contents a[aria-current="location"] { background-size: 6px 6px; }
+.docs-navigation a[aria-current="page"], .page-contents li[aria-current="location"] > a { background-size: 6px 6px; }
 /* A deep-linked heading or stage carries the square in the margin and a full signal rule. */
 article :is(h2, h3, h4, h5, h6):target, .source-path :target > summary { position: relative; }
 article :is(h2, h3, h4, h5, h6):target::after {
@@ -408,12 +426,12 @@ article > h2:target::before { background: linear-gradient(var(--signal) 0 0) 0 0
 article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal); text-underline-offset: .3em; }
 /* Light: a pool under the pointer, centred under keyboard focus. The pool only
    ever moves a surface toward its own hover colour, so contrast rises. */
-.cx-ui :is(.btn, .page-pager a, .code-tools > button) {
+.cx-ui :is(.btn, .code-tools > button) {
   --light-color: var(--context-ink); --light-share: 14%;
   background-image: radial-gradient(ellipse 70% 130% at var(--light-x) var(--light-y), color-mix(in srgb, var(--light-color) calc(var(--attention) * var(--light-share)), transparent), transparent 76%);
 }
-.cx-ui .btn:not(.btn-secondary, .btn-ghost, .repository-link, [aria-pressed]) { --light-color: var(--action-hover); --light-share: 100%; }
-.cx-ui :is(.btn, .page-pager a, .code-tools > button):is(:hover, :focus-visible):not(:disabled, [aria-disabled=true]) { --attention: 1; }
+.cx-ui .btn:not(.btn-secondary, .btn-ghost, .repository-link, .corporate-mark, [aria-pressed]) { --light-color: var(--action-hover); --light-share: 100%; }
+.cx-ui :is(.btn, .code-tools > button):is(:hover, :focus-visible):not(:disabled, [aria-disabled=true]) { --attention: 1; }
 
 /* 8. Shell ----------------------------------------------------------------- */
 /* The header is a ground-coloured plate that stays while the page moves under
@@ -436,37 +454,55 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
 .documentation-brand { min-height: 44px; min-width: 0; max-width: 100%; }
 .brand-link { display: inline-flex; align-items: center; gap: .25rem .875rem; min-block-size: 44px; min-inline-size: 0; max-width: 100%; color: var(--ink); text-decoration: none; }
 .site-header:not(.lead-plate) > .brand-link { margin-inline-end: auto; }
-/* One lockup at two sizes: the wordmark and the release number are one mark,
-   and the header plays the same figure as the landing. --mark-size is the
-   wordmark's width; the number takes 205 of the lockup's 709 units, so both
-   parts keep one height and one baseline at every size. The number is real
-   text in the reading face at its heaviest, as tall as the wordmark's
-   lowercase, in the glass of eGen: the same face gradient, lit edge and bevel. */
-.brand-lockup { --mark-size: 10.5rem; display: grid; grid-template-columns: 504fr 205fr; align-items: start; flex: none; inline-size: calc(var(--mark-size) * 709 / 504); max-inline-size: 100%; }
+/* One wordmark at two sizes. The still image owns the geometry, accessible
+   name and pointer target even when the picture paints Rendezvous. */
+.brand-lockup { --mark-size: 10.5rem; display: block; flex: none; inline-size: var(--mark-size); max-inline-size: 100%; }
 .brand-lockup picture { display: block; min-inline-size: 0; }
 .brand-link img { display: block; width: 100%; height: auto; }
-.brand-version { display: block; inline-size: 100%; block-size: auto; overflow: visible; font: 700 115px/1 var(--cx-content); font-stretch: 100%; letter-spacing: 0; }
-.brand-version-face { fill-opacity: var(--mark-face-opacity); stroke: var(--half-ink); stroke-width: .65px; }
-.brand-version-bevel { fill: var(--ink); opacity: var(--mark-bevel-opacity); }
-.brand-version stop:nth-child(1) { stop-color: var(--mark-face-low); }
-.brand-version stop:nth-child(2) { stop-color: var(--mark-face-mid); }
-.brand-version stop:nth-child(3) { stop-color: var(--mark-face-high); }
-/* The silver CritX symbol keeps its fixed dark field in both appearances. */
-.corporate-mark { display: inline-flex; flex: none; align-items: center; min-height: 44px; min-width: 44px; padding: .25rem; background: var(--anthracite, #171b20); border-radius: var(--radius-control); }
+@media screen and (forced-colors: none) {
+  .brand-lockup picture { background: var(--mark-art, none) center / contain no-repeat; }
+  .brand-lockup img { opacity: var(--mark-still, 1); }
+}
+.cx-ui .motion-choice { display: var(--motion-control, none); }
+/* Explicit image elements keep the selected master independent of CSS
+   content replacement support and the system preference. */
+.corporate-mark { display: inline-flex; flex: none; align-items: center; min-height: 44px; min-width: 44px; padding: .25rem; background-color: var(--anthracite, #171b20); border-radius: var(--radius-control); }
 .corporate-mark img { width: 2.25rem; height: 2.25rem; }
+.corporate-mark .brand-paper { display: none; }
+:root[data-theme="light"] .corporate-mark .brand-silver { display: none; }
+:root[data-theme="light"] .corporate-mark .brand-paper { display: block; }
 
-/* The guide filter sits in the header, directly before reading options. Its
-   name is the field's own prompt; the mark and the key that focuses it are
-   drawn inside the field. */
-.guide-search { position: relative; flex: 0 1 15rem; min-inline-size: 7rem; margin: 0; }
-.guide-search > label { position: absolute; inset: 0 auto 0 .75rem; display: flex; align-items: center; pointer-events: none; color: var(--cx-muted-ink); --cx-art-size: 1rem; }
-.guide-search > label > span, .site-header summary.btn > span:where(.site-header:not(.lead-plate) *) { overflow-wrap: normal; }
-.guide-search > label > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.cx-ui .guide-search .input { min-block-size: 2.75rem; padding: .375rem 2rem .375rem 2.25rem; background-color: color-mix(in srgb, var(--void) 55%, transparent); font-size: max(.9375rem, 16px); }
-.guide-search::after { content: "/"; position: absolute; inset-block-start: 50%; inset-inline-end: .625rem; translate: 0 -50%; padding-inline: .375rem; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--cx-muted-ink); font: 400 var(--cx-code-tag)/1.25rem var(--cx-code); pointer-events: none; }
-.guide-search:focus-within::after { display: none; }
-.cx-ui .guide-search .field-hint { position: absolute; inset: calc(100% + .625rem) 0 auto auto; z-index: 5; inline-size: max-content; max-inline-size: min(22rem, calc(100vw - 2rem)); padding: .5rem .75rem; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--plate-sheet); -webkit-backdrop-filter: blur(var(--plate-blur)); backdrop-filter: blur(var(--plate-blur)); color: var(--ink); }
-.cx-ui .guide-search .field-hint:empty { display: none; }
+/* Keep search feedback in the header without moving the article or its outline. */
+.guide-search { flex: 0 1 17rem; min-inline-size: 7rem; margin: 0; }
+.search-field { position: relative; }
+.search-field > label { position: absolute; inset: 0 auto 0 .75rem; display: flex; align-items: center; pointer-events: none; color: var(--cx-muted-ink); --cx-art-size: 1rem; }
+.search-field > label > span, .site-header summary.btn > span:where(.site-header:not(.lead-plate) *) { overflow-wrap: normal; }
+.search-field > label > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cx-ui .guide-search .input { min-block-size: 2.75rem; padding: .375rem .75rem .375rem 2.25rem; background-color: color-mix(in srgb, var(--void) 55%, transparent); font-size: max(.9375rem, 16px); }
+.search-field:has(:placeholder-shown):not(:focus-within)::after { content: "/"; position: absolute; inset-block-start: 50%; inset-inline-end: .625rem; translate: 0 -50%; padding-inline: .375rem; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--cx-muted-ink); font: 400 var(--cx-code-tag)/1.25rem var(--cx-code); pointer-events: none; }
+#search-results {
+  position: absolute; inset: calc(100% + .5rem) 0 auto auto; z-index: 5; width: min(100%, 40rem);
+  background: var(--plate-sheet); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius-panel);
+  -webkit-backdrop-filter: blur(var(--plate-blur)); backdrop-filter: blur(var(--plate-blur));
+  box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in srgb, #000 55%, transparent);
+}
+.search-tools { display: flex; gap: .25rem; align-items: center; padding-inline: 1rem .25rem; color: var(--half-ink); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.search-tools span { flex: 1; }
+.search-tools button { display: grid; place-items: center; width: var(--cx-target); padding: 0; background: none; border: 0; color: var(--ink); font-size: 1.375rem; cursor: pointer; --cx-art-size: 1rem; }
+.search-tools [data-prev]::before { rotate: 180deg; }
+.search-tools button:disabled { color: var(--line-strong); cursor: default; }
+#search-results ol { margin: 0; padding: 0; list-style: none; max-block-size: min(35rem, 60dvh); overflow-y: auto; overscroll-behavior: contain; }
+#search-results li { margin: 0; }
+#search-results a { display: grid; gap: .25rem; padding: .75rem 1rem; border-top: 1px solid var(--line); color: var(--ink); line-height: 1.45; text-decoration: none; overflow-wrap: anywhere; }
+#search-results strong { font-size: .875rem; color: var(--context-ink); }
+#search-results :is(a, button:enabled):is(:hover, :focus-visible) { background: var(--raised); outline-offset: -3px; }
+#search-results code, .map-outcome code { font-size: var(--cx-code-block); line-height: inherit; }
+#search-results code mark { font: inherit; }
+#search-results mark { background-color: var(--context-bright); color: var(--on-bright); }
+::highlight(guide-match) { background-color: var(--context-bright); color: var(--on-bright); text-decoration: underline; }
+@media (forced-colors: active) {
+  ::highlight(guide-match) { background-color: Highlight; color: HighlightText; }
+}
 
 /* Reading options open from the header row as one sheet of glass. */
 .cx-ui .site-header summary.btn { padding: .5rem .75rem; list-style: none; color: var(--half-ink); white-space: nowrap; }
@@ -529,8 +565,14 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
    a reader or an agent's page opens it. */
 .guide-agents { position: relative; margin-top: 1.5rem; padding-top: .375rem; }
 .guide-agents::before { content: ""; position: absolute; inset: 0 0 auto; block-size: 1px; background: linear-gradient(90deg, var(--line-strong), var(--line) 60%, transparent); }
-.guide-agents > summary, .guide-packages > summary { padding: .625rem .25rem; font-size: var(--cx-label-size); font-stretch: var(--cx-label-stretch); letter-spacing: .012em; }
-.guide-agents > .caption { padding-inline: .25rem; margin-block-end: .5rem; }
+.guide-agents > summary, .guide-packages > summary { padding: .625rem .25rem; font-size: var(--cx-label-size); font-stretch: var(--cx-label-stretch); letter-spacing: 0; }
+.guide-agents[open] > summary::before, .guide-packages[open] > summary::before { color: var(--context-ink); }
+.docs-navigation, .docs-navigation > nav { scrollbar-gutter: stable; }
+.docs-navigation .guide-tools a {
+  display: flex; align-items: center; gap: .5rem; min-block-size: 44px;
+  color: var(--context-ink); font-weight: 500; --cx-art-size: 1rem;
+}
+.docs-navigation .guide-tools a:hover { color: var(--link-hover); }
 .guide-agents > ul a::first-letter { text-transform: uppercase; }
 .guide-packages { margin-top: .75rem; }
 /* Its inner rule dissolves at the free end like the one above the group. */
@@ -555,7 +597,7 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
   --feature-ink: var(--cobalt); display: inline-grid; place-items: center; box-sizing: border-box;
   min-block-size: 24px; min-inline-size: 24px; padding: 0 .45rem; border-radius: 999px;
   color: var(--on-bright); background: var(--feature-ink); white-space: nowrap; text-decoration: none;
-  font-size: .8125rem; line-height: 1.125rem; font-weight: 550;
+  font: 400 var(--cx-code-dense)/1.125rem var(--cx-code);
 }
 .feature-badge[data-feature="graph"] { --feature-ink: var(--verdigris-ink); }
 .feature-badge[data-feature="executable"] { --feature-ink: var(--oxide); }
@@ -580,9 +622,14 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
 .page-contents > summary::before { color: var(--cx-muted-ink); }
 .page-contents ul { display: block; margin: 0 0 1rem; padding: 0; list-style: none; }
 .page-contents li { margin: 0; }
-.page-contents a { display: block; padding: .375rem .5rem .375rem .875rem; color: var(--half-ink); text-decoration: none; }
+.page-contents li[aria-level="2"] { --indent: .875rem; }
+.page-contents li[aria-level="3"] { --indent: 1.75rem; }
+.page-contents li[aria-level="4"] { --indent: 2.625rem; }
+.page-contents li[aria-level="5"] { --indent: 3.5rem; }
+.page-contents li:not([aria-level="1"]) + li[aria-level="1"] { margin-block-start: .5rem; }
+.page-contents a { display: block; padding: .375rem .5rem; padding-inline-start: calc(var(--rail-inset, .875rem) + var(--indent, 0rem)); color: var(--half-ink); text-decoration: none; overflow-wrap: anywhere; }
 .page-contents a:hover { color: var(--ink); }
-.page-contents a[aria-current="location"] { color: var(--ink); font-weight: 600; }
+.page-contents li[aria-current="location"] > a { color: var(--ink); font-weight: 600; }
 @media (min-width: 82rem) {
   .docs-layout { grid-template-columns: 15.5rem minmax(0, 1fr) 13.5rem; gap: 0 clamp(2rem, 3vw, 3.5rem); }
   .docs-layout > main { grid-row: 1; }
@@ -594,23 +641,11 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
   .cx-ui .page-contents[open] > summary { pointer-events: none; list-style: none; }
   .page-contents[open] > summary::-webkit-details-marker { display: none; }
   .page-contents ul { margin: 0; border-inline-start: 1px solid var(--line); }
-  .page-contents a { margin-inline-start: -1px; padding-inline-start: 1rem; }
+  .page-contents a { --rail-inset: 1rem; margin-inline-start: -1px; }
   :root[data-reading-focus="true"] .docs-layout { grid-template-columns: minmax(0, 1fr) 13.5rem; }
   :root[data-reading-focus="true"] .docs-layout > main { grid-column: 1; }
   :root[data-reading-focus="true"] .docs-layout > .page-contents { grid-column: 2; }
 }
-
-.page-pager { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-top: 3.5rem; padding-top: 1.5rem; }
-.page-pager a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .125rem .875rem; min-height: 44px; padding: .875rem 1rem; color: var(--ink); text-decoration: none; font-weight: 600; border: 1px solid var(--line); border-radius: var(--radius-panel); }
-.page-pager a:hover { color: var(--ink); border-color: var(--context-ink); }
-.page-pager a::before, .page-pager a::after { grid-row: 1 / span 2; color: var(--context-ink); }
-.page-pager span { display: block; color: var(--cx-muted-ink); font-size: var(--cx-label-size); font-weight: 600; font-stretch: var(--cx-label-stretch); letter-spacing: .012em; }
-.page-pager span[data-guide-group] { --cx-art-size: 1em; }
-.page-pager span[data-icon-end]::after { margin-inline-start: .35em; }
-.page-pager span[data-icon]::before { margin-inline-end: .35em; }
-.page-pager a.page-pager-next { grid-template-columns: minmax(0, 1fr) auto; text-align: end; }
-.page-pager a.page-pager-next::after { grid-column: 2; }
-.page-pager-next:only-child { grid-column: -2; }
 
 /* Source path: an ordered group of native disclosures. */
 .source-note { position: relative; margin-top: 3rem; padding-top: .5rem; color: var(--cx-muted-ink); font-size: .875rem; }
@@ -647,38 +682,135 @@ footer p { max-width: none; margin: 0 0 .75rem; }
 .cx-ui .rgd-svg :is(.rgd-technical, .rgd-label) { font-size: 12px; }
 
 /* 9. Landing --------------------------------------------------------------- */
-/* The lead plate: light, weave and etching in that order from the back, with
-   an open centre for the lockup. It heads the page from edge to edge;
-   --lead-gutter is the distance from its edge to the content grid. --lead-mark
-   is the wordmark's width, and --lead-open the centre it keeps clear: weave
-   and etching begin where the lockup ends and are whole a little further out. */
-.lead-plate { --lead-gutter: max(var(--page-gutter), calc(50% - 44rem + var(--page-gutter))); --lead-mark: clamp(16rem, 34vw, 26rem); --lead-open: radial-gradient(ellipse calc(var(--lead-mark) * 1.005 + 1.1rem) 58% at 50% 50%, transparent 70%, #000 100%); container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: normal; place-items: center; min-height: 17rem; padding: 2.5rem var(--lead-gutter); overflow: hidden; isolation: isolate; background: var(--raised); border: 0; }
+/* Keep the streams clear of the wordmark. The narrow layout reserves
+   extra space above the mark for the two corner links. */
+.lead-plate {
+  --lead-gutter: max(var(--page-gutter), calc(50% - 44rem + var(--page-gutter)));
+  --lead-mark: clamp(16rem, 34vw, 26rem);
+  container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: normal; place-items: center;
+  min-height: clamp(17rem, 21vw, 22rem); padding: 2.5rem var(--lead-gutter); overflow: hidden; isolation: isolate; background: var(--void); border: 0;
+}
 .lead-plate::after { inset: auto 0 0; block-size: 2px; mask-image: none; background: linear-gradient(90deg, var(--identity-first), var(--identity-second)); }
 .lead-plate .documentation-brand--lead { display: grid; justify-items: center; gap: .75rem; }
 .lead-plate .brand-link { display: grid; justify-items: center; gap: .75rem; }
 /* The lockup never outgrows the content grid: on a phone it takes the grid's width and the wordmark follows. */
-.documentation-brand--lead .brand-lockup { --mark-size: var(--lead-mark); inline-size: min(calc(var(--mark-size) * 709 / 504), 100cqi); }
+.documentation-brand--lead .brand-lockup { --mark-size: var(--lead-mark); inline-size: min(var(--mark-size), 100cqi); }
 /* The corporate mark holds the top left corner of the content grid, the repository link its top right. */
 .lead-plate .corporate-mark { position: absolute; inset: 1rem auto auto var(--lead-gutter); justify-content: center; padding: 0; }
 .lead-plate .repository-link { position: absolute; inset: 1rem var(--lead-gutter) auto auto; }
-.cx-ui .btn.repository-link { flex: none; inline-size: var(--cx-target); min-block-size: var(--cx-target); padding: 0; color: var(--half-ink); }
-.cx-ui .lead-plate :is(.corporate-mark, .repository-link) { inline-size: var(--cx-target); block-size: var(--cx-target); border: 1px solid var(--plate-edge); border-radius: var(--radius-glass, 10px); background-color: var(--plate); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: var(--ink); }
+.cx-ui .btn:is(.repository-link, .corporate-mark) { flex: none; inline-size: var(--cx-target); min-block-size: var(--cx-target); padding: 0; color: var(--half-ink); }
+.cx-ui .lead-plate .btn:is(.corporate-mark, .repository-link) { inline-size: var(--cx-target); block-size: var(--cx-target); border: 1px solid var(--plate-edge); border-radius: var(--radius-glass, 10px); background-color: var(--plate); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: var(--ink); }
 /* The opaque paper profile keeps its own ground, including in forced colours. */
-:root[data-theme="light"] .cx-ui .corporate-mark { background-color: #edf0f2; }
-:root[data-theme="light"] .corporate-mark img { content: url("newbrand/r1-paper.svg"); }
-.cx-ui .lead-plate .btn.repository-link:is(:hover, :active):not(:disabled) { background-color: var(--plate); border-color: var(--ink); }
+:root[data-theme="light"] .cx-ui .corporate-mark:not(.btn) { background-color: #edf0f2; }
+.lead-plate .corporate-mark img { width: 1.75rem; height: 1.75rem; }
+.cx-ui .lead-plate .btn:is(.corporate-mark, .repository-link):is(:hover, :active, :focus-visible):not(:disabled) { background-color: var(--plate); border-color: var(--ink); }
 
 /* The landing's column ends with its last section: the footer follows one section gap later. */
 .documentation-landing { padding-block: 2.5rem 0; }
 .documentation-landing .regen-showcase { margin-block-start: 3rem; }
+/* Both sides share the caption and legend tracks. The source and export
+   controls meet the same two edges as the matrix, even if a legend wraps. */
+.landing-support {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(21rem, .5fr);
+  column-gap: var(--page-gap); margin-block: 1.5rem 0;
+}
+.landing-formats .regen-matrix { margin: 0; }
+.landing-formats .rgm-scroll { max-block-size: none; }
+.landing-support [data-icon-end], .exchange-panel a { display: inline-flex; gap: .5rem; align-items: center; }
+.landing-diagrams { min-width: 0; display: flex; flex-direction: column; }
+.cx-type .landing-diagrams h3 { font: 600 1rem/1.45 var(--cx-content); margin: 0; }
+.landing-diagrams p { margin: 0; font-size: .9375rem; line-height: 1.45; color: var(--half-ink); }
+.landing-diagrams > p { margin-block: .625rem .875rem; }
+.exchange-source, .exchange-resources {
+  margin: 0; min-inline-size: 0; padding: 0; border: 1px solid var(--line);
+  border-radius: var(--radius-panel); background: var(--surface);
+}
+.exchange-choices { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; padding-inline: .5rem; }
+.exchange-choices span { color: var(--cx-muted-ink); margin-inline: .25rem; }
+.exchange-choices label {
+  position: relative; display: grid; place-items: center; min-height: var(--cx-target); padding-inline: .25rem;
+  cursor: pointer; color: var(--half-ink); font-size: .9375rem; font-weight: 550; isolation: isolate;
+}
+.exchange-choices label::before {
+  content: ""; position: absolute; inset: .3125rem 0; z-index: -1;
+  border-radius: var(--radius-control); background: var(--context-plane); opacity: 0;
+}
+.exchange-choices label::after {
+  content: ""; position: absolute; inset: auto .5rem 0; block-size: 2px;
+  background: currentColor; transform: scaleX(0);
+}
+.exchange-choices input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.exchange-choices label:has(:checked) { color: var(--context-ink); }
+.exchange-choices label:has(:checked)::after { transform: scaleX(1); }
+.exchange-choices label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -3px; }
+@media (hover: hover) {
+  .exchange-choices label:hover { color: var(--ink); }
+  .exchange-choices label:hover::before { opacity: 1; }
+  .exchange-choices label:hover:not(:has(:checked))::after { transform: scaleX(.3); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .exchange-choices label::before, .exchange-choices label::after {
+    transition: opacity var(--cx-ui-duration) var(--ease-out), transform var(--cx-ui-duration) var(--ease-out);
+  }
+}
+@media (forced-colors: active) {
+  .exchange-choices label:has(:checked) { text-decoration: underline; }
+}
+.exchange-source:has(#show-mermaid:checked) .exchange-panel:not(.mermaid-source),
+.exchange-source:has(#show-plantuml:checked) .exchange-panel:not(.plantuml-source),
+.exchange-source:has(#show-regen:checked) .exchange-panel:not(.regen-source) { display: none; }
+.exchange-panel pre { margin: 0; padding: 0; overflow: visible; background: var(--void); border: 0; border-radius: 0; }
+.exchange-panel pre code {
+  display: block; height: 13.5rem; padding: .875rem 1rem; overflow: auto; overscroll-behavior: contain;
+  font: 400 var(--cx-code-dense)/1.3 var(--cx-code); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.exchange-panel .code-tools { inset-block-start: 100%; translate: none; min-height: var(--cx-target); background: transparent; }
+.exchange-panel .code-tools button { min-width: 4.5rem; }
+.exchange-panel a { margin-inline: 1rem; min-height: var(--cx-target); font: 400 var(--cx-code-dense)/1.4 var(--cx-code); }
+.exchange-output { display: grid; justify-items: center; gap: .5rem; text-decoration: none; }
+.exchange-output span { display: flex; align-items: center; gap: .5rem; font-size: .9375rem; }
+.exchange-output span::before { content: ''; width: 9px; height: 1.75rem; background: linear-gradient(currentColor 0 0) 50% 0 / 1.5px calc(100% - 6px) no-repeat, conic-gradient(from -26.5deg at 50% 100%, currentColor 53deg, transparent 0) 50% 100% / 9px 9px no-repeat; }
+.exchange-output:hover span { text-decoration: underline; }
+.exchange-output { flex: 1; align-content: center; padding-block: .5rem; }
+.exchange-output img { max-block-size: 18.25rem; object-fit: contain; }
+:root[data-theme="dark"] .exchange-output img { filter: invert(1) hue-rotate(180deg); }
+.exchange-resources { padding: .875rem 1rem; }
+.exchange-links { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-size: .9375rem; margin-top: .75rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+@media screen and (width > 72rem) {
+  .landing-support:has(.rgm-scroll[tabindex="-1"]) { grid-template-rows: auto auto auto 1fr auto; }
+  .landing-support:has(.rgm-scroll[tabindex="-1"]) :is(.landing-formats, .regen-matrix, .landing-diagrams) {
+    display: grid; grid-template-rows: subgrid; grid-row: 1 / -1; grid-template-columns: minmax(0, 1fr);
+  }
+  .landing-formats .rgm-scroll { grid-row: 3 / -1; min-block-size: min-content; }
+  .exchange-output { grid-template-rows: auto minmax(0, 1fr); min-height: 16rem; contain: size; }
+  .exchange-output img { height: 100%; width: auto; min-height: 0; align-self: center; }
+}
+@media (max-width: 72rem), print {
+  .landing-support { grid-template-columns: minmax(0, 1fr); row-gap: 2rem; }
+  .landing-diagrams { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5rem; align-items: center; }
+  .landing-diagrams > :is(h3, p, .exchange-resources) { grid-column: 1 / -1; }
+  .exchange-resources { margin-top: 1rem; }
+  .exchange-output { grid-template-columns: auto 1fr; }
+  .exchange-output span { flex-direction: column-reverse; }
+  .exchange-output span::before { rotate: -90deg; }
+}
+@media (max-width: 42rem) {
+  .landing-diagrams { display: flex; align-items: stretch; }
+  .landing-formats .rgm-scroll { max-block-size: 70vh; }
+  .exchange-output { grid-template-columns: 1fr; }
+  .exchange-output span { flex-direction: row; }
+  .exchange-output span::before { rotate: 0deg; }
+  .exchange-resources { margin: 0; }
+  .exchange-choices label { font-size: .875rem; }
+}
 .documentation-landing [data-rgs-part="header"] h2 { font-size: var(--cx-section-size); }
 @media screen { @container rgs (min-width: 46rem) {
   .cx-type .documentation-landing [data-rgs-part="header"] > p:not(.rgs-coverage) { max-width: 54ch; margin-block-start: .75rem; color: var(--half-ink); font-size: var(--cx-lead-size); font-weight: 300; line-height: 1.45; letter-spacing: -.004em; }
 } }
 /* The title is the page's one overdriven moment. It runs the full content width
    as real text over two still pools of light. With scripting it converts between
-   the reading face and the machine face at a seam of light: one pass there and
-   back on arrival, then wherever a fine pointer rests on it. */
+   the reading face and the machine face at a seam of light. A fine pointer
+   can take over at any point in a pass. */
 .lead-stage { position: relative; isolation: isolate; container-type: inline-size; padding-block: clamp(.25rem, 1.5vw, 1.5rem) 0; }
 .lead-stage::before {
   content: ""; position: absolute; z-index: -1; inset: -2.5rem calc(50% - 50vw) 0; pointer-events: none;
@@ -695,25 +827,28 @@ footer p { max-width: none; margin: 0 0 .75rem; }
   /* 13.75em is the line's advance at this weight and tracking: one line fills the stage, and below 48rem the longest word does. */
   font-size: clamp(min(3.5rem, 100cqi / 7), 100cqi / 13.75, 6.125rem); font-weight: 300; line-height: 1.04; letter-spacing: -.03em; text-wrap: balance;
 }
-.lead-title > span { grid-area: 1 / 1; }
-.lead-title > span { clip-path: inset(-.3em calc(100% - var(--seam-at)) -.3em -.1em); }
+.lead-title > span:first-child { grid-area: 1 / 1; }
+/* Allow ink below the line box while the moving mask is active. The
+   negative margin leaves the grid baseline and the next line in place. */
+.lead-title > span:first-child { padding-block: .16em; margin-block: -.16em; mask-image: var(--reading-mask, none); }
 .lead-title > .lead-machine {
-  display: none; contain: inline-size; font-family: var(--cx-code); font-size: var(--machine-size); font-weight: 400; letter-spacing: 0; white-space: nowrap;
+  /* The alternate font must never size the reading line or its baseline. */
+  position: absolute; inset-inline: 0; top: 50%; translate: 0 -50%;
+  display: var(--machine-display, none); contain: inline-size; font-family: var(--cx-code); font-size: var(--machine-size); font-weight: 400; letter-spacing: 0; white-space: nowrap;
   clip-path: inset(-.3em -.1em -.3em var(--seam-at)); -webkit-user-select: none; user-select: none; pointer-events: none;
 }
-.lead-title[style*="--machine-size"] > .lead-machine { display: block; }
-.lead-machine > span { display: block; width: max-content; transform-origin: left; }
+.lead-machine > span { display: block; width: max-content; transform-origin: left; transform: scaleX(var(--machine-scale, 1)); }
+.lead-machine > span::before { content: attr(data-machine); }
 .lead-title::before {
-  content: ""; position: absolute; z-index: -1; inset-block: -.14em; inset-inline-start: var(--seam-at); inline-size: 14rem; translate: -50% 0; pointer-events: none; display: none;
+  content: ""; position: absolute; z-index: -1; inset-block: -.14em; inset-inline-start: var(--seam-at); inline-size: 14rem; translate: -50% 0; pointer-events: none; display: var(--seam-display, none);
   background:
     linear-gradient(var(--identity-first), var(--identity-second)) 50% 0 / 2px 100% no-repeat,
     radial-gradient(ellipse 50% 50% at 50% 50%, color-mix(in srgb, var(--identity-first) 32%, transparent), transparent 96%);
 }
-.lead-title[data-seam]::before { display: block; }
-.lead-title[data-seam="pass"] { animation: lead-seam-pass 2.8s cubic-bezier(.65, 0, .35, 1) .5s both; }
+.lead-title { animation: var(--seam-pass, none) 2.8s cubic-bezier(.65, 0, .35, 1) .5s both; }
 @keyframes lead-seam-pass { 0%, 100% { --seam-at: 100%; } 44%, 56% { --seam-at: 0%; } }
-/* The slogan sets to the same width: one line of 53em under the title where the stage allows 20px or more. */
-.cx-type .documentation-landing .type-lead { max-width: none; margin: 1rem 0 0; color: var(--half-ink); font-size: clamp(1.25rem, 100cqi / 53, 1.875rem); line-height: 1.35; letter-spacing: -.012em; text-wrap: pretty; }
+/* Fit the supporting line to the stage; balance it when the minimum size requires a wrap. */
+.cx-type .documentation-landing .type-lead { max-width: none; margin: 1rem 0 0; color: var(--half-ink); font-size: clamp(1.25rem, 100cqi / 54, 1.875rem); line-height: 1.35; letter-spacing: -.012em; text-wrap: balance; }
 /* Three quiet cards, each on four of the page's twelve columns: the quiet
    plane and a fine edge, the material of the figures further down. A card has
    two lines that the row shares: pictogram with title, then the sentence. So
@@ -749,14 +884,22 @@ footer p { max-width: none; margin: 0 0 .75rem; }
 .fig-stack { display: grid; gap: 1.5rem; justify-items: stretch; inline-size: 100%; max-inline-size: 40rem; }
 .fig-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 1rem; inline-size: 100%; max-inline-size: 42rem; }
 .fig-pair--diagram { grid-template-columns: max-content auto minmax(0, 1fr); }
-.fig-chain { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: clamp(.5rem, 1vw, 1rem); inline-size: 100%; max-inline-size: 72rem; }
-.fig-chain > .fig-pane { padding-inline: .625rem; }
+.fig-trace { gap: .75rem; max-inline-size: 30rem; }
+.fig-offset { position: absolute; inset: 0 .625rem auto auto; translate: 0 -50%; padding-inline: .375rem; background: var(--void); color: var(--cx-muted-ink); font: 400 var(--cx-code-tag)/1.5 var(--cx-code); }
+.trace-number { background: var(--raised); border-bottom: 2px solid var(--identity-first); }
+.fig-trace .fig-pane:last-child .trace-number { border-color: var(--identity-second); }
+.trace-route { position: relative; display: flex; align-items: center; justify-self: center; gap: 1rem; min-block-size: 2.5rem; font: 400 var(--cx-code-dense)/1.3 var(--cx-code); }
+.trace-route::before { content: ''; width: 9px; height: 2.5rem; background: linear-gradient(var(--identity-first),var(--identity-second)) 50% 0 / 1.5px calc(100% - 6px) no-repeat, conic-gradient(from -26.5deg at 50% 100%, var(--identity-second) 53deg, transparent 0) 50% 100% / 9px 9px no-repeat; }
+.fig-chain { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); gap: clamp(.5rem, 1vw, 1rem); inline-size: 100%; }
+.fig-chain > .fig-step { align-self: center; }
+.fig-chain > .fig-pane { display: grid; align-items: center; padding: 1.25rem 1rem 1rem; }
+.fig-indent { display: block; padding-inline-start: 2ch; }
 .fig-records { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .25rem 1.25rem; margin-block-start: -.75rem; color: var(--cx-muted-ink); font: 400 var(--cx-code-tag)/1.5 var(--cx-code); }
 .fig-records > i { font-style: normal; }
 .fig-records > i::before { content: "+ "; color: var(--identity-second); }
 .fig-pane { position: relative; display: block; min-inline-size: 0; padding: 1.125rem 1rem .875rem; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--void); }
 .fig-pane::before { content: attr(data-name); position: absolute; inset-block-start: 0; inset-inline-start: .625rem; translate: 0 -50%; padding-inline: .375rem; background: var(--void); color: var(--cx-muted-ink); font: 400 var(--cx-code-tag)/1.5 var(--cx-code); white-space: nowrap; }
-.fig-code { display: block; color: var(--tk-plain); font: 400 var(--cx-code-dense)/1.5 var(--cx-code); font-synthesis: weight; white-space: pre; }
+.fig-code { display: block; color: var(--tk-plain); font: 400 var(--cx-code-dense)/1.5 var(--cx-code); font-synthesis: weight; white-space: normal; overflow-wrap: anywhere; }
 .fig-code :is(i, b) { font-style: normal; white-space: nowrap; }
 .fig-code .k { color: var(--tk-structure); }
 .fig-code .s { color: var(--tk-value-ink); }
@@ -785,9 +928,12 @@ footer p { max-width: none; margin: 0 0 .75rem; }
   .explore-entry, .explore-entry--wide { grid-column: 1 / -1; }
   .explore-figure { min-block-size: 0; }
 }
+@media (min-width: 46rem) {
+  .explore-entry--half { grid-column: span 6; }
+}
 /* The model row needs room for three panes and both step labels. */
 @container (max-width: 53.5rem) {
-  .fig-chain { max-inline-size: 13rem; grid-template-columns: minmax(0, 1fr); justify-items: stretch; gap: 1.25rem; }
+  .fig-chain { max-inline-size: 34rem; grid-template-columns: minmax(0, 1fr); justify-items: stretch; gap: 1.25rem; }
   .fig-chain > .fig-step { justify-self: center; min-block-size: 2rem; padding: 0 1.25rem 0 0; text-align: start; }
   .fig-chain > .fig-step::after { inset: 0 0 0 auto; inline-size: 9px; block-size: auto; background: linear-gradient(var(--identity-first) 0 0) 50% 0 / 1.5px calc(100% - 6px) no-repeat, conic-gradient(from -26.5deg at 50% 100%, var(--identity-first) 53deg, transparent 0) 50% 100% / 9px 9px no-repeat; }
 }
@@ -797,7 +943,6 @@ footer p { max-width: none; margin: 0 0 .75rem; }
   .fig-records { justify-content: flex-start; }
   .fig-step, .fig-step:empty { min-block-size: 2rem; padding: 0 1.25rem 0 0; }
   .fig-step::after { inset: 0 0 0 auto; inline-size: 9px; block-size: auto; background: linear-gradient(var(--identity-first) 0 0) 50% 0 / 1.5px calc(100% - 6px) no-repeat, conic-gradient(from -26.5deg at 50% 100%, var(--identity-first) 53deg, transparent 0) 50% 100% / 9px 9px no-repeat; }
-  .fig-code { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 /* The landing's foot is one quiet line of small print: the exact sources behind
    the page in a closed disclosure, and the link to licenses and notices. */
@@ -820,49 +965,42 @@ footer p { max-width: none; margin: 0 0 .75rem; }
 /* 10. Materials ---------------------------------------------------------------
    Atmosphere belongs to the lead plate and to edges. Nothing here sits behind
    reading text, code, a diagram or the lineage. */
-/* Light: two pools in the identity hues behind the linework. This layer alone
-   carries the one ambient rhythm, as a compositor-only drift. */
+/* The field holds the dense particle bed in a single transparent image.
+   Only twelve short trains of highlights travel along its sampled curves. */
 .lead-plate::before {
-  content: ""; position: absolute; z-index: -3; inset: -8%; pointer-events: none; opacity: .9;
+  content: ""; position: absolute; z-index: -2; inset: -6%; pointer-events: none;
   background:
-    radial-gradient(ellipse 34% 62% at 22% 38%, color-mix(in srgb, var(--identity-first) 30%, transparent), transparent 92%),
-    radial-gradient(ellipse 32% 58% at 80% 66%, color-mix(in srgb, var(--identity-second) 24%, transparent), transparent 92%);
-  animation: lead-light 96s ease-in-out infinite; animation-play-state: paused;
+    radial-gradient(ellipse 32% 70% at 20% 54%, color-mix(in srgb, var(--cobalt) 26%, transparent), transparent 92%),
+    radial-gradient(ellipse 30% 64% at 80% 47%, color-mix(in srgb, var(--oxide) 23%, transparent), transparent 92%);
+  animation: lead-light 16s ease-in-out infinite alternate var(--ambient, paused);
 }
-:root[data-theme="light"] .lead-plate::before { opacity: .55; }
-:root[data-ambient="running"] .lead-plate::before, :root[data-ambient="running"] .lead-weave > svg { animation-play-state: running; }
 @keyframes lead-light {
-  0%, 100% { opacity: .78; transform: translate3d(-1.2%, -.6%, 0) scale(1.02); }
-  50% { opacity: 1; transform: translate3d(1.2%, .6%, 0) scale(1.05); }
+  from { transform: translate3d(-2%, -3%, 0); }
+  to { transform: translate3d(2%, 3%, 0); }
 }
-/* Weave: three route families of fine strands, each on its own layer so the
-   shared rhythm moves them without repainting. Still by default. */
-.lead-weave { position: absolute; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; -webkit-mask-image: var(--lead-open); mask-image: var(--lead-open); }
-.lead-weave > svg { position: absolute; inset: -4% -2%; inline-size: 104%; block-size: 108%; overflow: visible; animation: lead-weave-a 96s ease-in-out infinite; animation-play-state: paused; }
-.lead-weave > svg:nth-child(2) { animation-name: lead-weave-b; }
-.lead-weave > svg:nth-child(3) { animation-name: lead-weave-c; }
-.lead-weave path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.lead-weave use { fill: none; stroke-width: .75px; stroke-opacity: .5; }
-.lead-weave .weave-ridge { stroke-width: 1.05px; stroke-opacity: .74; }
-.lead-weave .weave-silver { stroke: color-mix(in srgb, var(--etch-edge) 46%, var(--identity-first)); stroke-width: .55px; stroke-opacity: .6; }
-.lead-weave .weave-cut { stroke: #000; stroke-width: 26px; vector-effect: none; }
-.lead-weave .weave-stop-first { stop-color: var(--identity-first); }
-.lead-weave .weave-stop-middle { stop-color: var(--seam-mid); }
-.lead-weave .weave-stop-last { stop-color: var(--identity-second); }
-@keyframes lead-weave-a { 0%, 100% { transform: translate3d(-.5%, .9%, 0); } 50% { transform: translate3d(.5%, -.9%, 0); } }
-@keyframes lead-weave-b { 0%, 100% { transform: translate3d(.45%, -.8%, 0); } 50% { transform: translate3d(-.45%, .8%, 0); } }
-@keyframes lead-weave-c { 0%, 100% { transform: translate3d(-.3%, -.5%, 0); } 50% { transform: translate3d(.3%, .5%, 0); } }
-/* Etching is a still field at the edges of the lead plate. */
-.etch-art { position: absolute; inset: 0; z-index: -1; display: block; inline-size: 100%; block-size: 100%; overflow: hidden; pointer-events: none; -webkit-mask-image: var(--lead-open); mask-image: var(--lead-open); }
-.etch-art path { fill: none; vector-effect: non-scaling-stroke; }
-.etch-art .etch-cut { stroke: var(--etch-cut); stroke-width: 1.7px; opacity: .88; }
-.etch-art .etch-edge { stroke: var(--etch-edge); stroke-width: .65px; opacity: .43; }
-.etch-art .etch-quiet { stroke: var(--line); stroke-width: .55px; opacity: .25; }
-.etch-art .etch-light { stroke: var(--identity-first); stroke-width: .9px; opacity: .84; }
-.etch-art .etch-secondary { stroke: var(--identity-second); stroke-width: .7px; opacity: .8; }
-.etch-art .etch-current { stroke-width: 1.05px; opacity: .78; }
-.etch-art .etch-stop-primary { stop-color: var(--identity-first); }
-.etch-art .etch-stop-secondary { stop-color: var(--identity-second); }
+.transform-field {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  mask-image: radial-gradient(ellipse calc(var(--lead-mark) * .78) 53% at 50% var(--mark-centre, 50%), transparent 62%, #000 100%);
+}
+.transform-field > :is(img, svg) {
+  position: absolute; inset: 0; display: block; width: 100%; max-width: none; height: 100%;
+}
+.transform-field img { object-fit: fill; }
+.transform-field svg { stroke: #b7e5ff; }
+.stream-output { stroke: #ffd3ac; }
+.transform-field path { stroke-width: 1.8; stroke-dasharray: .25 4.75 .25 5.75 .5 6.5 2 7 11 362; }
+.transform-field path:nth-child(even) { opacity: .48; stroke-width: 1.2; }
+.transform-field path:nth-child(n+5) { stroke: #8eddd1; }
+:root[data-theme="light"] .lead-plate::before { opacity: .45; }
+:root[data-theme="light"] .transform-field { filter: brightness(.68) saturate(1.35); }
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .transform-field path { animation: stream 8s linear infinite var(--ambient, paused); }
+  .transform-field path:nth-child(even) { animation-duration: 11s; animation-delay: -5s; }
+  .transform-field path:nth-child(3n) { animation-duration: 9s; animation-delay: -3s; }
+  .transform-field path:nth-child(n+5) { animation-delay: -6s; }
+  .transform-field .stream-output path { animation-direction: reverse; }
+}
+@keyframes stream { to { stroke-dashoffset: -400; } }
 /* Interlaced pause: the system's three routes at 600:64, dissolving at both free ends. */
 :root {
   --interlace-first: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 64' preserveAspectRatio='none' fill='none'%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x2='600'%3E%3Cstop stop-opacity='0'/%3E%3Cstop offset='.24'/%3E%3Cstop offset='.76'/%3E%3Cstop offset='1' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cpath stroke='url(%23f)' vector-effect='non-scaling-stroke' d='M0 42C140 42 180 10 300 26S460 50 600 22'/%3E%3Cpath stroke='url(%23f)' stroke-opacity='.5' vector-effect='non-scaling-stroke' d='M0 46C140 46 180 14 300 30S460 54 600 26'/%3E%3C/svg%3E");
@@ -882,6 +1020,7 @@ footer p { max-width: none; margin: 0 0 .75rem; }
   .site-header:not(.lead-plate) > .repository-link { order: 1; }
   .site-header:not(.lead-plate) > :is(.guide-search, .reading-options, .docs-navigation) { order: 2; margin-block-start: .25rem; }
   .guide-search { flex: 1 1 calc(100% - 10.5rem); }
+  .search-field:has(:placeholder-shown)::after { display: none; }
   /* Reading options keep their mark and drop the words; the guides control keeps both. */
   .reading-options > summary.btn > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .cx-ui .site-header .reading-options > summary.btn { inline-size: var(--cx-target); padding-inline: 0; }
@@ -891,7 +1030,8 @@ footer p { max-width: none; margin: 0 0 .75rem; }
   .docs-navigation > nav { background: var(--plate-sheet); -webkit-backdrop-filter: blur(var(--plate-blur)) saturate(1.4); backdrop-filter: blur(var(--plate-blur)) saturate(1.4); }
   main { padding-top: 1.25rem; }
   .docs-layout > main::before { inset-inline: -1rem; }
-  .lead-plate { --lead-mark: 18rem; min-height: 13rem; padding-block: 4.25rem 1.5rem; }
+  .lead-plate { --lead-mark: min(18rem, 64vw); --mark-centre: calc(50% + 1.375rem); min-height: 13rem; padding-block: 4.25rem 1.5rem; }
+  .transform-field { mask-image: radial-gradient(ellipse calc(var(--lead-mark) * .68) 40% at 50% var(--mark-centre), transparent 68%, #000 100%); }
   .lead-points { grid-template-columns: minmax(0, 1fr); margin-block: 2rem; }
   .lead-points > li + li { margin-block-start: 1rem; }
   .table-scroll > table :is(th, td) { padding: .625rem .875rem; }
@@ -913,19 +1053,27 @@ footer p { max-width: none; margin: 0 0 .75rem; }
   .site-header:not(.lead-plate) .brand-lockup { --mark-size: 7rem; }
 }
 
+/* The transparent print figure keeps its color roles on a dark page. */
+@media screen and (forced-colors: none) {
+  :root[data-theme="dark"] article img[src$="/diagrams/publication/review.png"] {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}
+
 /* 12. Motion, transparency, print and forced colours ------------------------ */
-@media (prefers-reduced-motion: no-preference) {
-  .cx-ui :is(.btn, .input, .choice, .resource-link, summary), .docs-navigation a, .page-contents a, .page-pager a, .code-tools > button {
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .cx-ui :is(.btn, .input, .choice, .resource-link, summary), .docs-navigation a, .page-contents a, .code-tools > button {
     transition: color var(--cx-ui-duration) var(--ease-out), background-color var(--cx-ui-duration) var(--ease-out), border-color var(--cx-ui-duration) var(--ease-out), background-size var(--cx-ui-duration) var(--ease-out), --attention 280ms var(--ease-out), --light-x 480ms var(--ease-out), --light-y 480ms var(--ease-out);
   }
   pre[data-code-mark]::before { transition: inset-block-start 180ms var(--ease-out), block-size 180ms var(--ease-out); }
-  .lead-title { transition: --seam-at 320ms var(--ease-out); }
   .explore-figure { transition: border-color var(--cx-ui-duration) var(--ease-out), --attention 280ms var(--ease-out), --light-x 480ms var(--ease-out), --light-y 480ms var(--ease-out); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .lead-plate::before, .lead-weave > svg, .lead-title { animation: none; }
-  .lead-title::before, .cx-type .lead-title[data-machine] > .lead-machine { display: none; }
-  .lead-title > span { clip-path: none; }
+:root:has(.motion-choice input:not(:checked)) :is(.btn, .input, .choice, .resource-link, summary, .docs-navigation a, .page-contents a, .code-tools > button, .lead-title, .explore-figure),
+:root:has(.motion-choice input:not(:checked)) pre[data-code-mark]::before { transition: none; }
+@media (prefers-reduced-motion: reduce), (forced-colors: active), print {
+  .lead-plate::before, .lead-title { animation: none; }
+  .lead-title::before, .lead-title > .lead-machine { display: none; }
+  .lead-title > span:first-child { mask-image: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
   :root.cx-brand[data-documentation-reading] { --plate: var(--void); --plate-sheet: var(--surface); --plate-blur: 0px; }
@@ -943,10 +1091,9 @@ footer p { max-width: none; margin: 0 0 .75rem; }
     --tk-structure: #111; --tk-structure-ink: #111; --tk-value: #111; --tk-value-ink: #111; --tk-glue: #444; --tk-plain: #111; --tk-quiet: #222;
     font-size: 10.5pt;
   }
-  .reading-options, .explorer-controls, .corporate-mark, .repository-link, .etch-art, .lead-weave, .lead-plate::before, .code-tools, footer::before, footer::after,
-  .docs-navigation, .guide-search, .page-contents, .page-pager, .page-tools, .studio-pointer, .source-note summary, .documentation-landing article > h2::after,
-  .lead-stage::before, .lead-title::before, .cx-type .lead-title[data-machine] > .lead-machine, .docs-layout > main::before, .explore-figure, .cx-ui .explore-title::after { display: none; }
-  .lead-title > span { clip-path: none; }
+  .reading-options, .explorer-controls, .corporate-mark, .repository-link, .transform-field, .lead-plate::before, .code-tools, footer::before, footer::after,
+  .docs-navigation, .guide-search, .page-contents, .page-tools, .studio-pointer, .source-note summary, .documentation-landing article > h2::after,
+  .lead-stage::before, .cx-ui .motion-choice, .docs-layout > main::before, .explore-figure, .cx-ui .explore-title::after { display: none; }
   .explore { display: block; margin-block-end: 0; }
   .explore-entry { display: block; padding-block-end: .75rem; }
   .explore-title { margin: 0; font-size: 12pt; }
@@ -956,9 +1103,6 @@ footer p { max-width: none; margin: 0 0 .75rem; }
   .site-header:not(.lead-plate)::before { display: none; }
   .lead-plate { display: block; min-height: 0; margin: 0; padding: 0 0 .5rem; background: none; border: 0; }
   .lead-plate::after { block-size: 1px; background: #777; }
-  /* On paper the lockup is one ink, like its monochrome wordmark. */
-  .brand-version-face { fill: #000; fill-opacity: 1; stroke: none; }
-  .brand-version-bevel { display: none; }
   .lead-points { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
   /* Paper keeps the labels; a masked shape prints with a raster edge, so the decorative marks stay off it. */
   .cx-ui :is(.cx-art, .cx-pictogram-art), .cx-ui [data-icon]:not(.cx-art, .cx-pictogram-art)::before, .cx-ui [data-icon-end]::after { display: none; }
@@ -1001,23 +1145,20 @@ footer p { max-width: none; margin: 0 0 .75rem; }
     --plate: Canvas; --plate-sheet: Canvas; --plate-blur: 0px; --half-ink: CanvasText; --signal: Highlight;
     --tk-structure: CanvasText; --tk-structure-ink: CanvasText; --tk-value: CanvasText; --tk-value-ink: CanvasText; --tk-glue: CanvasText; --tk-plain: CanvasText; --tk-quiet: CanvasText;
   }
-  .etch-art, .lead-weave, .lead-plate::before, .documentation-landing article > h2::after, .lead-stage::before, .lead-title::before, .cx-type .lead-title[data-machine] > .lead-machine, .docs-layout > main::before { display: none; }
-  .lead-title > span { clip-path: none; }
+  .transform-field, .lead-plate::before, .documentation-landing article > h2::after, .lead-stage::before, .docs-layout > main::before { display: none; }
   .explore-figure, .fig-pane { border-color: CanvasText; background-image: none; }
   .fig-step::after { forced-color-adjust: none; background: linear-gradient(CanvasText 0 0) 0 50% / 100% 1.5px no-repeat; }
   .site-header:not(.lead-plate)::before { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; border-block-end: 1px solid CanvasText; }
-  .reading-options form, .cx-ui .rgs-sheet, .cx-ui .lead-plate :is(.corporate-mark, .repository-link), .docs-navigation > nav, .cx-ui .guide-search .field-hint { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  article > h2::before, .site-header::after, .page-pager::before, .source-note::before, .lead-plate::after, .guide-agents::before { background: CanvasText; mask-image: none; block-size: 1px; }
+  .reading-options form, .cx-ui .rgs-sheet, .cx-ui .lead-plate :is(.corporate-mark, .repository-link), .docs-navigation > nav, #search-results { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  article > h2::before, .site-header::after, .source-note::before, .lead-plate::after, .guide-agents::before { background: CanvasText; mask-image: none; block-size: 1px; }
   .page-contents, .guide-notes { border-image: none; }
   /* The lockup in one system colour. The wordmark is painted through its monochrome artwork as a mask, so it does
      not depend on a media query inside an image. */
-  .brand-version-face { fill: CanvasText; fill-opacity: 1; stroke: none; }
-  .brand-version-bevel { display: none; }
   .brand-lockup picture { forced-color-adjust: none; background: CanvasText; -webkit-mask: url("brand/regen-v3-mono.svg") center / 100% 100% no-repeat; mask: url("brand/regen-v3-mono.svg") center / 100% 100% no-repeat; }
   .brand-lockup img { visibility: hidden; }
   :focus-visible, .cx-ui :where(.btn, .input, .resource-link, .badge, summary, [tabindex]):focus-visible, .cx-ui .choice:has(input:focus-visible), .cx-ui .cx-native-select:has(> select:focus-visible) { outline: 3px solid Highlight; outline-offset: 3px; }
   .cx-ui :is(.btn, .badge, .alert, .input, .cx-native-select) { border-color: ButtonText; }
-  .cx-ui :is(.btn, .page-pager a, .code-tools > button) { background-image: none; }
+  .cx-ui :is(.btn, .code-tools > button) { background-image: none; }
   /* A mask paints with a background, which forced colours would replace: name the system colour. */
   .cx-ui :is(.cx-art, .cx-pictogram-art), .cx-ui .cx-pictogram-art[data-art-paint=gradient], .cx-ui [data-icon]:not(.cx-art, .cx-pictogram-art)::before, .cx-ui [data-icon-end]::after, footer::before, footer::after { forced-color-adjust: none; background: CanvasText; }
   .cx-ui a[data-icon]::before, .cx-ui a[data-icon-end]::after { background: LinkText; }
@@ -1025,7 +1166,7 @@ footer p { max-width: none; margin: 0 0 .75rem; }
   /* The signal square is a painted mark too; weight and underline restate it. */
   .docs-navigation a, .page-contents a, article :is(h2, h3, h4, h5, h6):target::after { forced-color-adjust: none; }
   .docs-navigation a, .page-contents a { background-image: linear-gradient(Highlight 0 0); }
-  .cx-ui .choice:has(input:checked), .cx-ui .btn[aria-pressed=true], .docs-navigation a[aria-current="page"], .page-contents a[aria-current="location"] { color: CanvasText; font-weight: 700; text-decoration: underline; }
+  .cx-ui .choice:has(input:checked), .cx-ui .btn[aria-pressed=true], .docs-navigation a[aria-current="page"], .page-contents li[aria-current="location"] > a { color: CanvasText; font-weight: 700; text-decoration: underline; }
   article :is(h2, h3, h4, h5, h6):target::after { background: Highlight; }
   article :is(h2, h3, h4, h5, h6):target { text-decoration: underline 2px; }
   pre[data-code-mark]::before { forced-color-adjust: none; background: Canvas; box-shadow: inset 4px 0 0 Highlight; }
@@ -1095,25 +1236,25 @@ footer p { max-width: none; margin: 0 0 .75rem; }
 [data-guide-group="check"] { --rail: var(--verdigris-ink); }
 [data-guide-group="requirements"] { --rail: var(--fluorite-ink); }
 [data-guide-group="build"] { --rail: var(--identity-second-ink); }
+[data-guide-group="diagrams"] { --rail: var(--olivine); }
 [data-guide-group="inside"], [data-guide-group="lookup"] { --rail: var(--half-ink); }
 @media screen and (forced-colors: none) {
   .nav-group[data-guide-group]::before,
   .nav-group[data-guide-group]:has(+ ul a[aria-current]),
   .cx-ui .group-place,
-  .page-pager [data-guide-group]::before, .page-pager [data-guide-group]::after,
   .cx-ui .explore-title[data-guide-group]::after { color: var(--rail); }
   .cx-ui .group-place { background: none; border-color: var(--line); }
   .docs-navigation ul[data-guide-group]:has(a:is([aria-current], :hover, :focus-visible)) {
     background: linear-gradient(var(--rail) 0 0) 2.5px center / 1px calc(100% - 1.25rem) no-repeat;
   }
-  :root[data-guide-group] :is(.docs-navigation, .page-contents) a[aria-current] {
+  :root[data-guide-group] :is(.docs-navigation a[aria-current], .page-contents li[aria-current] > a) {
     background-image: linear-gradient(var(--rail) 0 0);
   }
 }
 @media print { [data-guide-group] { --rail: currentColor; } }
 @media (forced-colors: active) { [data-guide-group] { --rail: CanvasText; } }
 
-/* Guide route map. The trunk turns below its last station and feeds both
+/* Guide route map. The trunk turns below its last station and feeds the
    branches. Reference districts have stops but no connecting line. */
 .route-map {
   --pin: .52rem;
@@ -1145,13 +1286,15 @@ footer p { max-width: none; margin: 0 0 .75rem; }
 .route-map a[aria-current]::before { background: var(--rail); }
 .route-map a:is(:hover, :focus-visible) { color: var(--rail); text-decoration: underline; background: var(--context-plane); }
 .route-map a:is(:hover, :focus-visible)::before { width: .65rem; height: .65rem; background: var(--rail); }
-.map-branches { display: grid; grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: auto 1fr; }
-.map-branches > .map-group { grid-column: 2; }
+.map-branches { display: grid; grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: auto auto; }
+.map-branches > .map-group { grid-column: 2; display: grid; grid-template-rows: auto 1fr; }
+.map-branches ol { display: grid; }
+.map-branches a { box-sizing: border-box; height: 100%; }
 .map-branches h2 { position: relative; }
 .map-trunk { display: flex; flex-direction: column; }
-.map-trunk .map-check { flex: 1; display: flex; flex-direction: column; }
-.map-trunk .map-check::after { content: ""; flex: 1; margin-inline-start: calc(var(--pin) - 1px); border-inline-start: 2px solid var(--rail); }
-.route-map :is(.map-check, .map-build) h2 { margin-top: .375rem; }
+.map-trunk > :last-child { flex: 1; display: flex; flex-direction: column; }
+.map-trunk > :last-child::after { content: ""; flex: 1; margin-inline-start: calc(var(--pin) - 1px); border-inline-start: 2px solid var(--rail); }
+.map-routes .map-group + .map-group h2 { margin-top: .375rem; }
 .map-trunk::after, .map-branches::before {
   content: ""; pointer-events: none; border: solid var(--rail);
 }
@@ -1159,13 +1302,12 @@ footer p { max-width: none; margin: 0 0 .75rem; }
   margin: 0 -1rem 0 calc(var(--pin) - 1px); height: .75rem; border-width: 0 0 2px 2px; border-bottom-left-radius: .5rem;
 }
 .map-branches::before {
-  grid-area: 1 / 1 / span 2; margin: .85rem 0 0 -1.125rem; width: 1rem; border-width: 2px 0 0 2px; border-top-left-radius: .5rem;
+  grid-area: 1 / 1 / -1; margin: .85rem 0 0 -1.125rem; width: 1rem; border-width: 2px 0 0 2px; border-top-left-radius: .5rem;
 }
-.map-build h2::after { content: ""; position: absolute; left: -1.125rem; width: 1rem; border-top: 2px solid var(--rail); }
-.map-districts { grid-template-columns: 3fr 2fr; gap: 1.25rem; margin-top: 1rem; padding-top: .5rem; border-top: 1px solid var(--line); }
+.map-branches .map-group + .map-group h2::after { content: ""; position: absolute; left: -1.125rem; width: 1rem; border-top: 2px solid var(--rail); }
+.map-districts { grid-template-columns: 3fr 1fr; gap: 1.25rem; margin-top: 1rem; padding-top: .5rem; border-top: 1px solid var(--line); }
 .map-districts .map-group h2 { font-size: .9375rem; }
-.map-districts ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.map-inside ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.map-inside ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .map-districts a { font-size: .8125rem; padding-inline-start: 1rem; }
 .map-districts a::before { --pin: .3rem; border-width: 1px; width: .35rem; height: .35rem; }
 .map-outcome {
@@ -1180,16 +1322,20 @@ footer p { max-width: none; margin: 0 0 .75rem; }
 .cx-type .docs-map article > h1 { margin-block: .5rem; }
 .cx-type .docs-map article > h1 + p { margin-top: .25rem; }
 .cx-type article > .route-map { margin-top: 1rem; }
+@media screen and (max-width: 78rem) {
+  .map-districts { grid-template-columns: 2fr 1fr; }
+  .map-inside ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media screen and (max-width: 40rem), screen and (54rem < width <= 60rem) {
   .map-outcome { position: fixed; z-index: 3; padding-inline: 1rem; height: 4rem; }
   .map-routes, .map-districts, .map-districts ul { display: block; }
   .map-trunk { padding-bottom: 0; }
   .map-trunk::after { display: none; }
   .map-branches { margin-left: 1.75rem; }
-  .map-branches::before { grid-row: 1; margin: 0 0 -.85rem calc(var(--pin) - 1.75rem - 1px); width: 0; border-width: 0 0 0 2px; }
-  .map-branches h2::after { content: ""; position: absolute; left: calc(var(--pin) - 1.75rem); width: 1rem; border-top: 2px solid var(--rail); }
+  .map-branches::before { grid-row: 1 / -2; margin: 0 0 -1.25rem calc(var(--pin) - 1.75rem - 1px); width: 0; border-width: 0 0 0 2px; }
+  .map-routes .map-branches .map-group h2::after { content: ""; position: absolute; left: calc(var(--pin) - 1.75rem); width: 1rem; border-top: 2px solid var(--rail); }
   .route-map a { min-height: 44px; font-size: .9375rem; scroll-margin-block-end: 4.5rem; }
-  .map-lookup { margin-top: 1rem; }
+  .map-districts .map-group + .map-group { margin-top: 1rem; }
 }
 @media print {
   .route-map, .map-routes, .map-districts, .map-districts ul, .map-trunk, .map-branches { display: block; border: 0; padding: 0; }

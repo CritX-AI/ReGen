@@ -28,6 +28,7 @@
       marker.id = `${root.id}-focus-${marker.hash.slice(1)}`;
       const target = ids.get(marker.hash.slice(1)); if (target) ids.set(marker.id, target);
     }
+    const markerByHash = new Map(markers.map(marker=>[marker.hash,marker]));
     const picker = root.querySelector("[data-rge-layer-picker]");
     const back = root.querySelector("[data-rge-back]");
     const forward = root.querySelector("[data-rge-forward]");
@@ -89,7 +90,7 @@
     const cancelCue = () => { if (cue) { cue.cancel(); cue = null; } };
     reduced.addEventListener("change", cancelCue);
     document.addEventListener("visibilitychange", cancelCue);
-    let fullRecord = null, touch = null, lastTap = null, lastClick = null, deepAt = -Infinity, suppressTap = null;
+    let still = false, closing = false, fullRecord = null, touch = null, lastTap = null, lastClick = null, deepAt = -Infinity, suppressTap = null;
     const sourceReturn = document.createElement("button"); sourceReturn.type = "button"; sourceReturn.textContent = "Back to summary";
     sourceReturn.addEventListener("click", () => {
       fullRecord?.remove(); fullRecord = null; sourceReturn.remove(); draw();
@@ -107,7 +108,8 @@
       fullRecord?.remove(); fullRecord = target.cloneNode(true); fullRecord.removeAttribute('id');
       for (const item of fullRecord.querySelectorAll('[id]')) item.removeAttribute('id');
       paneBody.replaceChildren(sourceReturn,fullRecord); fullRecord.open = true; paneSource.hidden = true;
-      pane.scrollTop = 0; sourceReturn.focus({preventScroll:true});
+      // The reader asked for the full record: it opens even where an automatic card would offer Show details.
+      camera?.refresh({explicit:true}); pane.scrollTop = 0; sourceReturn.focus({preventScroll:true});
       deepAt = performance.now(); lastClick = null; lastTap = null;
       return true;
     };
@@ -138,7 +140,7 @@
         if (marker.hash === `#${inspector()?.id}`) marker.setAttribute("aria-current", "location"); else marker.removeAttribute("aria-current");
       });
       const selected = inspector();
-      camera?.context(!!selected); overview.hidden = !selected;
+      overview.hidden = !selected;
       paneTitle.textContent = selected?.querySelector("summary")?.textContent || "Select a scene anchor";
       fullRecord = null; paneBody.replaceChildren(); paneSource.hidden = !selected;
       if (selected) {
@@ -146,24 +148,31 @@
         const record = [...selected.querySelectorAll("[data-rge-state]")].find(item=>item.dataset.rgeState===phase);
         if (record) for (const child of record.children) paneBody.append(child.cloneNode(true));
       }
-      const connections = [];
+      const connections = [], neighbours = new Set();
       for (const source of inspectors) {
         const state = [...source.querySelectorAll("[data-rge-state]")].find(item=>item.dataset.rgeState===phase);
-        const point = markers.find(marker=>marker.hash===`#${source.id}`);
-        const target = state?.querySelector('a[data-rge-go="anchor"]');
-        const next = target && markers.find(marker=>marker.hash===target.hash);
-        if (point && next) connections.push([...coordinates(point.dataset.rgePoint),...coordinates(next.dataset.rgePoint)]);
+        const point = markerByHash.get(`#${source.id}`);
+        if (!point) continue;
+        for (const target of state?.querySelectorAll('a[data-rge-go="anchor"]') || []) {
+          const next = markerByHash.get(target.hash); if (!next) continue;
+          connections.push([...coordinates(point.dataset.rgePoint),...coordinates(next.dataset.rgePoint)]);
+          if (selected === source) neighbours.add(ids.get(next.hash.slice(1)));
+          if (selected?.id === next.hash.slice(1)) neighbours.add(source);
+        }
       }
       camera?.relations(connections);
+      camera?.context(!!selected);
       const nextKey = `${phase}|${anchor}`;
       if (camera && nextKey !== cameraKey) {
         if (cameraKey) cameras.set(cameraKey,camera.snapshot());
         const first = !cameraKey; cameraKey = nextKey;
-        const saved = cameras.get(cameraKey);
-        if (!saved && (first || !selected)) camera.reset();
-        camera.selection(selected ? [coordinates(selected.dataset.rgeCrop)] : [], {reframe:!saved && !first});
+        // A press on the drawing and Close details keep the reader's camera; other ways to a place restore its own.
+        const holding = still || closing, saved = holding ? null : cameras.get(cameraKey);
+        if (!saved && !holding && (first || !selected)) camera.reset();
+        const crop = item => coordinates(item.dataset.rgeCrop);
         if (saved) camera.restore(saved);
-      }
+        camera.selection(selected ? [crop(selected)] : [], {reframe:!saved && !first && !holding, around:[...neighbours].map(crop), others:selected ? inspectors.map(crop) : []});
+      } else if (selected) camera?.refresh();
       if (!picture || !image) return;
       const step = !investigating ? currentMoment?.dataset.rgeStep : "";
       const signature = `${phase}|${layer}|${step}`;
@@ -250,7 +259,7 @@
       if (target.dataset.rgeInspector) anchor = target.dataset.rgeInspector;
       if (target.dataset.rgeLayer) layer = target.dataset.rgeLayer;
       currentTarget = target; apply({...snapshot(),camera:null},focus);
-      if (target.hasAttribute("data-rge-inspector")) camera?.selection([coordinates(target.dataset.rgeCrop)]);
+      if (!still && target.hasAttribute("data-rge-inspector")) camera?.reveal([coordinates(target.dataset.rgeCrop)]);
       remember(); saveNavigation(replace); return true;
     };
     const route = (focus = true) => {
@@ -276,6 +285,12 @@
         if (root.hasAttribute('data-rg-full')) { boundary.before(place); root.prepend(boundary); }
         else if (place.parentNode) place.replaceWith(boundary);
       });
+      root.addEventListener('rg-full-escape', event => {
+        if (!inspector()) return;
+        event.preventDefault();
+        // Focus on the page (after a press on the bar's plain text) keeps the key from the explorer: close here.
+        if (!root.contains(document.activeElement)) (fullRecord ? sourceReturn : close).click();
+      });
       window.RegenFullScreen(root, bar);
       reading.append(...root.querySelectorAll(':scope > .rge-records,:scope > .rge-exercises'));
     }
@@ -294,7 +309,9 @@
         if (target.hasAttribute("data-rge-inspector")) selectionOrigin = link;
         event.preventDefault(); if (link.hasAttribute("data-rge-return-story")) transcript = false;
         if (viewport?.contains(link)) lastClick = {target,x:event.clientX,y:event.clientY,time:performance.now()};
-        navigate(target, false, !target.hasAttribute("data-rge-inspector"));
+        // A press on an anchor in the drawing keeps the drawing where it is: the anchor stays under the pointer.
+        still = !!viewport?.contains(link);
+        try { navigate(target, false, !target.hasAttribute("data-rge-inspector")); } finally { still = false; }
       }
     });
     root.addEventListener("dblclick", event => {
@@ -338,7 +355,16 @@
     forward.addEventListener("click", () => { if (cursor+1 < trail.length) { apply(trail[++cursor],true); saveNavigation(); } });
     const change = (target, focus = true) => { paint(); remember(); orient(target,focus); saveNavigation(); };
     overview.addEventListener("click", () => { anchor = ""; camera?.reset(); change(viewport); status.textContent = "Whole illustrative scene"; });
-    close.addEventListener("click", () => { const origin = selectionOrigin?.isConnected ? selectionOrigin : markers.find(marker => marker.hash === `#${inspector()?.id}`); overview.click(); selectionOrigin = null; (origin || viewport).focus({preventScroll:true}); });
+    close.addEventListener("click", () => {
+      const origin = selectionOrigin?.isConnected ? selectionOrigin : markers.find(marker => marker.hash === `#${inspector()?.id}`);
+      closing = true;
+      try { anchor = ""; change(viewport,false); status.textContent = "Selection cleared."; } finally { closing = false; }
+      selectionOrigin = null;
+      const r = origin?.getBoundingClientRect(), p = viewport.getBoundingClientRect();
+      const inside = r && r.width && r.height && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
+        (!viewport.contains(origin) || r.left >= p.left && r.right <= p.right && r.top >= p.top && r.bottom <= p.bottom);
+      (inside ? origin : viewport).focus({preventScroll:true});
+    });
     transcriptButton.addEventListener("click", () => {
       transcript = !transcript; change(investigating ? currentNode || currentTarget : currentMoment || currentTarget); });
     picker?.addEventListener("change", () => { layer = layerIds.has(picker.value) ? picker.value : ""; change(viewport,false); });

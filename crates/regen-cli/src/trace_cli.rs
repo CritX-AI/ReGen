@@ -3,8 +3,11 @@
 //! output, of one transformation or of a chain of conversions. It is the
 //! operation `regen_trace` of `regen mcp` returns, called here with files
 //! under the command's root in place of supplied bytes: the same function,
-//! the same record, the same refusal. Nothing is installed; `regen measure
-//! --trace` installs the trace of one transformation beside its metrics.
+//! the same record, the same refusal. The trace is the product, on standard
+//! output at every level; at `--evidence summary` or `complete` the companion
+//! is installed under `--output DIR` (the current directory by default) before
+//! the trace is printed. `regen measure --trace` installs the trace of one
+//! transformation beside its metrics.
 use super::*;
 use serde_json::{Map, Value, json};
 
@@ -48,8 +51,19 @@ struct Steps {
 }
 
 /// `regen trace --from A --to B --input FILE [the pair options of measure] [--inverse]`, or
-/// `regen trace --steps STEPS.json`; both with `[--max-elements N] [--capacity NAME] [--root DIR]`.
-pub(super) fn run(args: &Args) -> Result<served::Outcome> {
+/// `regen trace --steps STEPS.json`; both with `[--max-elements N] [--capacity NAME] [--root DIR]
+/// [--evidence LEVEL] [--output DIR]`.
+pub(super) fn run(args: &Args) -> Result<(served::Outcome, kept_cli::Pending)> {
+    if let Some((error, next)) = kept_cli::removed(
+        "trace",
+        |name| args.values.get(&format!("--{name}")).cloned(),
+        false,
+    ) {
+        return Ok((
+            Err(served::Refused::from(error).next(next)),
+            kept_cli::Pending::nothing(),
+        ));
+    }
     let mut allowed = vec![
         "--root",
         "--steps",
@@ -58,7 +72,8 @@ pub(super) fn run(args: &Args) -> Result<served::Outcome> {
         "--inverse",
         "--max-elements",
         "--capacity",
-        "--records",
+        "--evidence",
+        "--output",
         "--conversion",
     ];
     allowed.extend(FILES.iter().chain(&RESOURCES).map(|(flag, _)| *flag));
@@ -92,7 +107,10 @@ pub(super) fn run(args: &Args) -> Result<served::Outcome> {
             &root.capture(path, limits.control_bytes.min(limits.input_resource_bytes))?,
         )
         .map_err(|_| bad())?;
-        if chain.format != STEPS_FORMAT || chain.steps.is_empty() || chain.steps.len() > 15 {
+        if chain.format != STEPS_FORMAT
+            || chain.steps.is_empty()
+            || chain.steps.len() > format_cli::chain::MAX_HOPS
+        {
             return Err(bad());
         }
         let steps: Vec<Value> = chain
@@ -133,7 +151,7 @@ pub(super) fn run(args: &Args) -> Result<served::Outcome> {
             arguments.insert(member.to_owned(), artifact);
         }
     }
-    for (flag, member) in [("--capacity", "capacity"), ("--records", "records")] {
+    for (flag, member) in [("--capacity", "capacity"), ("--evidence", "evidence")] {
         if let Some(name) = args.values.get(flag) {
             arguments.insert(member.to_owned(), json!(name));
         }
@@ -158,6 +176,19 @@ pub(super) fn run(args: &Args) -> Result<served::Outcome> {
     }
     let arguments = Value::Object(arguments);
     let (limits, producer) = (served::capacity(&arguments)?, std::cell::OnceCell::new());
+    let level = served::level(args.values.get("--evidence").map(String::as_str))?;
     let mut call = served::Call::new(Some(&root), &producer, &limits, &NeverCancel);
-    Ok(served::traced(&arguments, &mut call))
+    let traced = served::traced(&arguments, &mut call);
+    // The companion is installed by the caller once the product it prints is formed: a refused view or any
+    // other refusal changes nothing under --output.
+    let pending = kept_cli::Pending {
+        directory: Path::new(args.values.get("--root").map_or(".", String::as_str))
+            .join(args.values.get("--output").map_or(".", String::as_str)),
+        companion: call
+            .attachment
+            .take()
+            .map(|attachment| (attachment.name, attachment.bytes)),
+        level,
+    };
+    Ok((traced, pending))
 }

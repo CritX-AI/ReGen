@@ -44,7 +44,7 @@ fn native_identity() -> regen_build::ExecutionIdentity<'static> {
     });
     regen_build::ExecutionIdentity {
         adapter_id: "regen-build",
-        version: "2.0.0",
+        version: env!("CARGO_PKG_VERSION"),
         package: &PACKAGE,
         descriptor: &DESCRIPTOR,
         runtime_closure: &RUNTIME,

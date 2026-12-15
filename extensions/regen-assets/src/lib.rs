@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
-//! Ordinary pure artifact providers. Registration and host acceptance remain host-owned.
+//! Register an asset provider to inventory or copy files in a build plan.
+//!
+//! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
+//! with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
 use regen_core::{Cancellation, Error, Result, contracts::*};
 use serde::{Deserialize, Serialize};
 pub mod inventory;

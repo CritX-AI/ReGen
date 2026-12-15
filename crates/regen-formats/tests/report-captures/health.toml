@@ -1,0 +1,13 @@
+source = "junit"
+dialect = "junit"
+# Keep the wrapper file and line as reported, without needing its source bytes offline.
+junit_line_base = "none"
+rows = "$[*]"
+
+[fields]
+suite = "suite:string"
+case = "name:string"
+class = "classname:string"
+file = "file:string"
+line = "line:string"
+outcome = { select = "kind:string", optional = true, translate = { failure = "failed", error = "error", skipped = "skipped" } }

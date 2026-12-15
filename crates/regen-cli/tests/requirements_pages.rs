@@ -19,6 +19,9 @@
 #![cfg(any(unix, windows))]
 #[path = "support/command_path.rs"]
 mod command_path;
+#[cfg(unix)]
+#[path = "support/levels.rs"]
+mod levels;
 
 use command_path::ordinary_windows_path;
 use std::path::{Path, PathBuf};
@@ -29,7 +32,7 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 /// What the pages read: the requirements inputs, copied under the same path.
 #[cfg(unix)]
 const INPUTS: &str = "examples/transformations/inputs/requirements";
-/// Each page, the level-two section whose commands run (the whole page where none), the directory of the copy
+/// Each page, the section whose commands run (the whole page where none), the directory of the copy
 /// the first block runs in, and the fewest blocks it must hold.
 #[cfg(unix)]
 const PAGES: [(&str, Option<&str>, &str, usize); 6] = [
@@ -82,13 +85,21 @@ fn copy_tree(from: &Path, to: &Path) {
         }
     }
 }
-/// The text of a page under one level-two heading.
+/// Keep nested examples, but stop before the next peer or parent section.
 fn section<'a>(page: &'a str, heading: &str) -> &'a str {
-    let start = page
-        .find(&format!("\n## {heading}\n"))
+    let (level, rest) = ["##", "###"]
+        .into_iter()
+        .find_map(|level| {
+            let (_, rest) = page.split_once(&format!("\n{level} {heading}\n"))?;
+            Some((level, rest))
+        })
         .unwrap_or_else(|| panic!("the page has a section {heading}"));
-    let rest = &page[start + heading.len() + 5..];
-    rest.find("\n## ").map_or(rest, |end| &rest[..end])
+    let body = rest.split_once("\n## ").map_or(rest, |(part, _)| part);
+    if level == "###" {
+        body.split_once("\n### ").map_or(body, |(part, _)| part)
+    } else {
+        body
+    }
 }
 /// The fenced blocks of a text: info string and content.
 fn blocks(text: &str) -> Vec<(&str, String)> {
@@ -292,35 +303,13 @@ fn satellite_measurement_matches_the_guide_record() -> Result<(), Box<dyn std::e
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let read = |path: &Path| -> Result<serde_json::Value, Box<dyn std::error::Error>> {
-        Ok(serde_json::from_slice(&std::fs::read(path)?)?)
-    };
-    let mut actual = read(&scratch.0.join("document/regen-metrics.json"))?;
-    let mut expected = read(&retained)?;
-    // Only the executable and the two evidence records that bind it have build-dependent digests.
-    let strip_bindings = |record: &mut serde_json::Value| -> Option<()> {
-        record
-            .get_mut("implementation")?
-            .as_object_mut()?
-            .remove("package_sha256")?;
-        let evidence = record.get_mut("evidence")?.as_array_mut()?;
-        for role in ["inventory", "provenance"] {
-            evidence
-                .iter_mut()
-                .find(|item| item.get("role").and_then(serde_json::Value::as_str) == Some(role))?
-                .as_object_mut()?
-                .remove("sha256")?;
-        }
-        Some(())
-    };
-    for record in [&mut actual, &mut expected] {
-        assert!(
-            strip_bindings(record).is_some(),
-            "missing executable binding: regenerate {}",
-            retained.display()
-        );
-    }
-    assert_eq!(actual, expected, "regenerate {}", retained.display());
+    let actual = std::fs::read(scratch.0.join("document/regen-metrics.json"))?;
+    assert_eq!(
+        actual,
+        std::fs::read(&retained)?,
+        "regenerate {}",
+        retained.display()
+    );
     Ok(())
 }
 
@@ -355,7 +344,7 @@ fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dy
         let marker = scratch.0.join("directory");
         let mut directory = tree.join(start);
         let found = blocks(part);
-        let mut ran = 0;
+        let (mut ran, mut replayed) = (0, 0);
         for (index, (info, content)) in found.iter().enumerate() {
             if *info != "sh" {
                 continue;
@@ -378,6 +367,22 @@ fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dy
                 .env("LC_ALL", "C")
                 .output()
                 .unwrap();
+            // Every measuring command of the block runs again at the three levels, from where the block started.
+            let measuring = levels::commands(content);
+            for arguments in &measuring {
+                let replays = scratch.0.join(format!("levels-{ran}"));
+                std::fs::create_dir_all(&replays)?;
+                levels::replay(
+                    Path::new(env!("CARGO_BIN_EXE_regen")),
+                    &directory,
+                    arguments,
+                    None,
+                    &replays,
+                    (output.status.code() == Some(0)).then_some(0),
+                )
+                .map_err(|error| format!("{place}: {error}"))?;
+            }
+            replayed += measuring.len();
             directory = PathBuf::from(std::fs::read_to_string(&marker).unwrap().trim_end());
             assert!(
                 directory.starts_with(&tree),
@@ -412,7 +417,9 @@ fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dy
             ran >= fewest,
             "{name}: {ran} blocks ran, fewer than {fewest}"
         );
-        println!("{name}: {ran} blocks print what the page quotes");
+        println!(
+            "{name}: {ran} blocks print what the page quotes; {replayed} measuring commands deliver the same product at the three levels"
+        );
     }
     Ok(())
 }
@@ -712,13 +719,8 @@ fn the_model_example_is_stated_with_the_counts_its_page_measures() {
         }
         // The model step's units not carried, each under a named policy.
         let ended = &steps[1].1;
-        let units = if name == "README.md" {
-            "units not carried"
-        } else {
-            "left out by name"
-        };
         assert!(
-            text.contains(&format!("{ended} {units}")),
+            text.contains(&format!("{ended} units not carried")),
             "{name} states the {ended} units the model step does not carry"
         );
         assert!(
@@ -792,8 +794,6 @@ fn mapped_sysml_json_project_conversions() -> Result<(), Box<dyn std::error::Err
                 .current_dir(&scratch.0)
                 .args([
                     "convert",
-                    "--mode",
-                    "quick",
                     "--from",
                     from,
                     "--to",
@@ -828,8 +828,6 @@ fn mapped_sysml_json_project_conversions() -> Result<(), Box<dyn std::error::Err
         .current_dir(&scratch.0)
         .args([
             "convert",
-            "--mode",
-            "quick",
             "--from",
             "rst-needs",
             "--to",
@@ -844,13 +842,22 @@ fn mapped_sysml_json_project_conversions() -> Result<(), Box<dyn std::error::Err
             "mapping.json",
             "--loss",
             "loss.json",
+            "--json",
         ])
         .output()?;
     assert_eq!(result.status.code(), Some(3));
-    let diagnostic = String::from_utf8(result.stderr)?;
-    assert!(
-        diagnostic.contains("\"code\":\"req_sysml_graph\"") && diagnostic.contains("\"start\":0"),
-        "{diagnostic}"
+    assert!(result.stderr.is_empty());
+    let failure: serde_json::Value = serde_json::from_slice(&result.stdout)?;
+    let cause = failure
+        .pointer("/provider_diagnostics/0/diagnostics/0")
+        .ok_or("missing conversion cause")?;
+    assert_eq!(
+        cause.get("code").and_then(|v| v.as_str()),
+        Some("req_sysml_graph")
+    );
+    assert_eq!(
+        cause.pointer("/spans/0/start").and_then(|v| v.as_u64()),
+        Some(0)
     );
     Ok(())
 }
@@ -925,8 +932,8 @@ fn sysml_json_cli_refusals_identify_the_offending_input() -> Result<(), Box<dyn 
         let output = Command::new(env!("CARGO_BIN_EXE_regen"))
             .current_dir(&scratch.0)
             .args([
-                "convert", "--mode", "quick", "--from", source, "--to", target, "--input", "input",
-                "--output", "result",
+                "convert", "--from", source, "--to", target, "--input", "input", "--output",
+                "result", "--json",
             ])
             .output()?;
         assert_eq!(
@@ -938,15 +945,16 @@ fn sysml_json_cli_refusals_identify_the_offending_input() -> Result<(), Box<dyn 
             }),
             "{input}"
         );
-        let message = String::from_utf8(output.stderr)?;
-        let diagnostic = message
-            .lines()
-            .filter_map(|line| {
-                let (_, json) = line.split_once(": {")?;
-                serde_json::from_str::<serde_json::Value>(&format!("{{{json}")).ok()
-            })
-            .find(|d| d.get("code").and_then(|v| v.as_str()) == Some(code))
-            .ok_or(message)?;
+        assert!(output.stderr.is_empty());
+        let failure: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+        let diagnostic = failure
+            .pointer("/provider_diagnostics/0/diagnostics/0")
+            .ok_or("missing conversion cause")?;
+        assert_eq!(
+            diagnostic.get("code").and_then(|v| v.as_str()),
+            Some(code),
+            "{input}"
+        );
         let start = usize::try_from(
             diagnostic
                 .pointer("/spans/0/start")
@@ -1043,8 +1051,6 @@ fn sysml_json_command_surfaces() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     run(&[
         "convert",
-        "--mode",
-        "quick",
         "--from",
         "sysml",
         "--to",
@@ -1076,5 +1082,131 @@ fn sysml_json_command_surfaces() -> Result<(), Box<dyn std::error::Error>> {
         String::from_utf8_lossy(&bad.stderr)
             .contains("use markdown, reqif, rst-needs, sysml or sysml-json")
     );
+    Ok(())
+}
+
+/// The pages whose measuring examples no other test runs, each with the directory its commands start in: a copy
+/// of `examples/transformations/` under the same path, and beside it the guide's `input.json`.
+#[cfg(unix)]
+const MEASURING_PAGES: [(&str, &str); 8] = [
+    ("README.md", "."),
+    ("docs/metrics.md", "."),
+    ("docs/verify.md", "."),
+    ("docs/trace.md", "."),
+    ("docs/reference.md", "."),
+    ("docs/agents/cli.md", "."),
+    ("docs/adapters.md", "examples/transformations"),
+    ("docs/agents/metrics.md", "examples/transformations"),
+];
+
+/// Every measuring example of the pages above runs at the three levels and delivers the same product at each.
+/// The page's `regen` commands run first, in order, so that a command finds what an earlier one wrote; a command
+/// with a placeholder (a word in capitals, an option in brackets) is a synopsis and runs nowhere.
+#[cfg(unix)]
+#[test]
+fn every_measuring_example_of_the_other_pages_runs_at_the_three_levels()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = Path::new(ROOT).canonicalize()?;
+    let regen = Path::new(env!("CARGO_BIN_EXE_regen"));
+    let mut replayed = 0;
+    for (name, start) in MEASURING_PAGES {
+        let scratch = Scratch::new();
+        let tree = scratch.0.join("tree");
+        copy_tree(
+            &root.join("examples/transformations"),
+            &tree.join("examples/transformations"),
+        );
+        std::fs::copy(
+            root.join("examples/transformations/inputs/toml-compatible.json"),
+            tree.join("input.json"),
+        )?;
+        let directory = tree.join(start);
+        if name == "docs/agents/metrics.md" {
+            std::fs::write(directory.join("s.yaml"), "n: 1\n")?;
+            std::fs::write(directory.join("s.toml"), "n = 1\n")?;
+            std::fs::write(directory.join("cases.json"), br#"{"format":"regen.measure-cases/1","title":"Example","cases":[{"id":"one","input":"inputs/toml-compatible.json"}]}"#)?;
+        }
+        let text = std::fs::read_to_string(root.join(name))?;
+        for (info, block) in blocks(&text) {
+            if info != "sh" {
+                continue;
+            }
+            for line in block.replace("\\\n", " ").lines() {
+                let words: Vec<&str> = line.split_whitespace().collect();
+                // The INI example measures this run's candidate, not the retained fixture.
+                if words.starts_with(&["python3", "candidate/ini_to_json.py"]) {
+                    std::fs::create_dir_all(directory.join("made"))?;
+                    let generated = Command::new("python3")
+                        .arg("-B")
+                        .args(words.iter().skip(1))
+                        .current_dir(&directory)
+                        .output()?;
+                    assert!(
+                        generated.status.success(),
+                        "{name}: {}",
+                        String::from_utf8_lossy(&generated.stderr)
+                    );
+                }
+                // Only the commands that write files a measurement can read run here, never a server.
+                if words.first() != Some(&"regen")
+                    || !matches!(
+                        words.get(1).copied(),
+                        Some(
+                            "convert"
+                                | "normalize"
+                                | "measure"
+                                | "roundtrip"
+                                | "trace"
+                                | "evidence"
+                        )
+                    )
+                    || words.iter().any(|word| {
+                        word.contains(['[', '|', '$', '\'', '"'])
+                            || word.starts_with("CASES")
+                            || (word.chars().any(|c| c.is_ascii_uppercase())
+                                && word
+                                    .chars()
+                                    .all(|c| c.is_ascii_uppercase() || c == '.' || c == '_'))
+                    })
+                {
+                    continue;
+                }
+                let arguments: Vec<String> = words
+                    .iter()
+                    .skip(1)
+                    .take_while(|word| !matches!(**word, ">" | "&&" | ";"))
+                    .map(|word| (*word).to_owned())
+                    .collect();
+                let redirected = words
+                    .iter()
+                    .position(|word| *word == ">")
+                    .and_then(|at| words.get(at + 1));
+                let ran = Command::new(regen)
+                    .args(&arguments)
+                    .current_dir(&directory)
+                    .env_remove("REGEN_EVIDENCE")
+                    .output()?;
+                if let Some(file) = redirected {
+                    std::fs::write(directory.join(file), &ran.stdout)?;
+                }
+                if !levels::measuring(&arguments) {
+                    continue;
+                }
+                assert!(
+                    ran.status.success(),
+                    "{name}: regen {}: {}",
+                    arguments.join(" "),
+                    String::from_utf8_lossy(&ran.stderr)
+                );
+                let replays = scratch.0.join(format!("levels-{replayed}"));
+                std::fs::create_dir_all(&replays)?;
+                levels::replay(regen, &directory, &arguments, None, &replays, Some(0))
+                    .map_err(|error| format!("{name}: {error}"))?;
+                replayed += 1;
+            }
+        }
+    }
+    println!("{replayed} measuring examples deliver the same product at the three levels");
+    assert!(replayed >= 12, "{replayed} measuring examples");
     Ok(())
 }

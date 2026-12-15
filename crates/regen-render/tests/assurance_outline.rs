@@ -27,7 +27,7 @@ fn words(node: &DomNode) -> String {
 struct Reading<'a> {
     rows: BTreeMap<&'a str, &'a DomNode>,
     statements: BTreeMap<&'a str, String>,
-    citations: BTreeMap<&'a str, String>,
+    citations: BTreeMap<&'a str, &'a DomNode>,
     branches: BTreeSet<(&'a str, &'a str)>,
     types: BTreeMap<&'a str, BTreeSet<&'a str>>,
     key: BTreeMap<&'a str, &'a str>,
@@ -60,7 +60,7 @@ impl<'a> Reading<'a> {
                     self.statements.insert(parent, words(n));
                 }
                 Some("rgd-case-evidence") => {
-                    self.citations.insert(parent, words(n));
+                    self.citations.insert(parent, n);
                 }
                 _ => {}
             }
@@ -118,11 +118,19 @@ fn check(source: &str) -> Checked {
                 Some(data.statement)
             );
             if let Some(e) = data.evidence {
-                let s = read
+                let citation = read
                     .citations
                     .get(n.id.as_str())
                     .ok_or("missing evidence")?;
-                assert!(s.contains(&e.path) && s.contains(&e.sha256));
+                let s = words(citation);
+                if let Some(href) = citation.children.iter().find_map(|n| attr(n, "href")) {
+                    let copy = format!("../assets/source/{}", e.path);
+                    assert!(href == copy || href == format!("{copy}.txt"));
+                    assert!(s.contains(e.path.rsplit('/').next().ok_or("empty path")?));
+                } else {
+                    assert!(s.contains(&e.path));
+                }
+                assert!(s.contains(&e.sha256));
                 assert!(s.contains(&e.kind.replace('_', " ")));
             }
         }
@@ -172,8 +180,8 @@ fn case_rows_keep_statements_bindings_and_relations_across_views() -> Checked {
         check(source)?;
     }
     for markdown in [
-        include_str!("../../../docs/assurance-case.md"),
-        include_str!("../../../docs/diagrams.md"),
+        include_str!("../../../docs/qualification.md"),
+        include_str!("../../../docs/assurance-cases.md"),
     ] {
         for fence in markdown.split("```regen-diagram\n").skip(1) {
             check(fence.split_once("\n```").ok_or("unclosed fence")?.0)?;

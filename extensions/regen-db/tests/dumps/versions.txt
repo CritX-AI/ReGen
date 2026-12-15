@@ -1,0 +1,6 @@
+sqlite.sql: 3.54.1 2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6alt1 (64-bit)
+sqlite-numeral-comment.sql: 3.54.1 2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6alt1 (64-bit)
+sqlite-numeral-apostrophe.sql: 3.54.1 2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6alt1 (64-bit)
+pg-copy.sql: pg_dump (PostgreSQL) 18.7
+pg-inserts.sql: pg_dump (PostgreSQL) 18.7
+pg-columns.sql: pg_dump (PostgreSQL) 18.7

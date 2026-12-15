@@ -291,6 +291,31 @@ fn lean<T>(
     })
 }
 
+/// A detached tree for a renderer consuming its own SVG. No source ledger or
+/// tokenizer transitions. Reserve a second tree before copying the snapshot.
+#[cfg(feature = "diagram")]
+pub(crate) fn drawing_tree(
+    bytes: &[u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<DomNode> {
+    let parsed = lean(
+        bytes,
+        "drawing",
+        &ParsePolicy::document_recovery(),
+        limits,
+        cancel,
+        |_| Error::limit("diagram drawing tree"),
+        |document, shared| {
+            if !shared.reserve(shared.memory.get()) {
+                return Err(Error::limit("diagram drawing snapshot"));
+            }
+            snapshot(document, 0, limits, cancel)
+        },
+    )?;
+    Ok(parsed.value)
+}
+
 /// Parse with the selected HTML5ever grammar and the same normalized tree sink,
 /// retaining only connected identifiers and bounded diagnostics. Template
 /// document fragments are not document descendants; only HTML `a[name]` is a

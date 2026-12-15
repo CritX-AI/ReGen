@@ -8,7 +8,7 @@ bb3343f6ed1421e337c1817ff0c3b5a89f374e4847e39578a6bac590290ee207 | r1.svg
 0c8e7c1fd34c30081d792bca7cbb6f92e52d6cfde067b2985926411ef4a7a14d | r1-tile.svg
 6deecac654b4c799d640606f877c500d45ea465c57244ed6dad4639592e3078f | favicon.ico
 1f01b1827558145f095e220dbe8481afa534921ce04bd6c88685bf2c7f4298ee | touch.png
-9051039bc93df793d4cea0501f9219857b5ddf6e57a154dd3e81bfc9e14cf4d8 | social-preview.png
+f11d3d31221190e3a649954538c9269469ee92c4719133d045a1e0dd337810f0 | social-preview.png
 da0c3f304fa909ff063101893dfd8691113d920df3e2ec7814a8a214ea3d64ed | fonts/terminess-nerd-font-mono-regular.woff2
 
 Jan Toennemann <jt@critx.ai> rendered the silver square profile (r1-tile.svg) without changing its artwork.

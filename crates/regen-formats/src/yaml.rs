@@ -37,7 +37,8 @@ pub struct Node<'a> {
     pub occurrence: u64,
     pub style: Option<ScalarStyle>,
     pub anchor: usize,
-    pub tag: Option<Cow<'a, Tag>>,
+    /// A tag is rare: it is kept beside the node, so that a node without one stays small.
+    pub tag: Option<Box<Cow<'a, Tag>>>,
 }
 type NumberSpan = (usize, Range<usize>);
 type ParsedNodes<'a> = (Vec<Node<'a>>, Vec<NumberSpan>, usize);
@@ -52,17 +53,39 @@ pub struct Document<'a> {
 }
 struct Builder<'a, 'l, 'o> {
     parser: Parser<'a, granit_parser::StrInput<'a>>,
+    // How far the parser library may read one scalar or tag: what the budget has left for decoding it.
+    extent: granit_parser::ScalarExtent,
     offsets: &'o encoding::Offsets,
     nodes: Vec<Node<'a>>,
     number_spans: Vec<NumberSpan>,
     scalar_span: Option<granit_parser::Span>,
-    anchors: Vec<(usize, usize)>,
+    // The node of each anchor, by the parser's anchor number; `UNDEFINED` until its node is complete.
+    anchors: Vec<usize>,
+    // Scratch stacks of the open collections' children: a finished collection takes its own as one
+    // allocation of exactly their number.
+    items: Vec<usize>,
+    entries: Vec<(usize, usize)>,
     budget: Budget<'l>,
 }
+/// An anchor number whose node is not complete (or that was never defined).
+const UNDEFINED: usize = usize::MAX;
+/// What the parser library keeps for one anchor name: a map entry that borrows the name from the input,
+/// with the map's share of node overhead, rounded up.
+const ANCHOR_ENTRY_BYTES: usize = 96;
+/// Fixed allowance for parser state on the sampled workloads, not a measured peak for all
+/// directive tables, queued tokens or retained scanner scratch.
+const LIBRARY_STATE_BYTES: u64 = 256 * 1024;
+/// What the parser library may hold while it reads one scalar, per source byte of the scalar: decoding
+/// writes at most one and a half bytes for each (`\L` and `\P`), a growing buffer holds up to twice
+/// what it was written, and while it moves both buffers are live.
+const IN_FLIGHT_PER_SOURCE_BYTE: u64 = 6;
 struct Traversal<'a> {
     limits: &'a Limits,
     cancel: &'a dyn Cancellation,
     count: u64,
+    // On the evidence path every expanded node counts against the expansion ceiling, as it always did; on
+    // the plain path only the nodes that an alias expansion produces do.
+    every_node: bool,
 }
 impl<'a> Traversal<'a> {
     fn new(limits: &'a Limits, cancel: &'a dyn Cancellation) -> Self {
@@ -70,7 +93,27 @@ impl<'a> Traversal<'a> {
             limits,
             cancel,
             count: 0,
+            every_node: limits.unit_ceiling().is_some(),
         }
+    }
+    /// Count one node of the expanded document; `expanded` where an alias expansion produced it.
+    fn count(&mut self, expanded: bool, what: &'static str) -> Result<()> {
+        if !(self.every_node || expanded) {
+            return Ok(());
+        }
+        self.count = self.count.saturating_add(1);
+        if self.count > self.limits.expansion_nodes {
+            return Err(Refusal {
+                limit: "expansion_nodes",
+                what,
+                observed: self.count,
+                allowed: self.limits.expansion_nodes,
+                quantity: Quantity::Nodes,
+                exact: false,
+            }
+            .record());
+        }
+        Ok(())
     }
 }
 fn marker(marker: granit_parser::Marker) -> Result<usize> {
@@ -142,14 +185,23 @@ impl<'a> Document<'a> {
             number_spans,
             root,
         };
-        document.walk_expanded(
-            root,
-            0,
-            0,
-            &mut [0; 32],
-            &mut Traversal::new(limits, cancel),
-            &mut |_, _, _| Ok(()),
-        )?;
+        let mut traversal = Traversal::new(limits, cancel);
+        if document
+            .nodes
+            .iter()
+            .any(|node| matches!(node.kind, Kind::Alias(_)))
+        {
+            document.walk_expanded(root, 0, 0, &mut [0; 32], &mut traversal, &mut |_, _, _| {
+                Ok(())
+            })?;
+        } else if traversal.every_node {
+            // Without aliases the expanded document is the parsed one: its depth was checked as it was
+            // read, and its nodes are counted here as the walk would count them.
+            if document.nodes.len() as u64 > limits.expansion_nodes {
+                traversal.count = limits.expansion_nodes;
+                traversal.count(true, "YAML expansion nodes")?;
+            }
+        }
         Ok(document)
     }
     fn parse_nodes(
@@ -161,19 +213,31 @@ impl<'a> Document<'a> {
         cancel: &dyn Cancellation,
     ) -> Result<ParsedNodes<'a>> {
         // YAML admits an initial BOM. Its original bytes remain lexical units.
-        let parser = Parser::new_from_str_with_options(source, parser_options(limits));
+        // Reserve input, transcoding and a parser-state allowance before opening the library.
+        let budget = Budget::new(
+            limits,
+            cancel,
+            (original_len as u64)
+                .saturating_add(storage as u64)
+                .saturating_add(LIBRARY_STATE_BYTES)
+                // Real escape lookahead is available even when a scalar ends at its fence.
+                .saturating_add(16 * IN_FLIGHT_PER_SOURCE_BYTE),
+        )?;
+        let extent = granit_parser::ScalarExtent::new(0);
+        let mut options = parser_options(limits);
+        options.scalar_extent = Some(extent.clone());
+        let parser = Parser::new_from_str_with_options(source, options);
         let mut builder = Builder {
             parser,
+            extent,
             offsets,
             nodes: Vec::new(),
             number_spans: Vec::new(),
             scalar_span: None,
             anchors: Vec::new(),
-            budget: Budget::new(
-                limits,
-                cancel,
-                original_len as u64 * 128 + 4096 + storage as u64,
-            )?,
+            items: Vec::new(),
+            entries: Vec::new(),
+            budget,
         };
         let mut documents = 0;
         let mut root = None;
@@ -221,7 +285,24 @@ impl<'a> Document<'a> {
             Some(root) => root,
             None => builder.insert(Kind::Null, original_len..original_len, None, 0, None)?,
         };
-        Ok((builder.nodes, builder.number_spans, root))
+        let Builder {
+            mut nodes,
+            number_spans,
+            mut budget,
+            ..
+        } = builder;
+        // The arena keeps what it holds, not what it grew to: the smaller copy is charged before it
+        // is made and the larger buffer released once it was freed.
+        let (held, grown) = (
+            nodes.len() * size_of::<Node<'_>>(),
+            nodes.capacity() * size_of::<Node<'_>>(),
+        );
+        if held < grown {
+            budget.charge(held)?;
+            nodes.shrink_to_fit();
+            budget.release(grown);
+        }
+        Ok((nodes, number_spans, root))
     }
     /// Decoded UTF-8 presentation. Node/inventory spans address the original input bytes,
     /// not this view when the input was UTF-16 or UTF-32.
@@ -285,13 +366,23 @@ impl<'a> Document<'a> {
         let cancel = traversal.cancel;
         check_cancel(cancel)?;
         if depth > limits.depth || aliases > limits.alias_depth {
-            return Err(Error::limit("YAML expanded depth").at(self.nodes[index].span.start));
+            let (limit, observed, allowed) = if depth > limits.depth {
+                ("depth", depth, limits.depth)
+            } else {
+                ("alias_depth", aliases, limits.alias_depth)
+            };
+            return Err(Refusal {
+                limit,
+                what: "YAML expanded depth",
+                observed,
+                allowed,
+                quantity: Quantity::Levels,
+                exact: false,
+            }
+            .record()
+            .at(self.nodes.get(index).map_or(0, |node| node.span.start)));
         }
-        traversal.count = traversal
-            .count
-            .checked_add(1)
-            .filter(|n| *n <= limits.expansion_nodes)
-            .ok_or_else(|| Error::limit("YAML expansion nodes"))?;
+        traversal.count(aliases > 0, "YAML expansion nodes")?;
         match &self.nodes[index].kind {
             Kind::Alias(target) => {
                 visitor(index, Some(*target), &alias_path[..aliases as usize])?;
@@ -568,6 +659,7 @@ impl<'a> Document<'a> {
             &mut output,
             &mut Traversal::new(limits, cancel),
             0,
+            false,
         )?;
         Ok(output)
     }
@@ -581,6 +673,7 @@ impl<'a> Document<'a> {
             &mut output,
             &mut Traversal::new(limits, cancel),
             0,
+            false,
         )?;
         Ok(output)
     }
@@ -597,6 +690,7 @@ impl<'a> Document<'a> {
             &mut output,
             &mut Traversal::new(limits, cancel),
             0,
+            false,
         )?;
         Ok(output)
     }
@@ -607,17 +701,21 @@ impl<'a> Document<'a> {
         out: &mut Vec<u8>,
         traversal: &mut Traversal<'_>,
         depth: u64,
+        expanded: bool,
     ) -> Result<()> {
         let json = target == crate::Profile::Json;
         let toml = target == crate::Profile::Toml;
         let limits = traversal.limits;
         let cancel = traversal.cancel;
         check_cancel(cancel)?;
-        traversal.count = traversal
-            .count
-            .checked_add(1)
-            .ok_or_else(|| Error::limit("YAML serialization expansion"))?;
-        if traversal.count > limits.expansion_nodes || depth > limits.depth {
+        // A node reached through an alias, and everything below it, is a node the expansion produced.
+        let expanded = expanded
+            || matches!(
+                self.nodes.get(index).map(|node| &node.kind),
+                Some(Kind::Alias(_))
+            );
+        traversal.count(expanded, "YAML serialization expansion")?;
+        if depth > limits.depth {
             return Err(Error::limit("YAML serialization expansion"));
         }
         let index = self.resolved(index);
@@ -659,7 +757,7 @@ impl<'a> Document<'a> {
                             maximum,
                         )?;
                     }
-                    self.write(*child, target, out, traversal, depth + 1)?;
+                    self.write(*child, target, out, traversal, depth + 1, expanded)?;
                 }
                 append(out, b"]", maximum)
             }
@@ -680,7 +778,7 @@ impl<'a> Document<'a> {
                             maximum,
                         )?;
                     }
-                    self.write(*key, target, out, traversal, depth + 1)?;
+                    self.write(*key, target, out, traversal, depth + 1, expanded)?;
                     append(
                         out,
                         if json {
@@ -692,7 +790,7 @@ impl<'a> Document<'a> {
                         },
                         maximum,
                     )?;
-                    self.write(*value, target, out, traversal, depth + 1)?;
+                    self.write(*value, target, out, traversal, depth + 1, expanded)?;
                     if root_table {
                         append(out, b"\n", maximum)?;
                     }
@@ -774,10 +872,33 @@ fn write_number(
     }
 }
 impl<'a> Builder<'a, '_, '_> {
+    /// How many source bytes the next scalar may extend over: what the budget has left for decoding it.
+    /// One scalar's own limit (a quarter of the budget) is never the smaller: a scalar is held to a sixth
+    /// of what is left.
+    fn allowance(&self) -> u64 {
+        self.budget
+            .limits
+            .memory_bytes
+            .saturating_sub(self.budget.charged())
+            / IN_FLIGHT_PER_SOURCE_BYTE
+    }
     fn next(&mut self) -> Result<Option<(Event<'a>, Range<usize>)>> {
         check_cancel(self.budget.cancel)?;
-        self.parser
-            .next_event()
+        let extent = self.allowance();
+        self.extent
+            .set(usize::try_from(extent).unwrap_or(usize::MAX));
+        let limits = self.budget.limits;
+        let charged = self.budget.charged();
+        let held = self.parser.retained_storage();
+        let event = self.parser.next_event();
+        let retained = self.parser.retained_storage();
+        if retained > held {
+            self.budget
+                .charge_named(retained - held, "YAML parser storage")?;
+        } else {
+            self.budget.release(held - retained);
+        }
+        event
             .map(|result| match result {
                 Ok((event, source)) => {
                     if !matches!(self.offsets, encoding::Offsets::Utf8)
@@ -787,8 +908,42 @@ impl<'a> Builder<'a, '_, '_> {
                     }
                     Ok((event, self.offsets.span(source)?))
                 }
-                Err(error) => Err(Error::invalid("yaml_syntax", error.to_string())
-                    .at(self.offsets.marker(*error.marker())?)),
+                Err(error) => {
+                    let at = self.offsets.marker(*error.marker())?;
+                    if matches!(
+                        error.kind(),
+                        granit_parser::ErrorKind::RecursionLimitExceeded
+                    ) {
+                        return Err(Refusal {
+                            limit: "depth",
+                            what: "YAML depth",
+                            observed: limits.depth.saturating_add(1),
+                            allowed: limits.depth,
+                            quantity: Quantity::Levels,
+                            exact: false,
+                        }
+                        .record()
+                        .at(at));
+                    }
+                    let granit_parser::ErrorKind::ScalarExtentExceeded { bytes } = *error.kind()
+                    else {
+                        return Err(Error::invalid("yaml_syntax", error.to_string()).at(at));
+                    };
+                    // The scalar was refused before the parser decoded more of it than the budget holds.
+                    let bytes = bytes as u64;
+                    let refusal = Refusal {
+                        limit: "memory_bytes",
+                        what: "YAML scalar storage",
+                        // The scalar reached its extent: decoding it needs more than the budget has left.
+                        observed: charged
+                            .saturating_add(bytes.saturating_mul(IN_FLIGHT_PER_SOURCE_BYTE))
+                            .max(limits.memory_bytes.saturating_add(1)),
+                        allowed: limits.memory_bytes,
+                        quantity: Quantity::Bytes,
+                        exact: false,
+                    };
+                    Err(refusal.record().at(at))
+                }
             })
             .transpose()
     }
@@ -802,34 +957,146 @@ impl<'a> Builder<'a, '_, '_> {
     ) -> Result<usize> {
         let occurrence = self.budget.unit()?;
         let index = self.nodes.len();
-        self.budget.push(
-            &mut self.nodes,
-            Node {
-                kind,
-                span,
-                occurrence,
-                style,
-                anchor,
-                tag,
-            },
-        )?;
+        grow(&mut self.budget, &mut self.nodes)?;
+        self.nodes.push(Node {
+            kind,
+            span,
+            occurrence,
+            style,
+            anchor,
+            tag: tag.map(Box::new),
+        });
         if anchor != 0 {
-            self.budget.push(&mut self.anchors, (anchor, index))?;
+            while self.anchors.len() <= anchor {
+                grow(&mut self.budget, &mut self.anchors)?;
+                self.anchors.push(UNDEFINED);
+            }
+            if let Some(slot) = self.anchors.get_mut(anchor) {
+                *slot = index;
+            }
         }
         Ok(index)
     }
-    fn resolve(&self, mut index: usize) -> usize {
-        while let Kind::Alias(target) = self.nodes[index].kind {
-            index = target;
+    /// Charge the parser library's entry for an anchor this event defines, and an owned tag's text.
+    fn anchored(&mut self, event: &Event<'a>) -> Result<()> {
+        if event.anchor_id().is_some() {
+            self.budget.charge(ANCHOR_ENTRY_BYTES)?;
         }
-        index
+        let tag = match event {
+            Event::Scalar(_, _, _, tag)
+            | Event::SequenceStart(_, _, tag)
+            | Event::MappingStart(_, _, tag) => tag.as_deref(),
+            _ => None,
+        };
+        if let Some(tag) = tag {
+            self.budget.charge(
+                size_of::<Cow<'_, Tag>>()
+                    + tag.handle().len()
+                    + tag.suffix().len()
+                    + tag.original_handle().len(),
+            )?;
+        }
+        Ok(())
+    }
+    /// A mapping's entries until its end, its keys typed strings compared for duplicates.
+    fn mapping(
+        &mut self,
+        start: Range<usize>,
+        anchor: usize,
+        tag: Option<Cow<'a, Tag>>,
+        depth: u64,
+    ) -> Result<usize> {
+        check_tag(tag.as_deref(), "map", start.start)?;
+        let first = self.entries.len();
+        let mut names = json_support::KeyIndex::default();
+        let end;
+        loop {
+            let (event, span) = self.next()?.ok_or_else(|| {
+                Error::invalid("yaml_mapping", "unterminated mapping").at(start.start)
+            })?;
+            if matches!(event, Event::MappingEnd) {
+                end = span.end;
+                break;
+            }
+            let key = self.node(event, span, depth + 1)?;
+            let at = self
+                .nodes
+                .get(key)
+                .map_or(start.start, |node| node.span.start);
+            let Some(Kind::String(name)) = Self::kind(&self.nodes, key) else {
+                return Err(Error::invalid(
+                    "yaml_nonstring_key",
+                    "mapping keys must be typed strings",
+                )
+                .at(at));
+            };
+            let earlier = self.entries.get(first..).unwrap_or_default();
+            // Without an index every earlier name is compared; with one, only a name whose
+            // fingerprint was seen before.
+            if names
+                .seen(name, &mut self.budget, "format storage")?
+                .unwrap_or(true)
+                && earlier.iter().any(
+                    |(old, _)| matches!(Self::kind(&self.nodes, *old), Some(Kind::String(old)) if old == name),
+                )
+            {
+                return Err(Error::invalid("duplicate_key", "duplicate YAML string key").at(at));
+            }
+            if names.full(earlier.len() + 1) {
+                let nodes = &self.nodes;
+                let prints = earlier
+                    .iter()
+                    .filter_map(|(old, _)| match Self::kind(nodes, *old) {
+                        Some(Kind::String(old)) => Some(old.as_ref()),
+                        _ => None,
+                    })
+                    .chain([name.as_ref()]);
+                names.index(
+                    earlier.len() + 1,
+                    prints,
+                    &mut self.budget,
+                    "format storage",
+                )?;
+            }
+            let (event, span) = self.next()?.ok_or_else(|| {
+                Error::invalid("yaml_mapping", "missing mapping value").at(start.start)
+            })?;
+            let value = self.node(event, span, depth + 1)?;
+            grow(&mut self.budget, &mut self.entries)?;
+            self.entries.push((key, value));
+        }
+        names.release(&mut self.budget);
+        let values = take(&mut self.budget, &mut self.entries, first)?;
+        self.insert(
+            Kind::Mapping(values),
+            start.start..end.max(start.end),
+            None,
+            anchor,
+            tag,
+        )
+    }
+    /// The kind of the node `index` resolves to through aliases.
+    fn kind<'n>(nodes: &'n [Node<'a>], mut index: usize) -> Option<&'n Kind<'a>> {
+        loop {
+            match &nodes.get(index)?.kind {
+                Kind::Alias(target) => index = *target,
+                kind => return Some(kind),
+            }
+        }
     }
     fn node(&mut self, event: Event<'a>, start: Range<usize>, depth: u64) -> Result<usize> {
-        if depth > self.budget.limits.depth {
-            return Err(Error::limit("YAML depth").at(start.start));
-        }
+        self.budget
+            .depth(depth, "YAML depth")
+            .map_err(|error| error.at(start.start))?;
+        self.anchored(&event)?;
         match event {
             Event::Scalar(value, style, anchor, tag) => {
+                if let Cow::Owned(text) = &value {
+                    // The parser decoded this scalar into storage of its own, which the node keeps.
+                    self.budget.scalar(text.len(), "YAML scalar")?;
+                    self.budget
+                        .charge_named(text.capacity(), "YAML scalar storage")?;
+                }
                 let kind = scalar(value, style, tag.as_deref(), start.start)?;
                 if matches!(kind, Kind::Number { .. })
                     && !matches!(self.offsets, encoding::Offsets::Utf8)
@@ -837,20 +1104,18 @@ impl<'a> Builder<'a, '_, '_> {
                     let span = self.scalar_span.take().ok_or_else(|| {
                         Error::invalid("yaml_spelling", "numeric parser span missing")
                     })?;
-                    self.budget.push(
-                        &mut self.number_spans,
-                        (self.nodes.len(), marker(span.start)?..marker(span.end)?),
-                    )?;
+                    grow(&mut self.budget, &mut self.number_spans)?;
+                    self.number_spans
+                        .push((self.nodes.len(), marker(span.start)?..marker(span.end)?));
                 }
                 self.insert(kind, start, Some(style), anchor, tag)
             }
             Event::Alias(anchor) => {
                 let target = self
                     .anchors
-                    .iter()
-                    .rev()
-                    .find(|(id, _)| *id == anchor)
-                    .map(|(_, n)| *n)
+                    .get(anchor)
+                    .copied()
+                    .filter(|node| *node != UNDEFINED)
                     .ok_or_else(|| {
                         Error::invalid(
                             "yaml_alias_cycle",
@@ -862,7 +1127,7 @@ impl<'a> Builder<'a, '_, '_> {
             }
             Event::SequenceStart(_, anchor, tag) => {
                 check_tag(tag.as_deref(), "seq", start.start)?;
-                let mut values = Vec::new();
+                let first = self.items.len();
                 let end;
                 loop {
                     let (event, span) = self.next()?.ok_or_else(|| {
@@ -873,8 +1138,10 @@ impl<'a> Builder<'a, '_, '_> {
                         break;
                     }
                     let value = self.node(event, span, depth + 1)?;
-                    self.budget.push(&mut values, value)?;
+                    grow(&mut self.budget, &mut self.items)?;
+                    self.items.push(value);
                 }
+                let values = take(&mut self.budget, &mut self.items, first)?;
                 self.insert(
                     Kind::Sequence(values),
                     start.start..end.max(start.end),
@@ -883,48 +1150,56 @@ impl<'a> Builder<'a, '_, '_> {
                     tag,
                 )
             }
-            Event::MappingStart(_, anchor, tag) => {
-                check_tag(tag.as_deref(), "map", start.start)?;
-                let mut values: Vec<(usize, usize)> = Vec::new();
-                let end;
-                loop {
-                    let (event, span) = self.next()?.ok_or_else(|| {
-                        Error::invalid("yaml_mapping", "unterminated mapping").at(start.start)
-                    })?;
-                    if matches!(event, Event::MappingEnd) {
-                        end = span.end;
-                        break;
-                    }
-                    let key = self.node(event, span, depth + 1)?;
-                    let resolved = self.resolve(key);
-                    let Kind::String(name) = &self.nodes[resolved].kind else {
-                        return Err(Error::invalid(
-                            "yaml_nonstring_key",
-                            "mapping keys must be typed strings",
-                        )
-                        .at(self.nodes[key].span.start));
-                    };
-                    if values.iter().any(|(old, _)| matches!(&self.nodes[self.resolve(*old)].kind, Kind::String(old) if old == name)) { return Err(Error::invalid("duplicate_key", "duplicate YAML string key").at(self.nodes[key].span.start)); }
-                    let (event, span) = self.next()?.ok_or_else(|| {
-                        Error::invalid("yaml_mapping", "missing mapping value").at(start.start)
-                    })?;
-                    let value = self.node(event, span, depth + 1)?;
-                    self.budget.push(&mut values, (key, value))?;
-                }
-                self.insert(
-                    Kind::Mapping(values),
-                    start.start..end.max(start.end),
-                    None,
-                    anchor,
-                    tag,
-                )
-            }
+            Event::MappingStart(_, anchor, tag) => self.mapping(start, anchor, tag, depth),
             _ => Err(
                 Error::invalid("yaml_node", "expected scalar, mapping, sequence or alias")
                     .at(start.start),
             ),
         }
     }
+}
+
+/// Make room for one more element, charging the larger buffer before it is allocated and releasing the
+/// smaller one once it was freed.
+fn grow<T>(budget: &mut Budget<'_>, values: &mut Vec<T>) -> Result<()> {
+    if values.len() < values.capacity() {
+        return Ok(());
+    }
+    let old = values.capacity() * size_of::<T>();
+    // Half again, not twice: while a buffer moves both are live, and the node arena is the largest.
+    let capacity = values
+        .capacity()
+        .saturating_add(values.capacity() / 2)
+        .max(16);
+    let bytes = capacity
+        .checked_mul(size_of::<T>())
+        .ok_or_else(|| Error::limit("format capacity"))?;
+    budget.charge(bytes)?;
+    values
+        .try_reserve_exact(capacity - values.len())
+        .map_err(|error| json_support::allocation(&error, "format allocation"))?;
+    if values.capacity() > capacity {
+        budget.charge((values.capacity() - capacity) * size_of::<T>())?;
+    }
+    budget.release(old);
+    Ok(())
+}
+/// Move the elements above `first` of a scratch stack into one allocation of exactly their number.
+fn take<T>(budget: &mut Budget<'_>, scratch: &mut Vec<T>, first: usize) -> Result<Vec<T>> {
+    let count = scratch.len().saturating_sub(first);
+    let mut values = Vec::new();
+    if count == 0 {
+        return Ok(values);
+    }
+    budget.charge(count * size_of::<T>())?;
+    values
+        .try_reserve_exact(count)
+        .map_err(|error| json_support::allocation(&error, "format allocation"))?;
+    if values.capacity() > count {
+        budget.charge((values.capacity() - count) * size_of::<T>())?;
+    }
+    values.extend(scratch.drain(first..));
+    Ok(values)
 }
 
 fn owned_node(node: Node<'_>) -> Node<'static> {
@@ -946,7 +1221,9 @@ fn owned_node(node: Node<'_>) -> Node<'static> {
         occurrence: node.occurrence,
         style: node.style,
         anchor: node.anchor,
-        tag: node.tag.map(|tag| Cow::Owned(tag.into_owned())),
+        tag: node
+            .tag
+            .map(|tag| Box::new(Cow::Owned((*tag).into_owned()))),
     }
 }
 

@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "palette-mappings",
   "title": "Authored palette mappings",
-  "description": "Illustrative source metadata and deterministic topology facts. No state, assignment, cluster or layer is an observed runtime finding.",
+  "description": "When two components share a color, check the selected key before inferring that they share a role or a dependency.",
   "root": "overview",
   "palette": {
     "format": "regen.diagram-palette/1",

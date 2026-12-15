@@ -75,7 +75,46 @@ pub struct Options {
     /// The default is 16. The parser ignores reserved directives, so their parameters only reach
     /// code driving [`crate::Scanner`] directly. A value of zero rejects the first parameter.
     pub max_reserved_directive_params: usize,
+    /// Maximum number of UTF-8 source bytes one scalar or tag may extend over, read from a value
+    /// the embedding may change between events.
+    ///
+    /// The default is `None`: no limit. With a limit, a scanner over an input that can hide the
+    /// rest of its bytes ([`crate::Input::fence`]) reads one scalar or tag at most this far and
+    /// refuses it with [`crate::ErrorKind::ScalarExtentExceeded`] where it would extend further
+    /// before its decoded text grows beyond the extent and fixed escape lookahead.
+    /// Other inputs without byte offsets ignore it.
+    pub scalar_extent: Option<ScalarExtent>,
 }
+
+/// A limit on one scalar's source extent that the embedding can change while a parser runs, shared
+/// with the parser's options ([`Options::scalar_extent`]). Two values are equal where they share
+/// one limit.
+#[derive(Clone, Debug)]
+pub struct ScalarExtent(alloc::sync::Arc<core::sync::atomic::AtomicUsize>);
+impl ScalarExtent {
+    /// A limit of `bytes`.
+    #[must_use]
+    pub fn new(bytes: usize) -> Self {
+        Self(alloc::sync::Arc::new(core::sync::atomic::AtomicUsize::new(
+            bytes,
+        )))
+    }
+    /// Change the limit; the next scalar or tag the scanner reads is held to it.
+    pub fn set(&self, bytes: usize) {
+        self.0.store(bytes, core::sync::atomic::Ordering::Relaxed);
+    }
+    /// The limit now.
+    #[must_use]
+    pub fn get(&self) -> usize {
+        self.0.load(core::sync::atomic::Ordering::Relaxed)
+    }
+}
+impl PartialEq for ScalarExtent {
+    fn eq(&self, other: &Self) -> bool {
+        alloc::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl Eq for ScalarExtent {}
 
 impl Options {
     /// Controls whether scanners emit comment tokens and parsers emit comment events.
@@ -103,6 +142,7 @@ impl Default for Options {
             block_nesting_limit: 255,
             max_directive_bytes: 1024,
             max_reserved_directive_params: 16,
+            scalar_extent: None,
         }
     }
 }

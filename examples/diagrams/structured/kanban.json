@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "release-board",
   "title": "Release readiness snapshot",
-  "description": "Illustrative authored team snapshot, not observed workflow execution.",
+  "description": "Which unfinished tasks would keep this team from releasing the build in the illustrated snapshot?",
   "root": "board",
   "views": [{
     "id": "board",

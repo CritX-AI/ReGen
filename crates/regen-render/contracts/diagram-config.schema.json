@@ -24,6 +24,10 @@
             "dark"
           ]
         },
+        "background": {
+          "enum": ["transparent", "paper"],
+          "default": "transparent"
+        },
         "view": {
           "oneOf": [
             {

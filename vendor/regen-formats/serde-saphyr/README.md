@@ -1,13 +1,15 @@
+ReGen is published as several crates; this is the library for Serde YAML support (a serde-saphyr fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+
 # serde-saphyr
 
 > **ReGen fork of serde-saphyr (MIT OR Apache-2.0).** This is
-> `regen-vendor-serde-saphyr` 2.0.0-regen.1. It selects the EOF-corrected
-> `regen-vendor-granit-parser` 2.0.0-regen.2 without a downstream root `[patch]`.
+> `regen-vendor-serde-saphyr` 2.0.0-regen.2. It selects the EOF-corrected
+> `regen-vendor-granit-parser` 2.0.0-regen.3 without a downstream root `[patch]`.
 > Unlike upstream, a build with neither `serialize` nor `deserialize` exposes
 > the shared types but no YAML reader or writer. The original
 > licenses and upstream documentation below remain intact; upstream badges
 > do not qualify this fork. The original archive digests and exact delta are in
-> `source-provenance/` in regen-formats 2.0.0.
+> `source-provenance/` in regen-formats 2.1.0.
 
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)](https://github.com/rust-secure-code/safety-dance/)
 [![Miri](https://github.com/bourumir-wyngs/serde-saphyr/actions/workflows/miri.yml/badge.svg)](https://github.com/bourumir-wyngs/serde-saphyr/actions/workflows/miri.yml)

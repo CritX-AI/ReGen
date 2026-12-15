@@ -1,37 +1,91 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Executable adapters
 
-> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Install ReGen and convert a file](../start.md).
+> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-**Use this page to:** look up registration, identity, framing, platform, CLI and conformance contracts of local executable adapters and native workers.
+To run a local program as a ReGen operation, register its exact executable, arguments and runtime files. Check the [target's isolation policy](#platform-support-cells) before preparing the registration. Each invocation uses a fresh process.
 
 ## Scope and non-features
 
-Executable adapter: locally registered program serving one operation invocation over framed pipes, through the same `ProviderRegistry`, `OperationProvider`, borrowed invocation and bounded staging sink as compiled operations.
+An executable adapter handles one operation over framed pipes. It uses the same `ProviderRegistry`, `OperationProvider`, borrowed invocation and bounded staging sink as a compiled operation.
 
 - `regen-build/executable`: independent of `regen-build/json`; adds fixed JSON control metadata and opaque raw-byte process transport, no concrete data parser.
 - `regen-cli/executable`: explicitly selects it; ordinary CLI builds do not.
 - `json,executable`: optional composition helper adding an executable to JSON/text registry.
 - Source/output format validators stay independently selected operation bindings in node's resources.
 
-Not provided:
+Registration authorizes local execution. It does not install a provider or make a catalog trustworthy. The host performs no shell expansion, PATH or environment search, automatic retry, trust update or catalog execution. It never infers an envelope, substitutes a backend or relaxes an old registration at startup.
 
-- SDK, discovery service, second registry, universal JSON data representation, dylib loader, WASI runtime, web client.
-- Auto-install: a registration is explicit local execution authorization, not an installer or trusted catalog.
-- Shell expansion; PATH or environment search; automatic or invisible retry; automatic trust update; catalog execution.
-- Compatibility alias, inferred envelope or startup-triggered relaxation for old registrations.
-- Hidden backend substitution; silently added general-purpose sandbox; executable-chosen destination filesystem paths.
+The interface supplies no SDK, discovery service, second registry, universal JSON data representation, dylib loader, WASI runtime, web client, compatibility alias or implicit general-purpose sandbox. The host controls destination paths.
 
-Trust assumptions, reportable violations: [security policy](../../SECURITY.md). In-process providers: trusted code, not a security boundary.
+Select providers explicitly ([RG-AoU-4](../assumptions.md#ID-RG-AoU-4)). In-process providers are trusted code, not a security boundary. See the [security policy](../../SECURITY.md) for reportable violations.
+
+## Choose an intermediate representation
+
+For compiled providers and executables, start with the observations the receiving application needs. [Intermediate representations and transformations](../intermediate-representations.md) compares direct writers, record streams and shared models in the Rust implementation.
+
+### Test whether a model is sufficient
+
+1. Fix the route. Run `regen capabilities` and match `mode`, `from` and `to` in `conversions` for this build. If the route is absent, check the [features and named conversions](../convert.md#features-and-named-conversions). Two installed readers do not imply a writer. Bind the profiles, resources, loss policy and limits explicitly; input data never selects a reader, executable or policy.
+2. Define equivalence on the admitted inputs. List the observations that must agree: exact values and types, missing versus null, order, repeated occurrences, identifiers, reference endpoints, spelling or original bytes. Include required refusals and their locations. For a shared model, take the union of the observations required by its consumers.
+3. Look for two inputs the model conflates. Let `R(x)` be everything the operation receives, including retained source or residue. For each required observation `O`, `R(x) = R(y)` must imply `O(x) = O(y)`. One counterexample rules out that IR. Keep the missing distinction in the model, retain it locally with its owner, or restrict the profile and refuse the unsupported input.
+4. Check the writer separately. Read its output with the target reader and compare with an independently specified forward result. A semantic [round trip](../verify.md) also requires a reverse operation `G` such that `G(F(x))` is equivalent to `x` for every input in the claimed domain of `F`. Byte recovery requires identical bytes. If `G` needs a sidecar, the output alone is insufficient. A permitted exclusion still counts as loss.
+5. Choose the least costly sufficient path. Account for peak live input, decoded objects, indexes, expansion, staged output and any requested records. Stream in order if each decision needs only bounded state. Otherwise budget the whole model or a separate sort. Check cancellation during the work; install only after the last record and all required checks succeed.
+
+### Where ReGen shares a model
+
+[`regen_formats::route::Route::select`](../../crates/regen-formats/src/route.rs) resolves the mode and both profiles. `Route::plain` checks availability. `conversions[].representation` describes direct file output without evidence. A caller still supplies any required resources.
+
+| `model` | `plain` | Selection |
+| --- | --- | --- |
+| `records` | `record-stream` | CSV or JSON Lines rows, including conversion to a JSON array |
+| `sql-tables` | `sql-sort` | Schema-bound SQL routes. A sort can spill. JSON input or a non-dump result can still need a buffer. |
+| `requirements-view` | `buffered` | Requirements conversions, including named records and table modes |
+| `sysml-graph` | `buffered` | SysML JSON normalization retains the element graph. |
+| `json-events`, `source-tree` | `buffered` | JSON normalization uses events. JSON array to JSON Lines and checked JSON, YAML and TOML pairs use the source's model. |
+| `xml-events`, `xml-tree`, `xhtml-document` | `buffered` | XML input, the JSON tree for XML output, and XHTML input respectively |
+| `commonmark-events`, `html-fragment` | `buffered` | Markdown with optional frontmatter, or the HTML fragment reader |
+
+[`requirements::to_view` and `from_view`](../../crates/regen-formats/src/requirements.rs) use a common view across ReqIF, RST, Sphinx-Needs, `needs.json` and both SysML profiles. In a plain provider run, `Handoff` lets the conversion take the input check’s validated view once for matching bytes, profile, resources and limits. Direct `convert_plain` does not use this slot.
+
+Check target distinctions separately. `sysml-json-to-rst-needs` refuses explicitly empty documentation (`req_needs_value`) because a directive cannot distinguish it from an absent body. `reqif-to-rst-needs` requires a [residue loss selection](formats.md#requirements-losses) for the header. Keep the original when it must survive. `reqifz::Reqifz` separates attachments; `requirement_set::import` produces a specification for checking claims, not an exchange file.
+
+For [diagram exchange](../diagrams.md#exchange-diagrams), validate `regen_render::diagram::Book` with `regen_render::diagram::validate`. Compare the selected view’s node IDs, labels, direction, ordered edge occurrences and initial and final roles. Keep external text ranges with their own artifact, separate from IDs and layout coordinates. `regen.graph/1` describes a different input.
+
+### When to keep the representation local
+
+| Task | Decision and counterexample |
+| --- | --- |
+| Convert structured values | Keep the [source tree and exact number tokens](../intermediate-representations.md#keep-a-direct-path-when-it-suffices) when the writer checks the target range. A TOML date and a string with the same spelling are distinct. |
+| Convert rows or resolve links | `StreamingConversion::select` admits `csv-to-json-checked`, not [`csv-table-to-requirements`](../intermediate-representations.md#compare-two-conversions-of-the-same-table). `jsonl::Lines` preserves record ordinals even for identical values. |
+| Exchange SQL dumps | `sql::Codec` separates PostgreSQL and SQLite dump handling from generic JSON. `sql-to-json-typed` carries schema and rows. An empty array of plain rows cannot tell an integer column from a text column; `json-rows-to-sql` needs the table mapping. `sql::Codec::convert_stream` allows a scan and sort before writing. |
+| Preserve mixed content | In `<p>a<b/>c</p>`, moving `c` before `b` changes the content. `xml::tree::to_json` and `xml::tree::from_json` use ordered arrays and explicit namespaces. `xml::Grammar` distinguishes XML, XHTML and ReqIF. Sharing a tokenizer does not make their roots interchangeable. |
+| Render markup | `markdown::Document` keeps CommonMark events and separately selected YAML or TOML frontmatter. `html_conversion::Reader` handles the HTML fragment boundary. A matching rendered tree does not recover the original Markdown delimiters. |
+
+### Keep execution and observation separate
+
+`regen_build::ProviderRegistry` binds `regen_core::OperationProvider` implementations, including `provider::FormatProvider` and `regen_build::executable::ExecutableProvider`. The [JSON operations](operations.md#operation-reference) resolve typed paths against named inputs; `regen_build::text::TextProvider` can extract a string. Neither the registry nor its JSON control metadata requires a JSON payload. An opaque copy by `regen_assets::AssetProvider` needs the original bytes.
+
+`model::Model` describes kinds and `rules::Adapter` describes a conversion. Neither runs the writer. For a supplied candidate, `measure::pair` compares artifacts without running an adapter; `measure::agreement` compares output with a supplied reference. A shared parser can repeat the same error on both sides.
+
+Keep the [element trace](../trace.md) optional. `records::dispositions` and `records::provenance` read what a recorded conversion reports. Bind each occurrence to its artifact and any known half-open byte range; leave unknown origins unknown. `report_map::apply` selects report rows with source ranges, whereas `regen_render::template::render_product` can render a site product without building a trace. A count cannot reconstruct a missing link.
+
+### Lessons from other converters
+
+These are design comparisons, not compatible runtimes or interchange protocols.
+
+- **Separate logical structure from encoding.** [Apache Daffodil](https://daffodil.apache.org/infoset) maps the DFDL infoset to several representations; its JSON mapping lacks namespaces. Specify what each encoding carries, as the XML exchange tree does. [Pandoc filters](https://pandoc.org/filters.html) transform a shared document syntax tree between readers and writers. Share structural edits this way only where the tree captures their operands, not for exact source spelling.
+- **Distinguish editing from regeneration.** [Red Hat Augeas lenses](https://augeas.net/docs/lenses.html) can restore matched text with `del` on update and supply a default on creation. A source-preserving editor needs that residue. [Mike Farah's yq](https://mikefarah.gitbook.io/yq/operators/comment-operators) associates a mapping's line comment with the key node. Preserve that attachment if edits must move the comment; normalized values alone cannot locate it.
+- **Choose what a trace identifies.** [Eclipse Epsilon ETL](https://eclipse.dev/epsilon/doc/etl/#source-elements-resolution) uses a transformation trace to resolve source elements to targets by rule. Keep those links when one input produces several outputs; they do not establish byte spans. [jq](https://jqlang.org/manual/#invoking-jq) streams paths and leaf values for incremental reductions. Use that approach for local counts; a path alone cannot resolve a forward reference.
 
 ## Registration and identity
 
-1. Read shipped **static** descriptor bytes.
-2. Explicitly approve absolute executable, fixed argv, descriptor, full runtime closure.
-3. Construct `executable::DescriptorStorage` and `ExecutableProvider::new`.
-4. `provider.identity()`: observed `PackageIdentity` plus separately bound descriptor and execution-closure bytes.
-5. `registry.register_executable(node_scope, &provider, &identity, &limits)`; bind the same node evaluation policy with `bind_node`.
-6. Evaluate ordinary frozen plan.
+1. Read the shipped static descriptor without executing the program.
+2. Approve the absolute executable path, fixed argv, descriptor and complete runtime closure.
+3. Construct `executable::DescriptorStorage` and call `ExecutableProvider::new`.
+4. Obtain the observed `PackageIdentity` and separately bound descriptor and execution-closure bytes from `provider.identity()`.
+5. Call `registry.register_executable(node_scope, &provider, &identity, &limits)` and bind the same node evaluation policy with `bind_node`.
+6. Evaluate the frozen plan.
 
 Complete borrowed API composition, with its independently identified opaque-format parser: [`tests/executable.rs`](../../crates/regen-build/tests/executable.rs). `json,executable` embeddings can use `executable::with_registry`.
 
@@ -45,14 +99,17 @@ Closed `regen.local-executable/2`; schema `executable::REGISTRATION_SCHEMA_BYTES
 - `descriptor_sha256`: exact descriptor digest.
 - `target`: native target.
 - `isolation`: exact profile ([Platform support cells](#platform-support-cells)).
-- `address_space_bytes`: required, nullable; missing rejects, even on Windows and in direct serde decoding. Linux, macOS: positive, at least effective selected `Limits.memory_bytes`, at most 8,589,934,592 (8 GiB). Windows: explicit `null` (Job profile bounds no reserved virtual address space; committed-memory limit selected separately). Authorizes an exact native reservation ceiling; never enlarges frozen host payload/typed-allocation budget (maximum 256 MiB).
+- `address_space_bytes`: required, nullable. Linux and macOS require a positive value of at most 8,589,934,592 (8 GiB). `ExecutableProvider::new` decodes the registration; before launch, the host requires this ceiling to cover the negotiated operation's `memory_bytes`, rather than the outer build's memory budget. Windows requires explicit `null`; its Job Object bounds committed memory separately.
 - `members`: ordered. Each: absolute canonical `path`; `kind` (`executable`, `interpreter`, `script`, `import`, `runtime` or `asset`); exact `bytes`; lowercase `sha256`. Cover every interpreter, entry script, imported module/package, shared runtime file and owned asset, including descriptor metadata the fixture reads.
 - On Windows use the ordinary absolute canonical spelling (`C:\…` or `\\server\share\…`) or its extended-length spelling (`\\?\C:\…` or `\\?\UNC\server\share\…`). Use the case the file system reports and backslashes only; do not use 8.3 short names, junctions or dot components.
-- Rejected: symlinks, nonregular files, missing or changed members, unknown fields, malformed IDs, unsupported native profiles, old `/1` registrations, old Linux/macOS isolation selectors.
-- Decoder also checks unsigned decimal integer tokens, UTF-8 byte/storage bounds, canonical physical paths, selected invocation limits.
-- Held, actually opened regular members are hashed at construction and again immediately before launch (aggregate hashing bounded); registrations rechecked against effective limits before launch.
-- Package identity: streamed from verified held execution member into a private-field `PackageIdentity`, checked against registered length/digest and descriptor; bound `Limits::stream_bytes`; aggregate closure bounds stay.
-- Descriptor bytes use `descriptor_json` encoding; config/resource bytes keep their own exact identities.
+
+### Admission and launch checks
+
+The decoder checks unsigned decimal integer tokens, UTF-8 byte and storage bounds, canonical physical paths and selected invocation limits. It refuses symlinks, nonregular files, missing or changed members, unknown fields, malformed IDs, unsupported native profiles, old `/1` registrations and old Linux/macOS isolation selectors.
+
+The host holds the opened regular files and hashes them at construction and again immediately before launch, subject to aggregate hashing bounds. It also checks the registration against the effective limits before launch.
+
+The host streams the verified execution member into a private-field `PackageIdentity` and checks it against the registered length, digest and descriptor. Both `Limits::stream_bytes` and aggregate closure bounds apply. Descriptor bytes use `descriptor_json` encoding; configuration and resource bytes retain their own identities.
 
 ### Closure identity
 
@@ -71,7 +128,7 @@ Execution-identity body: bounded compact JSON, field order `format: regen.execut
 
 ## Worker lifecycle
 
-`executable::RawInvocation`: a compiled extension runs a fixed native parser or compiler; not the framed adapter protocol.
+Use `executable::RawInvocation` when a compiled extension runs a fixed native parser or compiler over raw pipes. For an executable that implements the adapter protocol, use [frames](#frames) instead.
 
 - `open(registration, limits, cancellation)` or `open_workers(&[&registration, ...], limits, cancellation)` admits existing local registrations; opens and hashes union of their runtime members once. Conflicting identities for a shared path reject.
 - Each `run` or `run_worker(index, input, stdout_max, stderr_max)` starts a fresh process with that worker's prebound executable/argv under target-specific containment backend.
@@ -88,9 +145,11 @@ Execution-identity body: bounded compact JSON, field order `format: regen.execut
 
 - `address_space_bytes: Option<u64>` (framed `ProcessObservation`, `RawProcessObservation`): selected address-space ceiling.
 - `native_memory_control: &'static str` (both): `linux-rlimit-as-and-private-data/1`, `macos-rlimit-as/1` or `windows-job-committed/1`.
-- `invocation_sha256` (framed): digest of the actual sorted invocation object with negotiated limits, excluding INVOKE envelope; set only after entire INVOKE frame is written. Native diagnostic observations use the same digest; unavailable identity, silent success, sink precedence, `executable-assure` companion: [operations.md](operations.md#provider-diagnostics).
+- `invocation_sha256` (framed): digest of the actual sorted invocation object with negotiated limits, excluding INVOKE envelope; set only after entire INVOKE frame is written. Native diagnostic observations use the same digest; unavailable identity, silent success, sink precedence, `executable-assure` companion: [`operations.md`](operations.md#provider-diagnostics).
 
-### Worker host allocations
+#### Worker host allocations
+
+The host admits observation storage and pipe buffers separately:
 
 - Retained raw observation slots and their three digest strings, including moving-vector capacity: pre-admitted under `memory_bytes / 16`.
 - Raw pipe buffers: admitted moving-buffer peak `2 * (stdout_max + stderr_max)`; that sum bounded by `memory_bytes / 4`.
@@ -101,7 +160,7 @@ Execution-identity body: bounded compact JSON, field order `format: regen.execut
 Explicitly compiled [`tests/executable/raw_worker.rs`](../../crates/regen-build/tests/executable/raw_worker.rs), run through [`tests/raw_worker.rs`](../../crates/regen-build/tests/raw_worker.rs). Set `REGEN_RAW_WORKER` to absolute compiled path before selecting ignored native tests.
 
 - Exercises: pipe draining, nonzero exit evidence, inherited descendant pipes, cancellation, output overflow, conflicting union identities, virtual reservations, private writable data denial.
-- Same binary under registered 256 MiB and 2 GiB AS ceilings: checks kernel hard/soft limits; attempts PROT_NONE mappings admitted only by the larger; rejects mappings above either; attempts writable mappings below/above unchanged private-data cap.
+- Same binary under registered 256 MiB and 2 GiB AS ceilings: checks kernel hard/soft limits; attempts `PROT_NONE` mappings admitted only by the larger; rejects mappings above either; attempts writable mappings below/above unchanged private-data cap.
 - Under the larger AS: root-map/thread/namespace, unregistered-file/network/group refusal and descendant-pipe controls.
 - Private-data regression: AS fixed at 2 GiB; effective memory 256 MiB, then 128 MiB. The same 192 MiB writable mapping must succeed only in the first case.
 
@@ -109,7 +168,7 @@ Explicitly compiled [`tests/executable/raw_worker.rs`](../../crates/regen-build/
 
 One fresh process handles exactly one invocation. Frame prefix: exactly 13 bytes: `u8 kind`, `u32be metadata_length`, `u64be payload_length`.
 
-- Kinds. Host: `01` HELLO, `03` INVOKE, `0a` CANCEL. Provider: `02` HELLO_ACK, `04` READY, `05` REJECT, `0b` COMPLETE. Either: `06` STREAM_BEGIN, `07` CREDIT, `08` DATA, `09` STREAM_END.
+- Kinds. Host: `01` `HELLO`, `03` `INVOKE`, `0a` `CANCEL`. Provider: `02` `HELLO_ACK`, `04` `READY`, `05` `REJECT`, `0b` `COMPLETE`. Either: `06` `STREAM_BEGIN`, `07` `CREDIT`, `08` `DATA`, `09` `STREAM_END`.
 - Control (every kind except DATA): metadata bounded, closed, duplicate-free UTF-8 JSON; payload zero.
 - DATA: metadata exactly 16 bytes (`u64be stream_id`, `u64be offset`); payload raw bytes, never base64, JSON arrays or text-decoded, never joined with a prefix/metadata allocation into a full frame.
 - Host validates kind, lengths, checked offsets, stream/state, limits and credit before reading raw payload into reusable bounded buffers.
@@ -120,7 +179,9 @@ One fresh process handles exactly one invocation. Frame prefix: exactly 13 bytes
 
 ### Negotiation
 
-HELLO/HELLO_ACK binds exact descriptor digest, nonce, protocol 1.0, both required features (`raw-data/1`, `duplex-credit/1`) and elementwise minimum effective limits. Host sends INVOKE only after that match, content only after READY. A typed REJECT receives no input content.
+The `HELLO` and `HELLO_ACK` exchange binds the descriptor digest, nonce, protocol 1.0, both required features (`raw-data/1`, `duplex-credit/1`) and the smaller limit for each resource. The host sends `INVOKE` only after a match and content only after `READY`. A provider that replies with `REJECT` receives no input content.
+
+The host intersects its selected limits with the operation's limits, then clamps each field to the common contract named by the executable's descriptor. A `common:1` executable in a `common:2` build still receives a `common:1` invocation. If one invocation needs more inputs, resources, or outputs than the descriptor and negotiated limits admit, the host refuses it before launch with `executable_wire_count`. Partition the work if the operation supports batching; otherwise reduce the invocation or use a compatible `common:2` executable.
 
 ### Configuration admission
 
@@ -131,7 +192,7 @@ HELLO/HELLO_ACK binds exact descriptor digest, nonce, protocol 1.0, both require
 
 ### Report schema dialect
 
-Finite control dialect. Schema closure, retention and bounds: [operations.md](operations.md#report-declarations).
+Finite control dialect. Schema closure, retention and bounds: [`operations.md`](operations.md#report-declarations).
 
 - Conditionals: bounded `allOf` and `if`/`then`/`else` applicators; `$comment` as string annotation only.
 - Condition forms are admitted independently of instance before branch selection; an unsupported type, pattern, keyword or malformed predicate is an error, not a false condition.
@@ -149,6 +210,12 @@ Finite control dialect. Schema closure, retention and bounds: [operations.md](op
 - A frame submitted to an asynchronous writer stays at the front until its acknowledgement and remaining bytes complete, even at acknowledged position zero; CANCEL cannot splice a different frame.
 - stderr: finite byte ceiling; conservative selected-memory admission for raw retention plus lossy UTF-8 conversion; `stderr_utf8_lossy` is JSON-escaped data.
 
+### Site image helper
+
+For a site's `images` recipes, generate the descriptor from the final helper binary with `regen-site-images --write-descriptor OUT`. Install the packaged `regen-site-images` and `regen-site-images.descriptor.json` together beside the running `regen` or in `../lib/regen` relative to its directory. The host resolves the pair only at those locations and checks the executable digest against the descriptor.
+
+Each invocation streams a batch of originals whose variants need to be built. The helper returns its record after the variant streams; the host checks it.
+
 ### Reports and provenance
 
 - Report streams: independently hashed, in complete inventories, validated against supplied result schema before their sink ends.
@@ -159,19 +226,17 @@ Finite control dialect. Schema closure, retention and bounds: [operations.md](op
 - Non-byte unit universes, and known text output coordinates without a readable output-byte source: explicit `unsupported`.
 - The operation's **exact result schema** controls report admission; extra result fields fail closed. Untagged DimensionResult is not accepted by guessing a common document format: the mapping fixture supplies a closed, byte-bound schema referencing precisely common `DimensionResult` and `ProvenanceMap`, bound by its descriptor, its bytes supplied by the experiment as a schema resource.
 - Invocation objects and retained native evidence share one bounded, sorted-object encoding with negotiated limits, unaffected by serde_json `preserve_order`. Strict native parser evidence uses that encoder and limits, not typed-struct serialization or semantic JSON equality.
-- Host stage/phase versus provider diagnostic assertions: [operations.md](operations.md#provider-diagnostics). Rejected assurance attempts keep failed native invocation/process evidence: [assurance.md](assurance.md#failed-stage-evidence).
+- Host stage/phase versus provider diagnostic assertions: [`operations.md`](operations.md#provider-diagnostics). Rejected assurance attempts keep failed native invocation/process evidence: [`assurance.md`](assurance.md#failed-stage-evidence).
 
 ### Contextual comparison
 
-Compare with a predeclared `checked-mappings` report selects a narrow contextual path ([assurance.md](assurance.md#contextual-mappings)): binds actual source/target C input groups and independently supplied unit ledgers, not closed outputs generated by C. Cross-group, unknown/rebound and duplicate pairs reject. Ordinary F provenance rules unchanged.
+A Compare operation with a predeclared `checked-mappings` report selects [contextual comparison](assurance.md#contextual-mappings). It binds the comparator's actual source and target input groups and independently supplied unit ledgers, not outputs the comparator generated. The host rejects cross-group, unknown, rebound and duplicate pairs. Ordinary forward provenance rules still apply.
 
 ### Acceptance
 
-Success requires all: every input/output/report stream closed; required outputs and cardinalities satisfied; one terminal; host-matching hashes/inventories; process exit zero; stdout **and stderr** EOF without trailing protocol bytes.
+The host accepts a generation only when every input, output and report stream closes, required outputs and cardinalities match, and it receives one terminal with hashes and inventories matching its own observations. The process must exit zero and both stdout and stderr must reach EOF without trailing protocol bytes.
 
-Fail, accepting no partial generation: missing output, nonzero-after-COMPLETE, premature EOF, trailing frame/banner, duplicate keys/offsets, oversized allocation requests, out-of-credit DATA.
-
-Reused: staged generation, independent format validation, explicit-root destinations, installation/recovery.
+A missing output, nonzero exit after COMPLETE, premature EOF, trailing frame or banner, duplicate key or offset, oversized allocation request or out-of-credit DATA rejects the generation. The host accepts no partial generation. Staging, independent format validation, explicit-root destinations, installation and recovery follow the ordinary build rules.
 
 ### Cancellation and termination
 
@@ -185,7 +250,7 @@ Reused: staged generation, independent format validation, explicit-root destinat
 
 `ExecutableProvider::transport_observation()` borrows the same attempt's optional `TransportObservation`.
 
-- Format `regen.transport-observation/1`, closed, host-only; schema `urn:regen:host:transport-observation:1`, `TRANSPORT_OBSERVATION_SCHEMA_BYTES`, source [`executable/transport-observation.schema.json`](../../crates/regen-build/src/executable/transport-observation.schema.json).
+- Format `regen.transport-observation/1`, closed and host-only. The schema follows the executable descriptor's common contract: `urn:regen:host:transport-observation:1` ([`executable/transport-observation.schema.json`](../../crates/regen-build/src/executable/transport-observation.schema.json)) or `urn:regen:host:transport-observation:2` ([`executable/transport-observation-v2.schema.json`](../../crates/regen-build/src/executable/transport-observation-v2.schema.json)).
 - Adds no field to closed serialized `ProcessObservation`; changes no protocol frame.
 - Native consumers keep it beside process/diagnostic evidence on success and failure, outside frozen assurance report.
 - Binds: request, registration and descriptor digests; executable digest from actually opened closure; effective selected limits; fully written INVOKE digest (null before that write completes).
@@ -287,17 +352,20 @@ Activity identity, registered direct-protocol stimulus:
 - `oversize-data`: second native occurrence in the oversized-prefix activity; DATA prefix declares frame ceiling + 1 without constructing that payload.
 - `identity`: literal `00 ff 0a 22 5c`, split frames and batched credit, accepted output compared directly to independently prebound literal oracle.
 
-Population status:
+### Coverage of the selected population
 
-- Negotiation: all six frozen negotiation variants selected; bad HelloAck and Reject observations bind field facts, not complete native forbidden-effect trace coverage.
-- Framing, **partial concrete expansion**: still required are omitted overlength, offset-overflow, declared-length-overflow, duplicate-key, banner, trailing and no-EOF activities.
-- Raw data, **partial concrete expansion**: still required are omitted limit, empty, provisional and provider-minimum activities.
-- Other 32 named cases (missing/Unknown in unchanged 35-case denominator) and complete grammar population: still required.
-- Without an `ActivityAdmission`, the API retains the native observations but leaves all three named-case matches Unknown.
+| Case | Selection and remaining obligations |
+| --- | --- |
+| Negotiation | All six frozen variants selected. Bad HelloAck and Reject observations bind field facts, not a complete trace of forbidden effects. |
+| Framing | Partial. Missing overlength, offset-overflow, declared-length-overflow, duplicate-key, banner, trailing and no-EOF activities. |
+| Raw data | Partial. Missing limit, empty, provisional and provider-minimum activities. |
+
+Without an `ActivityAdmission`, the API retains native observations but leaves all three named-case matches Unknown. The other 32 named cases stay missing/Unknown in the 35-case denominator. The complete grammar population remains outstanding.
 
 ### Observer behaviour
 
-- The observer builds one real registered executable from exact admitted request/subject/input bytes, registers it with `register_executable`, calls normal evaluator once, then captures that object's `ProcessObservation` and `TransportObservation`. It receives no expected answer.
+The observer constructs one executable provider from the exact admitted request, subject and input bytes. It calls `register_executable`, runs the ordinary evaluator once and captures that provider's `ProcessObservation` and `TransportObservation`. It receives no expected answer.
+
 - Typed facts come from those records' actual fields (identity joins, registered-versus-opened members, effective limits, [rejection record](#frame-rejection-record)). Absent companions, invocation identities or nullable DATA measurements stay absent/unknown.
 - Transmitted-byte expectations include prebound plan's unique input, configuration and resource streams, not only the five primary input bytes; pre-handshake oversized-metadata activity expects zero transmitted bytes.
 - Bad HelloAck (first five activities) binds: kind-2 control-metadata rejection, complete metadata consumption, zero payload/input DATA, no written INVOKE, zero accepted outputs.
@@ -326,7 +394,7 @@ BIN="$ROOT/build/release/examples/corpus_consumer"
 
 /usr/bin/python3.14 -I -S -B "$R/crates/regen-build/tests/executable/prepare.py" \
   "$CASES" /usr/bin/env
-CARGO_INCREMENTAL=0 cargo +1.100.0 build --manifest-path "$R/Cargo.toml" --target-dir "$ROOT/build" --locked --offline \
+CARGO_INCREMENTAL=0 cargo +1.100.1 build --manifest-path "$R/Cargo.toml" --target-dir "$ROOT/build" --locked --offline \
   --release -p regen-build --no-default-features --features executable \
   --example corpus_consumer
 
@@ -383,23 +451,24 @@ The reviewer supplies `REVIEW`, a closed JSON object:
 
 ### Check it
 
-Only after that review:
+Run only after the independent review covers this exact package:
 
 ```sh
 "$BIN" run "$ROOT" "${PACKAGE#"$ROOT"/}" \
   "${REVIEW#"$ROOT"/}" "${OUTPUT#"$ROOT"/}"
 ```
 
-Caller-owned output:
+Before execution, the consumer captures every declared byte in file-backed storage. Destination callbacks start only after complete population admission. The consumer transfers each evidence payload before its case row.
 
-- `cases.jsonl`: ordered case rows.
-- `evidence.jsonl`: original case/role/occurrence/ArtifactRef-to-file joins.
-- `payload-*.bin`: exact streamed payloads.
-- `summary.json`: written last, only on complete execution.
-- `failure.json`: on failure caller attempts to retain it with the error and original required count 35. Failing to persist it does not replace original execution or destination error; ordered prefix stays intact.
-- Every declared byte is captured in file-backed custody before execution; destination callbacks stay behind population owner's complete admission pass; every evidence payload is transferred before its case row.
-- Payloads, evidence rows, case rows and terminal records share the selected spool custody budget; record bytes are charged before writing.
-- Keep these private files as observations, contradictions and unknowns included; never rewrite historical receipts.
+| Caller-owned output | Contents |
+| --- | --- |
+| `cases.jsonl` | Ordered case rows |
+| `evidence.jsonl` | Original case, role, occurrence and ArtifactRef for each file |
+| `payload-*.bin` | Exact streamed payloads |
+| `summary.json` | Written last, only on complete execution |
+| `failure.json` | On failure, the caller attempts to retain the error and original required count 35. A write failure never replaces the execution or destination error; the ordered prefix stays intact. |
+
+Payloads, evidence rows, case rows and terminal records share the selected spool budget. The consumer charges record bytes before writing. Keep the private observations, including contradictions and unknowns; never rewrite historical receipts.
 
 ### Corpus boundaries
 
@@ -413,13 +482,14 @@ Caller-owned output:
 
 ## CLI commands
 
-Signatures: [cli.md](cli.md#expert-commands). *Observed*: output of a built `regen 2.0.0` with normal features.
+Signatures: [`cli.md`](cli.md#expert-commands). *Observed*: output of a built `regen 2.0.0` with normal features.
 
 - `compiled-descriptor`: exact compiled JSON descriptor and packaged common-schema/profile metadata; executes no provider. Observed members: `descriptor_utf8`, `common_schema_utf8`, `profiles_catalog_utf8`, `qualification: not_run`, `metadata_execution: none`.
 - `site-descriptor`: observed: prints compiled site descriptor, its digest, profile and schema members with `qualification: not_run`.
+  In 2.1, `common_schema_utf8` gives the `common:2` catalog and `processing_schema_utf8` gives the exact `regen.site-processing/1` companion schema.
 - `executable-identity --root DIR --registration FILE --adapter-descriptor FILE [--json]`: checked registration identity, closure encoding and memory-control selection, with `execution: not_run` and `native_controls: not_launched`; executes no provider.
 - `executable-build`: ordinary `build` plan/package/descriptor/runtime/source/request/output flags, plus `--registration FILE`, `--adapter-descriptor FILE` and `--adapter ID`; no retry. Complete argv: `cli-arguments.json` from `prepare-cli.py`.
-- `executable-assure`: no-install byte-bound assurance experiments through the same registry/evaluator; no overall provider-controlled qualification. Flags: [assurance.md](assurance.md#supplied-provider-cli).
+- `executable-assure`: no-install byte-bound assurance experiments through the same registry/evaluator; no overall provider-controlled qualification. Flags: [`assurance.md`](assurance.md#supplied-provider-cli).
 - `catalog --root DIR --catalog FILE [--json]`: inert, nonauthorizing listing ([Catalog metadata](#catalog-metadata)).
 
 Observed without the `executable` feature: `catalog`, `executable-identity` and `executable-assure` refuse with diagnostic code `executable_unavailable` ("select the executable feature explicitly"), disposition `unsupported`, `installation: not_attempted`, exit 3. `compiled-descriptor` and `site-descriptor` run.
@@ -429,32 +499,32 @@ Observed without the `executable` feature: `catalog`, `executable-identity` and 
 - Run against exact selected source and binary; retain their identities and output. Rust/toolchain/dependencies must already be available offline.
 - `$PYTHON`, `$ENV_LAUNCHER`, `$REGEN`, `$CASES`: caller-selected absolute paths. `$CASES` must not exist; preparation creates it; all replacement experiments stay in that disposable directory. Run groups in order.
 
-Features and CLI build:
+### Build the selected features
 
 ```sh
-cargo +1.100.0 check --locked --offline -p regen-build --no-default-features
-cargo +1.100.0 check --locked --offline -p regen-build --no-default-features --features executable
-cargo +1.100.0 tree --locked --offline -p regen-build --no-default-features --features executable
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features --features executable --bin regen
+cargo +1.100.1 check --locked --offline -p regen-build --no-default-features
+cargo +1.100.1 check --locked --offline -p regen-build --no-default-features --features executable
+cargo +1.100.1 tree --locked --offline -p regen-build --no-default-features --features executable
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features --features executable --bin regen
 ```
 
-Transport library and `native_memory`:
+### Transport library and `native_memory`
 
 ```sh
-cargo +1.100.0 test --locked --offline -p regen-build --no-default-features \
+cargo +1.100.1 test --locked --offline -p regen-build --no-default-features \
   --features executable --lib executable::transport::regression_tests -- --nocapture
-cargo +1.100.0 test --locked --offline -p regen-build --no-default-features \
+cargo +1.100.1 test --locked --offline -p regen-build --no-default-features \
   --features executable --lib executable::transport::measurement_tests -- --nocapture
-cargo +1.100.0 test --locked --offline -p regen-build --no-default-features \
+cargo +1.100.1 test --locked --offline -p regen-build --no-default-features \
   --features executable --test native_memory
 ```
 
-Fixtures and native adapter tests:
+### Native adapter and raw worker tests
 
 ```sh
 "$PYTHON" crates/regen-build/tests/executable/prepare.py "$CASES" "$ENV_LAUNCHER"
 REGEN_EXECUTABLE_CASES="$CASES" REGEN_PARENT_SECRET=conformance-only-sentinel \
-  cargo +1.100.0 test --locked --offline -p regen-build --no-default-features \
+  cargo +1.100.1 test --locked --offline -p regen-build --no-default-features \
   --features executable --test executable -- --include-ignored --test-threads=1 --nocapture
 ```
 
@@ -462,34 +532,34 @@ Raw worker:
 
 ```sh
 # Explicit Linux lifecycle fixture; choose an absolute disposable output path.
-rustc +1.100.0 --edition=2024 -C target-feature=+crt-static \
+rustc +1.100.1 --edition=2024 -C target-feature=+crt-static \
   crates/regen-build/tests/executable/raw_worker.rs -o "$RAW_WORKER"
 REGEN_RAW_WORKER="$RAW_WORKER" \
-  cargo +1.100.0 test --locked --offline -p regen-build --no-default-features \
+  cargo +1.100.1 test --locked --offline -p regen-build --no-default-features \
   --features executable --test raw_worker -- --include-ignored --test-threads=1 --nocapture
 ```
 
-Assurance, compiled and native:
+### Compiled and native assurance tests
 
 ```sh
-cargo +1.100.0 test --locked --offline -p regen-build --no-default-features \
+cargo +1.100.1 test --locked --offline -p regen-build --no-default-features \
   --features json --test assurance -- --test-threads=1
-cargo +1.100.0 test --locked --offline -p regen-build --no-default-features \
+cargo +1.100.1 test --locked --offline -p regen-build --no-default-features \
   --features json --test assurance_proof_regressions --test assurance_repairs \
   --test assurance_policy --test assurance_relation_api -- --test-threads=1
 REGEN_EXECUTABLE_CASES="$CASES" \
-  cargo +1.100.0 test --locked --offline -p regen-build --no-default-features \
+  cargo +1.100.1 test --locked --offline -p regen-build --no-default-features \
   --features json,executable --test assurance \
   native_contextual_mapping_parity_and_rebound_endpoint_negatives \
   -- --ignored --exact --test-threads=1 --nocapture
 REGEN_EXECUTABLE_CASES="$CASES" \
-  cargo +1.100.0 test --locked --offline -p regen-build --no-default-features \
+  cargo +1.100.1 test --locked --offline -p regen-build --no-default-features \
   --features json,executable --test assurance_repairs \
   native_parser_wire_evidence_and_host_stage_override_and_empty_mapping_loss \
   -- --ignored --exact --test-threads=1 --nocapture
 ```
 
-CLI fixture, catalog, identity:
+### CLI fixture, catalog and identity
 
 ```sh
 "$PYTHON" crates/regen-build/tests/executable/prepare-cli.py "$CASES" "$REGEN"
@@ -528,11 +598,17 @@ The contextual fixture parses only the strict Boolean grammar (`false`/`true`, n
 - Framing, Decoder/Session library tests: repeated/gap offsets, length/credit overrun, independently oversized metadata and DATA prefixes, reserved kind, duplicate JSON keys, banner, trailing frame, no EOF. Same-attempt companion: rejection stage, retained capacity, payload nonconsumption, identity joins. Library tests add checked offset overflow, stream/declaration/aggregate bounds, retained-capacity reuse, accepted-frame record absence.
 - Credit and byte bounds: aggregate input/output ceilings; DATA with actually zero credit (zero-byte output declaration).
 - Cancellation: finite slow-sink pipe backpressure, cancellation/late success, noncooperating descendant/group termination. Retain timing and native signal/reaping observations; check pipe and containment observations separately.
+
+### Access, identity and report checks
+
 - Ambient access, `regression_inherited_undeclared_descriptor_is_closed`: escaping/undeclared file lookup, network refusal, missing environment dependency, plus a separately successful cleared-environment case. The regression opens an undeclared sentinel at a non-CLOEXEC FD >=200 and requires provider output `closed`, not its contents.
 - Catalog, the `catalog` CLI: signed-looking unregistered metadata stays unverified/inert.
 - Schema and provenance, `regression_configuration_rejection_precedes_launch`, `regression_provenance_relational_admission`: `text/plain` input, combining/non-BMP/CRLF exact spans and full units; split-scalar, split-CRLF and wrong-digest coordinates reject at their intended phase. Configuration regression: distinguishes invalid config, malformed config and unsupported keywords, with no native observation. Provenance regression: accepts one byte-bound report; rejects unrelated invocation/operation, source/output artifacts, digests/ranges and unit-span mismatches; unsupported unit universes stay explicitly unsupported.
 - Raw frames: exact `00 ff 0a 22 5c`, split frames, batched credit, empty streams, early provisional output, host-varying limits, a strictly narrower provider limit profile.
 - Closure renewal: stable launcher plus separate script/interpreter/import/asset; each unauthorized change rejected, each explicitly renewed closure executed and recorded, without rebuilding ReGen.
+
+### Pipe and fixture regressions
+
 - Asynchronous write, common library regression: deterministically delays acknowledgement of an already-submitted prefix; checks literal wire bytes: original CREDIT, then separately framed CANCEL. On a Windows x86-64 runner the same library command also exercises the native `WritePort` worker with a bounded gate.
 - Fixture restoration, `regression_fixture_restores_all_mutations_on_panic`: unwinds after changing three disposable fixture files; requires every original byte restored.
 - stderr, `regression_stderr_is_bounded_untrusted_lossy_data`: invalid UTF-8 and quote/backslash/newline stderr stays bounded lossy data through JSON encoding.

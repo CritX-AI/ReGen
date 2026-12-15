@@ -50,6 +50,8 @@ fn line_ends(raw: &str) -> Cow<'_, str> {
     }
 }
 
+#[cfg(all(feature = "html-convert", feature = "xhtml"))]
+pub(crate) mod body;
 #[cfg(feature = "xml")]
 mod doctype;
 #[cfg(feature = "xhtml")]
@@ -107,15 +109,80 @@ pub fn is_ncname(text: &str) -> bool {
 }
 /// The first byte of `text` that starts a character an XML document cannot hold.
 pub fn first_illegal(text: &str) -> Option<usize> {
-    text.char_indices()
-        .find(|(_, c)| !is_char(*c))
-        .map(|(at, _)| at)
+    // In UTF-8 text the characters outside `Char` are the C0 controls other than tab, line feed and carriage
+    // return, and U+FFFE and U+FFFF (EF BF BE, EF BF BF); a surrogate cannot occur in a `str`. Scanning the
+    // bytes for these finds the same first character as decoding every character, without decoding.
+    // Eight bytes are tested at once; only a word that holds a byte below 0x20 or an 0xEF is looked at byte
+    // by byte.
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    const HIGH: u64 = 0x8080_8080_8080_8080;
+    let suspect = |word: u64| {
+        let other = word ^ (ONES * 0xEF);
+        (word.wrapping_sub(ONES * 0x20) & !word | other.wrapping_sub(ONES) & !other) & HIGH != 0
+    };
+    let bytes = text.as_bytes();
+    let illegal = |at: usize| match bytes.get(at) {
+        Some(b'\t' | b'\n' | b'\r') | None => false,
+        Some(0..0x20) => true,
+        Some(0xEF) => {
+            bytes.get(at + 1) == Some(&0xBF) && matches!(bytes.get(at + 2), Some(0xBE | 0xBF))
+        }
+        Some(_) => false,
+    };
+    let (words, _) = bytes.as_chunks::<8>();
+    let mut at = 0;
+    for word in words {
+        if suspect(u64::from_le_bytes(*word))
+            && let Some(found) = (at..at + 8).find(|at| illegal(*at))
+        {
+            return Some(found);
+        }
+        at += 8;
+    }
+    (at..bytes.len()).find(|at| illegal(*at))
+}
+/// The first `]]>` in `text`.
+fn cdata_close(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut from = 0;
+    while let Some(found) = text.get(from..)?.find(']') {
+        let at = from + found;
+        if bytes.get(at + 1) == Some(&b']') && bytes.get(at + 2) == Some(&b'>') {
+            return Some(at);
+        }
+        from = at + 1;
+    }
+    None
 }
 /// The end of the name that starts at `at`.
 fn name_end(source: &str, at: usize) -> Result<usize> {
     let rest = source.get(at..).unwrap_or_default();
+    // ASCII name characters are read byte by byte; from the first other byte on, characters are decoded.
     let mut end = 0;
-    for (index, c) in rest.char_indices() {
+    for byte in rest.bytes() {
+        if !byte.is_ascii() {
+            break;
+        }
+        let c = char::from(byte);
+        if !(if end == 0 {
+            is_name_start(c)
+        } else {
+            is_name_char(c)
+        }) {
+            return if end == 0 {
+                Err(syntax("a name is expected", at))
+            } else {
+                Ok(at + end)
+            };
+        }
+        end += 1;
+        if end > MAX_NAME_BYTES {
+            return Err(Error::limit("XML name bytes").at(at));
+        }
+    }
+    let ascii = end;
+    for (index, c) in rest[ascii..].char_indices() {
+        let index = ascii + index;
         if !(if index == 0 {
             is_name_start(c)
         } else {
@@ -214,7 +281,16 @@ fn decode(raw: &str, base: usize, attribute: bool, grammar: Grammar) -> Result<C
         !(byte == b'&' || byte == b'\r' || (attribute && (byte == b'\t' || byte == b'\n')))
     };
     let bytes = raw.as_bytes();
-    let Some(first) = bytes.iter().position(|byte| !plain(*byte)) else {
+    // Character data is searched for its two special bytes with the standard byte search.
+    let first = if attribute {
+        bytes.iter().position(|byte| !plain(*byte))
+    } else {
+        match (raw.find('&'), raw.find('\r')) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    };
+    let Some(first) = first else {
         return Ok(Cow::Borrowed(raw));
     };
     let mut out = String::new();
@@ -420,9 +496,8 @@ impl<'a, 'c> Tokenizer<'a, 'c> {
         }
         let first = !std::mem::replace(&mut self.started, true);
         if bytes[start] != b'<' {
-            let end = bytes[start..]
-                .iter()
-                .position(|byte| *byte == b'<')
+            let end = source[start..]
+                .find('<')
                 .map_or(bytes.len(), |found| start + found);
             let raw = &source[start..end];
             self.at = end;
@@ -436,7 +511,7 @@ impl<'a, 'c> Tokenizer<'a, 'c> {
                 };
             }
             // Production [14] CharData excludes the CDATA section close delimiter.
-            if let Some(found) = raw.find("]]>") {
+            if let Some(found) = cdata_close(raw) {
                 return Err(refuse(
                     "xml_character",
                     "]]> in character data",
@@ -601,7 +676,17 @@ impl<'a, 'c> Tokenizer<'a, 'c> {
             }
         };
         if self.open.len() >= self.depth {
-            return Err(Error::limit("XML element depth").at(start));
+            // Refused where the limit is passed, in four parts: the level this element would open.
+            return Err(crate::source::Refusal {
+                limit: "depth",
+                what: "XML element depth",
+                observed: self.open.len() as u64 + 1,
+                allowed: self.depth as u64,
+                quantity: crate::source::Quantity::Levels,
+                exact: false,
+            }
+            .record()
+            .at(start));
         }
         if !empty {
             self.open.push(&source[start + 1..name]);
@@ -776,6 +861,20 @@ pub struct Element<'a> {
     /// Its start tag, or the whole empty-element tag.
     pub tag: Range<usize>,
 }
+impl Element<'_> {
+    fn tag_storage(&self) -> usize {
+        self.attributes.capacity() * size_of::<Attribute<'_>>()
+            + self.declarations.capacity() * size_of::<(&str, Namespace)>()
+            + self
+                .attributes
+                .iter()
+                .map(|attribute| match &attribute.value {
+                    Cow::Owned(value) => value.capacity(),
+                    Cow::Borrowed(_) => 0,
+                })
+                .sum::<usize>()
+    }
+}
 /// Character data of one element between two of its child elements: adjacent text, CDATA sections and
 /// what comments and processing instructions separate are one text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -813,7 +912,12 @@ impl<'a> Document<'a> {
         scope: &mut Vec<(&'a str, Namespace)>,
         budget: &mut Budget<'_>,
     ) -> Result<Vec<(&'a str, Namespace)>> {
-        let mut declarations = Vec::new();
+        let count = attributes
+            .iter()
+            .filter(|a| a.name == "xmlns" || a.name.starts_with("xmlns:"))
+            .count();
+        budget.charge(count * size_of::<(&str, Namespace)>())?;
+        let mut declarations = Vec::with_capacity(count);
         for attribute in attributes {
             // Namespaces productions [1] to [3] and the constraint Reserved Prefixes and Namespace Names.
             let prefix = if attribute.name == "xmlns" {
@@ -862,7 +966,7 @@ impl<'a> Document<'a> {
             } else {
                 self.intern(&attribute.value, budget)?
             };
-            scope.push((prefix, bound));
+            budget.push(scope, (prefix, bound))?;
             declarations.push((prefix, bound));
         }
         Ok(declarations)
@@ -897,7 +1001,8 @@ impl<'a> Document<'a> {
             Some(prefix) => lookup(scope, prefix)
                 .ok_or_else(|| namespace("a prefix is not bound", span.start + 1))?,
         };
-        let mut own: Vec<Attribute<'a>> = Vec::new();
+        budget.charge(attributes.len() * size_of::<Attribute<'_>>())?;
+        let mut own: Vec<Attribute<'a>> = Vec::with_capacity(attributes.len());
         for attribute in attributes {
             if attribute.name == "xmlns" || attribute.name.starts_with("xmlns:") {
                 continue;
@@ -921,7 +1026,7 @@ impl<'a> Document<'a> {
                 ));
             }
             if let Cow::Owned(value) = &attribute.value {
-                budget.charge(value.len())?;
+                budget.charge(value.capacity())?;
             }
             own.push(Attribute {
                 namespace: bound,
@@ -931,10 +1036,6 @@ impl<'a> Document<'a> {
                 span: attribute.span,
             });
         }
-        budget.charge(
-            own.len() * size_of::<Attribute<'_>>()
-                + declarations.len() * size_of::<(&str, Namespace)>(),
-        )?;
         Ok(Element {
             namespace: resolved,
             local,
@@ -947,19 +1048,20 @@ impl<'a> Document<'a> {
             tag: span,
         })
     }
+    /// Add character data to the open element whose children start at `pending[first]`: merged into its last
+    /// text where that is its last child, else a new text.
     fn push_text(
         &mut self,
-        element: usize,
+        pending: &mut Vec<Child>,
+        first: usize,
         value: Cow<'a, str>,
         span: Range<usize>,
         budget: &mut Budget<'_>,
     ) -> Result<()> {
-        let children = &mut self
-            .elements
-            .get_mut(element)
-            .ok_or_else(|| syntax("missing text parent", span.start))?
-            .children;
-        if let Some(Child::Text(last)) = children.last().copied() {
+        let last = (pending.len() > first)
+            .then(|| pending.last().copied())
+            .flatten();
+        if let Some(Child::Text(last)) = last {
             let text = self
                 .texts
                 .get_mut(last)
@@ -976,7 +1078,7 @@ impl<'a> Document<'a> {
             }
             let index = self.texts.len();
             budget.push(&mut self.texts, Text { value, span })?;
-            budget.push(children, Child::Text(index))?;
+            budget.push(pending, Child::Text(index))?;
         }
         Ok(())
     }
@@ -996,18 +1098,9 @@ impl<'a> Document<'a> {
         Self::read(bytes, limits, cancel, grammar, false)
     }
 
-    pub(crate) fn read(
-        bytes: &'a [u8],
-        limits: &Limits,
-        cancel: &dyn Cancellation,
-        grammar: Grammar,
-        measure: bool,
-    ) -> Result<Self> {
-        #[cfg(not(feature = "xml"))]
-        let _ = measure;
-        let mut tokens = Tokenizer::with_grammar(bytes, limits, cancel, grammar)?;
-        let mut budget = Budget::new(limits, cancel, bytes.len() as u64)?;
-        let mut document = Self {
+    /// A document that holds nothing yet.
+    fn empty() -> Self {
+        Self {
             elements: Vec::new(),
             texts: Vec::new(),
             names: Vec::new(),
@@ -1016,12 +1109,58 @@ impl<'a> Document<'a> {
             doctype: None,
             #[cfg(feature = "xml")]
             presentation: inventory::Presentation::default(),
-        };
-        // The bindings in scope, innermost last, and where each open element's own bindings start.
-        let (mut scope, mut open) = (
+        }
+    }
+    pub(crate) fn read(
+        bytes: &'a [u8],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        grammar: Grammar,
+        measure: bool,
+    ) -> Result<Self> {
+        Self::scan(bytes, limits, cancel, grammar, measure, true).map(|(document, _)| document)
+    }
+
+    /// Whether `bytes` is a well-formed, namespace-well-formed document under `grammar`: the reading of
+    /// [`Document::read`] with every check it makes, keeping only the root element and the namespace names.
+    /// It accepts and refuses the same documents, for the same reasons, and stores no element tree.
+    ///
+    /// # Errors
+    /// As [`Document::read`].
+    #[cfg(feature = "xml")]
+    pub(crate) fn validate(
+        bytes: &'a [u8],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        grammar: Grammar,
+    ) -> Result<()> {
+        Self::scan(bytes, limits, cancel, grammar, false, false).map(drop)
+    }
+
+    /// Read the document; where `keep` is false, only the root element is stored (for the XHTML root check)
+    /// and no other element, text or child list is built.
+    fn scan(
+        bytes: &'a [u8],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        grammar: Grammar,
+        measure: bool,
+        keep: bool,
+    ) -> Result<(Self, u64)> {
+        #[cfg(not(feature = "xml"))]
+        let _ = measure;
+        let mut tokens = Tokenizer::with_grammar(bytes, limits, cancel, grammar)?;
+        let mut budget = Budget::new(limits, cancel, bytes.len() as u64)?;
+        let mut document = Self::empty();
+        // The bindings in scope, innermost last; each open element with where its own bindings start and where
+        // its children start in `pending`, the children of the open elements in document order. An element's
+        // children move into a list of their exact length when it ends.
+        let (mut scope, mut open, mut pending) = (
             Vec::<(&'a str, Namespace)>::new(),
-            Vec::<(usize, usize)>::new(),
+            Vec::<(usize, usize, usize)>::new(),
+            Vec::<Child>::new(),
         );
+        let mut seen = 0usize;
         while let Some(token) = tokens.next()? {
             #[cfg(feature = "xml")]
             if measure {
@@ -1049,45 +1188,54 @@ impl<'a> Document<'a> {
                         &mut scope,
                         &mut budget,
                     )?;
-                    let index = document.elements.len();
-                    let parent = open.last().map(|(element, _)| *element);
+                    let index = seen;
+                    seen += 1;
+                    let parent = open.last().map(|(element, ..)| *element);
                     element.parent = parent;
-                    budget.push(&mut document.elements, element)?;
-                    if let Some(parent) = parent {
-                        budget.push(
-                            &mut document
-                                .elements
-                                .get_mut(parent)
-                                .ok_or_else(|| syntax("missing open parent", span.start))?
-                                .children,
-                            Child::Element(index),
-                        )?;
+                    if keep || index == 0 {
+                        budget.push(&mut document.elements, element)?;
+                    } else {
+                        budget.release(element.tag_storage());
+                    }
+                    if keep && parent.is_some() {
+                        budget.push(&mut pending, Child::Element(index))?;
                     }
                     if empty {
                         scope.truncate(mark);
                     } else {
-                        open.push((index, mark));
+                        open.push((index, mark, pending.len()));
                     }
                 }
                 Token::End { span, .. } => {
-                    if let Some((element, mark)) = open.pop() {
-                        document
-                            .elements
-                            .get_mut(element)
-                            .ok_or_else(|| syntax("missing open element", span.start))?
-                            .span
-                            .end = span.end;
+                    if let Some((element, mark, children)) = open.pop() {
                         scope.truncate(mark);
+                        if keep {
+                            let own = pending.get(children..).unwrap_or_default();
+                            budget.charge(size_of_val(own))?;
+                            let element = document
+                                .elements
+                                .get_mut(element)
+                                .ok_or_else(|| syntax("missing open element", span.start))?;
+                            element.span.end = span.end;
+                            element.children = own.to_vec();
+                            pending.truncate(children);
+                        } else if element == 0
+                            && let Some(root) = document.elements.first_mut()
+                        {
+                            root.span.end = span.end;
+                        }
                     }
                 }
                 Token::Text { value, span } | Token::CData { value, span } => {
                     if grammar != Grammar::Reqif && value.is_empty() {
                         continue;
                     }
-                    let Some((element, _)) = open.last().copied() else {
+                    let Some((_, _, children)) = open.last().copied() else {
                         continue;
                     };
-                    document.push_text(element, value, span, &mut budget)?;
+                    if keep {
+                        document.push_text(&mut pending, children, value, span, &mut budget)?;
+                    }
                 }
                 Token::Declaration { .. }
                 | Token::Comment { .. }
@@ -1099,7 +1247,7 @@ impl<'a> Document<'a> {
         if grammar == Grammar::Xhtml {
             profile::check_root(&document)?;
         }
-        Ok(document)
+        Ok((document, budget.charged()))
     }
     fn intern(&mut self, name: &str, budget: &mut Budget<'_>) -> Result<Namespace> {
         if let Some(found) = self.index.get(name) {
@@ -1238,6 +1386,75 @@ impl<'a> Document<'a> {
     }
 }
 
+fn escaped_segments(
+    text: &str,
+    attribute: bool,
+    mut write: impl FnMut(&str) -> Result<()>,
+) -> Result<()> {
+    let mut from = 0;
+    for (at, byte) in text.bytes().enumerate() {
+        let spelling = match byte {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'\r' => "&#xD;",
+            b'"' if attribute => "&quot;",
+            b'\t' if attribute => "&#x9;",
+            b'\n' if attribute => "&#xA;",
+            _ => continue,
+        };
+        write(&text[from..at])?;
+        write(spelling)?;
+        from = at + 1;
+    }
+    write(&text[from..])
+}
+
+#[cfg(feature = "xml")]
+struct StreamOut<'a> {
+    bytes: Vec<u8>,
+    budget: Budget<'a>,
+}
+
+#[cfg(feature = "xml")]
+impl StreamOut<'_> {
+    fn reserve(&mut self, more: usize) -> Result<()> {
+        let length = self.bytes.len().saturating_add(more);
+        let maximum = self.budget.limits.output_bytes;
+        if length as u64 > maximum {
+            return Err(crate::source::Refusal {
+                limit: "output_bytes",
+                what: "serialized output bytes",
+                observed: length as u64,
+                allowed: maximum,
+                quantity: crate::source::Quantity::Bytes,
+                exact: false,
+            }
+            .record());
+        }
+        let old = self.bytes.capacity();
+        if length > old {
+            let room = self.budget.limits.memory_bytes - self.budget.charged();
+            let capacity = old
+                .saturating_mul(2)
+                .min(usize::try_from(room.min(maximum)).unwrap_or(usize::MAX))
+                .max(length);
+            self.budget.reserve_buffer(
+                &mut self.bytes,
+                capacity,
+                "XML output storage",
+                "serializer allocation",
+            )?;
+        }
+        Ok(())
+    }
+    fn raw(&mut self, text: &str) -> Result<()> {
+        self.reserve(text.len())?;
+        self.bytes.extend_from_slice(text.as_bytes());
+        Ok(())
+    }
+}
+
 /// Canonical spelling of character data and attribute values into a bounded buffer. Text escapes
 /// `& < >` and writes a carriage return as `&#xD;`, since a literal one would be read as a line feed
 /// (2.11); an attribute value also escapes `"` and writes tab and line feed as `&#x9;` and `&#xA;`, since
@@ -1259,23 +1476,7 @@ impl Writer {
         append(&mut self.out, text.as_bytes(), self.maximum)
     }
     fn escaped(&mut self, text: &str, attribute: bool) -> Result<()> {
-        let mut from = 0;
-        for (at, byte) in text.bytes().enumerate() {
-            let escape = match byte {
-                b'&' => "&amp;",
-                b'<' => "&lt;",
-                b'>' => "&gt;",
-                b'\r' => "&#xD;",
-                b'"' if attribute => "&quot;",
-                b'\t' if attribute => "&#x9;",
-                b'\n' if attribute => "&#xA;",
-                _ => continue,
-            };
-            append(&mut self.out, &text.as_bytes()[from..at], self.maximum)?;
-            append(&mut self.out, escape.as_bytes(), self.maximum)?;
-            from = at + 1;
-        }
-        append(&mut self.out, &text.as_bytes()[from..], self.maximum)
+        escaped_segments(text, attribute, |s| self.raw(s))
     }
     /// Character data.
     pub fn text(&mut self, text: &str) -> Result<()> {

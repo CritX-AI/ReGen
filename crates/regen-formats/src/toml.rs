@@ -3,9 +3,13 @@
 //! authoritative for exact precision, even where upstream typed access truncates.
 use crate::{json_support, source::*};
 use regen_core::{Cancellation, Error, Result, contracts::*};
-use std::{borrow::Cow, ops::Range};
-use toml_edit::{Item, Value};
+use std::borrow::Cow;
+mod reader;
 mod syntax;
+mod tree;
+use tree::Form;
+pub(crate) use tree::Kind;
+pub use tree::{Array, Node, Table};
 
 #[derive(Clone, Copy, Debug)]
 pub enum ExactFloat<'a> {
@@ -29,13 +33,10 @@ pub enum Scalar<'a> {
     Datetime(ExactDatetime<'a>),
 }
 
+#[derive(Debug)]
 pub struct Document<'a> {
     source: &'a str,
-    tree: toml_edit::Document<&'a str>,
-    // Native Values live in the immutable tree's heap-backed tables/arrays;
-    // moving Document does not move those nodes. Addresses are identity keys
-    // only, never dereferenced. A clone/foreign node cannot claim a source span.
-    values: Vec<usize>,
+    tree: Node<'a>,
 }
 impl<'a> Document<'a> {
     pub fn parse(bytes: &'a [u8], limits: &Limits) -> Result<Self> {
@@ -46,145 +47,75 @@ impl<'a> Document<'a> {
         limits: &Limits,
         cancel: &dyn Cancellation,
     ) -> Result<Self> {
-        let source = admit(bytes, limits, 384, cancel)?;
-        preflight(source, limits, cancel)?;
+        let source = admit(bytes, limits, 1, cancel)?;
+        let mut budget = Budget::new(limits, cancel, bytes.len() as u64)?;
         let Ok(depth) = u32::try_from(limits.depth) else {
             return Err(Error::limit("TOML lexical nesting"));
         };
-        check_grammar(source, depth)?;
+        let tree = reader::parse(source, depth, &mut budget)?;
         check_cancel(cancel)?;
-        let tree = toml_edit::Document::parse(source).map_err(|e| {
-            let offset = e.span().map_or(0, |s| s.start);
-            Error::invalid("toml_syntax", e.to_string()).at(offset)
-        })?;
-        let mut budget = Budget::new(limits, cancel, bytes.len() as u64 * 256 + 4096)?;
-        let mut values = Vec::new();
-        fn value(
-            node: &Value,
-            depth: u64,
-            values: &mut Vec<usize>,
-            budget: &mut Budget<'_>,
-        ) -> Result<()> {
-            if depth > budget.limits.depth {
-                return Err(Error::limit("TOML ownership depth"));
-            }
-            budget.push(values, std::ptr::from_ref(node).addr())?;
-            match node {
-                Value::Array(array) => {
-                    for child in array.iter() {
-                        value(child, depth + 1, values, budget)?;
-                    }
-                }
-                Value::InlineTable(table) => {
-                    for (_, child) in table.iter() {
-                        value(child, depth + 1, values, budget)?;
-                    }
-                }
-                _ => (),
-            }
-            Ok(())
+        let document = Self { source, tree };
+        // Where element-level evidence is produced, admission counts the units against the unit limit and checks
+        // their spans; it builds no unit reference. A plain conversion has no such limit and counts nothing.
+        if limits.unit_ceiling().is_some() {
+            let mut inventory =
+                Inventory::counting("toml-admission", bytes, limits, cancel, |_| Ok(()))?;
+            document.inventory(0, &mut inventory)?;
         }
-        fn item(
-            node: &Item,
-            depth: u64,
-            values: &mut Vec<usize>,
-            budget: &mut Budget<'_>,
-        ) -> Result<()> {
-            check_cancel(budget.cancel)?;
-            if depth > budget.limits.depth {
-                return Err(Error::limit("TOML ownership depth"));
-            }
-            match node {
-                Item::Value(node) => value(node, depth, values, budget)?,
-                Item::Table(table) => {
-                    for (_, child) in table.iter() {
-                        item(child, depth + 1, values, budget)?;
-                    }
-                }
-                Item::ArrayOfTables(tables) => {
-                    for table in tables.iter() {
-                        for (_, child) in table.iter() {
-                            item(child, depth + 2, values, budget)?;
-                        }
-                    }
-                }
-                Item::None => (),
-            }
-            Ok(())
-        }
-        item(tree.as_item(), 0, &mut values, &mut budget)?;
-        values.sort_unstable();
-        check_cancel(cancel)?;
-        let document = Self {
-            source,
-            tree,
-            values,
-        };
-        let mut inventory = Inventory::new("toml-admission", bytes, limits, cancel, |_| Ok(()))?;
-        document.inventory(0, &mut inventory)?;
         Ok(document)
     }
+    #[must_use]
     pub fn source(&self) -> &'a str {
         self.source
     }
-    pub fn root(&self) -> &toml_edit::Table {
-        self.tree.as_table()
+    /// Borrow the parsed root without copying keys or values.
+    #[must_use]
+    pub fn root(&self) -> &Node<'a> {
+        self.root_item()
     }
-    pub(crate) fn root_item(&self) -> &Item {
-        self.tree.as_item()
+    pub(crate) fn root_item(&self) -> &Node<'a> {
+        &self.tree
     }
-    fn owns(&self, value: &Value) -> Result<()> {
-        if self
-            .values
-            .binary_search(&std::ptr::from_ref(value).addr())
-            .is_err()
-        {
+    /// # Errors
+    /// Rejects values from other documents, including copies of this value.
+    pub fn raw(&self, value: &Node<'_>) -> Result<&'a str> {
+        if !self.tree.holds(value) {
             return Err(Error::invalid(
                 "toml_owner",
                 "value belongs to a different TOML tree",
             ));
         }
-        Ok(())
+        self.lexeme(value)
     }
-    pub fn raw(&self, value: &Value) -> Result<&'a str> {
-        self.owns(value)?;
-        self.raw_owned(value)
-    }
-    fn raw_owned(&self, value: &Value) -> Result<&'a str> {
-        value
-            .span()
-            .and_then(|s| self.source.get(s))
-            .ok_or_else(|| {
-                Error::invalid("toml_span", "value is not bound to original TOML source")
-            })
+    pub(crate) fn lexeme(&self, node: &Node<'_>) -> Result<&'a str> {
+        self.source.get(node.range()).ok_or_else(|| {
+            Error::invalid("toml_span", "value is not bound to original TOML source")
+        })
     }
     /// Prefer this exact scalar view over upstream float/nanosecond accessors.
     /// Collections remain in the TOML-native tree, not a generic JSON value.
-    pub fn scalar<'d>(&'d self, value: &'d Value) -> Result<Option<Scalar<'d>>> {
-        self.owns(value)?;
-        Ok(Some(match value {
-            Value::String(value) => Scalar::String(value.value()),
-            Value::Integer(value) => Scalar::Integer(*value.value()),
-            Value::Boolean(value) => Scalar::Boolean(*value.value()),
-            Value::Float(_) => {
-                let raw = self.raw_owned(value)?;
-                Scalar::Float(match raw {
-                    "inf" | "+inf" => ExactFloat::PositiveInfinity,
-                    "-inf" => ExactFloat::NegativeInfinity,
-                    "nan" | "+nan" => ExactFloat::Nan { negative: false },
-                    "-nan" => ExactFloat::Nan { negative: true },
-                    _ => ExactFloat::Finite(raw),
-                })
-            }
-            Value::Datetime(date) => {
-                let lexeme = self.raw_owned(value)?;
-                Scalar::Datetime(ExactDatetime {
-                    components: date.value(),
-                    fraction: fraction(lexeme),
-                    lexeme,
-                })
-            }
-            Value::Array(_) | Value::InlineTable(_) => return Ok(None),
+    ///
+    /// # Errors
+    /// As for [`Self::raw`], the node must belong to this document.
+    pub fn scalar<'d>(&'d self, value: &'d Node<'_>) -> Result<Option<Scalar<'d>>> {
+        let lexeme = self.raw(value)?;
+        Ok(Some(match &value.kind {
+            Kind::String(value) => Scalar::String(value),
+            Kind::Integer(value) => Scalar::Integer(*value),
+            Kind::Boolean(value) => Scalar::Boolean(*value),
+            Kind::Float(_) => Scalar::Float(match lexeme {
+                "inf" | "+inf" => ExactFloat::PositiveInfinity,
+                "-inf" => ExactFloat::NegativeInfinity,
+                "nan" | "+nan" => ExactFloat::Nan { negative: false },
+                "-nan" => ExactFloat::Nan { negative: true },
+                _ => ExactFloat::Finite(lexeme),
+            }),
+            Kind::Datetime(date) => Scalar::Datetime(ExactDatetime {
+                components: date,
+                fraction: fraction(lexeme),
+                lexeme,
+            }),
+            Kind::Array(_) | Kind::Tables(_) | Kind::Table(_) => return Ok(None),
         }))
     }
     pub fn inventory<F: FnMut(&UnitRef<'_>) -> Result<()>>(
@@ -212,303 +143,112 @@ impl<'a> Document<'a> {
         parent: Option<usize>,
         root_step: crate::semantic::Step<'d>,
     ) -> Result<()> {
-        use crate::semantic::{Native, Step};
         syntax::inventory(self.source, base, inventory)?;
-        #[derive(Clone, Copy)]
-        struct Position<'a> {
-            parent: Option<usize>,
-            step: Step<'a>,
-            depth: u64,
-        }
-        fn item<'d, F: FnMut(&UnitRef<'_>) -> Result<()>, B: crate::semantic::Binder<'d>>(
-            doc: &'d Document<'d>,
-            value: &'d Item,
-            base: usize,
-            inventory: &mut Inventory<'_, F>,
-            bindings: &mut B,
-            position: Position<'d>,
-            root_span: Option<Range<usize>>,
-        ) -> Result<()> {
-            let Position {
-                parent,
-                step,
-                depth,
-            } = position;
-            if depth > inventory.budget.limits.depth {
-                return Err(Error::limit("TOML inventory depth"));
-            }
-            let range = root_span
-                .or_else(|| value.span())
-                .map(|s| base + s.start..base + s.end);
-            match value {
-                Item::None => Err(Error::invalid(
-                    "toml_none",
-                    "parsed TOML contains no-value node",
-                )),
-                Item::Value(value) => scalar(doc, value, base, inventory, bindings, position),
-                Item::Table(table) => {
-                    inventory.emit(
-                        Universe::Syntax,
-                        range.clone(),
-                        &[
-                            "toml",
-                            if table.is_implicit() {
-                                "implicit-table"
-                            } else {
-                                "table"
-                            },
-                        ],
-                    )?;
-                    let mut current = 0;
-                    inventory.emit_bound(
-                        Universe::TypedValues,
-                        range,
-                        &["toml", "table"],
-                        |unit| {
-                            current =
-                                bindings.bind(unit, Native::TomlItem(doc, value), parent, step)?;
-                            Ok(())
-                        },
-                    )?;
-                    for (name, child) in table.iter() {
-                        let key = table
-                            .key(name)
-                            .and_then(|key| key.span())
-                            .map(|s| base + s.start..base + s.end);
-                        inventory.emit(Universe::Syntax, key.clone(), &["toml", "key"])?;
-                        inventory.emit_bound(
-                            Universe::TypedValues,
-                            key,
-                            &["toml", "string-key"],
-                            |unit| {
-                                bindings
-                                    .bind(unit, Native::Key(name), Some(current), Step::Key(name))
-                                    .map(|_| ())
-                            },
-                        )?;
-                        item(
-                            doc,
-                            child,
-                            base,
-                            inventory,
-                            bindings,
-                            Position {
-                                parent: Some(current),
-                                step: Step::Value(name),
-                                depth: depth + 1,
-                            },
-                            None,
-                        )?;
-                    }
-                    Ok(())
-                }
-                Item::ArrayOfTables(tables) => {
-                    inventory.emit(
-                        Universe::Syntax,
-                        range.clone(),
-                        &["toml", "array-of-tables"],
-                    )?;
-                    let mut current = 0;
-                    inventory.emit_bound(
-                        Universe::TypedValues,
-                        range,
-                        &["toml", "array"],
-                        |unit| {
-                            current =
-                                bindings.bind(unit, Native::TomlItem(doc, value), parent, step)?;
-                            Ok(())
-                        },
-                    )?;
-                    for (ordinal, table) in tables.iter().enumerate() {
-                        let text = CounterText::new(ordinal as u64);
-                        let span = table.span().map(|s| base + s.start..base + s.end);
-                        inventory.emit(
-                            Universe::Syntax,
-                            span.clone(),
-                            &["toml", "table-ordinal", text.as_str()],
-                        )?;
-                        let mut table_position = 0;
-                        inventory.emit_bound(
-                            Universe::TypedValues,
-                            span,
-                            &["toml", "table"],
-                            |unit| {
-                                table_position = bindings.bind(
-                                    unit,
-                                    Native::TomlTable,
-                                    Some(current),
-                                    Step::Ordinal(ordinal as u64),
-                                )?;
-                                Ok(())
-                            },
-                        )?;
-                        for (name, child) in table.iter() {
-                            let key = table
-                                .key(name)
-                                .and_then(|key| key.span())
-                                .map(|s| base + s.start..base + s.end);
-                            inventory.emit(Universe::Syntax, key.clone(), &["toml", "key"])?;
-                            inventory.emit_bound(
-                                Universe::TypedValues,
-                                key,
-                                &["toml", "string-key"],
-                                |unit| {
-                                    bindings
-                                        .bind(
-                                            unit,
-                                            Native::Key(name),
-                                            Some(table_position),
-                                            Step::Key(name),
-                                        )
-                                        .map(|_| ())
-                                },
-                            )?;
-                            item(
-                                doc,
-                                child,
-                                base,
-                                inventory,
-                                bindings,
-                                Position {
-                                    parent: Some(table_position),
-                                    step: Step::Value(name),
-                                    depth: depth + 2,
-                                },
-                                None,
-                            )?;
-                        }
-                    }
-                    Ok(())
-                }
-            }
-        }
-        fn scalar<'d, F: FnMut(&UnitRef<'_>) -> Result<()>, B: crate::semantic::Binder<'d>>(
-            doc: &'d Document<'d>,
-            value: &'d Value,
-            base: usize,
-            inventory: &mut Inventory<'_, F>,
-            bindings: &mut B,
-            position: Position<'d>,
-        ) -> Result<()> {
-            let Position {
-                parent,
-                step,
-                depth,
-            } = position;
-            if depth > inventory.budget.limits.depth {
-                return Err(Error::limit("TOML value depth"));
-            }
-            let range = value.span().map(|s| base + s.start..base + s.end);
-            let role = match value {
-                Value::String(_) => "string",
-                Value::Integer(_) => "integer",
-                Value::Float(float) => {
-                    if float.value().is_nan() {
-                        "nan"
-                    } else if float.value().is_infinite() {
-                        "infinity"
-                    } else {
-                        "finite-float"
-                    }
-                }
-                Value::Boolean(_) => "boolean",
-                Value::Datetime(date) => match (
-                    date.value().date.is_some(),
-                    date.value().time.is_some(),
-                    date.value().offset.is_some(),
-                ) {
-                    (true, true, true) => "offset-datetime",
-                    (true, true, false) => "local-datetime",
-                    (true, false, false) => "local-date",
-                    _ => "local-time",
-                },
-                Value::Array(_) => "array",
-                Value::InlineTable(_) => "inline-table",
-            };
-            inventory.emit(Universe::Syntax, range.clone(), &["toml", role])?;
-            let mut current = 0;
-            inventory.emit_bound(Universe::TypedValues, range, &["toml", role], |unit| {
-                current = bindings.bind(unit, Native::TomlValue(doc, value), parent, step)?;
-                Ok(())
-            })?;
-            match value {
-                Value::Array(values) => {
-                    for (ordinal, child) in values.iter().enumerate() {
-                        let text = CounterText::new(ordinal as u64);
-                        inventory.emit(
-                            Universe::Syntax,
-                            child.span().map(|s| base + s.start..base + s.end),
-                            &["toml", "ordinal", text.as_str()],
-                        )?;
-                        scalar(
-                            doc,
-                            child,
-                            base,
-                            inventory,
-                            bindings,
-                            Position {
-                                parent: Some(current),
-                                step: Step::Ordinal(ordinal as u64),
-                                depth: depth + 1,
-                            },
-                        )?;
-                    }
-                }
-                Value::InlineTable(table) => {
-                    for (name, child) in table.iter() {
-                        let key = table
-                            .key(name)
-                            .and_then(|key| key.span())
-                            .map(|s| base + s.start..base + s.end);
-                        inventory.emit(Universe::Syntax, key.clone(), &["toml", "key"])?;
-                        inventory.emit_bound(
-                            Universe::TypedValues,
-                            key,
-                            &["toml", "string-key"],
-                            |unit| {
-                                bindings
-                                    .bind(unit, Native::Key(name), Some(current), Step::Key(name))
-                                    .map(|_| ())
-                            },
-                        )?;
-                        scalar(
-                            doc,
-                            child,
-                            base,
-                            inventory,
-                            bindings,
-                            Position {
-                                parent: Some(current),
-                                step: Step::Value(name),
-                                depth: depth + 1,
-                            },
-                        )?;
-                    }
-                }
-                _ => (),
-            }
-            Ok(())
-        }
-        item(
-            self,
-            self.tree.as_item(),
-            base,
+        self.visit(
+            &self.tree,
             inventory,
             bindings,
             Position {
+                base,
                 parent,
                 step: root_step,
                 depth: 0,
             },
-            Some(0..self.source.len()),
         )
+    }
+    fn visit<'d, F: FnMut(&UnitRef<'_>) -> Result<()>, B: crate::semantic::Binder<'d>>(
+        &'d self,
+        node: &'d Node<'d>,
+        inventory: &mut Inventory<'_, F>,
+        bindings: &mut B,
+        position: Position<'d>,
+    ) -> Result<()> {
+        use crate::semantic::{Native, Step};
+        let Position {
+            base,
+            parent,
+            step,
+            depth,
+        } = position;
+        inventory.budget.depth(depth, "TOML inventory depth")?;
+        let span = node.range();
+        let range = Some(base + span.start..base + span.end);
+        let role = node.role();
+        let typed = match role {
+            "implicit-table" => "table",
+            "array-of-tables" => "array",
+            _ => role,
+        };
+        // Array-of-tables members already have their table-ordinal syntax unit.
+        if !matches!(step, Step::Ordinal(_)) || role != "table" {
+            inventory.emit(Universe::Syntax, range.clone(), &["toml", role])?;
+        }
+        let mut current = 0;
+        inventory.emit_bound(Universe::TypedValues, range, &["toml", typed], |unit| {
+            current = bindings.bind(unit, Native::Toml(self, node), parent, step)?;
+            Ok(())
+        })?;
+        let child = |step| Position {
+            base,
+            parent: Some(current),
+            step,
+            depth: depth + 1,
+        };
+        match &node.kind {
+            Kind::Table(table) => {
+                for (key, value) in table.iter_spanned() {
+                    let span = key.span();
+                    let span = Some(base + span.start..base + span.end);
+                    let name = key.into_inner();
+                    inventory.emit(Universe::Syntax, span.clone(), &["toml", "key"])?;
+                    inventory.emit_bound(
+                        Universe::TypedValues,
+                        span,
+                        &["toml", "string-key"],
+                        |unit| {
+                            bindings
+                                .bind(unit, Native::Key(name), Some(current), Step::Key(name))
+                                .map(|_| ())
+                        },
+                    )?;
+                    self.visit(value, inventory, bindings, child(Step::Value(name)))?;
+                }
+            }
+            Kind::Array(values) | Kind::Tables(values) => {
+                let ordinal = if matches!(node.kind, Kind::Tables(_)) {
+                    "table-ordinal"
+                } else {
+                    "ordinal"
+                };
+                for (index, value) in values.iter().enumerate() {
+                    let text = CounterText::new(index as u64);
+                    let span = value.range();
+                    inventory.emit(
+                        Universe::Syntax,
+                        Some(base + span.start..base + span.end),
+                        &["toml", ordinal, text.as_str()],
+                    )?;
+                    self.visit(
+                        value,
+                        inventory,
+                        bindings,
+                        child(Step::Ordinal(index as u64)),
+                    )?;
+                }
+            }
+            _ => (),
+        }
+        Ok(())
     }
     /// Meaningful normalized table serialization. Parsed source numeric and
     /// datetime lexemes are emitted without f64/nanosecond round-off. Nested
     /// table/AOT presentation normalizes to inline tables/arrays, not JSON.
     pub fn serialize(&self, limits: &Limits, cancel: &dyn Cancellation) -> Result<Vec<u8>> {
         let mut output = Vec::new();
-        for (key, item) in self.root().iter() {
+        let Some(table) = self.tree.as_table_like() else {
+            return Err(Error::invalid("toml_root", "expected table"));
+        };
+        for (key, item) in table.iter() {
             check_cancel(cancel)?;
             quoted(&mut output, key, limits.output_bytes)?;
             append(&mut output, b" = ", limits.output_bytes)?;
@@ -522,7 +262,7 @@ impl<'a> Document<'a> {
     pub fn to_json_checked(&self, limits: &Limits, cancel: &dyn Cancellation) -> Result<Vec<u8>> {
         let mut output = Vec::new();
         self.write_item(
-            self.tree.as_item(),
+            &self.tree,
             crate::Profile::Json,
             &mut output,
             limits,
@@ -538,7 +278,7 @@ impl<'a> Document<'a> {
     pub fn to_yaml_checked(&self, limits: &Limits, cancel: &dyn Cancellation) -> Result<Vec<u8>> {
         let mut output = Vec::new();
         self.write_item(
-            self.tree.as_item(),
+            &self.tree,
             crate::Profile::Yaml,
             &mut output,
             limits,
@@ -549,7 +289,7 @@ impl<'a> Document<'a> {
     }
     fn write_item(
         &self,
-        item: &Item,
+        value: &Node<'_>,
         target: crate::Profile,
         out: &mut Vec<u8>,
         limits: &Limits,
@@ -561,82 +301,32 @@ impl<'a> Document<'a> {
             return Err(Error::limit("TOML serialization depth"));
         }
         let maximum = limits.output_bytes.min(limits.memory_bytes / 2);
-        match item {
-            Item::None => Err(unsupported(
-                "toml_none",
-                "no TOML representation for absence or null",
-                0,
-            )),
-            Item::Value(value) => self.write_value(value, target, out, limits, cancel, depth),
-            Item::Table(table) => {
-                append(out, b"{", maximum)?;
-                for (ordinal, (key, value)) in table.iter().enumerate() {
-                    if ordinal > 0 {
-                        append(out, separator(target), maximum)?;
-                    }
-                    write_key(out, key, target, maximum)?;
-                    self.write_item(value, target, out, limits, cancel, depth + 1)?;
+        let start = value.span.start as usize;
+        match &value.kind {
+            Kind::String(text) => string(out, text, target, maximum),
+            Kind::Boolean(b) => append(out, if *b { b"true" } else { b"false" }, maximum),
+            Kind::Integer(integer) if target != crate::Profile::Toml => {
+                let raw = self.lexeme(value)?;
+                if raw == "-0" || raw.starts_with(['+', '0']) || raw.contains('_') {
+                    append(out, integer.to_string().as_bytes(), maximum)
+                } else {
+                    append(out, raw.as_bytes(), maximum)
                 }
-                append(out, b"}", maximum)
             }
-            Item::ArrayOfTables(tables) => {
-                append(out, b"[", maximum)?;
-                for (ordinal, table) in tables.iter().enumerate() {
-                    if ordinal > 0 {
-                        append(out, separator(target), maximum)?;
-                    }
-                    append(out, b"{", maximum)?;
-                    for (ordinal, (key, value)) in table.iter().enumerate() {
-                        if ordinal > 0 {
-                            append(out, separator(target), maximum)?;
-                        }
-                        write_key(out, key, target, maximum)?;
-                        self.write_item(value, target, out, limits, cancel, depth + 2)?;
-                    }
-                    append(out, b"}", maximum)?;
-                }
-                append(out, b"]", maximum)
-            }
-        }
-    }
-    fn write_value(
-        &self,
-        value: &Value,
-        target: crate::Profile,
-        out: &mut Vec<u8>,
-        limits: &Limits,
-        cancel: &dyn Cancellation,
-        depth: u64,
-    ) -> Result<()> {
-        check_cancel(cancel)?;
-        if depth > limits.depth {
-            return Err(Error::limit("TOML serialization depth"));
-        }
-        let maximum = limits.output_bytes.min(limits.memory_bytes / 2);
-        match value {
-            Value::String(value) => string(out, value.value(), target, maximum),
-            Value::Boolean(value) => append(
-                out,
-                if *value.value() { b"true" } else { b"false" },
-                maximum,
-            ),
-            Value::Integer(integer) if target != crate::Profile::Toml => {
-                append(out, integer.value().to_string().as_bytes(), maximum)
-            }
-            Value::Float(float) if target == crate::Profile::Json && !float.value().is_finite() => {
+            Kind::Float(float) if target == crate::Profile::Json && !float.is_finite() => {
                 Err(unsupported(
                     "toml_json_nonfinite",
                     "TOML nonfinite float has no JSON encoding",
-                    value.span().map_or(0, |s| s.start),
+                    start,
                 ))
             }
-            Value::Datetime(_) if target == crate::Profile::Yaml => Err(unsupported(
+            Kind::Datetime(_) if target == crate::Profile::Yaml => Err(unsupported(
                 "toml_yaml_datetime",
                 "YAML core has no typed date or time; select TOML",
-                value.span().map_or(0, |s| s.start),
+                start,
             )),
-            Value::Float(float) if target == crate::Profile::Yaml && !float.value().is_finite() => {
-                let raw = self.raw(value)?;
+            Kind::Float(float) if target == crate::Profile::Yaml && !float.is_finite() => {
+                let raw = self.lexeme(value)?;
                 let spelling: &[u8] = match raw {
                     "nan" | "+nan" => b".nan",
                     "inf" | "+inf" => b".inf",
@@ -645,43 +335,43 @@ impl<'a> Document<'a> {
                         return Err(unsupported(
                             "toml_yaml_nonfinite",
                             "use an unsigned NaN or an explicit signed infinity",
-                            value.span().map_or(0, |s| s.start),
+                            start,
                         ));
                     }
                 };
                 append(out, spelling, maximum)
             }
-            Value::Datetime(_) if target == crate::Profile::Json => Err(unsupported(
+            Kind::Datetime(_) if target == crate::Profile::Json => Err(unsupported(
                 "toml_json_datetime",
                 "TOML typed datetime has no native JSON encoding",
-                value.span().map_or(0, |s| s.start),
+                start,
             )),
-            Value::Integer(_) | Value::Float(_) | Value::Datetime(_) => {
-                let raw = self.raw(value)?;
+            Kind::Integer(_) | Kind::Float(_) | Kind::Datetime(_) => {
+                let raw = self.lexeme(value)?;
                 if target == crate::Profile::Toml {
                     append(out, raw.as_bytes(), maximum)
                 } else {
                     append(out, decimal(raw).as_bytes(), maximum)
                 }
             }
-            Value::Array(values) => {
+            Kind::Array(values) | Kind::Tables(values) => {
                 append(out, b"[", maximum)?;
                 for (ordinal, value) in values.iter().enumerate() {
                     if ordinal > 0 {
                         append(out, separator(target), maximum)?;
                     }
-                    self.write_value(value, target, out, limits, cancel, depth + 1)?;
+                    self.write_item(value, target, out, limits, cancel, depth + 1)?;
                 }
                 append(out, b"]", maximum)
             }
-            Value::InlineTable(table) => {
+            Kind::Table(table) => {
                 append(out, b"{", maximum)?;
                 for (ordinal, (key, value)) in table.iter().enumerate() {
                     if ordinal > 0 {
                         append(out, separator(target), maximum)?;
                     }
                     write_key(out, key, target, maximum)?;
-                    self.write_value(value, target, out, limits, cancel, depth + 1)?;
+                    self.write_item(value, target, out, limits, cancel, depth + 1)?;
                 }
                 append(out, b"}", maximum)
             }
@@ -726,149 +416,47 @@ pub(crate) fn decimal(raw: &str) -> Cow<'_, str> {
         Cow::Borrowed(raw)
     }
 }
-/// Check grammar before the editing parser consumes recovered dotted-key spans.
-/// Bound actual parser descent too: recovery need not follow the lexical scan.
-fn check_grammar(source: &str, depth: u32) -> Result<()> {
-    let tokens = toml_parser::Source::new(source).lex().into_vec();
-    let mut first = None;
-    let mut exceeded = None;
-    toml_parser::parser::parse_document(
-        &tokens,
-        &mut toml_parser::parser::RecursionGuard::new(&mut (), depth),
-        &mut |error: toml_parser::ParseError| {
-            // The pinned parser exposes the guard refusal as a ParseError, not an enum.
-            if error.description() == "cannot recurse further; max recursion depth met" {
-                exceeded.get_or_insert(error.unexpected().map_or(0, |s| s.start()));
-            } else {
-                first.get_or_insert(error);
-            }
-        },
-    );
-    if let Some(offset) = exceeded {
-        return Err(Error::limit("TOML lexical nesting").at(offset));
-    }
-    if let Some(error) = first {
-        let offset = error
-            .unexpected()
-            .or(error.context())
-            .map_or(0, |s| s.start());
-        return Err(Error::invalid("toml_syntax", error.description()).at(offset));
-    }
-    Ok(())
+#[derive(Clone, Copy)]
+struct Position<'a> {
+    base: usize,
+    parent: Option<usize>,
+    step: crate::semantic::Step<'a>,
+    depth: u64,
 }
-
-/// Bound parser nesting and inline-pair layout before dependency allocation.
-/// A pair's key, equals sign and value start share one physical line; collection
-/// and string values may continue on later lines. Strings/comments shield their
-/// punctuation. Defer layout errors until the depth scan finishes so lexical
-/// resource admission still precedes grammar rejection.
-fn preflight(source: &str, limits: &Limits, cancel: &dyn Cancellation) -> Result<()> {
-    #[derive(Clone, Copy)]
-    enum Frame {
-        Array,
-        InlineBeforeKey,
-        InlineKey,
-        InlineBeforeValue,
-        InlineValue,
+impl Node<'_> {
+    // Public callers can supply a node from another tree or a detached copy.
+    // Walk the depth-bounded tree without building a second index.
+    fn holds(&self, node: &Self) -> bool {
+        std::ptr::eq(self, node)
+            || match &self.kind {
+                Kind::Table(t) => t.iter().any(|(_, child)| child.holds(node)),
+                Kind::Array(a) | Kind::Tables(a) => a.iter().any(|child| child.holds(node)),
+                _ => false,
+            }
     }
-    let bytes = source.as_bytes();
-    let mut at = 0;
-    let mut depth = 0usize;
-    // admit() validated the selected depth against the fixed ceiling of 64.
-    let mut frames = [Frame::Array; 64];
-    let mut layout_error = None;
-    while at < bytes.len() {
-        check_cancel(cancel)?;
-        if let Some(frame) = depth.checked_sub(1).map(|index| &mut frames[index]) {
-            match bytes[at] {
-                b'\r' | b'\n' if matches!(frame, Frame::InlineKey | Frame::InlineBeforeValue) => {
-                    layout_error.get_or_insert(at);
-                }
-                b',' if !matches!(frame, Frame::Array) => *frame = Frame::InlineBeforeKey,
-                b'=' if matches!(frame, Frame::InlineKey) => *frame = Frame::InlineBeforeValue,
-                b' ' | b'\t' | b'\r' | b'\n' | b'#' | b']' | b'}' => (),
-                _ => match frame {
-                    Frame::InlineBeforeKey => *frame = Frame::InlineKey,
-                    Frame::InlineBeforeValue => *frame = Frame::InlineValue,
-                    _ => (),
-                },
-            }
-        }
-        match bytes[at] {
-            b'#' => {
-                while at < bytes.len()
-                    && bytes[at] != b'\n'
-                    && !(bytes[at] == b'\r' && bytes.get(at + 1) == Some(&b'\n'))
-                {
-                    at += 1;
-                }
-            }
-            quote @ (b'\'' | b'"') => {
-                let key = depth > 0 && matches!(frames[depth - 1], Frame::InlineKey);
-                let triple = bytes
-                    .get(at..at + 3)
-                    .is_some_and(|s| s == [quote, quote, quote]);
-                at += if triple { 3 } else { 1 };
-                while at < bytes.len() {
-                    if at % 4096 == 0 {
-                        check_cancel(cancel)?;
-                    }
-                    if key && matches!(bytes[at], b'\r' | b'\n') {
-                        layout_error.get_or_insert(at);
-                    }
-                    if quote == b'"' && bytes[at] == b'\\' {
-                        if key && matches!(bytes.get(at + 1), Some(b'\r' | b'\n')) {
-                            layout_error.get_or_insert(at + 1);
-                        }
-                        at = (at + 2).min(bytes.len());
-                        continue;
-                    }
-                    if bytes[at] == quote {
-                        if !triple {
-                            at += 1;
-                            break;
-                        }
-                        if bytes
-                            .get(at..at + 3)
-                            .is_some_and(|s| s == [quote, quote, quote])
-                        {
-                            at += 3;
-                            while bytes.get(at) == Some(&quote) {
-                                at += 1;
-                            }
-                            break;
-                        }
-                    }
-                    at += 1;
-                }
-            }
-            b'[' | b'{' => {
-                depth += 1;
-                if depth as u64 > limits.depth {
-                    return Err(Error::limit("TOML lexical nesting").at(at));
-                }
-                frames[depth - 1] = if bytes[at] == b'{' {
-                    Frame::InlineBeforeKey
-                } else {
-                    Frame::Array
-                };
-                at += 1;
-            }
-            b']' | b'}' => {
-                depth = depth.saturating_sub(1);
-                at += 1;
-            }
-            _ => at += 1,
+    fn role(&self) -> &'static str {
+        match &self.kind {
+            Kind::String(_) => "string",
+            Kind::Integer(_) => "integer",
+            Kind::Float(f) if f.is_nan() => "nan",
+            Kind::Float(f) if f.is_infinite() => "infinity",
+            Kind::Float(_) => "finite-float",
+            Kind::Boolean(_) => "boolean",
+            Kind::Datetime(d) => match (d.date.is_some(), d.time.is_some(), d.offset.is_some()) {
+                (true, true, true) => "offset-datetime",
+                (true, true, false) => "local-datetime",
+                (true, false, false) => "local-date",
+                _ => "local-time",
+            },
+            Kind::Array(_) => "array",
+            Kind::Tables(_) => "array-of-tables",
+            Kind::Table(t) => match t.form {
+                Form::Header => "table",
+                Form::Implicit | Form::Dotted => "implicit-table",
+                Form::Inline | Form::InlineDotted => "inline-table",
+            },
         }
     }
-    if let Some(offset) = layout_error {
-        return Err(Error::invalid(
-            "toml_inline_pair_layout",
-            "inline table key, equals sign and value must start on the same physical line",
-        )
-        .at(offset));
-    }
-    Ok(())
 }
 
 pub fn compare(
@@ -880,252 +468,102 @@ pub fn compare(
 ) -> Result<bool> {
     json_support::validate_policy(policy)?;
     let mut limits = *limits;
-    limits.memory_bytes /= 4;
+    limits.memory_bytes /= 2;
     let a = Document::parse_with_cancel(left, &limits, cancel)?;
     let b = Document::parse_with_cancel(right, &limits, cancel)?;
-    // Separately maintained typed parser path. Shared TOML upstream ancestry is
-    // disclosed; exact precision checks below are not delegated to f64 equality.
-    let a_typed: ::toml::Table = ::toml::from_str(a.source)
-        .map_err(|e| Error::invalid("toml_comparator_parse", e.to_string()))?;
-    let b_typed: ::toml::Table = ::toml::from_str(b.source)
-        .map_err(|e| Error::invalid("toml_comparator_parse", e.to_string()))?;
-    if a_typed.len() != b_typed.len() {
-        return Ok(false);
-    }
     if policy.trivia == EquivalencePolicyTrivia::Significant && left != right {
         return Ok(false);
     }
-    fn item(
-        a: &Document<'_>,
-        av: &Item,
-        b: &Document<'_>,
-        bv: &Item,
-        p: &EquivalencePolicy<'_>,
-        c: &dyn Cancellation,
-    ) -> Result<bool> {
-        check_cancel(c)?;
-        match (av, bv) {
-            (Item::Value(av), Item::Value(bv)) => value(a, av, b, bv, p, c),
-            (Item::Table(av), Item::Table(bv)) => {
-                if av.len() != bv.len() {
-                    return Ok(false);
-                }
-                for (ordinal, (key, av)) in av.iter().enumerate() {
-                    let bv = if p.object_order == EquivalencePolicyObjectOrder::Significant {
-                        bv.iter()
-                            .nth(ordinal)
-                            .filter(|(name, _)| *name == key)
-                            .map(|(_, v)| v)
-                    } else {
-                        bv.get(key)
-                    };
-                    let Some(bv) = bv else {
-                        return Ok(false);
-                    };
-                    if !item(a, av, b, bv, p, c)? {
-                        return Ok(false);
-                    }
-                }
-                Ok(true)
-            }
-            (Item::ArrayOfTables(av), Item::ArrayOfTables(bv)) => {
-                if av.len() != bv.len() {
-                    return Ok(false);
-                }
-                for (av, bv) in av.iter().zip(bv.iter()) {
-                    if av.len() != bv.len() {
-                        return Ok(false);
-                    }
-                    for (ordinal, (key, av)) in av.iter().enumerate() {
-                        let bv = if p.object_order == EquivalencePolicyObjectOrder::Significant {
-                            bv.iter()
-                                .nth(ordinal)
-                                .filter(|(name, _)| *name == key)
-                                .map(|(_, v)| v)
-                        } else {
-                            bv.get(key)
-                        };
-                        let Some(bv) = bv else {
-                            return Ok(false);
-                        };
-                        if !item(a, av, b, bv, p, c)? {
-                            return Ok(false);
-                        }
-                    }
-                }
-                Ok(true)
-            }
-            // Inline tables and ordinary tables are the same TOML value type.
-            (Item::Table(table), Item::Value(Value::InlineTable(inline))) => {
-                table_inline(a, table, b, inline, p, c)
-            }
-            (Item::Value(Value::InlineTable(inline)), Item::Table(table)) => {
-                table_inline(b, table, a, inline, p, c)
-            }
-            (Item::ArrayOfTables(tables), Item::Value(Value::Array(array))) => {
-                tables_array(a, tables, b, array, p, c)
-            }
-            (Item::Value(Value::Array(array)), Item::ArrayOfTables(tables)) => {
-                tables_array(b, tables, a, array, p, c)
-            }
-            _ => Ok(false),
-        }
-    }
-    fn table_inline(
-        a: &Document<'_>,
-        table: &toml_edit::Table,
-        b: &Document<'_>,
-        inline: &toml_edit::InlineTable,
-        p: &EquivalencePolicy<'_>,
-        c: &dyn Cancellation,
-    ) -> Result<bool> {
-        if table.len() != inline.len() {
-            return Ok(false);
-        }
-        for (ordinal, (key, av)) in table.iter().enumerate() {
-            let bv = if p.object_order == EquivalencePolicyObjectOrder::Significant {
-                inline
-                    .iter()
-                    .nth(ordinal)
-                    .filter(|(name, _)| *name == key)
-                    .map(|(_, v)| v)
+    equal(&a, &a.tree, &b, &b.tree, policy, cancel)
+}
+fn equal(
+    a: &Document<'_>,
+    av: &Node<'_>,
+    b: &Document<'_>,
+    bv: &Node<'_>,
+    p: &EquivalencePolicy<'_>,
+    cancel: &dyn Cancellation,
+) -> Result<bool> {
+    check_cancel(cancel)?;
+    match (&av.kind, &bv.kind) {
+        (Kind::String(a), Kind::String(b)) => Ok(a == b),
+        (Kind::Boolean(a), Kind::Boolean(b)) => Ok(a == b),
+        (Kind::Integer(ai), Kind::Integer(bi)) => {
+            if p.number == EquivalencePolicyNumber::ExactSpelling {
+                Ok(a.lexeme(av)? == b.lexeme(bv)?)
             } else {
-                inline.get(key)
-            };
-            let Some(bv) = bv else {
-                return Ok(false);
-            };
-            // Borrowing an inline Value as an Item would clone its subtree.
-            if let Item::Value(av) = av {
-                if !value(a, av, b, bv, p, c)? {
-                    return Ok(false);
-                }
-            } else if let (Item::Table(table), Value::InlineTable(inline)) = (av, bv) {
-                if !table_inline(a, table, b, inline, p, c)? {
-                    return Ok(false);
-                }
-            } else if let (Item::ArrayOfTables(tables), Value::Array(array)) = (av, bv) {
-                if !tables_array(a, tables, b, array, p, c)? {
-                    return Ok(false);
-                }
-            } else {
-                return Ok(false);
+                Ok(ai == bi)
             }
         }
-        Ok(true)
-    }
-    fn tables_array(
-        a: &Document<'_>,
-        tables: &toml_edit::ArrayOfTables,
-        b: &Document<'_>,
-        array: &toml_edit::Array,
-        p: &EquivalencePolicy<'_>,
-        c: &dyn Cancellation,
-    ) -> Result<bool> {
-        if tables.len() != array.len() {
-            return Ok(false);
+        (Kind::Float(af), Kind::Float(bf)) => {
+            let ar = a.lexeme(av)?;
+            let br = b.lexeme(bv)?;
+            if af.is_nan() || bf.is_nan() {
+                let equivalent = match p.nan {
+                    EquivalencePolicyNan::KindEqual => af.is_nan() && bf.is_nan(),
+                    EquivalencePolicyNan::BitsEqual => af.to_bits() == bf.to_bits(),
+                    EquivalencePolicyNan::Unsupported => {
+                        return Err(unsupported(
+                            "toml_nan_policy",
+                            "selected comparator policy rejects NaN",
+                            av.span.start as usize,
+                        ));
+                    }
+                };
+                return Ok(
+                    equivalent && (p.number != EquivalencePolicyNumber::ExactSpelling || ar == br)
+                );
+            }
+            if p.number == EquivalencePolicyNumber::ExactSpelling {
+                return Ok(ar == br);
+            }
+            if af.is_infinite() || bf.is_infinite() {
+                return Ok(af.to_bits() == bf.to_bits());
+            }
+            json_support::number(&decimal(ar), &decimal(br), p)
         }
-        for (table, value) in tables.iter().zip(array.iter()) {
-            let Value::InlineTable(inline) = value else {
-                return Ok(false);
-            };
-            if !table_inline(a, table, b, inline, p, c)? {
+        (Kind::Datetime(ad), Kind::Datetime(bd)) => Ok(datetime_equal(
+            ad,
+            a.lexeme(av)?,
+            bd,
+            b.lexeme(bv)?,
+            p.datetime,
+        )),
+        (Kind::Array(left) | Kind::Tables(left), Kind::Array(right) | Kind::Tables(right)) => {
+            if left.len() != right.len() {
                 return Ok(false);
             }
+            for (l, r) in left.iter().zip(right) {
+                if !equal(a, l, b, r, p, cancel)? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
         }
-        Ok(true)
-    }
-    fn value(
-        a: &Document<'_>,
-        av: &Value,
-        b: &Document<'_>,
-        bv: &Value,
-        p: &EquivalencePolicy<'_>,
-        c: &dyn Cancellation,
-    ) -> Result<bool> {
-        check_cancel(c)?;
-        match (av, bv) {
-            (Value::String(a), Value::String(b)) => Ok(a.value() == b.value()),
-            (Value::Boolean(a), Value::Boolean(b)) => Ok(a.value() == b.value()),
-            (Value::Integer(ai), Value::Integer(bi)) => {
-                if p.number == EquivalencePolicyNumber::ExactSpelling {
-                    Ok(a.raw(av)? == b.raw(bv)?)
+        (Kind::Table(at), Kind::Table(bt)) => {
+            if at.entries.len() != bt.entries.len() {
+                return Ok(false);
+            }
+            for (i, (name, left)) in at.iter().enumerate() {
+                let right = if p.object_order == EquivalencePolicyObjectOrder::Significant {
+                    bt.entries
+                        .get(i)
+                        .filter(|(key, _)| key.name == name)
+                        .map(|(_, v)| v)
                 } else {
-                    // TOML integer -0/+0 are the same integer value as 0.
-                    // The separate IEEE signed-zero policy applies to floats.
-                    Ok(ai.value() == bi.value())
-                }
-            }
-            (Value::Float(af), Value::Float(bf)) => {
-                let ar = a.raw(av)?;
-                let br = b.raw(bv)?;
-                if af.value().is_nan() || bf.value().is_nan() {
-                    let equivalent = match p.nan {
-                        EquivalencePolicyNan::KindEqual => {
-                            af.value().is_nan() && bf.value().is_nan()
-                        }
-                        EquivalencePolicyNan::BitsEqual => {
-                            af.value().to_bits() == bf.value().to_bits()
-                        }
-                        EquivalencePolicyNan::Unsupported => {
-                            return Err(unsupported(
-                                "toml_nan_policy",
-                                "selected comparator policy rejects NaN",
-                                av.span().map_or(0, |s| s.start),
-                            ));
-                        }
-                    };
-                    return Ok(equivalent
-                        && (p.number != EquivalencePolicyNumber::ExactSpelling || ar == br));
-                }
-                if p.number == EquivalencePolicyNumber::ExactSpelling {
-                    return Ok(ar == br);
-                }
-                if af.value().is_infinite() || bf.value().is_infinite() {
-                    return Ok(af.value() == bf.value());
-                }
-                json_support::number(&decimal(ar), &decimal(br), p)
-            }
-            (Value::Datetime(ad), Value::Datetime(bd)) => {
-                datetime_equal(ad.value(), a.raw(av)?, bd.value(), b.raw(bv)?, p.datetime)
-            }
-            (Value::Array(a_values), Value::Array(b_values)) => {
-                if a_values.len() != b_values.len() {
+                    bt.get(name)
+                };
+                let Some(right) = right else {
+                    return Ok(false);
+                };
+                if !equal(a, left, b, right, p, cancel)? {
                     return Ok(false);
                 }
-                for (av, bv) in a_values.iter().zip(b_values.iter()) {
-                    if !value(a, av, b, bv, p, c)? {
-                        return Ok(false);
-                    }
-                }
-                Ok(true)
             }
-            (Value::InlineTable(at), Value::InlineTable(bt)) => {
-                if at.len() != bt.len() {
-                    return Ok(false);
-                }
-                for (ordinal, (key, av)) in at.iter().enumerate() {
-                    let bv = if p.object_order == EquivalencePolicyObjectOrder::Significant {
-                        bt.iter()
-                            .nth(ordinal)
-                            .filter(|(name, _)| *name == key)
-                            .map(|(_, v)| v)
-                    } else {
-                        bt.get(key)
-                    };
-                    let Some(bv) = bv else {
-                        return Ok(false);
-                    };
-                    if !value(a, av, b, bv, p, c)? {
-                        return Ok(false);
-                    }
-                }
-                Ok(true)
-            }
-            _ => Ok(false),
+            Ok(true)
         }
+        _ => Ok(false),
     }
-    item(&a, a.tree.as_item(), &b, b.tree.as_item(), policy, cancel)
 }
 fn fraction(raw: &str) -> &str {
     raw.split_once('.').map_or("", |(_, tail)| {
@@ -1139,19 +577,19 @@ pub(crate) fn datetime_equal(
     b: &toml_edit::Datetime,
     br: &str,
     policy: EquivalencePolicyDatetime,
-) -> Result<bool> {
+) -> bool {
     if a.date.is_some() != b.date.is_some()
         || a.time.is_some() != b.time.is_some()
         || a.offset.is_some() != b.offset.is_some()
     {
-        return Ok(false);
+        return false;
     }
     if fraction(ar).trim_end_matches('0') != fraction(br).trim_end_matches('0') {
-        return Ok(false);
+        return false;
     }
     let clock = |t: &toml_edit::Datetime| t.time.map(|t| (t.hour, t.minute, t.second));
     if policy == EquivalencePolicyDatetime::TypedComponents || a.offset.is_none() {
-        return Ok(a.date == b.date && clock(a) == clock(b) && offset(a) == offset(b));
+        return a.date == b.date && clock(a) == clock(b) && offset(a) == offset(b);
     }
     let instant = |d: &toml_edit::Datetime| -> i64 {
         let date = d.date.expect("offset datetime has date");
@@ -1169,7 +607,7 @@ pub(crate) fn datetime_equal(
             + i64::from(time.second)
             - i64::from(offset(d).unwrap_or(0)) * 60
     };
-    Ok(instant(a) == instant(b))
+    instant(a) == instant(b)
 }
 fn offset(d: &toml_edit::Datetime) -> Option<i16> {
     d.offset.map(|offset| match offset {
@@ -1304,18 +742,19 @@ pub fn from_json_checked(
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
     use crate::json::{Kind, Node};
+    fn string(output: &mut Vec<u8>, text: &str, budget: &Budget<'_>, maximum: u64) -> Result<()> {
+        let start = output.len();
+        quoted(output, text, maximum)?;
+        budget.scalar(output.len() - start, "TOML scalar")
+    }
     fn write(
         node: &Node<'_>,
         output: &mut Vec<u8>,
-        limits: &Limits,
-        cancel: &dyn Cancellation,
+        budget: &Budget<'_>,
+        maximum: u64,
         depth: u64,
     ) -> Result<()> {
-        check_cancel(cancel)?;
-        if depth > limits.depth {
-            return Err(Error::limit("JSON to TOML depth"));
-        }
-        let maximum = limits.output_bytes.min(limits.memory_bytes / 2);
+        budget.depth(depth, "JSON to TOML depth")?;
         match &node.kind {
             Kind::Null => Err(unsupported(
                 "json_toml_null",
@@ -1323,8 +762,9 @@ pub fn from_json_checked(
                 node.span.start,
             )),
             Kind::Bool(value) => append(output, if *value { b"true" } else { b"false" }, maximum),
-            Kind::String(value) => quoted(output, value, maximum),
+            Kind::String(value) => string(output, value, budget, maximum),
             Kind::Number(raw) => {
+                budget.scalar(raw.len(), "TOML scalar")?;
                 if !raw.contains(['.', 'e', 'E']) {
                     raw.parse::<i64>().map_err(|_| {
                         unsupported(
@@ -1357,7 +797,7 @@ pub fn from_json_checked(
                     if ordinal > 0 {
                         append(output, b", ", maximum)?;
                     }
-                    write(value, output, limits, cancel, depth + 1)?;
+                    write(value, output, budget, maximum, depth + 1)?;
                 }
                 append(output, b"]", maximum)
             }
@@ -1367,9 +807,9 @@ pub fn from_json_checked(
                     if ordinal > 0 {
                         append(output, b", ", maximum)?;
                     }
-                    quoted(output, &member.key, maximum)?;
+                    string(output, &member.key, budget, maximum)?;
                     append(output, b" = ", maximum)?;
-                    write(&member.value, output, limits, cancel, depth + 1)?;
+                    write(&member.value, output, budget, maximum, depth + 1)?;
                 }
                 append(output, b"}", maximum)
             }
@@ -1382,55 +822,95 @@ pub fn from_json_checked(
             document.root().span.start,
         ));
     };
+    let budget = Budget::new(limits, cancel, document.storage_bytes())?;
+    let maximum = limits
+        .output_bytes
+        .min(limits.memory_bytes / 2)
+        .min(limits.memory_bytes - budget.charged());
     let mut output = Vec::new();
     for member in members {
-        quoted(&mut output, &member.key, limits.output_bytes)?;
-        append(&mut output, b" = ", limits.output_bytes)?;
-        write(&member.value, &mut output, limits, cancel, 1)?;
-        append(&mut output, b"\n", limits.output_bytes)?;
+        string(&mut output, &member.key, &budget, maximum)?;
+        append(&mut output, b" = ", maximum)?;
+        write(&member.value, &mut output, &budget, maximum, 1)?;
+        append(&mut output, b"\n", maximum)?;
     }
-    // Verify exact target grammar, including 1.1 inline table/string rules.
-    Document::parse_with_cancel(&output, limits, cancel)?;
+    // JSON objects have unique keys; the writer quotes each as a single TOML
+    // key and emits only inline collections and checked scalars. Only evidence
+    // admission needs the target tree to count its syntax and typed units.
+    if limits.unit_ceiling().is_some() {
+        Document::parse_with_cancel(&output, limits, cancel)?;
+    } else {
+        admit_input(&output, limits, 1, cancel)?;
+    }
     Ok(output)
 }
 
 // JSON quoting differs at DEL, which TOML requires to be escaped.
 fn quoted(output: &mut Vec<u8>, text: &str, maximum: u64) -> Result<()> {
     append(output, b"\"", maximum)?;
-    for c in text.chars() {
-        match c {
-            '"' => append(output, b"\\\"", maximum)?,
-            '\\' => append(output, b"\\\\", maximum)?,
-            '\u{8}' => append(output, b"\\b", maximum)?,
-            '\t' => append(output, b"\\t", maximum)?,
-            '\n' => append(output, b"\\n", maximum)?,
-            '\u{c}' => append(output, b"\\f", maximum)?,
-            '\r' => append(output, b"\\r", maximum)?,
-            c if c <= '\u{1f}' || c == '\u{7f}' => {
-                let hex = b"0123456789abcdef";
-                let c = c as usize;
-                append(
-                    output,
-                    &[b'\\', b'u', b'0', b'0', hex[c >> 4], hex[c & 15]],
-                    maximum,
-                )?;
+    let mut rest = text.as_bytes();
+    while let Some(index) = rest
+        .iter()
+        .position(|&b| matches!(b, b'"' | b'\\' | 0..=31 | 127))
+    {
+        let (prefix, tail) = rest.split_at(index);
+        let Some((&b, suffix)) = tail.split_first() else {
+            break;
+        };
+        let escape: &[u8] = match b {
+            b'"' => b"\\\"",
+            b'\\' => b"\\\\",
+            8 => b"\\b",
+            b'\t' => b"\\t",
+            b'\n' => b"\\n",
+            12 => b"\\f",
+            b'\r' => b"\\r",
+            _ => {
+                let hex = |n: u8| if n < 10 { b'0' + n } else { b'a' + (n - 10) };
+                &[b'\\', b'u', b'0', b'0', hex(b >> 4), hex(b & 15)]
             }
-            c => {
-                let mut utf8 = [0; 4];
-                append(output, c.encode_utf8(&mut utf8).as_bytes(), maximum)?;
-            }
-        }
+        };
+        append(output, prefix, maximum)?;
+        append(output, escape, maximum)?;
+        rest = suffix;
     }
+    append(output, rest, maximum)?;
     append(output, b"\"", maximum)
 }
 
 #[cfg(test)]
 mod grammar_tests {
     #[test]
+    fn root_spans_the_complete_source() -> regen_core::Result<()> {
+        let source = b"# before\n[[rows]]\nx = [1, +12.5]\n# after\n";
+        let document = super::Document::parse(source, &super::Limits::bounded())?;
+        let root = document.root_item();
+        assert_eq!(root.range(), 0..source.len());
+        let values = root
+            .get("rows")
+            .and_then(super::Node::as_array_of_tables)
+            .and_then(|rows| rows.get(0))
+            .and_then(|row| row.get("x"))
+            .and_then(super::Node::as_array);
+        assert!(
+            values.is_some_and(|values| {
+                values.iter().map(super::Node::range).eq([23..24, 26..31])
+            })
+        );
+        Ok(())
+    }
+
+    /// Exercise the parser's recursion guard independently of the selected budget.
+    fn check_grammar(source: &str, depth: u32) -> regen_core::Result<()> {
+        let limits = super::Limits::bounded();
+        let mut budget = super::Budget::new(&limits, &regen_core::NeverCancel, 0)?;
+        super::reader::parse(source, depth, &mut budget).map(drop)
+    }
+    #[test]
     fn grammar_depth_counts_open_collections_not_delimiters_in_strings() {
-        assert!(super::check_grammar("x=[{a='[[['}]", 2).is_ok());
+        assert!(check_grammar("x=[{a='[[['}]", 2).is_ok());
         assert!(matches!(
-            super::check_grammar("x=[{a=[]}]", 2),
+            check_grammar("x=[{a=[]}]", 2),
             Err(error) if error.code == "limit_exceeded" && error.offset == Some(6)
         ));
     }
@@ -1439,7 +919,7 @@ mod grammar_tests {
     fn grammar_depth_at_capacity() {
         for depth in [63, 64, 65] {
             let source = format!("x={}{}", "[".repeat(depth), "]".repeat(depth));
-            let result = super::check_grammar(&source, 64);
+            let result = check_grammar(&source, 64);
             if depth <= 64 {
                 assert!(result.is_ok(), "{result:?}");
             } else {

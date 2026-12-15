@@ -14,7 +14,7 @@ include = ["src", "LICENSE*", "Cargo.toml", "README.md", ".licenses"]
 edition = "2021"
 rust-version = "1.98.1"
 name = "regen-vendor-granit-parser"
-version = "2.0.0-regen.2"
+version = "2.0.0-regen.3"
 authors = [
     "Ethiraric <ethiraric@gmail.com>",
     "David Aguilar <davvid@gmail.com>",
@@ -27,7 +27,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "ReGen EOF-corrected fork of the granit-parser YAML parser"
+description = "ReGen's fork of granit-parser for YAML parsing; install `regen-cli` for the program"
 documentation = "https://docs.rs/regen-vendor-granit-parser"
 readme = "README.md"
 keywords = [

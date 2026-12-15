@@ -314,6 +314,27 @@
    "package": "E"
   },
   {
+   "id": "json-table-to-requirements",
+   "source": "json",
+   "target": "json",
+   "inverse": null,
+   "preformatted": null,
+   "otherwise": null,
+   "policies": ["mapping-exclusion", "table-control"],
+   "resources": ["records mapping"],
+   "package": "E"
+  },
+  {
+   "id": "csv-table-to-requirements", "source": "csv", "target": "json",
+   "inverse": null, "preformatted": null, "otherwise": null,
+   "policies": ["mapping-exclusion", "table-control"], "resources": ["records mapping"], "package": "E"
+  },
+  {
+   "id": "jsonl-table-to-requirements", "source": "jsonl", "target": "json",
+   "inverse": null, "preformatted": null, "otherwise": null,
+   "policies": ["mapping-exclusion", "table-control"], "resources": ["records mapping"], "package": "E"
+  },
+  {
    "id": "json-records-to-requirements",
    "source": "json",
    "target": "json",

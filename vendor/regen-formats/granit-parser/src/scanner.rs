@@ -53,6 +53,10 @@ pub enum ScalarStyle {
     Folded,
 }
 
+/// Real lookahead after the extent, including a complete UTF-16 surrogate pair
+/// (`\uXXXX\uXXXX`) and a UTF-8 character at the cut.
+pub const SCALAR_LOOKAHEAD_BYTES: usize = 16;
+
 /// Offset information for a [`Marker`].
 ///
 /// YAML inputs can come from either a full `&str` (stable backing storage) or a streaming
@@ -542,6 +546,24 @@ pub(crate) enum QueuedTokenType<'input> {
 }
 
 impl<'input> QueuedTokenType<'input> {
+    pub(crate) fn owned_bytes(&self) -> usize {
+        let owned = |s: &Cow<'_, str>| match s {
+            Cow::Owned(s) => s.capacity(),
+            Cow::Borrowed(_) => 0,
+        };
+        match self {
+            Self::Scalar(_, s) | Self::Alias(s) | Self::Anchor(s) => owned(s),
+            Self::TagDirective(a, b) | Self::Tag(a, b) => owned(a) + owned(b),
+            Self::ReservedDirective(name, params) => {
+                name.capacity()
+                    + params.capacity() * size_of::<String>()
+                    + params.iter().map(String::capacity).sum::<usize>()
+            }
+            #[cfg(feature = "comments")]
+            Self::Comment(c) => owned(&c.text),
+            _ => 0,
+        }
+    }
     fn into_public(self) -> TokenType<'input> {
         match self {
             Self::StreamStart => TokenType::StreamStart,
@@ -788,6 +810,7 @@ pub struct Scanner<'input, T> {
     /// follows. In this case, the token stays in the `VecDeque` but cannot be returned from
     /// [`Self::next`] until we have more context.
     tokens: VecDeque<QueuedToken<'input>>,
+    queued_text: usize,
     /// Whether a terminal error has been emitted by the iterator.
     failed: bool,
     /// Error found after one or more already-scanned comment tokens.
@@ -1292,6 +1315,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             options,
             mark: Marker::new(0, 1, 0).with_byte_offset(initial_byte_offset),
             tokens: VecDeque::with_capacity(64),
+            queued_text: 0,
             failed: false,
             #[cfg(feature = "comments")]
             deferred_error: None,
@@ -1496,6 +1520,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     #[cfg(feature = "comments")]
     fn push_comment_token(&mut self) -> ScanResult {
         let token = self.scan_comment_queued_token()?;
+        self.queued_text += token.1.owned_bytes();
         self.tokens.push_back(token);
         Ok(())
     }
@@ -1587,7 +1612,13 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
     fn insert_token(&mut self, pos: usize, tok: Token<'input>) {
         let old_len = self.tokens.len();
         assert!(pos <= old_len);
-        self.tokens.insert(pos, tok.into());
+        let token = QueuedToken::from(tok);
+        self.queued_text += token.1.owned_bytes();
+        self.tokens.insert(pos, token);
+    }
+
+    pub(crate) fn queue_storage(&self) -> usize {
+        self.queued_text + self.tokens.capacity() * size_of::<QueuedToken<'_>>()
     }
 
     fn simple_key_token_index(&self, sk: &SimpleKey, mark: Marker) -> Result<usize, ScanError> {
@@ -1773,6 +1804,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         let Some(t) = self.tokens.pop_front() else {
             unreachable!("fetch_more_tokens succeeded without producing a token")
         };
+        self.queued_text -= t.1.owned_bytes();
         self.token_available = false;
         self.tokens_parsed += 1;
 
@@ -1838,6 +1870,20 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
             if !need_more {
                 break;
+            }
+            // The fixed scanner allowance covers small queues. Before a larger
+            // queue grows, admit both the old and replacement buffers.
+            if let Some(extent) = &self.options.scalar_extent {
+                let growth = if self.tokens.len() + 4 > self.tokens.capacity() {
+                    2 * self.tokens.capacity() * size_of::<QueuedToken<'_>>()
+                } else {
+                    0
+                };
+                if (self.queue_storage() + growth).saturating_sub(32 * 1024) > extent.get() {
+                    return Err(self.scan_error(ErrorKind::ScalarExtentExceeded {
+                        bytes: extent.get(),
+                    }));
+                }
             }
             self.fetch_next_token()?;
         }
@@ -2411,8 +2457,8 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.save_simple_key();
         self.disallow_simple_key();
 
-        let tok = self.scan_tag()?;
-        self.tokens.push_back(tok.into());
+        let tok = self.with_scalar_extent(Self::scan_tag)?;
+        self.insert_token(self.tokens.len(), tok);
         Ok(())
     }
 
@@ -2846,7 +2892,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
 
         let tok = self.scan_anchor(alias)?;
 
-        self.tokens.push_back(tok.into());
+        self.insert_token(self.tokens.len(), tok);
 
         Ok(())
     }
@@ -3116,6 +3162,35 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         Ok(())
     }
 
+    fn with_scalar_extent(
+        &mut self,
+        scan: impl FnOnce(&mut Self) -> Result<Token<'input>, ScanError>,
+    ) -> Result<Token<'input>, ScanError> {
+        let Some(bytes) = self.options.scalar_extent.as_ref().map(|limit| limit.get()) else {
+            return scan(self);
+        };
+        let bytes = bytes.saturating_sub(self.queue_storage().saturating_sub(32 * 1024));
+        let start = self.mark;
+        let begin = self.input.byte_offset();
+        let fence = self
+            .input
+            .fence(bytes.saturating_add(SCALAR_LOOKAHEAD_BYTES));
+        let token = scan(self);
+        let end = self.input.byte_offset();
+        if fence.is_some() {
+            self.input.unfence();
+        }
+        if let (Some(begin), Some(end)) = (begin, end) {
+            if end.saturating_sub(begin) > bytes {
+                return Err(ScanError::from_kind(
+                    start,
+                    ErrorKind::ScalarExtentExceeded { bytes },
+                ));
+            }
+        }
+        token
+    }
+
     fn fetch_block_scalar(&mut self, literal: bool) -> ScanResult {
         self.save_simple_key();
         self.allow_simple_key();
@@ -3131,18 +3206,6 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         let start_mark = self.mark;
         let mut chomping = Chomping::Clip;
         let mut increment: usize = 0;
-        let mut indent: usize = 0;
-        let mut trailing_blank: bool;
-        let mut leading_blank: bool = false;
-        let style = if literal {
-            ScalarStyle::Literal
-        } else {
-            ScalarStyle::Folded
-        };
-
-        let mut string = String::new();
-        let mut leading_break = String::new();
-        let mut trailing_breaks = String::new();
 
         // skip '|' or '>'
         self.skip_non_blank();
@@ -3203,6 +3266,28 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             self.input.lookahead(2);
             self.skip_break();
         }
+        self.with_scalar_extent(|scanner| {
+            scanner.block_scalar_body(start_mark, literal, increment, chomping)
+        })
+    }
+
+    fn block_scalar_body(
+        &mut self,
+        start_mark: Marker,
+        literal: bool,
+        increment: usize,
+        chomping: Chomping,
+    ) -> Result<Token<'input>, ScanError> {
+        let mut indent = 0;
+        let mut leading_blank = false;
+        let style = if literal {
+            ScalarStyle::Literal
+        } else {
+            ScalarStyle::Folded
+        };
+        let mut string = String::new();
+        let mut leading_break = String::new();
+        let mut trailing_breaks = String::new();
 
         self.ensure_current_char_is_printable()?;
 
@@ -3282,7 +3367,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             }
 
             // We are at the first content character of a content line.
-            trailing_blank = self.input.next_is_blank();
+            let trailing_blank = self.input.next_is_blank();
             if !literal && !leading_break.is_empty() && !leading_blank && !trailing_blank {
                 string.push_str(&trailing_breaks);
                 if trailing_breaks.is_empty() {
@@ -3439,7 +3524,9 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.disallow_simple_key();
 
         let token_index = self.tokens.len();
-        let tok = self.scan_flow_scalar(single)?;
+        let start = self.mark;
+        let tok = self.with_scalar_extent(|scanner| scanner.scan_flow_scalar(single))?;
+        self.flow_scalar_trailing(single, start)?;
 
         // From spec: To ensure JSON compatibility, if a key inside a flow mapping is JSON-like,
         // YAML allows the following value to be specified adjacent to the “:”.
@@ -3677,29 +3764,6 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.skip_non_blank();
         let end_mark = self.mark;
 
-        // Ensure there is no invalid trailing content.
-        self.skip_ws_to_eol(SkipTabs::Yes)?;
-        self.ensure_current_char_is_printable()?;
-        match self.input.peek() {
-            // These can be encountered in flow sequences or mappings.
-            ',' | '}' | ']' if self.flow_level > 0 => {}
-            // An end-of-line / end-of-stream is fine. No trailing content.
-            c if is_breakz(c) => {}
-            // ':' can be encountered if our scalar is a key.
-            // Outside of flow contexts, keys cannot span multiple lines
-            ':' if self.flow_level == 0 && start_mark.line == self.mark.line => {}
-            // Inside a flow context, this is allowed.
-            ':' if self.flow_level > 0 => {}
-            _ => {
-                let kind = if single {
-                    ErrorKind::InvalidTrailingSingleQuotedScalar
-                } else {
-                    ErrorKind::InvalidTrailingDoubleQuotedScalar
-                };
-                return Err(self.scan_error(kind));
-            }
-        }
-
         let style = if single {
             ScalarStyle::SingleQuoted
         } else {
@@ -3733,6 +3797,21 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
             Span::new(start_mark, end_mark),
             TokenType::Scalar(style, contents),
         ))
+    }
+
+    fn flow_scalar_trailing(&mut self, single: bool, start: Marker) -> ScanResult {
+        self.skip_ws_to_eol(SkipTabs::Yes)?;
+        self.ensure_current_char_is_printable()?;
+        match self.input.peek() {
+            ',' | '}' | ']' if self.flow_level > 0 => Ok(()),
+            c if is_breakz(c) => Ok(()),
+            ':' if self.flow_level > 0 || start.line == self.mark.line => Ok(()),
+            _ => Err(self.scan_error(if single {
+                ErrorKind::InvalidTrailingSingleQuotedScalar
+            } else {
+                ErrorKind::InvalidTrailingDoubleQuotedScalar
+            })),
+        }
     }
 
     /// Consume a printable ASCII run without per-character buffer and marker updates.
@@ -3889,7 +3968,7 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
                 return Err(ScanError::from_kind(
                     *start_mark,
                     ErrorKind::UnknownQuotedScalarEscape,
-                ))
+                ));
             }
         }
         self.skip_n_non_blank(2);
@@ -3966,7 +4045,19 @@ impl<'input, T: BorrowedInput<'input>> Scanner<'input, T> {
         self.disallow_simple_key();
 
         let token_index = self.tokens.len();
-        let tok = self.scan_plain_scalar()?;
+        let tok = self.with_scalar_extent(Self::scan_plain_scalar)?;
+        // Scratch belongs to this scalar's allowance, not to subsequent events.
+        if self.options.scalar_extent.is_some() {
+            for scratch in [
+                &mut self.buf_whitespaces,
+                &mut self.buf_leading_break,
+                &mut self.buf_trailing_breaks,
+            ] {
+                if scratch.capacity() > 1024 {
+                    *scratch = String::new();
+                }
+            }
+        }
 
         self.insert_token(token_index, tok);
         Ok(())

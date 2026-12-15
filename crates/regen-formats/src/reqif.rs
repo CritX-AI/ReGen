@@ -1334,16 +1334,44 @@ fn read(
     cancel: &dyn Cancellation,
 ) -> Result<View> {
     let options = Options::of(context, limits)?;
-    // The elements are charged as the document grows. The view is admitted before it is built: it holds at most a few
-    // members an element and the document's text once more.
+    if let Some(view) = requirements::validated(Profile::Reqif, bytes, context, limits) {
+        return Ok(view);
+    }
+    // The elements are charged as the document grows. The view's budget starts from the bytes and the document it is
+    // read from, and is charged for each item, link and document as it is read.
     let document = xml::Document::parse(bytes, limits, cancel)?;
-    crate::source::Budget::new(limits, cancel, bytes.len() as u64)?.charge(
-        document
-            .elements()
-            .saturating_mul(256)
-            .saturating_add(bytes.len().saturating_mul(2)),
+    let budget = crate::source::Budget::new(
+        limits,
+        cancel,
+        (bytes.len() as u64).saturating_add(document_storage(&document)),
     )?;
-    read::view(&document, &options, limits.memory_bytes / 4, cancel)
+    read::view(&document, &options, limits.memory_bytes / 4, budget, cancel)
+}
+/// The bytes a parsed document holds beside the text it borrows: its elements, their attributes, declarations and
+/// children, and the text and attribute values it decoded.
+fn document_storage(document: &xml::Document<'_>) -> u64 {
+    let mut bytes = 0usize;
+    for index in 0..document.elements() {
+        let element = document.element(index);
+        bytes += size_of::<xml::Element<'_>>()
+            + element.attributes.capacity() * size_of::<xml::Attribute<'_>>()
+            + element.declarations.capacity() * size_of::<(&str, xml::Namespace)>()
+            + element.children.capacity() * size_of::<xml::Child>();
+        for attribute in &element.attributes {
+            if let std::borrow::Cow::Owned(value) = &attribute.value {
+                bytes += value.capacity();
+            }
+        }
+        for child in &element.children {
+            if let xml::Child::Text(text) = child {
+                bytes += size_of::<xml::Text<'_>>();
+                if let std::borrow::Cow::Owned(value) = &document.text(*text).value {
+                    bytes += value.capacity();
+                }
+            }
+        }
+    }
+    bytes as u64
 }
 /// How many `LOCAL-REF`s of a ReqIF document name an element the document does not hold: a fragment of a tool's
 /// model, which the profile reads and a record says it read (the caveat `unresolved_references`).

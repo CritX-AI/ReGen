@@ -13,16 +13,20 @@ fn identity() -> wire::Identity {
         command_schema: binding("urn:regen:example:command:1", example::COMMAND_SCHEMA),
         projection_schema: binding("urn:regen:example:projection:1", example::PROJECTION_SCHEMA),
         snapshot_schema: binding("urn:regen:example:snapshots:1", example::SNAPSHOT_SCHEMA),
-        source: wire::BytesIdentity::capture(include_bytes!("../src/example.rs")),
-        toolchain: binding(
+        source: Some(wire::BytesIdentity::capture(include_bytes!(
+            "../src/example.rs"
+        ))),
+        toolchain: Some(binding(
             "regen.example.test-toolchain-config",
             include_bytes!("../../../rust-toolchain.toml"),
-        ),
-        native_provider: binding("regen.example.test-provider", &executable),
+        )),
+        native_provider: Some(binding("regen.example.test-provider", &executable)),
         wasm_module: None,
         abi: "regen.model.linear-memory/1".into(),
         numeric_policy: binding("regen.example.integer-policy", example::NUMERIC),
-        dependency_inventory: wire::BytesIdentity::capture(include_bytes!("../../../Cargo.lock")),
+        dependency_inventory: Some(wire::BytesIdentity::capture(include_bytes!(
+            "../../../Cargo.lock"
+        ))),
     }
 }
 fn run(
@@ -169,7 +173,9 @@ fn identity_and_stale_snapshot_mismatches_reject_before_result() {
     let state = serde_json::to_vec(&example::State::default()).unwrap();
     let input = support::input(&id, Op::Validate, &state, None, None).unwrap();
     let mut other = id.clone();
-    other.source = wire::BytesIdentity::capture(b"different actual source bytes");
+    other.source = Some(wire::BytesIdentity::capture(
+        b"different actual source bytes",
+    ));
     assert_eq!(
         bundle::status(&bundle::evaluate(&input, &other).unwrap_err()),
         bundle::Status::ModelMismatch

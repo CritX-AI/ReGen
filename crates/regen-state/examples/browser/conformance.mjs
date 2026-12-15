@@ -25,7 +25,7 @@ export async function modelConformance(observe, manifestBytes, readCase, options
   assert(valid?.operation === 2 && valid.status === 0 && valid.expected, 'successful reduce probe required');
   // Admission precedes even model observation reads, not only WASM instantiation.
   const observed = await observe();
-  const open = () => ModelHost.openObserved(observed.identityBytes, observed.identityArtifact, observed.observations, { capacityProfile: profile.id });
+  const open = () => ModelHost.open(observed.identity, observed.observations, { capacityProfile: profile.id });
   const observations = [];
   for (const fixture of cases) {
     const input = await readCase(fixture.input, profile.bundle_bytes);
@@ -196,7 +196,7 @@ export async function conformance(identityUrl, identityPin, casesUrl, selection 
   };
   for (const fixture of cases) {
     const input = await readCase(fixture.input);
-    const worker = await ModelWorker.openObserved(observed.identityBytes, observed.identityArtifact, observed.observations, options);
+    const worker = await ModelWorker.open(observed.identity, observed.observations, options);
     try {
       const expected = fixture.expected ? await readCase(fixture.expected) : new Uint8Array();
       const result = await worker.call(fixture.operation, input, { editGeneration: 17, capacity: fixture.expected ? expected.length : 64 });

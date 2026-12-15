@@ -1,13 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# Build a site from JSON and a template
+# Build a site from template and contents
 
-One template serves the home page and editing guide in two languages. These are the sources in the [example site](../examples/site/site.json):
+Write the layout once and give each page its own content file and address. In the [bilingual site](../examples/site/site.json), one template builds two pages in each of two languages:
 
 ```regen-include
 site-pages
 ```
 
-Start a smaller site of your own:
+[Build this example](#add-a-language) from a ReGen checkout or start with the single-language project below. For a single page to send offline, use a [standalone report](report.md).
+
+## Edit and preview
+
+Choose a new directory. If `my-site` already has a [project manifest](reference.md#init-run-preview), skip `init`. The starter's `run` command replaces `public/`; `preview` serves a separate build from `public/current/` on your machine.
 
 ```sh
 regen init --kind site --output my-site
@@ -17,16 +21,12 @@ regen preview --root my-site
 
 ```text
 Created site project in my-site. Next: regen run --root "…/my-site"
-Installed public/index.html. Preview: regen preview --root "my-site"
+Installed public/index.html. Preview: regen preview --root "my-site". Inputs: 0 taken by signature, 15 read. Installed files: 8 recognized by identity, 3 read. Copies: 8 cloned, 0 streamed, 0 kept, 0 renamed.
 Watching selected sources. Output: public/current/index.html. Press Enter to stop.
 Preview http://127.0.0.1:42549/ (generation watch-…)
 ```
 
-The site you are reading is one such build. The [site and preview data flow](architecture.md#doc-diagram-1-view-site) shows how a finished generation reaches the preview server.
-
-## Edit and preview
-
-Open the printed URL. Edit `home.json`, save, reload. A broken edit keeps the last good page on screen. Press Enter to stop; the built files stay.
+Open the printed URL. Change `data.heading` in `my-site/home.json`, save and reload. If the build fails, the [preview server](architecture.md#doc-diagram-1-view-site) keeps the last good page. Fix the source and save again. Restart preview after changing `regen.project.json`. Press Enter to stop.
 
 ```regen-diagram
 {
@@ -66,6 +66,8 @@ Open the printed URL. Edit `home.json`, save, reload. A broken edit keeps the la
 }
 ```
 
+Edit the sources outside `public/`. For example, change the footer in `shared.json` to update every page, or change `home.json` to update only the home page.
+
 ```text
 my-site/
   regen.project.json   what to build and where to put it
@@ -79,11 +81,13 @@ my-site/
   public/              the built site
 ```
 
-**Words → `*.json`. Layout → `page.html`. Look → `site.css`. Pages and files → `site.json`.** Edit sources and rebuild; the next build replaces `public/`. `init` creates a new directory and leaves an existing one alone.
+### Open a source from the browser
+
+To open a page's source in VSCodium, [install the extensions](edit-from-browser.md) and [pair a static site](edit-from-browser.md#prepare-a-static-site). This requires a complete build, not `regen preview`. Review templates and copied assets before opening them ([RG-AoU-2](assumptions.md#ID-RG-AoU-2)). Serve only `public/`; keep the workspace, reports and catalog private.
 
 ## Add a page
 
-Write the content, for example `about.json`:
+Save this as `my-site/about.json`. Every page needs a `title` and `description`. The template determines which fields you put in `data`:
 
 ```json
 {
@@ -95,19 +99,79 @@ Write the content, for example `about.json`:
 }
 ```
 
-Name it in the `pages` list of `site.json`:
+Add this entry to `pages` in `my-site/site.json`. File paths are relative to the configuration file. `slug` sets the address; `""` selects the home page.
 
 ```json
 {"translation_id": "about", "language": "en", "slug": "about", "template": "page.html", "data": "about.json"}
 ```
 
-Run `regen run --root my-site`. The page is `public/about/index.html`, and the navigation picks it up. `slug` is the address; `""` is the home page. `title` and `description` are required; everything under `data` is yours and reaches the template as `page.data`.
+Reload the preview and follow **About** in the menu. After stopping preview, run `regen run --root my-site` to install `public/about/index.html`.
 
-**Every file is named in `site.json`.** ReGen reads exactly the files you list, so add each new page and stylesheet there.
+### Keep data in TOML or YAML
+
+The default CLI reads `.json`, `.toml`, `.yaml` and `.yml` for page, language and shared data. For other extensions the default is JSON. To override it, name a selected file in `data_formats`:
+
+```json
+"pages": [{"translation_id": "rules", "language": "en", "slug": "rules", "template": "page.html", "data": "records.data"}],
+"data_formats": {"records.data": "yaml"}
+```
+
+The checked conversion to JSON rejects duplicate keys, TOML dates and values JSON cannot represent. With [complete evidence](#keep-a-build-record), page reports trace values back to the original files.
+
+## Use the template
+
+In the starter's [Tera](https://keats.github.io/tera/docs/#templates) template, `{{ page.data.heading }}` renders **About**. ReGen escapes text inserted into HTML.
+
+`page.html` builds its menu from `navigation`. Within each language, pages follow declaration order unless you set `order`. Numbered pages come first, lowest first, with ties by `translation_id`.
+
+| Value | Contents |
+| --- | --- |
+| `page.title`, `page.description`, `page.data` | The current page's content |
+| `project.title` | `site.title` from `site.json` |
+| `navigation` | Each page in this language: `id`, `title`, `path`, `media_type` |
+| `translation_id` | The current page's ID, for marking it in the menu |
+| `alternates` | [Translations](#add-a-language) of this page: `code`, `name`, `path`, `url` |
+| `language.code`, `language.direction` | Values for `<html lang dir>` |
+| `shared`, `site` | Shared content and the current language's data |
+| `assets['name']` | URL of a declared asset |
+| `site_root`, `canonical_url` | Home directory and the page's full address |
+
+Declare template includes and imports under `resources` in `regen.project.json` using the [name in the template](report.md#split-the-layout-into-parts). List pages and assets in `site.json`.
+
+### Write a page in another format
+
+By default, each page is HTML. Set `file` to write a different file in the page's directory:
+
+```json
+{"translation_id": "agents", "language": "en", "slug": "agents", "file": "all.txt", "template": "agents.txt", "data": "agents.json"}
+```
+
+This writes `public/agents/all.txt`; `"slug": ""` would put it at `public/all.txt`. For an unrecognized extension specify the media type, for example `"file": "rules.data", "media_type": "text/csv"`.
+
+Only HTML gets automatic escaping. For XML or SVG use `{{ value | escape_xml }}`; for JSON use `{{ value | json_encode() }}` and produce valid JSON with unique keys. A `.md` page can supply a [generated section of a guide](documentation.md#include-generated-content).
+
+All pages appear in `navigation`. Filter with `{% if item.media_type == "text/html" %}` for an HTML-only menu. The sitemap lists canonical HTML addresses and their translations.
+
+### Share components across sites
+
+To share templates, styles, scripts and state models, declare an external `regen.component-library/1` library with `"libraries":{"ui":null}` in a `regen.project/2` manifest. Bind `ui` to its directory for each build:
+
+```sh
+regen run --root my-site --library ui=../my-theme
+regen preview --root my-site --library ui=../my-theme
+```
+
+Import an exported template such as `ui/actions.html`, or select `"use_components":["ui/theme"]` in `site.json`. ReGen follows template references and `requires`, orders scripts and styles by dependency and installs each active library's notices. A [Markdown guide](documentation.md#use-a-shared-page-template) can use the library's `shell`.
+
+For Sass, map `theme.scss` to `assets/theme.css` or list a library entry. The default CLI's `scss` feature compiles it before compaction and content addressing.
+
+Keep the page readable without scripts. The [component example](agents/component-libraries.md) shows how to run a model in a worker or directly, and how to [set rendering limits](agents/component-libraries.md#set-rendering-limits) such as `--limit max_pages=20000`.
 
 ## Add a stylesheet, image or download
 
-List the file under `assets` and link it from the template by its name:
+Use `assets` for files you link from a template, `files` for [exact copies](#install-a-file-exactly-as-it-is) at fixed paths and `images` for [responsive variants](#generate-responsive-images).
+
+For a download, list the file under `assets` and link it from the template by name:
 
 ```json
 {"resource": "notes.txt", "destination": "assets/notes.txt"}
@@ -117,50 +181,68 @@ List the file under `assets` and link it from the template by its name:
 <a href="{{ assets['notes.txt'] }}">Notes</a>
 ```
 
-## Write a page in another format
+ReGen clones or streams opaque assets such as videos and archives. Copies need enough disk space and file slots, not enough memory to hold each file. Rebuilds can reuse an installed copy when its receipt in `.regen/cache/site/` and its content still match.
 
-A page is HTML unless it names another file. Give it a `file`, and its template writes that file in the page's directory:
+A link such as `{{ asset_base }}/icons.svg#star` requires ReGen to read the SVG or HTML file to check the fragment. If the file exceeds that limit, link to it without the fragment.
 
-```json
-{"translation_id": "agents", "language": "en", "slug": "agents", "file": "all.txt", "template": "agents.txt", "data": "agents.json"}
-```
+### Install a file exactly as it is
 
-The page is `public/agents/all.txt`; with `"slug": ""` it is `public/all.txt`. The extension names the media type (`.txt`, `.md`, `.json`, `.xml`, `.csv`, `.tsv`, `.svg`, `.yaml`, `.toml`, `.css`, `.js`, `.ics` and a few more). Any other name needs `"media_type"`, such as `"file": "rules.data", "media_type": "text/csv"`.
-
-**Only HTML pages are processed as HTML.** Every other page is written exactly as the template renders it: nothing is escaped unless the template says so (`{{ value | escape_xml }}` for XML and SVG, `{{ value | json_encode() }}` for JSON), and no link check or source comment is added. A `.json` page must still be valid JSON with unique keys, or the build stops. The page has the same context as the others, is listed in `navigation` with its `media_type`, has its own page report and is recorded with its media type in `regen-site.json`; `sitemap.xml` lists the HTML pages only. Show only the HTML pages in a menu with `{% if item.media_type == "text/html" %}`.
-
-## Keep data in TOML or YAML
-
-Page, language and shared data can be JSON, TOML or YAML. The extension decides (`.json`, `.toml`, `.yaml` or `.yml`); name the format for any other file name in `data_formats`:
+Use `files` for exact copies such as `_headers` or a page built elsewhere. Keep sources outside the output. Destinations are relative to the site mount:
 
 ```json
-"pages": [{"translation_id": "rules", "language": "en", "slug": "rules", "template": "page.html", "data": "rules.toml"}],
-"data_formats": {"records.data": "yaml"}
+"files": [
+  {"resource": "static/_headers", "destination": "_headers"},
+  {"resource": "static/event/index.html", "destination": "de/event/index.html"}
+]
 ```
 
-ReGen reads TOML and YAML with its own readers and the same checked conversion to JSON that `regen convert` uses: a duplicate key, a TOML date or a value JSON cannot hold stops the build and names the file. Templates see the same values either way. `regen-site.json` records the original file with its digest and media type, and each value's origin in the page reports is its place in that file.
+These files bypass templates, translation and navigation. Use letters, digits, `.`, `-` and `_` in path segments separated by `/`. Stay outside `assets/` and `.regen/`. Destinations must be distinct from pages, assets and `sitemap.xml`, even ignoring case.
 
-## Use the template
+## Generate responsive images
 
-`page.html` is a [Tera](https://keats.github.io/tera/docs/#templates) template. The starter already uses the values you need most:
+Install the matching `regen-site-images` executable and `regen-site-images.descriptor.json` beside `regen` or in `../lib/regen` relative to its directory. In `site.json`, request several widths from one original:
 
-| Value | Contents |
-| --- | --- |
-| `page.title`, `page.description`, `page.data` | The current page's data |
-| `project.title` | `site.title` from `site.json` |
-| `navigation` | Every page of this language: `id`, `title`, `path`, `media_type` |
-| `translation_id` | The current page's id, for marking it in the navigation |
-| `alternates` | The same page in the other languages: `code`, `name`, `path`, `url` |
-| `language.code`, `language.direction` | For `<html lang dir>` |
-| `shared`, `site` | `shared.json` and the current language's data file |
-| `assets['name']` | Link to a copied file |
-| `site_root`, `canonical_url` | Link to the home directory; the page's full address |
+```json
+"images": [{
+  "name": "gallery",
+  "originals": ["media/landscape.jpg"],
+  "destination": "assets/gallery/",
+  "widths": [480, 960, 1440],
+  "output": {"media_type": "image/jpeg", "quality": 85}
+}]
+```
 
-In an HTML page, text is HTML-escaped when it is inserted; other pages escape only what the template escapes. Navigation lists pages in `translation_id` order.
+Give originals distinct filename stems within a recipe. For JPEG, set `background` to a `#rrggbb` color to flatten transparency. For PNG use `{"media_type": "image/png"}`. To offer the original for download, also list it under `assets`.
+
+`images.gallery` lists originals in declaration order with their dimensions after orientation. ReGen never upscales. Use the supplied URLs and actual widths, smallest first:
+
+```html
+{% for image in images.gallery %}
+<img src="{{ image.variants[0].url }}"
+     srcset="{% for v in image.variants %}{{ v.url }} {{ v.width }}w{% if not loop.last %}, {% endif %}{% endfor %}"
+     width="{{ image.width }}" height="{{ image.height }}" alt="">
+{% endfor %}
+```
+
+Set `alt` and `sizes` for your layout. Preview generates the same variants. ReGen can reuse them if the original, settings and helper still match. A failed image build leaves the installed site intact.
+
+## Compact a site build
+
+Set `"minify": {"html": true, "css": true, "js": true}` in `site.json` to compact rendered HTML and declared CSS and JavaScript assets. Omitted keys default to `false`. Exact `files`, previews and live editor builds skip compaction. Asset addresses reflect the final bytes.
+
+ReGen keeps the original when compaction is unsafe, for example with a source map. It warns if a compacted result fails its check. In `regen run --json`, inspect `processing` for unchanged files, discarded results and whitespace decisions.
+
+Leave `minify.html` off if scripts or styles depend on exact whitespace or comments. ReGen preserves inline scripts and styles, attribute values and text in elements such as `pre` and `textarea`. It checks scanned stylesheets for significant whitespace, but cannot see styles from exact files, remote sheets, external `@import` targets or scripts. Scripts on another page may also read comments that compaction removes.
+
+### Give assets addresses that change with their content
+
+Set `"asset_addresses": "content"` in `site.json` to publish assets under `assets/<digest>/…`. A change to any delivered asset's name or bytes changes the address for the whole group, including changes from compaction. Editing page text leaves it intact.
+
+Use `assets['name']` or `asset_base` in templates and relative URLs such as `url(../fonts/text.woff2)` in CSS. Hard-coded `/assets/…` links will break.
 
 ## Add a language
 
-The [bilingual example](../examples/site/) builds German and English from one template:
+From the ReGen checkout root, build the [bilingual example](../examples/site/) directly from its configuration, without a project manifest. Make sure `target/` exists and reserve `target/site-example` for this build:
 
 ```sh
 regen site --config examples/site/site.json --output target/site-example
@@ -179,9 +261,9 @@ target/site-example/
   assets/site.css
 ```
 
-In [`site.json`](../examples/site/site.json), each language has an entry under `languages` and its own row per page. Rows with the same `translation_id` are translations of each other, so the slugs can differ (`bearbeiten`, `edit`). The default language sits at the root; the others get their code as a prefix.
+In [`site.json`](../examples/site/site.json), add each language to `languages` and a row per translation to `pages`. Match translations by `translation_id`, not by slug: `bearbeiten` and `edit` share the ID `edit`. Only nondefault languages get a path prefix.
 
-**Same `translation_id` in every language.** A page that is missing in one language stops the build:
+Each language needs exactly one home page and the same set of IDs. A missing translation stops the build:
 
 ```text
 regen: site_config: each locale requires exactly one homepage and the complete matching translation IDs
@@ -189,10 +271,35 @@ regen: site_config: each locale requires exactly one homepage and the complete m
 
 ## Share it
 
-Copy `public/` to your host, or open `public/index.html` directly. The starter links stay relative, so the site works from any directory. `preview` serves on your own machine only. `public/regen-site.json` lists every file of the build with its digest, the same kind of record you [traced](trace.md) for a conversion.
+For the starter, stop preview and set `site.base_url` in `site.json` to your public URL instead of `https://example.invalid/`. This supplies canonical links and the sitemap. Run `regen run --root my-site --verify` to hash the inputs and delivered files before sharing.
 
-## Next
+Copy `my-site/public/` as a directory, including assets, notices, exact files and `sitemap.xml`. The starter uses relative links. For an inventory with paths, media types, byte counts and SHA-256 digests, add `--json` to the verified build.
 
-[Build a one-file report](report.md): the same data and template idea, delivered as a single self-contained page.
+The build summary distinguishes reads from reuse:
 
-Options for `run`, `preview` and `site` are in [Commands, options and formats](reference.md#init-run-preview).
+```text
+Inputs: 113 taken by signature, 15 read. Installed files: 113 recognized by identity, 12 read. Copies: 0 cloned, 0 streamed, 113 kept, 0 renamed.
+```
+
+An ordinary rebuild still renders and checks every page. On Linux Btrfs it can recognize unchanged inputs by signature and installed files by identity. This can miss damage that leaves metadata intact or timestamps repeated after a clock change. Other filesystems require readback. `--verify`, `--evidence summary` and `--evidence complete` all check the bytes.
+
+Keep `.regen/` and the Unix staging directory `.regen-stage-public.pages/` out of version control and off the server. If an unrelated directory occupies the staging name, move it aside before building.
+
+## Keep a build record
+
+Use `regen run --root my-site --evidence summary` for input and output fingerprints. To trace a page to its template and source values, build a complete record and read its site index:
+
+```sh
+regen run --root my-site --evidence complete
+regen evidence read my-site/.regen/runs/public/regen-evidence.zip regen-site.json
+```
+
+For a mounted site, prefix `regen-site.json` with the mount. The ZIP also contains [`site-processing.json`](agents/run-record.md#site-processing) at its root, recording edits between original and delivered bytes. Keep both summary and archive private.
+
+A complete record can exceed [report, provenance or spool limits](workload-size.md#size-a-site-build) even when the pages fit. Choose `summary` if you only need fingerprints. If you see `site_build_running`, wait for the other build of this output to finish.
+
+## Upgrade a site from ReGen 2.0
+
+Update [record readers](agents/run-record.md#control-documents-and-stages) before builders. In `run.json`, `selection.capacity` still sets archive limits. The optional `selection.site_capacity` identifies the build capacity. ReGen 2.1 writes `urn:regen:contract:common:2` and `regen.site-capacity.bounded/2` or `regen.site-capacity.large/2`. It reads `/1` capacities and older records without the field.
+
+For `site` and `run`, replace `--mode quick` with `--evidence none` and `--mode dev` or `--mode full` with `--evidence complete`. Drop `--mode` from `preview`; it takes no evidence option. Keep `mode` in `site.json`: `offline` and `deployed` choose the URL layout. See [evidence selection](agents/run-record.md#names-and-levels) and [build capacities](agents/cli.md#documentation-commands).

@@ -186,25 +186,33 @@ pub fn with_plan<T>(
         alias_depth
     );
     limits.validate()?;
-    if document.source().len() as u64 > limits.control_bytes {
-        return Err(Error::limit("build plan control bytes"));
+    let plan_bytes = regen_core::site_accounting::plan_bytes(&limits);
+    if document.source().len() as u64 > plan_bytes {
+        return Err(Error::limit(format!(
+            "build plan: observed {} bytes, allowed {plan_bytes}; split the plan",
+            document.source().len()
+        )));
     }
     let nodes = root.field("nodes")?.array()?;
     let inputs = root.field("inputs")?.array()?;
     let destinations = root.field("destinations")?.array()?;
-    if nodes.len() as u64 > limits.dag_nodes
-        || inputs.len() as u64 > limits.artifacts
-        || destinations.len() as u64 > limits.outputs
-    {
-        return Err(Error::limit("plan counts"));
-    }
-    // Admission precedes every decoding-table allocation. Each syntax value
-    // budgets 4096 bytes for the simultaneous primitive/view B-tree records,
-    // their internal nodes, reference-vector capacities and collection peaks.
-    // No strings or source bytes are copied into those tables.
+    let count_bound = |what, observed: usize, allowed: u64| -> Result<()> {
+        if observed as u64 > allowed {
+            return Err(Error::limit(format!(
+                "{what}: observed {observed}, allowed {allowed}; split the plan"
+            )));
+        }
+        Ok(())
+    };
+    count_bound("plan nodes", nodes.len(), limits.dag_nodes)?;
+    count_bound("plan inputs", inputs.len(), limits.artifacts)?;
+    count_bound("plan destinations", destinations.len(), limits.outputs)?;
+    // One syntax slot retains a node pointer and at most one interned string
+    // record (key plus four borrowed views). The remaining envelope covers the
+    // typed view tables, B-tree slack, reference vectors and construction peaks.
     let count = node_count(root)?;
     let peak = count
-        .checked_mul(4096)
+        .checked_mul(512)
         .and_then(|n| n.checked_add(document.storage_bytes()))
         .ok_or_else(|| Error::limit("plan decoding storage"))?;
     if peak > limits.memory_bytes {
@@ -213,12 +221,13 @@ pub fn with_plan<T>(
     let capacity = usize::try_from(count).map_err(|_| Error::limit("plan platform count"))?;
     let mut all = Vec::with_capacity(capacity);
     all_nodes(root, &mut all);
-    let mut strings = Vec::with_capacity(capacity);
-    strings.extend(all.iter().filter_map(|n| n.string().ok()));
-    let ids: BTreeMap<_, _> = strings.iter().map(|s| (*s, Id(s))).collect();
-    let versions: BTreeMap<_, _> = strings.iter().map(|s| (*s, Version(s))).collect();
-    let digests: BTreeMap<_, _> = strings.iter().map(|s| (*s, Digest(s))).collect();
-    let paths: BTreeMap<_, _> = strings.iter().map(|s| (*s, Path(s))).collect();
+    let mut strings: Vec<_> = all.iter().filter_map(|n| n.string().ok()).collect();
+    strings.sort_unstable();
+    strings.dedup();
+    let symbols: BTreeMap<_, _> = strings
+        .into_iter()
+        .map(|s| (s, (Id(s), Version(s), Digest(s), Path(s))))
+        .collect();
     let mut bindings = BTreeMap::new();
     for n in &all {
         if has(n, &["id", "version", "sha256"]) {
@@ -226,9 +235,9 @@ pub fn with_plan<T>(
             bindings.insert(
                 n.span.start,
                 Binding {
-                    id: &ids[s(n, "id")?],
-                    version: &versions[s(n, "version")?],
-                    sha256: &digests[s(n, "sha256")?],
+                    id: &symbols[s(n, "id")?].0,
+                    version: &symbols[s(n, "version")?].1,
+                    sha256: &symbols[s(n, "sha256")?].2,
                 },
             );
         }
@@ -260,20 +269,21 @@ pub fn with_plan<T>(
             artifacts.insert(
                 n.span.start,
                 ArtifactRef {
-                    id: &ids[s(n, "id")?],
-                    role: &ids[s(n, "role")?],
+                    id: &symbols[s(n, "id")?].0,
+                    role: &symbols[s(n, "role")?].0,
                     media_type: s(n, "media_type")?,
                     profile: bindings
                         .get(&n.field("profile")?.span.start)
                         .ok_or_else(|| Error::invalid("binding", "invalid artifact profile"))?,
                     bytes: n.field("bytes")?.integer(1_073_741_824)?,
-                    sha256: &digests[s(n, "sha256")?],
+                    sha256: &symbols[s(n, "sha256")?].2,
                     display_name,
                 },
             );
             regen_core::validate_artifact(&artifacts[&n.span.start])?;
         }
     }
+    drop(all);
     let get_artifact = |n: &Node<'_>| {
         artifacts
             .get(&n.span.start)
@@ -326,7 +336,7 @@ pub fn with_plan<T>(
         closures.insert(
             n.span.start,
             ByteBinding {
-                sha256: &digests[s(runtime, "sha256")?],
+                sha256: &symbols[s(runtime, "sha256")?].2,
                 bytes: runtime.field("bytes")?.integer(1_073_741_824)?,
             },
         );
@@ -339,10 +349,10 @@ pub fn with_plan<T>(
         implementations.insert(
             n.span.start,
             Implementation {
-                adapter_id: &ids[s(i, "adapter_id")?],
-                version: &versions[s(i, "version")?],
-                package_sha256: &digests[s(i, "package_sha256")?],
-                descriptor_sha256: &digests[s(i, "descriptor_sha256")?],
+                adapter_id: &symbols[s(i, "adapter_id")?].0,
+                version: &symbols[s(i, "version")?].1,
+                package_sha256: &symbols[s(i, "package_sha256")?].2,
+                descriptor_sha256: &symbols[s(i, "descriptor_sha256")?].2,
                 runtime_closure: &closures[&n.span.start],
             },
         );
@@ -384,9 +394,7 @@ pub fn with_plan<T>(
             ));
         }
         let list = resources.field("resources")?.array()?;
-        if list.len() as u64 > limits.resources {
-            return Err(Error::limit("resources count"));
-        }
+        count_bound("resources of one node", list.len(), limits.resources)?;
         for r in list {
             r.closed(&["logical_id", "artifact", "kind", "base"])?;
             let logical = s(r, "logical_id")?;
@@ -398,7 +406,7 @@ pub fn with_plan<T>(
             }
             let base = match &r.field("base")?.kind {
                 Kind::Null => None,
-                Kind::String(s) if regen_core::portable_path(s) => Some(&paths[s.as_ref()]),
+                Kind::String(s) if regen_core::portable_path(s) => Some(&symbols[s.as_ref()].3),
                 _ => {
                     return Err(Error::invalid(
                         "resource_base",
@@ -409,7 +417,7 @@ pub fn with_plan<T>(
             resource_views.insert(
                 r.span.start,
                 Resource {
-                    logical_id: &paths[logical],
+                    logical_id: &symbols[logical].3,
                     artifact: get_artifact(r.field("artifact")?)?,
                     kind: resource_kind(r.field("kind")?)?,
                     base,
@@ -417,9 +425,7 @@ pub fn with_plan<T>(
             );
         }
         let ports = n.field("inputs")?.array()?;
-        if ports.len() > 1024 {
-            return Err(Error::limit("input ports"));
-        }
+        count_bound("input ports of one node", ports.len(), limits.artifacts)?;
         for p in ports {
             p.closed(&["artifact_id", "role"])?;
             id(p, "artifact_id")?;
@@ -427,14 +433,22 @@ pub fn with_plan<T>(
             port_views.insert(
                 p.span.start,
                 ArtifactPort {
-                    artifact_id: &ids[s(p, "artifact_id")?],
-                    role: &ids[s(p, "role")?],
+                    artifact_id: &symbols[s(p, "artifact_id")?].0,
+                    role: &symbols[s(p, "role")?].0,
                 },
             );
         }
         let expected = n.field("outputs")?.array()?;
-        if expected.is_empty() || expected.len() > 1024 {
-            return Err(Error::limit("expected outputs"));
+        count_bound(
+            "expected output roles of one node",
+            expected.len(),
+            limits.outputs,
+        )?;
+        if expected.is_empty() {
+            return Err(Error::invalid(
+                "expected_outputs",
+                "node has no expected output roles; declare at least one",
+            ));
         }
         for e in expected {
             e.closed(&["role", "kind", "minimum", "maximum", "media_profiles"])?;
@@ -496,15 +510,13 @@ pub fn with_plan<T>(
                 .collect::<Vec<_>>(),
         );
         let deps = n.field("depends_on")?.array()?;
-        if deps.len() > 4096 {
-            return Err(Error::limit("dependency count"));
-        }
+        count_bound("dependencies of one node", deps.len(), limits.dag_nodes)?;
         let mut refs = Vec::with_capacity(deps.len());
         for d in deps {
             if !regen_core::valid_id(d.string()?) {
                 return Err(Error::invalid("dependency_id", "invalid dependency ID"));
             }
-            refs.push(&ids[d.string()?]);
+            refs.push(&symbols[d.string()?].0);
         }
         dependencies.insert(n.span.start, refs);
         for e in n.field("outputs")?.array()? {
@@ -527,12 +539,12 @@ pub fn with_plan<T>(
                 format: ResourceSetFormat,
                 resolution: ResourceSetResolution,
                 resources: &resource_refs[&n.span.start],
-                closure_sha256: &digests[s(n.field("resources")?, "closure_sha256")?],
+                closure_sha256: &symbols[s(n.field("resources")?, "closure_sha256")?].2,
             },
         );
         for e in n.field("outputs")?.array()? {
-            let minimum = e.field("minimum")?.integer(1024)?;
-            let maximum = e.field("maximum")?.integer(1024)?;
+            let minimum = e.field("minimum")?.integer(limits.outputs)?;
+            let maximum = e.field("maximum")?.integer(limits.outputs)?;
             if minimum > maximum {
                 return Err(Error::invalid(
                     "output_cardinality",
@@ -542,7 +554,7 @@ pub fn with_plan<T>(
             expected_views.insert(
                 e.span.start,
                 ExpectedOutput {
-                    role: &ids[s(e, "role")?],
+                    role: &symbols[s(e, "role")?].0,
                     kind: output_kind(e.field("kind")?)?,
                     minimum,
                     maximum,
@@ -565,7 +577,7 @@ pub fn with_plan<T>(
     let mut node_views = Vec::with_capacity(nodes.len());
     for n in nodes {
         node_views.push(BuildNode {
-            id: &ids[s(n, "id")?],
+            id: &symbols[s(n, "id")?].0,
             kind: kind(n)?,
             operation: &operation_bindings[&n.span.start],
             inputs: &input_refs[&n.span.start],
@@ -586,8 +598,8 @@ pub fn with_plan<T>(
             ));
         }
         destination_views.push(InstallDestination {
-            artifact_id: &ids[s(d, "artifact_id")?],
-            relative_path: &paths[p],
+            artifact_id: &symbols[s(d, "artifact_id")?].0,
+            relative_path: &symbols[p].3,
         });
     }
     let input_views = inputs
@@ -602,5 +614,66 @@ pub fn with_plan<T>(
         nodes: &node_refs,
         destinations: &destination_refs,
         limits: &limits,
+    })
+}
+
+#[test]
+fn authored_plan_refuses_uncounted_units() -> Result<()> {
+    let bounded = Limits::bounded();
+    let bytes = serde_json::json!({
+        "format": "regen.build-plan/1", "inputs": [], "nodes": [], "destinations": [],
+        "limits": Limits { units: u64::MAX, ..bounded },
+    })
+    .to_string();
+    let document = Document::parse(bytes.as_bytes(), &bounded)?;
+    let error = with_plan(&document, |_| Ok(())).err();
+    assert!(error.is_some_and(
+        |e| e.message.contains("units outside selected positive bound")
+            && e.message.contains(&u64::MAX.to_string())
+    ));
+    Ok(())
+}
+
+#[test]
+fn descriptor_registration_refuses_uncounted_units() -> Result<()> {
+    let bounded = Limits::bounded();
+    let package = crate::PackageIdentity::from_bytes(
+        b"test",
+        bounded.stream_bytes,
+        &regen_core::NeverCancel,
+    )?;
+    crate::text::with_descriptor(&package, |base| {
+        let op = OperationDescriptor {
+            limits: &bounded.without_unit_ceiling(),
+            ..**base
+                .operations
+                .first()
+                .ok_or_else(|| Error::missing("descriptor operation"))?
+        };
+        let descriptor = AdapterDescriptor {
+            operations: &[&op],
+            ..*base
+        };
+        let bytes = crate::descriptor_json(&descriptor, bounded.control_bytes)?;
+        let identity = crate::ExecutionIdentity {
+            adapter_id: descriptor.id.0,
+            version: descriptor.version.0,
+            package: &package,
+            descriptor: &bytes,
+            runtime_closure: b"",
+        };
+        let error = crate::ProviderRegistry::default()
+            .register(
+                None,
+                &crate::text::TextProvider::new(&descriptor),
+                &identity,
+                &bounded,
+            )
+            .err();
+        assert!(error.is_some_and(
+            |e| e.message.contains("units outside selected positive bound")
+                && e.message.contains(&u64::MAX.to_string())
+        ));
+        Ok(())
     })
 }

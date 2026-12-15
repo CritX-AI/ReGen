@@ -1,12 +1,29 @@
 # Read-only graph projections
 
-`regen-core::graph` is browser-independent data, validation, bounded structural path selection and prerequisite-preserving projection. `regen-render` adds the optional `graph` feature, selecting the existing native HTML parser but not Tera, site routing, URL/IDNA, Graphviz, a browser runtime, networking, a scheduler or a store. No new crate or dependency is needed.
+Use `regen-core::graph` to find a shortest path and inspect the other inputs it
+requires. For example, a path from A to C can be one edge long even when C also
+needs B and A depends on an unavailable seed. Filtering the graph keeps those
+dependencies visible.
+
+Validation, bounded path selection and projection need no browser. Enable
+`graph` in `regen-render` for HTML and SVG. It uses the existing native HTML
+parser without adding a dependency on Tera, site routing, URL/IDNA, Graphviz,
+a browser runtime, networking, a scheduler or a store.
 
 ## Identity and meaning
 
 A `Graph` declares exactly one layer: capability, planned artifact DAG, observed lineage, domain state or engine-owned observations. Node subjects must match that layer. Engine observations retain their owner binding, exact observation artifact and native ID; ReGen does not turn them into effects or grants. Domain/capability/engine cycles are bounded data, not scheduling instructions. Artifact derivation/dependency cycles reject. Explicit reference relations may cycle, but cannot carry conversion evidence or prerequisites and are excluded from conversion-path traversal and DAG ordering.
 
-Subject `Node.id`, `Transformation.id`, `Edge.id`, input/output port IDs and evidence IDs are explicit identities, never content hashes. Artifact metadata can be identical for two distinct occurrence nodes. No digest-based merging occurs. A first-class transformation occurrence is carried by its participating port edges; repeated use of its ID requires exactly the same operation, profile, ordered resources, loss declarations and capability constraints. Its identity cannot collide with a subject occurrence. The selected node cap covers subject plus distinct transformation occurrences.
+Assign explicit `Node.id`, `Transformation.id`, `Edge.id`, input/output port IDs
+and evidence IDs. These identify occurrences, not content. Two occurrences can
+share every artifact metadata field without merging.
+
+Participating port edges identify their transformation. Reuse its ID only for
+the same operation, profile, ordered resources, loss declarations and capability
+constraints. The ID cannot collide with a subject occurrence. Count both
+subjects and distinct transformations against the selected node cap.
+
+### Interpret supplied findings
 
 Relations distinguish derivation, configuration, template, model, policy and reference edges. The graph layer supplies the planned/observed distinction; changing the display filter never changes it. Capability constraints for inverse, comparator and qualification each retain available/unavailable/unknown/unsupported status, an explicitly nullable exact binding and an explanation. Available constraints require a binding, but even that is a declaration, not an independent qualification result.
 
@@ -18,11 +35,36 @@ Graph metadata refers to artifact bytes; validation checks identities and applic
 
 `Bounds::selected(&limits)` derives positive population, total-text and work bounds from existing caller-selected `Limits`. Validation checks cancellation before indexing, unique occurrence/edge/evidence identities, endpoint/prerequisite closure, exact bindings, text limits and artifact DAG acyclicity. Traversals are iterative. Indexes and queues are bounded; there is no recursive or exponential all-path enumeration. Ordered indexes introduce logarithmic lookup/sort costs, not hidden all-pairs scans. Work exhaustion or cancellation is an error, never a seemingly complete result.
 
-`Validated::path(from, to, max_hops, cancellation)` selects one shortest directed derivation/dependency path, tie-breaking by stable edge ID. `selected` carries **separate inventories**: `chain_edges` is the shortest chain in traversal order; `required_edges` and `required_occurrences` are the complete declared conjunctive obligation inventory in stable ID order; `prerequisites` lists every additional explicit prerequisite relation by edge, occurrence and target. Required-edge order is not an execution order. There is no ambiguous/deprecated `edges` path field.
+`Validated::path(from, to, max_hops, cancellation)` selects one shortest
+directed derivation or dependency path, breaking ties by stable edge ID.
+Read the separate inventories in `selected` according to the question:
+
+| Question | Inventory |
+| --- | --- |
+| Which edges connect the endpoints? | `chain_edges` in traversal order |
+| What does that chain require? | `required_edges` and `required_occurrences` in stable ID order, not execution order |
+| Which extra prerequisites were declared? | `prerequisites` by edge, occurrence and target |
+
+There is no combined `edges` path field.
+
+### Determine which prerequisites count
 
 For planned/observed artifact lanes, `closure_scope: artifact_ancestors` includes every non-reference incoming edge and explicit prerequisite of every chain/required occurrence, recursively including off-chain prerequisites and their upstream ancestors. Thus a shortest chain A→C does not hide B→C or an unavailable seed→A. The required occurrence inventory includes available as well as unknown/unavailable/unsupported occurrences; `unavailable` and capability-constraint gaps are separate summaries over that same required population. Artifact cycles reject before any selected path is returned.
 
-For capability/domain/engine lanes, `closure_scope: path_obligations` includes only the chosen transitions and their explicit prerequisites; unrelated incoming alternatives are not conjunctive build requirements. Bounded cycles terminate through visited-node traversal, and reference edges never become conversion paths or required execution edges. A same-source/target path can have an empty chain but still carry artifact ancestor obligations. `unreachable` and `hop_bound` are distinct closed results, not selected paths with fabricated or partial inventories. Cancellation/work exhaustion rejects the entire result, including during closure collection. Every selected path says `admissibility: not_evaluated`; none of these inventories establishes execution, undeclared completeness, reversibility or authority.
+For capability, domain and engine layers, `closure_scope: path_obligations`
+includes only the chosen transitions and their explicit prerequisites. Other
+incoming edges represent alternatives. Tracking visited nodes bounds traversal
+through cycles. Reference edges never become conversion paths or required
+execution edges.
+
+A path from an artifact to itself can have an empty chain and still require
+ancestors. Distinguish `unreachable` from `hop_bound`: neither returns a
+selected path or partial inventory. Cancellation or work exhaustion rejects
+the entire result, even during closure collection. Every selected path reports
+`admissibility: not_evaluated`. The inventories establish neither execution nor
+reversibility, authority or completeness beyond the declarations.
+
+### Filter without losing prerequisite identities
 
 Required-edge rows in both HTML views retain exact endpoints, source/destination ports, relation type and transformation occurrence, even for an edge hidden from the selected overview. They link to the full ledger without relying on that link for printed prerequisite topology. The validated graph retains its existing edge-identity admission index as an ID→edge lookup, avoiding repeated whole-graph scans or a second renderer index.
 
@@ -30,9 +72,21 @@ Required-edge rows in both HTML views retain exact endpoints, source/destination
 
 ## Reading the projection
 
-The screen presents the supplementary occurrence overview and compact projection counts before the exact occurrence/relationship ledger and the full bounded-path inventories. Native in-page links reach the overview, ledger and path/prerequisites directly. The source graph and receipt downloads remain in the footer. There is one ledger, not a second compact dataset; the All occurrences link still expands a filtered projection.
+Use the in-page links to move from the overview and projection counts to the
+occurrence and relationship ledger or directly to the path and prerequisites.
+**All occurrences** expands the filtered projection of the same ledger. The
+footer links to the source graph and receipts.
 
-Exact artifact metadata, model/capability/engine bindings, operation/profile/resource bindings and evidence applicability bodies use native `<details>` / `<summary>` disclosures, closed initially. Occurrence labels, IDs, availability and boundary incoming counts stay outside disclosures, as do edge identities, endpoints, ports, relation types, transformation occurrence IDs, additional prerequisite links, declared losses and capability statuses/explanations. Each supplied evidence finding and its dimension remain visible in its disclosure summary, including failed, unknown and unsupported findings; missing coverage and round-trip dimensions remain explicitly unknown. No finding is nested beneath a closed metadata disclosure. Absence of loss declarations does not mean lossless.
+Open the native `<details>` / `<summary>` disclosures for artifact metadata,
+model, capability and engine bindings, operation profiles, resources and
+evidence applicability. With disclosures closed, you can still read occurrence
+labels, IDs, availability and incoming boundary counts. Edges show their IDs,
+endpoints, ports, relation types, transformation IDs, extra prerequisites,
+declared losses and capability statuses with explanations.
+
+Each evidence summary shows the dimension and finding, including failures,
+unknowns and unsupported cases. Missing coverage and round-trip dimensions
+remain unknown. An empty loss declaration does not mean lossless.
 
 The path section is not collapsed. Its shortest chain, unavailable prerequisite closure and capability gaps remain distinct from the complete conjunctive obligation inventory. Required occurrences, exact required edge topology and additional prerequisite relations stay rendered in both full and filtered HTML, independently of the overview. Stable occurrence/edge anchors remain outside closed content, so native links never depend on opening a disclosure.
 
@@ -51,6 +105,8 @@ The new leaf contracts are explicitly versioned, not additions to the frozen com
 Supply the exact common schema, profile inventory and all three graph schemas as schema resources. Their references are only to those supplied resources and local definitions. Schema IDs never authorize fetching. The host owns selected-schema admission and exact closure resolution. Duplicate-key JSON is rejected by the existing source-aware JSON parser before serde decoding.
 
 Render configuration selects `bounds`, `selected` subject IDs and required-nullable `path`. The provider accepts one exact graph-data operand plus an exact config artifact. It checks the complete output declaration set and finishes graph/render validation **before** beginning any stream.
+
+### Match the report to the installed payloads
 
 `plan_outputs()` predeclares these five outputs:
 
@@ -78,9 +134,32 @@ cargo run -p regen-render --no-default-features --features graph --example graph
 
 These commands produce local evidence for the selected source and feature set; they do not grant release acceptance.
 
-The executable refuses an existing directory, observes its actual executable package bytes, writes explicit physical source/schema/config/declaration files, opens their held handles with `HostRoot::open_artifacts`, and supplies a caller-named `payload-spool` via `HostRoot::payload_store`. It composes the ordinary provider registry, evaluates the ordinary BuildPlan, compares every report receipt against `AcceptedArtifact::read_bytes`/`read_at`, installs with the ordinary host and compares installed bytes. It emits `evaluation.json`, `final-inventory.json`, source and observation inventories and actual negative-case graph bytes/results. There is no implicit assurance temp directory or obsolete capture API.
+Choose a new directory; the executable refuses an existing one. It observes
+its own package bytes, writes the source, schema, configuration and declaration
+files, opens them with `HostRoot::open_artifacts` and supplies a caller-named
+`payload-spool` via `HostRoot::payload_store`.
 
-The sample executes local byte concatenation A and B to C. A and B deliberately share complete artifact metadata but have different occurrence IDs and destination input ports. Selecting C keeps A/B as boundaries and reports the hidden upstream seed edge/count. Its path reports shortest `chain_edges: [A-C]` separately from `required_edges: [A-C, B-C, seed-A]`, `required_occurrences: [A, B, C, seed]` and the A-C/B-C additional prerequisite relations; the seed remains explicitly unavailable even in the selected view. Coverage is explicitly unknown; an actual example byte comparison against an inverse missing a trailing newline is failed. Separate negative graphs preserve an artifact cycle and equal-content occurrence substitution. Hop exhaustion and missing directed paths remain separate results. Tests also cover off-chain prerequisite ancestors, same-endpoint paths, domain/engine cycle restrictions, reference exclusion, stable inventories under source reordering and cancellation during closure collection.
+The example registers the provider, evaluates the ordinary BuildPlan and
+compares every report receipt with `AcceptedArtifact::read_bytes`/`read_at`.
+It then installs through the ordinary host and compares the installed bytes.
+Inspect `evaluation.json`, `final-inventory.json`, the source and observation
+inventories and the negative-case graphs and results.
+
+### Compare the shortest chain with the required inputs
+
+The sample concatenates A and B to produce C. A and B share complete artifact
+metadata but have different occurrence IDs and destination input ports.
+Selecting C keeps both boundaries and reports the hidden upstream seed edge
+and count. Compare `chain_edges: [A-C]` with `required_edges: [A-C, B-C, seed-A]`,
+`required_occurrences: [A, B, C, seed]` and the A-C/B-C prerequisite relations.
+The seed remains unavailable even in the selected view.
+
+Coverage is unknown. The inverse omits a trailing newline, so its byte
+comparison fails. Separate negative graphs preserve an artifact cycle and
+an equal-content occurrence substitution. Tests distinguish hop exhaustion
+from a missing directed path and cover off-chain ancestors, same-endpoint
+paths, domain and engine cycle restrictions, reference exclusion, stable
+inventories under source reordering and cancellation during closure collection.
 
 **Check it.** Open the installed `graph/index.html` and `graph/filtered.html`: keyboard-only links/disclosures and skip link; selected/full filter navigation; exact A/B occurrences and boundary counts; failed/unknown evidence; 320px layout and zoom; offline/no-JS navigation; print preview with all disclosure contents. The HTML ledger is complete without SVG, script or network resources. The SVG is hidden at narrow widths and in print, not substituted for the ledger. Labels and arbitrary URI-like strings are escaped inert text; only renderer-owned relative/fragment links are active. No evidence URI is executed, fetched or turned into an editor command.
 

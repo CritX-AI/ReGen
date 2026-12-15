@@ -6,7 +6,7 @@ Run from a new directory holding a copy of `examples/transformations/inputs/toml
 {"number":9007199254740993,"enabled":false,"name":"Delta"}
 ```
 
-Every value below is checked by `examples/commands.json` (the `expect` and `prints` members) and every call by `examples/calls.json`, against the built binary.
+Leave `REGEN_EVIDENCE` unset for the default examples. The [command examples](commands.json) name expected files and values. The [tool calls](calls.json) use a rooted server for files or supply the same input bytes inline.
 
 ## 1. Ask the build
 
@@ -18,7 +18,7 @@ Every value below is checked by `examples/commands.json` (the `expect` and `prin
 regen convert --from json --to toml --input input.json --output converted
 ```
 
-prints `Installed converted/result.toml` and installs the three format records beside it. `result.toml`:
+The default `none` installs only `converted/result.toml`:
 
 ```toml
 "number" = 9007199254740993
@@ -26,7 +26,7 @@ prints `Installed converted/result.toml` and installs the three format records b
 "name" = "Delta"
 ```
 
-The 17-digit integer keeps every digit. `regen_convert` with `{"from": "json", "to": "toml", "source": {"file": "input.json"}}` returns the same output as `output.content`, and each record by the digest of the installed file.
+The 16-digit integer keeps every digit. With a rooted server, `regen_convert` with `{"from":"json","to":"toml","source":{"file":"input.json"},"detail":"full"}` returns the text in `output.content`. For per-unit records use `regen convert --from json --to toml --input input.json --output recorded --evidence complete --json`, then `regen evidence read recorded/regen-evidence.zip format-dispositions.json --expand`.
 
 ## 3. Measure
 
@@ -37,7 +37,7 @@ regen measure --from json --to toml --input input.json --output measured --inver
 prints one line of counts:
 
 ```text
-Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 71 units not carried; restored: bytes; 9 of 16 rules exercised. Installed measured/regen-metrics.json.
+Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 71 units not carried; restored: bytes; 9 of 16 rules exercised. Installed measured/regen-metrics.json. Evidence none from the default: no record kept.
 ```
 
 How to read it, from the record:
@@ -67,4 +67,4 @@ A copy of `examples/transformations/inputs/null.json`, `{"nested":[null]}`, as `
 regen measure --from json --to toml --input null.json --output refused --json
 ```
 
-exits 3 and installs nothing. The failure document says `disposition: unsupported`, carries the adapter's `json_toml_null` ("JSON null has no native TOML value") with the span 11 to 12 of the input, the record of the stop under `metrics`, and `next: {"action": "fix_input"}`. `regen_measure` with the same file returns the same document with `isError: true`.
+The command exits 3 and installs nothing. Expect `disposition: unsupported`, `json_toml_null` at byte offset 11, the stopped measurement under `metrics` and `next: {"action":"fix_input"}`. `regen_measure` reports the refusal with `isError: true`. Do not replace null with an empty string.

@@ -1,0 +1,20 @@
+source = "junit"
+dialect = "junit"
+# pytest -o junit_family=xunit1 writes zero-based test lines; the default xunit2 omits them.
+# For another producer, compare one reported line with the test definition. Use 1 if one-based.
+junit_line_base = 0
+# Keep every reported testcase, including cases without an explicit outcome.
+# This capture does not establish that the tool ran every test or reported every result.
+rows = "$[*]"
+
+[fields]
+suite = { select = "suite:string", optional = true }
+case = "name:string"
+class = { select = "classname:string", optional = true }
+time = { select = "time:string", optional = true }
+outcome = { select = "kind:string", optional = true, translate = { failure = "failed", error = "error", skipped = "skipped" } }
+text = { select = "message:string", optional = true }
+type = { select = "type:string", optional = true }
+body = { select = "body:string", optional = true }
+file = { select = "file:string", optional = true }
+line = { select = "line:string", optional = true }

@@ -12,6 +12,9 @@ use regen_core::{Error, Result, contracts::Limits};
 
 pub const FORMAT: &str = "regen.requirements-mapping/1";
 pub const RECORDS_FORMAT: &str = "regen.records-mapping/1";
+pub const TABLE_FORMAT: &str = "regen.records-mapping/2";
+mod table;
+pub(crate) use table::{EmptyId, Table};
 /// The refusal of a document that is not the mapping its conversion reads.
 pub const INVALID: &str = "requirements_mapping";
 pub const RECORDS_INVALID: &str = "records_mapping";
@@ -41,7 +44,10 @@ impl Reader {
         }) {
             return Err(Error::invalid(
                 self.code,
-                format!("{what} holds no member {:?}", unknown.key),
+                format!(
+                    "{what} holds no member {}",
+                    crate::source::sample(&unknown.key)
+                ),
             )
             .at(unknown.key_span.start));
         }
@@ -55,11 +61,19 @@ impl Reader {
     }
     /// A name of 1 to `maximum` characters.
     fn name(&self, node: &Node<'_>, what: &str, maximum: usize) -> Result<String> {
-        let text = self.string(node, what)?;
-        if text.is_empty() || text.chars().count() > maximum {
-            return self.bad(node, format!("{what} has 1 to {maximum} characters"));
+        let Ok(text) = node.string() else {
+            return self.bad(node, format!("{what} is a string"));
+        };
+        if text.is_empty() || text.chars().nth(maximum).is_some() {
+            return self.bad(
+                node,
+                format!(
+                    "{what} must have 1 to {maximum} characters, got {}",
+                    crate::source::sample(text)
+                ),
+            );
         }
-        Ok(text)
+        Ok(text.to_owned())
     }
     /// The lexeme of a JSON number; of an integer where `integer`.
     fn number(&self, node: &Node<'_>, what: &str, integer: bool) -> Result<String> {
@@ -494,6 +508,7 @@ pub struct Set {
     /// The members of a record with their roles, in the order the mapping names them: the order a record is written in.
     pub members: Vec<(String, Role)>,
     pub document: Option<Placement>,
+    pub(crate) table: Option<Table>,
 }
 impl Set {
     pub fn role(&self, member: &str) -> Option<&Role> {
@@ -515,9 +530,204 @@ pub struct Records {
     pub sets: Vec<Set>,
     /// The minted types the mapping places, in its order.
     pub minted: Vec<(String, Option<Placement>)>,
+    /// Exact pointers of unselected subtrees a table mapping explicitly discards.
+    pub(crate) exclude: Vec<String>,
+}
+impl Reader {
+    fn link(&self, node: &Node<'_>, table: bool) -> Result<LinkMember> {
+        self.object(
+            node,
+            "a link member",
+            Some(&["type", "direction", "endpoints"]),
+        )?;
+        let (Some(kind), Some(direction)) = (node.get("type"), node.get("direction")) else {
+            return self.bad(node, "a link member states its type and its direction");
+        };
+        let incoming = match direction.string().ok() {
+            Some("incoming") => true,
+            Some("outgoing") => false,
+            _ => return self.bad(direction, "direction is outgoing or incoming"),
+        };
+        let endpoints = match node.get("endpoints") {
+            None => Endpoints::Bare,
+            Some(e) if e.string().ok() == Some("existing") => Endpoints::Existing,
+            Some(e) if table => return self.bad(e, "use endpoints: existing, or omit endpoints for a bare reference; a table never mints identifiers"),
+            Some(e) => match self.object(e, "endpoints", Some(&["mint"]))? {
+                [mint] => Endpoints::Mint(self.name(&mint.value, "endpoints.mint", 64)?),
+                _ => return self.bad(e, "endpoints names the type to mint"),
+            }
+        };
+        Ok(LinkMember {
+            kind: self.name(kind, "the type of a link member", 64)?,
+            incoming,
+            endpoints,
+        })
+    }
+
+    fn columns(
+        &self,
+        field: &Member<'_>,
+        members: &mut Vec<(String, Role)>,
+        table: Option<&mut Table>,
+    ) -> Result<()> {
+        let value = &field.value;
+        let is_table = table.is_some();
+        let mut add = |name: String, role, node: &Node<'_>| {
+            if name.is_empty()
+                || !is_table && name.chars().count() > 64
+                || members.iter().any(|(other, _)| *other == name)
+            {
+                return self.bad(
+                    node,
+                    format!(
+                        "invalid or repeated column {}; use a distinct nonempty header{}",
+                        crate::source::sample(&name),
+                        if is_table {
+                            ""
+                        } else {
+                            " of at most 64 characters"
+                        }
+                    ),
+                );
+            }
+            members.push((name, role));
+            Ok(())
+        };
+        match field.key.as_ref() {
+            "id" | "title" | "text" => {
+                let role = match field.key.as_ref() {
+                    "id" => Role::Id,
+                    "title" => Role::Title,
+                    _ => Role::Text,
+                };
+                if role == Role::Id || !matches!(value.kind, Kind::Null) {
+                    add(self.string(value, &field.key)?, role, value)?;
+                }
+            }
+            "exclude" => {
+                let Kind::Array(names) = &value.kind else {
+                    return self.bad(value, "exclude is a list of member names");
+                };
+                for node in names {
+                    add(self.string(node, "exclude")?, Role::Excluded, node)?;
+                }
+            }
+            "links" => {
+                for link in self.object(value, "links", None)? {
+                    add(
+                        link.key.to_string(),
+                        Role::Link(self.link(&link.value, table.is_some())?),
+                        &link.value,
+                    )?;
+                }
+            }
+            "attributes" if table.is_some() => {
+                return self.bad(
+                    value,
+                    "declare each named field as \"field_name\": {\"column\": \"Header\"}",
+                );
+            }
+            "attributes" => {
+                for attr in self.object(value, "attributes", None)? {
+                    let kind = match attr.value.string().ok() {
+                        Some("string") => AttributeKind::String,
+                        Some("text") => AttributeKind::Text,
+                        Some("integer") => AttributeKind::Integer,
+                        Some("real") => AttributeKind::Real,
+                        Some("boolean") => AttributeKind::Boolean,
+                        Some("date") => AttributeKind::Date,
+                        Some("list") => AttributeKind::List,
+                        _ => return self.bad(
+                            &attr.value,
+                            "an attribute is a string, text, integer, real, boolean, date or list",
+                        ),
+                    };
+                    add(attr.key.to_string(), Role::Attribute(kind), &attr.value)?;
+                }
+            }
+            key => {
+                let Some(table) = table else {
+                    return self.bad(value, format!("a set holds no member {key:?}"));
+                };
+                if key == "empty_id" {
+                    table.read_policy(self, value)?;
+                } else if key == "description_style" {
+                    table.literal = match value.string().ok() {
+                        Some("literal") => true,
+                        Some("auto") => false,
+                        _ => return self.bad(value, "description_style is auto or literal"),
+                    };
+                } else {
+                    let name = table.field(self, key, value)?;
+                    add(name, Role::Attribute(AttributeKind::String), value)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn placement(&self, node: &Node<'_>) -> Result<Placement> {
+        self.object(node, "document", Some(&["id", "title"]))?;
+        Ok(Placement {
+            id: node
+                .get("id")
+                .map(|v| self.name(v, "document.id", 200))
+                .transpose()?,
+            title: node
+                .get("title")
+                .map(|v| self.string(v, "document.title"))
+                .transpose()?,
+        })
+    }
+
+    fn set(&self, entry: &Node<'_>, is_table: bool) -> Result<Set> {
+        let mut table = is_table.then(Table::default);
+        let (mut records, mut kind, mut members, mut document) = (None, None, Vec::new(), None);
+        for field in self.object(entry, "a set", None)? {
+            let value = &field.value;
+            match field.key.as_ref() {
+                "records" => {
+                    let pointer = self.string(value, "records")?;
+                    if !(pointer.is_empty() || pointer.starts_with('/')) {
+                        return self.bad(value, "records is a JSON pointer: empty, or reference tokens that each start with /");
+                    }
+                    records = Some(
+                        pointer
+                            .split('/')
+                            .skip(1)
+                            .map(|p| p.replace("~1", "/").replace("~0", "~"))
+                            .collect(),
+                    );
+                }
+                "type" => kind = Some(self.name(value, "type", 64)?),
+                "document" => document = Some(self.placement(value)?),
+                _ => self.columns(field, &mut members, table.as_mut())?,
+            }
+        }
+        let (Some(records), Some(kind)) = (records, kind) else {
+            return self.bad(entry, "a set states records, type and id");
+        };
+        if !members.iter().any(|(_, role)| *role == Role::Id) {
+            return self.bad(entry, "a set states records, type and id");
+        }
+        if let Some(table) = &table {
+            table.validate(self, entry, &members)?;
+        }
+        Ok(Set {
+            records,
+            kind,
+            members,
+            document,
+            table,
+        })
+    }
 }
 impl Records {
     pub fn parse(bytes: &[u8], limits: &Limits) -> Result<Self> {
+        Self::read(bytes, limits, RECORDS_FORMAT)
+    }
+    pub(crate) fn read(bytes: &[u8], limits: &Limits, format: &str) -> Result<Self> {
+        let is_table = format == TABLE_FORMAT;
         let reader = Reader {
             code: RECORDS_INVALID,
         };
@@ -526,30 +736,23 @@ impl Records {
         reader.object(
             root,
             "the records mapping",
-            Some(&["format", "sets", "minted"]),
+            Some(if is_table {
+                &["format", "sets", "exclude"]
+            } else {
+                &["format", "sets", "minted"]
+            }),
         )?;
-        if root.get("format").and_then(|format| format.string().ok()) != Some(RECORDS_FORMAT) {
+        let supplied = root.get("format").and_then(|node| node.string().ok());
+        if supplied != Some(format) {
             return reader.bad(
                 root,
-                format!("the mapping of a record conversion is a {RECORDS_FORMAT} document"),
+                if supplied == Some(TABLE_FORMAT) {
+                    format!("{TABLE_FORMAT} belongs to json-table-to-requirements, a forward-only conversion with no inverse")
+                } else {
+                    format!("the mapping of a record conversion is a {format} document")
+                },
             );
         }
-        let placement = |node: &Node<'_>, what: &str| -> Result<Placement> {
-            let mut placement = Placement::default();
-            for field in reader.object(node, what, Some(&["id", "title"]))? {
-                match field.key.as_ref() {
-                    "id" => {
-                        placement.id =
-                            Some(reader.name(&field.value, &format!("{what}.id"), 200)?)
-                    }
-                    _ => {
-                        placement.title =
-                            Some(reader.string(&field.value, &format!("{what}.title"))?)
-                    }
-                }
-            }
-            Ok(placement)
-        };
         let Some(Kind::Array(entries)) = root.get("sets").map(|sets| &sets.kind) else {
             return reader.bad(root, "the records mapping lists its sets");
         };
@@ -558,199 +761,51 @@ impl Records {
         }
         let mut sets = Vec::new();
         for entry in entries {
-            let (mut records, mut kind, mut members, mut document) =
-                (None, None, Vec::<(String, Role)>::new(), None);
-            for field in reader.object(
-                entry,
-                "a set",
-                Some(&[
-                    "records",
-                    "type",
-                    "id",
-                    "title",
-                    "text",
-                    "attributes",
-                    "links",
-                    "exclude",
-                    "document",
-                ]),
-            )? {
-                let value = &field.value;
-                let name = |members: &mut Vec<(String, Role)>,
-                            node: &Node<'_>,
-                            role: Role|
-                 -> Result<()> {
-                    let member = reader.name(
-                        node,
-                        &format!("the member a set names as {}", field.key),
-                        64,
-                    )?;
-                    if members.iter().any(|(other, _)| *other == member) {
-                        return reader
-                            .bad(node, format!("the set names the member {member:?} twice"));
-                    }
-                    members.push((member, role));
-                    Ok(())
-                };
-                match field.key.as_ref() {
-                    "records" => {
-                        let pointer = reader.string(value, "records")?;
-                        if !(pointer.is_empty() || pointer.starts_with('/')) {
-                            return reader.bad(value, "records is a JSON pointer: empty, or reference tokens that each start with /");
-                        }
-                        let tokens: Vec<String> = pointer
-                            .split('/')
-                            .skip(1)
-                            .map(|token| token.replace("~1", "/").replace("~0", "~"))
-                            .collect();
-                        records = Some(tokens);
-                    }
-                    "type" => kind = Some(reader.name(value, "type", 64)?),
-                    "id" => name(&mut members, value, Role::Id)?,
-                    "title" => {
-                        if !matches!(value.kind, Kind::Null) {
-                            name(&mut members, value, Role::Title)?
-                        }
-                    }
-                    "text" => {
-                        if !matches!(value.kind, Kind::Null) {
-                            name(&mut members, value, Role::Text)?
-                        }
-                    }
-                    "attributes" => {
-                        for attribute in reader.object(value, "attributes", None)? {
-                            let kind = match reader.string(&attribute.value, "the kind of an attribute")?.as_str() {
-                            "string" => AttributeKind::String, "text" => AttributeKind::Text, "integer" => AttributeKind::Integer, "real" => AttributeKind::Real, "boolean" => AttributeKind::Boolean, "date" => AttributeKind::Date, "list" => AttributeKind::List,
-                            _ => return reader.bad(&attribute.value, "an attribute is a string, text, integer, real, boolean, date or list"),
-                        };
-                            if attribute.key.is_empty()
-                                || attribute.key.chars().count() > 64
-                                || members.iter().any(|(other, _)| *other == attribute.key)
-                            {
-                                return reader.bad(&attribute.value, format!("the set names the member {:?} twice, or the name has not 1 to 64 characters", attribute.key));
-                            }
-                            members.push((attribute.key.to_string(), Role::Attribute(kind)));
-                        }
-                    }
-                    "links" => {
-                        for link in reader.object(value, "links", None)? {
-                            let (mut kind, mut incoming, mut endpoints) =
-                                (None, None, Endpoints::Bare);
-                            for part in reader.object(
-                                &link.value,
-                                "a link member",
-                                Some(&["type", "direction", "endpoints"]),
-                            )? {
-                                match part.key.as_ref() {
-                                    "type" => {
-                                        kind = Some(reader.name(
-                                            &part.value,
-                                            "the type of a link member",
-                                            64,
-                                        )?)
-                                    }
-                                    "direction" => {
-                                        incoming = Some(
-                                            match reader.string(&part.value, "direction")?.as_str()
-                                            {
-                                                "incoming" => true,
-                                                "outgoing" => false,
-                                                _ => {
-                                                    return reader.bad(
-                                                        &part.value,
-                                                        "direction is outgoing or incoming",
-                                                    );
-                                                }
-                                            },
-                                        )
-                                    }
-                                    _ => {
-                                        endpoints = match &part.value.kind {
-                                            Kind::String(word) if word == "existing" => {
-                                                Endpoints::Existing
-                                            }
-                                            Kind::Object(_) => match reader.object(
-                                                &part.value,
-                                                "endpoints",
-                                                Some(&["mint"]),
-                                            )? {
-                                                [mint] => Endpoints::Mint(reader.name(
-                                                    &mint.value,
-                                                    "endpoints.mint",
-                                                    64,
-                                                )?),
-                                                _ => {
-                                                    return reader.bad(
-                                                        &part.value,
-                                                        "endpoints names the type to mint",
-                                                    );
-                                                }
-                                            },
-                                            _ => return reader.bad(
-                                                &part.value,
-                                                "endpoints is existing or names the type to mint",
-                                            ),
-                                        }
-                                    }
-                                }
-                            }
-                            let (Some(kind), Some(incoming)) = (kind, incoming) else {
-                                return reader.bad(
-                                    &link.value,
-                                    "a link member states its type and its direction",
-                                );
-                            };
-                            if link.key.is_empty()
-                                || link.key.chars().count() > 64
-                                || members.iter().any(|(other, _)| *other == link.key)
-                            {
-                                return reader.bad(&link.value, format!("the set names the member {:?} twice, or the name has not 1 to 64 characters", link.key));
-                            }
-                            members.push((
-                                link.key.to_string(),
-                                Role::Link(LinkMember {
-                                    kind,
-                                    incoming,
-                                    endpoints,
-                                }),
-                            ));
-                        }
-                    }
-                    "exclude" => {
-                        let Kind::Array(names) = &value.kind else {
-                            return reader.bad(value, "exclude is a list of member names");
-                        };
-                        for node in names {
-                            name(&mut members, node, Role::Excluded)?;
-                        }
-                    }
-                    _ => document = Some(placement(value, "document")?),
-                }
+            let set = reader.set(entry, is_table)?;
+            if is_table
+                && sets.iter().any(|other: &Set| {
+                    other.records.starts_with(&set.records)
+                        || set.records.starts_with(&other.records)
+                })
+            {
+                return reader.bad(
+                    entry,
+                    "each table set selects a separate array; the records pointers overlap",
+                );
             }
-            let (Some(records), Some(kind)) = (records, kind) else {
-                return reader.bad(entry, "a set states records, type and id");
-            };
-            if !members.iter().any(|(_, role)| *role == Role::Id) {
-                return reader.bad(entry, "a set states records, type and id");
-            }
-            sets.push(Set {
-                records,
-                kind,
-                members,
-                document,
-            });
+            sets.push(set);
         }
         let mut minted = Vec::new();
         if let Some(node) = root.get("minted") {
             for member in reader.object(node, "minted", None)? {
                 let mut document = None;
                 for field in reader.object(&member.value, "a minted type", Some(&["document"]))? {
-                    document = Some(placement(&field.value, "document")?);
+                    document = Some(reader.placement(&field.value)?);
                 }
                 minted.push((member.key.to_string(), document));
             }
         }
-        Ok(Self { sets, minted })
+        let mut exclude = Vec::new();
+        if let Some(node) = root.get("exclude") {
+            let Kind::Array(paths) = &node.kind else {
+                return reader.bad(
+                    node,
+                    "exclude lists JSON pointers outside the selected arrays",
+                );
+            };
+            for path in paths {
+                let pointer = reader.string(path, "an excluded pointer")?;
+                if !pointer.starts_with('/') {
+                    return reader.bad(path, "an excluded pointer starts with /");
+                }
+                exclude.push(pointer);
+            }
+        }
+        Ok(Self {
+            sets,
+            minted,
+            exclude,
+        })
     }
     /// The records mapping a run binds: a record conversion reads nothing without one.
     pub fn of(context: &Context<'_>, limits: &Limits) -> Result<Self> {

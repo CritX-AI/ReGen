@@ -149,7 +149,8 @@
       ],
       "level": "basic",
       "contexts": [
-        "assurance-case.md"
+        "assurance-cases.md",
+        "qualification.md"
       ],
       "forms": {
         "plural": [
@@ -167,7 +168,8 @@
       ],
       "level": "basic",
       "contexts": [
-        "assurance-case.md"
+        "assurance-cases.md",
+        "qualification.md"
       ],
       "forms": {
         "plural": [
@@ -185,7 +187,8 @@
       ],
       "level": "basic",
       "contexts": [
-        "assurance-case.md"
+        "assurance-cases.md",
+        "qualification.md"
       ],
       "forms": {
         "plural": [

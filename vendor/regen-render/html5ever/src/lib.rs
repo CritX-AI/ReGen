@@ -13,6 +13,8 @@
 #![allow(unused_parens)]
 #![warn(unreachable_pub)]
 
+//! [ReGen](https://regen.critx.ai/) is published as several crates; this is the library for HTML5 parsing (an html5ever fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+
 pub use driver::{parse_document, parse_fragment, ParseOpts, Parser};
 pub use markup5ever::*;
 

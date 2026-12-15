@@ -5,28 +5,38 @@
   const forced = matchMedia('(forced-colors: active)');
   const print = matchMedia('print');
   const documentation = document.documentElement.hasAttribute('data-documentation-reading');
-  const defaults = { theme: document.documentElement.dataset.theme, spacing: 'standard', focus: false };
-  let reading = { ...defaults };
+  // Inspection requires the original elements, including the landing title,
+  // wordmark and card attributes, to remain identical to their native report.
+  const marker = document.lastChild;
+  const inspectSource = marker?.nodeType === Node.COMMENT_NODE && marker.data.startsWith('regen-source-binding/1 ');
+  const decorateProse = documentation && !inspectSource;
+  const defaults = { theme: document.documentElement.dataset.theme, spacing: 'standard', focus: false, motion: true };
   const key = 'critx.documentation.reading.v1';
-  if (documentation) {
-    try {
-      const value = JSON.parse(sessionStorage.getItem(key));
-      if (value && ['system', 'dark', 'light'].includes(value.theme)
-          && ['standard', 'relaxed'].includes(value.spacing)
-          && typeof value.focus === 'boolean') {
-        reading = { theme: value.theme, spacing: value.spacing, focus: value.focus };
-        if (reading.theme === 'system') reading.theme = defaults.theme;
-      }
-    } catch {}
-  }
+  const loadReading = fallback => {
+    if (documentation) {
+      try {
+        const value = JSON.parse(sessionStorage.getItem(key));
+        if (value && ['system', 'dark', 'light'].includes(value.theme)
+            && ['standard', 'relaxed'].includes(value.spacing)
+            && typeof value.focus === 'boolean') {
+          return { theme: value.theme === 'system' ? defaults.theme : value.theme,
+            spacing: value.spacing, focus: value.focus, motion: value.motion !== false };
+        }
+      } catch { if (fallback) return fallback; }
+    }
+    return { ...defaults };
+  };
+  let reading = loadReading();
+  const motionChoice = document.querySelector('.motion-choice input[name="motion"]');
   const refresh = [];
   const updateAll = () => refresh.forEach(update => update());
   const applyReading = () => {
     if (!documentation) return;
     const root = document.documentElement;
-    root.dataset.theme = reading.theme;
-    root.dataset.readingSpacing = reading.spacing;
-    root.dataset.readingFocus = String(reading.focus);
+    if (root.dataset.theme !== reading.theme) root.dataset.theme = reading.theme;
+    if (root.dataset.readingSpacing !== reading.spacing) root.dataset.readingSpacing = reading.spacing;
+    if (root.dataset.readingFocus !== String(reading.focus)) root.dataset.readingFocus = String(reading.focus);
+    if (motionChoice) motionChoice.checked = reading.motion;
     for (const form of document.querySelectorAll('[data-reading-options] form')) {
       form.elements.theme.value = reading.theme;
       form.elements.spacing.value = reading.spacing;
@@ -45,7 +55,7 @@
     form.addEventListener('submit', event => event.preventDefault());
     form.addEventListener('change', () => {
       reading = { theme: form.elements.theme.value, spacing: form.elements.spacing.value,
-        focus: form.elements.focus?.checked ?? reading.focus };
+        focus: form.elements.focus?.checked ?? reading.focus, motion: motionChoice?.checked ?? reading.motion };
       saveReading();
     });
     form.addEventListener('reset', event => {
@@ -62,19 +72,19 @@
   // Header sheets (marked data-header-sheet): one at a time, closed by Escape or a press outside.
   // The guide navigation is a sheet on narrow screens only; on wide ones it is simply present.
   const sheets = [...document.querySelectorAll('[data-header-sheet]')];
-  const sheet = element => element !== guideNavigation || narrow.matches;
+  const isSheet = element => element !== guideNavigation || narrow.matches;
   if (sheets.length) {
     if (sheets.includes(guideNavigation)) narrow.addEventListener('change', () => { guideNavigation.open = !narrow.matches; });
     for (const element of sheets) {
       element.addEventListener('toggle', () => {
-        if (!element.open || !sheet(element)) return;
-        for (const other of sheets) if (other !== element && sheet(other)) other.open = false;
+        if (!element.open || !isSheet(element)) return;
+        for (const other of sheets) if (other !== element && isSheet(other)) other.open = false;
       });
     }
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') return;
       for (const element of sheets) {
-        if (!element.open || !sheet(element)) continue;
+        if (!element.open || !isSheet(element)) continue;
         const inside = element.contains(document.activeElement);
         element.open = false;
         if (inside) element.querySelector('summary')?.focus();
@@ -82,7 +92,7 @@
     });
     document.addEventListener('pointerdown', event => {
       for (const element of sheets) {
-        if (element.open && sheet(element) && !element.contains(event.target) && !event.target.closest?.('[data-guide-search]')) element.open = false;
+        if (element.open && isSheet(element) && !element.contains(event.target) && !event.target.closest?.('[data-guide-search]')) element.open = false;
       }
     });
   }
@@ -93,93 +103,85 @@
     const row = currentGuide.getBoundingClientRect();
     if (row.bottom > frame.bottom || row.top < frame.top) guideNavigation.scrollTop += row.top - frame.top - frame.height / 3;
   }
-  for (const root of document.querySelectorAll('[data-regen-motion]')) {
-    const image = root.querySelector('img[data-motion-src][data-still-src]');
-    if (!image || typeof IntersectionObserver !== 'function') continue;
-    const still = image.dataset.stillSrc;
-    const motion = image.dataset.motionSrc;
-    const local = value => {
-      if (/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return true;
+  // Paint on a private sheet, not on the inspected nodes. Even a reverted
+  // attribute or a temporary child would invalidate an exact source selection.
+  const sheet = 'adoptedStyleSheets' in document ? new CSSStyleSheet() : null;
+  if (sheet) document.adoptedStyleSheets.push(sheet);
+  const rule = selector => sheet.cssRules[sheet.insertRule(`${selector} {}`)].style;
+  if (sheet && motionChoice) rule('.motion-choice').setProperty('--motion-control', 'inline-flex');
+  let away = false;
+  const active = () => reading.motion && !reduced.matches && !forced.matches && !print.matches && !document.hidden && !away;
+  const watch = (element, update) => {
+    let visible = false;
+    const refreshElement = () => update(visible && active());
+    refresh.push(refreshElement);
+    const observer = new IntersectionObserver(entries => {
+      visible = entries[entries.length - 1].isIntersecting;
+      refreshElement();
+    });
+    observer.observe(element);
+    refreshElement();
+  };
+  const mark = document.querySelector('[data-regen-motion] picture > img[data-motion-src][data-still-src]');
+  if (mark && sheet && typeof IntersectionObserver === 'function') {
+    const art = value => {
+      if (!value) return null;
+      if (/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return `url("${value}")`;
       try {
         const url = new URL(value, document.baseURI);
-        return url.pathname.endsWith('.svg') && (location.protocol === 'file:'
-          ? url.protocol === 'file:' : url.origin === location.origin);
-      } catch { return false; }
+        if (url.pathname.endsWith('.svg') && (location.protocol === 'file:'
+            ? url.protocol === 'file:' : url.origin === location.origin)) {
+          return `url("${url.href.replace(/["\\]/g, '\\$&')}")`;
+        }
+      } catch {}
+      return null;
     };
-    if (!local(still) || !local(motion)) continue;
-    const lead = documentation && root.dataset.regenMotion === 'lead';
-    let visible = false;
-    const update = () => {
-      const allowed = !reduced.matches && !forced.matches && !print.matches;
-      const compact = documentation && image.clientWidth < 240 && local(image.dataset.compactSrc || '');
-      const playing = allowed && visible && !document.hidden && !compact;
-      const light = documentation && document.documentElement.dataset.theme === 'light';
-      const next = compact ? (light && local(image.dataset.compactLightSrc || '') ? image.dataset.compactLightSrc : image.dataset.compactSrc)
-        : light && local(image.dataset.stillLightSrc || '') && local(image.dataset.motionLightSrc || '')
-          ? (playing ? image.dataset.motionLightSrc : image.dataset.stillLightSrc) : (playing ? motion : still);
-      if (image.getAttribute('src') !== next) image.setAttribute('src', next);
-      root.dataset.motionState = playing ? 'playing' : 'still';
-      if (lead) document.documentElement.dataset.ambient = playing ? 'running' : 'paused';
-    };
-    const observer = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
-      update();
+    const still = art(mark.dataset.stillSrc), motion = art(mark.dataset.motionSrc);
+    const stillLight = art(mark.dataset.stillLightSrc), motionLight = art(mark.dataset.motionLightSrc);
+    const compact = art(mark.dataset.compactSrc), compactLight = art(mark.dataset.compactLightSrc);
+    const plate = rule('[data-regen-motion]');
+    // The standalone starters have no documentation stylesheet.
+    if (!documentation) {
+      const picture = rule('.product-mark picture');
+      picture.backgroundImage = 'var(--mark-art, none)';
+      picture.backgroundOrigin = 'content-box';
+      picture.backgroundSize = 'contain';
+      picture.backgroundPosition = 'center';
+      picture.backgroundRepeat = 'no-repeat';
+      rule('.product-mark img').opacity = 'var(--mark-still, 1)';
+    }
+    let previous;
+    if (still && motion) watch(mark, visible => {
+      const small = compact && mark.clientWidth < 240;
+      const playing = visible && !small;
+      const light = reading.theme === 'light';
+      const next = small ? (light && compactLight ? compactLight : compact)
+        : light && stillLight && motionLight ? (playing ? motionLight : stillLight) : (playing ? motion : still);
+      if (previous === next) return;
+      previous = next;
+      plate.setProperty('--mark-art', next === still ? 'none' : next);
+      plate.setProperty('--mark-still', next === still ? '1' : '0');
+      plate.setProperty('--ambient', playing ? 'running' : 'paused');
     });
-    observer.observe(root);
-    refresh.push(update);
-    update();
   }
   for (const preference of [reduced, forced, print]) preference.addEventListener('change', updateAll);
   document.addEventListener('visibilitychange', updateAll);
-  addEventListener('pagehide', () => {
-    for (const image of document.querySelectorAll('img[data-motion-src][data-still-src]')) {
-      image.setAttribute('src', image.dataset.stillSrc);
-    }
+  addEventListener('pagehide', () => { away = true; updateAll(); });
+  const restoreReading = () => {
+    reading = loadReading(reading);
+    applyReading();
+  };
+  addEventListener('pageshow', event => {
+    away = false;
+    if (event.persisted && documentation) restoreReading();
+    else updateAll();
   });
-  addEventListener('pageshow', updateAll);
+  // A new live frame may already be loading when the visible one saves.
+  if (documentation) addEventListener('storage', event => {
+    if (event.key === key && event.storageArea === sessionStorage) restoreReading();
+  });
   addEventListener('resize', updateAll);
 
-  for (const form of document.querySelectorAll('[data-guide-search]')) {
-    const input = form.querySelector('input[type="search"]');
-    const nav = form.closest('nav') || guideNavigation?.querySelector('nav');
-    const status = form.querySelector('[role="status"]');
-    if (!input || !nav || !status) continue;
-    const rows = [...nav.querySelectorAll('li')];
-    const groups = [...nav.querySelectorAll('details')].map(element => ({ element, open: element.open }));
-    form.hidden = false;
-    form.addEventListener('submit', event => event.preventDefault());
-    const filter = () => {
-      const query = input.value.trim().toLocaleLowerCase();
-      let matches = 0;
-      for (const row of rows) {
-        row.hidden = query !== '' && !row.textContent.toLocaleLowerCase().includes(query);
-        if (!row.hidden) matches += 1;
-      }
-      for (const group of groups) {
-        group.element.open = query ? !!group.element.querySelector('li:not([hidden])') : group.open;
-      }
-      for (const label of nav.querySelectorAll('.nav-group')) {
-        const list = label.nextElementSibling;
-        label.hidden = query !== '' && !!list && !list.querySelector('li:not([hidden])');
-      }
-      status.textContent = query ? (matches ? `${matches} matching guides or sections` : 'No match. Clear the search or press Escape to show all guides.') : '';
-      // A filter outside the navigation opens it, so the matches are on screen.
-      if (query && guideNavigation && !form.closest('nav')) guideNavigation.open = true;
-    };
-    input.addEventListener('input', filter);
-    input.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { input.value = ''; filter(); }
-    });
-    document.addEventListener('keydown', event => {
-      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey
-          && !event.target.closest('input,textarea,select,[contenteditable="true"]')) {
-        event.preventDefault();
-        if (reading.focus) { reading.focus = false; saveReading(); }
-        if (guideNavigation) guideNavigation.open = true;
-        input.focus();
-      }
-    });
-  }
   for (const explorer of document.querySelectorAll('[data-source-explorer]')) {
     const controls = explorer.querySelector('.explorer-controls');
     if (!controls) continue;
@@ -212,8 +214,11 @@
     const mark = () => {
       const first = [...targets.keys()].find(target => seen.has(target));
       for (const [target, link] of targets) {
-        if (target === first) link.setAttribute('aria-current', 'location');
-        else link.removeAttribute('aria-current');
+        // Mark the list item so the link itself stays an exact source target.
+        const item = link.parentElement;
+        if (target === first) {
+          if (!item.hasAttribute('aria-current')) item.setAttribute('aria-current', 'location');
+        } else item.removeAttribute('aria-current');
       }
     };
     const observer = new IntersectionObserver(entries => {
@@ -232,79 +237,146 @@
     wide.addEventListener('change', place);
     place();
   }
-  // Actions answer a fine pointer with a pool of light where it rests; keyboard focus keeps the pool centred.
-  if (documentation && matchMedia('(hover: hover) and (pointer: fine)').matches) {
-    const actions = '.btn, .page-pager a, .resource-links .resource-link, .explore-entry, .code-tools > button';
-    let lit = null;
-    let point = null;
-    let frame = 0;
-    const place = () => {
-      frame = 0;
-      if (!lit || !point) return;
-      const box = lit.getBoundingClientRect();
-      if (!box.width || !box.height) return;
-      lit.style.setProperty('--light-x', `${Math.round((point.x - box.left) / box.width * 100)}%`);
-      lit.style.setProperty('--light-y', `${Math.round((point.y - box.top) / box.height * 100)}%`);
+  // At most one geometry read per frame, even when the pointer crosses child elements.
+  const fine = matchMedia('(hover: hover) and (pointer: fine)');
+  const follow = (element, place, clear) => {
+    let point, frame;
+    const draw = () => {
+      frame = null;
+      place(point);
     };
-    document.addEventListener('pointermove', event => {
-      const still = reduced.matches || forced.matches;
-      const target = !still && event.target instanceof Element ? event.target.closest(actions) : null;
-      if (lit && lit !== target) { lit.style.removeProperty('--light-x'); lit.style.removeProperty('--light-y'); }
-      lit = target;
-      point = { x: event.clientX, y: event.clientY };
-      if (lit && !frame) frame = requestAnimationFrame(place);
+    const reset = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = null;
+      clear();
+    };
+    element.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'mouse' || !fine.matches || !active()) return;
+      point = event;
+      if (!frame) frame = requestAnimationFrame(draw);
     }, { passive: true });
+    element.addEventListener('pointerleave', reset);
+    fine.addEventListener('change', reset);
+    refresh.push(() => { if (!active()) reset(); });
+  };
+  if (documentation && sheet) {
+    const actions = '.btn, .resource-links .resource-link, .explore-entry, .code-tools > button';
+    const light = rule(`:is(${actions}):hover:not(:focus-visible)`);
+    follow(document, event => {
+      const target = event.target.closest?.(actions);
+      if (!target) return;
+      const box = target.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      light.setProperty('--light-x', `${Math.round((event.clientX - box.left) / box.width * 100)}%`);
+      light.setProperty('--light-y', `${Math.round((event.clientY - box.top) / box.height * 100)}%`);
+    }, () => { light.cssText = ''; });
   }
-  // The landing title converts between its reading and machine faces at a seam of light: one pass there and
-  // back on arrival, then under a fine pointer. Still without scripting, and where the title wraps.
-  const leadTitle = documentation ? document.querySelector('[data-lead-title]') : null;
-  const leadText = leadTitle?.querySelector('span');
-  if (leadTitle && leadText && leadTitle.dataset.machine) {
-    const machine = document.createElement('span');
-    machine.className = 'lead-machine';
-    machine.setAttribute('aria-hidden', 'true');
-    const glyphs = machine.appendChild(document.createElement('span'));
-    glyphs.textContent = leadTitle.dataset.machine;
-    leadTitle.append(machine);
-    const calm = () => reduced.matches || forced.matches || print.matches;
+  // Repeat only on a visible single line. Pointer movement takes over the seam. The machine face
+  // comes from generated content; the reading text stays the only text node.
+  const leadTitle = documentation && document.querySelector('[data-lead-title]');
+  const glyphs = leadTitle && leadTitle.querySelector('.lead-machine > [data-machine]');
+  if (glyphs && sheet && typeof IntersectionObserver === 'function') {
+    const title = rule('[data-lead-title]');
+    const text = document.createRange();
+    text.selectNodeContents(leadTitle.firstElementChild);
+    let ready = false, visible = false, fitted = false, passing = false, timer, scrub;
+    const mask = 'linear-gradient(to right, black var(--seam-at), transparent 0)';
+    const reveal = () => {
+      title.setProperty('--reading-mask', mask);
+      title.setProperty('--machine-display', 'block');
+      title.setProperty('--seam-display', 'block');
+    };
+    const rest = () => {
+      passing = false;
+      title.removeProperty('--reading-mask');
+      title.removeProperty('--machine-display');
+      title.removeProperty('--seam-pass');
+      title.removeProperty('--seam-display');
+    };
+    const sweep = () => {
+      timer = undefined;
+      if (!visible || !fitted || scrub || !active()) return;
+      passing = true;
+      reveal();
+      title.setProperty('--seam-pass', 'lead-seam-pass');
+    };
+    const stop = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      fitted = passing = false;
+      scrub?.cancel();
+      scrub = undefined;
+      title.cssText = '';
+    };
     const fit = () => {
-      // The span is a grid item, so its own box is one rectangle however the text wraps: measure the text's line boxes.
-      const text = document.createRange(); text.selectNodeContents(leadText);
+      if (!ready || !visible) return;
+      // Measure the text's line boxes, not the containing grid item's single rectangle.
       const lines = new Set([...text.getClientRects()].map(box => Math.round(box.top))).size;
       const width = text.getBoundingClientRect().width;
-      if (lines !== 1 || !width) { delete leadTitle.dataset.seam; leadTitle.style.removeProperty('--machine-size'); return false; }
-      leadTitle.style.setProperty('--machine-size', '100px');
-      const advance = () => parseFloat(getComputedStyle(glyphs).width);
-      const reference = advance();
-      if (!reference) return false;
-      leadTitle.style.setProperty('--machine-size', `${100 * width / reference}px`);
-      // A hinted face can round its advances at the fitted size.
-      glyphs.style.transform = `scaleX(${width / advance()})`;
-      return true;
+      fitted = false;
+      if (lines === 1 && width) {
+        title.setProperty('--machine-display', 'block');
+        title.setProperty('--machine-size', '100px');
+        const advance = () => parseFloat(getComputedStyle(glyphs).width);
+        const reference = advance();
+        if (reference) {
+          title.setProperty('--machine-size', `${100 * width / reference}px`);
+          // A hinted face can round its advances at the fitted size.
+          title.setProperty('--machine-scale', String(width / advance()));
+          if (!passing) title.removeProperty('--machine-display');
+          fitted = true;
+        }
+      }
+      if (!fitted) stop();
+      else if (!passing && timer === undefined) sweep();
     };
-    const rest = () => { delete leadTitle.dataset.seam; leadTitle.style.removeProperty('--seam-at'); };
-    leadTitle.addEventListener('animationend', event => { if (event.animationName === 'lead-seam-pass') rest(); });
-    leadTitle.addEventListener('pointermove', event => {
-      if (calm() || event.pointerType !== 'mouse' || leadTitle.dataset.seam === 'pass' || !leadTitle.style.getPropertyValue('--machine-size')) return;
-      const box = leadText.getBoundingClientRect();
-      leadTitle.dataset.seam = 'held';
-      leadTitle.style.setProperty('--seam-at', `${Math.min(100, Math.max(0, (event.clientX - box.left) / box.width * 100)).toFixed(1)}%`);
-    }, { passive: true });
-    leadTitle.addEventListener('pointerleave', () => { if (leadTitle.dataset.seam === 'held') rest(); });
-    refresh.push(() => { if (calm()) rest(); });
-    addEventListener('resize', () => { if (!fit()) rest(); });
+    watch(leadTitle, playing => {
+      if (visible === playing) return;
+      visible = playing;
+      if (visible) fit();
+      else stop();
+    });
+    leadTitle.addEventListener('animationend', event => {
+      if (event.animationName !== 'lead-seam-pass' || !passing) return;
+      rest();
+      // 2.8 seconds of travel, 0.5 seconds of lead-in, 3.7 seconds at rest.
+      timer = setTimeout(sweep, 3700);
+    });
+    // Scrub one paused animation on the heading. Rewriting the page's
+    // stylesheet for every mouse position also invalidates the header art.
+    const release = () => {
+      if (!scrub) return;
+      scrub.cancel();
+      scrub = undefined;
+      if (visible && fitted && active()) timer = setTimeout(sweep, 3700);
+    };
+    follow(leadTitle, event => {
+      if (!visible || !fitted) return;
+      if (!scrub) {
+        clearTimeout(timer);
+        timer = undefined;
+        if (passing) rest();
+        scrub = leadTitle.animate(['0%', '100%'].map(at => ({
+          '--seam-at': at, '--machine-display': 'block', '--seam-display': 'block', '--reading-mask': mask
+        })), {duration:100, fill:'both'});
+        scrub.pause();
+      }
+      const box = leadTitle.getBoundingClientRect();
+      scrub.currentTime = Math.min(100, Math.max(0, (event.clientX - box.left) / box.width * 100));
+    }, release);
+    addEventListener('resize', fit);
     document.fonts?.addEventListener('loadingdone', fit);
-    (document.fonts?.ready ?? Promise.resolve()).then(() => { if (fit() && !calm() && !document.hidden) leadTitle.dataset.seam = 'pass'; });
+    (document.fonts?.ready ?? Promise.resolve()).then(() => { ready = true; fit(); });
   }
   // A short machine word in prose stays whole: a flag or file name does not break at its hyphen.
-  if (documentation) {
+  if (decorateProse) {
     for (const code of document.querySelectorAll('main article :is(p, li, dd, dt, summary, figcaption) > code')) {
       if (code.textContent.length <= 32) code.dataset.whole = '';
     }
   }
   // Reference tables: short key columns stay on one line, numeric columns align right, and a table
   // that cannot fit a phone becomes labelled rows. Without scripting a table wraps between words and scrolls.
-  const tables = documentation ? [...document.querySelectorAll('main .table-scroll > table')].filter(table => table.tHead?.rows.length && table.tBodies.length) : [];
+  const tables = decorateProse ? [...document.querySelectorAll('main .table-scroll > table')].filter(table => table.tHead?.rows.length && table.tBodies.length) : [];
   if (tables.length) {
     const phone = matchMedia('(max-width: 34rem)');
     const number = /^[+\-−–]?\d[\d.,\u00a0\u202f ]*(?:\s?(?:%|[kMG]i?B|B|ms|s|×))?$/u;
@@ -378,7 +450,7 @@
     addEventListener('resize', () => { if (innerWidth !== fitted) requestAnimationFrame(fit); });
   }
   // Code blocks: a copy control on the block's edge, and a selected or deep-linked line that stays marked.
-  const blocks = documentation ? [...document.querySelectorAll('main article pre')].filter(pre =>
+  const blocks = decorateProse ? [...document.querySelectorAll('main article pre')].filter(pre =>
     !pre.closest('[data-rge-exploration], [data-rgd], [data-regen-showcase]') && pre.querySelector(':scope > code')) : [];
   if (blocks.length) {
     const write = async value => {

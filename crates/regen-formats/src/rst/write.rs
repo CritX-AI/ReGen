@@ -63,9 +63,7 @@ fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 8);
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
-        if matches!(c, '\\' | '*' | '`' | '|')
-            || c == '_' && !chars.peek().is_some_and(char::is_ascii_alphanumeric)
-        {
+        if crate::rst_markers::needs_escape(c, chars.peek().copied()) {
             out.push('\\');
         }
         out.push(c);
@@ -95,8 +93,9 @@ struct Writer<'a> {
 }
 impl<'a> Writer<'a> {
     fn push(&mut self, text: &str) -> Result<()> {
-        if (self.out.len() + text.len()) as u64 > self.maximum {
-            return Err(Error::limit("serialized output bytes"));
+        let needed = (self.out.len() + text.len()) as u64;
+        if needed > self.maximum {
+            return Err(crate::source::output_exceeded(needed, self.maximum));
         }
         self.out
             .try_reserve(text.len())
@@ -874,6 +873,7 @@ impl<'a> Writer<'a> {
         }
         // A nested need stands where its marker `{e: need, id}` stands in the text; one without a marker stands after the text.
         let mut marked = vec![false; children.len()];
+        let mut positions = std::collections::HashMap::new();
         if let Some(text) = &item.text {
             if text.is_empty() {
                 return Err(fault(
@@ -891,7 +891,14 @@ impl<'a> Writer<'a> {
                 let wanted = attribute(node, "id").ok_or_else(|| {
                     fault(TEXT, "the marker of a nested need names its identifier")
                 })?;
-                let position = children.iter().position(|child| matches!(&child.content, Content::Item(id) if id.value == wanted)).filter(|position| !marked[*position])
+                if positions.is_empty() {
+                    for (i, child) in children.iter().enumerate() {
+                        if let Content::Item(id) = &child.content {
+                            positions.entry(id.value.as_str()).or_insert(i);
+                        }
+                    }
+                }
+                let position = positions.get(wanted).copied().filter(|position| !marked[*position])
                     .ok_or_else(|| fault(SHAPE, format!("the text of {identifier} places the need {wanted}, which the outline does not hold as its child")))?;
                 marked[position] = true;
                 self.need(wanted, &children[position].outline, indent + 3, depth + 1)?;
@@ -1047,6 +1054,7 @@ fn writer<'a>(
             ));
         }
     }
+    let mut seen = std::collections::HashSet::new();
     for link in &view.links {
         if !writer.items.contains_key(link.source.value.as_str()) {
             return Err(fault(
@@ -1054,10 +1062,7 @@ fn writer<'a>(
                 format!("the source {} of a link is no item", link.source.value),
             ));
         }
-        let links = writer.links.entry(&link.source.value).or_default();
-        if links.iter().any(|other: &&Link| {
-            other.kind.value == link.kind.value && other.target.value == link.target.value
-        }) {
+        if !seen.insert((&link.source.value, &link.kind.value, &link.target.value)) {
             return Err(fault(
                 SHAPE,
                 format!(
@@ -1066,7 +1071,11 @@ fn writer<'a>(
                 ),
             ));
         }
-        links.push(link);
+        writer
+            .links
+            .entry(&link.source.value)
+            .or_default()
+            .push(link);
     }
     Ok(writer)
 }
@@ -1077,7 +1086,7 @@ pub(crate) fn write(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
-    limits.validate()?;
+    limits.validate_parser_budget()?;
     if !view.residue.is_empty()
         || view.items.iter().any(|item| !item.residue.is_empty())
         || view.links.iter().any(|link| !link.residue.is_empty())

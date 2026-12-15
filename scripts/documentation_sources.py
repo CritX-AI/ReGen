@@ -46,7 +46,7 @@ def link_free_tree(root, message, *, skip=None):
         yield path
 
 
-FORBIDDEN = {".git", ".hg", ".svn", ".regen-dev", ".regen-stage", ".regen-previous", ".regen-upstream", ".regen-engines",
+FORBIDDEN = {".git", ".hg", ".svn", ".dd-12", ".regen-dev", ".regen-stage", ".regen-previous", ".regen-upstream", ".regen-engines",
              "__pycache__", "target", "dist", "review", "node_modules", "private", "release-artifacts",
              ".ssh", ".aws", ".netrc", ".npmrc", ".pypirc", ".git-credentials", "credentials", "credentials.toml"}
 

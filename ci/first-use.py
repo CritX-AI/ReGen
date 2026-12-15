@@ -20,9 +20,10 @@ EXAMPLES = {
         "Trace a result to its source": "shell text",
     },
     "docs/start.md": {
-        "Install": "sh powershell text",
+        "Build with Cargo": "sh powershell text",
         "Convert a file": "sh powershell text",
-        "Read what it wrote": "text sh text powershell text",
+        "Read what it wrote": "text",
+        "Compare two runs": "sh text powershell text",
     },
 }
 # These examples overwrite these paths. Preserve existing user files by moving them aside.
@@ -33,15 +34,12 @@ FENCE = re.compile(rb"^```([^\r\n]*)\r?\n(.*?)^```\r?$", re.M | re.S)
 def examples(platform):
     blocks = []
     for page, sections in EXAMPLES.items():
-        chapters = re.split(rb"^## ([^\r\n]+)\r?$", (ROOT / page).read_bytes(), flags=re.M)
+        chapters = re.split(rb"^#{2,3} ([^\r\n]+)\r?$", (ROOT / page).read_bytes(), flags=re.M)
         for heading, shape in sections.items():
             location = f"{page}: {heading}"
             match = [body for title, body in zip(chapters[1::2], chapters[2::2])
                      if title == heading.encode()]
-            # Exercise the checkout install, not the alternative downloads or container.
             body = match[0] if len(match) == 1 else b""
-            if page == "docs/start.md" and heading == "Install":
-                body = body.split(b"\n### ", 1)[0]
             parsed = FENCE.findall(body)
             if [kind for kind, _ in parsed] != shape.encode().split() or any(
                 not body.strip() for _, body in parsed
@@ -65,7 +63,9 @@ def mentioned_files(expected):
     for line in expected.decode("utf-8").splitlines():
         _, found, installed = line.partition("Installed ")
         if found:
-            first, *rest = re.split(r", | and ", installed.removesuffix("."))
+            # The evidence sentence follows the list of installed files.
+            files = installed.partition(". Evidence ")[0].removesuffix(".")
+            first, *rest = re.split(r", | and ", files)
             path = ROOT / first
             yield path
             yield from (path.parent / name for name in rest)

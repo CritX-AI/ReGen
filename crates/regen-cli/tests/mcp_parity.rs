@@ -10,6 +10,9 @@
 //! What differs by necessity is not a row: the transport's own limits and the
 //! refusals of the argument schema exist in the server only (`tests/mcp.rs`).
 #![cfg(feature = "mcp")]
+#[path = "support/sets.rs"]
+mod sets;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -60,7 +63,7 @@ struct Server {
 impl Server {
     fn start(root: Option<&Directory>) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_regen"));
-        command.arg("mcp");
+        command.arg("mcp").env_remove("REGEN_EVIDENCE");
         if let Some(root) = root {
             command.args(["--root", root.0.to_str().unwrap()]);
         }
@@ -80,6 +83,49 @@ impl Server {
             output,
             next: 0,
         }
+    }
+    /// [`Server::call`] and the resource that follows the text item: a conversion's companion.
+    fn call_with(&mut self, tool: &str, arguments: &Value) -> (Vec<u8>, bool, Option<Value>) {
+        self.next += 1;
+        let request = json!({"jsonrpc":"2.0","id":self.next,"method":"tools/call","params":{"name":tool,"arguments":arguments,
+            "_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
+        let sent = self.input.as_mut().map(|input| {
+            input
+                .write_all(
+                    &[
+                        serde_json::to_vec(&request).unwrap_or_default(),
+                        b"\n".to_vec(),
+                    ]
+                    .concat(),
+                )
+                .and_then(|()| input.flush())
+        });
+        assert!(
+            sent.is_some_and(|sent| sent.is_ok()),
+            "{tool}: the request was not sent"
+        );
+        let mut line = String::new();
+        assert!(
+            self.output.read_line(&mut line).is_ok_and(|read| read > 0),
+            "the server closed its output"
+        );
+        let answer: Value = serde_json::from_str(&line).unwrap_or_default();
+        let text = answer
+            .pointer("/result/content/0/text")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let error = answer.pointer("/result/isError") == Some(&json!(true));
+        assert!(
+            line.trim_end().ends_with(&format!(
+                "\"structuredContent\":{text},\"isError\":{error}}}}}"
+            )),
+            "{tool}: the structured content is the text's own bytes"
+        );
+        (
+            text.as_bytes().to_vec(),
+            error,
+            answer.pointer("/result/content/1").cloned(),
+        )
     }
     /// One call of the stateless revision. The bytes of the structured content exactly as sent, and whether the result is an error.
     fn call(&mut self, tool: &str, arguments: &Value) -> (Vec<u8>, bool) {
@@ -112,11 +158,482 @@ impl Server {
         (text.as_bytes().to_vec(), error)
     }
 }
+
+#[cfg(all(feature = "yaml", feature = "jsonl"))]
+#[test]
+fn chain_steps_and_refusals_match_files_and_inline() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new(&[]);
+    let mut servers = [Server::start(None), Server::start(Some(&dir))];
+    for (input, via, status) in [
+        ("- count: 9007199254740993\n", "json", 0),
+        ("- count: 9007199254740993\n", "auto", 0),
+        ("bad: [", "json", 2),
+        ("not: a-sequence\n", "auto", 3),
+        ("[1]", "json,json", 2),
+        ("[1]", "json,", 2),
+        ("[1]", "yaml", 2),
+        ("[1]", "jsonl", 2),
+    ] {
+        fs::write(dir.0.join("in"), input)?;
+        let out = Command::new(env!("CARGO_BIN_EXE_regen"))
+            .current_dir(&dir.0)
+            .env_remove("REGEN_EVIDENCE")
+            .args([
+                "convert", "--from", "yaml", "--via", via, "--to", "jsonl", "--input", "in",
+                "--output", "out", "--json",
+            ])
+            .output()?;
+        let cli: Value = serde_json::from_slice(&out.stdout)?;
+        assert_eq!(out.status.code(), Some(status), "{cli}");
+        if matches!(input, "bad: [" | "not: a-sequence\n") {
+            let (prefix, artifact) = if status == 2 {
+                ("step 1 (yaml to json, yaml-to-json-checked):", "input")
+            } else {
+                ("step 2 (json to jsonl, json-to-jsonl-checked):", "layer-1")
+            };
+            assert!(
+                cli.pointer("/diagnostics/0/message")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| s.starts_with(prefix)),
+                "{cli}"
+            );
+            assert_eq!(
+                cli.pointer("/provider_diagnostics/0/diagnostics/0/spans/0/artifact_id"),
+                Some(&json!(artifact))
+            );
+        }
+        for (server, source) in servers
+            .iter_mut()
+            .zip([json!({"content":input}), json!({"file":"in"})])
+        {
+            let (response, failed, attachment) = server.call_with(
+                "regen_convert",
+                &json!({
+                    "from":"yaml","via":via,"to":"jsonl","source":source,"detail":"full"
+                }),
+            );
+            let mcp: Value = serde_json::from_slice(&response)?;
+            assert_eq!(failed, status != 0, "{mcp}");
+            assert!(attachment.is_none());
+            if failed {
+                assert_eq!(mcp, cli);
+            } else {
+                assert_eq!(mcp.get("chain"), cli.get("chain"));
+                assert_eq!(
+                    mcp.pointer("/output/content"),
+                    Some(&json!("{\"count\":9007199254740993}\n"))
+                );
+                assert_eq!(
+                    mcp.pointer("/output/sha256"),
+                    Some(&json!(regen_core::sha256(&dir.read("out/result.jsonl"))))
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "html-convert", feature = "xhtml"))]
+#[test]
+fn chain_markup_supplies_the_inner_html_reader_on_both_transports()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new(&[]);
+    let mut servers = [Server::start(None), Server::start(Some(&dir))];
+    for (from, to, via, input, destination) in [
+        (
+            "commonmark",
+            "xml",
+            "html,xhtml",
+            "A **clock**.\n",
+            "out/result.xml",
+        ),
+        (
+            "xml",
+            "commonmark",
+            "xhtml,html",
+            "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p><strong>clock</strong></p></body></html>",
+            "out/result.md",
+        ),
+    ] {
+        fs::write(dir.0.join("in"), input)?;
+        let out = Command::new(env!("CARGO_BIN_EXE_regen"))
+            .current_dir(&dir.0)
+            .env_remove("REGEN_EVIDENCE")
+            .args([
+                "convert", "--from", from, "--to", to, "--via", via, "--input", "in", "--output",
+                "out", "--json",
+            ])
+            .output()?;
+        let cli: Value = serde_json::from_slice(&out.stdout)?;
+        assert!(out.status.success(), "{cli}");
+        let bytes = dir.read(destination);
+        let text = std::str::from_utf8(&bytes)?;
+        if to == "xml" {
+            assert!(
+                text.contains("<strong>clock</strong>")
+                    && text.contains("http://www.w3.org/1999/xhtml"),
+                "{text}"
+            );
+        } else {
+            assert_eq!(text.trim(), "**clock**");
+        }
+        for (server, source) in servers
+            .iter_mut()
+            .zip([json!({"content":input}), json!({"file":"in"})])
+        {
+            let (response, failed, attachment) = server.call_with(
+                "regen_convert",
+                &json!({"from":from,"to":to,"via":"auto","source":source,"detail":"full"}),
+            );
+            let mcp: Value = serde_json::from_slice(&response)?;
+            assert!(!failed && attachment.is_none(), "{mcp}");
+            assert_eq!(mcp.get("chain"), cli.get("chain"));
+            assert_eq!(
+                mcp.pointer("/output/content").and_then(Value::as_str),
+                Some(text)
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "yaml", feature = "jsonl"))]
+#[test]
+fn chain_mcp_schema_limits_and_missing_direct_guidance() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = Server::start(None);
+    let base = json!({"from":"yaml","to":"jsonl","source":{"content":"[1]"}});
+    for (args, has_chain) in [
+        (
+            json!({"from":"yaml","to":"json","source":{"content":"[1]"}}),
+            false,
+        ),
+        (
+            json!({"from":"yaml","to":"jsonl","source":{"content":"[1]"},"via":"auto"}),
+            true,
+        ),
+    ] {
+        let (bytes, failed) = server.call("regen_convert", &args);
+        let reply: Value = serde_json::from_slice(&bytes)?;
+        assert!(!failed, "{reply}");
+        let selectors = reply
+            .pointer("/more/select")
+            .and_then(Value::as_array)
+            .ok_or("selectors")?;
+        assert_eq!(selectors.contains(&json!("chain")), has_chain);
+    }
+    for (extra, code) in [
+        (json!({}), "conversion_profile"),
+        (json!({"via":["json"]}), "invalid_arguments"),
+        (
+            json!({"via":"auto","conversion":"yaml-to-json-checked"}),
+            "usage",
+        ),
+        (json!({"via":"auto","evidence":"summary"}), "chain_evidence"),
+        (json!({"via":"json","mapping":{"content":"{}"}}), "usage"),
+        (
+            json!({"via":"auto","source":{"content":format!("[\"{}\"]","x".repeat(65536))}}),
+            "inline_limit",
+        ),
+    ] {
+        let mut args = base.clone();
+        args.as_object_mut()
+            .ok_or("arguments")?
+            .extend(extra.as_object().ok_or("extra")?.clone());
+        let (bytes, failed) = server.call("regen_convert", &args);
+        let reply: Value = serde_json::from_slice(&bytes)?;
+        assert!(failed, "{reply}");
+        assert_eq!(
+            reply.pointer("/diagnostics/0/code"),
+            Some(&json!(code)),
+            "{reply}"
+        );
+        if code == "conversion_profile" {
+            assert_eq!(reply.pointer("/next/via"), Some(&json!("auto")));
+        }
+    }
+    let (bytes, failed) = server.call("regen_convert",&json!({"from":"yaml","to":"jsonl","via":"json","source":{"content_base64":"WzFd"},"select":["chain"]}));
+    let selected: Value = serde_json::from_slice(&bytes)?;
+    assert!(!failed, "{selected}");
+    assert_eq!(
+        selected.pointer("/selected/chain/layers/2/bytes"),
+        Some(&json!(2))
+    );
+    Ok(())
+}
+
+#[cfg(all(feature = "yaml", feature = "sysml"))]
+#[test]
+fn chain_sysml_wrong_view_is_bound_to_step_two() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = Server::start(None);
+    for (input, invalid) in [
+        (
+            "items:\n  R17: {type: requirement, title: Timer}\ndocuments:\n  - {id: T, title: Clock, outline: [{item: R17}]}\n",
+            false,
+        ),
+        (r#"{"records":[{"title":"not a view"}]}"#, true),
+    ] {
+        let (bytes, failed) = server.call(
+            "regen_convert",
+            &json!({
+                "from":"yaml","to":"sysml","source":{"content":input},"via":"auto","detail":"full"
+            }),
+        );
+        let record: Value = serde_json::from_slice(&bytes)?;
+        assert_eq!(failed, invalid, "{record}");
+        if invalid {
+            assert_eq!(record.pointer("/where/step"), Some(&json!(2)));
+            assert!(
+                record
+                    .pointer("/diagnostics/0/message")
+                    .and_then(Value::as_str)
+                    .is_some_and(
+                        |s| s.starts_with("step 2 (json to sysml, json-to-sysml-checked):")
+                    )
+            );
+            assert_eq!(
+                record.pointer("/provider_diagnostics/0/diagnostics/0/code"),
+                Some(&json!("json_sysml_shape"))
+            );
+            assert_eq!(
+                record.pointer("/provider_diagnostics/0/diagnostics/0/spans"),
+                Some(&json!([{"artifact_id":"layer-1","start":11,"end":11}]))
+            );
+        } else {
+            assert!(
+                record
+                    .pointer("/output/content")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| s.contains("requirement <'R17'> 'Timer'"))
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "reqif", feature = "toml"))]
+#[test]
+fn chain_auto_only_suggests_an_enabled_config_export() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new(&[]);
+    let output = Command::new(env!("CARGO_BIN_EXE_regen"))
+        .current_dir(&dir.0)
+        .env_remove("REGEN_EVIDENCE")
+        .args([
+            "convert", "--from", "reqif", "--to", "toml", "--via", "auto", "--input", "absent",
+            "--output", "out", "--json",
+        ])
+        .output()?;
+    let cli: Value = serde_json::from_slice(&output.stdout)?;
+    let (bytes, failed) = Server::start(None).call(
+        "regen_convert",
+        &json!({"from":"reqif","to":"toml","via":"auto","source":{"content":"invalid"}}),
+    );
+    assert!(failed);
+    assert_eq!(serde_json::from_slice::<Value>(&bytes)?, cli);
+    let enabled = cfg!(feature = "rst");
+    let (status, code) = if enabled {
+        (2, "usage")
+    } else {
+        (3, "conversion_profile")
+    };
+    assert_eq!(output.status.code(), Some(status), "{cli}");
+    assert_eq!(cli.pointer("/diagnostics/0/code"), Some(&json!(code)));
+    assert_eq!(
+        cli.pointer("/diagnostics/0/message")
+            .and_then(Value::as_str)
+            .ok_or("message")?
+            .contains("omit --via"),
+        enabled
+    );
+    Ok(())
+}
+
+#[cfg(all(feature = "rst", feature = "sysml", feature = "yaml"))]
+#[test]
+fn chain_needs_resources_bind_the_same_selection_on_both_transports()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = r#"{"current_version":"1","versions":{"1":{"needs":{"TIME17":{"id":"TIME17","type":"req","title":"Timer","content":"Read the clock."}}}}}"#;
+    let config =
+        "[needs]\nid_regex='^[A-Z0-9]+$'\n[needs.types.req]\ntitle='Requirement'\nprefix='R_'\n";
+    let mapping =
+        r#"{"format":"regen.requirements-mapping/1","sysml":{"types":{"req":"requirement"}}}"#;
+    let dir = Directory::new(&[
+        ("in", source.into()),
+        ("config", config.into()),
+        ("mapping", mapping.into()),
+    ]);
+    let mut server = Server::start(None);
+    for (target, via, with_mapping) in [
+        ("sysml", "rst-needs", true),
+        ("yaml", "rst-needs,json", false),
+    ] {
+        let mut cli = Command::new(env!("CARGO_BIN_EXE_regen"));
+        cli.current_dir(&dir.0).env_remove("REGEN_EVIDENCE").args([
+            "convert",
+            "--from",
+            "needs-json",
+            "--to",
+            target,
+            "--via",
+            via,
+            "--input",
+            "in",
+            "--output",
+            "out",
+            "--destination",
+            "converted",
+            "--needs-config",
+            "config",
+            "--json",
+        ]);
+        let mut args = json!({"from":"needs-json","to":target,"via":via,"source":{"content":source},"needs_config":{"content":config},"detail":"full"});
+        if with_mapping {
+            cli.args(["--mapping", "mapping"]);
+            args.as_object_mut()
+                .ok_or("args")?
+                .insert("mapping".into(), json!({"content":mapping}));
+        }
+        let output = cli.output()?;
+        let report: Value = serde_json::from_slice(&output.stdout)?;
+        assert!(output.status.success(), "{report}");
+        let (bytes, failed) = server.call("regen_convert", &args);
+        let reply: Value = serde_json::from_slice(&bytes)?;
+        assert!(!failed, "{reply}");
+        assert_eq!(report.get("chain"), reply.get("chain"));
+        assert_eq!(
+            reply.pointer("/chain/resources/0/sha256"),
+            Some(&json!(regen_core::sha256(config.as_bytes())))
+        );
+        let content = reply
+            .pointer("/output/content")
+            .and_then(Value::as_str)
+            .ok_or("product")?;
+        assert_eq!(content.as_bytes(), dir.read("out/converted"));
+        assert!(content.contains("TIME17") && content.contains("Read the clock."));
+        if with_mapping {
+            assert!(content.contains("requirement"));
+            assert_eq!(
+                reply.pointer("/chain/resources/1/sha256"),
+                Some(&json!(regen_core::sha256(mapping.as_bytes())))
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "sql")]
+#[test]
+fn sql_mapped_rows_and_strict_omissions() -> serde_json::Result<()> {
+    let mut server = Server::start(None);
+    let call = |server: &mut Server, args| {
+        let (bytes, error) = server.call("regen_convert", &args);
+        serde_json::from_slice::<Value>(&bytes).map(|v| (v, error))
+    };
+    let (result, error) = call(
+        &mut server,
+        json!({"from":"json","to":"sql-sqlite","conversion":"json-rows-to-sql","source":{"content":"{\"t\":[{\"x\":\"007\"}]}"},"mapping":{"content":"[[tables]]\nname='t'\n[[tables.columns]]\nname='x'\ntype='TEXT'\nnullable=false\n"},"select":["output","sql"]}),
+    )?;
+    assert!(!error, "{result}");
+    assert_eq!(
+        result.pointer("/selected/sql/rules/text"),
+        Some(&json!(1)),
+        "{result}"
+    );
+    assert!(
+        result
+            .pointer("/selected/output/content")
+            .and_then(Value::as_str)
+            .is_some_and(|sql| sql.contains("'007'")),
+        "{result}"
+    );
+    let (failure, error) = call(
+        &mut server,
+        json!({"from":"sql-pg","to":"json","source":{"content":"-- not carried\nCREATE TABLE t(x text);"},"strict":true}),
+    )?;
+    assert!(
+        error && failure.to_string().contains("comment"),
+        "{failure}"
+    );
+    Ok(())
+}
+/// A build without the SQL dump formats refuses their members as any absent feature does.
+#[cfg(not(feature = "sql"))]
+#[test]
+fn default_build_refuses_sql_members() -> serde_json::Result<()> {
+    let mut server = Server::start(None);
+    for args in [
+        json!({"from":"json","to":"json","source":{"content":"{}"},"strict":true}),
+        json!({"from":"json","to":"yaml","source":{"content":"{}"},"select":["output","sql"]}),
+        json!({"from":"json","to":"yaml","source":{"content":"{}"},"conversion":"sql-to-json-rows"}),
+    ] {
+        let (bytes, error) = server.call("regen_convert", &args);
+        let refusal: Value = serde_json::from_slice(&bytes)?;
+        assert!(error, "{refusal}");
+        assert_eq!(
+            refusal.get("disposition"),
+            Some(&json!("unsupported")),
+            "{refusal}"
+        );
+        assert_eq!(
+            refusal.get("next"),
+            Some(&json!({"action":"needs_feature","feature":"sql"})),
+            "{refusal}"
+        );
+    }
+    Ok(())
+}
 impl Drop for Server {
     fn drop(&mut self) {
         drop(self.input.take());
         let _ = self.child.wait();
     }
+}
+
+#[test]
+fn json_depth_boundary_keeps_the_same_remedy_on_cli_and_mcp()
+-> Result<(), Box<dyn std::error::Error>> {
+    const GUIDE: &str = "https://regen.critx.ai/guide/workload-size/";
+    let dir = Directory::new(&[]);
+    let mut server = Server::start(None);
+    for depth in [64, 65] {
+        let input = format!("{}0{}", "[".repeat(depth), "]".repeat(depth));
+        fs::write(dir.0.join("in.json"), &input)?;
+        let cli = Command::new(env!("CARGO_BIN_EXE_regen"))
+            .current_dir(&dir.0)
+            .env_remove("REGEN_EVIDENCE")
+            .args([
+                "normalize",
+                "--format",
+                "json",
+                "--input",
+                "in.json",
+                "--output",
+                "out",
+                "--json",
+            ])
+            .output()?;
+        assert!(cli.stderr.is_empty());
+        let (bytes, failed) = server.call(
+            "regen_convert",
+            &json!({"from":"json","to":"json","source":{"content":input}}),
+        );
+        let document: Value = serde_json::from_slice(&cli.stdout)?;
+        assert_eq!(failed, depth > 64);
+        assert_eq!(cli.status.code(), Some(if failed { 5 } else { 0 }));
+        if failed {
+            assert_eq!(serde_json::from_slice::<Value>(&bytes)?, document);
+            let message = document
+                .pointer("/diagnostics/0/message")
+                .and_then(Value::as_str)
+                .ok_or("no size diagnostic")?;
+            assert!(message.contains("64 levels allowed") && !message.contains("--capacity large"));
+            assert_eq!(document.to_string().matches(GUIDE).count(), 1);
+            assert_eq!(document.pointer("/next/action"), Some(&json!("fix_input")));
+        } else {
+            assert!(!document.to_string().contains(GUIDE));
+            assert!(!std::str::from_utf8(&bytes)?.contains(GUIDE));
+        }
+    }
+    Ok(())
 }
 
 /// One request, stated to each frontend.
@@ -143,6 +660,22 @@ fn row(
         arguments,
         rooted_only: false,
     }
+}
+/// RFC 4648 base64 without line breaks, as a resource's blob carries it.
+fn decoded(text: &str) -> Option<Vec<u8>> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let (mut buffer, mut bits) = (0u32, 0);
+    for byte in text.bytes().filter(|byte| *byte != b'=') {
+        let value = ALPHABET.iter().position(|known| *known == byte)?;
+        buffer = (buffer << 6) | u32::try_from(value).ok()?;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(u8::try_from((buffer >> bits) & 0xff).ok()?);
+        }
+    }
+    Some(out)
 }
 fn file(path: &str) -> Value {
     json!({"file":path})
@@ -186,6 +719,20 @@ fn commanded(directory: &Directory, row: &Row, options: &[String]) -> (Vec<u8>, 
         .unwrap();
     let code = ran.status.code().unwrap();
     match row.installed.filter(|_| options.is_empty()) {
+        // A set is returned with its members' results, as the command installs them.
+        Some(name @ "regen-metrics-set.json") => {
+            assert_eq!(
+                code,
+                0,
+                "{}: {}",
+                row.label,
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            (
+                sets::measured_set(&directory.0.join(&output).join(name)).unwrap_or_default(),
+                code,
+            )
+        }
         Some(name) => {
             assert_eq!(
                 code,
@@ -280,6 +827,10 @@ fn every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does() {
     let directory = Directory::new(&[
         ("array", b"[{}, [], null]".to_vec()),
         ("lines", b"1\nnull\n".to_vec()),
+        #[cfg(all(feature = "rst", feature = "jsonl"))]
+        ("rows", b"{\"Key\":\"R\"}\n".to_vec()),
+        #[cfg(all(feature = "rst", feature = "jsonl"))]
+        ("columns", br#"{"format":"regen.records-mapping/2","sets":[{"records":"","type":"req","id":"Key"}]}"#.to_vec()),
         ("mapping", b"a: 1".to_vec()),
         ("table", b"a = 1".to_vec()),("input", source.clone()), ("large", large), ("null", null.clone()), ("broken", b"{\"a\":".to_vec()), ("duplicate", duplicate), ("cases/a/input", source.clone()), ("cases/refused/input", null.clone()), ("bad.toml", b"= 1\n".to_vec()),
         #[cfg(feature = "html-convert")]
@@ -288,6 +839,10 @@ fn every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does() {
         ("fragment", b"<h1>Article</h1>\n".to_vec()),
         #[cfg(feature = "sysml-json")]
         ("elements", shipped("examples/transformations/inputs/requirements/sysml-json/elements.json")),
+        #[cfg(any(feature = "reqif", feature = "rst", feature = "sysml"))]
+        ("records", shipped("examples/transformations/inputs/requirements/witness/records.json")),
+        #[cfg(any(feature = "reqif", feature = "rst", feature = "sysml"))]
+        ("records-mapping", shipped("examples/transformations/inputs/requirements/witness/records-mapping.json")),
         ("cases.json", br#"{"format":"regen.measure-cases/1","title":"json to toml","cases":[{"id":"a","input":"cases/a/input"},{"id":"refused","input":"cases/refused/input"},{"id":"gone","input":"cases/gone/input"}]}"#.to_vec()),
         ("steps.json", br#"{"format":"regen.trace-steps/1","steps":[{"from":"json","to":"json","input":"input"},{"from":"json","to":"toml"},{"from":"toml","to":"json"}]}"#.to_vec()),
         ("broken-steps.json", br#"{"format":"regen.trace-steps/1","steps":[{"from":"json","to":"toml","input":"input"},{"from":"json","to":"json"}]}"#.to_vec())]);
@@ -380,7 +935,7 @@ fn every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does() {
                 "regen_capabilities",
                 json!({}),
             ),
-            vec!["formats", "conversions"],
+            vec!["formats", "conversions", "chains"],
         ),
         (
             &directory,
@@ -713,9 +1268,29 @@ fn every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does() {
         &mut held,
     );
 
-    // Conversion and normalization: the output and the format records the command installs are the bytes the tool returns;
-    // a run with compact records installs and returns its two unit tables too.
+    // Conversion and normalization at each evidence level: the result the command installs is the output the
+    // tool returns, and the companion the command installs beside it is the resource the tool returns beside it.
+    // A named conversion between one format runs as `convert` on both transports, and its records say so.
     for (label, command, arguments) in [
+        #[cfg(any(feature = "reqif", feature = "rst", feature = "sysml"))]
+        (
+            "records to requirements, one format",
+            &[
+                "convert",
+                "--from",
+                "json",
+                "--to",
+                "json",
+                "--conversion",
+                "json-records-to-requirements",
+                "--input",
+                "records",
+                "--mapping",
+                "records-mapping",
+            ][..],
+            json!({"from":"json","to":"json","conversion":"json-records-to-requirements",
+                "source":file("records"),"mapping":file("records-mapping")}),
+        ),
         #[cfg(feature = "html-convert")]
         (
             "render CommonMark",
@@ -793,6 +1368,25 @@ fn every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does() {
             ],
             json!({"from":"jsonl","to":"json","source":file("lines")}),
         ),
+        #[cfg(all(feature = "rst", feature = "jsonl"))]
+        (
+            "jsonl table to requirements",
+            &[
+                "convert",
+                "--from",
+                "jsonl",
+                "--to",
+                "json",
+                "--input",
+                "rows",
+                "--conversion",
+                "jsonl-table-to-requirements",
+                "--mapping",
+                "columns",
+            ],
+            json!({"from":"jsonl","to":"json","conversion":"jsonl-table-to-requirements",
+                "source":file("rows"),"mapping":file("columns")}),
+        ),
         (
             "json to jsonl",
             &[
@@ -801,124 +1395,119 @@ fn every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does() {
             json!({"from":"json","to":"jsonl","source":file("array")}),
         ),
         (
-            "convert with compact records",
-            &[
-                "convert",
-                "--from",
-                "json",
-                "--to",
-                "toml",
-                "--input",
-                "input",
-                "--records",
-                "compact",
-            ],
-            json!({"from":"json","to":"toml","source":file("input"),"records":"compact"}),
-        ),
-        (
             "normalize",
             &["normalize", "--format", "json", "--input", "input"],
             json!({"from":"json","to":"json","source":file("input")}),
         ),
     ] {
-        let output = format!("out-{}", NEXT.fetch_add(1, Ordering::Relaxed));
-        assert!(
-            Command::new(env!("CARGO_BIN_EXE_regen"))
-                .current_dir(&directory.0)
-                .args(command)
-                .args(["--output", &output])
-                .status()
-                .unwrap()
-                .success(),
-            "{label}"
-        );
-        for (server, rooted) in plain.iter_mut() {
-            let stated = if *rooted {
-                arguments.clone()
-            } else {
-                supplied(&arguments, &directory)
-            };
-            let (summary, error) = server.call("regen_convert", &stated);
-            let summary: Value = serde_json::from_slice(&summary).unwrap();
-            let name = summary["record"]["output"]["id"].as_str().unwrap();
-            assert_eq!(
-                (
-                    error,
-                    summary["record"]["output"]["content"]
-                        .as_str()
-                        .map(str::as_bytes),
-                    summary["record"]["output"]["sha256"].as_str()
-                ),
-                (
-                    false,
-                    Some(directory.read(&format!("{output}/{name}")).as_slice()),
-                    Some(regen_core::sha256(&directory.read(&format!("{output}/{name}"))).as_str())
-                ),
-                "{label}"
+        for level in ["none", "summary", "complete"] {
+            let output = format!("out-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+            assert!(
+                Command::new(env!("CARGO_BIN_EXE_regen"))
+                    .current_dir(&directory.0)
+                    .env_remove("REGEN_EVIDENCE")
+                    .args(command)
+                    .args(["--output", &output, "--evidence", level])
+                    .status()
+                    .is_ok_and(|status| status.success()),
+                "{label} {level}"
             );
-            let (full, _) = server.call(
-                "regen_convert",
-                &with(
-                    stated.clone(),
-                    json!({"detail":"full","max_result_bytes":8 << 20}),
-                ),
-            );
-            assert_eq!(
-                summary["cite"]["record"]["sha256"],
-                regen_core::sha256(&full),
-                "{label}"
-            );
-            for (member, name) in [
-                ("inventory", "format-inventory.json"),
-                ("dispositions", "format-dispositions.json"),
-                ("provenance", "format-provenance.json"),
-                ("source_units", "format-source-units.json"),
-                ("output_units", "format-output-units.json"),
-            ] {
-                // The unit tables exist exactly where the records are compact, in the installed directory and in the tool's record.
-                let tabled = directory.0.join(format!("{output}/{name}")).exists();
-                assert_eq!(
-                    (tabled, summary["record"]["records"].get(member).is_some()),
-                    (
-                        !member.ends_with("_units") || label.contains("compact"),
-                        tabled
-                    ),
-                    "{label} {member}"
-                );
-                if !tabled {
-                    continue;
-                }
+            for (server, rooted) in plain.iter_mut() {
+                let stated = if *rooted {
+                    arguments.clone()
+                } else {
+                    supplied(&arguments, &directory)
+                };
+                let stated = with(stated, json!({"evidence":level}));
+                let (summary, error, attachment) = server.call_with("regen_convert", &stated);
+                let summary: Value = serde_json::from_slice(&summary).unwrap_or_default();
+                let name = summary
+                    .pointer("/record/output/id")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
                 let installed = directory.read(&format!("{output}/{name}"));
                 assert_eq!(
-                    summary["record"]["records"][member],
-                    json!({"id":name,"bytes":installed.len(),"sha256":regen_core::sha256(&installed)}),
-                    "{label} {member}"
+                    (
+                        error,
+                        summary
+                            .pointer("/record/output/content")
+                            .and_then(Value::as_str)
+                            .map(str::as_bytes),
+                        summary
+                            .pointer("/record/output/sha256")
+                            .and_then(Value::as_str)
+                    ),
+                    (
+                        false,
+                        Some(installed.as_slice()),
+                        Some(regen_core::sha256(&installed).as_str())
+                    ),
+                    "{label} {level}"
                 );
-                let (selected, _) = server.call(
+                let (full, _, _) = server.call_with(
                     "regen_convert",
                     &with(
                         stated.clone(),
-                        json!({"select":[member],"max_result_bytes":8 << 20}),
+                        json!({"detail":"full","max_result_bytes":8 << 20}),
                     ),
                 );
-                let prefix = format!(
-                    "\"selected\":{{\"{member}\":{{\"id\":\"{name}\",\"bytes\":{},\"sha256\":\"{}\",\"record\":",
-                    installed.len(),
-                    regen_core::sha256(&installed)
+                assert_eq!(
+                    summary.pointer("/cite/record/sha256"),
+                    Some(&json!(regen_core::sha256(&full))),
+                    "{label} {level}"
                 );
-                let text = String::from_utf8(selected).unwrap();
-                assert!(
-                    text.ends_with(&format!(
-                        "{prefix}{}}}}}}}",
-                        String::from_utf8_lossy(&installed)
-                    )),
-                    "{label} {member}: the record is returned as the bytes the command installs"
-                );
-                held.push(format!(
-                    "{label} {member} {} {} bytes",
-                    if *rooted { "root" } else { "bytes" },
-                    installed.len()
-                ));
+                let companion = match level {
+                    "summary" => Some("regen-summary.json"),
+                    "complete" => Some("regen-evidence.zip"),
+                    _ => None,
+                };
+                let mut files: Vec<String> = fs::read_dir(directory.0.join(&output))
+                    .map(|entries| {
+                        entries
+                            .filter_map(|entry| entry.ok())
+                            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                files.sort();
+                let mut expected = vec![name.to_owned()];
+                expected.extend(companion.map(str::to_owned));
+                expected.sort();
+                assert_eq!(files, expected, "{label} {level}");
+                match (companion, attachment) {
+                    (None, None) => (),
+                    (Some(file), Some(item)) => {
+                        let installed = directory.read(&format!("{output}/{file}"));
+                        let resource = item.get("resource").cloned().unwrap_or_default();
+                        let returned = match resource.get("text").and_then(Value::as_str) {
+                            Some(text) => Some(text.as_bytes().to_vec()),
+                            None => resource
+                                .get("blob")
+                                .and_then(Value::as_str)
+                                .and_then(decoded),
+                        };
+                        assert!(
+                            returned.as_deref() == Some(installed.as_slice()),
+                            "{label} {level}: the companion is returned as the bytes the command installs"
+                        );
+                        assert_eq!(
+                            summary.pointer("/record/evidence/companion"),
+                            Some(
+                                &json!({"id":file,"media_type":if file.ends_with(".zip") { "application/zip" } else { "application/json" },
+                                "bytes":installed.len(),"sha256":regen_core::sha256(&installed)})
+                            ),
+                            "{label} {level}"
+                        );
+                        held.push(format!(
+                            "{label} {level} {} {} bytes",
+                            if *rooted { "root" } else { "bytes" },
+                            installed.len()
+                        ));
+                    }
+                    (expected, found) => {
+                        assert_eq!(expected.is_some(), found.is_some(), "{label} {level}");
+                    }
+                }
             }
         }
     }
@@ -1212,8 +1801,7 @@ fn every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does() {
         refused("a conversion this build does not have")["next"],
         json!({"action":"supply_artifact","artifact":"candidate"})
     );
-    // A message that quotes its input is bounded where the failure document is formed, the same for both frontends: cut with the
-    // number of characters left out, its location kept beside it.
+    // Both frontends keep the plain parser's bounded key preview, its original byte length and its location.
     let long = refused("a member name of 6018 characters stated twice");
     let messages: Vec<&str> = long["diagnostics"]
         .as_array()
@@ -1234,7 +1822,7 @@ fn every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does() {
             .all(|message| message.chars().count() <= 400)
             && messages
                 .iter()
-                .any(|message| message.contains("more characters)")),
+                .any(|message| message.ends_with("(6018 bytes)")),
         "{messages:?}"
     );
     assert!(
@@ -1334,6 +1922,143 @@ fn source_index_matches_raw_stdin_and_its_refusals() -> std::io::Result<()> {
     Ok(())
 }
 
+#[cfg(all(feature = "html-convert", feature = "xhtml"))]
+#[test]
+fn body_conversions_match_files_and_inline() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new(&[]);
+    let mut servers = [Server::start(None), Server::start(Some(&dir))];
+    let html = "<h1 id=\"top\" title=\"A &amp; B\">Über</h1>\n<p>A &amp; B<br>尾</p><p></p>";
+    let xhtml = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1 id=\"top\" title=\"A &amp; B\">Über</h1>\n<p>A &amp; B<br/>尾</p><p/></body></html>\n";
+    for (from, to, input, expected, bad, diagnostic) in [
+        (
+            "html",
+            "xhtml",
+            "<h1 title='A &amp; B' id='top'>Über</h1>\n<p>A &amp; B<br>尾</p><p></p>",
+            xhtml,
+            "<script>x</script>",
+            "html_xhtml_element",
+        ),
+        (
+            "xhtml",
+            "html",
+            xhtml,
+            html,
+            "<html xmlns='http://www.w3.org/1999/xhtml'><head><title>x</title></head><body/></html>",
+            "html_xhtml_envelope",
+        ),
+        (
+            "xhtml",
+            "html",
+            "<html xmlns='http://www.w3.org/1999/xhtml'><body/></html>",
+            "",
+            "<html xmlns='http://www.w3.org/1999/xhtml'><body><p><div/></p></body></html>",
+            "html_xhtml_relation",
+        ),
+    ] {
+        let mode = format!("{from}-to-{to}-checked");
+        for (capacity, level) in [
+            ("bounded", "none"),
+            ("large", "summary"),
+            ("bounded", "complete"),
+        ] {
+            if level == "complete" && !cfg!(feature = "evidence-zip") {
+                continue;
+            }
+            let product = format!("out/result.{to}");
+            for (text, status) in [(input, 0), (bad, 3)] {
+                fs::write(dir.0.join("in"), text)?;
+                let out = Command::new(env!("CARGO_BIN_EXE_regen"))
+                    .current_dir(&dir.0)
+                    .args([
+                        "convert",
+                        "--from",
+                        from,
+                        "--to",
+                        to,
+                        "--conversion",
+                        &mode,
+                        "--capacity",
+                        capacity,
+                        "--evidence",
+                        level,
+                        "--input",
+                        "in",
+                        "--output",
+                        "out",
+                        "--json",
+                    ])
+                    .output()?;
+                let cli: Value = serde_json::from_slice(&out.stdout)?;
+                assert_eq!(out.status.code(), Some(status), "{cli}");
+                assert!(out.stderr.is_empty());
+                assert_eq!(dir.read(&product), expected.as_bytes());
+                let check_refusal = |record: &Value| {
+                    let diagnostic_at = "/provider_diagnostics/0/diagnostics/0";
+                    let found = record.pointer(diagnostic_at).unwrap_or(&Value::Null);
+                    assert_eq!(found.get("code"), Some(&json!(diagnostic)), "{record}");
+                    if diagnostic == "html_xhtml_relation" {
+                        assert_eq!(found.get("phase"), Some(&json!("comparison")));
+                        assert_eq!(found.get("spans"), Some(&json!([])));
+                    }
+                };
+                if status == 0 {
+                    assert_eq!(cli.pointer("/convenience/conversion"), Some(&json!(mode)));
+                    assert_eq!(
+                        cli.pointer("/convenience/configuration/final_newline"),
+                        Some(&json!(to != "html"))
+                    );
+                } else {
+                    check_refusal(&cli);
+                }
+                for (server, source) in servers
+                    .iter_mut()
+                    .zip([json!({"content": text}), json!({"file":"in"})])
+                {
+                    let (bytes, failed, attachment) = server.call_with("regen_convert", &json!({
+                        "from":from,"to":to,"source":source,"capacity":capacity,"evidence":level,"detail":"full"
+                    }));
+                    let reply: Value = serde_json::from_slice(&bytes)?;
+                    assert_eq!(failed, status != 0, "{reply}");
+                    assert_eq!(attachment.is_some(), !failed && level != "none");
+                    if failed {
+                        check_refusal(&reply);
+                        assert_eq!(reply.get("disposition"), cli.get("disposition"));
+                    } else {
+                        assert_eq!(reply.get("conversion"), Some(&json!(mode)));
+                        assert_eq!(reply.pointer("/output/content"), Some(&json!(expected)));
+                        assert_eq!(
+                            reply.pointer("/output/sha256"),
+                            Some(&json!(regen_core::sha256(expected.as_bytes())))
+                        );
+                        assert_eq!(reply.pointer("/evidence/level"), Some(&json!(level)));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(all(feature = "html-convert", feature = "xhtml")))]
+#[test]
+fn missing_body_reader_names_the_feature() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = Server::start(None);
+    let absent = if cfg!(feature = "html-convert") {
+        "xhtml"
+    } else {
+        "html-convert"
+    };
+    let (bytes, failed) = server.call(
+        "regen_convert",
+        &json!({"from":"html", "to":"xhtml", "source":{"content":"<p>x</p>"}}),
+    );
+    let reply: Value = serde_json::from_slice(&bytes)?;
+    assert!(failed, "{reply}");
+    assert_eq!(reply.pointer("/next/action"), Some(&json!("needs_feature")));
+    assert_eq!(reply.pointer("/next/feature"), Some(&json!(absent)));
+    Ok(())
+}
+
 #[cfg(feature = "xhtml")]
 #[test]
 fn document_profiles_match_on_both_transports() {
@@ -1387,37 +2112,137 @@ fn document_profiles_match_on_both_transports() {
     }
 }
 #[test]
-fn a_render_refusal_bounds_the_validation_failure_its_message_quotes() {
-    // The host's validation failure is a serialized document of over 500 characters; the failure document keeps it whole
-    // under `host_validation` and its message within the bound, with the count of what was left out.
+fn a_render_refusal_keeps_the_validation_binding_out_of_the_message()
+-> Result<(), Box<dyn std::error::Error>> {
     let directory = Directory::new(&[
         ("data.json", b"{\"a\": 1,, }".to_vec()),
         ("page.html", b"<p>{{ a }}</p>\n".to_vec()),
     ]);
-    let ran = Command::new(env!("CARGO_BIN_EXE_regen"))
-        .current_dir(&directory.0)
-        .args([
-            "render",
-            "--input",
-            "data.json",
-            "--template",
-            "page.html",
-            "--output",
-            "out",
-            "--json",
-        ])
-        .output()
-        .unwrap();
-    let document: Value = serde_json::from_slice(&ran.stdout).unwrap();
-    let message = document["diagnostics"][0]["message"].as_str().unwrap();
+    let run = |operation: &str, extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_regen"))
+            .current_dir(&directory.0)
+            .args([
+                operation,
+                "--input",
+                "data.json",
+                "--template",
+                "page.html",
+                "--output",
+                "out",
+            ])
+            .args(extra)
+            .output()
+    };
+    let ran = run("render", &["--json"])?;
+    assert_eq!(ran.status.code(), Some(2));
+    let document: Value = serde_json::from_slice(&ran.stdout)?;
+    let message = document
+        .pointer("/diagnostics/0/message")
+        .and_then(Value::as_str)
+        .ok_or("missing validation message")?;
     assert_eq!(
-        document["diagnostics"][0]["code"], "original_format_validity",
+        document
+            .pointer("/diagnostics/0/code")
+            .and_then(Value::as_str),
+        Some("original_format_validity"),
         "{document}"
     );
     assert!(
         message.chars().count() <= 400
-            && message.contains("more characters)")
-            && document["host_validation"]["artifact"]["sha256"].is_string(),
+            && message.contains("check render source \"data.json\": validation failed")
+            && !message.contains("invocation_sha256")
+            && document
+                .pointer("/host_validation/invocation_sha256")
+                .and_then(Value::as_str)
+                .is_some_and(|s| s.len() == 64)
+            && document
+                .pointer("/host_validation/artifact/sha256")
+                .and_then(Value::as_str)
+                .is_some_and(|s| s.len() == 64),
         "{document}"
     );
+    check_validation_span(&document, b"{\"a\": 1,, }")?;
+    let check_text = |operation, flags: &[&str]| -> Result<(), Box<dyn std::error::Error>> {
+        let failed = run(operation, flags)?;
+        let stderr = std::str::from_utf8(&failed.stderr)?;
+        assert_eq!(failed.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains(message)
+                && !stderr.contains("invocation_sha256")
+                && !stderr.contains("more characters)"),
+            "{stderr}"
+        );
+        Ok(())
+    };
+    check_text("render", &[])?;
+    #[cfg(feature = "watch")]
+    check_text("watch", &["--ticks", "1"])?;
+    Ok(())
+}
+
+fn check_validation_span(document: &Value, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let id = document
+        .pointer("/host_validation/artifact/id")
+        .and_then(Value::as_str)
+        .ok_or("missing artifact id")?;
+    let digest = regen_core::sha256(bytes);
+    assert_eq!(
+        document.pointer("/host_validation/artifact/sha256"),
+        Some(&json!(digest))
+    );
+    assert_eq!(
+        document.pointer("/diagnostics/0/related_ids"),
+        Some(&json!([id]))
+    );
+    assert_eq!(
+        document.pointer("/diagnostics/0/spans"),
+        Some(&json!([{
+            "artifact_id":id, "start":0, "end":bytes.len(), "sha256":digest
+        }]))
+    );
+    Ok(())
+}
+
+#[cfg(feature = "evidence-zip")]
+#[test]
+fn recorded_population_failure_preserves_guidance_and_binding_across_transports()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new(&[]);
+    let input = format!("[{}0]", "0,".repeat(1_000_000));
+    fs::write(dir.0.join("in.json"), &input)?;
+    let cli = Command::new(env!("CARGO_BIN_EXE_regen"))
+        .current_dir(&dir.0)
+        .args([
+            "normalize",
+            "--format",
+            "json",
+            "--input",
+            "in.json",
+            "--output",
+            "out",
+            "--evidence",
+            "summary",
+            "--json",
+        ])
+        .output()?;
+    assert_eq!(cli.status.code(), Some(5));
+    assert!(cli.stderr.is_empty() && !dir.0.join("out").exists());
+    let mut server = Server::start(None);
+    let (bytes, failed) = server.call(
+        "regen_convert",
+        &json!({
+            "from":"json","to":"json","source":{"content":input},"evidence":"summary"
+        }),
+    );
+    assert!(failed);
+    let document: Value = serde_json::from_slice(&cli.stdout)?;
+    assert_eq!(document, serde_json::from_slice::<Value>(&bytes)?);
+    check_validation_span(&document, input.as_bytes())?;
+    let message = document
+        .pointer("/diagnostics/0/message")
+        .and_then(Value::as_str)
+        .ok_or("missing message")?;
+    assert!(message.contains("--capacity large") && message.contains("--evidence none"));
+    assert!(!message.contains("more characters)") && !message.contains("invocation_sha256"));
+    Ok(())
 }

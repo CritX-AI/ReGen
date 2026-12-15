@@ -1,38 +1,44 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# regen-core
+# `regen-core`
 
-Shared byte identities and borrowed contracts for ReGen 2.0. This crate owns no
-filesystem, HTTP client, concrete parser, SQL connection, model runtime or durable
-executor. Its default feature set is empty.
+> [!NOTE]
+> This package is the contract library in the ReGen suite. For the `regen` command, install [`regen-cli`](../regen-cli/README.md) with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
+
+Use `regen-core` to pass an artifact between a reader, a provider and an output
+sink without losing the identity of the original bytes. The crate enables no
+features by default. Select `evidence-zip` to read and write complete run records.
 
 ## Start here
 
-Use `ArtifactStorage` and `BindingStorage` as owning backing storage for frozen
-borrowed contracts. `ArtifactStorage::capture` observes supplied bytes;
-`verify` checks actual bytes against the retained identity. `sha256` and
-`StreamHasher` identify raw bytes, not normalized text or a filename.
+Capture the supplied bytes with `ArtifactStorage::capture`. Keep `ArtifactStorage`,
+`BindingStorage` and the backing bytes alive while the frozen contract views
+borrow them. When a consumer receives the bytes, use `verify` to compare them
+with the retained identity. `sha256` and `StreamHasher` identify raw bytes,
+not normalized text or a filename.
 
-`ArtifactReader` supplies bounded ranges from explicit handles. `OutputSink`
-accepts declared provisional streams; it does not choose installation paths.
-`BorrowedReader` holds immutable supplied slices, while `BoundedBytes` bounds
-caller-owned serialization. `ByteLedger`/`ByteLease` account selected logical
-byte custody; they do not measure process RSS or machine-wide disk usage.
+Read bounded ranges from explicit handles through `ArtifactReader`. For immutable
+slices, use `BorrowedReader`. Limit caller-owned serialization with `BoundedBytes`
+and send declared provisional streams to `OutputSink`. The host chooses where
+to install the outputs.
 
 ## Contracts and limits
 
-`contracts` owns the frozen shared artifact, provider, operation, provenance,
-assurance and output-inventory shapes. `COMMON_SCHEMA_BYTES`, `PROFILES_BYTES`
-and `EMPTY_INVENTORIES_SCHEMA_BYTES` are package-owned exact resources. Resource
-IDs do not authorize fetching. `Limits::bounded()` gives bootstrap ceilings;
-`validate()` rejects zero or values above those ceilings. A caller can select
-smaller positive bounds, not claim larger supported capacities.
+`contracts` defines the frozen shared types for artifacts, providers, operations,
+provenance, assurance and output inventories. The package supplies the exact
+bytes in `COMMON_SCHEMA_BYTES`, `PROFILES_BYTES` and
+`EMPTY_INVENTORIES_SCHEMA_BYTES`. A resource ID does not authorize a fetch.
+
+Start with `Limits::bounded()` and lower any ceiling as needed. `validate()`
+rejects zero and values above the bootstrap ceilings. `ByteLedger` and
+`ByteLease` account for the logical bytes you select, not process RSS or
+machine-wide disk usage.
 
 `TRANSFORMATION_METRICS_SCHEMA_BYTES` (`regen.transformation-metrics/1` and
 `regen.transformation-metrics-set/1`) and `ELEMENT_TRACE_SCHEMA_BYTES`
-(`regen.element-trace/1`) are the closed schemas of the two measurement
-records, with validated example instances under `contracts/fixtures/measure/`.
-The `/1` record shapes may change between releases. `regen-formats` computes the records and
-[transformation metrics](../../docs/agents/metrics.md) defines every member.
+(`regen.element-trace/1`) define the closed metrics and trace schemas.
+See `contracts/fixtures/measure/` for validated examples and
+[transformation metrics](../../docs/agents/metrics.md) for field definitions.
+`regen-formats` computes the records. The `/1` shapes may change between releases.
 
 `graph` validates typed capability/artifact/domain graph data. A graph describes
 supplied occurrences and findings; it neither executes dependencies nor grants
@@ -40,10 +46,10 @@ authority. Rendering belongs to the optional renderer.
 
 ## Consumer assumptions
 
-Keep backing bytes alive for borrowed views. Do not reuse an artifact ID for
-changed bytes or round exact numbers through a floating-point universal value.
-Retain unknown/lost provenance honestly. Pure compiled code shares its process
-and privileges; the contracts are not a sandbox.
+Assign a new artifact ID when the bytes change. Preserve exact numbers without
+rounding them through floating point, and keep unknown and lost provenance
+distinct. Compiled providers share the host process and its privileges; these
+contracts do not sandbox them.
 
 See the [architecture](../../docs/agents/architecture.md),
 [baseline API examples](../../docs/agents/operations.md) and

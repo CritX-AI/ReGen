@@ -29,9 +29,12 @@
 }
 .rgd-document {margin:0;background:var(--rgd-paper);color:var(--rgd-ink);font:17px/1.65 var(--rgd-prose-font);color-scheme:light dark}
 .rgd-document main {max-width:1320px;margin:auto;padding:clamp(20px,4vw,64px)}
-.rgd-document h1 {font:600 clamp(2rem,4vw,3.75rem)/1.08 var(--rgd-name-font);letter-spacing:-.03em;max-width:20ch;text-wrap:balance;margin:0 0 1.1em}
+.rgd-document main>header {overflow-wrap:anywhere}
+.rgd-document h1 {font:600 clamp(2rem,4vw,3.75rem)/1.08 var(--rgd-name-font);letter-spacing:-.03em;max-width:24ch;text-wrap:balance;margin:0 0 .35em}
+.rgd-document main>header p {max-width:68ch;color:var(--rgd-muted);margin:0 0 2rem;text-wrap:pretty}
 .rgd-document footer {margin-top:64px;padding-top:24px;border-top:1px solid var(--rgd-rule);font-size:.9rem}
 .rgd-document footer nav {display:flex;flex-wrap:wrap;gap:12px 24px}
+.rgd-document footer nav a {display:inline-flex;align-items:center;min-height:24px;min-width:24px}
 .rgd-document a,.rgd-book a {color:var(--rgd-link);text-underline-offset:.2em}
 .rgd-skip {position:absolute;top:8px;left:8px;transform:translateY(-180%);padding:12px;background:var(--rgd-paper-2)}
 .rgd-skip:focus {transform:none}
@@ -60,7 +63,7 @@
 .rgd-scroll:focus-visible {outline-offset:-3px}
 /* A mounted canvas shows its drawing whole; it keeps no gutter for a scrollbar it does not need. */
 .rgd-scroll.rgv-viewport {scrollbar-gutter:auto;border:0}
-.rgd-svg {display:block;width:100%;max-width:100%;height:auto;background:var(--rgd-paper);font-variant-numeric:tabular-nums}
+.rgd-svg {display:block;width:100%;max-width:100%;height:auto;font-variant-numeric:tabular-nums}
 .rgd-svg text {fill:var(--rgd-ink);stroke:none}
 .rgd-svg .rgd-name {font:600 12px var(--rgd-name-font)}
 .rgd-svg .rgd-group {font:600 14px var(--rgd-name-font)}
@@ -137,11 +140,13 @@
 /* The inspector shares the frame with the drawing and scrolls independently. */
 .rgd-focus-cue {box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:var(--rgd-rule-solid) transparent;color:var(--rgd-ink);font:400 .9375rem/1.5 var(--rgd-prose-font)}
 .rgd-focus-cue[hidden] {display:none}
-.rgd-focus-heading {display:flex;align-items:center;gap:8px}
-.rgd-focus-heading>.rgd-focus-meta {flex:1 1 0;min-width:0}
-.rgd-focus-heading>strong {flex:none;white-space:nowrap;font-family:var(--rgd-name-font);font-size:1.0625rem;font-weight:600;line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere}
+/* Close details keeps its place at the heading's end, whatever the name's length: a long name wraps in the
+ * room left of it, and the meta line follows the name or moves below it. */
+.rgd-focus-heading {position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-height:44px;padding-inline-end:40px}
+.rgd-focus-heading>.rgd-focus-meta {flex:1 1 8rem;min-width:0}
+.rgd-focus-heading>strong {flex:0 1 auto;min-width:0;white-space:normal;font-family:var(--rgd-name-font);font-size:1.0625rem;font-weight:600;line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere}
 .rgd-focus-heading>strong:focus-visible {outline-offset:2px}
-.rgd-focus-actions {flex:none;margin-inline:auto -8px}
+.rgd-focus-actions {position:absolute;inset-block-start:0;inset-inline-end:-8px}
 .rgd-focus-actions button,.rgd-source-records>button {font:500 .8125rem var(--rgd-prose-font);color:var(--rgd-ink);background:transparent;border:1px solid var(--rgd-rule-solid);border-radius:6px;min-height:44px;padding:8px 12px;cursor:pointer}
 .rgd-focus-actions button {display:grid;place-items:center;width:44px;padding:0;border-color:transparent;color:var(--rgd-muted)}
 .rgd-focus-actions button:hover,.rgd-source-records>button:hover {border-color:var(--rgd-accent);background:var(--rgd-accent-tint);color:var(--rgd-ink)}
@@ -149,9 +154,30 @@
 .rgd-book .rgd-focus-description {margin:4px 0;max-width:65ch;overflow-wrap:anywhere}
 .rgd-book .rgd-focus-statement {margin:4px 0;max-width:65ch;overflow-wrap:anywhere;font-weight:400}
 .rgd-focus-cue {container:rgd-details / inline-size}
+/* The name, the description and the way into a detail view stay in place; the neighbours scroll below. */
+.rgv-context-row .rgd-focus-cue:not([hidden]) {display:flex;flex-direction:column}
+.rgd-focus-heading {flex:none}
+/* The Open action and one neighbour row with its heading, including an arrow caption that
+ * wraps below the name, are set aside first; the description gets what is left and scrolls.
+ * With less room the neighbours keep at least one row (2rem) and the panel body scrolls, so Tab
+ * brings the first neighbour into view below a whole Open. */
+.rgd-focus-columns {display:grid;grid-template-rows:minmax(var(--rgd-focus-open,0px),max-content) minmax(0,1fr);flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain}
+.rgd-focus-columns:has(.rgd-focus-relations:not([hidden])) {grid-template-rows:minmax(var(--rgd-focus-open,0px),max-content) minmax(clamp(2rem,calc(var(--rgd-focus-room,100vh) - var(--rgd-focus-open,0px)),var(--rgd-focus-row,5.25rem)),1fr)}
+.rgd-focus-copy {display:flex;flex-direction:column;min-height:0;overflow:hidden}
+/* A panel as tall as its content (data-rgv-dock-natural) shows it whole: no row is reserved for the neighbours. */
+.rgv-workspace[data-rgv-dock-natural] .rgv-context-row .rgd-focus-columns {grid-template-rows:auto auto}
+.rgd-focus-copy>:is(.rgd-focus-statement,.rgd-focus-description) {flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+.rgd-focus-copy>.rgd-focus-next {flex:none}
+.rgd-focus-links {min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none}
+/* In a narrow inspector the meta line takes the full width below the name. */
+@container rgd-details (width < 16rem) {
+ .rgd-focus-heading>.rgd-focus-meta {flex:1 0 100%}
+ /* A neighbour's relation reads below its name rather than breaking inside a word. */
+ .rgd-book .rgd-focus-cue li>a:not(:has(.rgd-focus-target)) {flex-wrap:wrap;row-gap:0}
+ .rgd-book .rgd-focus-cue li>a>.rgd-focus-relation {flex:1 0 100%;max-width:none;overflow-wrap:normal}
+}
 @container rgd-details (min-width:34rem) {
- .rgd-focus-columns:has(.rgd-focus-links>:not([hidden])) {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
- .rgd-focus-columns .rgd-focus-links>:first-child,.rgd-focus-columns .rgd-focus-relations section:first-child>:first-child {margin-top:4px}
+ .rgd-focus-relations {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px}
 }
 /* A Solution's evidence binding: path, digest and kind, each on its own row. */
 .rgd-book :is(.rgd-focus-evidence,.rgd-evidence) {display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:10px 0 0;font-size:.8125rem}
@@ -169,18 +195,19 @@
 .rgd-focus-target {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
 .rgd-book .rgd-focus-cue li>a:hover {text-decoration:underline}
 .rgd-book .rgd-focus-relation {flex:none;max-width:40%;font:400 .8125rem/1.4 var(--rgd-prose-font);color:var(--rgd-muted);overflow-wrap:anywhere}
+.rgd-book .rgd-focus-cue li>a.rgd-focus-relation {width:auto;min-width:min(44px,40%);justify-content:end;font-size:.8125rem;color:var(--rgd-link);text-decoration:underline;text-underline-offset:.18em}
+@container rgd-details (width < 16rem) {
+ .rgd-book .rgd-focus-cue li:has(>a.rgd-focus-relation) {flex-wrap:wrap;row-gap:0}
+ .rgd-book .rgd-focus-cue li>a.rgd-focus-relation {flex:1 0 100%;max-width:none;justify-content:start;overflow-wrap:normal}
+}
 .rgd-book .rgd-focus-evidence code,.rgd-book .rgd-digest summary {font:400 .8125rem/1.4 var(--rgd-mono-font)}
 .rgd-book .rgd-focus-evidence .rgd-digest {margin:0;padding:0;border:0}
 .rgd-book .rgd-digest summary {margin:0;min-height:24px;padding:0;cursor:pointer}
-@container rgd-details (min-width:34rem) {
- .rgd-focus-columns:has(.rgd-focus-evidence:not([hidden])) {grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);row-gap:0;align-content:start}
- .rgd-focus-columns:has(.rgd-focus-evidence:not([hidden])) .rgd-focus-links {display:contents}
- .rgd-focus-columns:has(.rgd-focus-evidence:not([hidden])) .rgd-focus-relations {grid-area:2/1}
- .rgd-focus-columns .rgd-focus-evidence {grid-area:1/2/span 2;align-self:start}
-}
 .rgd-book .rgd-focus-next {margin:14px 0 0;max-width:none}
-.rgd-book .rgd-focus-next a {display:block;min-height:44px;padding:8px 12px;align-content:center;border:1px solid var(--rgd-accent);border-radius:6px;background:var(--rgd-accent-tint);color:var(--rgd-ink);font-weight:600;font-size:.875rem;text-align:center;text-decoration:none}
+.rgd-book .rgd-focus-next a {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 12px;border:1px solid var(--rgd-accent);border-radius:6px;background:var(--rgd-accent-tint);color:var(--rgd-ink);font-weight:600;font-size:.875rem;text-align:start;text-decoration:none;overflow-wrap:anywhere}
 .rgd-book .rgd-focus-next a:hover {background:var(--rgd-accent);color:var(--rgd-on-accent)}
+/* A long detail view title wraps to three lines at most, so Open stays whole in a small panel. */
+.rgd-book .rgd-focus-next a>span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;min-width:0}
 @media (pointer:coarse) {.rgd-book .rgd-focus-cue li>a {min-height:44px}}
 /* Alternative text, display options and authored source. */
 .rgd-book .rgd-more {margin:12px 0 0;padding:0;border-block:1px solid var(--rgd-rule)}
@@ -207,8 +234,7 @@
 }
 .rgd-book .rgd-more .rgd-boundary-note {margin:0;padding:12px 0;border-block-start:1px solid var(--rgd-rule)}
 .rgd-book .rgd-about-key {position:absolute;z-index:2;inset:auto .5rem .5rem auto;margin:0;padding:.625rem .875rem;max-width:calc(100% - 1rem);box-sizing:border-box;list-style:none;border:1px solid var(--rgd-rule-solid);border-radius:5px;background:var(--rgd-paper);color:var(--rgd-ink);font:400 .875rem/1.5 var(--rgd-prose-font)}
-.rgd-tool-tip {position:absolute;inset:auto .5rem .5rem auto;pointer-events:none;z-index:1;border:1px solid var(--rgd-rule-solid);border-radius:4px;padding:.2rem .5rem;color:var(--rgd-ink);background:var(--rgd-paper);font:500 .8125rem/1.4 var(--rgd-prose-font)}
-.rgv-pane:has(.rgd-about-key:not([hidden]))>.rgd-tool-tip {display:none}
+.rgd-tool-tip {position:absolute;inset:auto .5rem .5rem auto;pointer-events:none;z-index:4;box-sizing:border-box;max-width:calc(100% - 8px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:1px solid var(--rgd-rule-solid);border-radius:4px;padding:.2rem .5rem;color:var(--rgd-ink);background:var(--rgd-paper);font:500 .8125rem/1.4 var(--rgd-prose-font)}
 .rgd-book .rgd-about-key li {margin:0;padding:0}
 .rgd-book .rgd-about {margin-inline-start:auto;display:grid;place-items:center}
 .rgd-book .rgd-more>summary {display:grid;place-items:center;min-width:44px;list-style:none}
@@ -226,7 +252,7 @@
 .rgd-book .rgd-svg [data-node][data-selected] [data-role="bounds"],.rgd-book .rgd-svg [data-node][data-selected] [data-role="silhouette"] {stroke:var(--rgd-selected-stroke,var(--rgd-accent));stroke-width:3;fill:var(--rgd-selected-fill,color-mix(in srgb,var(--rgd-accent) 20%,var(--rgd-paint-fill,var(--rgd-surface))))}
 .rgd-book .rgd-svg [data-edge][data-selected],.rgd-book .rgd-svg [data-edge][data-selected] path {stroke:var(--rgd-selected-stroke,var(--rgd-accent));stroke-width:3}
 .rgd-svg:has([data-selected]) [data-node]:not([data-selected],[data-near-focus]),.rgd-svg:has([data-selected]) [data-edge]:not([data-selected],[data-relation-focus]),.rgd-svg:has([data-selected]) [data-edge-label]:not([data-selected],[data-relation-focus]) {opacity:var(--rgd-dimmed-opacity,.42)}
-.rgd-svg .rgd-edge-select {cursor:pointer}
+.rgd-svg .rgd-edge-select,.rgd-book[data-rgd-mounted] .rgd-svg [data-edge-label] {cursor:pointer}
 .rgd-svg .rgd-edge-select:focus-visible {outline:2px solid var(--rgd-accent);outline-offset:4px}
 .rgd-color-key>ul {list-style:none;padding:0;margin:8px 0}
 .rgd-color-key>ul>li {display:grid;grid-template-columns:18px minmax(8rem,1fr);gap:4px 12px;align-items:baseline;padding:10px 0;border-top:1px solid var(--rgd-rule)}
@@ -241,6 +267,104 @@
   .rgd-book .rgd-svg [data-node][data-selected] [data-role="bounds"],.rgd-book .rgd-svg [data-node][data-selected] [data-role="silhouette"] {stroke:Highlight;stroke-width:4}
   .rgd-book .rgd-svg [data-edge][data-selected],.rgd-book .rgd-svg [data-edge][data-selected] path {stroke:Highlight}
   .rgd-svg:has([data-selected]) [data-node],.rgd-svg:has([data-selected]) [data-edge],.rgd-svg:has([data-selected]) [data-edge-label] {opacity:1}
+}
+/* Standalone argument: the native frame fills its host, including an offline iframe. */
+@media screen and (scripting:enabled) {
+  .rgd-argument main {max-width:none;padding:0}
+  .rgd-argument main:has([data-rgd-mounted])>header {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .rgd-argument .rgd-budget {display:none}
+  .rgd-argument .rgd-book[data-rgd-mounted] {display:flex;block-size:100dvh;scrollbar-gutter:auto}
+  .rgd-argument .rgd-book[data-rgd-mounted]>.rgd-case-frame {flex:1;block-size:auto;border:0;border-radius:0;margin:0}
+  .rgd-argument [data-rgv-narrow="true"] .rgd-focus-columns {display:block}
+  .rgd-argument [data-rgv-narrow="true"] .rgd-focus-next {order:-1;margin:0 0 .5rem}
+  .rgd-argument footer {margin:0;padding:1rem}
+}
+/* One continuous argument. The same geometry fits on paper and in the
+ * viewport; the text outline follows it when scripting is unavailable. */
+.rgd-map-bar,.rgd-map-readout,.rgd-map-find {display:flex;align-items:center;gap:12px;min-width:0}
+.rgd-map-bar,.rgd-map-readout {padding:8px 16px;background:var(--rgd-paper-2)}
+.rgd-map-bar {border-bottom:1px solid var(--rgd-rule);flex-wrap:wrap;row-gap:4px}
+.rgd-map-headings {display:flex;align-items:center;gap:4px;flex:1 0 100%;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rgd-rule-solid) transparent;border-top:1px solid var(--rgd-rule);padding-top:4px}
+.rgd-map-bar :is(.rgd-map-up,[data-open-case]) {display:inline-flex;align-items:center;justify-content:center;flex:none;gap:6px;min-height:44px;padding:0 10px;font:600 .9375rem var(--rgd-name-font);color:var(--rgd-link);cursor:pointer;background:none;border:1px solid transparent;border-radius:4px;outline-offset:-3px}
+.rgd-map-bar .rgd-map-up {border-color:var(--rgd-rule-solid)}
+.rgd-map-bar :is(.rgd-map-up,[data-open-case]):is(:hover,:focus-visible) {background:var(--rgd-accent-tint);border-color:var(--rgd-accent);color:var(--rgd-ink)}
+.rgd-map-bar :is(.rgd-map-up,[data-open-case]):active {background:var(--rgd-accent);color:var(--rgd-on-accent)}
+.rgd-map-bar strong {font:600 1.125rem/1.3 var(--rgd-name-font);overflow-wrap:anywhere}
+.rgd-map-bar span,.rgd-map-hint {white-space:nowrap;color:var(--rgd-muted);font-size:.875rem}
+.rgd-map-bar select {font:500 .9375rem var(--rgd-prose-font);padding:4px 8px;max-width:14rem;min-height:40px;color:inherit;background:var(--rgd-paper);border:1px solid var(--rgd-rule-solid);border-radius:4px;cursor:pointer}
+.rgd-map-find {margin-inline-start:auto;gap:4px}
+.rgd-map-find span:not(:empty) {padding-inline:6px}
+.rgd-map-find input {flex:1;min-width:0;width:17rem;height:40px;padding-inline:12px;font:inherit;color:inherit;background:var(--rgd-paper);border:1px solid var(--rgd-rule-solid);border-radius:4px;caret-color:var(--rgd-accent)}
+.rgd-map-find input::placeholder {color:var(--rgd-muted)}
+.rgd-map-find button,.rgd-map-readout button {min-width:44px;min-height:44px;display:grid;place-items:center;padding:0 12px;color:inherit;font:500 .9375rem var(--rgd-prose-font);border:1px solid var(--rgd-rule-solid);border-radius:4px;background:none;cursor:pointer}
+.rgd-map-find button {border-color:transparent;padding:0}
+.rgd-map-find button:disabled {opacity:.45;cursor:default}
+.rgd-map-readout button:last-child {color:var(--rgd-on-accent);background:var(--rgd-accent);border-color:var(--rgd-accent)}
+.rgd-map :is(.rgd-map-readout,.rgd-map-find) button:enabled:hover {color:var(--rgd-ink);background:var(--rgd-accent-tint);border-color:var(--rgd-accent)}
+.rgd-map-readout {border-top:1px solid var(--rgd-rule);padding-block:12px}
+.rgd-map-readout>div {flex:1;min-width:0;max-height:18dvh;overflow:auto;overflow-wrap:anywhere}
+.rgd-map-readout strong {font:600 .875rem var(--rgd-name-font);color:var(--rgd-link)}
+.rgd-map-readout p {margin:0;line-height:1.45}
+.rgd-map-scroll {overflow:auto;max-height:75vh}
+.rgd-map-scroll>.rgd-svg {width:100%;height:auto;max-height:75vh}
+.rgd-argument .rgd-book:not([data-rgd-mounted]) {contain:none}
+.rgd-map-zone {fill:var(--rgd-paper-2);stroke:var(--rgd-rule);stroke-width:1;vector-effect:non-scaling-stroke}
+.rgd-map-zone:first-of-type {fill:var(--rgd-paper);stroke:none}
+.rgd-map-product {font-family:var(--rgd-name-font);font-weight:600}
+.rgd-map [data-map-heading] {cursor:pointer;text-decoration:none}
+.rgd-map [data-map-heading] rect {fill:var(--rgd-paper-2);stroke:transparent;vector-effect:non-scaling-stroke}
+.rgd-map [data-map-heading] text {fill:var(--rgd-link);text-decoration:underline}
+.rgd-map .rgd-map-id {display:none;font-family:var(--rgd-name-font);font-weight:600;pointer-events:none}
+.rgd-map [data-map-heading]:is(:focus-visible,:hover) rect {fill:var(--rgd-accent-tint);stroke:var(--rgd-accent);stroke-width:2}
+.rgd-map [data-map-heading]:is(:focus-visible,:hover) text {fill:var(--rgd-ink)}
+@media (forced-colors:active) {
+  .rgd-map [data-map-heading] rect {fill:Canvas}
+  .rgd-map [data-map-heading] text {fill:LinkText}
+  .rgd-map [data-map-heading]:is(:focus-visible,:hover) rect {stroke:Highlight;fill:Canvas}
+  .rgd-map [data-map-heading]:is(:focus-visible,:hover) text {fill:CanvasText}
+  .rgd-map-bar :is(.rgd-map-up,[data-open-case]):is(:hover,:focus-visible) {border-color:Highlight;text-decoration:underline}
+}
+.rgd-map [data-map-link] {fill:none;stroke:var(--rgd-muted);stroke-width:2;cursor:pointer}
+.rgd-map [data-map-link="in_context_of"] {stroke:var(--rgd-link)}
+.rgd-map [data-map-link="challenges"] {stroke:var(--rgd-accent);stroke-dasharray:7 4;stroke-width:3}
+.rgd-map [data-map-link="join"] {stroke:var(--rgd-link);stroke-width:4}
+.rgd-map [data-map-link="confidence"] {stroke-dasharray:2 4}
+.rgd-map [data-map-link]:is(:focus-visible,:hover,[data-selected]) {stroke:var(--rgd-accent);stroke-width:5}
+.rgd-book .rgd-map .rgd-svg [data-node] {opacity:1}
+.rgd-book .rgd-map .rgd-svg [data-node][data-selected] [data-role="bounds"] {stroke-width:4;stroke:var(--rgd-accent)}
+@media screen {
+  .rgd-map .rgv-stage .rgd-svg:not([data-overview]) .rgd-map-product {font-size:28px}
+  .rgd-map :is(.rgd-svg[data-overview],.rgd-map-scroll>.rgd-svg) [data-map-box] :is(text,.rgd-status-mark) {visibility:hidden}
+  .rgd-map .rgd-svg[data-isolated][data-overview] [data-map-box] .rgd-map-id {display:block;visibility:visible}
+  .rgd-map :is(.rgd-svg[data-overview],.rgd-map-scroll>.rgd-svg) :is([data-role="bounds"],[data-map-link]>path) {vector-effect:non-scaling-stroke;stroke-width:1}
+  .rgd-map :is(.rgd-svg[data-overview],.rgd-map-scroll>.rgd-svg) [data-map-link="join"]>path {stroke-width:2}
+  .rgd-map :is(.rgd-svg[data-overview],.rgd-map-scroll>.rgd-svg) [data-map-link="challenges"]>path {stroke-width:2;stroke-dasharray:3 2}
+  .rgd-map .rgd-svg[data-overview] [data-node]:is(:hover,:focus-visible,[data-case-match]) [data-role="bounds"] {stroke-width:3}
+  .rgd-book[data-rgd-mounted] .rgd-map {display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0}
+  .rgd-map .rgv-workspace[data-rgv-frame] {min-height:0}
+  .rgd-map .rgd-map-scroll.rgv-viewport {max-height:none;overflow:auto!important;overflow-anchor:none;overscroll-behavior:contain!important;touch-action:none;user-select:none;outline-offset:-2px}
+  .rgd-map .rgv-workspace[data-rgv-frame][data-rgv-embedded]>.rgv-tools {padding-inline:8px}
+  .rgd-map .rgd-map-hint {margin-inline-start:auto;margin-inline-end:8px}
+  .rgd-book .rgd-case-frame[data-case-mode="map"]>.rgd-location :is(.rgd-up,.rgd-view-picker,.rgd-title) {display:none}
+  .rgd-book .rgd-case-frame[data-case-mode="map"]>.rgd-location>.rgd-key {margin-inline-start:auto}
+  .rgd-book .rgd-case-frame[data-case-mode="map"]>.rgd-location>.rg-full-control {margin-inline-start:0}
+  .rgd-book .rgd-case-frame>.rgd-location .rgd-case-modes>[data-case-control="Map"] {font:600 .875rem var(--rgd-name-font);padding:0 4px;min-width:44px}
+}
+@media screen and (max-width:860px) {
+  .rgd-map-bar {flex-wrap:wrap;gap:4px 12px;padding:8px}
+  .rgd-map-bar strong {font-size:1rem;flex:1}
+  .rgd-map-bar>span {display:none}
+  .rgd-map-bar select {max-width:8rem}
+  .rgd-map-find {flex:1 0 100%}
+  .rgd-map-hint {display:none}
+  .rgd-map-readout {display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 12px}
+  .rgd-map-readout>div {grid-column:1/-1}
+}
+@media print {
+  .rgd-book .rgd-map,.rgd-book .rgd-map[hidden] {display:block!important;break-inside:avoid}
+  .rgd-map-scroll,.rgd-map-scroll>.rgd-svg,.rgd-map .rgv-stage .rgd-svg {max-height:65vh;overflow:visible}
+  .rgd-map-bar,.rgd-map-readout,.rgd-case-branches {display:none}
+  .rgd-map .rgd-svg :is([data-role="bounds"],[data-map-link]>path) {vector-effect:non-scaling-stroke;stroke-width:.7}
 }
 .rgd-preview-document main {padding:20px;max-width:none}
 .rgd-preview-document .rgd-view {margin-top:0}
@@ -262,6 +386,7 @@
 .rgd-case-meta b,.rgd-case-key b {display:inline-grid;place-items:center;min-width:1.6em;min-height:1.6em;background:var(--rgd-paint-fill);color:var(--rgd-paint-stroke);border:1px solid var(--rgd-paint-stroke);border-radius:3px;font:600 1rem/1 sans-serif}
 .rgd-case-key button[data-rgd-paint] {border-inline-start:2px solid var(--rgd-paint-stroke)}
 .rgd-case-kind,.rgd-case-state {display:inline-block;white-space:nowrap}
+.rgd-argument .rgd-case-kind {white-space:normal}
 .rgd-case-state {margin-inline-start:.6em}
 .rgd-book .rgd-status-mark {display:inline-block;width:16px;height:16px;vertical-align:-.18em;fill:currentColor;stroke:none}
 .rgd-svg [data-node]:has(.rgd-gsn) .rgd-label {font:500 12px var(--rgd-mono-font)}
@@ -285,27 +410,17 @@
 .rgd-case-key [aria-pressed="true"] {text-decoration:underline;text-underline-offset:.2em}
 .rgd-case-key button,.rgd-case-frame [data-case-control] {min-width:44px;min-height:44px;background:transparent;color:var(--rgd-ink);border:1px solid transparent;border-radius:4px;font:inherit;cursor:pointer}
 .rgd-case-frame [data-case-control] {display:inline-grid;place-items:center;padding:.5rem}
-.rgd-control-icon,.rgd-case-frame [data-case-control] svg {display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .rgd-case-key button[aria-pressed="true"],.rgd-case-frame [data-case-control][aria-pressed="true"] {border-color:var(--rgd-rule-solid);background:var(--rgd-paper)}
-.rgd-case-modes {display:inline-flex;border:1px solid var(--rgd-rule-solid);border-radius:5px}
-.rgd-case-modes [data-case-control][aria-pressed="true"] {border-block-end:3px solid currentColor}
-.rgd-case-frame .rgd-location :is([data-case-control],.rg-full-control) {position:relative}
-.rgd-case-frame .rgd-location :is([data-case-control],.rg-full-control):focus-visible::after {content:attr(aria-label);position:absolute;z-index:3;inset-block-start:100%;padding:.25rem .5rem;white-space:nowrap;color:var(--rgd-ink);background:var(--rgd-paper);border:1px solid currentColor;border-radius:3px;font:500 .8125rem/1.4 var(--rgd-prose-font);pointer-events:none}
-.rgd-case-frame .rg-full-control:focus-visible::after {inset-inline-end:0}
-.rgd-case-frame .rgd-location {flex-wrap:wrap;gap:0 .15rem;padding:.125rem .375rem}
-.rgd-case-frame .rgd-location>.rgd-view-picker {max-width:min(35ch,40%)}
+.rgd-case-modes {display:inline-flex;flex:none}
 @media screen {
   .rgd-book .rgd-case-frame[data-case-mode="diagram"]:not([data-rg-full]) {container-type:size}
-  @container rgd-figure (orientation:portrait) {
-    .rgd-case-frame[data-case-mode="diagram"] .rgd-location:not(:has(.rgd-case-key[open])) {flex-wrap:nowrap}
-    .rgd-case-frame .rgd-case-key:not([open]) {flex:none}
-  }
 }
-.rgd-case-frame .rgd-case-key {border:0;padding:0;margin:0}
-.rgd-case-frame .rgd-case-key summary {min-height:44px;align-content:center;padding:.25rem .5rem;margin:0}
-.rgd-case-frame .rgd-case-key[open] {flex-basis:100%;max-height:45svh;overflow:auto}
-.rgd-case-frame .rgd-case-key[open]>div {padding-inline:.5rem}
-.rgd-case-frame .rgd-case-key li {margin:0}
+.rgd-book .rgd-key-panel .rgd-case-key {border:0;padding:0;margin:0}
+.rgd-book .rgd-key-panel .rgd-case-key>summary {display:none}
+.rgd-book .rgd-key-panel .rgd-case-key li {margin:0}
+.rgd-case-branches {padding:0 0 .5rem}
+.rgd-book .rgd-case-branches>button {min-height:44px;padding:0 12px;border:1px solid var(--rgd-rule-solid);border-radius:6px;background:transparent;color:var(--rgd-ink);font:500 .875rem var(--rgd-prose-font);cursor:pointer}
+.rgd-book .rgd-case-branches>button:hover {background:var(--rgd-accent-tint)}
 @media (forced-colors:active) {
   .rgd-case-meta b,.rgd-case-key b {border-color:CanvasText}
   .rgd-case-outline [data-case-match] .rgd-case-row {outline-color:Highlight}
@@ -317,3 +432,85 @@
   .rgd-case-row {break-inside:avoid;break-after:avoid}
   .rgd-case-outline summary::marker {content:""}
 }
+
+/* The frame's bars: one icon per function in a fixed slot. Only the title truncates. */
+.rgd-book svg.rgd-glyph[data-carbon] {display:block;flex:none;fill:currentColor;stroke:none}
+.rgd-book .rgd-frame>.rgd-location {display:flex;flex-wrap:nowrap;align-items:center;box-sizing:border-box;block-size:45px;min-width:0;margin:0;padding:0 4px;gap:0;background:var(--rgd-paper-2);border:0;border-bottom:1px solid var(--rgd-rule)}
+.rgd-book .rgd-frame>.rgd-location :is(.rgd-up,.rgd-key,.rg-full-control,.rgd-case-modes>button),.rgd-book .rgv-workspace[data-rgv-frame]>.rg-full-control,.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary {display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;margin-block:0;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--rgd-ink);cursor:pointer;list-style:none}
+.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary {margin-inline-end:4px}
+.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary::-webkit-details-marker {display:none}
+.rgd-book .rgd-frame>.rgd-location :is(.rgd-up,.rgd-key,.rg-full-control,.rgd-case-modes>button):hover,.rgd-book .rgv-workspace[data-rgv-frame]>.rg-full-control:hover,.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary:hover {background:var(--rgd-accent-tint);border-color:var(--rgd-rule-solid)}
+.rgd-book .rgd-frame>.rgd-location :is(.rgd-up,.rgd-key)[data-rgd-idle] {visibility:hidden}
+.rgd-book .rgd-frame>.rgd-location .rgd-key[aria-expanded="true"],.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more[open]>summary,.rgd-book .rgv-workspace[data-rgv-frame] .rgd-about[aria-expanded="true"] {background:var(--rgd-accent-tint)}
+.rgd-book .rgd-frame>.rgd-location .rgd-case-modes>button[aria-pressed="true"] {background:var(--rgd-accent-tint);border-color:transparent;box-shadow:inset 0 -3px 0 var(--rgd-accent)}
+.rgd-book .rgd-frame>.rgd-location>:is(.rgd-view-picker,.rgd-title) {flex:1 1 auto;min-width:0;margin:0;padding:0;border:0}
+.rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary,.rgd-book .rgd-frame>.rgd-location>.rgd-title {display:flex;align-items:center;gap:2px;box-sizing:border-box;width:fit-content;max-width:100%;height:44px;min-height:44px;margin:0;padding:0 2px;border-radius:6px;list-style:none;font:600 15px/1.2 var(--rgd-name-font);letter-spacing:-.01em;color:var(--rgd-ink)}
+.rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary {cursor:pointer}
+.rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary::-webkit-details-marker {display:none}
+.rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary>svg {color:var(--rgd-muted)}
+.rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary:hover,.rgd-book .rgd-frame>.rgd-location .rgd-view-picker[open]>summary {background:var(--rgd-accent-tint)}
+.rgd-title-text {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rgd-book .rgd-frame>.rgd-location :focus-visible,.rgd-book .rgv-workspace[data-rgv-frame] :is(.rgv-tools,.rgd-more,.rgv-workspace>.rg-full-control) :focus-visible,.rgd-book .rgv-workspace[data-rgv-frame]>.rg-full-control:focus-visible,.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary:focus-visible {outline:2px solid var(--rgd-accent);outline-offset:-2px}
+/* The views menu: the path from depth two, then every view with the current one marked. */
+.rgd-book .rgd-frame .rgd-view-menu {position:absolute;z-index:2;inset:45px 0 auto;max-height:calc(100% - 98px);overflow:auto;box-sizing:border-box;padding:4px 8px 8px;background:var(--rgd-paper-2);border-bottom:1px solid var(--rgd-rule-solid);font:400 .9375rem/1.4 var(--rgd-prose-font)}
+.rgd-book .rgd-menu-label {margin:6px 0 4px;font:600 .75rem/1.4 var(--rgd-prose-font);color:var(--rgd-muted)}
+.rgd-book .rgd-menu-section {margin:0;padding:0;border:0}
+.rgd-book .rgd-view-menu .rgd-breadcrumbs ol {display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:0 0 6px;padding:0 8px;list-style:none}
+.rgd-book .rgd-view-menu .rgd-breadcrumbs li {display:inline-flex;align-items:center;gap:6px;max-width:none;margin:0}
+.rgd-book .rgd-view-menu .rgd-breadcrumbs li>svg {color:var(--rgd-muted)}
+.rgd-book .rgd-view-menu .rgd-breadcrumbs a {display:inline-block;min-height:32px;align-content:center;color:var(--rgd-ink);text-decoration-color:var(--rgd-rule-solid)}
+.rgd-book .rgd-view-menu .rgd-index {margin:0;padding:0;border:0}
+.rgd-book .rgd-view-menu .rgd-index ul {display:flex;flex-direction:column;gap:0;margin:0;padding:0}
+.rgd-book .rgd-view-menu .rgd-index li {max-width:none;margin:0}
+.rgd-book .rgd-view-menu .rgd-index a {display:flex;align-items:center;box-sizing:border-box;min-height:36px;padding:0 8px;border-inline-start:3px solid transparent;color:var(--rgd-ink);text-decoration:none}
+.rgd-book .rgd-view-menu .rgd-index a:hover {background:var(--rgd-accent-tint)}
+.rgd-book .rgd-view-menu .rgd-index a[aria-current="location"] {border-inline-start-color:var(--rgd-accent);color:var(--rgd-ink);font-weight:600;text-decoration:none}
+@media (pointer:coarse) {.rgd-book .rgd-view-menu .rgd-index a {min-height:44px}}
+/* Key: one panel under its button; line samples beside their meaning. */
+.rgd-book .rgd-key-panel {position:absolute;z-index:3;inset:45px 4px auto auto;box-sizing:border-box;width:max-content;max-width:min(22rem,calc(100% - 8px));max-height:calc(100% - 98px);overflow:auto;padding:4px 12px 12px;background:var(--rgd-paper-2);border:1px solid var(--rgd-rule-solid);border-radius:6px;color:var(--rgd-ink);font:400 .875rem/1.5 var(--rgd-prose-font)}
+.rgd-book .rgd-key-panel .rgd-about-key,.rgd-book .rgd-about-panel>.rgd-about-key {position:static;max-width:none;margin:0;padding:0;border:0;background:none}
+/* A one-view figure's Key: the same overlay, with its heading above the line styles. */
+.rgd-book .rgd-about-panel {position:absolute;z-index:2;inset:auto .5rem .5rem auto;margin:0;padding:.375rem .875rem .625rem;max-width:calc(100% - 1rem);box-sizing:border-box;border:1px solid var(--rgd-rule-solid);border-radius:5px;background:var(--rgd-paper);color:var(--rgd-ink);font:400 .875rem/1.5 var(--rgd-prose-font)}
+.rgd-book .rgd-about-panel[hidden] {display:none}
+.rgd-book .rgd-about-key li {display:flex;align-items:center;gap:8px}
+.rgd-line-sample {display:inline-block;flex:none;width:40px;height:12px;overflow:visible}
+.rgd-frame>.rgd-view>[id$="-heading"] {position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.rgd-book .rgd-more-body:focus-visible {outline-offset:-2px}
+/* An engaged or focused canvas is ringed above the drawing, never under it. */
+@media screen {
+ .rgd-book .rgv-workspace[data-rgv-frame] .rgv-pane>.rg-input-view {outline:0}
+ .rgd-book .rgv-workspace[data-rgv-frame] .rgv-pane:has(>.rg-input-view:is([data-rg-engaged],:focus-visible))::after,.rgd-book [data-rg-full] .rgv-workspace[data-rgv-frame] .rgv-pane::after,.rgd-book .rgv-workspace[data-rgv-frame][data-rg-full] .rgv-pane::after {content:"";position:absolute;inset:0;z-index:1;pointer-events:none;box-shadow:inset 0 0 0 2px var(--rgd-accent)}
+}
+@media (forced-colors:active) {
+ .rgd-book .rgd-frame>.rgd-location :is(button,summary),.rgd-book .rgv-workspace[data-rgv-frame] :is(.rgv-tools button,.rgd-more>summary,.rg-full-control) {border-color:ButtonText}
+ .rgd-book .rgd-frame>.rgd-location .rgd-case-modes>button[aria-pressed="true"] {box-shadow:inset 0 -3px 0 Highlight}
+ .rgd-book .rgd-view-menu .rgd-index a[aria-current="location"] {border-inline-start-color:Highlight}
+ .rgd-book .rgv-workspace[data-rgv-frame] .rgv-pane::after {box-shadow:inset 0 0 0 2px Highlight}
+}
+/* Compact bottom bar for frames from 328px to 391px: the same slots in the same order, with
+ * 2px padding and gap, a 40px map slot and 40px hit areas. It holds every control from 328px;
+ * narrower frames take the narrow bar below. */
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-compact][data-rgv-embedded]>.rgv-tools {padding-inline:2px 42px}
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-compact][data-rgv-embedded]:has(>.rg-full-control)>.rgv-tools {padding-inline-end:82px}
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-compact] .rgv-tools :is(.rgv-icon,.rgd-about),.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-compact]>.rg-full-control,.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-compact]>.rgd-more>summary {width:40px;height:40px;min-width:40px;min-height:40px}
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-compact] .rgv-tools>.rgv-minimap {width:40px;min-width:40px;margin-inline-start:2px}
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-compact]>.rgd-more>summary {margin-inline-end:2px;margin-block-end:6px!important}
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-compact]>.rg-full-control {margin-inline-end:42px;margin-block-end:6px!important}
+/* Narrow bottom bar for frames narrower than 328px: no minimap and no map slot; every other
+ * control keeps its slot and order, with the compact 2px padding and gap and 36px hit areas.
+ * A one-view figure with a key needs 2 + 4 x 36 + 36 (Key) + 36 (Full screen) + 36 + 2 = 256px
+ * inside its border, so it fits every frame from 280px. */
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-mapless][data-rgv-embedded]>.rgv-tools {padding-inline:2px 38px}
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-mapless][data-rgv-embedded]:has(>.rg-full-control)>.rgv-tools {padding-inline-end:74px}
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-mapless] .rgv-tools :is(.rgv-icon,.rgd-about),.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-mapless]>.rg-full-control,.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-mapless]>.rgd-more>summary {width:36px;height:36px;min-width:36px;min-height:36px}
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-mapless]>.rgd-more>summary {margin-block-end:8px!important}
+.rgd-book .rgv-workspace[data-rgv-frame][data-rgv-mapless]>.rg-full-control {margin-inline-end:38px;margin-block-end:8px!important}
+/* The top bar takes the same width class as its drawing's frame, so a long title keeps more of its name
+ * beside four controls in a narrow frame. */
+.rgd-book .rgd-frame:has(>.rgd-view:not([hidden]) .rgv-workspace[data-rgv-compact])>.rgd-location :is(.rgd-up,.rgd-key,.rg-full-control,.rgd-case-modes>button) {width:40px;height:40px;min-width:40px;min-height:40px}
+.rgd-book .rgd-frame:has(>.rgd-view:not([hidden]) .rgv-workspace[data-rgv-mapless])>.rgd-location :is(.rgd-up,.rgd-key,.rg-full-control,.rgd-case-modes>button) {width:36px;height:36px;min-width:36px;min-height:36px}
+.rgd-book .rgd-frame:has(>.rgd-view:not([hidden]) .rgv-workspace[data-rgv-compact])>.rgd-location {padding-inline:2px}
+/* In an assurance case's Outline there is no drawing frame: the frame's own width class sizes the top bar. */
+.rgd-book .rgd-frame[data-case-mode="outline"][data-rgd-compact]>.rgd-location :is(.rgd-up,.rgd-key,.rg-full-control,.rgd-case-modes>button) {width:40px;height:40px;min-width:40px;min-height:40px}
+.rgd-book .rgd-frame[data-case-mode="outline"][data-rgd-mapless]>.rgd-location :is(.rgd-up,.rgd-key,.rg-full-control,.rgd-case-modes>button) {width:36px;height:36px;min-width:36px;min-height:36px}
+.rgd-book .rgd-frame[data-case-mode="outline"][data-rgd-compact]>.rgd-location {padding-inline:2px}

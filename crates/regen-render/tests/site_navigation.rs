@@ -440,7 +440,8 @@ fn static_literal_labels_stay_template_only_not_ctrl_content() {
 }
 
 #[test]
-fn repeated_macro_navigation_fits_selected_report_budget_without_losing_trace() {
+fn repeated_macro_navigation_fits_selected_report_budget_without_losing_trace()
+-> regen_core::Result<()> {
     let mut fixture = Fixture::new(false).unwrap();
     let blob = fixture
         .blobs
@@ -471,7 +472,7 @@ fn repeated_macro_navigation_fits_selected_report_budget_without_losing_trace() 
     .unwrap();
     let mut limits = Limits::bounded();
     limits.report_bytes = 2 * 1024 * 1024;
-    let built = regen_render::site::render(
+    let built = regen_render::site::inspect(
         regen_render::site::Resource {
             name: "site.json",
             kind: regen_render::site::ResourceKind::Data,
@@ -479,10 +480,9 @@ fn repeated_macro_navigation_fits_selected_report_budget_without_losing_trace() 
             bytes: &config,
         },
         &fixture.resources(),
-        &limits,
+        &regen_render::site::Generation::full(&limits),
         &NeverCancel,
-    )
-    .unwrap();
+    )?;
     for page in &built.report.pages {
         let targets: Vec<_> = page
             .navigation
@@ -535,6 +535,7 @@ fn repeated_macro_navigation_fits_selected_report_budget_without_losing_trace() 
             .len() as u64
             <= limits.report_bytes
     );
+    Ok(())
 }
 
 #[test]

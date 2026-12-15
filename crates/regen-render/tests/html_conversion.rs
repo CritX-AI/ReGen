@@ -139,6 +139,162 @@ fn refused_subtrees_are_not_flattened() -> regen_core::Result<()> {
     Ok(())
 }
 
+#[test]
+fn fenced_language_does_not_hide_the_next_disallowed_attribute() {
+    for (html, attribute) in [
+        (
+            r#"<pre><code class="language-rust">x</code></pre><a href="u" id="x">y</a>"#,
+            "id=",
+        ),
+        (r#"<p><code class="language-rust">x</code></p>"#, "class="),
+    ] {
+        let result = READER.markdown(html.as_bytes(), &Limits::bounded(), &NeverCancel);
+        assert!(
+            matches!(result, Err(e) if e.code == "html_markdown_attribute"
+            && e.offset == html.find(attribute).map(|at| at as u64))
+        );
+    }
+}
+
+#[test]
+fn open_quote_releases_consumed_source_and_rendered_windows() -> regen_core::Result<()> {
+    let mut limits = Limits::bounded().without_unit_ceiling();
+    limits.memory_bytes = 8 * 1024 * 1024;
+    let text = "a".repeat(1024);
+    let paragraphs = format!("<p>{text}</p>\n").repeat(400);
+    // Uppercase requires the rendered tree comparison, not the byte shortcut.
+    let html = format!("<BLOCKQUOTE>\n{paragraphs}</BLOCKQUOTE>\n");
+    let md = READER.markdown(html.as_bytes(), &limits, &NeverCancel)?;
+    let rendered = regen_formats::render_markdown(Profile::CommonMark, &md, &limits, &NeverCancel)?;
+    assert_eq!(rendered, html.to_ascii_lowercase().as_bytes());
+    Ok(())
+}
+
+#[test]
+fn block_windows_keep_the_gap_after_quotes_and_fences() -> regen_core::Result<()> {
+    let limits = Limits::bounded().without_unit_ceiling();
+    for (block, md) in [
+        ("<blockquote>\n<p>x</p>\n</blockquote>\n", "> x"),
+        ("<pre><code>x\n</code></pre>\n", "~~~\nx\n~~~"),
+    ] {
+        let html = block.repeat(1500);
+        let actual = READER.markdown(html.as_bytes(), &limits, &NeverCancel)?;
+        assert_eq!(
+            actual,
+            format!("{}\n", vec![md; 1500].join("\n\n")).as_bytes()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn later_wrapper_cannot_mask_a_batch_output_limit() {
+    let mut limits = Limits::bounded().without_unit_ceiling();
+    limits.output_bytes = 3;
+    let html = format!("{}<body>", "<p>text</p>".repeat(3200));
+    let result = READER.markdown(html.as_bytes(), &limits, &NeverCancel);
+    assert!(
+        matches!((result, regen_formats::source::take_refusal()), (Err(e), Some(r))
+        if e.message == r.what && r.limit == "output_bytes" && r.allowed == 3)
+    );
+}
+
+#[test]
+fn native_fragment_setup_and_diagnostics_report_the_plain_limit() -> regen_core::Result<()> {
+    let mut limits = Limits::bounded().without_unit_ceiling();
+    limits.memory_bytes = regen_render::html::validity_reservation(0, "fragment", &limits)?;
+    let result = READER.markdown(b"", &limits, &NeverCancel);
+    assert!(
+        matches!((result, regen_formats::source::take_refusal()), (Err(e), Some(r))
+        if e.message == r.what && r.what == "HTML fragment tree" && r.limit == "memory_bytes"
+            && r.allowed == limits.memory_bytes && r.observed > r.allowed && !r.exact)
+    );
+
+    limits = Limits::bounded().without_unit_ceiling();
+    limits.diagnostics = 1;
+    let result = READER.markdown(b"</div></div>", &limits, &NeverCancel);
+    assert!(
+        matches!((result, regen_formats::source::take_refusal()), (Err(e), Some(r))
+        if e.message == r.what && r.limit == "diagnostics" && r.allowed == 1
+            && r.observed == 2 && !r.exact)
+    );
+    Ok(())
+}
+
+#[test]
+fn complete_blocks_keep_positions_and_gaps_across_windows() -> regen_core::Result<()> {
+    let limits = Limits::bounded().without_unit_ceiling();
+    let html = "<p>é <strong>text</strong></p>\n".repeat(2400);
+    let expected = "**text**";
+    let md = READER.markdown(html.as_bytes(), &limits, &NeverCancel)?;
+    let paragraph = format!("é&#32;{expected}");
+    assert_eq!(
+        md,
+        format!("{}\n", vec![paragraph; 2400].join("\n\n")).as_bytes()
+    );
+    for (tail, code, relative) in [
+        ("<!DOCTYPE html>", "html_markdown_wrapper", 0),
+        ("<HTML>", "html_markdown_wrapper", 0),
+        ("</head>", "html_markdown_wrapper", 0),
+        ("<BoDy>", "html_markdown_wrapper", 0),
+        ("<p a=x a=y>x</p>", "html_markdown_recovery", 0),
+        ("<a href='url' id=x>y</a>", "html_markdown_attribute", 14),
+        ("<p></p>", "html_markdown_relation", 0),
+    ] {
+        let result = READER.markdown(format!("{html}{tail}").as_bytes(), &limits, &NeverCancel);
+        assert!(
+            matches!(&result, Err(e) if e.code == code && e.offset == Some(html.len() as u64 + relative)),
+            "{tail}: {:?}",
+            result.err()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn plain_validation_counts_text_depth_and_checks_the_tail() {
+    use regen_formats::html_conversion::PlainValidation;
+    let mut limits = Limits::bounded().without_unit_ceiling();
+    limits.depth = 4;
+    let prefix = "<blockquote><p>text</p></blockquote>\n".repeat(1100);
+    for tail in [
+        "<blockquote><p><strong>x</strong></p></blockquote>",
+        "<div><div><div>x</div></div></div>",
+    ] {
+        let html = format!("{prefix}{tail}");
+        let result = READER.validate_plain(html.as_bytes(), &limits, &NeverCancel);
+        assert!(matches!(result, Err(e) if e.code == "limit_exceeded"));
+        assert_eq!(
+            regen_formats::source::take_refusal().map(|r| (r.limit, r.observed, r.allowed)),
+            Some(("depth", 5, 4))
+        );
+    }
+}
+
+#[test]
+fn html_limits_keep_the_selected_capacity() {
+    for (limit, amount) in [
+        ("memory_bytes", 64 * 1024),
+        ("depth", 2),
+        ("output_bytes", 2),
+    ] {
+        let mut limits = Limits::bounded().without_unit_ceiling();
+        match limit {
+            "memory_bytes" => limits.memory_bytes = amount,
+            "depth" => limits.depth = amount,
+            _ => limits.output_bytes = amount,
+        }
+        let html = "<p>text</p>".repeat(240);
+        let result = READER.markdown(html.as_bytes(), &limits, &NeverCancel);
+        assert!(matches!(result, Err(e) if e.code == "limit_exceeded"));
+        let refusal = regen_formats::source::take_refusal();
+        assert!(
+            refusal.is_some_and(|r| (r.limit, r.allowed) == (limit, amount) && r.observed > amount),
+            "{refusal:?}"
+        );
+    }
+}
+
 fn inventory(
     profile: Profile,
     bytes: &[u8],

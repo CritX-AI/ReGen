@@ -147,7 +147,7 @@ def lines(index):
 
 def render(index, regen):
     """The two files as the named regen writes them: both normalized by its own writers."""
-    options = ["--capacity", "large", "--records", "compact"]
+    options = ["--capacity", "large"]
     with tempfile.TemporaryDirectory(prefix="regen-agent-index-") as work:
         work = Path(work)
         (work / "draft.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")

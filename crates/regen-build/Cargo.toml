@@ -6,11 +6,12 @@ rust-version = "1.98.1"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://regen.critx.ai/guide/regen-build/"
 readme = "README.md"
 include = ["src", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 keywords = ["build", "dag", "artifacts", "transformation"]
 categories = ["development-tools::build-utils"]
-description = "Bounded pure artifact DAG and staged installation for ReGen"
+description = "ReGen's library for artifact evaluation and staged installation; install `regen-cli` for the program"
 
 [lib]
 path = "src/lib.rs"
@@ -25,6 +26,9 @@ regen-core.workspace = true
 regen-formats = { workspace = true, optional = true }
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.6", features = ["fs"] }
 
 [[test]]
 name = "baseline"

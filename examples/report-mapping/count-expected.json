@@ -1,0 +1,390 @@
+{
+  "limits": {
+    "mapping_bytes": 65536,
+    "report_bytes": 4194304,
+    "steps": 64,
+    "rows": 100000,
+    "work": 16000000,
+    "output_bytes": 8388608
+  },
+  "sources": [
+    {
+      "uri": "count.c",
+      "sha256": "9a0ed6e45d0aa566b98dd9a4b07818ec1fe3bed870ad8d6ce12be54a628fb8f6",
+      "length": 108
+    }
+  ],
+  "column_units": [
+    "unit_independent"
+  ],
+  "newline_rules": [
+    "default_with_caution"
+  ],
+  "format": "regen.mapped-report/1",
+  "dialect": "sarif@2.1.0",
+  "rows": [
+    {
+      "run_index": 0,
+      "bytes": {
+        "start": 163,
+        "end": 749
+      },
+      "fields": {
+        "driver": {
+          "value": "Cppcheck",
+          "bytes": {
+            "start": 2033,
+            "end": 2043
+          }
+        },
+        "level": {
+          "value": "warning",
+          "bytes": {
+            "start": 184,
+            "end": 193
+          }
+        },
+        "rule": {
+          "value": "unreadVariable",
+          "bytes": {
+            "start": 723,
+            "end": 739
+          }
+        },
+        "text": {
+          "value": "Variable 'extra' is assigned a value that is never used.",
+          "bytes": {
+            "start": 631,
+            "end": 689
+          }
+        }
+      },
+      "locations": [
+        {
+          "basis": {
+            "value": "lines",
+            "bytes": {
+              "start": 388,
+              "end": 544
+            }
+          },
+          "byte_end": {
+            "value": 87,
+            "bytes": {
+              "start": 388,
+              "end": 544
+            }
+          },
+          "byte_start": {
+            "value": 87,
+            "bytes": {
+              "start": 388,
+              "end": 544
+            }
+          },
+          "file": {
+            "value": "count.c",
+            "bytes": {
+              "start": 333,
+              "end": 342
+            }
+          },
+          "reported_region": {
+            "value": {
+              "startLine": 5,
+              "startColumn": 15,
+              "endLine": 5,
+              "endColumn": 15
+            },
+            "bytes": {
+              "start": 388,
+              "end": 544
+            },
+            "member_bytes": {
+              "/endColumn": {
+                "start": 421,
+                "end": 423
+              },
+              "/endLine": {
+                "start": 454,
+                "end": 455
+              },
+              "/startColumn": {
+                "start": 490,
+                "end": 492
+              },
+              "/startLine": {
+                "start": 525,
+                "end": 526
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "ruleId": "unreadVariable",
+        "level": "warning",
+        "message": {
+          "text": "Variable 'extra' is assigned a value that is never used."
+        },
+        "locations": [
+          {
+            "physicalLocation": {
+              "artifactLocation": {
+                "uri": "count.c"
+              },
+              "region": {
+                "startLine": 5,
+                "startColumn": 15,
+                "endLine": 5,
+                "endColumn": 15
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "run_index": 0,
+      "bytes": {
+        "start": 759,
+        "end": 1310
+      },
+      "fields": {
+        "driver": {
+          "value": "Cppcheck",
+          "bytes": {
+            "start": 2033,
+            "end": 2043
+          }
+        },
+        "level": {
+          "value": "warning",
+          "bytes": {
+            "start": 780,
+            "end": 789
+          }
+        },
+        "rule": {
+          "value": "unusedVariable",
+          "bytes": {
+            "start": 1284,
+            "end": 1300
+          }
+        },
+        "text": {
+          "value": "Unused variable: unused",
+          "bytes": {
+            "start": 1225,
+            "end": 1250
+          }
+        }
+      },
+      "locations": [
+        {
+          "basis": {
+            "value": "lines",
+            "bytes": {
+              "start": 984,
+              "end": 1138
+            }
+          },
+          "byte_end": {
+            "value": 65,
+            "bytes": {
+              "start": 984,
+              "end": 1138
+            }
+          },
+          "byte_start": {
+            "value": 65,
+            "bytes": {
+              "start": 984,
+              "end": 1138
+            }
+          },
+          "file": {
+            "value": "count.c",
+            "bytes": {
+              "start": 929,
+              "end": 938
+            }
+          },
+          "reported_region": {
+            "value": {
+              "startLine": 4,
+              "startColumn": 9,
+              "endLine": 4,
+              "endColumn": 9
+            },
+            "bytes": {
+              "start": 984,
+              "end": 1138
+            },
+            "member_bytes": {
+              "/endColumn": {
+                "start": 1017,
+                "end": 1018
+              },
+              "/endLine": {
+                "start": 1049,
+                "end": 1050
+              },
+              "/startColumn": {
+                "start": 1085,
+                "end": 1086
+              },
+              "/startLine": {
+                "start": 1119,
+                "end": 1120
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "ruleId": "unusedVariable",
+        "level": "warning",
+        "message": {
+          "text": "Unused variable: unused"
+        },
+        "locations": [
+          {
+            "physicalLocation": {
+              "artifactLocation": {
+                "uri": "count.c"
+              },
+              "region": {
+                "startLine": 4,
+                "startColumn": 9,
+                "endLine": 4,
+                "endColumn": 9
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "run_index": 0,
+      "bytes": {
+        "start": 1320,
+        "end": 1904
+      },
+      "fields": {
+        "driver": {
+          "value": "Cppcheck",
+          "bytes": {
+            "start": 2033,
+            "end": 2043
+          }
+        },
+        "level": {
+          "value": "warning",
+          "bytes": {
+            "start": 1341,
+            "end": 1350
+          }
+        },
+        "rule": {
+          "value": "unreadVariable",
+          "bytes": {
+            "start": 1878,
+            "end": 1894
+          }
+        },
+        "text": {
+          "value": "Variable 'extra' is assigned a value that is never used.",
+          "bytes": {
+            "start": 1786,
+            "end": 1844
+          }
+        }
+      },
+      "locations": [
+        {
+          "basis": {
+            "value": "lines",
+            "bytes": {
+              "start": 1545,
+              "end": 1699
+            }
+          },
+          "byte_end": {
+            "value": 81,
+            "bytes": {
+              "start": 1545,
+              "end": 1699
+            }
+          },
+          "byte_start": {
+            "value": 81,
+            "bytes": {
+              "start": 1545,
+              "end": 1699
+            }
+          },
+          "file": {
+            "value": "count.c",
+            "bytes": {
+              "start": 1490,
+              "end": 1499
+            }
+          },
+          "reported_region": {
+            "value": {
+              "startLine": 5,
+              "startColumn": 9,
+              "endLine": 5,
+              "endColumn": 9
+            },
+            "bytes": {
+              "start": 1545,
+              "end": 1699
+            },
+            "member_bytes": {
+              "/endColumn": {
+                "start": 1578,
+                "end": 1579
+              },
+              "/endLine": {
+                "start": 1610,
+                "end": 1611
+              },
+              "/startColumn": {
+                "start": 1646,
+                "end": 1647
+              },
+              "/startLine": {
+                "start": 1680,
+                "end": 1681
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "ruleId": "unreadVariable",
+        "level": "warning",
+        "message": {
+          "text": "Variable 'extra' is assigned a value that is never used."
+        },
+        "locations": [
+          {
+            "physicalLocation": {
+              "artifactLocation": {
+                "uri": "count.c"
+              },
+              "region": {
+                "startLine": 5,
+                "startColumn": 9,
+                "endLine": 5,
+                "endColumn": 9
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

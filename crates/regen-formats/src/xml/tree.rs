@@ -7,26 +7,87 @@ use super::{
 };
 use crate::{
     json::{self, Kind, Node},
-    source::{Budget, append, check_cancel},
+    source::{Budget, check_cancel},
 };
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
 
-struct JsonOut {
-    bytes: Vec<u8>,
-    max: u64,
-}
-impl JsonOut {
-    fn raw(&mut self, s: &str) -> Result<()> {
-        append(&mut self.bytes, s.as_bytes(), self.max)
-    }
+impl super::StreamOut<'_> {
     fn string(&mut self, s: &str) -> Result<()> {
-        json::write_string(&mut self.bytes, s, self.max)
+        // serde_json writes two quotes, short escapes of two bytes, or six-byte control escapes.
+        let extra: usize = s
+            .bytes()
+            .map(|b| match b {
+                b'"' | b'\\' | 8 | 9 | 10 | 12 | 13 => 1,
+                0..=31 => 5,
+                _ => 0,
+            })
+            .sum();
+        self.reserve(s.len().saturating_add(extra).saturating_add(2))?;
+        json::write_string(&mut self.bytes, s, self.budget.limits.output_bytes)
     }
     fn name(&mut self, name: &str, namespace: &str) -> Result<()> {
         self.raw("{\"name\":")?;
         self.string(name)?;
         self.raw(",\"namespace\":")?;
         self.string(namespace)
+    }
+    /// A comment, a processing instruction or a document type declaration; nothing for another token.
+    fn misc(&mut self, token: &Token<'_>, raw: &str, source: &str) -> Result<()> {
+        match token {
+            Token::Comment { span } => {
+                self.raw("{\"comment\":")?;
+                self.string(&super::line_ends(profile::captured(
+                    source,
+                    span.start + 4..span.end - 3,
+                )?))?;
+                self.raw("}")
+            }
+            Token::Instruction { target, span } => {
+                self.raw("{\"target\":")?;
+                self.string(target)?;
+                self.raw(",\"instruction\":")?;
+                let data = raw
+                    .get(2 + target.len()..)
+                    .and_then(|s| s.strip_suffix("?>"))
+                    .ok_or_else(|| super::syntax("invalid instruction delimiters", span.start))?;
+                self.string(&super::line_ends(
+                    data.trim_start_matches([' ', '\t', '\n', '\r']),
+                ))?;
+                self.raw("}")
+            }
+            Token::Declaration { .. } => {
+                self.raw("{\"doctype\":")?;
+                self.string(raw)?;
+                self.raw("}")
+            }
+            _ => Ok(()),
+        }
+    }
+    /// An element's name, namespace and attributes as written, up to the opening of its children.
+    fn element(
+        &mut self,
+        doc: &Document<'_>,
+        el: &super::Element<'_>,
+        name: &str,
+        attributes: &[super::RawAttribute<'_>],
+    ) -> Result<()> {
+        self.name(name, doc.namespace_name(el.namespace))?;
+        self.raw(",\"attributes\":[")?;
+        for (i, attr) in attributes.iter().enumerate() {
+            if i != 0 {
+                self.raw(",")?;
+            }
+            let namespace = el
+                .attributes
+                .iter()
+                .find(|a| a.name == attr.name)
+                .map_or(XMLNS_NAMESPACE, |a| doc.namespace_name(a.namespace));
+            self.name(attr.name, namespace)?;
+            self.raw(",\"value\":")?;
+            self.string(&attr.value)?;
+            self.raw("}")?;
+        }
+        self.raw("],\"children\":[")
     }
 }
 
@@ -43,18 +104,20 @@ pub(crate) fn to_json_in(
     cancel: &dyn Cancellation,
     context: &crate::Context<'_>,
 ) -> Result<Vec<u8>> {
-    let doc = Document::read(
-        bytes,
-        limits,
-        cancel,
-        Grammar::Xml,
-        context.excluded.is_some(),
-    )?;
+    // Where nobody records what the conversion carried, each start tag is resolved as it is read, with the
+    // checks of `Document::read`, and no tree is built; a record needs the whole document to pair its values.
+    let whole = context
+        .excluded
+        .is_some()
+        .then(|| Document::read(bytes, limits, cancel, Grammar::Xml, true))
+        .transpose()?;
     let mut tokens = Tokenizer::with_grammar(bytes, limits, cancel, Grammar::Xml)?;
     let source = tokens.source();
-    let mut out = JsonOut {
+    let mut read = Document::empty();
+    let (mut scope, mut marks) = (Vec::new(), Vec::new());
+    let mut out = super::StreamOut {
         bytes: Vec::new(),
-        max: limits.output_bytes,
+        budget: Budget::new(limits, cancel, bytes.len() as u64)?,
     };
     out.raw("{\"children\":[")?;
     let mut comma = false;
@@ -65,6 +128,9 @@ pub(crate) fn to_json_in(
             Token::Space { .. } => continue,
             Token::Declaration { .. } if !raw.starts_with("<!DOCTYPE") => continue,
             Token::End { .. } => {
+                if let Some(mark) = marks.pop() {
+                    scope.truncate(mark);
+                }
                 out.raw("]}")?;
                 comma = true;
                 continue;
@@ -80,27 +146,32 @@ pub(crate) fn to_json_in(
                 name,
                 attributes,
                 empty,
-                ..
+                span,
             } => {
-                let el = doc.element(element);
-                element += 1;
-                out.name(name, doc.namespace_name(el.namespace))?;
-                out.raw(",\"attributes\":[")?;
-                for (i, attr) in attributes.iter().enumerate() {
-                    if i != 0 {
-                        out.raw(",")?;
+                let resolved;
+                let (doc, el) = if let Some(doc) = &whole {
+                    (doc, doc.element(element))
+                } else {
+                    let mark = scope.len();
+                    resolved = read.resolve_tag(
+                        name,
+                        attributes.clone(),
+                        span,
+                        &mut scope,
+                        &mut out.budget,
+                    )?;
+                    if empty {
+                        scope.truncate(mark);
+                    } else {
+                        out.budget.push(&mut marks, mark)?;
                     }
-                    let namespace = el
-                        .attributes
-                        .iter()
-                        .find(|a| a.name == attr.name)
-                        .map_or(XMLNS_NAMESPACE, |a| doc.namespace_name(a.namespace));
-                    out.name(attr.name, namespace)?;
-                    out.raw(",\"value\":")?;
-                    out.string(&attr.value)?;
-                    out.raw("}")?;
+                    (&read, &resolved)
+                };
+                element += 1;
+                out.element(doc, el, name, &attributes)?;
+                if whole.is_none() {
+                    out.budget.release(el.tag_storage());
                 }
-                out.raw("],\"children\":[")?;
                 if empty {
                     out.raw("]}")?;
                 } else {
@@ -108,41 +179,15 @@ pub(crate) fn to_json_in(
                 }
             }
             Token::Text { value, .. } | Token::CData { value, .. } => out.string(&value)?,
-            Token::Comment { .. } => {
-                out.raw("{\"comment\":")?;
-                out.string(&super::line_ends(profile::captured(
-                    source,
-                    token.span().start + 4..token.span().end - 3,
-                )?))?;
-                out.raw("}")?;
-            }
-            Token::Instruction { target, .. } => {
-                out.raw("{\"target\":")?;
-                out.string(target)?;
-                out.raw(",\"instruction\":")?;
-                let data = raw
-                    .get(2 + target.len()..)
-                    .and_then(|s| s.strip_suffix("?>"))
-                    .ok_or_else(|| {
-                        super::syntax("invalid instruction delimiters", token.span().start)
-                    })?;
-                out.string(&super::line_ends(
-                    data.trim_start_matches([' ', '\t', '\n', '\r']),
-                ))?;
-                out.raw("}")?;
-            }
-            Token::Declaration { .. } => {
-                out.raw("{\"doctype\":")?;
-                out.string(raw)?;
-                out.raw("}")?;
-            }
-            Token::Space { .. } | Token::End { .. } => (),
+            other => out.misc(&other, raw, source)?,
         }
     }
     out.raw("]}")?;
     // The checked target must fit its own parser's limits too (each element adds an array and an object).
     let target = json::Document::parse_with_cancel(&out.bytes, limits, cancel)?;
-    correspond(&doc, target.root(), context, false)?;
+    if let Some(doc) = &whole {
+        correspond(doc, target.root(), context, false)?;
+    }
     Ok(out.bytes)
 }
 
@@ -564,6 +609,31 @@ fn pairs(
 #[cfg(test)]
 mod tests {
     use super::{from_json, to_json};
+    #[test]
+    fn one_reading_writes_and_refuses_as_two_readings_do() {
+        let limits = Limits::bounded();
+        let exclusions = crate::Exclusions::default();
+        let recorded = crate::Context {
+            excluded: Some(&exclusions),
+            ..crate::Context::default()
+        };
+        let (mut written, mut refused) = (0, 0);
+        for input in super::super::profile::mutations() {
+            let key = |result: Result<Vec<u8>>| result.map_err(|e| (e.code, e.message, e.offset));
+            let once = key(to_json(&input, &limits, &NeverCancel));
+            let twice = key(super::to_json_in(&input, &limits, &NeverCancel, &recorded));
+            assert_eq!(once, twice, "{:?}", String::from_utf8_lossy(&input));
+            if once.is_ok() {
+                written += 1;
+            } else {
+                refused += 1;
+            }
+        }
+        assert!(
+            written > 300 && refused > 3000,
+            "written {written}, refused {refused}"
+        );
+    }
     use regen_core::{NeverCancel, Result, contracts::Limits};
     #[test]
     fn namespace_shadowing_survives_the_exchange() -> Result<()> {

@@ -29,11 +29,7 @@ pub(crate) enum Native<'a> {
     #[cfg(feature = "yaml")]
     Yaml(&'a crate::yaml::Document<'a>, usize),
     #[cfg(feature = "toml")]
-    TomlItem(&'a crate::toml::Document<'a>, &'a toml_edit::Item),
-    #[cfg(feature = "toml")]
-    TomlValue(&'a crate::toml::Document<'a>, &'a toml_edit::Value),
-    #[cfg(feature = "toml")]
-    TomlTable,
+    Toml(&'a crate::toml::Document<'a>, &'a crate::toml::Node<'a>),
     #[cfg(feature = "jsonl")]
     Stream,
     /// One typed value of a requirements view (`requirements::tree`).
@@ -106,7 +102,13 @@ pub(crate) enum Place<'a> {
     Name(&'a str),
     Member(&'a str),
     Item(u64),
-    #[allow(dead_code)]
+    #[cfg_attr(
+        not(feature = "yaml"),
+        expect(
+            dead_code,
+            reason = "J-INTERFACE: readers match the full place vocabulary even without YAML aliases"
+        )
+    )]
     Reference,
 }
 pub(crate) trait Binder<'a> {
@@ -279,16 +281,19 @@ impl<'a> Index<'a> {
             maximum,
         })
     }
-    pub(crate) fn unit(&self, unit: &UnitRef<'_>) -> Option<usize> {
+    /// Resolve a row emitted by this index's own model and grouping. An independent
+    /// unit reference must instead be checked against the artifact by [`Self::unit`].
+    pub(crate) fn row(&self, unit: &UnitRef<'_>) -> Option<usize> {
         if *unit.universe != Universe::TypedValues {
             return None;
         }
-        // Entries are bound in the order of their occurrences. The unit is the entry's where it is the same
-        // occurrence of the same artifact with the same interval and type path: what its identity is taken over.
-        let index = self
-            .entries
+        self.entries
             .binary_search_by_key(&unit.occurrence.0, |entry| entry.occurrence)
-            .ok()?;
+            .ok()
+    }
+    pub(crate) fn unit(&self, unit: &UnitRef<'_>) -> Option<usize> {
+        // Compare the same occurrence of the same artifact, with the same interval and type path.
+        let index = self.row(unit)?;
         let entry = &self.entries[index];
         let (artifact, digest, identity) = self.artifact.as_ref()?;
         let path = &self.paths[entry.path as usize];
@@ -338,9 +343,16 @@ impl<'a> Index<'a> {
             _ => None,
         }
     }
+    fn body_pair(&self, other: &Index<'_>) -> bool {
+        matches!(
+            (self.profile, other.profile),
+            (Profile::Html, Profile::Xhtml) | (Profile::Xhtml, Profile::Html)
+        )
+    }
     /// Whether [`Index::compare`] has a value relation between this profile and another's.
     pub(crate) fn comparable(&self, other: &Index<'_>) -> bool {
         self.profile == other.profile
+            || self.body_pair(other)
             || matches!(
                 (self.profile, other.profile),
                 (Profile::Html, Profile::CommonMark) | (Profile::CommonMark, Profile::Html)
@@ -364,23 +376,46 @@ impl<'a> Index<'a> {
     }
     /// The JSON pointer of a node, as measurement and a requirements tree address it.
     pub(crate) fn pointer(&self, node: usize) -> String {
-        let (mut parts, mut at) = (Vec::new(), Some(node));
-        while let Some(index) = at {
-            let entry = &self.entries[index];
-            match entry.step {
+        let mut pointer = String::new();
+        self.pointer_into(node, &mut pointer);
+        pointer
+    }
+    /// Reuse a pointer's storage when walking the units of a record.
+    pub(crate) fn pointer_into(&self, node: usize, pointer: &mut String) {
+        use std::fmt::Write as _;
+        // Walk from the root without allocating a separate escaped string for each part.
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "J-PERFORMANCE: node and parent offsets come from this index and find returns UTF-8 character boundaries"
+        )]
+        fn append(index: &Index<'_>, node: usize, pointer: &mut String) {
+            let entry = &index.entries[node];
+            if let Some(parent) = entry.parent {
+                append(index, parent, pointer);
+            }
+            match entry.step.position() {
                 Step::Key(key) | Step::Value(key) => {
-                    parts.push(key.replace('~', "~0").replace('/', "~1"))
+                    pointer.push('/');
+                    let mut rest = key;
+                    while let Some(at) = rest.find(['~', '/']) {
+                        pointer.push_str(&rest[..at]);
+                        pointer.push_str(if rest.as_bytes()[at] == b'~' {
+                            "~0"
+                        } else {
+                            "~1"
+                        });
+                        rest = &rest[at + 1..];
+                    }
+                    pointer.push_str(rest);
                 }
-                Step::Ordinal(ordinal) => parts.push(ordinal.to_string()),
+                Step::Ordinal(ordinal) => {
+                    let _ = write!(pointer, "/{ordinal}");
+                }
                 _ => (),
             }
-            at = entry.parent;
         }
-        parts.iter().rev().fold(String::new(), |mut pointer, part| {
-            pointer.push('/');
-            pointer.push_str(part);
-            pointer
-        })
+        pointer.clear();
+        append(self, node, pointer);
     }
     /// What a conversion stated for a node, for the node itself or for the nearest value above it, with where it was
     /// stated: the node's pointer and the length of the stated address, which is the whole pointer where the
@@ -403,16 +438,81 @@ impl<'a> Index<'a> {
     /// member name at that address instead of its value. A part is a member, or an item where it is a number. No
     /// more than 64 parts are walked, the depth of a unit's path; nothing is held beyond the walk.
     pub(crate) fn resolve(&self, pointer: &str, name: bool) -> Option<usize> {
-        let mut at = self.child(self.document().ok()?, Step::ValueRoot)?;
-        if pointer.is_empty() {
+        self.resolve_parts(
+            self.child(self.document().ok()?, Step::ValueRoot)?,
+            Self::parts(pointer)?,
+            name,
+            64,
+        )
+    }
+
+    fn parts(pointer: &str) -> Option<impl Iterator<Item = &str> + Clone> {
+        (pointer.is_empty() || pointer.starts_with('/')).then(|| {
+            pointer
+                .strip_prefix('/')
+                .into_iter()
+                .flat_map(|path| path.split('/'))
+        })
+    }
+
+    /// Cache shared segments by allocation identity for one ledger and one output index. All
+    /// destinations borrowed by the resolver outlive its cache; no key hashes identifier text.
+    pub(crate) fn move_resolver<'m>(
+        &self,
+    ) -> impl Fn(&'m crate::Destination, &str, bool) -> Option<usize> {
+        let cache = std::cell::RefCell::new(BTreeMap::new());
+        move |to, suffix, name| {
+            let mut cache = cache.borrow_mut();
+            let mut segment =
+                |parent,
+                 arc: &std::sync::Arc<String>,
+                 key,
+                 walk: &mut dyn FnMut() -> Option<usize>| {
+                    if std::sync::Arc::strong_count(arc) == 1 {
+                        walk()
+                    } else {
+                        *cache
+                            .entry((parent, std::sync::Arc::as_ptr(arc), key))
+                            .or_insert_with(walk)
+                    }
+                };
+            let rest = to.tail.is_some() || !suffix.is_empty();
+            let key = name && !rest && to.item.is_none();
+            let mut at = segment(None, &to.prefix, key, &mut || self.resolve(&to.prefix, key))?;
+            if let Some(item) = &to.item {
+                let key = name && !rest;
+                at = segment(Some(at), item, key, &mut || {
+                    self.resolve_parts(
+                        at,
+                        std::iter::once(item.as_str()),
+                        key,
+                        64usize.checked_sub(self.depth(at))?,
+                    )
+                })?;
+            }
+            if !rest {
+                return Some(at);
+            }
+            let parts = to.tail.as_deref().into_iter().chain(Self::parts(suffix)?);
+            self.resolve_parts(at, parts, name, 64usize.checked_sub(self.depth(at))?)
+        }
+    }
+
+    fn resolve_parts<'s>(
+        &self,
+        mut at: usize,
+        parts: impl Iterator<Item = &'s str> + Clone,
+        name: bool,
+        remaining: usize,
+    ) -> Option<usize> {
+        let count = parts.clone().take(65).count();
+        if count == 0 {
             return (!name).then_some(at);
         }
-        let parts = pointer.strip_prefix('/')?;
-        let count = parts.split('/').count();
-        if count > 64 {
+        if count > remaining {
             return None;
         }
-        for (index, part) in parts.split('/').enumerate() {
+        for (index, part) in parts.enumerate() {
             let part: Cow<'_, str> = if part.contains('~') {
                 Cow::Owned(part.replace("~1", "/").replace("~0", "~"))
             } else {
@@ -422,9 +522,12 @@ impl<'a> Index<'a> {
                 self.child(at, Step::Key(&part))?
             } else {
                 let item = || {
+                    let first = *part.as_bytes().first()?;
+                    if !first.is_ascii_digit() || (first == b'0' && part.len() > 1) {
+                        return None;
+                    }
                     part.parse::<u64>()
                         .ok()
-                        .filter(|ordinal| ordinal.to_string() == *part)
                         .and_then(|ordinal| self.child(at, Step::Ordinal(ordinal)))
                 };
                 self.child(at, Step::Value(&part)).or_else(item)?
@@ -458,7 +561,7 @@ impl<'a> Index<'a> {
         while let Some(index) = at {
             let entry = &self.entries[index];
             depth += usize::from(matches!(
-                entry.step,
+                entry.step.position(),
                 Step::Value(_) | Step::Ordinal(_) | Step::Key(_)
             ));
             at = entry.parent;
@@ -527,10 +630,22 @@ impl<'a> Index<'a> {
         #[cfg(any(feature = "yaml", feature = "toml"))]
         return self
             .unit(unit)
-            .is_some_and(|index| self.entries[index].native.class() == Class::Reference);
+            .is_some_and(|node| self.is_reference_node(node));
         #[cfg(not(any(feature = "yaml", feature = "toml")))]
         {
             let _ = unit;
+            false
+        }
+    }
+    pub(crate) fn is_reference_node(&self, node: usize) -> bool {
+        #[cfg(any(feature = "yaml", feature = "toml"))]
+        return self
+            .entries
+            .get(node)
+            .is_some_and(|entry| entry.native.class() == Class::Reference);
+        #[cfg(not(any(feature = "yaml", feature = "toml")))]
+        {
+            let _ = node;
             false
         }
     }
@@ -562,6 +677,7 @@ impl<'a> Index<'a> {
             *slot = value
         }
         // The identity the inventory gave the unit: recomputed from what it is taken over, not retained.
+        crate::source::referenced();
         let id = regen_core::unit_identity::unit_id(
             identity,
             Universe::TypedValues,
@@ -599,6 +715,11 @@ impl<'a> Index<'a> {
         }
     }
     pub(crate) fn corresponding(&self, node: usize, other: &Index<'_>) -> Option<usize> {
+        // HTML addresses are fragment marks; XML addresses start at the
+        // document element. Only explicit body moves connect these spaces.
+        if self.body_pair(other) {
+            return None;
+        }
         let mut candidate = other.addresses.get(&self.entries[node].hash).copied();
         while let Some(target) = candidate {
             if self.address_equal(node, other, target) {
@@ -615,7 +736,7 @@ impl<'a> Index<'a> {
             .copied();
         while let Some(index) = candidate {
             let entry = &self.entries[index];
-            if entry.parent == Some(parent) && entry.step == step {
+            if entry.parent == Some(parent) && entry.step.position() == step.position() {
                 return Some(index);
             }
             candidate = entry.collision;
@@ -646,7 +767,10 @@ impl<'a> Index<'a> {
     ) -> Result<bool> {
         self.compare_as(node, other, target, policy, cross, false, cancel)
     }
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "J-INTERFACE: compare two borrowed nodes under the caller's address and value policies"
+    )]
     fn compare_as(
         &self,
         node: usize,
@@ -686,7 +810,10 @@ impl<'a> Index<'a> {
                 return Ok(!addressed);
             }
         }
-        if !self.compares_with(other, cross) {
+        if !self.compares_with(other, cross)
+            || (self.body_pair(other)
+                && (addressed || self.text(node).is_none() || other.text(target).is_none()))
+        {
             return Err(unsupported(
                 "mapping_conversion_policy",
                 "native cross-profile node comparison requires an independently bound supported checked conversion",
@@ -835,7 +962,7 @@ impl<'a> Index<'a> {
             Class::Datetime => {
                 let (ad, ar) = a.native.datetime()?;
                 let (bd, br) = b.native.datetime()?;
-                crate::toml::datetime_equal(ad, ar, bd, br, policy.datetime)
+                Ok(crate::toml::datetime_equal(ad, ar, bd, br, policy.datetime))
             }
             #[cfg(any(feature = "yaml", feature = "toml"))]
             Class::Reference => Err(unsupported(
@@ -921,14 +1048,14 @@ impl<'a> Native<'a> {
             Self::Tree(node) => node.text.as_deref(),
             // A number of TOML or YAML by its spelling as written: a bound written `0.0` is not the `0` it came from.
             #[cfg(feature = "toml")]
-            Self::TomlItem(document, toml_edit::Item::Value(value)) => {
-                Self::TomlValue(document, value).number_lexeme()
+            Self::Toml(document, value)
+                if matches!(
+                    value.kind,
+                    crate::toml::Kind::Integer(_) | crate::toml::Kind::Float(_)
+                ) =>
+            {
+                document.lexeme(value).ok()
             }
-            #[cfg(feature = "toml")]
-            Self::TomlValue(
-                document,
-                value @ (toml_edit::Value::Integer(_) | toml_edit::Value::Float(_)),
-            ) => document.raw(value).ok(),
             #[cfg(feature = "yaml")]
             Self::Yaml(document, index)
                 if matches!(
@@ -987,23 +1114,14 @@ impl<'a> Native<'a> {
                 crate::yaml::Kind::Alias(_) => Class::Reference,
             },
             #[cfg(feature = "toml")]
-            Self::TomlItem(doc, item) => match item {
-                toml_edit::Item::Value(v) => Self::TomlValue(doc, v).class(),
-                toml_edit::Item::Table(_) => Class::Mapping,
-                toml_edit::Item::ArrayOfTables(_) => Class::Sequence,
-                toml_edit::Item::None => Class::Reference,
+            Self::Toml(_, v) => match v.kind {
+                crate::toml::Kind::String(_) => Class::String,
+                crate::toml::Kind::Boolean(_) => Class::Boolean,
+                crate::toml::Kind::Integer(_) | crate::toml::Kind::Float(_) => Class::Number,
+                crate::toml::Kind::Datetime(_) => Class::Datetime,
+                crate::toml::Kind::Array(_) | crate::toml::Kind::Tables(_) => Class::Sequence,
+                crate::toml::Kind::Table(_) => Class::Mapping,
             },
-            #[cfg(feature = "toml")]
-            Self::TomlValue(_, v) => match v {
-                toml_edit::Value::String(_) => Class::String,
-                toml_edit::Value::Boolean(_) => Class::Boolean,
-                toml_edit::Value::Integer(_) | toml_edit::Value::Float(_) => Class::Number,
-                toml_edit::Value::Datetime(_) => Class::Datetime,
-                toml_edit::Value::Array(_) => Class::Sequence,
-                toml_edit::Value::InlineTable(_) => Class::Mapping,
-            },
-            #[cfg(feature = "toml")]
-            Self::TomlTable => Class::Mapping,
             #[cfg(feature = "jsonl")]
             Self::Stream => Class::Stream,
         }
@@ -1028,15 +1146,7 @@ impl<'a> Native<'a> {
                 }
             }
             #[cfg(feature = "toml")]
-            Self::TomlItem(d, t) => {
-                if let toml_edit::Item::Value(v) = t {
-                    Self::TomlValue(d, v).boolean()
-                } else {
-                    None
-                }
-            }
-            #[cfg(feature = "toml")]
-            Self::TomlValue(_, v) => v.as_bool(),
+            Self::Toml(_, v) => v.as_bool(),
             _ => None,
         }
     }
@@ -1073,17 +1183,7 @@ impl<'a> Native<'a> {
                 }
             }
             #[cfg(feature = "toml")]
-            Self::TomlItem(d, t) => {
-                if let toml_edit::Item::Value(v) = t {
-                    Self::TomlValue(d, v).text()
-                } else {
-                    None
-                }
-            }
-            #[cfg(feature = "toml")]
-            Self::TomlValue(_, v) => v.as_str(),
-            #[cfg(feature = "toml")]
-            Self::TomlTable => None,
+            Self::Toml(_, v) => v.as_str(),
             #[cfg(feature = "jsonl")]
             Self::Stream => None,
         }
@@ -1091,17 +1191,9 @@ impl<'a> Native<'a> {
     #[cfg(feature = "toml")]
     fn datetime(self) -> Result<(&'a toml_edit::Datetime, &'a str)> {
         match self {
-            Self::TomlItem(d, t) => {
-                if let toml_edit::Item::Value(v) = t {
-                    Self::TomlValue(d, v).datetime()
-                } else {
-                    Err(Error::invalid("mapping_datetime", "not a native scalar"))
-                }
+            Self::Toml(d, v) if let crate::toml::Kind::Datetime(dt) = &v.kind => {
+                Ok((dt, d.lexeme(v)?))
             }
-            Self::TomlValue(d, v) => match v {
-                toml_edit::Value::Datetime(dt) => Ok((dt.value(), d.raw(v)?)),
-                _ => Err(Error::invalid("mapping_datetime", "not a native datetime")),
-            },
             _ => Err(Error::invalid("mapping_datetime", "not a native datetime")),
         }
     }
@@ -1186,29 +1278,21 @@ impl<'a> Native<'a> {
                 }
             }
             #[cfg(feature = "toml")]
-            Self::TomlItem(d, t) => {
-                if let toml_edit::Item::Value(v) = t {
-                    Self::TomlValue(d, v).numeric(normalize, maximum, cancel)
-                } else {
-                    Err(Error::invalid("mapping_number", "not native scalar"))
-                }
-            }
-            #[cfg(feature = "toml")]
-            Self::TomlValue(d, v) => {
-                let raw = d.raw(v)?;
-                match v {
-                    toml_edit::Value::Integer(v) => Ok(Numeric {
+            Self::Toml(d, v) => {
+                let raw = d.lexeme(v)?;
+                match &v.kind {
+                    crate::toml::Kind::Integer(v) => Ok(Numeric {
                         kind: NumericKind::Integer,
                         raw,
                         decimal: Cow::Borrowed(raw),
-                        integer: Some(*v.value()),
+                        integer: Some(*v),
                         bits: None,
                     }),
-                    toml_edit::Value::Float(v) => Ok(Numeric {
-                        kind: if v.value().is_nan() {
+                    crate::toml::Kind::Float(v) => Ok(Numeric {
+                        kind: if v.is_nan() {
                             NumericKind::Nan
-                        } else if v.value().is_infinite() {
-                            if v.value().is_sign_negative() {
+                        } else if v.is_infinite() {
+                            if v.is_sign_negative() {
                                 NumericKind::NegativeInfinity
                             } else {
                                 NumericKind::PositiveInfinity
@@ -1217,13 +1301,13 @@ impl<'a> Native<'a> {
                             NumericKind::Float
                         },
                         raw,
-                        decimal: if normalize && v.value().is_finite() {
+                        decimal: if normalize && v.is_finite() {
                             crate::toml::decimal(raw)
                         } else {
                             Cow::Borrowed(raw)
                         },
                         integer: None,
-                        bits: Some(v.value().to_bits()),
+                        bits: Some(v.to_bits()),
                     }),
                     _ => Err(Error::invalid("mapping_number", "not native TOML number")),
                 }
@@ -1251,7 +1335,13 @@ fn with_number<T>(number: &Numeric<'_>, use_token: impl FnOnce(&str) -> Result<T
             at -= 1;
             bytes[at] = b'-'
         }
-        use_token(std::str::from_utf8(&bytes[at..]).expect("integer ASCII"))
+        let digits = bytes
+            .get(at..)
+            .ok_or_else(|| Error::missing("integer digits"))?;
+        use_token(
+            std::str::from_utf8(digits)
+                .map_err(|_utf8| Error::invalid("integer", "non-ASCII digits"))?,
+        )
     } else {
         use_token(&number.decimal)
     }
@@ -1416,7 +1506,10 @@ impl<'a> Model<'a> {
     }
     /// [`Model::index`], with lexical leaves and syntax units recorded as groups where `grouped`. A run records
     /// every artifact of one conversion the same way: units are identified by their occurrence.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "J-INTERFACE: the inventory visitor borrows the profile, artifact, owner and resource limits for one traversal"
+    )]
     pub(crate) fn index_as<'d>(
         &'d self,
         profile: Profile,
@@ -1429,6 +1522,27 @@ impl<'a> Model<'a> {
     ) -> Result<Index<'d>> {
         let mut index = Index::new(profile, limits.memory_bytes)?;
         let mut inventory = Inventory::new(owner, bytes, limits, cancel, visitor)?;
+        self.inventory(profile, bytes, grouped, &mut index, &mut inventory)?;
+        Ok(index)
+    }
+    /// Index an artifact without computing unit identities. The visitor sees the
+    /// other row fields; the index computes full identities on demand in [`Index::with_unit`].
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "J-INTERFACE: the inventory visitor borrows the profile, artifact, owner and resource limits for one traversal"
+    )]
+    pub(crate) fn index_rows<'d>(
+        &'d self,
+        profile: Profile,
+        bytes: &[u8],
+        grouped: bool,
+        owner: &str,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        visitor: impl FnMut(&UnitRef<'_>) -> Result<()>,
+    ) -> Result<Index<'d>> {
+        let mut index = Index::new(profile, limits.memory_bytes)?;
+        let mut inventory = Inventory::rows(owner, bytes, limits, cancel, visitor)?;
         self.inventory(profile, bytes, grouped, &mut index, &mut inventory)?;
         Ok(index)
     }
@@ -1445,8 +1559,26 @@ impl<'a> Model<'a> {
     ) -> Result<()> {
         self.visit_as(profile, bytes, false, owner, limits, cancel, visitor)
     }
+    /// Check the artifact's units as [`Model::visit_as`] emits them, against the unit limit and their spans,
+    /// without building a unit reference.
+    #[cfg(feature = "html-convert")]
+    pub(crate) fn check_as(
+        &self,
+        profile: Profile,
+        bytes: &[u8],
+        grouped: bool,
+        owner: &str,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<()> {
+        let mut inventory = Inventory::counting(owner, bytes, limits, cancel, |_| Ok(()))?;
+        self.inventory(profile, bytes, grouped, &mut Ignore, &mut inventory)
+    }
     /// Every unit of the artifact as its inventory emits it, grouped as [`Model::index_as`].
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "J-INTERFACE: the inventory visitor borrows the profile, artifact, owner and resource limits for one traversal"
+    )]
     pub(crate) fn visit_as(
         &self,
         profile: Profile,
@@ -1458,6 +1590,24 @@ impl<'a> Model<'a> {
         visitor: impl FnMut(&UnitRef<'_>) -> Result<()>,
     ) -> Result<()> {
         let mut inventory = Inventory::new(owner, bytes, limits, cancel, visitor)?;
+        self.inventory(profile, bytes, grouped, &mut Ignore, &mut inventory)
+    }
+    /// Visit rows of a compact table; its wire form carries occurrences, not unit IDs.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "J-INTERFACE: the inventory visitor borrows the profile, artifact, owner and resource limits for one traversal"
+    )]
+    pub(crate) fn visit_rows(
+        &self,
+        profile: Profile,
+        bytes: &[u8],
+        grouped: bool,
+        owner: &str,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        visitor: impl FnMut(&UnitRef<'_>) -> Result<()>,
+    ) -> Result<()> {
+        let mut inventory = Inventory::rows(owner, bytes, limits, cancel, visitor)?;
         self.inventory(profile, bytes, grouped, &mut Ignore, &mut inventory)
     }
     fn inventory<'d, B: Binder<'d>, F: FnMut(&UnitRef<'_>) -> Result<()>>(
@@ -1477,7 +1627,7 @@ impl<'a> Model<'a> {
             #[cfg(feature = "yaml")]
             Self::Yaml(d) => Native::Yaml(d, d.root_index()),
             #[cfg(feature = "toml")]
-            Self::Toml(d) => Native::TomlItem(d, d.root_item()),
+            Self::Toml(d) => Native::Toml(d, d.root_item()),
             #[cfg(feature = "jsonl")]
             Self::Jsonl(_) => Native::Stream,
             #[cfg(feature = "csv")]

@@ -1,6 +1,8 @@
+ReGen is published as several crates; this is the library for PEG parser derive macros (a pest_derive fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+
 > ReGen fork of pest_derive 2.9.4 (MIT OR Apache-2.0): its package name and
 > dependencies select the matching ReGen parser runtime and generator.
-> See `source-provenance/instrumentation.patch` in regen-render 2.0.0.
+> See `source-provenance/instrumentation.patch` in regen-render 2.1.0.
 
 <p align="center">
   <img src="https://raw.github.com/pest-parser/pest/master/pest-logo.svg?sanitize=true" width="80%"/>

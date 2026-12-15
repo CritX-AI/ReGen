@@ -97,7 +97,7 @@ pub struct BoundDocument<'a> {
     pub artifact: &'a ArtifactRef<'a>,
     pub schema: &'a Binding<'a>,
 }
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     pub control_bytes: u64,
@@ -574,7 +574,25 @@ pub struct AdapterDescriptor<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct AdapterDescriptorFormat;
 #[derive(Clone, Copy, Debug)]
-pub struct AdapterDescriptorContractMajor;
+pub struct AdapterDescriptorContractMajor {
+    contract: crate::CommonContract,
+}
+#[expect(
+    non_upper_case_globals,
+    reason = "The version 1 value retains the public unit marker's name."
+)]
+pub const AdapterDescriptorContractMajor: AdapterDescriptorContractMajor =
+    AdapterDescriptorContractMajor::new(crate::CommonContract::V1);
+impl AdapterDescriptorContractMajor {
+    #[must_use]
+    pub const fn new(contract: crate::CommonContract) -> Self {
+        Self { contract }
+    }
+    #[must_use]
+    pub const fn contract(self) -> crate::CommonContract {
+        self.contract
+    }
+}
 #[derive(Clone, Copy, Debug)]
 pub struct AdapterDescriptorMinorMin;
 #[derive(Clone, Copy, Debug)]
@@ -582,7 +600,7 @@ pub struct AdapterDescriptorMinorMax;
 constant_wire_string!(AdapterDescriptorFormat, "regen.adapter/1");
 impl serde::Serialize for AdapterDescriptorContractMajor {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_u8(1)
+        s.serialize_u64(self.contract.major())
     }
 }
 impl serde::Serialize for AdapterDescriptorMinorMin {
@@ -739,19 +757,58 @@ pub struct Invocation<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct InvocationFormat;
 #[derive(Clone, Copy, Debug)]
-pub struct InvocationContractMajor;
+pub struct InvocationContractMajor {
+    contract: crate::CommonContract,
+}
+#[expect(
+    non_upper_case_globals,
+    reason = "The version 1 value retains the public unit marker's name."
+)]
+pub const InvocationContractMajor: InvocationContractMajor =
+    InvocationContractMajor::new(crate::CommonContract::V1);
+impl InvocationContractMajor {
+    #[must_use]
+    pub const fn new(contract: crate::CommonContract) -> Self {
+        Self { contract }
+    }
+    #[must_use]
+    pub const fn contract(self) -> crate::CommonContract {
+        self.contract
+    }
+}
 #[derive(Clone, Copy, Debug)]
 pub struct InvocationContractMinor;
 constant_wire_string!(InvocationFormat, "regen.invocation/1");
 impl serde::Serialize for InvocationContractMajor {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_u8(1)
+        s.serialize_u64(self.contract.major())
     }
 }
 impl serde::Serialize for InvocationContractMinor {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_u8(0)
     }
+}
+
+#[test]
+fn common_contract_majors_are_serialized_on_the_wire() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::CommonContract;
+
+    for (major, descriptor, invocation) in [
+        (1, AdapterDescriptorContractMajor, InvocationContractMajor),
+        (
+            2,
+            AdapterDescriptorContractMajor::new(CommonContract::V2),
+            InvocationContractMajor::new(CommonContract::V2),
+        ),
+    ] {
+        let expected = CommonContract::from_major(major)?;
+        assert_eq!(descriptor.contract(), expected);
+        assert_eq!(invocation.contract(), expected);
+        assert_eq!(serde_json::to_value(descriptor)?.as_u64(), Some(major));
+        assert_eq!(serde_json::to_value(invocation)?.as_u64(), Some(major));
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

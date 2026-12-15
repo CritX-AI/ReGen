@@ -93,7 +93,61 @@ fn init_refuses_any_existing_content_and_never_replaces_it() {
 
 #[cfg(feature = "site")]
 #[test]
-fn starters_render_real_native_reports_and_bad_edits_keep_previous_output() {
+fn site_evidence_uses_only_the_winning_selection() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    dir.init("site");
+    let path = dir.0.join("project/regen.project.json");
+    let mut project: BTreeMap<String, Value> = serde_json::from_slice(&fs::read(&path)?)?;
+    project.insert("format".into(), json!("regen.project/2"));
+    let run = |arg: Option<&str>, env: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_regen"));
+        command
+            .current_dir(&dir.0)
+            .args(["run", "--root", "project", "--json"])
+            .env_remove("REGEN_EVIDENCE");
+        if let Some(value) = arg {
+            command.args(["--evidence", value]);
+        }
+        if let Some(value) = env {
+            command.env("REGEN_EVIDENCE", value);
+        }
+        command.output()
+    };
+    for (saved, env, arg, winner, origin) in [
+        ("bad", Some("bad"), Some("none"), "none", "explicit"),
+        ("bad", Some("summary"), None, "summary", "environment"),
+        ("summary", None, None, "summary", "project"),
+    ] {
+        project.insert("evidence".into(), json!(saved));
+        fs::write(&path, serde_json::to_vec(&project)?)?;
+        let result = success(run(arg, env)?);
+        assert_eq!(
+            result.pointer("/evidence/level").and_then(Value::as_str),
+            Some(winner)
+        );
+        assert_eq!(
+            result.pointer("/evidence/origin").and_then(Value::as_str),
+            Some(origin)
+        );
+    }
+    project.insert("evidence".into(), json!("bad"));
+    fs::write(&path, serde_json::to_vec(&project)?)?;
+    for (arg, env) in [(Some("bad"), Some("none")), (None, Some("")), (None, None)] {
+        let refused = run(arg, env)?;
+        assert_eq!(refused.status.code(), Some(2));
+        assert!(
+            refused.stderr.is_empty()
+                && String::from_utf8_lossy(&refused.stdout)
+                    .contains("choose none, summary or complete")
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "site")]
+#[test]
+fn starters_render_real_native_reports_and_bad_edits_keep_previous_output()
+-> Result<(), Box<dyn std::error::Error>> {
     for kind in ["site", "report"] {
         let dir = Directory::new();
         dir.init(kind);
@@ -101,14 +155,14 @@ fn starters_render_real_native_reports_and_bad_edits_keep_previous_output() {
         assert_eq!(result["installation"]["outcome"], "new");
         let public = dir.0.join("project/public");
         assert!(public.join("index.html").is_file());
-        let native = if kind == "site" {
-            "regen-site.json"
+        if kind == "site" {
+            assert!(!public.join("regen-site.json").exists());
+            assert!(public.join("sitemap.xml").is_file());
         } else {
-            "regen-render.json"
-        };
-        let report: Value =
-            serde_json::from_slice(&fs::read(public.join(native)).unwrap()).unwrap();
-        assert!(report.is_object());
+            let report: Value =
+                serde_json::from_slice(&fs::read(public.join("regen-render.json"))?)?;
+            assert!(report.is_object());
+        }
         let before = snapshot(&public);
         fs::write(
             dir.0.join(if kind == "site" {
@@ -126,6 +180,7 @@ fn starters_render_real_native_reports_and_bad_edits_keep_previous_output() {
         );
         assert_eq!(snapshot(&public), before);
     }
+    Ok(())
 }
 
 #[cfg(feature = "site")]
@@ -281,7 +336,8 @@ fn checked_data_routes_compare_in_the_source_relation() -> std::io::Result<()> {
         args.extend(options);
         let output = dir.run(&args);
         assert_eq!(output.status.code(), Some(status));
-        assert!(String::from_utf8_lossy(&output.stderr).contains(code));
+        assert!(output.stderr.is_empty());
+        assert!(String::from_utf8_lossy(&output.stdout).contains(code));
         assert!(!dir.0.join("refused").exists());
     }
     Ok(())
@@ -325,6 +381,8 @@ fn roundtrip_consumes_actual_forward_bytes_retains_reports_and_exact_ordered_num
         "input.json",
         "--output",
         "out",
+        "--evidence",
+        "complete",
         "--json",
     ]));
     let native: Value =
@@ -334,7 +392,26 @@ fn roundtrip_consumes_actual_forward_bytes_retains_reports_and_exact_ordered_num
         native["forward_output"]["sha256"],
         regen_core::sha256(&toml)
     );
-    let inverse_inputs = native["inverse"]["plan"]["inputs"].as_array().unwrap();
+    // Each stage's receipt and records are in the complete record, under the stage.
+    let member = |path: &str| -> Vec<u8> {
+        let output = dir.run(&["evidence", "read", "out/regen-evidence.zip", path]);
+        assert!(
+            output.status.success(),
+            "{path}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
+    let receipt = |stage: &str| -> Value {
+        serde_json::from_slice(&member(&format!("{stage}/native-observation.json")))
+            .unwrap_or_default()
+    };
+    let inverse = receipt("inverse");
+    let inverse_inputs = inverse
+        .pointer("/plan/inputs")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     assert_eq!(inverse_inputs.len(), 1);
     assert_eq!(inverse_inputs[0]["sha256"], regen_core::sha256(&toml));
     let reconstructed = fs::read(dir.0.join("out/reconstructed.json")).unwrap();
@@ -361,12 +438,13 @@ fn roundtrip_consumes_actual_forward_bytes_retains_reports_and_exact_ordered_num
     assert_eq!(report["relation"]["verdict"], "pass");
     assert_eq!(native["checks"]["forward_domain_validation"], "not_run");
     for stage in ["forward", "inverse"] {
+        let native = json!({stage: receipt(stage)});
         for name in [
             "format-inventory.json",
             "format-dispositions.json",
             "format-provenance.json",
         ] {
-            let bytes = fs::read(dir.0.join(format!("out/{stage}/{name}"))).unwrap();
+            let bytes = member(&format!("{stage}/{name}"));
             let destination = native[stage]["destinations"]
                 .as_array()
                 .unwrap()
@@ -474,8 +552,35 @@ fn roundtrip_preformat_retains_the_original_and_compares_with_the_formatted_inpu
         arguments.push("--json");
         dir.run(&arguments)
     };
-    let report = success(run("out", &["--preformat", "native"]));
+    let report = success(run(
+        "out",
+        &["--preformat", "native", "--evidence", "complete"],
+    ));
     assert_eq!(report["relation"]["verdict"], "pass");
+    let member = |path: &str| -> Vec<u8> {
+        let output = dir.run(&["evidence", "read", "out/regen-evidence.zip", path]);
+        assert!(
+            output.status.success(),
+            "{path}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
+    let expanded = |path: &str| -> Vec<u8> {
+        let output = dir.run(&[
+            "evidence",
+            "read",
+            "out/regen-evidence.zip",
+            path,
+            "--expand",
+        ]);
+        assert!(
+            output.status.success(),
+            "{path}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
     // The original is untouched and identified; the formatted input is its own
     // installed artifact with the formatting stage's native reports beside it.
     assert_eq!(fs::read(dir.0.join("input.json")).unwrap(), input);
@@ -493,10 +598,8 @@ fn roundtrip_preformat_retains_the_original_and_compares_with_the_formatted_inpu
         preformat["formatted_output"]["sha256"],
         regen_core::sha256(&formatted)
     );
-    let dispositions: Vec<Value> = serde_json::from_slice(
-        &fs::read(dir.0.join("out/preformat/format-dispositions.json")).unwrap(),
-    )
-    .unwrap();
+    let dispositions: Vec<Value> =
+        serde_json::from_slice(&expanded("preformat/format-dispositions.json")).unwrap_or_default();
     let typed = dispositions
         .iter()
         .filter(|record| record["unit"]["universe"] == "typed_values")
@@ -516,12 +619,17 @@ fn roundtrip_preformat_retains_the_original_and_compares_with_the_formatted_inpu
         "format-dispositions.json",
         "format-provenance.json",
     ] {
-        assert!(dir.0.join(format!("out/preformat/{name}")).is_file());
+        assert!(!member(&format!("preformat/{name}")).is_empty());
     }
     // The forward stage consumed the formatted bytes, and the relation is
     // decided against them.
+    let forward: Value =
+        serde_json::from_slice(&member("forward/native-observation.json")).unwrap_or_default();
     assert_eq!(
-        native["forward"]["plan"]["inputs"][0]["sha256"],
+        forward
+            .pointer("/plan/inputs/0/sha256")
+            .cloned()
+            .unwrap_or_default(),
         regen_core::sha256(&formatted)
     );
     // Conversions into JSON write through the JSON format's own writer, so
@@ -671,6 +779,8 @@ mod preview {
             "home.json",
             "site.json",
             "regen.project.json",
+            "regen-site.json",
+            ".regen/runs/public/regen-evidence.zip",
             "page.html",
         ] {
             for prefix in [String::new(), format!("g/{first_build}/")] {

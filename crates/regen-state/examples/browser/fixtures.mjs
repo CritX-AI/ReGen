@@ -57,9 +57,5 @@ export async function observeFixtures(identityURL, pin, read = readFixture, { ca
     assert(bytes.length <= maximum, 'fixture observation byte bound');
     total += bytes.length; observations.set(field, { binding: identity[field], bytes });
   }
-  const common = await read(new URL('common.schema.json', identityURL), MAX_CONTROL);
-  const identityArtifact = { id: 'fixture-model-identity', role: 'model-identity', media_type: 'application/json',
-    profile: { id: 'urn:regen:contract:common:1', version: '1.0.0', sha256: await digest(common) },
-    bytes: identityBytes.length, sha256: pin, display_name: null };
-  return { identityBytes, identityArtifact, observations };
+  return { identity, observations };
 }

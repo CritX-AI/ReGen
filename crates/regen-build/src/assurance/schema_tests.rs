@@ -3,6 +3,18 @@ use super::*;
 use regen_core::BorrowedReader;
 use serde_json::{Value, json};
 
+#[test]
+fn assurance_rejects_table_declarations_even_beside_individual_declarations() {
+    let result = individual_declarations(
+        [
+            crate::OUTPUT_DECLARATION_ROLE,
+            crate::OUTPUT_DECLARATION_TABLE_ROLE,
+        ]
+        .into_iter(),
+    );
+    assert!(matches!(result, Err(error) if error.code == "output_declaration_table"));
+}
+
 fn with_schemas<T>(
     documents: &[Value],
     limits: &Limits,

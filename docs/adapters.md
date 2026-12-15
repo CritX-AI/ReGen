@@ -1,7 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Adapters: add a format
 
-A format ReGen does not read joins through an adapter: your converter, measured with the same counts as a built-in conversion and then registered by name. Describe the format first, measure until the counts say what you intend, then register it in process or as a local program. Select a step for its command.
+If ReGen lacks your format, you can measure a sample conversion before registering any code. First decide what the consumer must be able to distinguish. Then check the converter’s output against the source.
+
+## Choose the boundary
+
+Try two inputs that differ in one way the consumer must observe: an absent field versus `null`, reversed rows or different events between the same states. If both produce the same model, preserve the distinction separately or refuse the conversion.
+
+[Intermediate representations and transformations](intermediate-representations.md) compares two operations on the same CSV table: writing independent rows and resolving links across the table. Use the [adapter decision rules](agents/adapters.md#choose-an-intermediate-representation) to choose a model, then check the [measured losses](metrics.md) against the distinctions your consumer needs.
 
 ```regen-diagram
 {
@@ -38,23 +44,36 @@ A format ReGen does not read joins through an adapter: your converter, measured 
 }
 ```
 
-From `examples/transformations/`, with a converter written outside ReGen:
+## Measure a candidate
+
+From `examples/transformations/`, run the INI converter yourself. Give ReGen the resulting JSON, the converter’s list of INI elements and the rules it followed:
 
 ```sh
+mkdir -p made
 python3 candidate/ini_to_json.py inputs/ini/service.ini inputs/ini/ini-to-json.rules.json made/service
-regen measure --from ini --to json --input inputs/ini/service.ini --candidate inputs/ini/service.json \
-  --input-elements inputs/ini/service.elements.json --rules inputs/ini/ini-to-json.rules.json \
-  --rule-trace inputs/ini/service.rule-trace.json --source-model inputs/ini/ini.model.json --output ruled
+regen measure --from ini --to json --input inputs/ini/service.ini --candidate made/service.json \
+  --input-elements made/service.elements.json --rules inputs/ini/ini-to-json.rules.json \
+  --rule-trace made/service.rule-trace.json --source-model inputs/ini/ini.model.json --output ruled
 ```
 
 ```text
-Convert: 4 of 5 values, 6 of 7 names, 3 of 3 containers carried; 10 of 10 same value, 14 of 14 same class, 14 of 14 same place, 3 of 3 in order, 2 of 10 same spelling; 10 of 11 rules exercised; elements as listed by examples/transformations/candidate/ini_to_json.py, not read by this build. Installed ruled/regen-metrics.json.
+Convert: 4 of 5 values, 6 of 7 names, 3 of 3 containers carried; 10 of 10 same value, 14 of 14 same class, 14 of 14 same place, 3 of 3 in order, 2 of 10 same spelling; 10 of 11 rules exercised; elements as listed by examples/transformations/candidate/ini_to_json.py, not read by this build. Installed ruled/regen-metrics.json. Evidence none from the default: no record kept.
 ```
 
-The skill [regen-adapter-engineering](../skills/regen-adapter-engineering/SKILL.md) walks an agent through the same loop.
+The ten matching values and names are the four values and six names that arrived. One value and one name did not arrive. Check those omissions against your rules. The converter supplied the INI element list, so check that list against the source too.
 
-## Next
+## Decide when to register
 
-[Design decisions and trade-offs](decisions.md): see why ReGen refuses a conversion and what each design choice costs.
+Use `regen measure --cases` to repeat the comparison on a fixed set with explicit expectations. A refused or missing case stays in the total. The [`regen-adapter-engineering` skill](../skills/regen-adapter-engineering/SKILL.md) follows the same [MCP measurement loop](agents/mcp.md).
 
-Registration, worker lifecycle, frames, platform cells and conformance commands: [Executable adapters](agents/adapters.md); the measured loop by starting point: [MCP server and adapter loop](agents/mcp.md), in the agent track.
+Once the results match the intended behavior, register a compiled provider through `OperationProvider` or a local executable with its exact path, arguments and runtime files. See [Executable adapters](agents/adapters.md) for registration, framing and conformance.
+
+## Related tools
+
+| Tool | When to use it | What ReGen does differently |
+| --- | --- | --- |
+| [Apache Daffodil](https://daffodil.apache.org/infoset) | A DFDL schema describes how to parse and unparse a text or binary format. | ReGen selects a registered format and mode. Its typed model describes the values an adapter preserves, not a physical grammar. |
+| [Eclipse Epsilon](https://eclipse.dev/epsilon/doc/etl/) | Rules transform elements between models and can look up the targets of earlier transformations. | ReGen records where a source occurrence went. For diagrams, match the source and output spans by kind and ID, not by label. |
+| [Augeas](https://augeas.net/docs/lenses.html) | A lens maps configuration text to a tree and writes edits back while retaining surrounding syntax. | ReGen normally writes a new representation. Keep the original and its locations when comments or spelling matter. Normalization is not an in-place edit. |
+
+Other useful comparisons: [Pandoc’s document tree](https://pandoc.org/filters.html) separates readers and writers as ReGen’s diagram model does; [yq](https://mikefarah.gitbook.io/yq/operators/comment-operators) represents comments explicitly; [jq](https://jqlang.org/manual/) distinguishes streams from arrays. ReGen can stream rows into one staged JSON array.

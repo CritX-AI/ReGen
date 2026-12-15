@@ -2,6 +2,29 @@
   "format": 1,
   "packages": [
     {
+      "name": "grass_compiler",
+      "version": "0.13.4",
+      "vcs_commit": "e0bb9e2eabfc3a58e42b03089cd7b22c68d09d0b",
+      "files": [
+        {
+          "path": "licenses/supplemental/grass/grass_compiler-e0bb9e2eabfc/Cargo.toml.orig",
+          "sha256": "d44d6c8a7b2fb4e23d3d4524550d9bf688f2d1f0db80c8d6035cea1f5e12b730",
+          "source_url": "https://crates.io/api/v1/crates/grass_compiler/0.13.4/download",
+          "kind": "license-declaration"
+        },
+        {
+          "path": "licenses/supplemental/grass/grass_compiler-e0bb9e2eabfc/MIT.txt",
+          "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+          "source_url": "https://raw.githubusercontent.com/spdx/license-list-data/31ba1a50e5397e00a304dbadc76531740e89ee48/text/MIT.txt",
+          "kind": "standard-license-terms"
+        }
+      ],
+      "license_basis": "upstream-declaration-with-standard-terms",
+      "unavailable_source": {
+        "reason": "The published crate declares MIT and names the author in Cargo.toml.orig but includes no license file. The standard MIT terms come from the SPDX license list."
+      }
+    },
+    {
       "name": "r-efi",
       "version": "5.3.0",
       "vcs_commit": "97b55bed1c2c91dcbf787674849f05337ff80b33",

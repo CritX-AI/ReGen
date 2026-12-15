@@ -1,9 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Format profiles: what ReGen reads
 
-ReGen reads a format by a named profile: an exact grammar with exact numbers and source positions, never a guess from a file name. A conversion between two profiles is checked: a value with no counterpart stops it with a code and the position of that value. Select a format for its profile and what stops a conversion.
+Choose a profile for each side of a conversion. It sets the grammar, number representation and source locations. For example, a [CSV table](#csv-tables) treats `007` as text, while a [SQL dump](#sql-dumps) can carry a column type as well as a value.
 
-The prebuilt executable and container include all the formats below. The groups show which ones need an extra Cargo feature.
+## Find a checked conversion
+
+List the formats your build reads. The full archives and container include all profiles below. For a Cargo build, check the [required features](features.md).
+
+```sh
+regen capabilities --select formats
+```
+
+Select a format to see its restrictions. For a pair without a checked conversion, [measure your converter’s output](metrics.md) as a candidate.
 
 ```regen-diagram
 {
@@ -26,7 +34,7 @@ The prebuilt executable and container include all the formats below. The groups 
         {"id":"jsonl","label":"JSON Lines","technical":"jsonl-utf8-any-value","group":"default","data":{"kind":"component","role":"input"},"description":"One JSON value per line. Convert to one ordered JSON array, or write each array element as one record. With csv enabled, objects with the same ordered string fields can be written as CSV."},
         {"id":"csv","label":"CSV","technical":"csv-rfc4180-header-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"A UTF-8 table with named columns and text fields. Enable csv to read or write it."},
         {"id":"xml-family","label":"XML and XHTML","group":"families","child":"xml-tree","data":{"kind":"component","role":"optional"},"description":"Outside the default build. Exchange an ordered XML tree with JSON or read XHTML with its named entities."},
-        {"id":"text-family","label":"Markdown and HTML","group":"families","child":"documents","data":{"kind":"component","role":"optional"},"description":"CommonMark and front matter are in the default build. HTML fragment conversion needs html-convert."},
+        {"id":"text-family","label":"Markup and metadata","group":"families","child":"documents","data":{"kind":"component","role":"optional"},"description":"Read CommonMark and front matter by default. Follow the optional path through HTML fragments, XHTML documents and XML."},
         {"id":"req","label":"Requirements","group":"families","child":"requirements","data":{"kind":"component","role":"optional"},"description":"Outside the default build. Open the requirements profiles to see which ones exchange a requirements view with JSON."}
       ],
       "edges": [
@@ -50,15 +58,17 @@ The prebuilt executable and container include all the formats below. The groups 
       "edges":[{"id":"entities","from":"xhtml","to":"xml","label":"BOTH WAYS"},{"id":"tree-xml","from":"xml","to":"tree","label":"BOTH WAYS"}]
     },
     {
-      "id":"documents","title":"Markdown and HTML","description":"CommonMark converts to HTML and representable fragments convert back. Front matter has its own profiles.",
+      "id":"documents","title":"Markup and metadata","description":"An HTML fragment holds the body content. XHTML wraps it in a document that XML can represent. Each arrow applies to a supported subset.",
       "layout":{"kind":"architecture","direction":"right","groups":[{"id":"default","label":"In the default build"},{"id":"extra","label":"Outside the default build"}]},
       "size":"fit",
       "nodes":[
         {"id":"commonmark","label":"CommonMark","technical":"commonmark0312","group":"default","data":{"kind":"component","role":"input"},"description":"CommonMark 0.31.2 without GitHub extensions. References are written inline when normalized."},
-        {"id":"frontmatter","label":"Front matter","technical":"commonmark0312-frontmatter","group":"default","data":{"kind":"component","role":"input"},"description":"Select yaml-frontmatter or toml-frontmatter for metadata framing a CommonMark body. Neither has a direct conversion to CommonMark."},
-        {"id":"html","label":"HTML fragment","technical":"whatwg-html-body-fragment-utf8-noscript","group":"extra","data":{"kind":"component","role":"input"},"description":"A body fragment with scripting disabled. Conversion back to CommonMark refuses content the writer cannot represent. Neither direction sanitizes HTML."}
+        {"id":"frontmatter","label":"Front matter","technical":"commonmark0312-frontmatter","group":"default","data":{"kind":"component","role":"input"},"description":"Normalize a Markdown page with a YAML or TOML header. The index locates the delimiters, header syntax and individual body elements in the original file."},
+        {"id":"html","label":"HTML fragment","technical":"whatwg-html-body-fragment-utf8-noscript","group":"extra","data":{"kind":"component","role":"input"},"description":"A body fragment with scripting disabled. Conversion back to CommonMark refuses content the writer cannot represent. Neither direction sanitizes HTML."},
+        {"id":"xhtml","label":"XHTML document","technical":"xhtml10-entities-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"Enable xhtml to exchange XHTML with XML. Add html-convert to exchange a document with an HTML body fragment without extra document metadata."},
+        {"id":"xml","label":"XML document","technical":"xml10-ns10-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"XML must already have an html root in the XHTML namespace to become XHTML."}
       ],
-      "edges":[{"id":"render","from":"commonmark","to":"html","label":"BOTH WAYS"}]
+      "edges":[{"id":"render","from":"commonmark","to":"html","label":"BOTH WAYS"},{"id":"wrap","from":"html","to":"xhtml","label":"BOTH WAYS"},{"id":"xml-source","from":"xhtml","to":"xml","label":"BOTH WAYS"}]
     },
     {
       "id": "requirements",
@@ -86,19 +96,172 @@ The prebuilt executable and container include all the formats below. The groups 
 }
 ```
 
+For model exchanges, check the [requirements conversions and inverses](agents/formats.md#requirements-conversions). `sysml-json` selects [API element arrays](agents/formats.md#sysml-v2-element-arrays), `sysml` selects text and `json` selects the requirements view. For diagrams, [TikZ and CeTZ](diagrams.md#use-a-figure-in-a-paper) are editable outputs, not input profiles for LaTeX or Typst.
+
+### Check the root and value types
+
+A reader can accept a document that the target writer cannot represent. [Format profiles and providers](agents/formats.md) gives the complete rules and refusals.
+
+| Conversion | What stops it | Diagnostic |
+| --- | --- | --- |
+| YAML to TOML | A root other than a mapping, or a null value | `yaml_toml_root`, `yaml_toml_null` |
+| YAML to TOML | An integer or float outside TOML’s range | `yaml_toml_integer`, `yaml_toml_float` |
+| TOML to YAML | A typed date or time | `toml_yaml_datetime` |
+| TOML to YAML | Negative NaN or float overflow | `toml_yaml_nonfinite` |
+| JSON to JSON Lines | A root other than an array | `json_jsonl_root` |
+
+## SQL dumps
+
+Enable the `sql` preview to convert PostgreSQL plain dumps (`sql-pg`, COPY or INSERT) and SQLite shell dumps (`sql-sqlite`, `.dump`) without connecting to a database. Use `--strict` to refuse omissions.
+
+For a round trip through JSON, keep the schema and typed cells together. To edit rows or change column types, export plain rows and a separate mapping. To switch engines without editing rows, check the [type rules](#accepted-types-per-direction) first.
+
+| Conversion | From, to | What it writes |
+| --- | --- | --- |
+| `sql-to-json-typed` | dump, `json` (the default) | The typed form: schema and typed rows, exact |
+| `sql-to-json-rows` | dump, `json` | Plain rows: an array of objects per table |
+| `sql-to-toml-mapping` | dump, `toml` | The table mapping that reads those plain rows back |
+| `json-typed-to-sql` | `json`, dump (the default) | A dump from the typed form, without a mapping or type inference |
+| `json-rows-to-sql` | `json`, dump | A dump from plain rows, with `--mapping tables.toml` (`mapping` in MCP) |
+| `sql-pg-to-sqlite`, `sql-sqlite-to-pg` | dump, the other dump | The other engine's dump, by named type rules |
+| `same-profile` | dump, the same dump | The dump in the writer's one spelling |
+
+### The typed form
+
+`regen.db.typed-dump/1` carries the schema and typed cells. Its `basis` identifies dump text, not a capture with observed database consistency. It shares the capture format’s cell encoding where applicable and also represents nonfinite PostgreSQL decimals (such as `{"t":"decimal-nonfinite","v":"NaN"}`) and infinite SQLite reals.
+
+Use `json-typed-to-sql` to reconstruct a dump without a mapping. See `sql.plain_rows` for the alternative conversion and mapping.
+
+### Export and reload plain rows
+
+For a PostgreSQL dump named `app.sql`, export the rows and their mapping separately, then reconstruct a dump:
+
 ```sh
-regen capabilities --select formats
+regen convert --from sql-pg --to json --conversion sql-to-json-rows --input app.sql --output rows
+regen convert --from sql-pg --to toml --input app.sql --output mapping
+regen convert --from json --to sql-pg --conversion json-rows-to-sql --mapping mapping/result.toml --input rows/result.json --output back
 ```
 
-prints the formats your build reads. A pair without a checked conversion can still be measured, with your converter's output as the candidate: [Metrics: what ReGen counts](metrics.md).
+Plain rows use strings for integers outside JSON’s safe range and preserve decimal scale (`"3.140"`, `"-0.001"`). Nonfinite decimals and floats use `NaN`, `Infinity` or `-Infinity`. Dates and times use PostgreSQL text; binary uses base64. SQLite values outside their column’s storage class carry a tag, such as `{"text":"x"}` in a `BLOB` column.
 
-When converting YAML to TOML, use a mapping root (`yaml_toml_root`), omit nulls (`yaml_toml_null`) and keep numbers within TOML’s integer and float ranges (`yaml_toml_integer`, `yaml_toml_float`). From TOML to YAML, a typed date or time (`toml_yaml_datetime`), negative NaN or float overflow (`toml_yaml_nonfinite`) has no counterpart. JSON to JSON Lines needs an array root (`json_jsonl_root`).
+## Move a dump between engines
 
-## CSV tables
+For a direct conversion, ReGen selects the destination type from the source column declaration. If a column contains values that do not fit that type, [export plain rows](#export-and-reload-plain-rows) and adapt the mapping before loading them.
 
-Enable `csv` to convert a requirement or test export to JSON Lines or to a JSON array. The first record names the columns. A field containing `007` stays the string `"007"`. To write CSV from JSON Lines, give each object the same members in the same order, with string values. A mismatch stops the conversion at the offending record. [CSV profile and example](agents/formats.md#csv). The memory budget counts repeated header bytes for each record’s name and value addresses, labels and JSON member names; `--capacity large` raises it on commands that offer the option.
+### Adapt a mapping for another engine
 
-ReGen writes cells beginning with `=`, `+`, `-`, `@`, a tab or a carriage return unchanged. A spreadsheet may evaluate them as formulas. Import them as text or neutralize them in the receiving tool; prefixing them here would change the data.
+The mapping names its `engine`, `postgresql` or `sqlite`. For the same engine, or no `engine`, schema names stay unchanged. To change engines, edit the column types. ReGen swaps the default namespaces `main` and `public` and reports ignored fields: SQLite’s `strict`, `without_rowid` and `storage`, or PostgreSQL’s `unlogged`.
+
+When loading a tagged SQLite value into PostgreSQL, ReGen checks its storage class against the destination column. Use the `int` tag for integers, `float` for `real` or `double precision`, `bytes` for `bytea` and `text` for other types. A mismatch identifies the table, row and column. For example, a SQLite `TEXT` column holding `X'61'` and `ordinary` exports as `{"t":[{"v":{"bytes":"YQ=="}},{"v":"ordinary"}]}`.
+
+- For PostgreSQL `text`, replace the tagged bytes with `"a"`.
+- For `bytea`, keep `{"bytes":"YQ=="}` or use `"YQ=="`. Encode `"ordinary"` as `"b3JkaW5hcnk="` because untagged strings in this column are base64.
+
+### Accepted types per direction
+
+Every column needs a destination type, even in an empty table. `regen rules --from sql-pg --to sql-sqlite` and its reverse list the rules and losses.
+
+| From `sql-pg` | To `sql-sqlite` | Rule and loss |
+| --- | --- | --- |
+| `smallint`, `integer`, `bigint` | `INT` | Width widens to 64 bits |
+| `text`, `varchar(n)` | `TEXT` | The length is not carried |
+| `numeric`, `numeric(p,s)` | `TEXT` | Positional text with its stored scale; `NaN` and the infinities by name; the type's precision and scale are not carried |
+| `real`, `double precision` | `REAL` | The same value, `real` widened exactly; the infinities are written as SQLite's overflow literals. `NaN` (SQLite stores it as NULL) and negative zero (SQLite stores it as zero) refuse |
+| `date`, `timestamp`, `timestamptz` | `TEXT` | ISO 8601 text with six fractional digits; `timestamptz` as the UTC instant with `Z`, not the offset it was written with; a year before 1 as a signed year |
+| `boolean` | `INT` | 0 and 1 |
+| `uuid`, `json`, `jsonb` | `TEXT` | Their text; `json` byte for byte, `jsonb` written again compactly with sorted keys |
+| `bytea` | `BLOB` | None |
+
+| From `sql-sqlite`, by declared type | To `sql-pg` | Rule and loss |
+| --- | --- | --- |
+| `INT`, `INTEGER`, any other type with INTEGER affinity (`BIGINT`, `TINYINT`) | `int8` | The declared name is not carried |
+| `TEXT`, any other type with TEXT affinity (`VARCHAR(255)`, `NCHAR(2)`, `CLOB`) | `text` | The declared name and length are not carried; NUL refuses |
+| `REAL`, any other type with REAL affinity (`DOUBLE`, `FLOAT`) | `float8` | The same bits, infinities included; the declared name is not carried |
+| `DATE` or `DATETIME` holding only text | `text` | The text as written; no time zone, epoch or calendar meaning is inferred |
+| `JSON` holding only text | `text` | The JSON text as written; its JSON meaning is not checked |
+| Any other type with NUMERIC affinity (`NUMERIC`, `DECIMAL(10,2)`, `BOOLEAN`, a `DATE` holding integers) | `numeric` | An integer becomes its exact decimal, a real the decimal of its shortest round-trip spelling, an infinite real numeric infinity; any declared scale is not carried |
+| `BLOB`, no declared type, STRICT `ANY` | `bytea` | The declared name is not carried |
+
+SQLite affinity can admit values the target type cannot store. For example, text `'true'` in a `BOOLEAN` column stops the conversion. The diagnostic names the table, zero-based input row and column. Export plain rows, set the destination type in the mapping and use `json-rows-to-sql`.
+
+### Check PostgreSQL numbers and timestamps
+
+- A numeric value has at most 131,072 digits before the point and 16,383 after it.
+- Dates and timestamps start at 4714-11-24 BC and end at 5874897-12-31 and 294276-12-31 respectively. Both must be finite.
+- Write `YYYY-MM-DD` with at least four year digits and ` BC` for years before 1. Use `HH:MM:SS` with up to six fractional digits and offsets `+HH`, `+HH:MM`, `+HH:MM:SS` or `+HHMM` (`+0015` means fifteen minutes). ReGen refuses two-digit years, `24:00:00`, a `T` separator and offsets such as `+515` or `+001500`.
+
+### What the records contain
+
+Before loading a dump, check `convenience.sql` in `--json` for omitted clauses, excluded tables and row counts, ignored mapping fields and counts per rule. A complete record binds the input span and output inventory with a single document-level provenance edge. It cannot establish that a specific cell or constraint survived.
+
+ReGen counts omitted statements and clauses by class. Inline `DEFAULT` and `CHECK` clauses are omitted as `default_clause` and `check_clause`; the output table no longer supplies those defaults or enforces those checks. `STRICT` and `WITHOUT ROWID` are SQLite-specific. Unrecognized statements count as `other` with leading keywords. In particular, `DELETE` and `UPDATE` do not run: inserted rows remain unchanged.
+
+Primary, unique and foreign keys require all referenced objects. Unnamed keys receive table-specific names. A later primary key makes earlier NULL values invalid. PostgreSQL also requires `NOT NULL` for a SQLite primary key.
+
+Between engines, a foreign key needs matching mapped types; an `INTEGER` referencing `TEXT` would become `bigint` referencing `text`. Missing targets and incompatible references count as `foreign_key` omissions.
+
+Load the result in the receiving engine to check your interpretation. ReGen’s fixtures compare values and keys in both engines. Other inputs can depend on collations, affinity, expressions, sequences, identity, ownership and privileges.
+
+## Size a SQL dump conversion
+
+Use the CLI for large dumps. It streams rows, including multi-row `INSERT` statements. MCP converts in memory. Check the largest row as well as the file size. For the CLI, allow scratch space if the sort exceeds its memory budget.
+
+### Limits
+
+The following limits apply in both directions:
+
+| Limit | `--capacity bounded` | `--capacity large` |
+| --- | --- | --- |
+| Input file and output file | 16 MiB each | 64 MiB each |
+| Decoded bytes of one cell | 4 MiB | 16 MiB |
+| One row, encoded, as read and as written | 8 MiB | 32 MiB |
+| Decoded content of one row | 16 MiB | 64 MiB |
+| One statement | 16 MiB | 64 MiB |
+| One COPY line | 64 KiB | 64 KiB |
+| Tokens per statement | 29,360,128 | 117,440,512 |
+| One identifier in a SQLite dump or a mapping | 256 bytes | 256 bytes |
+| One identifier read from or written to PostgreSQL, the most it keeps of a name | 63 bytes | 63 bytes |
+| Schema | 8 MiB | 8 MiB |
+| Table mapping the command writes, checked whole by ReGen's TOML reader | 699,040 bytes (about 683 KiB) | 2,796,192 bytes (about 2.7 MiB) |
+| Table mapping read with `--mapping` | 8 MiB | 8 MiB |
+| Tables, and columns of one table | 256 each | 256 each |
+| Keys (primary, unique and foreign) of one table | 768 | 768 |
+| Nesting of one JSONB value (arrays and objects around a value) | 64 | 64 |
+| Nesting of one JSON value (arrays and objects open at once) | 64 | 64 |
+| Nesting of one JSONB value in the typed form, which writes each level as two JSON levels within the JSON reader's 64 | 28 | 28 |
+| Rows of one dump, which a file within its limit cannot reach | 2^48 | 2^48 |
+| Rows held in memory by the MCP tool | 64 MiB | 256 MiB |
+| Rows sorted in memory before the command writes them to its sort directory | 32 MiB | 128 MiB |
+| Rows held while sorted runs are merged | 224 MiB | 896 MiB |
+| The command's sort directory | 2 GiB | 2 GiB |
+
+### Estimate row size and memory
+
+Count the typed encoding `[{"t":"text","v":"…"},…]` plus a newline on both input and output. Two text values of 4 MiB minus 21 bytes each make an 8 MiB row. A PostgreSQL row can exceed the limit even if the corresponding SQLite text fits. Decoded content counts text and binary bytes; JSONB adds 1,024 bytes per node plus strings, keys and numbers.
+
+Content limits do not bound process memory. A Linux debug build measured one row on every route: two text values at the row limit, two `bytea` values of three quarters of the cell limit less 96 bytes, or JSONB at the decoded-content limit. Peak resident memory was highest for `bytea` from dump to dump: 137 MiB at `bounded`, 434 MiB at `large`.
+
+### Size the mapping and JSON files
+
+The TOML writer’s whole-file check allows the capacity’s memory less 4 KiB, divided by 384. At about 60 bytes plus the name per column, roughly 2,600 columns with 200-byte names fit under `bounded`. Handwritten `--mapping` inputs can reach 8 MiB.
+
+The JSON reader admits 1,000,000 values per file, including objects, arrays, members and scalars. A one-column table fits about 333,000 plain rows (one value per row plus two per cell) or 166,000 typed rows (about six per row). For larger tables, convert directly between dumps.
+
+### Allow scratch space for sorting
+
+A sort that fits in memory needs no run file. Otherwise allow scratch space for each row’s typed size, table names or ID and 8 bytes. A 3.9 MB dump of a million one-column integer rows used about 82 MB to write a dump at `bounded`, 41 MB at `large` and about 206 MB to write the typed form.
+
+The [CLI](agents/cli.md#normalize-and-convert) uses a separate `regen-sort-` directory under the system temporary directory. Unix restricts access to the owner; Windows inherits the temporary directory’s access rules. ReGen reports cleanup failures by path. A killed run can leave a directory you can remove after it stops.
+
+## Compare three round trips
+
+Run the CSV, XML and HTML examples from a checkout with `csv`, `xml` and `html-convert` enabled. Compare what reaches the intermediate file with what the inverse writes back. The [example library](../examples/transformations/README.md#measurement-files) identifies the measured build and its complete run records.
+
+### CSV tables
+
+Enable `csv` to convert a table to JSON Lines or a JSON array. The first record names the columns. `007` stays the string `"007"`. To write CSV from JSON Lines, use the same ordered string fields in every object. A mismatch stops conversion at that record. For header costs and limits, see the [CSV profile](agents/formats.md#csv).
+
+ReGen writes cells beginning with `=`, `+`, `-`, `@`, a tab or a carriage return unchanged. A spreadsheet may evaluate them as formulas. Import them as text or neutralize them in the receiving tool ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)); prefixing them here would change the data.
 
 ```regen-showcase
 {"producer":"csv-round-trip","layout":"stack"}
@@ -112,10 +275,10 @@ regen measure --from csv --to jsonl --input examples/transformations/inputs/test
 ```
 
 ```text
-Convert: 3 of 3 values, 3 of 3 names, 2 of 2 containers carried; 6 of 6 same value, 9 of 9 same class, 9 of 9 same place, 2 of 2 in order, 1 of 6 same spelling; 58 units not carried; restored: bytes; 12 of 15 rules exercised. Installed csv-forward/regen-metrics.json and regen-trace.json.
+Convert: 3 of 3 values, 3 of 3 names, 2 of 2 containers carried; 6 of 6 same value, 9 of 9 same class, 9 of 9 same place, 2 of 2 in order, 1 of 6 same spelling; 58 units not carried; restored: bytes; 12 of 15 rules exercised. Installed csv-forward/regen-metrics.json and regen-trace.json. Evidence none from the default: no record kept.
 ```
 
-## XML and XHTML
+### XML and XHTML
 
 Enable `xml` to exchange a UTF-8 XML document with its ordered JSON tree. Enable `xhtml` for an `html` root in the XHTML namespace and XHTML 1.0 named entities. Neither reader validates a vocabulary or fetches a DTD. [Profiles and refusals](agents/formats.md#xml-and-xhtml).
 
@@ -131,18 +294,22 @@ regen measure --from xml --to json --input examples/transformations/inputs/note.
 ```
 
 ```text
-Convert: 20 of 20 values, 0 of 0 names, 6 of 6 containers carried; 20 of 20 same value, 27 of 27 same class, 1 of 27 same place, 5 of 6 in order, 0 of 20 same spelling; 188 units not carried; restored: values; 16 of 26 rules exercised. Installed xml-forward/regen-metrics.json and regen-trace.json.
+Convert: 20 of 20 values, 0 of 0 names, 6 of 6 containers carried; 20 of 20 same value, 27 of 27 same class, 1 of 27 same place, 5 of 6 in order, 0 of 20 same spelling; 188 units not carried; restored: values; 16 of 26 rules exercised. Installed xml-forward/regen-metrics.json and regen-trace.json. Evidence none from the default: no record kept.
 ```
 
-## HTML fragments
+### HTML fragments
 
-The `html-convert` feature reads UTF-8 HTML in a body-fragment context, with scripting disabled. Convert CommonMark to HTML or a representable fragment back to CommonMark. CommonMark passes raw HTML and link destinations through without sanitizing them. If the Markdown is not yours, the result is not safe to open as a page. Tables, scripts, styles, foreign elements and unrepresentable attributes are not silently flattened. There is no same-profile HTML normalization.
+The `html-convert` feature reads UTF-8 HTML as a body fragment with scripting disabled. With `xhtml` as well, ReGen can [exchange a fragment with an XHTML document](convert.md#convert-markup-through-xhtml). The XHTML writer supplies the document wrapper. The reverse operation requires body content that can stand alone. See [supported elements and attributes](agents/formats.md#html-fragments-and-xhtml-documents).
+
+CommonMark conversion passes through raw HTML and link destinations. Do not open the result as a page if you do not trust the Markdown. The reverse writer refuses tables, scripts, styles, foreign elements and unrepresentable attributes. There is no HTML normalization. Use [front matter profiles](convert.md#markdown-with-front-matter) to check Markdown metadata.
 
 ```regen-showcase
 {"producer":"markdown-round-trip","layout":"stack"}
 ```
 
-The render step carries all 16 content values. The document and its occurrence map have no named loss policy. On the way back those two comparisons fail again and 25 HTML units have no established match. The return mark answers a different question: the link and code block return with the same Markdown values, but the writer uses different escapes and fences. The HTML-to-Markdown conversion declares no inverse of its own.
+The render step carries all 16 content values. The document and its occurrence map have no named loss policy. On the way back those two comparisons fail again and 25 HTML units have no established match.
+
+The return comparison checks the reconstructed Markdown. The link and code block return with the same values, but the writer uses different escapes and fences. The HTML-to-Markdown conversion declares no inverse of its own.
 
 ```sh
 regen measure --from commonmark --to html --input examples/transformations/inputs/article.md --output html-forward \
@@ -150,15 +317,5 @@ regen measure --from commonmark --to html --input examples/transformations/input
 ```
 
 ```text
-Convert: 16 of 16 values, 0 of 0 names, 0 of 1 containers carried; 16 of 16 same value, 16 of 16 same class, 16 of 16 same place, 0 of 0 in order, 5 of 16 same spelling; 118 units not carried; restored: values; 11 of 28 rules exercised. Installed html-forward/regen-metrics.json and regen-trace.json.
+Convert: 16 of 16 values, 0 of 0 names, 0 of 1 containers carried; 16 of 16 same value, 16 of 16 same class, 16 of 16 same place, 0 of 0 in order, 5 of 16 same spelling; 118 units not carried; restored: values; 11 of 28 rules exercised. Installed html-forward/regen-metrics.json and regen-trace.json. Evidence none from the default: no record kept.
 ```
-
-## Next
-
-[Metrics: what ReGen counts](metrics.md): count what a conversion carried, kept and restored.
-
-Per-format behaviour, writer bytes, the conversion matrix with every refusal, the requirements resources and the upstream suites: [Format profiles and providers](agents/formats.md) in the agent track.
-
-All [requirements conversions](agents/formats.md#requirements-conversions), with their directions and declared inverses.
-
-For a SysML model serialized by the Systems Modeling API, select [`sysml-json`](agents/formats.md#sysml-v2-element-arrays). `sysml` is textual notation; `json` is the requirements view, not an API model.

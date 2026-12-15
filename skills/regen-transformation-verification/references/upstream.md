@@ -1,6 +1,6 @@
 # Upstream conformance
 
-Step 5 of the skill in full.
+A parser suite checks the named input profile. It does not check the intended output of a conversion.
 
 ## Use upstream conformance only for its applicable contract
 

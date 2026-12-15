@@ -53,6 +53,33 @@ export function byteBinding(value) {
   exactKeys(value, ['sha256', 'bytes']);
   assert(validDigest(value.sha256) && Number.isSafeInteger(value.bytes) && value.bytes >= 0 && value.bytes <= 2147483648, 'byte binding');
 }
+export const runtimeFields = Object.freeze(['model', 'state_schema', 'command_schema',
+  'projection_schema', 'snapshot_schema', 'numeric_policy', 'wasm_module']);
+const provenance = ['source', 'toolchain', 'native_provider', 'dependency_inventory'];
+export const byteFields = new Set(['source', 'wasm_module', 'dependency_inventory']);
+export function identityFields(identity) {
+  const fields = [...runtimeFields, ...provenance.filter(k => Object.hasOwn(identity, k))];
+  exactKeys(identity, [...fields, 'abi']);
+  return fields;
+}
+export function admitModel(identity, observations, profile) {
+  const fields = identityFields(identity);
+  assert(identity.abi === 'regen.model.linear-memory/1', 'ABI identity unavailable');
+  assert(observations instanceof Map && observations.size <= fields.length
+    && runtimeFields.every(k => observations.has(k)), 'complete runtime observations required');
+  for (const field of fields) (byteFields.has(field) ? byteBinding : binding)(identity[field]);
+  let total = encoder.encode(JSON.stringify(identity)).length;
+  for (const [field, item] of observations) {
+    assert(fields.includes(field), 'unexpected model observation');
+    exactKeys(item, ['binding', 'bytes']);
+    (byteFields.has(field) ? byteBinding : binding)(item.binding);
+    assert(canonical(item.binding) === canonical(identity[field]), 'observed binding join');
+    const bytes = bytesView(item.bytes, profile.id === DEFAULT_CAPACITY ? profile.observations_bytes : profile.resource_bytes);
+    total += bytes.length;
+    assert(total <= profile.observations_bytes, 'aggregate observation byte bound');
+    if (byteFields.has(field)) assert(bytes.length === item.binding.bytes, 'observed byte length');
+  }
+}
 export function artifact(value) {
   exactKeys(value, ['id', 'role', 'media_type', 'profile', 'bytes', 'sha256', 'display_name']);
   binding(value.profile);

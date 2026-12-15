@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Contextual mapping proof is separate from whole-inventory semantic C.
-//! No substring is treated as a standalone grammar instance.
+//! Check mapped spans in their original artifacts. A substring can depend on
+//! its surrounding grammar even when its bytes match the expected output.
 use super::*;
 
 pub(super) struct Proof {
@@ -290,7 +290,6 @@ pub(super) fn verify(
         .iter()
         .map(|a| (a, &aliases as &dyn ArtifactReader))
         .collect();
-    let metadata: Vec<_> = aliases.metadata.iter().collect();
     let result = match run(stage, &inputs, context) {
         Ok(result) => result,
         Err(error) if error.disposition == Disposition::Unsupported => {
@@ -301,7 +300,7 @@ pub(super) fn verify(
                     "selected contextual mapping check unsupported: {}; mappings remain unverified",
                     error.message
                 ),
-                aliases.metadata.clone(),
+                aliases.metadata,
             );
             return Ok(Proof {
                 checked: BTreeSet::new(),
@@ -313,6 +312,7 @@ pub(super) fn verify(
         }
         Err(error) => return Err(error),
     };
+    let metadata: Vec<_> = aliases.metadata.iter().collect();
     let mut dimension = admit_dimension(
         &result,
         Dimension::StructuralPreservation,

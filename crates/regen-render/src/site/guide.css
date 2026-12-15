@@ -5,4 +5,8 @@ h1, h2, h3 { line-height: 1.2; margin-block-start: 1.5em; }
 .table-scroll, pre { overflow: auto; }
 th, td { text-align: start; vertical-align: top; padding: .3em .6em; }
 img, svg { max-width: 100%; }
+.guide-alert { margin-block: 1.5rem; padding: 1rem 1.25rem; border: 1px solid currentColor; overflow-wrap: anywhere; }
+.guide-alert > strong:first-child { display: block; }
+.guide-alert > strong + p { margin-top: .375rem; }
+.guide-alert > :last-child { margin-bottom: 0; }
 :focus-visible { outline-offset: .2em; }

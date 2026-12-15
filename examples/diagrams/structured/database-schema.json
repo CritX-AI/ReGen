@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "publication-schema",
   "title": "Publication storage schema",
-  "description": "Illustrative authored physical schema; no database or migration has been inspected.",
+  "description": "Before deleting a publication, follow the foreign keys in this proposed schema to see which records would disappear with it.",
   "root": "schema",
   "views": [{
     "id": "schema",

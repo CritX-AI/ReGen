@@ -24,7 +24,12 @@ function camera(view) {
   require(host?.regenViewport, 'The actual shared camera must be mounted.'); return host;
 }
 // Zoom controls carry their action as an accessible name; some show only a glyph.
-function button(view, label) { return all(view, '.rgv-tools button').find(button => (button.getAttribute('aria-label') || button.textContent) === label); }
+// A reader's frame names its camera actions by what they do.
+const frameNames = {'Fit view':'Fit the whole drawing','Reset view':'Back to the opening view'};
+function button(view, label) {
+  if (view.querySelector('.rgv-workspace[data-rgv-frame]')) label = frameNames[label] || label;
+  return all(view, '.rgv-tools button').find(button => (button.getAttribute('aria-label') || button.textContent) === label);
+}
 // A view may carry several arrangements of itself; the page width shows one.
 function drawing(view) {
   const shown = all(view, 'svg.rgd-svg').filter(candidate => getComputedStyle(candidate).display !== 'none');
@@ -158,7 +163,7 @@ export async function selectionStaysOnCanvas(book) {
   require(!records.open,'A first click exposed deep source records.');
   const target=document.getElementById(location.hash.slice(1));
   require(target?.closest('svg.rgd-svg'),'A normal reading selection points at off-canvas metadata.');
-  node.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true,button:0,view:window}));await settled();
+  for (const detail of [1,2]) node.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,button:0,detail,view:window}));await settled();
   require(records.open,'Deliberate double activation did not open deeper detail.');
   await click(records.querySelector('[data-rgd-action="return"]'));
   require(!records.open && Math.abs(scrollY-position[1])<1,'Return from detail did not restore the reading position.');
@@ -196,24 +201,32 @@ export async function cameraControlBoxes(workspace) {
   const row=workspace.querySelector('.rgv-tools'), map=row.querySelector('.rgv-minimap');
   const boxes=()=>[...workspace.querySelectorAll('.rgv-zoom button:not([hidden]),.rgv-minimap,.rgd-about,.rg-full-control,.rgd-more>summary')].map(n=>{
     const {x,y,width,height}=n.getBoundingClientRect();
-    if(width<44 || height<44)throw Error(`Undersized control: ${n.getAttribute('aria-label')}`);
-    if(!n.disabled && [x+2,x+width/2,x+width-2].some(px=>!n.contains(document.elementFromPoint(px,y+height/2))))
+    // A narrow frame (below 328px) holds 36px targets and no map; a compact one (below 392px) 40px
+    // targets and a 40px map; a full frame 44px and a 64px map.
+    const least=workspace.hasAttribute('data-rgv-mapless')?36:workspace.hasAttribute('data-rgv-compact')?40:44;
+    if((width<least-.5 || height<least-.5) && !(n.matches('[data-rgv-frame] .rgv-minimap') && width>=least-4.5 && height>=32))throw Error(`Undersized control: ${n.getAttribute('aria-label')}`);
+    if(!n.disabled && n.checkVisibility({visibilityProperty:true}) && [x+2,x+width/2,x+width-2].some(px=>!n.contains(document.elementFromPoint(px,y+height/2))))
       throw Error(`Covered camera control: ${n.getAttribute('aria-label')}`);
     return [x,y,width,height];
   });
   const initial=JSON.stringify(boxes()), frame=map.querySelector('.rgv-map-frame');
-  for(const name of ['Zoom in','Zoom out','Zoom in','Fit view','Zoom in','Reset view']){
-    const b=row.querySelector(`[aria-label="${name}"]`);if(name==='Reset view' && b.hidden)continue;
-    if(b.disabled)throw Error(`Unavailable camera action: ${name}`);
+  // A reader's frame keeps an unavailable control focusable and inert; other cameras disable it.
+  const reader=workspace.hasAttribute('data-rgv-frame'),off=b=>b.disabled || b.getAttribute('aria-disabled')==='true';
+  const names=reader?['Zoom in','Zoom out','Zoom in','Fit the whole drawing','Zoom in','Back to the opening view']:['Zoom in','Zoom out','Zoom in','Fit view','Zoom in','Reset view'];
+  for(const name of names){
+    const b=row.querySelector(`[aria-label="${name}"]`);if(name===names[5] && b.hidden)continue;
+    if(off(b))throw Error(`Unavailable camera action: ${name}`);
     b.click();await new Promise(requestAnimationFrame);
     if(JSON.stringify(boxes())!==initial || row.scrollWidth>row.clientWidth)throw Error(`${name} moved or clipped a control`);
-    if(name==='Fit view' && (!b.disabled || frame.checkVisibility() || !map.checkVisibility()))throw Error('Fit must leave the drawing alone on the map.');
+    if(name===names[3] && (!off(b) || frame.checkVisibility() || (!reader && !map.checkVisibility())))throw Error('Fit must leave the drawing alone on the map.');
     if(name==='Zoom in' && workspace.querySelector('.rgv-viewport').dataset.rgvPannable==='true' && !frame.checkVisibility())throw Error('A cropped drawing needs a visible minimap frame.');
   }
   const preference=workspace.querySelector('[data-rgv-option="minimap"]');
   for(const visible of [false,true]){
-    preference.click();
-    if(map.checkVisibility()!==visible)throw Error('Show minimap must apply even at the opening camera.');
+    preference.click();await new Promise(requestAnimationFrame);
+    // A reader's minimap keeps its slot and shows only while part of the drawing is out of view.
+    const shown=reader?map.checkVisibility({visibilityProperty:true}):map.checkVisibility();
+    if(shown!==(visible && (!reader || workspace.querySelector('.rgv-viewport').dataset.rgvPannable==='true')))throw Error('Show minimap must apply even at the opening camera.');
   }
 }
 
@@ -229,44 +242,42 @@ export async function zoomRowHeight(root) {
   if(camera)camera.restore(prior);else control('Fit drawing').click();return heights;
 }
 
-// Exercise the actual case figure, including its text-view summary in the adjacent grid track.
+// Exercise the actual case figure: every camera control keeps one icon form and its slot at every width.
 export async function caseToolsWidths(frame) {
   const view = frame.querySelector('.rgd-view:not([hidden])');
   const row = view.querySelector('.rgv-tools'), zoom = row.querySelector('.rgv-zoom');
   const buttons = [...zoom.querySelectorAll('button')], map = row.querySelector('.rgv-minimap');
-  const about = row.querySelector('.rgd-about'), text = view.querySelector('.rgd-more>summary');
+  const text = view.querySelector('.rgd-more>summary');
   const box = n => n.getBoundingClientRect();
   let height; const forms = [];
   frame.style.maxWidth = 'none'; frame.style.boxSizing = 'border-box';
   const camera=view.querySelector('.rgv-viewport').regenViewport;
   for (const width of [...Array.from({length:481}, (_, i) => 280+i), 1440]) {
     frame.style.width = `${width}px`;
-    // Measure the controls after the same refit used on resize, at every width.
     camera.refresh();
-    if (buttons[1].disabled) buttons[0].click();
-    if (buttons.slice(2).some(b => b.disabled)) buttons[1].click();
-    const r = box(row), end = box(text), gap = parseFloat(getComputedStyle(zoom).columnGap);
+    const r = box(row), end = box(text), f = box(frame);
     const check = (ok, reason) => { if (!ok) throw new Error(`${width}px: ${reason}`); };
-    check(box(frame).width === width && r.height === (height ??= r.height), 'figure width or row height');
-    const controls = [...buttons, about, text], mini = box(map);
-    check(mini.width >= 44 && mini.height >= 44, 'missing or undersized minimap');
-    if (mini.bottom <= r.top+1) {
-      check(mini.top >= box(view.querySelector('.rgv-pane')).bottom-1 && mini.left >= r.left && mini.right <= r.right, 'minimap ledge overlaps the drawing or escapes the strip');
-    } else controls.push(map);
-    check(controls.every(n => box(n).width), `missing ${controls.filter(n => !box(n).width).map(n => n.title)}`);
-    const rects = controls.map(box).sort((a,b) => a.left-b.left);
-    for (const [i, b] of rects.entries()) {
-      check(b.width > 0 && b.left >= r.left && b.right <= end.right && b.top >= r.top && b.bottom <= r.bottom, `control ${i} outside row: ${JSON.stringify(b)}`);
-      if (i) check(b.left >= rects[i-1].right+gap-.02, `gap ${b.left-rects[i-1].right} < ${gap}`);
-    }
-    const icons = !!box(buttons[2].querySelector('svg')).width;
-    for (const [i, name] of ['Fit view','Reset view'].entries()) {
+    check(f.width === width && r.height === (height ??= r.height), 'figure width or row height');
+    const controls = [...buttons, map, text];
+    const rects = controls.map(box);
+    // Fixed slots from the left edge: 44px each, the minimap 8px after Reset; Text and settings at the right edge.
+    // Below 392px every frame takes the compact slots: 2px padding and gap, 40px targets and a 40px map.
+    // Below 328px it has no minimap and 36px targets.
+    const space = view.querySelector('.rgv-workspace'), mapless = space.clientWidth < 328;
+    check(space.hasAttribute('data-rgv-mapless') === mapless && space.hasAttribute('data-rgv-compact') === space.clientWidth < 392, 'width class');
+    const [pad, size, gap, mapWidth] = mapless ? [2, 36, 0, 0] : space.clientWidth < 392 ? [2, 40, 2, 40] : [4, 44, 8, 64];
+    rects.slice(0, 4).forEach((b, i) => check(Math.abs(b.left - (f.left + 1 + pad + size*i)) < .51 && b.width === size && b.height === size, `slot ${i} at ${b.left - f.left}`));
+    if (mapless) check(!map.getClientRects().length && !map.checkVisibility(), 'no minimap below 328px');
+    else check(Math.abs(rects[4].left - (rects[3].right + gap)) < .51 && rects[4].width === mapWidth && rects[4].height === 32, 'minimap slot');
+    check(Math.abs(end.right - (f.right - 1 - pad)) < .51 && end.width === size && end.top >= r.top && end.bottom <= r.bottom, 'Text and settings slot');
+    for (const [i, b] of rects.entries()) if (i && i < (mapless ? 4 : 5)) check(b.left >= rects[i-1].right - .02, `overlap at ${i}`);
+    for (const [i, name] of ['Fit the whole drawing','Back to the opening view'].entries()) {
       const b = buttons[i+2];
-      check(!b.disabled && b.tabIndex === 0 && b.getAttribute('aria-label') === name, name);
-      check(!!box(b.querySelector('svg')).width === icons && (!icons || (box(b).width === 44 && box(b).height === 44)), 'unequal action forms');
+      check(!b.disabled && b.tabIndex === 0 && b.getAttribute('aria-label') === name && !b.textContent.trim() && b.querySelector('svg[data-carbon]'), name);
+
     }
-    if (!forms.length || forms.at(-1).icons !== icons || forms.at(-1).map !== !!box(map).width)
-      forms.push({width, icons, map:!!box(map).width});
+    const icons = buttons.every(b => !!box(b.querySelector('svg')).width);
+    if (!forms.length || forms.at(-1).icons !== icons) forms.push({width, icons});
   }
   return {height, forms};
 }
@@ -282,7 +293,7 @@ export async function openingViewReadable(book) {
   require(names.every(size=>size>=11.99) && labels.every(size=>size>=10.99),`Unreadable opening view: names ${Math.min(...names)}, labels ${Math.min(...labels)}.`);
   const drawn=shown.getBoundingClientRect(),cropped=drawn.left<frame.left-.5 || drawn.right>frame.right+.5 || drawn.top<frame.top-.5 || drawn.bottom>frame.bottom+.5;
   require(visible(map) && visible(map.querySelector('.rgv-map-frame'))===cropped, 'Outline only the visible part of a cropped drawing.');
-  require(button(view,'Fit view').disabled===(host.regenViewport.snapshot().zoom===1), 'Fit must be available precisely when it can change the scale.');
+  require((button(view,'Fit the whole drawing').getAttribute('aria-disabled')==='true')===(host.regenViewport.snapshot().zoom===1), 'Fit must be available precisely when it can change the scale.');
   if (fits) {
     for (const node of all(shown,'[data-node]')) {const b=node.getBoundingClientRect(); require(b.left>=frame.left-1 && b.right<=frame.right+1 && b.top>=frame.top-1 && b.bottom<=frame.bottom+1,'A fitted component is clipped.');}
   } else require(visible(tools),'A larger world needs local navigation.');
@@ -535,7 +546,7 @@ export async function bookLayersInPlace(page, capture) {
     const shelf = frame.closest('.rgd-slot').querySelector(':scope > .rgd-key-shelf');
     const outside = [...document.querySelectorAll('*')].filter(el => !frame.contains(el));
     return {frame:rect(frame), scroll:[scrollX,scrollY], outside:outside.map(el=>[el.localName,visible(el),rect(el),shelf?.contains(el) ? el.closest('[data-rgd-key-view]')?.dataset.rgdKeyView : undefined]),
-      controls:[...frame.querySelectorAll('.rgd-location>a, .rgd-location summary, .rgd-view-menu')].filter(visible).map(rect),
+      controls:[...frame.querySelectorAll('.rgd-location>button, .rgd-location summary, .rgd-view-menu')].filter(visible).map(rect),
       view:view.id, key:view.dataset.rgdView, focused:document.activeElement.matches('.rgd-view-picker>summary')};
   });
   const opening = await state(), same = (a,b) => a.every((v,i)=>Math.abs(v-b[i])<=.5);
@@ -561,17 +572,18 @@ export async function bookLayersInPlace(page, capture) {
   await capture('layer-two',frame);
   const more = frame.locator('.rgd-view:not([hidden]) .rgd-more > summary');
   await more.press('Enter');
+  // Text and settings takes focus as a region: the view's description and notes, without its title or other ways in.
   require(await more.evaluate(summary => {
-    const body = summary.nextElementSibling, heading = body.firstElementChild;
-    const pane = body.getBoundingClientRect(), focus = heading.getBoundingClientRect();
-    return heading.id === summary.closest('.rgd-view').getAttribute('aria-labelledby') && heading === document.activeElement &&
-      body.querySelector(':scope > p:not(.rgd-parents,.rgd-boundary-note)') && body.querySelector('.rgd-parents a') && body.querySelector('.rgd-notes') &&
-      focus.height > 0 && focus.top >= pane.top && focus.bottom <= pane.bottom && focus.left >= pane.left && focus.right <= pane.right;
-  }), 'More must focus the visible view heading before its description, parents and notes.');
+    const body = summary.nextElementSibling, view = summary.closest('.rgd-view');
+    const pane = body.getBoundingClientRect(), first = body.firstElementChild.getBoundingClientRect();
+    return body.firstElementChild === document.activeElement && document.activeElement.matches('.rgd-panel-heading') && !body.contains(view.querySelector(`#${CSS.escape(view.getAttribute('aria-labelledby'))}`)) &&
+      body.querySelector(':scope > p:not(.rgd-parents,.rgd-boundary-note)') && !body.querySelector('.rgd-parents') && body.querySelector('.rgd-notes') &&
+      first.height > 0 && first.top >= pane.top && first.bottom <= pane.bottom;
+  }), 'Text and settings must focus its first heading, then read the description and the notes.');
   await capture('layer-two-more',frame);
   await more.press('Escape');
   await picker.press('Enter'); const deep = await check();
-  const path = await frame.evaluate(el => [...el.querySelectorAll('nav[aria-label="Exploration path"] li > *')].map(n=>[n.textContent,n.getAttribute('aria-current')]));
+  const path = await frame.evaluate(el => [...el.querySelectorAll('nav[aria-label="Exploration path"] li > :is(a,span)')].map(n=>[n.textContent,n.getAttribute('aria-current')]));
   require(path.length===3 && path.at(-1)[1]==='location','The full path needs both ancestors and the current layer.');
   await capture('layer-two-path',frame);
   await picker.press('Escape');
@@ -579,16 +591,16 @@ export async function bookLayersInPlace(page, capture) {
   require(dismissed.view===layers[2] && dismissed.focused && !await picker.evaluate(el=>el.parentElement.open),'Escape must close the path and focus the layer name.');
   await picker.press('Escape');
   require((await check()).view===layers[1],'Escape did not go up one layer.');
-  await frame.locator('.rgd-location > a').press('Enter');
-  require((await check()).view===opening.view,'Up did not return to the first view.');
+  await frame.locator('.rgd-location > .rgd-up').press('Enter');
+  require((await check()).view===opening.view,'Up to the parent view did not return to the first view.');
   await page.evaluate(()=>history.back());
   await page.waitForFunction(id=>!document.getElementById(id).hidden,layers[1]);
-  require((await check()).view===layers[1],'Browser Back after Up must restore the previous layer.');
+  require((await check()).view===layers[1],'Browser Back after going up must restore the previous layer.');
   await page.goto(`${page.url().split('?')[0]}?direct#${layers[2]}`);
   await picker.press('Enter');
-  require(await frame.evaluate(el=>el.querySelector('.rgd-location > a').hidden &&
-    el.querySelectorAll('.rgd-breadcrumbs li').length===1 && el.querySelector('.rgd-breadcrumbs [aria-current="location"]') &&
-    el.querySelector('.rgd-index a:not([aria-current])').checkVisibility()), 'A direct view link needs a one-entry path and a visible index, without Up.');
+  require(await frame.evaluate(el=>el.querySelector('.rgd-location > .rgd-up').hasAttribute('data-rgd-idle') &&
+    el.querySelector('.rgd-breadcrumbs').closest('.rgd-menu-section').hidden &&
+    el.querySelector('.rgd-index a:not([aria-current])').checkVisibility()), 'A direct view link opens the views list without a path or a shown Up to control.');
   await frame.locator('.rgd-index a:not([aria-current])').first().press('Enter');
   require((await state()).view!==layers[2],'The view index must navigate from a direct link.');
   await more.press('Enter');
@@ -598,14 +610,14 @@ export async function bookLayersInPlace(page, capture) {
       return {body, contents:[...body.children], work:view.querySelector('.rgv-workspace')};
     });
     const heading = document.activeElement;
-    if (heading.id !== el.querySelector('.rgd-view:not([hidden])').getAttribute('aria-labelledby')) return false;
+    if (!heading.matches('.rgd-panel-heading') || !el.querySelector('.rgd-view:not([hidden])').contains(heading)) return false;
     dispatchEvent(new Event('beforeprint'));
     const follows = (a,b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const ordered = views.every(({contents,work})=>contents.filter(n=>n.matches('[id$="-heading"],p:not(.rgd-boundary-note)')).every(n=>follows(n,work)) &&
       contents.filter(n=>n.matches('.rgd-notes,.rgd-change-ledger')).every(n=>follows(work,n) && !work.contains(n)));
     dispatchEvent(new Event('afterprint'));
     return ordered && heading === document.activeElement && views.every(({body,contents})=>contents.every((n,i)=>body.children[i]===n));
-  }), 'Printing must put titles and descriptions before drawings and notes after, then restore More and its focused heading.');
+  }), 'Printing must put descriptions before drawings and notes after, then restore Text and settings and its focus.');
   return {frame:deep.frame,controls:deep.controls,scroll:deep.scroll,outside:deep.outside.length};
 }
 
@@ -625,15 +637,15 @@ export function questionEvidence(root,key) {
       if(['excluded','omitted'].includes(l.state) && !l.outside_elements && (!a || scene.layers.find(f=>f.id===st.from[0]).cells.includes(a)))rows.add(JSON.stringify([st.rules[l.rule]?.label || l.state,l.state,!!st.rules[l.rule],st.scope?.universe]));
     }
   }
-  const held=`${steps.filter(s=>s.outcome==='held').length} of ${steps.length} held`,used=`${num(fired)} of ${num(rules)} fired`;
+  const held=`${steps.filter(s=>s.outcome==='held').length} of ${unit(steps.length,'step check')} held`,used=`${num(fired)} of ${num(rules)} fired`;
   const brief={space:unit(steps.length,'step'),account:held,omitted:unit(rows.size,'row'),rules:used,difference:`${num(diff)} of ${unit(pairs,'listed pair')} differ`}[key];
-  const count=key==='account'?`${steps.filter(s=>s.outcome==='held').length}/${steps.length}`:key==='rules'?`${num(fired)}/${num(rules)}`:key==='difference'?`${num(diff)}/${num(pairs)}`:brief?.split(' ')[0] || '';
+  const count=key==='account'?'':key==='rules'?`${num(fired)}/${num(rules)}`:key==='difference'?`${num(diff)}/${num(pairs)}`:brief?.split(' ')[0] || '';
   equal(tab.querySelector('small').textContent,count);if(brief && !tab.title.endsWith(brief))problems.push([tab.title,brief]);
   const panel=dlg.querySelector(`[role=tabpanel][id="${tab.getAttribute('aria-controls')}"]`);equal(panel?.getAttribute('aria-labelledby'),tab.id);
   const body=n=>[...n.querySelectorAll('svg path')].map(p=>p.getAttribute('d')).join('|');
   const keyBodies=new Set([...dlg.querySelectorAll('.rgx-key button[data-rgx-tone],.rgx-steps-bar button svg')].map(n=>n.matches('svg')?[...n.querySelectorAll('path')].map(p=>p.getAttribute('d')).join('|'):body(n)).filter(Boolean));
   for(const n of dlg.querySelectorAll('.rgx-bar button[title],.rgx-selection button,.fc-travel,[data-rgx-up],.rgx-board-camera button'))if(body(n)&&keyBodies.has(body(n)))problems.push(['control repeats key',n.title]);
-  const actions={'Chain overview':'panels','Accounted for':'ledger','Left out':'sieve','Element trace':'path','What differs?':'compare','Rules fired':'rules-used',
+  const actions={'Chain overview':'panels','Step coverage':'ledger','Exclusions and omissions':'sieve','Element trace':'path','Differences':'compare','Rule use':'rules-used',
     'Navigation help':'information','About this listing':'information','Text view':'listing',Details:'record',Enter:'plus',Up:'up',Measures:'measures',
     'Follow forward':'follow-forward','Follow back':'follow-back','Turn forward':'follow-forward','Turn back':'follow-back','Unfold chain':'unfold',
     'Rule names':'rule-names','Find an element':'find','More tools':'more',Close:'close','Clear selection':'erase','Clear highlight':'clear-tone',
@@ -820,7 +832,28 @@ export function questionEvidence(root,key) {
     }
     return problems;
   }
-  const heading=dlg.querySelector('.rgx-clusters>h3');
+  const heading=dlg.querySelector('.rgx-clusters>h3 span');
+  equal(heading.previousElementSibling.textContent,tab.ariaLabel);
+  equal(tab.title.startsWith(tab.ariaLabel),true);
+  // A connector must enter the edge of a visible mark, with a straight
+  // approach long enough for the arrowhead, never through an intervening label.
+  const shapes=[...board.querySelectorAll('.rgx-mark')].map(g=>g.querySelectorAll(':scope > .rgx-shape')).map(rs=>rs[rs.length-1].getBBox());
+  const near=(a,b)=>Math.abs(a-b)<.1;
+  for(const marker of board.querySelectorAll('marker')){
+    const edge=marker.querySelector('path').getBBox();
+    if(!near(edge.x+edge.width,marker.refX.baseVal.value))problems.push(['connector extends past marker',marker.id]);
+  }
+  for(const path of board.querySelectorAll('.rgx-connector')){
+    const len=path.getTotalLength(),end=path.getPointAtLength(len),tail=path.getPointAtLength(len-10);
+    if(Math.hypot(end.x-tail.x,end.y-tail.y)<9.9)problems.push(['short approach',path.getAttribute('d')]);
+    if(!shapes.some(r=>near(end.x,tail.x)?(near(end.y,r.y)||near(end.y,r.y+r.height))&&end.x>r.x&&end.x<r.x+r.width:
+      (near(end.x,r.x)||near(end.x,r.x+r.width))&&end.y>r.y&&end.y<r.y+r.height))problems.push(['detached arrow',end.x,end.y]);
+    if(key==='difference'){
+      const d=board.dataset.rgxAxis==='down',start=path.getPointAtLength(0);
+      for(const p of [start,end])if(!shapes.some(r=>d?near(p.x,r.x+r.width/2)&&(near(p.y,r.y)||near(p.y,r.y+r.height)):
+        near(p.y,r.y+r.height/2)&&(near(p.x,r.x)||near(p.x,r.x+r.width))))problems.push(['off-center comparison',p.x,p.y]);
+    }
+  }
   const note=st=>{
     const sampled=scene.listing?.mode==='sampled',source=new Set(scene.layers.find(f=>f.id===st.from[0])?.cells.map(c=>c.id));
     const by=new Map();let outsideEnds=0;const ends=['excluded','omitted','refused','not_written','consumed','failed','unknown'];
@@ -837,7 +870,7 @@ export function questionEvidence(root,key) {
   const answer={account:steps.length===1?note(steps[0]):`${held}.${other.length?' '+other.join('; ')+'.':''}`,rules:`${used}. Rules count applications; the ends count units on listed links.`,omitted:`${unit(rows.size,'row')} for declared exclusions and omissions of the measured source.`,difference:(diff?`${num(diff)} of ${unit(pairs,'listed pair')} differ in recorded text or kind.`:`No difference in recorded text or kind is shown for ${unit(pairs,'listed pair')}.`)+' Recorded text is cut to 48 characters.'};
   if(key==='trace'){
     const id=board.querySelector('[data-rgx-current]')?.dataset.rgxEndpoint;
-    if(!id)answer.trace='Find a value or select a container.';
+    if(!id)answer.trace='Find an element or select a container to follow its listed links.';
     else {
       const c=cells.get(id),front=new Set([id]),reached=new Set(),ends=new Set();
       if(c.holds)for(const n of cells.values())if(front.has(n.within))front.add(n.id);
@@ -876,6 +909,6 @@ export function questionEvidence(root,key) {
     const r=line.closest('.rgx-mark').querySelector('rect.rgx-shape').getBBox(),l=line.getBBox();
     if(l.x<r.x-1 || l.x+l.width>r.x+r.width+1 || l.y+l.height>r.y+r.height+1)problems.push([line.textContent,'outside node']);
   }
-  if(heading.scrollWidth>heading.clientWidth+1)problems.push(['answer clipped']);
+  if(heading.parentElement.scrollWidth>heading.parentElement.clientWidth+1)problems.push(['answer clipped']);
   return problems;
 }

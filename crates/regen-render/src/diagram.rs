@@ -4,7 +4,9 @@
 mod assurance;
 mod canvas;
 mod case_outline;
+pub mod exchange;
 mod graph_layout;
+pub mod gsn;
 mod html;
 mod model;
 pub mod outline;
@@ -14,6 +16,7 @@ pub use palette::{
     VIEW_CONTEXT_SCHEMA, compile, default_palette, validate_metadata, validate_palette,
 };
 pub mod provider;
+pub mod publication;
 mod routing;
 mod spatial_layout;
 mod structured_layout;
@@ -109,6 +112,15 @@ fn id(value: &str) -> Result<()> {
     }
     Ok(())
 }
+// View and element references use the book schema's ID alphabet. Keep accepting
+// legacy leading '_' and '-' without widening embedding scopes or palette keys.
+fn object_id(value: &str) -> Result<()> {
+    if regen_core::valid_id(value) {
+        Ok(())
+    } else {
+        id(value)
+    }
+}
 fn label(value: &str, maximum: usize, required: bool) -> Result<()> {
     if (required && value.trim().is_empty())
         || value.chars().count() > maximum
@@ -167,6 +179,45 @@ fn state(value: &ComponentState) -> Result<()> {
     }
     Ok(())
 }
+const CASE_VIEWS: usize = 128;
+
+fn depth<'a>(
+    name: &'a str,
+    views: &BTreeMap<&'a str, &'a View>,
+    path: &mut BTreeSet<&'a str>,
+    memo: &mut BTreeMap<&'a str, usize>,
+    bound: usize,
+    cancel: &dyn Cancellation,
+) -> Result<usize> {
+    crate::check(cancel)?;
+    if path.contains(name) {
+        return Err(invalid(
+            "nested diagram cycle; child links must form a directed acyclic graph",
+        ));
+    }
+    if let Some(value) = memo.get(name) {
+        return Ok(*value);
+    }
+    if path.len() >= bound {
+        return Err(invalid(format!(
+            "nested diagram depth exceeds {bound} views"
+        )));
+    }
+    path.insert(name);
+    let mut maximum = 1;
+    for child in views[name].nodes.iter().filter_map(|n| n.child.as_deref()) {
+        maximum = maximum.max(1 + depth(child, views, path, memo, bound, cancel)?);
+    }
+    path.remove(name);
+    if maximum > bound {
+        return Err(invalid(format!(
+            "nested diagram depth exceeds {bound} views"
+        )));
+    }
+    memo.insert(name, maximum);
+    Ok(maximum)
+}
+
 pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Result<()> {
     limits.validate()?;
     crate::check(cancel)?;
@@ -176,18 +227,23 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
         ));
     }
     id(&book.id)?;
-    id(&book.root)?;
+    object_id(&book.root)?;
     label(&book.title, 120, true)?;
     label(&book.description, 4096, true)?;
     if let Some(palette) = &book.palette {
         validate_palette(palette)?;
     }
-    if book.views.is_empty() || book.views.len() > 32 {
-        return Err(invalid("diagram book requires 1..32 views"));
+    let argument = book
+        .views
+        .iter()
+        .all(|v| matches!(v.layout, Layout::AssuranceCase {}));
+    let (max_views, max_depth) = if argument { (CASE_VIEWS, 32) } else { (32, 6) };
+    if book.views.is_empty() || book.views.len() > max_views {
+        return Err(invalid(format!("a diagram requires 1..{max_views} views")));
     }
     let mut views = BTreeMap::new();
     for view in &book.views {
-        id(&view.id)?;
+        object_id(&view.id)?;
         if views.insert(view.id.as_str(), view).is_some() {
             return Err(invalid("duplicate diagram view ID"));
         }
@@ -217,7 +273,7 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
         }
         let mut nodes = BTreeSet::new();
         for node in &view.nodes {
-            id(&node.id)?;
+            object_id(&node.id)?;
             validate_metadata(&node.metadata)?;
             if let (Some(typed), Some(authored)) =
                 (palette::node_state(node), node.metadata.state.as_ref())
@@ -345,7 +401,7 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
         }
         let mut edges = BTreeSet::new();
         for edge in &view.edges {
-            id(&edge.id)?;
+            object_id(&edge.id)?;
             validate_metadata(&edge.metadata)?;
             label(&edge.label, 14, false)?;
             label(&edge.description, 4096, false)?;
@@ -460,40 +516,16 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
             }
         }
     }
-    fn depth<'a>(
-        name: &'a str,
-        views: &BTreeMap<&'a str, &'a View>,
-        path: &mut BTreeSet<&'a str>,
-        memo: &mut BTreeMap<&'a str, usize>,
-        cancel: &dyn Cancellation,
-    ) -> Result<usize> {
-        crate::check(cancel)?;
-        if path.contains(name) {
-            return Err(invalid(
-                "nested diagram cycle; child links must form a directed acyclic graph",
-            ));
-        }
-        if let Some(value) = memo.get(name) {
-            return Ok(*value);
-        }
-        if path.len() >= 6 {
-            return Err(invalid("nested diagram depth exceeds six views"));
-        }
-        path.insert(name);
-        let mut maximum = 1;
-        for child in views[name].nodes.iter().filter_map(|n| n.child.as_deref()) {
-            maximum = maximum.max(1 + depth(child, views, path, memo, cancel)?);
-        }
-        path.remove(name);
-        if maximum > 6 {
-            return Err(invalid("nested diagram depth exceeds six views"));
-        }
-        memo.insert(name, maximum);
-        Ok(maximum)
-    }
     let mut memo = BTreeMap::new();
     for view in &book.views {
-        depth(&view.id, &views, &mut BTreeSet::new(), &mut memo, cancel)?;
+        depth(
+            &view.id,
+            &views,
+            &mut BTreeSet::new(),
+            &mut memo,
+            max_depth,
+            cancel,
+        )?;
     }
     Ok(())
 }
@@ -553,6 +585,22 @@ pub struct Product {
 }
 pub struct Rendered {
     pub products: Vec<Product>,
+}
+impl PlannedOutput {
+    fn capture(&self, bytes: Vec<u8>) -> Result<Product> {
+        Ok(Product {
+            destination: self.destination,
+            artifact: ArtifactStorage::capture(
+                self.id,
+                self.id,
+                self.media_type,
+                self.profile.clone(),
+                &bytes,
+            )?,
+            bytes,
+            report: self.report,
+        })
+    }
 }
 /// Reusable fragment. Load viewport and diagram COMPONENT_CSS/JS once, then fonts.
 pub fn render_fragment(
@@ -647,6 +695,7 @@ pub fn render_book_fragment_at(
         initial.unwrap_or(&book.root),
         &palette,
         None,
+        None,
         presentation,
         parent_level,
         limits,
@@ -662,32 +711,34 @@ pub fn render(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Rendered> {
-    limits.validate()?;
-    crate::check(cancel)?;
-    if config_bytes.len() as u64 > limits.control_bytes.min(1_048_576) {
-        return Err(Error::limit("diagram configuration"));
-    }
-    configuration.verify(config_bytes)?;
-    source.verify(source_bytes)?;
-    if configuration.media_type() != "application/json"
-        || configuration.profile()
-            != &BindingStorage::new(CONFIG_ID, "1.0.0", regen_core::sha256(CONFIG_SCHEMA))?
-        || source.media_type() != "application/json"
-        || source.profile() != &data_profile()?
-    {
-        return Err(invalid("exact diagram config/data profiles required"));
-    }
-    Document::parse_with_cancel(config_bytes, limits, cancel)?;
-    let config: Config =
-        serde_json::from_slice(config_bytes).map_err(|e| invalid(e.to_string()))?;
-    if config.format != "regen.diagram-config/1" || config.theme != "critx-ai-2026" {
-        return Err(invalid(
-            "expected regen.diagram-config/1 and supported theme critx-ai-2026",
-        ));
-    }
-    if let Some(palette) = &config.palette {
-        validate_palette(palette)?;
-    }
+    render_document(
+        configuration,
+        config_bytes,
+        source,
+        source_bytes,
+        limits,
+        cancel,
+        None,
+    )
+}
+
+fn render_document(
+    configuration: &ArtifactStorage,
+    config_bytes: &[u8],
+    source: &ArtifactStorage,
+    source_bytes: &[u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+    confidence: Option<&case_outline::Confidence>,
+) -> Result<Rendered> {
+    let config = document_config(
+        configuration,
+        config_bytes,
+        source,
+        source_bytes,
+        limits,
+        cancel,
+    )?;
     let book = decode(source_bytes, limits, cancel)?;
     let selected = config.view.as_deref().unwrap_or(&book.root);
     let maximum = limits
@@ -717,12 +768,19 @@ pub fn render(
         selected,
         &colors,
         None,
+        confidence,
         &crate::viewport::Context::default(),
         0,
         limits,
         cancel,
     )?;
-    let markup = html::document(&book, &config, &fragment, maximum, true)?;
+    // Only the standalone renderer needs script bytes. Studio's script-free
+    // preview shares the document writer but not the interactive bundle.
+    let page = html::Page::Interactive {
+        argument: confidence.is_some(),
+        scripts: [crate::viewport::COMPONENT_JS, COMPONENT_JS],
+    };
+    let markup = html::document(&book, &config, &fragment, maximum, page)?;
     // The format validator checks this page with the lean validity parse:
     // refuse a page its admission cannot hold before producing anything.
     let fits = |limits: &Limits| {
@@ -731,7 +789,7 @@ pub fn render(
     };
     if !fits(limits) {
         return Err(Error::limit(format!(
-            "complete standalone HTML of {} bytes exceeds the native parser admission of memory_bytes {}; {}; or split this book into smaller documents or separate documentation pages",
+            "complete standalone HTML of {} bytes exceeds the native parser admission of memory_bytes {}; {}; or split the diagram into smaller diagrams or separate documentation pages",
             markup.len(),
             limits.memory_bytes,
             regen_core::capacity::admitting(limits, fits),
@@ -749,19 +807,62 @@ pub fn render(
         if bytes.len() as u64 > maximum || total > limits.memory_bytes / 8 {
             return Err(Error::limit("diagram retained outputs"));
         }
-        products.push(Product {
-            destination: planned.destination,
-            artifact: ArtifactStorage::capture(
-                planned.id,
-                planned.id,
-                planned.media_type,
-                planned.profile.clone(),
-                &bytes,
-            )?,
-            bytes,
-            report: false,
-        });
+        products.push(planned.capture(bytes)?);
     }
+    let assets = document_assets();
+    let report = json!({"format":"regen.diagram-results/1","configuration":configuration,"source":source,"selected_view":selected,"views":views,
+        "palette":{"source":palette_source,"selection":null,"compiler":colors},
+        "payloads":products.iter().zip(plans.iter()).map(|(p,plan)|json!({"id":plan.id,"destination":plan.destination,"artifact":p.artifact})).collect::<Vec<_>>(),
+        "assets":assets,"evidence_status":"presentation-not-evidence"});
+    let bytes = crate::json(&report, maximum)?;
+    if total + bytes.len() as u64 > limits.memory_bytes / 8 {
+        return Err(Error::limit("diagram report retention"));
+    }
+    let planned = plans
+        .last()
+        .ok_or_else(|| invalid("missing diagram report plan"))?;
+    products.push(planned.capture(bytes)?);
+    Ok(Rendered { products })
+}
+
+fn document_config(
+    configuration: &ArtifactStorage,
+    config_bytes: &[u8],
+    source: &ArtifactStorage,
+    source_bytes: &[u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Config> {
+    limits.validate()?;
+    crate::check(cancel)?;
+    if config_bytes.len() as u64 > limits.control_bytes.min(1_048_576) {
+        return Err(Error::limit("diagram configuration"));
+    }
+    configuration.verify(config_bytes)?;
+    source.verify(source_bytes)?;
+    if configuration.media_type() != "application/json"
+        || configuration.profile()
+            != &BindingStorage::new(CONFIG_ID, "1.0.0", regen_core::sha256(CONFIG_SCHEMA))?
+        || source.media_type() != "application/json"
+        || source.profile() != &data_profile()?
+    {
+        return Err(invalid("exact diagram config/data profiles required"));
+    }
+    Document::parse_with_cancel(config_bytes, limits, cancel)?;
+    let config: Config =
+        serde_json::from_slice(config_bytes).map_err(|e| invalid(e.to_string()))?;
+    if config.format != "regen.diagram-config/1" || config.theme != "critx-ai-2026" {
+        return Err(invalid(
+            "expected regen.diagram-config/1 and supported theme critx-ai-2026",
+        ));
+    }
+    if let Some(palette) = &config.palette {
+        validate_palette(palette)?;
+    }
+    Ok(config)
+}
+
+fn document_assets() -> Vec<serde_json::Value> {
     let asset = |id: &str, bytes: &[u8]| json!({"id":id,"sha256":regen_core::sha256(bytes),"byte_length":bytes.len()});
     let mut assets = vec![
         asset("component.css", COMPONENT_CSS.as_bytes()),
@@ -791,34 +892,14 @@ pub fn render(
     for (family, notice) in FONT_NOTICES {
         assets.push(asset(&format!("{family}-license"), notice.as_bytes()));
     }
-    let report = json!({"format":"regen.diagram-results/1","configuration":configuration,"source":source,"selected_view":selected,"views":views,
-        "palette":{"source":palette_source,"selection":null,"compiler":colors},
-        "payloads":products.iter().zip(plans.iter()).map(|(p,plan)|json!({"id":plan.id,"destination":p.destination,"artifact":p.artifact})).collect::<Vec<_>>(),
-        "assets":assets,"evidence_status":"presentation-not-evidence"});
-    let bytes = crate::json(&report, maximum)?;
-    if total + bytes.len() as u64 > limits.memory_bytes / 8 {
-        return Err(Error::limit("diagram report retention"));
-    }
-    let planned = &plans[2];
-    products.push(Product {
-        destination: planned.destination,
-        artifact: ArtifactStorage::capture(
-            planned.id,
-            planned.id,
-            planned.media_type,
-            planned.profile.clone(),
-            &bytes,
-        )?,
-        bytes,
-        report: true,
-    });
-    Ok(Rendered { products })
+    assets
 }
 
+#[derive(Debug)]
 pub struct Preview {
     pub html: Vec<u8>,
     pub mapping: serde_json::Value,
-    /// Native standalone image of the same selected view, with native styles/fonts.
+    /// Standalone SVG with native styles and fonts, transparent unless configured for paper.
     pub svg: Vec<u8>,
 }
 pub fn render_view_preview(
@@ -837,7 +918,7 @@ pub fn render_view_preview(
         ));
     }
     let book = decode(book_bytes, limits, cancel)?;
-    id(&context.view)?;
+    object_id(&context.view)?;
     let colors = compile(
         &book,
         config
@@ -868,7 +949,8 @@ pub fn render_view_preview(
         &book.id,
         &context.view,
         &colors,
-        Some(context),
+        Some((context, config.background)),
+        None,
         &presentation,
         2,
         limits,
@@ -900,7 +982,7 @@ pub fn render_view_preview(
         &preview_config,
         &fragment,
         limits.output_bytes.min(limits.memory_bytes / 32),
-        false,
+        html::Page::Preview,
     )?;
     Ok(Preview { html, mapping, svg })
 }

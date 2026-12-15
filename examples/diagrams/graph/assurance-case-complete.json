@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "renderer-assurance-case",
   "title": "Renderer assurance case",
-  "description": "An authored GSN argument with every element kind and one Solution shared by two Goals; it states what is argued, not that the argument holds. Embed it in a documentation page: a complete case is larger than one standalone document admits.",
+  "description": "To see which claims would lose support if a test failed, follow the shared solution back to both goals in this illustrative argument.",
   "root": "case",
   "views": [{
     "id": "case",

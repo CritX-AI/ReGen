@@ -6,6 +6,7 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 const MAPPING: &str = include_str!("../../../examples/report-mapping/junit.toml");
+const LEGACY: &str = include_str!("report-captures/junit-legacy.toml");
 
 #[test]
 fn explicit_line_base_selects_the_original_line() -> Result<(), Box<dyn std::error::Error>> {
@@ -183,4 +184,166 @@ fn only_suite_children_contribute_cases() -> Result<(), Box<dyn std::error::Erro
         "mapping_junit_root"
     );
     Ok(())
+}
+
+fn map_cases(mapping: &str, xml: &[u8]) -> regen_core::Result<regen_formats::report_map::Report> {
+    apply_with_sources(
+        mapping.as_bytes(),
+        xml,
+        &BTreeMap::new(),
+        &MapLimits::default(),
+        &NeverCancel,
+    )
+}
+
+#[test]
+fn shipped_junit_without_the_key_keeps_its_bytes() -> Result<(), Box<dyn std::error::Error>> {
+    let files = BTreeMap::from([(
+        "counts_cases.py".into(),
+        include_bytes!("../../../examples/report-mapping/counts_cases.py").to_vec(),
+    )]);
+    let report = apply_with_sources(
+        LEGACY.as_bytes(),
+        include_bytes!("../../../examples/report-mapping/junit.xml"),
+        &files,
+        &MapLimits::default(),
+        &NeverCancel,
+    )?;
+    assert_eq!(
+        serde_json::to_vec(&report)?,
+        include_bytes!("report-captures/junit-legacy.json").as_slice()
+    );
+    Ok(())
+}
+
+#[test]
+fn google_test_passes_preserve_the_legacy_record() -> Result<(), Box<dyn std::error::Error>> {
+    let xml = include_str!("report-captures/health.xml");
+    let legacy = include_str!("report-captures/health.toml");
+    assert_eq!(
+        serde_json::to_vec(&map_cases(legacy, xml.as_bytes())?)?,
+        include_bytes!("report-captures/health-legacy.json").as_slice()
+    );
+    let mapping = format!("junit_implicit_pass = 'passed'\n{legacy}");
+    let report = map_cases(&mapping, xml.as_bytes())?;
+    assert_eq!(report.junit_implicit_pass, Some("passed"));
+    assert_eq!(report.rows.len(), 11);
+    for row in report.rows {
+        let case = serde_json::to_value(row.item())?;
+        assert_eq!(
+            case.get("outcome_basis"),
+            Some(&json!("junit_implicit_pass"))
+        );
+        assert_eq!(case.get("outcome"), Some(&json!("passed")));
+        assert!(!row.fields.contains_key("outcome"));
+        let case = xml.get(row.bytes).ok_or("bad case span")?;
+        assert!(case.starts_with("<testcase ") && case.ends_with("/>"));
+    }
+    Ok(())
+}
+
+#[test]
+fn ctest_before_and_after_agree_with_case_status() -> Result<(), Box<dyn std::error::Error>> {
+    for (xml, failures) in [
+        (include_str!("report-captures/ctest-before.xml"), 1),
+        (include_str!("report-captures/ctest-after.xml"), 0),
+    ] {
+        let rows = map_cases(MAPPING, xml.as_bytes())?.rows;
+        assert_eq!(rows.len(), 8);
+        let mut failed = 0;
+        for row in rows {
+            let case = xml.get(row.bytes.clone()).ok_or("bad case span")?;
+            let expected = if case.contains("status=\"fail\"") {
+                let field = row.fields.get("outcome").ok_or("missing failure")?;
+                assert_eq!(xml.get(field.bytes.clone()), Some("failure"));
+                failed += 1;
+                "failed"
+            } else {
+                assert!(case.contains("status=\"run\""));
+                assert!(!row.fields.contains_key("outcome"));
+                "passed"
+            };
+            assert_eq!(
+                serde_json::to_value(row.item())?.get("outcome"),
+                Some(&json!(expected))
+            );
+        }
+        assert_eq!(failed, failures);
+    }
+    Ok(())
+}
+
+#[test]
+fn ambiguous_cases_identify_the_blocking_bytes() -> Result<(), Box<dyn std::error::Error>> {
+    for (body, place) in [
+        ("status='notrun'/>", "notrun"),
+        ("status='disabled'/>", "disabled"),
+        ("result='suppressed'/>", "suppressed"),
+        ("><flakyFailure/></testcase>", "<flakyFailure"),
+        ("><failure xmlns='urn:other'/></testcase>", "<failure"),
+    ] {
+        let xml = format!("<testsuite><testcase name='a' {body}</testsuite>");
+        let report = map_cases(MAPPING, xml.as_bytes())?;
+        let row = serde_json::to_value(report.rows.first().ok_or("case missing")?)?;
+        assert_eq!(
+            row.get("ambiguous_outcome_at"),
+            Some(&json!(xml.find(place)))
+        );
+        assert!(row.pointer("/case/outcome").is_none());
+        let legacy = map_cases(LEGACY, xml.as_bytes())?;
+        let row = serde_json::to_value(legacy.rows.first().ok_or("legacy case missing")?)?;
+        assert!(row.get("ambiguous_outcome_at").is_none());
+        assert!(row.pointer("/case/outcome").is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn failure_filter_keeps_the_reported_span() -> Result<(), Box<dyn std::error::Error>> {
+    let xml = b"<testsuite><testcase name='a'><failure/><skipped/><error/></testcase><testcase name='b'/></testsuite>";
+    let mapping = MAPPING.replace("\"$[*]\"", r#"'$[*][kind="failure"]'"#);
+    let rows = map_cases(&mapping, xml)?.rows;
+    assert_eq!(rows.len(), 1);
+    let row = rows.first().ok_or("missing failure")?;
+    let failure = row.fields.get("outcome").ok_or("missing outcome")?;
+    assert_eq!(failure.value, "failed");
+    assert_eq!(xml.get(failure.bytes.clone()), Some(b"failure".as_slice()));
+    Ok(())
+}
+
+#[test]
+fn implicit_pass_requires_the_reported_outcome_slot() -> Result<(), Box<dyn std::error::Error>> {
+    let mapping = MAPPING
+        .lines()
+        .filter(|s| !s.starts_with("outcome ="))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for invalid in [mapping, MAPPING.replace("kind:string", "message:string")] {
+        let error = map_cases(&invalid, b"").err().ok_or("accepted mapping")?;
+        assert_eq!(error.code, "mapping_grammar");
+        assert_eq!(error.mapping_line, Some(6));
+        assert!(error.message.contains("junit_implicit_pass"));
+        assert!(error.message.contains("outcome slot selecting kind:string"));
+    }
+    Ok(())
+}
+
+#[test]
+fn implicit_pass_is_only_a_junit_convention() {
+    for mapping in [
+        MAPPING.replace(
+            "junit_implicit_pass = \"passed\"",
+            "junit_implicit_pass = \"ok\"",
+        ),
+        MAPPING.replace("dialect = \"junit\"", "dialect = \"sarif@2.1.0\""),
+        MAPPING
+            .replace("source = \"junit\"", "source = \"json\"")
+            .replace("junit_line_base = 0", ""),
+        MAPPING.replace("junit_line_base = 0", ""),
+    ] {
+        assert_eq!(
+            map_cases(&mapping, b"").err().map(|e| e.code),
+            Some("mapping_grammar")
+        );
+    }
 }

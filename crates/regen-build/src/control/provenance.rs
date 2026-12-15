@@ -35,12 +35,11 @@ impl<'a> ProvenanceRows<'a> {
         let header = serde_json::json!({"format":format,"invocation_sha256":invocation,"edges":[]});
         schemas.check("ProvenanceMap", &header)?;
         let rows = ArrayRows::new(wire.edges.get().as_bytes(), limits)?;
-        schemas.array_head(
-            &schemas.root,
-            &schemas.root["$defs"]["ProvenanceMap"]["properties"]["edges"],
-            rows.len(),
-            &[],
-        )?;
+        let edges = schemas
+            .definition("ProvenanceMap")?
+            .pointer("/properties/edges")
+            .ok_or_else(|| protocol("common provenance edges definition"))?;
+        schemas.array_head(schemas.root, edges, rows.len(), &[])?;
         let header_bytes = (bytes.len() - wire.edges.get().len()) as u64
             + format_storage
             + invocation_storage
@@ -76,11 +75,11 @@ impl<'a> ProvenanceRows<'a> {
         selected.units = selected
             .units
             .checked_sub(3)
-            .ok_or_else(|| protocol("metadata count/depth"))?;
+            .ok_or_else(|| count_depth("metadata count/depth"))?;
         selected.depth = selected
             .depth
             .checked_sub(1)
-            .ok_or_else(|| protocol("metadata count/depth"))?;
+            .ok_or_else(|| count_depth("metadata count/depth"))?;
         self.rows.values(&selected, cancel, |_, value, _| {
             schemas.check("ProvenanceEdge", &value)?;
             visit(value)
@@ -95,7 +94,7 @@ impl Schemas {
         cancel: &dyn Cancellation,
     ) -> Result<bool> {
         self.supplied_provenance_bytes(
-            &self.root["$defs"]["ProvenanceMap"],
+            self.definition("ProvenanceMap")?,
             bytes,
             &[],
             limits,
@@ -117,10 +116,19 @@ impl Schemas {
             return Ok(false);
         }
         let (base, selected) = self.array_schema(root, root, references)?;
-        let frozen = &self.root["$defs"]["ProvenanceMap"];
+        let frozen = self.definition("ProvenanceMap")?;
         // Equality of a definition's JSON is insufficient: local $refs may
         // resolve differently in another root. Require the owning definition.
-        if !std::ptr::eq(selected, frozen) {
+        let mut owner = if std::ptr::eq(selected, frozen) {
+            Some(Self {
+                contract: self.contract,
+                root: self.root,
+                common_conditions: self.common_conditions,
+            })
+        } else {
+            Self::owning_definition(base, selected, "ProvenanceMap")?
+        };
+        if owner.is_none() {
             let Some(object) = selected.as_object() else {
                 return Ok(false);
             };
@@ -145,8 +153,9 @@ impl Schemas {
             }
             let mut matches = 0;
             for branch in branches {
-                let (_, branch) = self.array_schema(base, branch, references)?;
-                if std::ptr::eq(branch, frozen) {
+                let (base, branch) = self.array_schema(base, branch, references)?;
+                if let Some(catalog) = Self::owning_definition(base, branch, "ProvenanceMap")? {
+                    owner = Some(catalog);
                     matches += 1;
                     continue;
                 }
@@ -183,13 +192,14 @@ impl Schemas {
         {
             return Ok(false);
         }
-        let report = ProvenanceRows::new(bytes, limits, self)?;
+        let owner = owner.ok_or_else(|| protocol("missing validated provenance catalog"))?;
+        let report = ProvenanceRows::new(bytes, limits, &owner)?;
         // The common entrypoint already validated against its catalog in
         // ProvenanceRows::new; its definition alone is not a reference root.
         if !std::ptr::eq(root, frozen) {
             self.supplied(root, &report.header, references)?;
         }
-        report.visit(limits, self, cancel, |_| Ok(()))?;
+        report.visit(limits, &owner, cancel, |_| Ok(()))?;
         Ok(true)
     }
 }

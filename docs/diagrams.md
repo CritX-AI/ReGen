@@ -1,15 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# Draw a diagram from JSON
+# Draw and exchange diagrams
 
-Explain a system without placing boxes by hand: describe boxes and arrows in JSON. ReGen places them, routes the arrows and writes one HTML file that readers click through, offline.
+Choose the source you want to edit. A native ReGen diagram can link an overview to detail views. To work in Mermaid or PlantUML, check the [support matrix](#support-matrix) or [exchange a review decision](#exchange-a-review-decision). You can [export an image](#export-a-vector-image-or-bitmap) or [prepare a figure for a paper](#use-a-figure-in-a-paper) from any supported source.
+
+If you already have a `regen.diagram/1` file, run this from its directory with your filename:
 
 ```sh
 regen diagram --input orders.json --output orders
 ```
 
-## Write a book
+## Write a diagram
 
-Save this as `orders.json`:
+For a new diagram, [install ReGen](start.md) and save this as `orders.json` in a working directory. `root` names the opening view. Its nodes describe the steps and its edges connect them by ID.
+
+This example uses a flowchart for the payment decision. To show a different relationship, [choose a layout](diagram-layouts.md#choose-a-layout). For claims and evidence, [argue a case](assurance-cases.md#argue-a-case) in Goal Structuring Notation or [follow a claim into another case](assurance-cases.md#follow-a-claim-into-another-case) with `regen gsn`.
 
 ```json
 {
@@ -43,15 +47,13 @@ Save this as `orders.json`:
 }
 ```
 
-```sh
-regen diagram --input orders.json --output orders
-```
+Run the command above. Keep your sources outside `orders`; ReGen replaces the entire output directory.
 
 ```text
 Installed orders/index.html
 ```
 
-Open `orders/index.html`. You wrote no coordinates: ReGen chose the positions and will choose the same ones every time.
+Open `orders/index.html`. ReGen computes the layout from the diagram source.
 
 ```text
 orders/
@@ -60,7 +62,7 @@ orders/
   regen-diagram.json   a record of what was drawn, with digests
 ```
 
-A typo is reported with its place, and nothing is written:
+A typo in a field name stops the build before installation:
 
 ```text
 … "message":"unknown field `colour`, expected one of `id`, `title`, `description`, `size`, `layout`, `nodes`, `edges`, `notes` at line 13 column 29"
@@ -72,19 +74,19 @@ A typo is reported with its place, and nothing is written:
 {
   "format": "regen.diagram/1",
   "id": "documentation-diagrams",
-  "title": "From one JSON book to two places to read it",
+  "title": "Where to read a diagram",
   "description": "Select Place and draw, then open its steps.",
   "root": "overview",
   "views": [
     {
       "id": "overview",
-      "title": "One book, two outputs",
+      "title": "One diagram, two outputs",
       "description": "The same file feeds the command and the guide.",
       "layout": {"kind":"architecture","direction":"right"},
       "size": "fit",
       "nodes": [
-        {"id":"source","label":"Write the book","technical":"orders.json","description":"Views, boxes and arrows as JSON. You write no coordinates.","data":{"kind":"component","role":"input"}},
-        {"id":"renderer","label":"Place and draw","technical":"regen-render","focal":true,"child":"rendering","description":"Checks the whole book, places the boxes and routes the arrows. The same book gives the same drawing every time."},
+        {"id":"source","label":"Write the JSON","technical":"orders.json","description":"Define views, boxes and arrows without coordinates.","data":{"kind":"component","role":"input"}},
+        {"id":"renderer","label":"Place and draw","technical":"regen-render","focal":true,"child":"rendering","description":"Checks every view, places the boxes and routes the arrows. The same source gives the same drawing every time."},
         {"id":"standalone","label":"One offline page","technical":"regen diagram","description":"index.html with its fonts inside, beside your input and a record of what was drawn.","data":{"kind":"component","role":"store"}},
         {"id":"docs","label":"A figure in a guide","technical":"regen-diagram fence","description":"Renders in place on a Markdown page, as this figure does.","data":{"kind":"component","role":"store"}}
       ],
@@ -96,12 +98,12 @@ A typo is reported with its place, and nothing is written:
     },
     {
       "id":"rendering",
-      "title":"The steps from book to drawing",
+      "title":"Rendering steps",
       "description":"A mistake stops at the check, with a message that names its place.",
       "layout":{"kind":"flowchart","direction":"right"},
       "size":"fit",
       "nodes":[
-        {"id":"start","label":"Read the book","data":{"kind":"start"}},
+        {"id":"start","label":"Read the JSON","data":{"kind":"start"}},
         {"id":"validate","label":"Check every field","description":"An unknown field, a missing view and an oversized view are refused here.","data":{"kind":"step"}},
         {"id":"draw","label":"Place and route","description":"Boxes get positions; arrows go around them.","data":{"kind":"step"}},
         {"id":"finish","label":"Write the files","description":"The three files appear together.","data":{"kind":"end"}}
@@ -116,176 +118,251 @@ A typo is reported with its place, and nothing is written:
 }
 ```
 
-- **Select** a box or an arrow to read its description in the adjoining panel. On a phone the panel opens below the drawing. Drag the divider to size the panel. With the divider focused, Home closes the panel, End takes the maximum and Enter restores the default size. Drag it shut, press Escape or select the empty drawing to clear the selection.
-- **Explore …** opens a detail view in the same frame. The bar above the drawing names the current view. Choose its name for the path you followed and the index of all views. **Up** returns one layer. Escape closes an open path or detail first, then goes up.
-- **Zoom** with `+`, or press the drawing and use the wheel. Drag with the middle button to pan. On a touch screen, swipe to scroll the article, or tap the drawing first to pan and pinch. Tap outside the drawing, move the pointer out or press Escape to scroll the article again. **Fit** or `0` shows the whole drawing.
-- The zoom buttons stay in place. A dimmed button is unavailable. The minimap outlines the visible area when part of the drawing is out of view. Turn off **Show minimap** to hide it.
-- **About this diagram** opens a key when the drawing uses a special line style. **Diagram text and settings** holds the text alternative, notes, **Color key** and display options.
+Select a box or arrow to read its description. If the panel would cover the selection or a neighbor, choose **Show details**. On a narrow screen, look under **Display options**. Drag the divider to resize the panel. **Close details** clears the selection without resetting the camera.
 
-The frame keeps its place in the article. Where a diagram supplies several arrangements, the column width chooses which one to show.
+| To | Use |
+| --- | --- |
+| Inspect a connection | Select its caption, or Tab to the arrow label in the panel and press Enter. Select the neighbor’s name to follow it instead. |
+| Open a detail view | Choose **Open** and the child’s title, press Shift+Enter or double-click the box. On touch screens, tap the same box twice, less than 400 ms apart. A double press on an arrow or a box without a child opens its full record. |
+| Return to the parent | Choose **Up to** and the parent’s title. Select the current title for **All views** and, from the third level, your **Path**. Escape dismisses an open menu, panel or selection before going up. |
+| Pan and zoom | Press the drawing, then drag with the middle button and zoom with the wheel. On a touch screen, tap before dragging or pinching. Tap outside to scroll the article again. With the drawing focused, use the arrows and `+` or `-`. |
+| See the whole drawing | Choose **Fit the whole drawing** or press `0`. **Back to the opening view** restores the original position and zoom. |
+| Read without the drawing | Open **Text and settings** for the text alternative, **Color key**, options and complete records. **Key** explains special lines where used. |
 
-## Choose a layout
+Hover or focus an icon to read its name. **Enter full screen** sits in the top bar for diagrams with several views and for all assurance cases. For other diagrams, look in the bottom bar. Use **Exit full screen** to return. See [Read the colors](diagram-styling.md#read-the-colors) for the symbols and palette, and [reading controls](agents/diagrams.md#reading-controls) for keyboard resizing, the minimap and Escape in full screen.
 
-Pick the `layout.kind` that matches your question and start from its example.
+### Add a detail view
 
-```regen-diagram
-{
-  "format": "regen.diagram/1",
-  "id": "layouts",
-  "title": "A layout for each question",
-  "description": "Pick the branch that matches what you want to show.",
-  "root": "layouts",
-  "views": [
-    {
-      "id": "layouts",
-      "title": "A layout for each question",
-      "description": "Pick the branch that matches what you want to show.",
-      "layout": {"kind":"tree","root":"question","direction":"down"},
-      "size": "fit",
-      "nodes": [
-        {"id":"question","label":"What do you want to show?","focal":true,"description":"Each layout has an example file to start from. Choose a branch to find the layout for your question."},
-        {"id":"architecture","label":"What connects to what","technical":"architecture"},
-        {"id":"flowchart","label":"Which branch follows a decision","technical":"flowchart"},
-        {"id":"state-machine","label":"Which states and waits exist","technical":"state_machine"},
-        {"id":"tree","label":"What breaks down into what","technical":"tree"},
-        {"id":"data-flow","label":"Who hands what to whom","technical":"data_flow"}
-      ],
-      "edges": [
-        {"id":"q-architecture","from":"question","to":"architecture"},
-        {"id":"q-flowchart","from":"question","to":"flowchart"},
-        {"id":"q-state-machine","from":"question","to":"state-machine"},
-        {"id":"q-tree","from":"question","to":"tree"},
-        {"id":"q-data-flow","from":"question","to":"data-flow"}
-      ]
-    }
-  ]
-}
-```
+Give a node a `child` and add a view with that ID. In [One diagram, two outputs](#doc-diagram-1-view-overview), **Place and draw** uses `"child": "rendering"`. Select that node and choose **Open Rendering steps**. Name the view after what the reader finds there.
 
-| Question | `layout.kind` | Example |
-| --- | --- | --- |
-| What connects to what, inside which boundary? | `architecture` | [Architecture](../examples/diagrams/graph/architecture.json) |
-| Which branch follows a decision? | `flowchart` | [Flowchart](../examples/diagrams/graph/flowchart.json) |
-| Which states, waits and end states exist? | `state_machine` | [State machine](../examples/diagrams/graph/state-machine.json) |
-| What breaks down into what? | `tree` | [Tree](../examples/diagrams/graph/tree.json) |
-| How do phases and shared services fit together? | `high_level` | [High-level platform](../examples/diagrams/graph/high-level.json) |
-| Who handles each payload, at which step? | `data_flow` | [Data flow](../examples/diagrams/graph/data-flow.json) |
-| What requires what? | `dependency_graph` | [Dependencies](../examples/diagrams/graph/dependency-graph.json) |
-| What is queued, active, blocked or done? | `kanban` | [Kanban](../examples/diagrams/structured/kanban.json) |
-| Where does each artifact run? | `deployment` | [Deployment](../examples/diagrams/structured/deployment.json) |
-| Which classes relate, with which members? | `uml_class` | [UML classes](../examples/diagrams/structured/uml-class.json) |
-| Which columns form a foreign key? | `database_schema` | [Database schema](../examples/diagrams/structured/database-schema.json) |
-| What changed between two versions? | `architecture_delta` | [Architecture delta](../examples/diagrams/spatial/architecture-delta.json) |
-| Which stages feed a growing whole? | `loop` | [Loop](../examples/diagrams/spatial/loop.json) |
-| Which parts stack into an assembly? | `exploded_axonometric` | [Exploded assembly](../examples/diagrams/spatial/exploded-axonometric.json) |
-| Which evidence supports which claim? | `assurance_case` | [Assurance case](../examples/diagrams/graph/assurance-case.json) |
-
-```sh
-regen diagram --input examples/diagrams/graph/architecture.json --output target/architecture
-```
-
-## Argue a case
-
-A book made entirely of assurance cases opens as an outline of its Goal Structuring Notation (GSN) argument. Open a claim to see what supports it. A solution cites a file by path and SHA-256. In this example, reading and writing both rely on Sn1: the first branch gives the solution, and the second links back to it. Choose **Diagram** to see how the two arrows meet at one circle.
-The drawing opens at reading size; in a tall frame, press the selected element to read its details and Escape to return to the drawing.
-
-A source-link note counts toward the view’s limit of eight notes. In the guide it links to the retained copy of the cited path; a standalone `regen diagram` page shows the path without a link. A case book prints its complete outline. Other books print every drawing and its records.
-
-```regen-diagram
-{
-  "format": "regen.diagram/1",
-  "id": "small-case",
-  "title": "A small assurance case",
-  "description": "Two claims share one test record.",
-  "root": "case",
-  "views": [{
-    "id": "case",
-    "title": "Conversions are trustworthy",
-    "description": "Each claim points down to what supports it.",
-    "size": "fit",
-    "layout": {"kind": "assurance_case"},
-    "nodes": [
-      {"id": "G1", "label": "Conversions are trustworthy", "data": {"kind": "goal", "statement": "Conversions between the supported formats keep every value.", "status": "in_progress"}},
-      {"id": "C1", "label": "JSON, YAML and TOML", "data": {"kind": "context", "statement": "Formats in scope: JSON, YAML and TOML."}},
-      {"id": "S1", "label": "Argue per direction", "data": {"kind": "strategy", "statement": "Argument over reading and writing separately."}},
-      {"id": "G2", "label": "Reading keeps values", "data": {"kind": "goal", "statement": "Every value read appears in the model.", "status": "supported"}},
-      {"id": "G3", "label": "Writing keeps values", "data": {"kind": "goal", "statement": "Every value in the model is written.", "status": "supported"}},
-      {"id": "G4", "label": "Comments survive", "data": {"kind": "goal", "statement": "Comments survive a round trip.", "undeveloped": true, "status": "planned"}},
-      {"id": "Sn1", "label": "Round-trip tests", "data": {"kind": "solution", "statement": "Round-trip test record.", "status": "supported",
-        "evidence": {"path": "records/round-trip.json", "sha256": "4d2c8d36f6a1c2e4b6f0a8d3e5c7b9a1d2e4f6a8c0b2d4e6f8a0c2e4b6d8f0a2", "kind": "test"}}}
-    ],
-    "edges": [
-      {"id": "g1-c1", "from": "G1", "to": "C1", "relation": "in_context_of"},
-      {"id": "g1-s1", "from": "G1", "to": "S1", "relation": "supported_by"},
-      {"id": "s1-g2", "from": "S1", "to": "G2", "relation": "supported_by"},
-      {"id": "s1-g3", "from": "S1", "to": "G3", "relation": "supported_by"},
-      {"id": "s1-g4", "from": "S1", "to": "G4", "relation": "supported_by"},
-      {"id": "g2-sn1", "from": "G2", "to": "Sn1", "relation": "supported_by"},
-      {"id": "g3-sn1", "from": "G3", "to": "Sn1", "relation": "supported_by"}
-    ]
-  }]
-}
-```
-
-**Case key** counts elements by status, challenge role and type. Select an entry to highlight its members. An exclamation mark identifies a challenged element; a flag identifies an open challenge to another element or relation. Colour and shape distinguish the types. In the drawing, a hollow diamond marks an undeveloped goal. To develop a large branch separately, give a module a `child` view.
-
-## Add a detail view
-
-Give a node a `child` and add a view with that id. In [One book, two outputs](#doc-diagram-1-view-overview), **Place and draw** uses `"child": "rendering"`. Readers reach it through **Explore …**, which shows the title of that view: name the view after what the reader finds there. To open a book on a detail view, add `--view`:
+To start on a detail view, pass its ID with `--view`. For example, from a ReGen checkout:
 
 ```sh
 regen diagram --input examples/diagrams/graph/architecture.json \
-  --output target/architecture --view renderer-detail
+  --output architecture --view monitor-detail
 ```
 
-**Keep a view small.** An overview holds up to nine boxes and twelve arrows, an assurance case twelve elements and sixteen arrows; a bigger picture is refused. Split it into an overview and detail views.
+Keep an overview to nine boxes and twelve arrows. Split a larger picture into detail views and check the [limits for your layout](agents/diagrams.md#budgets).
 
-## Set the appearance and colors
+## Exchange diagrams
 
-Diagrams follow the reader's light or dark setting. To fix one, pass a configuration:
+Use `regen diagram` to exchange directed graphs, decision flows, flat state machines and class diagrams. Choose a [supported profile](#support-matrix) and set `--from` explicitly. The default input is a native JSON diagram, regardless of the filename. The default output is interactive HTML. You do not need Java, Node.js or a diagram server.
 
-```json
-{"format":"regen.diagram-config/1","theme":"critx-ai-2026","appearance":"dark","view":null}
+### Start with a Mermaid graph
+
+Save this as `pipeline.mmd`. The first line sets the direction from left to right. Each edge has a short label.
+
+```mermaid
+flowchart LR
+    src["Read input"] -->|valid| model["Typed view"]
+    model -->|emit| dest["Write output"]
 ```
 
 ```sh
-regen diagram --input orders.json --config dark.json --output orders
+regen diagram --from mermaid --input pipeline.mmd --output page
+regen diagram --from mermaid --input pipeline.mmd --to plantuml --output uml
+regen diagram --from plantuml --input uml/diagram.puml --to regen --output native
 ```
 
-Colors come from the default palette, a triadic harmony. The figures in this guide use the guide's own palette. To color by state, owner, group or layer, open **Diagram Studio** in the generated guide, choose **Color by**, and export the palette configuration; pass that file with `--config` in the same way. `--config` and `--view` exclude each other, so set the starting view inside the configuration.
+Open `page/index.html`. Inspect the connections and labels, then compare `uml/diagram.puml` with `native/diagram-data.json`. Both conversions use the same validated diagram model. Neither uses the rendered drawing as input.
 
-### Read the colors
-
-By default, a box gets its color from its type. In architecture and data-flow figures, the type is the component's role. When a view uses several roles, the key below the drawing names them. Open **Diagram text and settings**, then **Color key: type**, for the color of each box.
-
-| Role | What the box shows | Color in this guide and default outline |
-| --- | --- | --- |
-| Input (`input`) | Something you supply, such as a document or a rule table. | Oxide brown, solid |
-| Work (`backend`) | Work ReGen does, such as measuring a conversion. This is the default. | Cobalt blue, solid |
-| Stored (`store`) | Something written and kept, such as a report on disk. | Forest green, rounded |
-| Outside (`external`) | Something outside ReGen that takes part, such as an agent host or your own program. | Deep violet, dashed |
-| Interface (`boundary`) | Where your code meets ReGen, such as a registered provider or adapter. | Carmine red, dashed |
-| Optional (`optional`) | A part you can leave out. | Lilac stone, dashed |
-
-To read a box without relying on its color, match the symbol beside its name to the symbol in the key. For example, a shield marks an interface and four open corners mark an optional part.
-
-For example, this box represents a rule table you supply:
-
-```json
-{"id":"rules","label":"Rule table","data":{"kind":"component","role":"input"}}
+```regen-mermaid
+flowchart LR
+    src["Read input"] -->|valid| model["Typed view"]
+    model -->|emit| dest["Write output"]
 ```
 
-## Edit in the browser
+## Exchange a review decision
 
-**Diagram Studio**, linked from the generated guide, runs the same renderer in your browser. Browse the example layouts, open one, edit its text or its JSON, and download the source, an SVG or a standalone HTML page. Your edits live in the page until you download them; **export before you leave**.
+Start with [review.mmd](../examples/documentation/exchange/review.mmd). An approved draft goes to **Publish**. The other branch leads to **Revise**. You can edit the same decision in [PlantUML](../examples/documentation/exchange/review.puml) or [ReGen JSON](../examples/documentation/exchange/review.json).
 
-## Put it in a guide
+Save the Mermaid file as `review.mmd`. Use a separate output directory for each step:
 
-In a guide written with [`regen docs-dev`](documentation.md), a `regen-diagram` fence with the same JSON renders in place, as on this page. From Rust, call `regen_render::diagram::render_fragment`.
+```sh
+regen diagram --from mermaid --input review.mmd --to plantuml --output uml
+regen diagram --from plantuml --input uml/diagram.puml --to regen --output native
+regen diagram --input native/diagram-data.json --to svg --output vector
+```
 
-## Next
+Open `vector/view-1-diagram/figure.svg` and compare it with the [SVG rendering](../examples/documentation/exchange/review.svg). Check both destinations, not just the number of arrows. The generated JSON spells out defaults that the linked example omits.
 
-[Architecture: crates and data flow](architecture.md#doc-diagram-1-view-diagram): from its JSON source to the installed page.
+To take an edit back to Mermaid, change `Approved?` to `Reviewed?` in `native/diagram-data.json`. Export the edited model and read the PlantUML result back:
 
+```sh
+regen diagram --input native/diagram-data.json --to plantuml --output edited
+regen diagram --from plantuml --input edited/diagram.puml --to mermaid --output back
+```
 
-Every field, budget and palette rule is in the [diagram contract](agents/diagrams.md) in the agent track; Studio setup is in the [Diagram Studio guide](../examples/diagram-studio/README.md).
+In `back/diagram.mmd`, look for the new question, the `yes` link to `P` and the `no` link to `R`. The writers can change spacing and declaration order. To update the picture, repeat the SVG command with the edited JSON.
+
+### Start with a PlantUML state machine
+
+Save this as `cycle.puml`. The initial arrow enters `Idle`. The two exits from `Active` describe different events.
+
+```plantuml
+@startuml
+[*] --> Idle
+Idle --> Active : start
+Active --> Idle : reset
+Active --> [*] : done
+@enduml
+```
+
+```sh
+regen diagram --from plantuml --input cycle.puml --to mermaid --output state
+regen diagram --from mermaid --input state/diagram.mmd --output preview
+```
+
+```regen-plantuml
+@startuml
+[*] --> Idle
+Idle --> Active : start
+Active --> Idle : reset
+Active --> [*] : done
+@enduml
+```
+
+`[*]` denotes the initial state at the source of a transition and the final state at its target. The native diagram uses `ε` for an absent event label. It does not infer a guard or simulate execution.
+
+### Keep decision branches editable
+
+A rectangle-only graph does not identify a decision. A diamond in this Mermaid flowchart does. The incoming and outgoing arrows distinguish the starting point from the two outcomes.
+
+```mermaid
+flowchart LR
+    S([Start]) --> Q{Ready?}
+    Q -->|yes| F([Done])
+    Q -->|no| H([Hold])
+```
+
+The PlantUML writer uses a labeled hexagon with `<<decision>>` and ellipses with `<<terminator>>`. These shapes describe a branch, not an executable activity. ReGen preserves the role and labeled exits, not the placement of the shapes.
+
+### Preserve ownership between classes
+
+In a class diagram, which end carries the diamond matters. This Mermaid source describes one page owning one or more sections:
+
+```mermaid
+classDiagram
+class Page
+class Section
+Page "1" *-- "1..*" Section : owns
+```
+
+Save the source as `page.mmd`. Run `regen diagram --from mermaid --input page.mmd --to plantuml --output classes`. In `classes/diagram.puml`, the writer may reverse the statement to put the owner on the right. The filled diamond and `1` still belong to `Page`.
+
+### Keep the connections of a richer view
+
+A dependency graph has more information than boxes and arrows. For example, a dependency can name a package role and mark a return edge in a cycle. To share just the connections, use `--projection topology` explicitly:
+
+```sh
+regen diagram --input examples/diagrams/graph/dependency-graph.json \
+  --to mermaid --projection topology --output dependencies
+```
+
+Open `dependencies/diagram.mmd` to edit the graph. Check `diagram-exchange.json` for renamed node IDs and for what the text omits. A projection of an architecture change includes the before and after links, not a snapshot of either system. Re-importing the text yields a graph, not the original layout. ReGen never chooses this reduction for you.
+
+## Support matrix
+
+**Read** and **write** refer to the subsets of [Mermaid 12.4.1](https://www.npmjs.com/package/mermaid/v/12.4.1) and [PlantUML 1.2026.10](https://github.com/plantuml/plantuml/releases/tag/v1.2026.10) that ReGen supports.
+
+```regen-matrix
+{
+  "title": "Exchange by diagram type",
+  "rows": {"label":"Diagram type","items":["Architecture","Flowchart","State machine","Tree","High-level platform","Data flow","Dependencies","Kanban","Deployment","UML classes","Database schema","Architecture delta","Loop","Exploded assembly","Assurance case"]},
+  "columns": {"label":"Format and operation","code":true,"items":["Mermaid read","Mermaid write","PlantUML read","PlantUML write"],"hints":{"Mermaid read":"Import a `Mermaid` source into ReGen","Mermaid write":"Export one ReGen view to `Mermaid`","PlantUML read":"Import a `PlantUML` source into ReGen","PlantUML write":"Export one ReGen view to `PlantUML`"}},
+  "legend": [["E","Editable subset"],["T","Topology export only"],["A","Related notation only"],["-","No exchange"]],
+  "cells": {
+    "Architecture": "EEEE",
+    "Flowchart": "EEEE",
+    "State machine": "EEEE",
+    "Tree": "ATAT",
+    "High-level platform": "ATAT",
+    "Data flow": "ATAT",
+    "Dependencies": "ATAT",
+    "Kanban": "AA--",
+    "Deployment": "ATAT",
+    "UML classes": "EEEE",
+    "Database schema": "ATAT",
+    "Architecture delta": "-T-T",
+    "Loop": "ATAT",
+    "Exploded assembly": "----",
+    "Assurance case": "----"
+  },
+  "hints": {
+    "Architecture": {"Mermaid read":"Rectangles in `flowchart LR` or `TB`. No groups or custom roles.","Mermaid write":"Rectangles in `flowchart LR` or `TB`. No groups or custom roles.","PlantUML read":"Rectangles with directed links. No groups or custom roles.","PlantUML write":"Rectangles with directed links. No groups or custom roles."},
+    "Flowchart": {"Mermaid read":"Use decisions or terminators. Rectangles alone describe an architecture.","Mermaid write":"Use decisions or terminators. Rectangles alone describe an architecture.","PlantUML read":"Mark the hexagon as a decision and the use cases as terminators.","PlantUML write":"Mark the hexagon as a decision and the use cases as terminators."},
+    "State machine": {"Mermaid read":"Flat `stateDiagram-v2` with initial and final `[*]`.","Mermaid write":"Flat `stateDiagram-v2` with initial and final `[*]`.","PlantUML read":"Flat states with initial and final `[*]`.","PlantUML write":"Flat states with initial and final `[*]`."},
+    "Tree": {"Mermaid read":"Mind maps can express a hierarchy. No typed import.","Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML read":"Mind maps and WBS can express a hierarchy. No typed import.","PlantUML write":"`--projection topology`. Only nodes and connections survive."},
+    "High-level platform": {"Mermaid read":"Architecture and C4 diagrams have boundaries. No typed import.","Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML read":"Component diagrams have boundaries. No typed import.","PlantUML write":"`--projection topology`. Only nodes and connections survive."},
+    "Data flow": {"Mermaid read":"Flowcharts and swimlanes can group steps. No typed import.","Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML read":"Activity diagrams can use swimlanes. No typed import.","PlantUML write":"`--projection topology`. Only nodes and connections survive."},
+    "Dependencies": {"Mermaid read":"Directed flowcharts can show dependencies. No typed import.","Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML read":"Components can show dependencies. No typed import.","PlantUML write":"`--projection topology`. Only nodes and connections survive."},
+    "Kanban": {"Mermaid read":"`Mermaid` has a distinct Kanban syntax. No typed import.","Mermaid write":"`Mermaid` has a distinct Kanban syntax. No typed export."},
+    "Deployment": {"Mermaid read":"Architecture diagrams can show services. No typed import.","Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML read":"Deployment diagrams can show nodes and artifacts. No typed import.","PlantUML write":"`--projection topology`. Only nodes and connections survive."},
+    "UML classes": {"Mermaid read":"`classDiagram` with fields, operations and typed relationships.","Mermaid write":"`classDiagram` with fields, operations and typed relationships.","PlantUML read":"Classes, interfaces and abstract classes with typed relationships.","PlantUML write":"Classes, interfaces and abstract classes with typed relationships."},
+    "Database schema": {"Mermaid read":"Entity relationship diagrams can show tables. No typed import.","Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML read":"Information engineering diagrams can show tables. No typed import.","PlantUML write":"`--projection topology`. Only nodes and connections survive."},
+    "Architecture delta": {"Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML write":"`--projection topology`. Only nodes and connections survive."},
+    "Loop": {"Mermaid read":"A graph can show a cycle. No typed import.","Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML read":"An activity can show a loop. No typed import.","PlantUML write":"`--projection topology`. Only nodes and connections survive."}
+  }
+}
+```
+
+The [layout gallery](diagram-layouts.md) shows all 15 native ReGen layouts. **Read** imports a text source into the named layout. **Write** exports one native view; use `--view ID` to select it.
+
+**Editable subset** requires a view that fits the [portable profile](agents/diagrams.md#portable-source-notation). Keep the native source for roles, notes, styling and other views.
+
+**Topology export** uses `--projection topology`. ReGen writes a directed graph, not the original diagram type. Importing that graph gives an architecture. You can also request this reduction for a linked view with an editable subset.
+
+**Related notation** means the language has a similar construct, but ReGen does not convert it. For example, [Mermaid ER diagrams](https://mermaid.js.org/syntax/entityRelationshipDiagram.html) and [PlantUML information engineering diagrams](https://plantuml.com/ie-diagram) describe relationships. They do not specify how to recover a native schema’s column constraints or delete actions.
+
+**Rendering** is one-way for every row. HTML retains interactive views. SVG and PNG are images. The [TikZ and CeTZ figures](#use-a-figure-in-a-paper) remain editable in the typesetter. ReGen does not read them back as models.
+
+## Export a vector image or bitmap
+
+Choose **SVG** for an illustration that must stay sharp as the reader zooms. Choose **PNG** for software that accepts bitmaps but not SVG. Both use the same laid-out view. Keep the diagram source for editing.
+
+```sh
+regen diagram --input orders.json --to svg --output vector
+regen diagram --input orders.json --to png --output bitmap
+```
+
+The default build includes SVG. For PNG use the full build or add `--features diagram-png`. Each `view-N-ID` directory contains `figure.svg` or `figure.png`. Pass `--view ID` to export just one view.
+
+Both images have transparent backgrounds. Use `appearance` to [match the label colors to the page](diagram-styling.md#set-the-appearance-and-colors). For an opaque canvas, [set `background` to `paper`](diagram-styling.md#print-or-export-a-view).
+
+### Edit in the browser
+
+If available, choose **Open Diagram Studio** under **Diagrams**. In [Diagram Studio](../examples/diagram-studio/README.md), edit an example’s text or JSON, then download the source, an SVG or a standalone HTML page. **Export before leaving** to keep your edits.
+
+### Put it in a guide
+
+Use `regen-diagram` for native JSON, `regen-mermaid` for Mermaid or `regen-plantuml` for PlantUML. Plain `mermaid` and `plantuml` fences show source code. See [Write a guide in Markdown](documentation.md) or the Rust [embedding API](agents/diagrams.md#embedding-api).
+
+## Use a figure in a paper
+
+Start with the [review flowchart](diagram-layouts.md#flowchart). Export it for the typesetter you use:
+
+```sh
+regen diagram --input examples/diagrams/graph/flowchart.json --to tikz --output latex
+regen diagram --input examples/diagrams/graph/flowchart.json --to cetz --output typst
+```
+
+![Compiled review flowchart: a draft is reviewed, revised, rendered or withheld.](../examples/diagrams/publication/review.png)
+
+TikZ and CeTZ use the light print palette regardless of this guide’s on-screen appearance. The next export replaces the whole output directory, including hand edits. Copy the figure into your paper and adapt the copy:
+
+```sh
+cp latex/view-1-review/figure.tex paper/review.tex
+cp typst/view-1-review/figure.typ paper/review.typ
+```
+
+**LaTeX:** [TikZ source](../examples/diagrams/publication/figure.tex) and [compiled PDF](../examples/diagrams/publication/tikz.pdf). The examples were compiled with Tectonic 0.15.0 (XeTeX). Try `tectonic preview.tex` inside `latex/view-1-review`. The preview uses the `standalone` class and `fontspec`, so it needs Tectonic, XeLaTeX or LuaLaTeX. The figure alone needs only `tikz` and `\usetikzlibrary{calc,arrows.meta}`. Load those in the paper and use `\input{review.tex}` inside a `figure`. Choose a font that covers your labels. pdfLaTeX has not been tested.
+
+**Typst:** [CeTZ source](../examples/diagrams/publication/figure.typ) and [compiled PDF](../examples/diagrams/publication/cetz.pdf). The examples were compiled with Typst 0.15.1 and CeTZ 0.4.2. Try `typst compile preview.typ` inside `typst/view-1-review`. The preview sets the page size; only the figure and its imported CeTZ package are needed in the paper. Use `#figure(include "review.typ", caption: [Review a draft])`.
+
+Node names start at 9 pt. The first comment gives the natural layout width. For a smaller print, change `\rgUnit` from `.75pt` in TikZ or `unit` from `0.75pt` in CeTZ. For example, `0.6pt` prints at 80% and reduces node names to 7.2 pt. For a wide view, span both columns or turn the page first. A much wider view, such as the 38.1 cm assurance argument in this guide, will not fit at a legible size. Draw part of it as a detail view and export just that view with `--view ID`.
+
+To widen a node, edit `\rgFrame` (TikZ) or `width-…` (CeTZ). Titles wrap and frames grow equally up and down. Detail rows and ports follow the frame; neighboring frames and zones stay put. Move a neighbor by changing its center. Bends and labels use offsets from the endpoints’ midpoint.
+
+Each figure keeps the widest arrangement, light palette, full titles, visible rows, zones, dashed outlines and directed relationships. A challenge to a relationship keeps its intersection. Status symbols and projected corners are approximate. Fonts affect spacing and wrapping.
+
+Exports omit browser controls, links, inspector descriptions, kind icons and crossing bridges. ReGen neither compiles figures nor imports edits. Keep the [native diagram](agents/diagrams.md) for later changes.

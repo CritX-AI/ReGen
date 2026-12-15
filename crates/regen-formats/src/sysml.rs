@@ -345,10 +345,13 @@ impl Format for Sysml {
     }
     fn to_view(
         bytes: &[u8],
-        _: &Context<'_>,
+        context: &Context<'_>,
         limits: &Limits,
         cancel: &dyn Cancellation,
     ) -> Result<View> {
+        if let Some(view) = crate::requirements::validated(Profile::Sysml, bytes, context, limits) {
+            return Ok(view);
+        }
         read::view(
             &lex::lex(bytes, limits, cancel, |_, _| Ok(()))?,
             limits,

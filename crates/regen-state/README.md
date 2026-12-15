@@ -1,21 +1,58 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Pure state models
 
-## Scope and evidence boundary
+> [!NOTE]
+> This package is the state model library in the ReGen suite. For the `regen` command, install [`regen-cli`](../regen-cli/README.md) with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
 
-Outcome: a registered pure reducer/validator/projector, a real selected Rust model shared by native and browser WASM, exact byte-bound transport, and revision-bound snapshot behavior. This package owns no persistence, authentication, web server, command execution, engine, clock, randomness, history restoration, or business logic in JavaScript. The host-side examples read caller-selected local qualification files; those effects are outside the model.
+Run the same Rust state model in a native application and a browser. The
+model validates commands, reduces state, projects a view and creates snapshots.
+The host manages storage, credentials and effects.
 
-This guide specifies the API and conformance procedure, **not a per-build qualification report**. Retain exact source, build, artifact, target and browser observations separately. Domain Acceptance and external-action authority are not supplied by any API here.
+For an interactive browser, use `ModelWorker.open` to isolate calls. For
+synchronous calls, use `ModelHost.open`. Supply the parsed identity and seven
+runtime observations: the model, four schemas, numeric policy and WASM module.
+Keep the build artifacts separately for offline checks.
 
 ## API composition
 
-`contracts` preserves the frozen borrowed `ModelIdentity`, `ModelCall`, `ModelResult`, `Head`, `Snapshot`, and `PureModel` shapes. Common identities/readers/sinks come from `regen-core`; there is no second common artifact type or replacement operation-provider registry. `wire` provides separate closed owning storage and callback-scoped views. `Registry::register` compares every model/source/schema/numeric/toolchain/dependency/native/optional-WASM binding against explicit `Observations` byte slices. Evaluation requires the exact registered identity, a complete resource closure, checked input identities, and declared bounded outputs; incomplete/poisoned output generations are not accepted.
+Use `contracts` for the frozen borrowed `ModelIdentity`, `ModelCall`,
+`ModelResult`, `Head`, `Snapshot` and `PureModel` types. `wire` provides
+closed owning storage and callback-scoped views. Artifact identities, readers
+and sinks come from `regen-core`; the model API does not replace the operation
+provider registry.
 
-Generic admission compares each state/command/prior-snapshot document's complete valid schema ID/version/digest with the registered model's selected schema. The explicit Schema resource must have that same profile and the observed bytes must hash to that digest before the provider is invoked. This is identity admission, not a replacement JSON Schema interpreter: domain payload validation remains model-owned.
+`Registry::register` compares each binding with supplied `Observations` byte
+slices: model, source, schemas, numeric policy, toolchain, dependencies, native
+provider and optional WASM module. Evaluation requires the registered identity,
+all resources, checked input identities and declared bounded outputs.
+Incomplete or poisoned generations fail admission.
 
-A generic provider returning `invalid_input` cannot expose primary or inverse-support outputs. If it emits a report, the only retained output is one declared `model-result` with the exact selected model profile and a valid closed common `ModelResult`: its state and optional snapshot must match every original document/artifact field, projection must be null, semantic change must be false, and invalidations must be empty. Unbound or proposed rejection results fail output admission rather than being accepted as partial generation.
+### Validate the call and interpret rejections
 
-`regen-state` explicitly selects `regen-formats/json` for strict JSON admission. This does not add a parser to `regen-build --no-default-features`. All metadata and domain documents reject duplicate decoded names, unknown fields, NUL, bad UTF-8/escapes/surrogates, excess depth/units/bytes and invalid typed values. Mathematical integer tokens such as `1.0`, `10e-1` and `-0` decode with the existing exact decimal-integer helper, never `f64`. Only a temporary typed decoding view is normalized; hashes and unchanged-state results always refer to original source bytes. Native and WASM use the same pinned serialization/numeric policy. Closed model schemas are validated by the selected compiled model's typed admission and relational checks, not an open JSON-value callback. Schema IDs do not authorize network resolution.
+Before invoking a provider, the registry compares the schema ID, version and
+digest of each state, command and prior snapshot with the selected model schema.
+The explicit Schema resource must have that profile and its observed bytes
+must hash to that digest. Schema IDs do not authorize network resolution.
+The compiled model checks types and relations in the domain payload; the
+registry does not interpret arbitrary JSON Schema.
+
+A provider returning `invalid_input` cannot expose primary or inverse-support
+outputs. The only report it can retain is one declared `model-result` under the
+selected model profile. Its closed common `ModelResult` must preserve every
+original state and optional snapshot field, including artifact bindings.
+Projection must be null, semantic change false and invalidations empty.
+A proposed change or unbound rejection fails output admission.
+
+`regen-state` selects `regen-formats/json` without adding a parser to
+`regen-build --no-default-features`. Metadata and domain documents reject
+duplicate decoded names, unknown fields, NUL, invalid UTF-8, escapes or
+surrogates, excess depth, units or bytes and invalid typed values.
+
+Native and WASM share the pinned serialization and numeric policy. The generic
+decoder reads mathematical integers such as `1.0`, `10e-1` and `-0` with exact
+decimal arithmetic, never `f64`. Only the temporary typed view is normalized;
+hashes and unchanged-state results refer to the original bytes. Individual
+models can restrict integer spelling further.
 
 ### Frozen current-state wire, without persistence
 
@@ -37,9 +74,17 @@ uses the same strict JSON and mathematical-integer metadata policy with the sepa
 decoding retains its existing 8 MiB ceiling. This API/documentation is not evidence
 that any native persistence target, model consumer or browser has run.
 
-### The supplied model
+## The supplied model
 
-`example::TwoChannel` has two signed integer channels in `[-1000000000,1000000000]`, a scalar-exact title of at most 64 Unicode scalars/256 UTF-8 bytes, authored/model/channel revisions, and checked exact sum/difference projection. Revisions in model JSON are integers bounded at `9007199254740991`; arithmetic and emitted integer tokens are deterministic. Empty title, zero values and an empty snapshot set are real states. There are no floating-point operations or map-order dependencies in domain serialization.
+Use `example::TwoChannel` to see which edits invalidate a snapshot. It has two
+signed integer channels in `[-1000000000,1000000000]` and a scalar-exact title
+of at most 64 Unicode scalars and 256 UTF-8 bytes. An empty title, zero values
+and an empty snapshot set are valid. The projection computes a checked exact
+sum and difference.
+
+Authored, model and channel revisions are JSON integers bounded at
+`9007199254740991`. Arithmetic and emitted integer tokens are deterministic;
+domain serialization uses neither floating point nor map iteration order.
 
 - `validate`: validates state and any prior snapshot collection; command must be explicit null.
 - `reduce`: `set {channel,value}` or `rename {title}`. Invalid commands return `ModelResult.disposition=invalid_input`, original state/snapshot artifact identities, false semantic change, no invalidations and no domain output artifacts. Malformed state or stale/mismatched snapshot input rejects the invocation before an accepted result. No call commits anything.
@@ -47,11 +92,41 @@ that any native persistence target, model consumer or browser has run.
 - `project`: exact integer sum/difference, title and explicit authored/model basis; command must be null. Its authored basis is **not** a projection generation.
 - `snapshot`: `capture {id,channel}` creates a preview; `select {id}` explicitly selects one existing preview and demotes any previous selection. Selection does not change authored/model state, domain acceptance, permission or action eligibility. Re-selecting the same snapshot is a no-op.
 
-Each model-owned snapshot collection binds the full externally admitted model identity and its own snapshot revision. Records bind their captured authored revision and the exact channel value/dependency revision. No-op preserves the entire prior snapshot byte identity, including selected status. A meaningful channel edit removes **all and only** previews/selected records depending on that channel and increments the snapshot revision once. The independent channel is retained unchanged. Renaming the title changes authored state but does not invalidate channel-only snapshots or advance the channel/model revision. Stale values/revisions, future authored basis, duplicate IDs, multiple selections, and mismatched model identity reject. A changed command is evaluated before emission; any invalid command, including revision exhaustion, has no proposed partial state.
+### Decide which snapshots survive an edit
 
-`revisions` keeps authored, model, metadata, snapshot, projection, draft edit, build attempt, installed generation and engine revisions as distinct types, with the frozen `Count` ceiling. `ProjectionBinding::observe` increments a separate projection generation only when actual projected bytes/model change, and records the separate authored basis. `PresentationBinding` compares workspace/epoch/lineage/model/authored/snapshot/projection/draft/installed bindings together rather than borrowing a store revision as render or engine history. Host-owned metadata/draft/build/install/engine counters are explicit inputs, never advanced by the reducer. `head_sha256` implements the noncircular frozen head-body rule. `validate_snapshot_binding` verifies head identities, model/recipe/schema/lineage, the independently supplied recipe bytes, and every declared current semantic dependency; unrelated later authored revisions do not alone invalidate snapshots. Its byte-binding check is not payload schema validation, permission, domain acceptance, or an action grant. The selected model must validate the payload before use. Import/reopen by itself supplies none of these decisions; the browser host starts with a fresh module and requires an independently pinned identity before identity eligibility exists.
+Each collection binds the externally admitted model identity and its own
+snapshot revision. Records bind the captured authored revision, exact channel
+value and dependency revision. A no-op preserves every prior snapshot byte,
+including selection. A channel change removes exactly the previews and selected
+records that depend on that channel, increments the snapshot revision once and
+keeps the independent channel unchanged. A rename changes authored state
+without advancing channel or model revisions or invalidating channel snapshots.
 
-### Logo authoring model
+The model rejects stale values or revisions, a future authored basis, duplicate
+IDs, multiple selections and a mismatched model identity. It evaluates changes
+before emission; invalid commands, including revision exhaustion, produce no
+partial state.
+
+`revisions` assigns distinct types to authored, model, metadata, snapshot,
+projection, draft edit, build attempt, installed generation and engine revisions,
+with the frozen `Count` ceiling. The reducer takes host-owned metadata, draft,
+build, install and engine counters as inputs and never advances them.
+`ProjectionBinding::observe` records the authored basis separately and advances
+the projection generation only when projected bytes or the model change.
+
+`PresentationBinding` compares workspace, epoch, lineage, model, authored,
+snapshot, projection, draft and installed bindings together. `head_sha256`
+implements the noncircular head-body rule. `validate_snapshot_binding` checks
+head identities, model, recipe, schema, lineage, independently supplied recipe
+bytes and all declared current semantic dependencies. A later unrelated
+authored revision alone does not invalidate a snapshot.
+
+The selected model must still validate the payload before use. Byte binding,
+import and reopen grant no permission, domain acceptance or action authority.
+The browser host starts a fresh module and requires an independently pinned
+identity before reporting identity eligibility.
+
+## Logo authoring model
 
 `logo::Logo` adds the independently authored Cut Aperture study through the same
 `PureModel`, Registry and native/WASM bundle boundaries. It selects
@@ -77,7 +152,7 @@ selects local brand resources with their notices; corporate artwork is neither
 part of the model nor licensed by it. Local JSON import/reset opens a study,
 not a current-state-store mutation or engine action.
 
-### Supplied-resource four-part model
+## Supplied-resource four-part model
 
 The optional `four-part` feature selects `four_part::FourPart`, model
 `regen.four-part` version `1.0.0`, and the closed schemas in
@@ -86,6 +161,8 @@ not an embedded corporate specimen. Its optional pure `regen-render` dependency
 renders explicitly supplied Tera resources with the existing encoding and HTML
 observation APIs. Native and WASM run the same Rust semantics; browser code
 marshals commands and displays/downloads already-produced bytes.
+
+### Edit placement and palette independently
 
 `State` binds an immutable specimen and projection recipe, a scalar-exact title,
 one complete physical-slot-to-role bijection and one complete role-ordered palette
@@ -106,6 +183,8 @@ resolved RGB colors coincide. This is a new generic policy, **not historical
 Opal numerical or saved-record compatibility**. Unlike generic metadata's
 mathematical-integer decoder, this model rejects fractional, exponent and
 negative-zero tokens even when mathematically integral.
+
+### Project products and reopen snapshots
 
 All five existing operations retain their wire roles. `validate` and `project`
 reject commands; `reduce` and `classify_change` admit only editing commands;
@@ -138,20 +217,22 @@ ceilings apply independently of the selected host transport profile. Inert
 source resources also obey the existing input-resource limit and aggregate
 ceiling. Nothing silently raises a profile or truncates output.
 
-**Check it.** Exercise the model and generate the native fixtures:
+### Generate the four-part fixtures
+
+Exercise the model and generate the native fixtures:
 
 ```sh
-cargo +1.100.0 test --locked --offline -p regen-state --features four-part --test four_part --test four_part_projection --test model --test boundaries
-cargo +1.100.0 run --locked --offline -p regen-state --features four-part,model-capacity-large --example four_part_fixtures -- IDENTITY_JSON INITIAL_INPUT_BUNDLE NEW_OUTPUT_DIRECTORY
+cargo +1.100.1 test --locked --offline -p regen-state --features four-part --test four_part --test four_part_projection --test model --test boundaries
+cargo +1.100.1 run --locked --offline -p regen-state --features four-part,model-capacity-large --example four_part_fixtures -- IDENTITY_JSON INITIAL_INPUT_BUNDLE NEW_OUTPUT_DIRECTORY
 ```
 
-The generator takes an explicitly prepared complete native input bundle and
-selects the existing `LargeV1` transport profile explicitly. It emits real ABI
-inputs and, **only when executed**, exact native expected-output files after
-checking independent semantic expectations. `cases.json` uses the existing
-native/WASM replay operation/status/input/expected shape. Its maintained finite
-denominator is **1,484 cases**, admitted under an explicit 2,048-case harness
-ceiling (never a maximum derived from the supplied corpus). This includes all 24
+Supply a complete prepared native input bundle. The generator selects the
+`LargeV1` transport profile and checks independent semantic expectations before
+writing ABI inputs and exact native expected outputs. `cases.json` records the
+operation, status, input and expected output for native and WASM replay.
+
+The frozen population contains **1,484 cases**. The harness independently
+limits the population to 2,048 cases. The selection includes all 24
 placements, all 384 exchanges (96 initial no-ops/288 changes), repeated exchanges,
 inverse exchanges, resets, Unicode/numeric/seed/revision adversaries, exact
 snapshot invalidation, selection, forged bases/payloads and resource/capacity
@@ -174,12 +255,14 @@ nearest-lattice search rather than the implementation quantizer. Synthetic fixtu
 
 `model_native prepare` captures these bytes into a separate qualification directory and emits `identity.json`. It does not prove source-to-binary correspondence or authenticate its own observation. Retain the exact source inventory, actual build invocation, compiler/target observations and artifact hashes. Native and WASM artifact identities are separate from contract/schema/source identity and may not be substituted for one another. No all-zero identity or guessed artifact digest is shipped.
 
+### Admit the identity outside the module
+
 The WASM module **cannot observe its own final artifact hash**, nor independently
 know a native artifact or qualification manifest, through this import-free ABI.
 It checks embedded model/schema/numeric contracts and metadata; external hosts
 admit source/toolchain/dependency/native/WASM assertions. Native
 `bundle::evaluate(input, expected_identity)` requires an independently admitted
-identity. The browser API is now `ModelHost.openObserved` (below), not a URL loader.
+identity. The browser API is `ModelHost.open` (below), not a URL loader.
 An identity pin read from the same unchecked manifest is not independent admission.
 `actionEligible` means **identity compatibility only**, never permission, acceptance,
 snapshot freshness or effect authority.
@@ -191,6 +274,8 @@ The bundle contains exactly once every state, optional command, optional prior s
 Hash-only resource/document admission uses an 8 KiB bounded streaming buffer, not a whole-resource temporary. Domain/control bytes that must be retained for typed decoding are bounded by selected stream/control/memory policy before allocation. Call metadata first scans borrowed raw JSON policy fields, then admits strict JSON parsing against the selected memory policy; the `serde_json/raw_value` feature is confined to this crate's metadata handling and adds no `regen-build` parser dependency. Borrowed identity views use stack-backed sibling bindings without cloning model/source metadata.
 
 Selected `report_bytes` applies to the aggregate bytes of all declared Report outputs, independently of declaration capacities and aggregate `output_bytes`. Registry collection and direct native/WASM model serialization admit retained output payload capacity and buffer-growth allocation peaks against selected `memory_bytes`; final bundle framing also admits the simultaneously retained payloads plus the complete framed result. Report/output/memory exhaustion returns `limit_exceeded` with no accepted partial generation. These selected payload/scratch accounting boundaries are not a measurement or guarantee of total process/browser resident memory.
+
+### Declare outputs and resolve unchanged inputs
 
 For the example, declare four output resources with artifact role `output-declaration`, kind `data`, `application/json`, and the exact common-schema profile. Their closed frozen `OutputDeclaration` bodies declare these unique roles:
 
@@ -205,23 +290,70 @@ IDs and capacities are caller declarations, not hidden derived IDs. `examples/su
 
 ## Exact `regen.model.linear-memory/1`
 
-Imports: none. Exports: exactly `memory`, `regen_abi_version()->i32` (=65536), `regen_alloc(i32)->i32`, `regen_free(i32,i32)`, and `regen_call(i32,i32,i32,i32,i32,i32)->i32`. The browser checks actual WASM function signatures and memory declaration, not just names. Memory is unshared memory32, initial 16 pages, maximum 1024 pages (64 MiB). The package's `build.rs` enforces those memory declarations, a 64 KiB stack, no entry point and exported memory for the actual WASM cdylib. Use `panic=abort` and retain the explicit build flags below as part of qualification. Generic JSON parser scratch admission is capped at 32 MiB; 64 owned host allocations/24 MiB live owned bytes are the selected transfer ceiling, with individual allocation <=8 MiB. These are ceilings, not measured capacity. The linker memory maximum is the module's hard overall ceiling; allocation failure/stack exhaustion can trap and requires discarding the module. Native in-process providers are cooperative trusted Rust, not an OS memory/CPU sandbox.
+The module has no imports. It exports exactly `memory`,
+`regen_abi_version()->i32` (=65536), `regen_alloc(i32)->i32`,
+`regen_free(i32,i32)` and `regen_call(i32,i32,i32,i32,i32,i32)->i32`.
+The browser checks WASM function signatures and the memory declaration as
+well as names.
 
-`regen_alloc` returns an 8-byte-aligned module-owned buffer or zero. `regen_free` requires the exact live base pointer/length; bad ownership, alias/double-free or free during call traps. `regen_call` admits contained owned ranges, including disjoint subranges of an allocation; input/output/result ranges must be disjoint and in current memory, with checked addition. Result is an owned range of 8 bytes. A zero-capacity query uses `(output_ptr,output_cap)=(0,0)`. Positive capacity requires an owned output range. Invalid range admission writes **nothing**, including the result area. After admission, result is two u32 little-endian words: written then required. On insufficient capacity, status=4, written=0, required=the complete output bundle size; output bytes remain untouched. Computation is pure and repeated capacity probes cannot commit state. No output is copied until the complete result and bound checks succeed. One call can be in flight per module; a trap invalidates the invocation and the host discards/recreates the instance before any independent use.
+For the default bounded profile, memory is unshared memory32 with 16 initial
+pages and a maximum of 1024 pages (64 MiB). The package's `build.rs` enforces
+the memory declarations, a 64 KiB stack, no entry point and exported memory for
+the WASM cdylib. Use `panic=abort` and retain the explicit build flags below
+for qualification.
 
-Input/output framing: u32le metadata length, strict UTF-8 metadata bytes, u32le artifact count, then repeated u32le ID length/UTF-8 ID/u32le content length/content. Input metadata is the full exact `ModelCall`; output metadata is the full exact `ModelResult`. No paths, imports or callbacks enter this protocol. Opcodes: validate=1, reduce=2, project=3, snapshot=4, classify_change=5. Opcode must agree with metadata. Status: ok=0, invalid_input=1, unsupported=2, limit_exceeded=3, output_capacity=4, model_mismatch=5, internal_error=6. A schema-valid invocation whose domain command is rejected uses status=0 with a complete `ModelResult.disposition=invalid_input`; malformed invocation/state, identity mismatch or resource failure has nonzero status and no accepted partial output.
+Generic JSON parser scratch space is capped at 32 MiB. Transfers allow up to
+64 owned host allocations, 24 MiB live owned bytes and 8 MiB per allocation.
+These are ceilings, not measured capacity. The linker maximum bounds the
+whole module. Allocation failure or stack exhaustion can trap; discard the
+instance after a trap. Native in-process providers rely on cooperative trusted
+Rust code, not OS isolation of memory or CPU.
+
+### Allocate buffers and query capacity
+
+`regen_alloc` returns an 8-byte-aligned module-owned buffer or zero.
+`regen_free` requires the exact live base pointer and length. Invalid ownership,
+aliasing, double-free or freeing during a call traps. Allow only one call at a
+time per module. After a trap, discard the invocation and create a fresh
+instance before the next independent use.
+
+`regen_call` checks range addition and requires disjoint input, output and
+result ranges within current owned memory. Disjoint subranges of a single
+allocation are valid. Reserve 8 bytes for the result. A zero-capacity query
+uses `(output_ptr,output_cap)=(0,0)`; positive capacity requires an owned
+output range. Invalid ranges leave even the result area untouched.
+
+After admission, read two little-endian u32 words: written, then required.
+Insufficient capacity returns status=4, written=0 and required equal to the
+complete output bundle size, without touching output bytes. Repeated probes
+cannot commit state. The module copies output only after the complete result
+and all bounds checks succeed.
+
+### Decode frames and distinguish rejection from failure
+
+Each frame starts with a u32le metadata length, strict UTF-8 metadata bytes and
+a u32le artifact count. Each artifact contains a u32le ID length, UTF-8 ID,
+u32le content length and content bytes. Input metadata is the exact `ModelCall`;
+output metadata is the exact `ModelResult`. No paths, imports or callbacks enter
+the protocol.
+
+The opcode must agree with metadata: validate=1, reduce=2, project=3, snapshot=4,
+classify_change=5. Status codes are ok=0, invalid_input=1, unsupported=2,
+limit_exceeded=3, output_capacity=4, model_mismatch=5, internal_error=6.
+
+A valid invocation can reject a domain command. In that case expect status=0
+and a complete `ModelResult.disposition=invalid_input`. A malformed invocation
+or state, identity mismatch or resource failure returns nonzero status and no
+accepted partial output.
 
 ### Observed-byte browser transport
 
 `browser/model-host.mjs` exposes
-`await ModelHost.openObserved(identityBytes, identityArtifact, observations)`.
-Inputs are exact independently bound manifest bytes, their complete `ArtifactRef`,
-and a `Map` of every identity field except `abi` to `{binding, bytes: Uint8Array}`.
-Observed binding records must exactly equal the selected manifest records, not
-merely share digests. Every observed digest/declared length is checked before
-inspecting and compiling the actual WASM. There is no URL loader, filesystem
-discovery, sibling fallback or old `ModelHost.open` alias. Custody and
-source-to-binary correspondence remain the embedding host's obligations.
+`await ModelHost.open(identity, observations)`. Supply the parsed manifest and a
+`Map` of `{binding, bytes: Uint8Array}` entries for the model, four schemas, numeric
+policy and WASM module. The host checks each binding and digest before compiling
+the module. Offline callers can also supply source, toolchain, native provider
+and dependency inventory observations. Pin the manifest before opening it.
 
 `browser/bundle.mjs` provides synchronous `packCall(metadataBytes, artifacts)` and
 `decodeFrame(bundleBytes)` for the unchanged little-endian ABI. Artifacts are
@@ -240,6 +372,8 @@ role, media type, complete profile, length, digest and capacity must match actua
 resolve from retained input bytes, never invented output bodies. Shared Rust
 admission still owns complete input/schema/resource joins, domain validation,
 selected budgets and result semantics. No JS helper interprets state/commands.
+
+### Manage browser instance lifetime
 
 Observed provenance is bounded to 64 MiB aggregate, WASM to 8 MiB. Shared/resizable/
 detached buffers reject. Identity/executable bytes are snapshotted before the first
@@ -268,13 +402,21 @@ No JS engine, network or HTTP/auth/runtime dependency is added.
 
 ## Verification
 
-Run from the repository root with the selected toolchain and locked dependencies available. Use a fresh caller-selected qualification directory **outside** the source tree. Keep the exact same native executable for prepare/check/run; rebuilding changes its identity and requires a new manifest. Replace shell variables with actual caller paths, not invented digests.
+Run from the repository root with the selected toolchain and locked dependencies
+available. Set `QUAL` to a new directory **outside** the checkout. Use the same
+native executable for preparation, checks and replay. Rebuilding changes its
+identity and requires a new manifest. Substitute the actual paths and observed
+digests for the shell variables.
 
-For native preparation and replay, select `QUAL` as a new outside-checkout directory.
-After generation, retain the exact original `cases.json` bytes outside the replay
-candidate and freeze `PIN` (raw identity SHA-256), `CASE_MANIFEST_SHA256` (raw
-original case-manifest SHA-256), and the independently maintained count 1484
-before either consumer. Do not derive a new expected pin/count from replay bytes:
+Choose the replay procedure for your model. Before either consumer reads the
+fixtures, keep the original `cases.json` outside the candidate and freeze `PIN`
+(raw identity SHA-256), `CASE_MANIFEST_SHA256` (raw original case-manifest
+SHA-256) and the independently maintained case count. Never derive new
+expectations from the replay candidate.
+
+### Replay FourPart with the large capacity profile
+
+Use the independently maintained count of 1484 for both consumers:
 
 ```sh
 "$MODEL_NATIVE" prepare-four-part "$REGEN_ROOT" "$TOOLCHAIN_OBSERVATION" \
@@ -341,15 +483,17 @@ This recipe is not an observed pass, final release-grade claim, Domain Acceptanc
 or authority to distribute private artwork.
 
 
-For separate native preparation using explicit caller paths:
+### Replay TwoChannel with the default bounded profile
+
+Use the default profile and a fresh qualification directory for these 40 cases:
 
 ```sh
-cargo +1.100.0 test --locked --offline -p regen-state
-cargo +1.100.0 test --locked --offline -p regen-state --test boundaries
-cargo +1.100.0 clippy --locked --offline -p regen-state --all-targets -- -D warnings
-cargo +1.100.0 build --locked --offline --release -p regen-state --examples
+cargo +1.100.1 test --locked --offline -p regen-state
+cargo +1.100.1 test --locked --offline -p regen-state --test boundaries
+cargo +1.100.1 clippy --locked --offline -p regen-state --all-targets -- -D warnings
+cargo +1.100.1 build --locked --offline --release -p regen-state --examples
 RUSTFLAGS='-C panic=abort -C link-arg=-zstack-size=65536 -C link-arg=--initial-memory=1048576 -C link-arg=--max-memory=67108864 -C link-arg=--no-entry -C link-arg=--export-memory' \
-  cargo +1.100.0 build --locked --offline --release -p regen-state --lib --target wasm32-unknown-unknown
+  cargo +1.100.1 build --locked --offline --release -p regen-state --lib --target wasm32-unknown-unknown
 
 # TOOLCHAIN_OBSERVATION records rustc -vV, Cargo version, target and these flags.
 # QUAL is a fresh, explicitly selected local directory outside the source tree.
@@ -377,6 +521,8 @@ oracle, Studio or release qualification.
 
 The test binary's native-only identity binds the actual test executable, supplied example source bytes, toolchain **configuration** bytes and current lockfile. These tests deliberately do not invent a WASM artifact or call toolchain configuration a compiler observation. Full paired qualification uses the separate actual native/WASM runner manifest above.
 
+### Stage files for browser replay
+
 For a real browser using public generic inputs, create a **public staging
 directory**, not a checkout server. Private FourPart inputs instead require a
 caller-authorized **private isolated staging directory**; never publish them or
@@ -399,6 +545,8 @@ harness, not a runtime dependency. From that **selected staging directory only**
 ```sh
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
+
+### Compare direct and worker results in each browser
 
 For default bounded TwoChannel, open the actual supported browser at
 `http://127.0.0.1:8765/crates/regen-state/examples/browser/index.html?identity=../../../../qualification/identity.json&cases=../../../../qualification/cases/cases.json&pin=`
@@ -438,10 +586,35 @@ separately; an automation transport timeout is not a reason to change a product
 deadline or silently rerun an operation.
 The Node operation never claims installed-browser or worker execution.
 
-The following detailed corpus description is specific to default bounded
-TwoChannel; the FourPart denominator, probe and limits are specified above.
+### Interpret the TwoChannel cases
 
-The generated corpus asserts hard-coded consumer outcomes before retaining expectations: sum=12/difference=-2; invalid commands preserve exact noncanonical state bytes and snapshot identity; selected left snapshot survives no-op; a left edit changes authored/model/channel revisions and invalidates only `left`, preserving `right`; title edit invalidates neither; classification produces no proposed state; model/source/all four schemas/ABI/native/WASM/numeric/toolchain/dependency mismatches reject; stale snapshots, changed/missing artifacts, duplicate decoded/unknown/missing required metadata fields, framing overflow/trailing/empty inputs reject. The browser compares complete output bundles byte-for-byte with these native expectations, separately invokes the actual module for rejected metadata/resource fixtures (`raw-*` observations), and exercises the raw ABI: unowned/freed/out-of-memory pointers, legal interior and unaligned ranges, owned-range overrun, overlap, zero/negative lengths, zero/exact/one-short capacities, repeated pure calls, untouched input/output/result guards, buffer release/reallocation, interior/wrong-length/unowned/negative frees, double-free traps, discarded modules and fresh-instance recovery, 64 live allocation slots/24 MiB owned bytes, and refusal of actual memory growth past 1024 pages. Source/native/WASM/toolchain/dependency byte observations are external host checks, not claims that an import-free module observes its own final hash. No JS implementation computes a channel value, reduction, projection or snapshot.
+Before retaining native expectations, the default bounded TwoChannel generator
+checks these prescribed outcomes:
+
+- Projection gives sum=12/difference=-2. Invalid commands preserve the exact
+  noncanonical state bytes and snapshot identity. Classification proposes no state.
+- A no-op preserves the selected left snapshot. A left edit advances authored,
+  model and channel revisions and invalidates only `left`, preserving `right`.
+  A title edit invalidates neither.
+- Mismatches in the model, source, any of the four schemas, ABI, native or WASM
+  artifact, numeric policy, toolchain or dependencies cause rejection.
+- Stale snapshots, changed or missing artifacts, duplicate decoded names,
+  unknown or missing required metadata fields, framing overflow, trailing
+  bytes and empty inputs cause rejection.
+
+The browser compares complete output bundles byte for byte and invokes the
+module separately for rejected metadata and resource fixtures (`raw-*`
+observations). JavaScript computes no channel values, reductions, projections
+or snapshots. The external host checks source, native, WASM, toolchain and
+dependency bytes; an import-free module cannot observe its own final hash.
+
+Raw ABI checks cover unowned, freed and out-of-memory pointers; valid interior
+and unaligned ranges; overruns, overlaps and zero or negative lengths; zero,
+exact and one-short capacities; repeated pure calls; and untouched input, output
+and result guards. They also exercise release and reallocation, invalid frees
+(interior, wrong-length, unowned or negative), double-free traps and recovery
+with fresh instances. Capacity checks reach 64 live slots and 24 MiB owned
+bytes and require memory growth beyond 1024 pages to fail.
 
 Fixture delivery is exact bytes, not a second codec oracle: `model_fixtures` writes `cases/cases.json`, each named `cases/NAME.in`, and each accepted `cases/NAME.expected` complete result bundle, using the **actual admitted** identity and assertions above. `model_native check` re-executes those retained input bytes with the actual running artifact and checks both status and expected bytes. Raw ABI cases consume the same `meaningful-left.in` and retained expected bundle. They do not invent replacement state/schema/native/WASM identities. These bound fixture bundles cannot be truthfully produced without the built artifacts and observations.
 
@@ -449,13 +622,15 @@ The repair corpus additionally includes `report-cap-one-validate.in`, `report-ca
 
 `tests/boundaries.rs` exercises the public API with non-`TwoChannel` providers: rejected domain outputs and forged reports, exact original state/snapshot bindings, schema admission before invocation, report/output/memory ceilings, pre-read large-document admission, and hash-only streaming. Test identities bind actual executable/source/configuration/lockfile bytes. For failing-before evidence, run the unchanged regression file in a disposable replay of the earlier source; do not alter retained source evidence.
 
-Additional optional transport regressions (no npm/install step):
+### Check transport boundaries and retain observations
+
+Run these optional transport regressions without an npm installation:
 
 ```sh
 node --test crates/regen-state/tests/browser.test.mjs crates/regen-dev/tests/dash_browser/model-worker.test.mjs
-cargo +1.100.0 check --locked --offline -p regen-state --no-default-features
-cargo +1.100.0 check --locked --offline -p regen-state --no-default-features --features browser-host
-cargo +1.100.0 check --locked --offline -p regen-state --no-default-features --features browser-host --target wasm32-unknown-unknown
+cargo +1.100.1 check --locked --offline -p regen-state --no-default-features
+cargo +1.100.1 check --locked --offline -p regen-state --no-default-features --features browser-host
+cargo +1.100.1 check --locked --offline -p regen-state --no-default-features --features browser-host --target wasm32-unknown-unknown
 ```
 
 These sources cover byte/detachment/identity/ABI/result boundaries and deterministic

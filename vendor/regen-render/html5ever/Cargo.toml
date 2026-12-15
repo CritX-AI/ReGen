@@ -14,7 +14,7 @@ include = ["src", "LICENSE*", "Cargo.toml", "README.md"]
 edition = "2021"
 rust-version = "1.98.1"
 name = "regen-vendor-html5ever"
-version = "0.40.1-regen.1"
+version = "0.40.1-regen.2"
 authors = ["The html5ever Project Developers"]
 build = false
 autolib = false
@@ -22,7 +22,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "ReGen source-observed fork of the html5ever HTML5 parser"
+description = "ReGen's fork of html5ever for HTML5 parsing; install `regen-cli` for the program"
 documentation = "https://docs.rs/regen-vendor-html5ever"
 readme = "README.md"
 keywords = [
@@ -80,7 +80,7 @@ version = "0.4"
 
 [dependencies.markup5ever]
 package = "regen-vendor-markup5ever"
-version = "=0.40.0-regen.1"
+version = "=0.40.0-regen.2"
 path = "../markup5ever"
 
 [dependencies.memchr]

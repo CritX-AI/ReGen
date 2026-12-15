@@ -1,9 +1,13 @@
 {
-  "format": "regen.project/1",
+  "format": "regen.project/2",
   "kind": "site",
   "config": "site.json",
   "input": null,
   "template": null,
-  "resources": {"presentation.js.html": "presentation.js"},
+  "resources": {
+    "presentation.js.html": "presentation.js",
+    "components.html": "components.html",
+    "reader.js": "reader.js"
+  },
   "output": "public"
 }

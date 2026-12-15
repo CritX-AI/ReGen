@@ -382,12 +382,12 @@
   },
   {
     "id": "measure-json-to-toml", "group": "measure",
-    "args": ["measure", "--from", "json", "--to", "toml", "--input", "inputs/toml-compatible.json", "--inverse"],
+    "args": ["measure", "--from", "json", "--to", "toml", "--input", "inputs/toml-compatible.json", "--inverse", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/measure-json-to-toml.json"},{"file":"result.toml","contains":"expected/toml-scalars.json"}]
   },
   {
     "id": "measure-normalize-json", "group": "measure",
-    "args": ["measure", "--from", "json", "--to", "json", "--input", "inputs/normalize.json"],
+    "args": ["measure", "--from", "json", "--to", "json", "--input", "inputs/normalize.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/measure-normalize-json.json"},{"file":"result.json","bytes":"expected/normalized.json"}]
   },
   {
@@ -455,7 +455,7 @@
   },
   {
     "id": "projects-satellite-model", "group": "requirements-projects",
-    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/satellite/satellite.reqif", "--mapping", "inputs/requirements/projects/satellite/mapping.json", "--loss", "inputs/requirements/projects/satellite/loss.json"],
+    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/satellite/satellite.reqif", "--mapping", "inputs/requirements/projects/satellite/mapping.json", "--loss", "inputs/requirements/projects/satellite/loss.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/carried.metrics.json"},
                {"file":"result.sysml","bytes":"inputs/requirements/projects/satellite/satellite.sysml"}]
   },
@@ -466,7 +466,7 @@
   },
   {
     "id": "projects-satellite-document", "group": "requirements-projects",
-    "args": ["measure", "--from", "reqif", "--to", "rst-needs", "--input", "inputs/requirements/projects/satellite/satellite.reqif", "--inverse", "--needs-config", "inputs/requirements/projects/satellite/ubproject.toml", "--mapping", "inputs/requirements/projects/satellite/mapping.json", "--loss", "inputs/requirements/projects/satellite/loss.json"],
+    "args": ["measure", "--from", "reqif", "--to", "rst-needs", "--input", "inputs/requirements/projects/satellite/satellite.reqif", "--inverse", "--needs-config", "inputs/requirements/projects/satellite/ubproject.toml", "--mapping", "inputs/requirements/projects/satellite/mapping.json", "--loss", "inputs/requirements/projects/satellite/loss.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
                {"file":"result.rst","bytes":"inputs/requirements/projects/satellite/requirements.rst"},
                {"file":"result.rst","contains":"expected/requirements-projects/satellite.rst.json"}]
@@ -483,14 +483,14 @@
   },
   {
     "id": "projects-automotive-import", "group": "requirements-projects",
-    "args": ["measure", "--from", "reqif", "--to", "rst-needs", "--input", "inputs/requirements/projects/automotive/exchange.reqif", "--inverse", "--needs-config", "inputs/requirements/projects/automotive/ubproject.toml", "--mapping", "inputs/requirements/projects/automotive/mapping.json", "--loss", "inputs/requirements/projects/automotive/loss.json"],
+    "args": ["measure", "--from", "reqif", "--to", "rst-needs", "--input", "inputs/requirements/projects/automotive/exchange.reqif", "--inverse", "--needs-config", "inputs/requirements/projects/automotive/ubproject.toml", "--mapping", "inputs/requirements/projects/automotive/mapping.json", "--loss", "inputs/requirements/projects/automotive/loss.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
                {"file":"result.rst","bytes":"inputs/requirements/projects/automotive/requirements.rst"},
                {"file":"result.rst","contains":"expected/requirements-projects/automotive.rst.json"}]
   },
   {
     "id": "projects-automotive-export", "group": "requirements-projects",
-    "args": ["measure", "--from", "rst-needs", "--to", "reqif", "--input", "out/projects-automotive-import/result.rst", "--inverse", "--needs-config", "inputs/requirements/projects/automotive/ubproject.toml", "--mapping", "inputs/requirements/projects/automotive/mapping.json", "--loss", "inputs/requirements/projects/automotive/loss.json"],
+    "args": ["measure", "--from", "rst-needs", "--to", "reqif", "--input", "out/projects-automotive-import/result.rst", "--inverse", "--needs-config", "inputs/requirements/projects/automotive/ubproject.toml", "--mapping", "inputs/requirements/projects/automotive/mapping.json", "--loss", "inputs/requirements/projects/automotive/loss.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
                {"file":"result.reqif","same_as":"inputs/requirements/projects/automotive/exchange.reqif"},
                {"file":"result.reqif","bytes":"inputs/requirements/projects/automotive/response.reqif"}]
@@ -507,7 +507,7 @@
   },
   {
     "id": "projects-automotive-model", "group": "requirements-projects",
-    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/automotive/exchange.reqif", "--mapping", "inputs/requirements/projects/automotive/mapping.json", "--loss", "inputs/requirements/projects/automotive/loss.json"],
+    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/automotive/exchange.reqif", "--mapping", "inputs/requirements/projects/automotive/mapping.json", "--loss", "inputs/requirements/projects/automotive/loss.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/carried.metrics.json"},
                {"file":"result.sysml","bytes":"inputs/requirements/projects/automotive/supervisor.sysml"}]
   },
@@ -518,7 +518,7 @@
   },
   {
     "id": "projects-medical-export", "group": "requirements-projects",
-    "args": ["measure", "--from", "rst-needs", "--to", "reqif", "--input", "inputs/requirements/projects/medical/software-requirements.rst", "--inverse", "--needs-config", "inputs/requirements/projects/medical/ubproject.toml", "--mapping", "inputs/requirements/projects/medical/mapping.json", "--loss", "inputs/requirements/projects/medical/loss.json"],
+    "args": ["measure", "--from", "rst-needs", "--to", "reqif", "--input", "inputs/requirements/projects/medical/software-requirements.rst", "--inverse", "--needs-config", "inputs/requirements/projects/medical/ubproject.toml", "--mapping", "inputs/requirements/projects/medical/mapping.json", "--loss", "inputs/requirements/projects/medical/loss.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
                {"file":"result.reqif","bytes":"inputs/requirements/projects/medical/delivery.reqif"}]
   },
@@ -534,7 +534,7 @@
   },
   {
     "id": "projects-medical-model", "group": "requirements-projects",
-    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/medical/delivery.reqif", "--mapping", "inputs/requirements/projects/medical/mapping.json", "--loss", "inputs/requirements/projects/medical/loss.json"],
+    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/medical/delivery.reqif", "--mapping", "inputs/requirements/projects/medical/mapping.json", "--loss", "inputs/requirements/projects/medical/loss.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/carried.metrics.json"},
                {"file":"result.sysml","bytes":"inputs/requirements/projects/medical/acquisition-gate.sysml"}]
   },
@@ -545,13 +545,13 @@
   },
   {
     "id": "projects-amr-export", "group": "requirements-projects",
-    "args": ["measure", "--from", "rst-needs", "--to", "reqif", "--input", "inputs/requirements/projects/amr/requirements.rst", "--inverse", "--needs-config", "inputs/requirements/projects/amr/ubproject.toml", "--mapping", "inputs/requirements/projects/amr/mapping.json", "--loss", "inputs/requirements/projects/amr/loss.json"],
+    "args": ["measure", "--from", "rst-needs", "--to", "reqif", "--input", "inputs/requirements/projects/amr/requirements.rst", "--inverse", "--needs-config", "inputs/requirements/projects/amr/ubproject.toml", "--mapping", "inputs/requirements/projects/amr/mapping.json", "--loss", "inputs/requirements/projects/amr/loss.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
                {"file":"result.reqif","bytes":"inputs/requirements/projects/amr/amr.reqif"}]
   },
   {
     "id": "projects-amr-import", "group": "requirements-projects",
-    "args": ["measure", "--from", "reqif", "--to", "rst-needs", "--input", "out/projects-amr-export/result.reqif", "--inverse", "--needs-config", "inputs/requirements/projects/amr/ubproject.toml", "--mapping", "inputs/requirements/projects/amr/mapping.json", "--loss", "inputs/requirements/projects/amr/loss.json"],
+    "args": ["measure", "--from", "reqif", "--to", "rst-needs", "--input", "out/projects-amr-export/result.reqif", "--inverse", "--needs-config", "inputs/requirements/projects/amr/ubproject.toml", "--mapping", "inputs/requirements/projects/amr/mapping.json", "--loss", "inputs/requirements/projects/amr/loss.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/exchange.metrics.json"},
                {"file":"result.rst","same_as":"inputs/requirements/projects/amr/requirements.rst"},
                {"file":"result.rst","bytes":"inputs/requirements/projects/amr/requirements.returned.rst"},
@@ -569,7 +569,7 @@
   },
   {
     "id": "projects-amr-model", "group": "requirements-projects",
-    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/amr/amr.reqif", "--mapping", "inputs/requirements/projects/amr/mapping.json", "--loss", "inputs/requirements/projects/amr/loss.json"],
+    "args": ["measure", "--from", "reqif", "--to", "sysml", "--input", "inputs/requirements/projects/amr/amr.reqif", "--mapping", "inputs/requirements/projects/amr/mapping.json", "--loss", "inputs/requirements/projects/amr/loss.json", "--evidence", "complete"],
     "checks": [{"file":"regen-metrics.json","metrics":"expected/requirements-projects/carried.metrics.json"},
                {"file":"result.sysml","bytes":"inputs/requirements/projects/amr/motion-gate.sysml"}]
   },

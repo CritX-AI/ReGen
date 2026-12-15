@@ -1,0 +1,577 @@
+{
+  "format": "regen.site-images-upstream-source/1",
+  "source_delivery_only": true,
+  "archives": "Unmodified registry archives are pinned by URL, size and SHA-256, not carried in the repository. Materialize them with `python3 scripts/materialize_upstream.py --suite crates`; regenerate.py reads .regen-upstream or REGEN_UPSTREAM_DIR.",
+  "reconstruction": "Extract the pristine archives under their original package-version directories, apply each patch from that root with strip count 1, and remove the named non-build files.",
+  "packages": [
+    {
+      "name": "image",
+      "upstream": "0.25.10",
+      "package": "regen-vendor-image",
+      "implementation": "0.25.10-regen.1",
+      "archive": "crates/image-0.25.10.crate",
+      "sha256": "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104",
+      "bytes": 303647,
+      "url": "https://static.crates.io/crates/image/image-0.25.10.crate",
+      "license": "MIT OR Apache-2.0",
+      "changes": "Scalar JPEG decoding, bounded colour profile handling and streaming PNG output.",
+      "omitted": [
+        ".cargo_vcs_info.json",
+        "Cargo.lock",
+        "Cargo.toml.orig",
+        "benches/README.md",
+        "benches/blur.rs",
+        "benches/convert.rs",
+        "benches/copy_from.rs",
+        "benches/decode.rs",
+        "benches/encode.rs",
+        "benches/fast_blur.rs"
+      ],
+      "patch": {
+        "path": "image.patch",
+        "sha256": "c7f22dcf51946cd9c31b71d5d6a23c43077d6811dc3ceb361ff7117b9760f929",
+        "tree_sha256": "13dd6c2bd30e9c2fe6a78552b8eec5eb8ff1890a626859631c0894da331a94be"
+      }
+    },
+    {
+      "name": "zune-jpeg",
+      "upstream": "0.5.15",
+      "package": "regen-vendor-zune-jpeg",
+      "implementation": "0.5.15-regen.1",
+      "archive": "crates/zune-jpeg-0.5.15.crate",
+      "sha256": "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296",
+      "bytes": 88879,
+      "url": "https://static.crates.io/crates/zune-jpeg/zune-jpeg-0.5.15.crate",
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "changes": "Strict JPEG scan termination and exact ICC profile buffer capacity.",
+      "omitted": [
+        "Cargo.lock"
+      ],
+      "patch": {
+        "path": "zune-jpeg.patch",
+        "sha256": "8fbe4106b654cd7e9d148f23f92773cc149a88c406f6917ee92d3da7cf45d8e7",
+        "tree_sha256": "70f9b3adf55f765a55d8c52e3846e6e8709039dc722c8d3637cae5d1deb31afc"
+      }
+    }
+  ],
+  "registry": [
+    {
+      "name": "adler2",
+      "version": "2.0.1",
+      "sha256": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+    },
+    {
+      "name": "bytemuck",
+      "version": "1.25.2",
+      "sha256": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+    },
+    {
+      "name": "byteorder-lite",
+      "version": "0.1.0",
+      "sha256": "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
+    },
+    {
+      "name": "fdeflate",
+      "version": "0.3.7",
+      "sha256": "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.8.9",
+      "sha256": "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.9.1",
+      "sha256": "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
+    },
+    {
+      "name": "moxcms",
+      "version": "0.8.1",
+      "sha256": "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
+    },
+    {
+      "name": "png",
+      "version": "0.18.1",
+      "sha256": "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
+    },
+    {
+      "name": "pxfm",
+      "version": "0.1.30",
+      "sha256": "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+    },
+    {
+      "name": "simd-adler32",
+      "version": "0.3.10",
+      "sha256": "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+    },
+    {
+      "name": "zune-core",
+      "version": "0.5.3",
+      "sha256": "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
+    }
+  ],
+  "vendor_tree": {
+    "binding": "SHA-256 of sorted UTF-8 paths relative to vendor/site-images, NUL, lowercase file SHA-256, LF records. Each fork uses the same framing relative to its own root.",
+    "files": 114,
+    "sha256": "6dce6726e95a37df83a451f27249a82363c750b668a3d5d30d9d2dcd1e42a265",
+    "entries": [
+      {
+        "path": "image-0.25.10/CHANGES.md",
+        "sha256": "b0f0a1dd668c5073e3df9203144641f9c3b4652be9b7183df5447ec2afff491f"
+      },
+      {
+        "path": "image-0.25.10/Cargo.toml",
+        "sha256": "bf1043c6edff6dab1ab10459f846c720fccd8e8192b43438b0c89f56a23652a2"
+      },
+      {
+        "path": "image-0.25.10/LICENSE-APACHE",
+        "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+      },
+      {
+        "path": "image-0.25.10/LICENSE-MIT",
+        "sha256": "c77a4cf9da729987d0fe7ccd811e3bd27393914ddf3d23467c18cc22954513b3"
+      },
+      {
+        "path": "image-0.25.10/README.md",
+        "sha256": "0a4736ce72b0b42d56c07a02fe92ce61911031889638b986692da60c0e594607"
+      },
+      {
+        "path": "image-0.25.10/src/animation.rs",
+        "sha256": "26e4ec3e46eed769b3879a784527fb998fd0d99a7b2d84dcb32c93caa6263c2a"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/avif/decoder.rs",
+        "sha256": "a9c1ae33ccb95265acdaa901fa1fc2affa2bd280d8c15fb73b21157794ba4699"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/avif/encoder.rs",
+        "sha256": "71e1e9e0f1e5c9cfe9b88e87688821ffcbe19fd9a3aad9dcdebc7558495ca5ea"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/avif/mod.rs",
+        "sha256": "b3372fe1eaf9c1952094d756acd3233298c401d1d0ed7e3debcc328822a0798c"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/avif/ycgco.rs",
+        "sha256": "c7890ca2015dcfa2e6914d866cf9130c6e3786b0fc1a0160ccac475853f6aa2f"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/avif/yuv.rs",
+        "sha256": "52b551ad8aa2a933224f23bd73b6d83ca7e0897fc8b3b51dde68e69926c5aadc"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/bmp/decoder.rs",
+        "sha256": "65b44b407eb8ea0e472f4788d02590010ba0d33425670b98b7d04988360a7b63"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/bmp/encoder.rs",
+        "sha256": "e3c25c06e5ebd993405b6d63ea06b51149bc8c62589ee930490a0174ed909ae3"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/bmp/mod.rs",
+        "sha256": "00cb001e0a0997a62db013411a6ce8c35c70514037abb856107060e2434be73b"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/dds.rs",
+        "sha256": "92a731e7fd32b35131f57addcd36bd96943f8adc6d8251e5cfe5c6a9e0e091db"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/dxt.rs",
+        "sha256": "86e838e7ef5878accc083b7d8271e70cf13738602e5e61dbf25a0327844a3172"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/farbfeld.rs",
+        "sha256": "16571795189bfdf067b0921fe3e1acf8bd791b40b2f0bb198d5cb455c23bb473"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/gif.rs",
+        "sha256": "696004f69d4bbe57c4a2af93210a823c54cc536dea9e17c7a6426886f8ec4fa2"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/hdr/decoder.rs",
+        "sha256": "9e38b35e96b2f3c134b3a255fcfc13d3177b525fbd6a684205d9e538d2838d1a"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/hdr/encoder.rs",
+        "sha256": "a62b3ac6bdfccf74b32c4c7a57c88ddc068640227a286b691bafe2331acf49aa"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/hdr/mod.rs",
+        "sha256": "40eda05d916a62d99448e23c1b4d402de8e3860d09b8dfdc0370403c6f5e538e"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/ico/decoder.rs",
+        "sha256": "f976b435200332acee84987e660845257620a31ea29bcc4ac0d9f724882b3813"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/ico/encoder.rs",
+        "sha256": "2b5a10efb7750f785735c4a5c41118255fade83f66ba8da5943655f9d00662c4"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/ico/mod.rs",
+        "sha256": "cd5f9c67256b2083049bb6f8c8963aedca2be8178e198f9e0851c18e6f956845"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/jpeg/decoder.rs",
+        "sha256": "738782b9abef23f8a551183a2673eef754a4c0521e0dc06585e446b7f525460c"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/jpeg/encoder.rs",
+        "sha256": "d5081535ac29f040daeeaedf13080c8d4af840be821755419cf057d8aa2b6269"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/jpeg/entropy.rs",
+        "sha256": "074975ec5b0040d6caea59f2682e328550d367688d99ee9d0b5674bc7a68682a"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/jpeg/mod.rs",
+        "sha256": "696b7f1291bb2201b39d6ce2d5f438080497f8431d8df66c761b7a144d871234"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/jpeg/transform.rs",
+        "sha256": "65490ae7ce990dda33044b4c52afc1bdcfa836b474a1b6a06c611af6e53a70db"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/openexr.rs",
+        "sha256": "0d822bd4c5199e6b86198cd3a4185a09a145644e0bd8cd4e65151ab3a2557a7f"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/png.rs",
+        "sha256": "73f89a80f02c495a1a819859dcaaecd7ba401187bb10700ac3f9387075b1ff38"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/pnm/autobreak.rs",
+        "sha256": "b38d8f9db918e7a4be713881224f00a84378de27981d15ccff84e92a70ac259d"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/pnm/decoder.rs",
+        "sha256": "5ed1656183662b94f06a387d9f821aea5536da6bfe9606dcabaef5a1e64a662a"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/pnm/encoder.rs",
+        "sha256": "09b4df98566e7ae47247022f240b5785689d02c4197a9a8bffdade6508dd26cc"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/pnm/header.rs",
+        "sha256": "7ef17159bc44a9c57cb3093bdbcf80d1919a4dff5354d914b8861a2a8cc986c1"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/pnm/mod.rs",
+        "sha256": "3ad8fade4249504d14bece9fb7fab73e6beb1a9ebaed3b1a17b30263ebd47223"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/qoi.rs",
+        "sha256": "c991fc5eabf3ba167226f10acde1106cda704b6b789301734e9fd7cda1d02734"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/tga/decoder.rs",
+        "sha256": "ce778743260814f7d38e9103448a8e50a45e315d0cc7c8510875588b7c55fd18"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/tga/encoder.rs",
+        "sha256": "23ebcbb054ddcdd0fb9ef07840d0931c54b307277fd81c421611e89d0aad5c93"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/tga/header.rs",
+        "sha256": "f838d3a7ffc1aaced3167f3a9995c76773a7791d1db2f2e5a65742ab10d77986"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/tga/mod.rs",
+        "sha256": "de46ee580a8e22a6613c99da0d05b6cca089dd59df5676d57bb3bc91b900c051"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/tiff.rs",
+        "sha256": "bdc9d4120c4b4790f26fe99f0d38f4ae0dcde604b10c8aa08e151151fa430d3e"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/webp/decoder.rs",
+        "sha256": "5cc1ccbed0cbddcbd10c0c673cf1dfdcfd3e73f4e66c596296db4ccd0c7338d9"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/webp/encoder.rs",
+        "sha256": "0099d2bf04f0dc6cfa15635b1051cc76646d08084d5928b44e8213432c2b3293"
+      },
+      {
+        "path": "image-0.25.10/src/codecs/webp/mod.rs",
+        "sha256": "fc317d6c26b4df18c3b326c86fe0a71f2deb9cc72e1267a0324c7d98fd331109"
+      },
+      {
+        "path": "image-0.25.10/src/color.rs",
+        "sha256": "ba71748715d7c1c43a8a6bf8d0ef9f71d0438446174cfd7533b6e6af10e9c17c"
+      },
+      {
+        "path": "image-0.25.10/src/error.rs",
+        "sha256": "eb86a2e948122254fecc317c547b7ebe57257d389a7e0a4c9deefb10b0800af5"
+      },
+      {
+        "path": "image-0.25.10/src/hooks.rs",
+        "sha256": "48b5120efc5cd76957942df5e2c06c8d6d872b3efbcbf40f2d6a7211d6077081"
+      },
+      {
+        "path": "image-0.25.10/src/imageops/affine.rs",
+        "sha256": "61a1bfa8d02c0b7cc7603dfb725e4f75a79f01d17600bb5ea2e6a856c2a598cc"
+      },
+      {
+        "path": "image-0.25.10/src/imageops/colorops.rs",
+        "sha256": "e1675b3ecc3f9cc5a2c42fa4539f1c29e4937bfd57e843c94fffaba8e14357d9"
+      },
+      {
+        "path": "image-0.25.10/src/imageops/fast_blur.rs",
+        "sha256": "a7ba3556cc33a9bb8192fc83f0a10d2164046f0e2c71cd374373432bb3e18e42"
+      },
+      {
+        "path": "image-0.25.10/src/imageops/filter_1d.rs",
+        "sha256": "03074917710ef7c899d63e18f6249b6b389f721214e82d2d73ee0ca3cc695b66"
+      },
+      {
+        "path": "image-0.25.10/src/imageops/mod.rs",
+        "sha256": "376afc01dcbe4677572568f92f798ec67de7fd4a348a08819b5688560ba2fdea"
+      },
+      {
+        "path": "image-0.25.10/src/imageops/sample.rs",
+        "sha256": "f5dd7c0697010b8f5e8dd6d92b82294dd38ed364b8df6a575ca0b5fa8c212641"
+      },
+      {
+        "path": "image-0.25.10/src/images.rs",
+        "sha256": "bac04c9d0242efd6f47db430752ec776a8d0edc4ab4deb09933bfda40bc75020"
+      },
+      {
+        "path": "image-0.25.10/src/images/buffer.rs",
+        "sha256": "004580ca6f2e48b1eb3b28a0e6c77c09bd113964534a217258233b22d39d711a"
+      },
+      {
+        "path": "image-0.25.10/src/images/buffer_par.rs",
+        "sha256": "b1072a035617df35dbc5c5dda8777cf3027cbe1b46b9d3fd233faeae72404f62"
+      },
+      {
+        "path": "image-0.25.10/src/images/dynimage.rs",
+        "sha256": "e278ee6b650fced6405f4ebbe1740107e3f5b9b45162678f4adfcb5b60a95305"
+      },
+      {
+        "path": "image-0.25.10/src/images/flat.rs",
+        "sha256": "ab94f83b919488ec2a82e6b4bac893fa208b331a4e5a66cddb09d1abfcbd6c5c"
+      },
+      {
+        "path": "image-0.25.10/src/images/generic_image.rs",
+        "sha256": "3279acb19825b1dca86cc7ea27236fd2d7842fc69b16972f1edcc08883981927"
+      },
+      {
+        "path": "image-0.25.10/src/images/sub_image.rs",
+        "sha256": "28c1f7bc22c2f39f99861e090a785db3512565a49a20adfb9267b5fba368ee71"
+      },
+      {
+        "path": "image-0.25.10/src/io.rs",
+        "sha256": "d9c7fc22afa81b963a2565d4d000497967a6e28739d3ba1acd0c776a7f097f65"
+      },
+      {
+        "path": "image-0.25.10/src/io/decoder.rs",
+        "sha256": "d36c6197e12cc61a63b32feb670322a8cbe13a7b8b319f4e371698cbfa7e5b0d"
+      },
+      {
+        "path": "image-0.25.10/src/io/encoder.rs",
+        "sha256": "4a2f66ad4977ddb55e25e3ea774d6c90bbcbd029fcc9e8cffa58844c84ea69f3"
+      },
+      {
+        "path": "image-0.25.10/src/io/format.rs",
+        "sha256": "dc570d8edefeb9ad1e6424239d875062db1975b4dcd2078db459c1a2d19733ce"
+      },
+      {
+        "path": "image-0.25.10/src/io/free_functions.rs",
+        "sha256": "cabda0450ab8aedcff9048e3ec2b4f006a4cf7889f97e57d65349f39005296f1"
+      },
+      {
+        "path": "image-0.25.10/src/io/image_reader_type.rs",
+        "sha256": "778679f4ca0491e0ed63766ceb20bfdcba120133334b014f2558f5ba552c71a4"
+      },
+      {
+        "path": "image-0.25.10/src/io/limits.rs",
+        "sha256": "6e3c88f3bf40189e8549a26d07eab5eabbb95c87e8aedeadf4c18f1c0bb804e4"
+      },
+      {
+        "path": "image-0.25.10/src/lib.rs",
+        "sha256": "6e47fec523655d8881a7d638045062f3b30f28e13a0ab041cdaf80027b6156a3"
+      },
+      {
+        "path": "image-0.25.10/src/math/mod.rs",
+        "sha256": "88f11f4ee99ce0258633f3bd07bc614e9c69b1045107fe8547715f95abc7470e"
+      },
+      {
+        "path": "image-0.25.10/src/math/rect.rs",
+        "sha256": "30711751a266513c92ae0dbdab9e615747bb0970084efae573f6da01c9f08a49"
+      },
+      {
+        "path": "image-0.25.10/src/math/utils.rs",
+        "sha256": "a70c17e2d4276d90a1b76339e4d103bbc6f8b5a77222ef052e744f180e0f27ff"
+      },
+      {
+        "path": "image-0.25.10/src/metadata.rs",
+        "sha256": "8dc7b907f6041f9c0617c28140bb0ba89cf449aac8323bb34f145a15299485bf"
+      },
+      {
+        "path": "image-0.25.10/src/metadata/cicp.rs",
+        "sha256": "f9d696bde46b46401e5ad42044f160b451ba2746724224440fddacb7d9bd0c6f"
+      },
+      {
+        "path": "image-0.25.10/src/traits.rs",
+        "sha256": "070fbe6aa657a043d56ecbfa129e4f56df58f04ce32cca5cbb4f57c21c0e3d8b"
+      },
+      {
+        "path": "image-0.25.10/src/utils/mod.rs",
+        "sha256": "03093148031095ded4f1df31ed76af6f7c2442920313601c36fe574526b85292"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/.cargo_vcs_info.json",
+        "sha256": "d4d2001e82c8ce49f692132594557f20691b99891eddb273957d2cac07002d9e"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/.gitignore",
+        "sha256": "937456f730114c410243b25f3587e29a6c608b3a79356adafeefb6b960e004b2"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/Benches.md",
+        "sha256": "5e0a2292e9a2b6d5d7923f4b847a9aead7ab656326ef58018d30dfa46c53cf20"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/Cargo.toml",
+        "sha256": "eb9e58cf0ba3d52f8b0a913a83bfe4f46235545ff0e858c121914b847582f7b2"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/Cargo.toml.orig",
+        "sha256": "2997b9ae39b90e388eec2165272176d8a2fd9ce261c24e1e26d82f0f419fb1b5"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/Changelog.md",
+        "sha256": "296a9f6db2fbc8813357d0cafb9c041efce7177d1f7b6026a7af81031defb879"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/LICENSE-APACHE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/LICENSE-MIT",
+        "sha256": "d30047bca3b516639339a3c279bb84c3483124fb5a9dafe3c75056a85090e745"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/LICENSE-ZLIB",
+        "sha256": "d201d14804d3bcd3b944147173175e4abfbd838b7c8069b6bd3452496bf13e6c"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/README.md",
+        "sha256": "d58a4403ff2b9f7eba16f1284a9b4a4c7125bc92dacd8f0fac1ee112e3a8b8ee"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/bitstream.rs",
+        "sha256": "45d458856e9a05665ae5f69bf1e65c0a8674382ff029b07d58efb33b90f4edeb"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/color_convert.rs",
+        "sha256": "7b9f3a30d53538dcea14a94e3a9567814bdf7023db28a3820a4f215abf41f29c"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/color_convert/avx.rs",
+        "sha256": "31a1076337dc5844fe970bb0febebc8a21958503a70c3f706a9be7c298468a97"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/color_convert/neon64.rs",
+        "sha256": "e1470638e939f004921c3fc42e2b734b007df931f92f4c523b08f4643c3d915e"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/color_convert/scalar.rs",
+        "sha256": "518aa7edfb77aceb5caa2017dfbe956d62aa1c7cf4310950624c50d7e4073485"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/components.rs",
+        "sha256": "14fcc452ea32eabdd8a5725d7394c8496b414cfe514f82e716a8da15a46e5c7d"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/decoder.rs",
+        "sha256": "757de0a2ddd496c1d3f104e338ac758daf06209a510388c26201bcca7629787a"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/errors.rs",
+        "sha256": "4face64ae7f7c86147d15a8c6877da75681c0f7b01f01c322be1471f65a83b85"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/headers.rs",
+        "sha256": "4116ff1b40a25dda659196f2dcfa66b5ece3fe0f743c2ffae53f8123dc8b39b7"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/huffman.rs",
+        "sha256": "c0917ef45732f2f5c2a0c98a87d015854e9116d2d5c5d383a0f0313e6c517318"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/idct.rs",
+        "sha256": "5e3144a36be3625d740fe0a388a8517b179e728fecce56982f6d7963d47738a7"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/idct/avx2.rs",
+        "sha256": "ee27f6e36e0d950a83dbd76f94831dc4ad9c16181c36d2c9ca2d1527506177c8"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/idct/neon.rs",
+        "sha256": "509a41ec2fba44aaa1f3326c82a5c82478e65639ae29aabee3381a36228416d7"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/idct/scalar.rs",
+        "sha256": "8128abee50f8b3e6c1dd7247d5dd8128598b7cd6ba3eedd60d8e457df99a3143"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/lib.rs",
+        "sha256": "31cfd2c21b47b86595dde3b39e93e2754031541f35deb35a43ee8a56488de68d"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/marker.rs",
+        "sha256": "9d34ee8e585b3b822adc3e227d28a08facc1343208e686e7fae26d7c7902e6b3"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/mcu.rs",
+        "sha256": "9fa201d2eb808d9a572d89e4acb89cbc3b3299f820f8fa883a0ca5eef4e69eab"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/mcu_prog.rs",
+        "sha256": "ff8080ef67a0d7227ca8795dea16e14beeb6615a25bd2d23664aa7f4eb9576b6"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/misc.rs",
+        "sha256": "591097840886b8cfdc0ffc1c892b786a4c46fb83a24a688f716ac016b3b4f9b8"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/unsafe_utils.rs",
+        "sha256": "8fa830ca67b7f701461fe2382f8843faa33c98b5f83f1845f60c8ef788143c75"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/unsafe_utils_avx2.rs",
+        "sha256": "f979ae02a05ffaa75d49a30d76c143c639b76a5ed01103c6f711809fe920432f"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/unsafe_utils_neon.rs",
+        "sha256": "de8eac69b0369adb85ab6fc23630494e6e0be37dc06c8680b5ac0050e8b664fd"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/upsampler.rs",
+        "sha256": "16025edf40692bdc2bf25212df729e2c26c1a5bbe0eebced13082f69e24a6ab1"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/upsampler/avx2.rs",
+        "sha256": "32d66338b5ce96dd52f8bb9771037dbc7db8845feead858c9969486bb0719031"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/upsampler/neon.rs",
+        "sha256": "9daf4ac411e2489e8f8bc1709e1ab365113df226f67793c3d264da68587c1e38"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/upsampler/portable_simd.rs",
+        "sha256": "3ba671d8f4b6f386849356c131059c4fc4bc6fbc64f10105c13dddddf4a118e5"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/upsampler/scalar.rs",
+        "sha256": "205607b3760b4385c23d9626aa17bbd7c8c65067bd7d87861efc71808fb1f830"
+      },
+      {
+        "path": "zune-jpeg-0.5.15/src/worker.rs",
+        "sha256": "e22a76fecb2d8f2cda70785b277b41e3d4be20af382448b20306ba42d12bba1f"
+      }
+    ]
+  }
+}

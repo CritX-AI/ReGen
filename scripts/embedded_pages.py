@@ -30,7 +30,7 @@ def build(binaries, out):
                                       'measurement/regen-trace.json', 'measurement/regen-metrics.json'], cwd=model)
     docs.json_new(out / 'satellite-model.coverage.json', json.loads(result))
 
-    book = json.loads((repo / 'examples/diagrams/graph/architecture.json').read_text(encoding='utf-8'))
+    book = json.loads((repo / 'crates/regen-state/contracts/architecture.json').read_text(encoding='utf-8'))
     # Follow the renderer's layout component into the authored tree example.
     layout = json.loads((repo / 'examples/diagrams/graph/tree.json').read_text(encoding='utf-8'))
     book['views'][1]['nodes'][1]['child'] = layout['root']
@@ -40,6 +40,14 @@ def build(binaries, out):
     single = dict(layout, views=[dict(layout['views'][0], nodes=layout['views'][0]['nodes'][:1], edges=[], notes=[])])
     docs.json_new(out / 'single.json', single)
     run('regen', 'diagram', '--input', 'single.json', '--output', 'single', '--json')
+    # Three standalone examples beside the books above: a one-view figure with a line key, a board, and a
+    # figure whose box names are long enough to wrap.
+    standalone = []
+    for name in ('graph/data-flow', 'structured/kanban', 'graph/publication-ids'):
+        stem = name.rsplit('/', 1)[1]
+        shutil.copyfile(repo / f'examples/diagrams/{name}.json', out / f'{stem}.json')
+        run('regen', 'diagram', '--input', f'{stem}.json', '--output', stem, '--json')
+        standalone.append(out / stem / 'index.html')
     scene = json.loads((repo / 'examples/exploration/viewport.json').read_text(encoding='utf-8'))
     scene['comparisons'] = [dict(id=f'position-{i}', title=f'Position {i}', fields=[
         dict(label='Whole scene', value='Top edge'), dict(label='Crop', value='Left edge')
@@ -54,11 +62,10 @@ def build(binaries, out):
     reading.write_text(page.replace('</main>', '</details></main>'), encoding='utf-8')
     run('examples/graph_consumer', 'producer')
     run('regen', 'graph', '--input', 'producer/graph/graph-data.json', '--output', 'graph', '--json')
-    shutil.copytree(repo / 'examples/build-report', out / 'sources')
-    shutil.copyfile(repo / 'crates/regen-render/src/graph/reader.js', out / 'sources/reader.js')
-    run('regen', 'render', '--input', 'sources/data.json', '--template', 'sources/page.html',
-        '--source', 'components.html=sources/components.html', '--source', 'theme.html=sources/theme.html',
-        '--source', 'reader.js=sources/reader.js', '--output', 'build-report', '--json')
+    run('regen', 'init', '--kind', 'report', '--output', 'sources')
+    shutil.copyfile(repo / 'examples/build-report/data.json', out / 'sources/report.json')
+    run('regen', 'run', '--root', 'sources', '--json')
+    (out / 'sources/public').rename(out / 'build-report')
 
     inputs, stage = out / 'inputs', out / 'manual'
     inputs.mkdir()
@@ -70,6 +77,13 @@ def build(binaries, out):
         docs.json_new(inputs / 'guide-settings.json', settings)
     (inputs / 'source-directory.txt').write_text('\n'.join(sources) + '\n', encoding='utf-8')
     run('regen', 'documentation', '--capacity', 'large', *docs.glossary_options(), repo, inputs, stage)
+    # A host that chooses Diagram as the case mounts, before its initial fragment is routed.
+    case = stage / 'guide/qualification/index.html'
+    host = """<script>document.addEventListener('regen:diagram-view',function choose(e){
+      const control=e.target.querySelector('[data-case-control="Diagram"]');
+      if(control){document.removeEventListener('regen:diagram-view',choose);control.click();}
+    });</script>"""
+    case.with_name('diagram-host.html').write_text(case.read_text(encoding='utf-8').replace('</head>', host + '</head>', 1), encoding='utf-8')
     # Exercise shell dialects inside the same skin as the authored model example.
     model_page = (stage / 'guide/model/index.html').read_text(encoding='utf-8')
     blocks = r'''<pre id="ps"><code class="language-powershell">Get-ChildItem `
@@ -96,7 +110,8 @@ more output</span>
     with (out / 'showcase-rows.html').open('xb') as page:
         subprocess.run([binaries / 'examples' / ('showcase_rows' + suffix)], check=True, stdout=page)
     paths = [out / part / 'index.html' for part in ('architecture', 'viewport', 'manual/guide/verify', 'graph', 'build-report', 'reading')]
-    return [str(path) for path in [*paths, out / 'showcase-rows.html', out / 'single/index.html']]
+    return {"pages": [str(path) for path in [*paths, out / 'showcase-rows.html', out / 'single/index.html', *standalone]],
+            "binary": str(binaries / ('regen' + suffix))}
 
 
 def write_hosted(out, stage):
@@ -111,10 +126,10 @@ def write_hosted(out, stage):
 <style>figure{width:min(100%,60rem);height:26rem;margin:0}figure>.regen-showcase{height:100%;margin:0}
 @media(max-width:34rem){figure{height:36rem}}
 figure.screen{position:fixed;inset:0;width:100%;height:100%;z-index:1}</style>
-<button id="hostButton">Explore the chain</button><button inert>Unavailable</button>
+<button id="hostButton">Explore</button><button inert>Unavailable</button>
 <figure><div class="regen-showcase" data-regen-showcase id="chain"
  data-rgx-address="host" data-rgx-return="Back to the chain">
-<span hidden><button data-rgx-entry hidden>Explore coverage</button></span>''' + scene + '''</div></figure>
+<span hidden><button data-rgx-entry hidden>Explore</button></span>''' + scene + '''</div></figure>
 <script>
 if(location.search==='?component')chain.removeAttribute('data-rgx-address');
 if(location.search==='?mixed'){

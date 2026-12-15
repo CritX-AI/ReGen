@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
+use std::sync::Arc;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
@@ -325,4 +326,126 @@ fn current_thread_saturation_preserves_tracked_requests_timers_and_cancellation(
             }
         });
     }
+}
+
+/// Serves one file of the installation, as the view serves a copied file.
+#[derive(Clone)]
+struct OneFile(ServedFile);
+impl Responder for OneFile {
+    fn respond(&self, method: &str, path: &str) -> Result<Response> {
+        if !matches!(method, "GET" | "HEAD") || path != "/video.mp4" {
+            return Ok(Response {
+                status: 404,
+                media_type: "text/plain".into(),
+                length: 0,
+                sha256: regen_core::sha256(b""),
+                body: Arc::from([]),
+                file: None,
+            });
+        }
+        Ok(Response {
+            status: 200,
+            media_type: "video/mp4".into(),
+            length: self.0.total,
+            sha256: "0".repeat(64),
+            body: Arc::from([]),
+            file: Some(self.0.clone()),
+        })
+    }
+}
+#[test]
+fn byte_ranges_follow_the_one_range_a_browser_asks_for() {
+    assert_eq!(byte_range(None, 10), None);
+    assert_eq!(byte_range(Some("bytes=2-5"), 10), Some(Ok((2, 5))));
+    assert_eq!(byte_range(Some("bytes=2-"), 10), Some(Ok((2, 9))));
+    assert_eq!(byte_range(Some("bytes=0-"), 0), Some(Err(())));
+    assert_eq!(byte_range(Some("bytes=-3"), 10), Some(Ok((7, 9))));
+    assert_eq!(byte_range(Some("bytes=8-100"), 10), Some(Ok((8, 9))));
+    assert_eq!(byte_range(Some("bytes=10-12"), 10), Some(Err(())));
+    assert_eq!(byte_range(Some("bytes=-0"), 10), Some(Err(())));
+    assert_eq!(byte_range(Some("bytes=0-1,4-5"), 10), None);
+    assert_eq!(byte_range(Some("items=0-1"), 10), None);
+    assert_eq!(byte_range(Some("bytes=5-2"), 10), None);
+}
+#[test]
+fn a_file_of_the_installation_is_sent_whole_or_by_range_from_disk()
+-> Result<(), Box<dyn std::error::Error>> {
+    let directory = std::env::temp_dir().join(format!("regen-dev-range-{}", std::process::id()));
+    std::fs::create_dir_all(&directory)?;
+    let path = directory.join("video.mp4");
+    // Larger than one chunk, so the body is sent in several frames.
+    let bytes: Vec<u8> = (0..200_000u32).map(|n| (n % 251) as u8).collect();
+    std::fs::write(&path, &bytes)?;
+    let snapshot = crate::snapshot::Snapshot::new(&directory)?;
+    let (start, _) = snapshot.append(
+        &mut std::fs::File::open(&path)?,
+        bytes.len() as u64,
+        &regen_core::sha256(&bytes),
+        &regen_core::NeverCancel,
+    )?;
+    let file = ServedFile {
+        snapshot,
+        start,
+        offset: 0,
+        total: bytes.len() as u64,
+    };
+    runtime().block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let address = listener.local_addr()?;
+        let cancel = Cancel::default();
+        let server = tokio::spawn(serve_bound(
+            Bound {
+                config: Config { address },
+                listener,
+            },
+            OneFile(file),
+            cancel.clone(),
+        ));
+        let fetch = async |extra: &str,
+                           expected: &[u8]|
+               -> Result<String, Box<dyn std::error::Error>> {
+            let request_text = format!(
+                "GET /video.mp4 HTTP/1.1\r\nHost: {address}\r\n{extra}Connection: close\r\n\r\n"
+            );
+            let mut stream = TcpStream::connect(address).await?;
+            stream.write_all(request_text.as_bytes()).await?;
+            let mut output = Vec::new();
+            tokio::time::timeout(Duration::from_secs(6), stream.read_to_end(&mut output)).await??;
+            let split = output
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .ok_or("missing HTTP header terminator")?;
+            let (headers, body) = output.split_at(split + 4);
+            assert_eq!(body, expected, "response body for {extra:?}");
+            Ok(std::str::from_utf8(headers)?.to_ascii_lowercase())
+        };
+        let head = fetch("", &bytes).await?;
+        assert!(head.starts_with("http/1.1 200"), "{head}");
+        assert!(head.contains("accept-ranges: bytes"));
+        assert!(head.contains(&format!("content-length: {}", bytes.len())));
+        let head = fetch(
+            "Range: bytes=100000-100009\r\n",
+            bytes.get(100_000..100_010).ok_or("missing fixture range")?,
+        )
+        .await?;
+        assert!(head.starts_with("http/1.1 206"), "{head}");
+        assert!(head.contains(&format!(
+            "content-range: bytes 100000-100009/{}",
+            bytes.len()
+        )));
+        let head = fetch(
+            "Range: bytes=-5\r\n",
+            bytes.last_chunk::<5>().ok_or("missing fixture suffix")?,
+        )
+        .await?;
+        assert!(head.starts_with("http/1.1 206"));
+        let head = fetch("Range: bytes=999999-\r\n", &[]).await?;
+        assert!(head.starts_with("http/1.1 416"), "{head}");
+        assert!(head.contains(&format!("content-range: bytes */{}", bytes.len())));
+        cancel.cancel();
+        tokio::time::timeout(Duration::from_secs(1), server).await???;
+        Ok::<(), Box<dyn std::error::Error>>(())
+    })?;
+    std::fs::remove_dir_all(&directory)?;
+    Ok(())
 }

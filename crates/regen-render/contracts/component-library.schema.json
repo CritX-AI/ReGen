@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:site:component-library:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "id",
+    "version",
+    "license",
+    "notices",
+    "components"
+  ],
+  "properties": {
+    "format": {
+      "const": "regen.component-library/1"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][A-Za-z0-9.-]+)?$"
+    },
+    "license": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "notices": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/path"
+      }
+    },
+    "scss_load_paths": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/path"
+      }
+    },
+    "shell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "page_template"
+      ],
+      "properties": {
+        "page_template": {
+          "$ref": "#/$defs/path"
+        },
+        "default_components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "components": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/component"
+      },
+      "minProperties": 1
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[A-Za-z0-9._@+/-]+$"
+    },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "requires": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "templates": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/path"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "stylesheets": {
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/path"
+              },
+              {
+                "pattern": "\\.(css|scss|sass)$"
+              }
+            ]
+          }
+        },
+        "scripts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "kind"
+            ],
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "kind": {
+                "enum": [
+                  "defer",
+                  "module"
+                ]
+              }
+            }
+          }
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "destination"
+            ],
+            "properties": {
+              "source": {
+                "$ref": "#/$defs/path"
+              },
+              "destination": {
+                "$ref": "#/$defs/path"
+              }
+            }
+          }
+        },
+        "state_models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model"
+          }
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "wasm",
+        "model",
+        "numeric_policy",
+        "schemas",
+        "initial_state",
+        "capacity_profile"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/id"
+        },
+        "wasm": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/path"
+            },
+            {
+              "pattern": "\\.wasm$"
+            }
+          ]
+        },
+        "model": {
+          "$ref": "#/$defs/path"
+        },
+        "numeric_policy": {
+          "$ref": "#/$defs/path"
+        },
+        "schemas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "command",
+            "projection",
+            "snapshot"
+          ],
+          "properties": {
+            "state": {
+              "$ref": "#/$defs/path"
+            },
+            "command": {
+              "$ref": "#/$defs/path"
+            },
+            "projection": {
+              "$ref": "#/$defs/path"
+            },
+            "snapshot": {
+              "$ref": "#/$defs/path"
+            }
+          }
+        },
+        "initial_state": {
+          "$ref": "#/$defs/path"
+        },
+        "initial_snapshots": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/path"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capacity_profile": {
+          "enum": [
+            "regen.model-capacity.bounded/1",
+            "regen.model-capacity.large/1"
+          ]
+        }
+      }
+    }
+  }
+}

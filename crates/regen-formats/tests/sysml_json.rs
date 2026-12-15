@@ -35,6 +35,32 @@ fn graph_and_view_round_trip() -> Test {
     );
     Ok(())
 }
+
+#[test]
+fn package_outline_and_captured_elements_share_the_json_budget() -> Test {
+    let bytes = format!(
+        r#"[{{"@id":"p","@type":"Package","declaredName":"{}"}}]"#,
+        "a".repeat(8192)
+    );
+    let read = |memory_bytes| {
+        SysmlJson::to_view(
+            bytes.as_bytes(),
+            &Context::default(),
+            &Limits {
+                memory_bytes,
+                ..Limits::bounded()
+            },
+            &NeverCancel,
+        )
+    };
+    let memory = bytes.len() as u64 * 4;
+    let error = read(memory).err().ok_or("missing projection refusal")?;
+    assert_eq!(error.code, "limit_exceeded");
+    let refusal = regen_formats::source::take_refusal().ok_or("missing budget")?;
+    assert_eq!((refusal.limit, refusal.allowed), ("memory_bytes", memory));
+    assert_eq!(read(memory * 4)?.documents.len(), 1);
+    Ok(())
+}
 #[test]
 fn graph_refusals_have_source_offsets() -> Test {
     for (file, code, spelling) in [

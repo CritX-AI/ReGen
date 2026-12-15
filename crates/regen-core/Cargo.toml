@@ -6,19 +6,28 @@ rust-version = "1.98.1"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://regen.critx.ai/guide/regen-core/"
 readme = "README.md"
 include = ["src", "contracts", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 keywords = ["document", "transformation", "traceability"]
 categories = ["data-structures", "text-processing"]
-description = "Exact byte identities and borrowed artifact contracts for ReGen"
+description = "ReGen's library for byte identities and artifact contracts; install `regen-cli` for the program"
 
 [features]
 default = []
+evidence-zip = ["dep:zip", "dep:flate2", "dep:zlib-rs", "dep:rustix"]
 
 [dependencies]
 sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+zip = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
+zlib-rs = { workspace = true, optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))'.dependencies]
+# Open directories relative to held descriptors; publish only if the destination is absent.
+rustix = { version = "=1.1.6", optional = true, features = ["fs"] }
 
 [dev-dependencies]
 regex.workspace = true

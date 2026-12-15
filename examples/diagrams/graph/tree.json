@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "regen-product-decomposition",
   "title": "ReGen product decomposition",
-  "description": "An authored structural decomposition with stable block IDs; it is not a dependency graph, code audit or conformance claim.",
+  "description": "To locate a rendering change, follow the presentation branch of this product outline rather than treating containment as a dependency.",
   "root": "decomposition",
   "views": [{
     "id": "decomposition",

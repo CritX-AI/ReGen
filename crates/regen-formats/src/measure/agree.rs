@@ -121,9 +121,15 @@ pub fn agreement_in(
             limits,
             cancel,
         )?;
-    let (found, total, parts) =
-        layer::read(reference, context, false, limits, cancel, |expected| {
-            layer::read(output, context, false, limits, cancel, |actual| {
+    let (found, total, parts) = layer::read(
+        reference,
+        context,
+        false,
+        true,
+        limits,
+        cancel,
+        |expected| {
+            layer::read(output, context, false, true, limits, cancel, |actual| {
                 let (mut found, mut parts, mut matched): (u64, Vec<Part>, BTreeMap<usize, usize>) =
                     (0, Vec::new(), BTreeMap::new());
                 let unread = || {
@@ -207,7 +213,8 @@ pub fn agreement_in(
                 }
                 Ok((found, expected.layer.elements.len() as u64, parts))
             })
-        })?;
+        },
+    )?;
     let seen = ["output_bytes", "reference_bytes"];
     record.metrics.extend([
         Metric::share("agreement.bytes", u64::from(bytes), 1, "cases")
@@ -235,11 +242,15 @@ pub fn agreement_in(
     record.reference = Some(origin.reference(1));
     // An adapter of this build wrote the output and the host read the reference with the same format reader:
     // agreement in values and elements is then a correlated judgement, whatever the reference's origin.
-    if record.implementation.is_some() {
+    if record.implementation.is_some()
+        || record
+            .metric("coverage.typed_values")
+            .is_some_and(|metric| metric.checked_by == "producer")
+    {
         if let Some(reference) = record.reference.as_mut() {
-            reference.independence = CORRELATED.to_owned();
+            CORRELATED.clone_into(&mut reference.independence);
         }
-        record.measured.oracle = CORRELATED.to_owned();
+        CORRELATED.clone_into(&mut record.measured.oracle);
     }
     // A reference that is the output, byte for byte, with nothing said about where it came from.
     if bytes && !origin.stated() {

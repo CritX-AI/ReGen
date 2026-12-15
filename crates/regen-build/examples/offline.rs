@@ -40,7 +40,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let runtime=serde_json::to_vec(&serde_json::json!({"compiled_package_sha256":package.sha256(),"runtime_custody":"not_independently_qualified","isolation":"trusted_in_process"})).map_err(|e| Error::invalid("application_identity",e.to_string()))?;
     let identity = regen_build::ExecutionIdentity {
         adapter_id: "regen-build",
-        version: "2.0.0",
+        version: env!("CARGO_PKG_VERSION"),
         package: &package,
         descriptor: &descriptor,
         runtime_closure: &runtime,

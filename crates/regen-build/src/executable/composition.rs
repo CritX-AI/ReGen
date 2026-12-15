@@ -38,6 +38,7 @@ pub fn with_registry<T>(
             compiled,
             reader,
             &[],
+            crate::json::Hosting::default(),
             Some((&provider, &identity)),
             |registry, json, _text| use_registry(registry, json, &provider),
         )

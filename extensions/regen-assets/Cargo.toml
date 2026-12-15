@@ -6,11 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://regen.critx.ai/guide/regen-assets/"
 readme = "README.md"
 include = ["src", "contracts", "tests", "conformance", "examples", "native", "package.manifest.json", "Cargo.toml", "README.md", "LICENSE", "NOTICE", "!**/__pycache__"]
 keywords = ["assets", "inventory", "css", "javascript"]
 categories = ["development-tools::build-utils"]
-description = "Explicit pure asset inventory and pinned native grammar providers"
+description = "ReGen's library for asset providers; install `regen-cli` for the program"
 
 [features]
 default = []

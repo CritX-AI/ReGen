@@ -62,13 +62,13 @@ pub fn prepare(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             "urn:regen:four-part:snapshots:1",
             four_part::SNAPSHOT_SCHEMA,
         )?,
-        source: wire::BytesIdentity::capture(&source),
-        toolchain: binding("regen.example.toolchain", &toolchain)?,
-        native_provider: binding("regen.example.native-provider", &native)?,
+        source: Some(wire::BytesIdentity::capture(&source)),
+        toolchain: Some(binding("regen.example.toolchain", &toolchain)?),
+        native_provider: Some(binding("regen.example.native-provider", &native)?),
         wasm_module: Some(wire::BytesIdentity::capture(&wasm)),
         abi: "regen.model.linear-memory/1".into(),
         numeric_policy: binding("regen.four-part.integer-palette-policy", four_part::NUMERIC)?,
-        dependency_inventory: wire::BytesIdentity::capture(&dependencies),
+        dependency_inventory: Some(wire::BytesIdentity::capture(&dependencies)),
     };
     identity.validate()?;
     let state = resource_inventory::read(Path::new(&args[4]), four_part::MAX_TOTAL)?;

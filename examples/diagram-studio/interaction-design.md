@@ -2,30 +2,29 @@
 
 ## Mode and scope
 
-Browse examples, edit a diagram and its palette, and export the result. Edits stay in the browser until export.
+Use Diagram Studio to browse examples, edit a diagram and its palette, and export the result. Edits stay in the browser until export. Keep the retention notice beside Export and identify what each download contains: JSON covers every view, static HTML and SVG cover the selected view, and a study includes both source and palette.
+
+The controls send whole-diagram source or explicit palette values to Rust/WASM. The model validates topology, lays out diagrams, derives hues and evaluates rules. The browser presents the results.
 
 ## First viewport
 
-Lead browsing with a card gallery of actual native light/dark diagram images,
-not icons or placeholder artwork. Every supported family is visible, with its
-source description and view count. Open moves to the canvas and collapses the
-gallery; Browse diagrams remains the return path. A changed study requires
-explicit replacement confirmation.
+Show every supported diagram family in a card gallery. Use the native light and dark images, source description and view count for each example. **Open** moves to the canvas and collapses the gallery; **Browse diagrams** returns to the gallery. Require explicit confirmation before replacing a changed study.
 
 Inside the workbench, the native canvas dominates a narrow editor column.
 Current-view/selected-element fields and full-source editing remain disclosures.
 On narrow screens, nesting controls remain immediately before the canvas;
-metadata and other reading controls follow it. The local-only retention
-boundary stays beside Export. The host viewport ground matches Mineral without
-modifying native image bytes.
+metadata and other reading controls follow it. Match the host viewport background
+to Mineral without modifying native image bytes.
 
-Use Space Grotesk for hierarchy, Exo 2 for reading and platform monospace only for technical values. Load the captured local font masters and original notices. Inherit Mineral dark/light reading surfaces, flat borders and restrained corner treatment. Semantic diagram colors may extend the palette because the user explicitly requested categorical mappings; editorial emphasis remains distinct from source state/type/relationship meaning.
+Use Space Grotesk for hierarchy, Exo 2 for reading and platform monospace only for technical values. Load the captured local font masters and original notices. Inherit Mineral dark/light reading surfaces, flat borders and restrained corners. Categorical mappings may extend the diagram palette. Keep editorial emphasis distinct from colors that encode source states, types and relationships.
 
 ## Interaction
 
-Controls marshal whole-book source or explicit palette values to Rust/WASM. The browser does not validate topology, lay out diagrams, derive hues or evaluate rules. View/element fields initialize from exact admitted source. Unchanged fields do not serialize or rewrite that source. The full JSON editor owns topology, nesting and layout-specific authoring; Apply admits the complete text, Restore returns to admitted text. Rejected edits preserve drafts and the last valid preview. Dirty source, structure, rules or element colors block reading-context changes, replacement and all exports/imports; palette projections must not overwrite pending diagram drafts.
+Initialize view and element fields from the exact admitted source. Leave that source untouched when fields have not changed. Use the full JSON editor for topology, nesting and layout-specific authoring. **Apply** submits the complete text for admission; **Restore** returns to the admitted text.
 
-The camera remains an opaque, scriptless frame with an empty sandbox. Fit, pan, zoom, minimap and contextual controls live in the host. The frame and minimap consume the same native SVG product and native world/target geometry; no native or imported markup enters the host DOM. Labels and relation emphasis are non-authoring native projection inputs, not host recoloring or shape reconstruction. Each view retains its own camera/display choices; changed book text clears those reader cameras. Exact JSON source covers every view; static HTML/SVG represent only the selected view. A study contains both source and palette and says so beside the action.
+If an edit fails, preserve the draft and last valid preview. Pending source, structure, rules or element colors block reading-context changes, replacement, exports and imports. Palette projections must not overwrite pending diagram drafts.
+
+Keep fit, pan, zoom, minimap and contextual controls in the host. The camera is an opaque, scriptless frame with an empty sandbox. It shares the native SVG and world and target geometry with the minimap. Keep native and imported markup out of the host DOM. Changes to labels or relation emphasis request a new native projection without editing the diagram. Each view retains its own camera and display choices until the diagram text changes.
 
 Nested navigation follows native-admitted `node.child` identities. Breadcrumbs
 record the actual path rather than inventing a unique parent for shared views.
@@ -34,7 +33,9 @@ change starts a new path. Draft guards apply to descent and return too.
 
 ## Motion and orientation
 
-Use one brief, interruptible outline cue over native selection bounds or the newly opened view. It acknowledges navigation rather than fading every palette projection. Do not animate source geometry, semantic labels or `viewBox`. Reduced motion, explicit static mode, hidden-document and print modes complete immediately while retaining native selection strokes and breadcrumbs. No autoplay or continuous decorative motion.
+Mark navigation with one brief, interruptible outline around the native selection bounds or newly opened view. Palette changes do not trigger the cue. Do not animate source geometry, semantic labels or `viewBox`, or use autoplay or continuous decorative motion.
+
+Finish the cue immediately in reduced-motion or static mode, when the document is hidden and when printing. Keep the native selection strokes and breadcrumbs visible.
 
 ## Qualification
 

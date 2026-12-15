@@ -67,10 +67,7 @@ pub(crate) mod enabled {
         limits: &Limits,
         use_descriptor: impl FnOnce(&AdapterDescriptor<'_>) -> Result<T>,
     ) -> Result<T> {
-        let common = binding(
-            "urn:regen:contract:common:1",
-            regen_core::COMMON_SCHEMA_BYTES,
-        )?;
+        let common = regen_core::CommonContract::V2.binding()?;
         let config = binding("urn:regen:render:config:1", provider::CONFIG_SCHEMA)?;
         let results = binding("urn:regen:render:results:1", provider::RESULT_SCHEMA)?;
         let json_profile = profile("json-rfc8259-unique-utf8")?;
@@ -146,7 +143,9 @@ pub(crate) mod enabled {
                                     }),
                                     version: &Version(env!("CARGO_PKG_VERSION")),
                                     package_sha256: &Digest(package.sha256()),
-                                    contract_major: AdapterDescriptorContractMajor,
+                                    contract_major: AdapterDescriptorContractMajor::new(
+                                        regen_core::CommonContract::V2,
+                                    ),
                                     minor_min: AdapterDescriptorMinorMin,
                                     minor_max: AdapterDescriptorMinorMax,
                                     operations: if selected == Profile::Tera {
@@ -174,10 +173,8 @@ pub(crate) mod enabled {
         implementations: &[Value; 3],
         limits: &Limits,
     ) -> Result<(Vec<u8>, Value)> {
-        let common = binding(
-            "urn:regen:contract:common:1",
-            regen_core::COMMON_SCHEMA_BYTES,
-        )?;
+        let common = regen_core::CommonContract::V2.binding()?;
+        let json_schema = regen_core::CommonContract::V1.binding()?;
         let config_profile = binding("urn:regen:render:config:1", provider::CONFIG_SCHEMA)?;
         let mut resources = Vec::new();
         for blob in &controls.blobs {
@@ -275,7 +272,11 @@ pub(crate) mod enabled {
         .into_iter()
         .enumerate()
         {
-            let schema = if index == 0 { &common } else { &config_profile };
+            let schema = if index == 0 {
+                &json_schema
+            } else {
+                &config_profile
+            };
             let name = format!("parse-{index}");
             let artifact = controls.control(&name, "configuration", schema.clone(),
                 encode(&json!({"format":"regen.parse-config/1","profile":selected,"mode":"strict",
@@ -455,6 +456,22 @@ pub(crate) mod enabled {
             let artifact = capture(name, path, false)?;
             sources.push(json!({"name":name,"file":path,"artifact":artifact}));
         }
+        let components = components::Plan::document(args, limits, false)?;
+        for (name, bytes) in components.templates {
+            let artifact = controls.add(
+                &name,
+                ResourceKind::Template,
+                CaptureMetadata {
+                    id: &format!("source-{}", sha256(name.as_bytes())),
+                    role: "template",
+                    media: "text/x-tera",
+                    profile: profile("tera-pinned-renderer")?,
+                },
+                bytes,
+                limits,
+            )?;
+            sources.push(json!({"name":name,"file":format!("library:{name}"),"artifact":artifact}));
+        }
         Ok(Inputs {
             controls,
             input,
@@ -478,7 +495,8 @@ pub(crate) mod enabled {
 
     impl Renderer {
         pub(crate) fn new(limits: &Limits) -> Result<Self> {
-            let package = build::host::observe_running_package(limits.stream_bytes)?;
+            let package = build::host::observe_running_package(limits.stream_bytes)
+                .map_err(|e| project_cli::hint(e, "stream_bytes"))?;
             let baseline_descriptor = build::json::with_descriptor(&package, |descriptor| {
                 build::descriptor_json(descriptor, limits.control_bytes)
             })?;
@@ -596,9 +614,25 @@ pub(crate) mod enabled {
                     })
                 })
             });
-            result.map_err(|error| build::EvaluationFailure {
-                error,
-                provider_diagnostics: diagnostics,
+            result.map_err(|mut error| {
+                if error.code == "original_format_validity"
+                    && let Ok(validation) = serde_json::from_str::<
+                        build::assurance::metadata::ValidationFailure,
+                    >(&error.message)
+                    && let Some(source) = inputs.sources.iter().find(|source| {
+                        source.pointer("/artifact/id").and_then(Value::as_str)
+                            == Some(validation.artifact.id())
+                    })
+                    && let Some(path) = source.get("file").and_then(Value::as_str)
+                {
+                    error
+                        .message
+                        .insert_str(0, &format!("check render source {path:?}: "));
+                }
+                build::EvaluationFailure {
+                    error,
+                    provider_diagnostics: diagnostics,
+                }
             })
         }
     }

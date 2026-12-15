@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The operations both frontends call on bytes that are not installed
 //! anywhere: the measuring commands through `measure_cli::serve`, conversion
-//! and normalization through `MeasureProducer::transform_in` with the output and
+//! and normalization through `MeasureProducer::transform_as` with the output and
 //! its three format records returned, and the chain of conversions as one
 //! trace. `regen mcp` calls them with the bytes of a request, or with files
 //! under the root its operator fixed; `regen trace` calls them with files
@@ -14,17 +14,50 @@
 #![cfg_attr(not(feature = "mcp"), allow(dead_code))]
 use super::*;
 use crate::capabilities::{MAX_ARTIFACT, MAX_ARTIFACTS, MAX_INLINE};
-use crate::format_cli::{self, MeasureProducer, Stage};
+use crate::format_cli::{self, MeasureProducer, chain as conversion_chain};
 use crate::measure_cli::{self, Served};
 use regen_core::Cancellation;
 use regen_formats::{
     Profile,
-    measure::{self, Bound, Retained, Run, Subject, trace},
+    measure::{self, Bound, Subject, trace},
 };
 use serde_json::{Value, json};
 use std::cell::{OnceCell, RefCell};
 
-pub(super) const CONVERSION_FORMAT: &str = "regen.conversion/1";
+pub(super) const CONVERSION_FORMAT: &str = "regen.conversion/2";
+/// The companion of a conversion at `summary` or `complete`, returned beside the result as an inline resource:
+/// its name, media type and exact bytes.
+pub(super) struct Attachment {
+    pub(super) name: &'static str,
+    pub(super) media: &'static str,
+    pub(super) bytes: Vec<u8>,
+}
+impl Attachment {
+    /// The bytes the attachment takes in a result before the protocol repeats anything: the summary's text, the
+    /// record's base64.
+    pub(super) fn encoded_len(&self) -> usize {
+        if self.media == "application/json" {
+            self.bytes.len()
+        } else {
+            self.bytes.len().div_ceil(3) * 4
+        }
+    }
+    /// The content item: an embedded resource, its text for the summary, its base64 for the record.
+    pub(super) fn item(&self) -> Value {
+        let uri = format!("regen:evidence/{}", self.name);
+        if self.media == "application/json" {
+            json!({"type":"resource","resource":{"uri":uri,"mimeType":self.media,"text":String::from_utf8_lossy(&self.bytes)}})
+        } else {
+            json!({"type":"resource","resource":{"uri":uri,"mimeType":self.media,"blob":encode64(&self.bytes)}})
+        }
+    }
+}
+/// `REGEN_EVIDENCE` as the server found it when it started; read once.
+static ENVIRONMENT: std::sync::OnceLock<Option<std::ffi::OsString>> = std::sync::OnceLock::new();
+/// Read the environment's evidence level once, when the server starts.
+pub(super) fn sample_environment() {
+    ENVIRONMENT.get_or_init(|| std::env::var_os(regen_core::evidence::ENVIRONMENT));
+}
 /// The records a command writes that an operation returns; a served command's other files are dropped.
 const RECORDS: [&str; 3] = [
     "regen-metrics.json",
@@ -41,13 +74,24 @@ pub(super) struct Refused {
     pub(super) code: u8,
 }
 impl Refused {
-    /// A refusal of this frontend's own: a code from a closed vocabulary with fixed text.
-    pub(super) fn new(code: &'static str, disposition: Disposition, message: &'static str) -> Self {
+    /// A frontend refusal with a stable code and no quoted argument values.
+    pub(super) fn new(
+        code: &'static str,
+        disposition: Disposition,
+        message: impl Into<String>,
+    ) -> Self {
         Error::new(disposition, code, message).into()
     }
     /// Where in the arguments the refusal arose: a pointer of members the contract names, and the keyword that failed. A place, never a value.
     pub(super) fn at(mut self, pointer: &str, keyword: &str) -> Self {
         self.document["where"] = json!({"pointer":pointer,"keyword":keyword});
+        self
+    }
+    /// What to do next, from the closed list.
+    pub(super) fn next(mut self, next: Value) -> Self {
+        if let Some(members) = self.document.as_object_mut() {
+            members.insert("next".into(), next);
+        }
         self
     }
     /// A conversion that stopped: the failure with the provider's own diagnostics and, for a measurement, the record of the stop.
@@ -76,7 +120,6 @@ impl Refused {
         serde_json::to_vec(&self.document).unwrap_or_default()
     }
     /// The provider's own code for the cause where it reported one, else the failure's code.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn code(&self) -> &str {
         cause(&self.document)
     }
@@ -97,16 +140,23 @@ impl From<Error> for Refused {
         }
     }
 }
-/// The code that names the cause in a failure document: the provider's first error, else the failure's own.
-pub(super) fn cause(document: &Value) -> &str {
+fn provider_error(document: &Value) -> Option<&Value> {
     document["provider_diagnostics"]
         .as_array()
         .into_iter()
         .flatten()
         .flat_map(|record| record["diagnostics"].as_array().into_iter().flatten())
         .find(|diagnostic| diagnostic["severity"] == "error")
+}
+/// The provider's first error code, or the failure's own.
+pub(super) fn cause(document: &Value) -> &str {
+    provider_error(document)
         .and_then(|diagnostic| diagnostic["code"].as_str())
-        .or(document["diagnostics"][0]["code"].as_str())
+        .or_else(|| {
+            document
+                .pointer("/diagnostics/0/code")
+                .and_then(Value::as_str)
+        })
         .unwrap_or_default()
 }
 /// Add `next` to a failure document: what the caller does about it. `formats` are the format names the
@@ -123,20 +173,38 @@ pub(super) fn advise(document: &mut Value, formats: &[&str]) {
         ("format_feature", _) => {
             json!({"action":"needs_feature","feature":formats.iter().find_map(|name| crate::capabilities::missing_feature(name))})
         }
+        ("sql_unavailable", _) => json!({"action":"needs_feature","feature":"sql"}),
         ("mcp_unavailable", _) => json!({"action":"needs_feature","feature":"mcp"}),
+        ("output_disk_space", _) => json!({"action":"needs_operator"}),
         ("imports_unavailable", _) => json!({"action":"needs_feature","feature":"imports"}),
         ("xml_unavailable", _) => json!({"action":"needs_feature","feature":"xml"}),
-        ("explore_unavailable", _) => json!({"action":"needs_feature","feature":"diagram"}),
+        ("explore_unavailable" | "diagram_unavailable", _) => {
+            json!({"action":"needs_feature","feature":"diagram"})
+        }
+        ("diagram_png_unavailable", _) => json!({"action":"needs_feature","feature":"diagram-png"}),
         ("format_unreadable", _) => {
             json!({"action":"supply_artifact","artifact":"element_list","format":"regen.element-list/1"})
+        }
+        ("chain_evidence", _) => {
+            json!({"action":"fix_input","evidence":"none","command":"regen trace --steps STEPS.json"})
         }
         ("conversion_profile", _) => json!({"action":"supply_artifact","artifact":"candidate"}),
         ("inverse_undeclared", _) => {
             json!({"action":"supply_artifact","artifact":"inverse_candidate"})
         }
         ("result_limit", _) => json!({"action":"select_less"}),
-        ("inline_limit" | "artifact_limit" | "artifact_count" | "mode_served", _) => {
+        ("inline_limit" | "artifact_limit" | "artifact_count" | "reqifz_use_cli", _) => {
             json!({"action":"use_cli"})
+        }
+        ("json_rst_shape" | "json_reqif_shape", _)
+            if let Some(command) = provider_error(document)
+                .and_then(|diagnostic| diagnostic["message"].as_str())
+                .and_then(|m| {
+                    m.strip_prefix("not the requirements view: a table needs a column mapping: ")
+                })
+                .and_then(|m| m.strip_suffix(", then convert the resulting view")) =>
+        {
+            json!({"action":"use_cli","command":command})
         }
         (_, "dependency_incomplete") => json!({"action":"supply_artifact"}),
         (_, "invalid_input" | "unsupported" | "limit_exceeded") => json!({"action":"fix_input"}),
@@ -144,24 +212,22 @@ pub(super) fn advise(document: &mut Value, formats: &[&str]) {
     };
     document["next"] = next;
 }
-/// A run refused because its records exceed the capacity says so in its message and names what carries it:
-/// the compact form, which keeps every record, before the quick mode, which writes none. `next` names the
-/// first the message names, with its command.
+/// Only the conversion's own recovery hint selects quick mode.
 pub(super) fn quicker(document: &mut Value, command: &str) {
-    if document["disposition"] != "limit_exceeded" {
+    if document["disposition"] != "limit_exceeded" && document["disposition"] != "protocol_error" {
         return;
     }
     let message = document["diagnostics"][0]["message"]
         .as_str()
         .unwrap_or_default();
-    let next = if message.contains("--records compact") {
-        json!({"action":"select_less","records":"compact","command":format!("regen {command} --records compact")})
-    } else if message.contains("--mode quick") {
-        json!({"action":"select_less","mode":"quick","command":format!("regen {command} --mode quick")})
-    } else {
-        return;
-    };
-    document["next"] = next;
+    let message = message
+        .strip_suffix(regen_core::diagnostic::SIZE_ADVICE)
+        .unwrap_or(message);
+    if message.ends_with(format_cli::EVIDENCE_HINT)
+        || message.starts_with(format_cli::RECORD_MEMORY_HINT)
+    {
+        document["next"] = json!({"action":"select_less","evidence":"none","command":format!("regen {command} --evidence none")});
+    }
 }
 /// Apply the same byte-only import as the CLI. Inline bindings take their key from the caller,
 /// or the role when not specified; rooted bindings default to their captured logical path.
@@ -348,7 +414,13 @@ pub(super) struct Call<'a> {
     limits: &'a Limits,
     cancel: &'a dyn Cancellation,
     kept: RefCell<Vec<(String, Vec<u8>)>>,
-    stopped: RefCell<Option<Vec<u8>>>,
+    stopped: RefCell<Option<(Vec<u8>, build::ProviderDiagnostics)>>,
+    /// The companion a measuring command built beside its products.
+    companion: RefCell<Option<format_cli::Kept>>,
+    /// Whether the call is a trace, whose product and record are the trace's.
+    tracing: std::cell::Cell<bool>,
+    /// The companion a conversion returns beside its result.
+    pub(super) attachment: Option<Attachment>,
 }
 impl Served for Call<'_> {
     fn capture(&self, name: &str, maximum: u64) -> Result<Vec<u8>> {
@@ -381,12 +453,42 @@ impl Served for Call<'_> {
         self.kept.borrow_mut().extend(
             files
                 .iter()
-                .filter(|(name, ..)| RECORDS.contains(&name.as_str()))
+                .filter(|(name, ..)| {
+                    RECORDS.contains(&name.as_str())
+                        || name.starts_with("members/") && name.ends_with(".metrics.json")
+                })
                 .map(|(name, _, bytes)| (name.clone(), bytes.clone())),
         );
     }
-    fn stopped(&self, record: Vec<u8>, _: Option<String>) {
-        *self.stopped.borrow_mut() = Some(record);
+    fn stopped(&self, record: Vec<u8>, diagnostics: build::ProviderDiagnostics) {
+        *self.stopped.borrow_mut() = Some((record, diagnostics));
+    }
+    fn level(&self, explicit: Option<&str>) -> Result<regen_core::evidence::Level> {
+        level(explicit)
+    }
+    fn companion(&self, kept: format_cli::Kept) {
+        *self.companion.borrow_mut() = Some(kept);
+    }
+    fn traced(&self) -> bool {
+        self.tracing.get()
+    }
+}
+/// The effective level of a call: the explicit argument, else the environment the server read when it started
+/// (the command's own environment where no server started), else none.
+pub(super) fn level(explicit: Option<&str>) -> Result<regen_core::evidence::Level> {
+    regen_core::evidence::Level::resolve(
+        explicit,
+        ENVIRONMENT
+            .get_or_init(|| std::env::var_os(regen_core::evidence::ENVIRONMENT))
+            .as_deref(),
+        None,
+    )
+}
+/// Refuse a removed selection of a measuring tool with the level that replaces it.
+fn removed(arguments: &Value) -> std::result::Result<(), Refused> {
+    match kept_cli::removed("", |name| text(arguments, name).map(str::to_owned), true) {
+        Some((error, next)) => Err(Refused::from(error).next(next)),
+        None => Ok(()),
     }
 }
 impl<'a> Call<'a> {
@@ -405,6 +507,9 @@ impl<'a> Call<'a> {
             cancel,
             kept: RefCell::default(),
             stopped: RefCell::default(),
+            companion: RefCell::default(),
+            tracing: std::cell::Cell::new(false),
+            attachment: None,
         }
     }
     /// Admit one artifact for the role `name`. The name its bytes are served under, where the caller stated it.
@@ -412,6 +517,25 @@ impl<'a> Call<'a> {
         &mut self,
         name: &str,
         artifact: Option<&Value>,
+    ) -> std::result::Result<Option<String>, Refused> {
+        self.take_as(name, artifact, None)
+    }
+
+    fn take_as(
+        &mut self,
+        name: &str,
+        artifact: Option<&Value>,
+        format: Option<&str>,
+    ) -> std::result::Result<Option<String>, Refused> {
+        self.take_limited(name, artifact, format, u64::MAX)
+    }
+
+    fn take_limited(
+        &mut self,
+        name: &str,
+        artifact: Option<&Value>,
+        format: Option<&str>,
+        maximum: u64,
     ) -> std::result::Result<Option<String>, Refused> {
         let Some(artifact) = artifact else {
             return Ok(None);
@@ -438,23 +562,50 @@ impl<'a> Call<'a> {
                 "a supplied artifact holds at most 4 MiB",
             )
         };
+        #[cfg(feature = "reqif")]
+        let packed =
+            format == Some("reqif") && text(artifact, "file").is_some_and(format_cli::packed_path);
+        #[cfg(not(feature = "reqif"))]
+        let packed = {
+            let _ = format;
+            false
+        };
         let (served, bytes) = match (
             text(artifact, "content"),
             text(artifact, "content_base64"),
             text(artifact, "file"),
         ) {
+            (Some(content), None, None) if content.len() as u64 > maximum => {
+                return Err(Error::limit("supplied artifact").into());
+            }
             (Some(content), None, None) => (name.to_owned(), content.as_bytes().to_vec()),
             (None, Some(encoded), None) if encoded.len() > MAX_ARTIFACT.div_ceil(3) * 4 => {
                 return Err(limit());
             }
+            (None, Some(encoded), None)
+                if encoded.len() as u64 / 4 * 3 > maximum.saturating_add(2) =>
+            {
+                return Err(Error::limit("supplied artifact").into());
+            }
             (None, Some(encoded), None) => (name.to_owned(), base64(encoded).ok_or_else(encoding)?),
             // A file is read under the root with the limits of the commands, and named as the commands name it.
+            #[cfg(feature = "reqif")]
+            (None, None, Some(path)) if packed => (
+                path.to_owned(),
+                format_cli::packed::capture(
+                    self.root.ok_or_else(encoding)?,
+                    path,
+                    text(artifact, "sha256"),
+                    self.limits,
+                    self.cancel,
+                )?,
+            ),
             (None, None, Some(path)) => (
                 path.to_owned(),
                 self.root.ok_or_else(encoding)?.capture(
                     path,
-                    self.limits
-                        .stream_bytes
+                    maximum
+                        .min(self.limits.stream_bytes)
                         .min(self.limits.input_resource_bytes),
                 )?,
             ),
@@ -463,7 +614,10 @@ impl<'a> Call<'a> {
         if bytes.len() > MAX_ARTIFACT && artifact.get("file").is_none() {
             return Err(limit());
         }
-        if text(artifact, "sha256").is_some_and(|stated| stated != sha256(&bytes)) {
+        if bytes.len() as u64 > maximum {
+            return Err(Error::limit("supplied artifact").into());
+        }
+        if !packed && text(artifact, "sha256").is_some_and(|stated| stated != sha256(&bytes)) {
             return Err(Refused::new(
                 "artifact_digest",
                 Disposition::InvalidInput,
@@ -491,13 +645,30 @@ impl<'a> Call<'a> {
         name: &str,
         artifact: Option<&Value>,
     ) -> std::result::Result<Option<Vec<u8>>, Refused> {
+        self.taken_as(name, artifact, None)
+    }
+
+    fn taken_as(
+        &mut self,
+        name: &str,
+        artifact: Option<&Value>,
+        format: Option<&str>,
+    ) -> std::result::Result<Option<Vec<u8>>, Refused> {
         Ok(self
-            .take(name, artifact)?
+            .take_as(name, artifact, format)?
             .and_then(|served| self.supplied.remove(&served)))
     }
     /// Run the command these words spell, on the artifacts of the call.
     fn command(&self, words: Vec<String>) -> Result<(Value, u8)> {
         measure_cli::serve(&Args::parse(words)?, self.limits, Some(self))
+    }
+    /// Move the companion the command built to the call's attachment.
+    fn attach(&mut self) {
+        self.attachment = self.companion.take().map(|kept| Attachment {
+            name: kept.name,
+            media: kept.media,
+            bytes: kept.bytes,
+        });
     }
     fn kept(&self, name: &str) -> std::result::Result<Vec<u8>, Refused> {
         let mut kept = self.kept.borrow_mut();
@@ -525,10 +696,8 @@ fn words(command: &str, arguments: &Value, stated: &[(&str, &str)]) -> Vec<Strin
     words
 }
 /// The format names a request states, for a refusal that names the feature one of them needs.
-fn stated(arguments: &Value) -> Vec<&str> {
-    ["from", "to", "format"]
-        .iter()
-        .filter_map(|name| text(arguments, name))
+fn stated(arguments: &Value) -> impl Iterator<Item = &str> {
+    format_cli::stated_formats(["from", "to", "format", "via"].map(|name| text(arguments, name)))
         .chain(
             arguments
                 .get("steps")
@@ -538,11 +707,13 @@ fn stated(arguments: &Value) -> Vec<&str> {
                 .flat_map(|step| [text(step, "from"), text(step, "to")])
                 .flatten(),
         )
-        .collect()
 }
 fn refused(error: Error, arguments: &Value) -> Refused {
     let mut refused = Refused::from(error);
-    advise(&mut refused.document, &stated(arguments));
+    advise(
+        &mut refused.document,
+        &stated(arguments).collect::<Vec<_>>(),
+    );
     refused
 }
 
@@ -625,17 +796,7 @@ const RESOURCES: [(&str, &str, &str); 3] = [
 /// The limits a call runs under, selected as the commands select them: the stated capacity, else large where a
 /// requirements format is named and bounded otherwise. The records state the limits, so both frontends select alike.
 pub(super) fn capacity(arguments: &Value) -> Result<Limits> {
-    let mut words = vec!["measure".to_owned()];
-    if let Some(named) = stated(arguments)
-        .into_iter()
-        .find(|name| format_cli::large_format(name))
-    {
-        words.extend(["--from".to_owned(), named.to_owned()]);
-    }
-    if let Some(name) = text(arguments, "capacity") {
-        words.extend(["--capacity".to_owned(), name.to_owned()]);
-    }
-    format_cli::capacity_limits(&Args::parse(words)?)
+    format_cli::capacity(text(arguments, "capacity"), stated(arguments))
 }
 /// The bound resources the words of a command name, read from the artifacts of the call as the command reads them.
 fn bound(args: &Args, call: &Call<'_>) -> Result<format_cli::BoundResources> {
@@ -643,6 +804,15 @@ fn bound(args: &Args, call: &Call<'_>) -> Result<format_cli::BoundResources> {
         Served::capture(call, name, maximum)
     })
 }
+
+fn measured_format<'a>(arguments: &'a Value, member: &str) -> Option<&'a str> {
+    match member {
+        "source" | "inverse_candidate" => text(arguments, "from"),
+        "candidate" | "reference" => text(arguments, "to"),
+        _ => None,
+    }
+}
+
 /// One transformation through `regen measure`: its metrics record and, where asked, its trace. One that stops
 /// is refused with the failure document the command prints, which carries the record of the stop under `metrics`.
 fn single(
@@ -658,12 +828,12 @@ fn single(
             ("--to", "to"),
             ("--reference-origin", "reference_origin"),
             ("--capacity", "capacity"),
-            ("--records", "records"),
+            ("--evidence", "evidence"),
             ("--conversion", "conversion"),
         ],
     );
+    removed(arguments)?;
     words.extend(["--output", OUTPUT].map(str::to_owned));
-    let mut input = None;
     for (flag, name, member) in [
         ("--input", "input", "source"),
         ("--candidate", "candidate", "candidate"),
@@ -673,10 +843,11 @@ fn single(
     .chain(PAIR)
     .chain(RESOURCES)
     {
-        if let Some(served) = call.take(name, arguments.get(member))? {
-            if member == "source" {
-                input = Some(served.clone());
-            }
+        if let Some(served) = call.take_as(
+            name,
+            arguments.get(member),
+            measured_format(arguments, member),
+        )? {
             words.extend([flag.to_owned(), served]);
         }
     }
@@ -689,9 +860,12 @@ fn single(
     if let Some(maximum) = arguments.get("max_elements").and_then(Value::as_u64) {
         words.extend(["--max-elements".to_owned(), maximum.to_string()]);
     }
-    match call.command(words.clone()) {
+    match call.command(words) {
         Ok(_) => Ok((
-            call.kept("regen-metrics.json")?,
+            {
+                call.attach();
+                call.kept("regen-metrics.json")?
+            },
             if trace {
                 Some(call.kept("regen-trace.json")?)
             } else {
@@ -699,47 +873,14 @@ fn single(
             },
         )),
         Err(error) => {
-            let Some(record) = call.stopped.take() else {
+            let Some((record, provider_diagnostics)) = call.stopped.take() else {
                 return Err(refused(error, arguments));
             };
-            // The command's failure document carries the provider's diagnostics. The served command hands back the
-            // record alone, so the conversion that stopped is run once more for them; a supplied pair ran nothing.
-            let ran = if arguments.get("candidate").is_some() {
-                None
-            } else {
-                let (source, target) = (
-                    format_cli::profile(text(arguments, "from").unwrap_or_default())?,
-                    format_cli::profile(text(arguments, "to").unwrap_or_default())?,
-                );
-                let (bytes, args) = (
-                    input
-                        .and_then(|name| call.supplied.get(&name))
-                        .ok_or_else(internal)?,
-                    Args::parse(words)?,
-                );
-                let named = text(arguments, "conversion")
-                    .map(|named| format_cli::named_conversion(named, source, target))
-                    .transpose()?;
-                Some(
-                    Served::producer(&*call)?
-                        .transform_as(
-                            &args,
-                            bytes,
-                            source,
-                            target,
-                            named,
-                            &bound(&args, call)?.context([Some(source), Some(target)]),
-                            call.limits,
-                        )
-                        .err()
-                        .ok_or_else(internal)?,
-                )
-            };
             Err(Refused::stopped(
-                &ran.unwrap_or_else(|| build::EvaluationFailure {
+                &build::EvaluationFailure {
                     error,
-                    provider_diagnostics: build::ProviderDiagnostics::default(),
-                }),
+                    provider_diagnostics,
+                },
                 Some(&record),
                 call.limits,
             ))
@@ -762,6 +903,7 @@ pub(super) fn measured(arguments: &Value, call: &mut Call<'_>) -> Outcome {
 /// `regen measure --cases`: the manifest is written here from the stated cases, and the command freezes,
 /// checks and measures the population as it does for a manifest on disk.
 pub(super) fn cases(arguments: &Value, call: &mut Call<'_>) -> Outcome {
+    removed(arguments)?;
     let mut listed = Vec::new();
     for case in arguments
         .get("cases")
@@ -772,7 +914,11 @@ pub(super) fn cases(arguments: &Value, call: &mut Call<'_>) -> Outcome {
         let id = text(case, "id").ok_or_else(invalid)?;
         // A case without a source is not supplied: the command counts it as missing, and it stays in the population.
         let input = call
-            .take(&format!("cases/{id}/input"), case.get("source"))?
+            .take_as(
+                &format!("cases/{id}/input"),
+                case.get("source"),
+                text(arguments, "from"),
+            )?
             .unwrap_or_else(|| format!("cases/{id}/input"));
         let mut entry = json!({"id":id,"input":input});
         // What a case supplies, under the member the manifest names it by.
@@ -784,7 +930,11 @@ pub(super) fn cases(arguments: &Value, call: &mut Call<'_>) -> Outcome {
             ("rule_trace", "rule_trace"),
             ("inverse_candidate", "inverse_candidate"),
         ] {
-            if let Some(served) = call.take(&format!("cases/{id}/{name}"), case.get(member))? {
+            if let Some(served) = call.take_as(
+                &format!("cases/{id}/{name}"),
+                case.get(member),
+                measured_format(arguments, member),
+            )? {
                 entry[name] = json!(served);
             }
         }
@@ -818,7 +968,7 @@ pub(super) fn cases(arguments: &Value, call: &mut Call<'_>) -> Outcome {
             ("--reference-origin", "reference_origin"),
             ("--expect-population", "expect_population"),
             ("--capacity", "capacity"),
-            ("--records", "records"),
+            ("--evidence", "evidence"),
             ("--conversion", "conversion"),
         ],
     );
@@ -840,11 +990,65 @@ pub(super) fn cases(arguments: &Value, call: &mut Call<'_>) -> Outcome {
     }
     call.command(words)
         .map_err(|error| refused(error, arguments))?;
-    Ok((call.kept("regen-metrics-set.json")?, 0))
+    call.attach();
+    let set = call.kept("regen-metrics-set.json")?;
+    let reply = set_reply(&set, |id| {
+        call.kept(&format!("members/{id}.metrics.json"))
+            .map_err(|refused| Error::invalid("internal_result", refused.document.to_string()))
+    })
+    .ok()
+    .ok_or_else(internal)?;
+    Ok((reply, 0))
+}
+/// The set and every measured member's result, as `regen measure --cases` delivers them: `regen.mcp-measure-set/1`
+/// with the set and, in the set's order, each member with a record and that record byte for byte. What the tool
+/// returns and what the command prints for a view of its products.
+pub(super) fn set_reply(
+    set: &[u8],
+    mut member: impl FnMut(&str) -> Result<Vec<u8>>,
+) -> Result<Vec<u8>> {
+    let listed: Value = serde_json::from_slice(set).map_err(|error| {
+        Error::invalid("internal_result", format!("the set is not JSON: {error}"))
+    })?;
+    let mut reply = br#"{"format":"regen.mcp-measure-set/1","metrics_set":"#.to_vec();
+    reply.extend_from_slice(set);
+    reply.extend_from_slice(br#","members":["#);
+    let mut first = true;
+    for member_of_set in listed
+        .get("members")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|listed| listed.get("record_sha256").is_some_and(Value::is_string))
+    {
+        let id = member_of_set
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Error::missing("set member id"))?;
+        let record = member(id)?;
+        if !first {
+            reply.push(b',');
+        }
+        first = false;
+        reply.extend_from_slice(br#"{"id":"#);
+        reply.extend_from_slice(&serde_json::to_vec(id).map_err(|error| {
+            Error::invalid(
+                "internal_result",
+                format!("the id cannot be encoded: {error}"),
+            )
+        })?);
+        reply.extend_from_slice(br#","metrics":"#);
+        reply.extend_from_slice(&record);
+        reply.push(b'}');
+    }
+    reply.extend_from_slice(b"]}");
+    Ok(reply)
 }
 /// `regen trace`: the element trace of one transformation, as `regen measure --trace` installs it, or of a chain of steps.
 pub(super) fn traced(arguments: &Value, call: &mut Call<'_>) -> Outcome {
+    removed(arguments)?;
     let Some(steps) = arguments.get("steps").and_then(Value::as_array) else {
+        call.tracing.set(true);
         return Ok((single(arguments, call, true)?.1.ok_or_else(internal)?, 0));
     };
     if ["from", "to", "source", "candidate", "inverse", "conversion"]
@@ -857,7 +1061,10 @@ pub(super) fn traced(arguments: &Value, call: &mut Call<'_>) -> Outcome {
     chain(steps, arguments, call)
         .map(|record| (record, 0))
         .map_err(|mut refused| {
-            advise(&mut refused.document, &stated(arguments));
+            advise(
+                &mut refused.document,
+                &stated(arguments).collect::<Vec<_>>(),
+            );
             refused
         })
 }
@@ -871,11 +1078,8 @@ fn chain(
         .get("max_elements")
         .and_then(Value::as_u64)
         .map_or(trace::DEFAULT_MAX_ELEMENTS, |maximum| maximum as usize);
-    let mut words = words(
-        "measure",
-        arguments,
-        &[("--capacity", "capacity"), ("--records", "records")],
-    );
+    let level = level(text(arguments, "evidence"))?;
+    let mut words = words("measure", arguments, &[("--capacity", "capacity")]);
     for (flag, name, member) in RESOURCES {
         if let Some(served) = call.take(name, arguments.get(member))? {
             words.extend([flag.to_owned(), served]);
@@ -883,6 +1087,19 @@ fn chain(
     }
     let (limits, cancel, plain) = (call.limits, call.cancel, Args::parse(words)?);
     let resources = bound(&plain, call)?;
+    if level.name == "complete" {
+        Served::producer(&*call)?;
+    }
+    let producer = measure_cli::Producer {
+        complete: (level.name == "complete")
+            .then(|| call.producer.get())
+            .flatten(),
+        summary: level.name == "summary",
+        trace: true,
+        cancel,
+    };
+    // Which step supplied its own source or candidate: the bindings and options of the chain's record.
+    let mut supplied: Vec<[bool; 2]> = Vec::new();
     let broken = || {
         Refused::new(
             "chain_broken",
@@ -893,7 +1110,12 @@ fn chain(
     // The input, then what each step wrote; and each step's formats, mode and, where it ran, its native records.
     let (mut bytes, mut ran) = (
         Vec::<Vec<u8>>::new(),
-        Vec::<(Profile, Profile, &'static str, Option<Stage>)>::new(),
+        Vec::<(
+            Profile,
+            Profile,
+            &'static str,
+            Option<measure_cli::Conversion>,
+        )>::new(),
     );
     for step in steps {
         let (source, target) = (
@@ -901,7 +1123,7 @@ fn chain(
             format_cli::profile(text(step, "to").unwrap_or_default())?,
         );
         let mode = format_cli::conversion_mode(source, target)?;
-        let stated = call.taken("source", step.get("source"))?;
+        let stated = call.taken_as("source", step.get("source"), text(step, "from"))?;
         match (ran.last(), stated) {
             (None, Some(first)) => bytes.push(first),
             (None, None) => return Err(invalid()),
@@ -917,23 +1139,28 @@ fn chain(
                 }
             }
         }
+        supplied.push([ran.is_empty(), step.get("candidate").is_some()]);
         let entering = bytes.last().ok_or_else(internal)?;
-        let (output, stage) = match call.taken("candidate", step.get("candidate"))? {
-            Some(candidate) => (candidate, None),
-            None => {
-                let stage = Served::producer(&*call)?
-                    .transform_in(
-                        &plain,
-                        entering,
-                        source,
-                        target,
-                        &resources.context([Some(source), Some(target)]),
-                        limits,
-                    )
-                    .map_err(|failure| Refused::stopped(&failure, None, limits))?;
-                (stage.result.clone(), Some(stage))
-            }
-        };
+        let (output, stage) =
+            match call.taken_as("candidate", step.get("candidate"), text(step, "to"))? {
+                Some(candidate) => (candidate, None),
+                None => {
+                    regen_formats::source::check_cancel(cancel)?;
+                    let stage = producer
+                        .transform(
+                            &plain,
+                            entering,
+                            source,
+                            target,
+                            None,
+                            &resources.context([Some(source), Some(target)]),
+                            limits,
+                            None,
+                        )
+                        .map_err(|failure| Refused::stopped(&failure, None, limits))?;
+                    (stage.result().to_vec(), Some(stage))
+                }
+            };
         ran.push((source, target, mode, stage));
         bytes.push(output);
     }
@@ -972,68 +1199,29 @@ fn chain(
     };
     let (mut layers, mut measured) = (Vec::new(), Vec::new());
     for (index, (source, target, mode, stage)) in ran.iter().enumerate() {
-        let (id, records) = (
-            format!("step-{}", index + 1),
-            [
-                "dispositions",
-                "provenance",
-                "inventory",
-                "source-units",
-                "output-units",
-            ]
-            .map(|record| format!("steps/{}/format-{record}.json", index + 1)),
-        );
-        // A step whose records are compact is read with the unit tables its rows refer to.
-        let units =
-            stage
-                .as_ref()
-                .and_then(|stage| stage.units.as_ref())
-                .map(|(source, output)| {
-                    [
-                        Retained {
-                            id: &records[3],
-                            bytes: source,
-                        },
-                        Retained {
-                            id: &records[4],
-                            bytes: output,
-                        },
-                    ]
-                });
-        let run = stage.as_ref().map(|stage| Run {
-            dispositions: Retained {
-                id: &records[0],
-                bytes: &stage.dispositions,
+        let id = format!("step-{}", index + 1);
+        let subject = &Subject {
+            id: &id,
+            label: if source == target {
+                "Normalize"
+            } else {
+                "Convert"
             },
-            provenance: Retained {
-                id: &records[1],
-                bytes: &stage.provenance,
-            },
-            inventory: Some(Retained {
-                id: &records[2],
-                bytes: &stage.inventory,
-            }),
-        });
-        let step = measure::conversion_with(
-            &Subject {
-                id: &id,
-                label: if source == target {
-                    "Normalize"
-                } else {
-                    "Convert"
-                },
-                conversion: mode,
-                operation: "serialize",
-                source: layer(index),
-                target: Some(layer(index + 1)),
-                target_profile: None,
-            },
-            run.as_ref(),
-            units.as_ref(),
-            &resources.context([Some(*source), Some(*target)]),
-            limits,
-            cancel,
-        )?;
+            conversion: mode,
+            operation: "serialize",
+            source: layer(index),
+            target: Some(layer(index + 1)),
+            target_profile: None,
+        };
+        let context = resources.context([Some(*source), Some(*target)]);
+        let step = match stage {
+            Some(stage) => stage.measure(subject, &context, limits, cancel),
+            None => measure::conversion_in(subject, None, &context, limits, cancel),
+        }
+        .map_err(|mut error| {
+            format_cli::population_hint(&mut error, limits, regen_formats::source::take_refusal());
+            error
+        })?;
         if index == 0 {
             layers.push(step.source);
         }
@@ -1051,155 +1239,442 @@ fn chain(
         layers,
         measured,
     )?;
-    let record = trace::reduce(&complete, maximum, trace::DEFAULT_PER_STRATUM)?.to_bytes()?;
+    let record = measure_cli::product::trace(&trace::reduce(
+        &complete,
+        maximum,
+        trace::DEFAULT_PER_STRATUM,
+    )?)?;
     if record.len() > 4 << 20 {
         return Err(Error::limit("the element trace exceeds 4 MiB; lower max_elements").into());
     }
+    // The chain's record: the trace in bare `main`, each step that ran in its own layer.
+    let mut recorded = kept_cli::Recorded {
+        operation: "regen.trace",
+        ..Default::default()
+    };
+    let mut steps_option = Vec::new();
+    for (index, ((source, target, _, stage), [first, candidate])) in
+        ran.iter().zip(&supplied).enumerate()
+    {
+        let mut entry = json!({"from":format_cli::format_name(*source).unwrap_or(source.id()),
+            "to":format_cli::format_name(*target).unwrap_or(target.id())});
+        if *first {
+            let key = format!("steps/{index}/source");
+            if let Some(data) = bytes.get(index) {
+                recorded.inputs.push(("source".into(), key.clone(), data));
+            }
+            kept_cli::put(&mut entry, "source", json!(["source", key]));
+        }
+        if *candidate {
+            let key = format!("steps/{index}/candidate");
+            if let Some(data) = bytes.get(index + 1) {
+                recorded.inputs.push(("source".into(), key.clone(), data));
+            }
+            kept_cli::put(&mut entry, "candidate", json!(["source", key]));
+        }
+        if index == 0 {
+            recorded.tally = stage.as_ref().and_then(measure_cli::Conversion::tally);
+        }
+        if let Some(stage) = stage.as_ref().and_then(measure_cli::Conversion::record) {
+            if recorded.counted.is_none() && index == 0 {
+                recorded.counted = Some(recorded.stages.len());
+            }
+            recorded.stages.push(kept_cli::Converted {
+                stage: format!("layer/{index}/forward"),
+                run: stage,
+                output: Some(format_cli::destination(*target).to_owned()),
+            });
+        }
+        steps_option.push(entry);
+    }
+    recorded.options.push(("steps", Value::Array(steps_option)));
+    recorded.options.push(("max_elements", json!(maximum)));
+    for ((name, role), bytes) in [
+        ("needs_config", "configuration"),
+        ("mapping", "configuration"),
+        ("loss", "policy"),
+    ]
+    .into_iter()
+    .zip(resources.supplied())
+    {
+        if let Some(bytes) = bytes {
+            recorded.input(role, name, bytes);
+            recorded.file(name, role, name);
+        }
+    }
+    recorded.output("trace", "regen-trace.json", &record);
+    recorded.retained.push(kept_cli::Retained {
+        stage: "main".into(),
+        path: "regen-trace.json".into(),
+        role: "trace",
+        key: "regen-trace.json".into(),
+        bytes: &record,
+    });
+    let companion = producer.companion(&level, &recorded, limits)?;
+    drop(recorded);
+    call.attachment = companion.map(|kept| Attachment {
+        name: kept.name,
+        media: kept.media,
+        bytes: kept.bytes,
+    });
     Ok(record)
 }
-/// `regen convert` and, with `to` equal to `from`, `regen normalize`, without installation: the output the
-/// command writes, inline, and the format records it installs beside it, each by digest and in full: the
-/// inventory, the dispositions and the provenance, and for a run whose records are compact the two unit tables.
-/// The record is `regen.conversion/1`; its summary leaves the records out and keeps their digests.
+fn inline_conversion_limit() -> Refused {
+    Refused::new(
+        "inline_limit",
+        Disposition::LimitExceeded,
+        "the output exceeds 64 KiB and is not returned inline; the command installs it",
+    )
+}
+
+#[cfg(feature = "jsonl")]
+#[derive(Default)]
+struct InlineConversion {
+    bytes: Vec<u8>,
+    overflowed: bool,
+}
+
+#[cfg(feature = "jsonl")]
+impl Write for InlineConversion {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > MAX_INLINE - self.bytes.len() {
+            self.overflowed = true;
+            return Err(io::Error::other(
+                "conversion exceeds the inline output limit",
+            ));
+        }
+        self.bytes.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn inline_output(target: Profile, bytes: &[u8], digest: &str) -> Value {
+    let content = match std::str::from_utf8(bytes) {
+        Ok(content) => ("content", json!(content)),
+        Err(_) => ("content_base64", json!(encode64(bytes))),
+    };
+    json!({"id":format_cli::destination(target),"profile":target.id(),"media_type":format_cli::media(target),
+        "bytes":bytes.len(),"sha256":digest,content.0:content.1})
+}
+
+fn convert_chain(
+    chain: &regen_formats::route::chain::Chain,
+    arguments: &Value,
+    call: &mut Call<'_>,
+    level: &regen_core::evidence::Level,
+) -> std::result::Result<Vec<u8>, Refused> {
+    let source = arguments.get("source").ok_or_else(invalid)?;
+    let strict = set(arguments, "strict");
+    conversion_chain::options(
+        chain,
+        RESOURCES.map(|(_, _, member)| arguments.get(member).is_some()),
+        strict,
+        text(source, "file"),
+        None,
+    )?;
+    let budget = conversion_chain::budget(chain, call.limits);
+    let limits = &budget.working;
+    let mut files = [None, None, None];
+    for (slot, (_, name, member)) in files.iter_mut().zip(RESOURCES) {
+        if let Some(key) = call.take_limited(
+            name,
+            arguments.get(member),
+            None,
+            limits.control_bytes.min(limits.memory_bytes / 8),
+        )? {
+            *slot = Some(call.supplied.remove(&key).ok_or_else(internal)?);
+        }
+    }
+    let bound = format_cli::BoundResources::supplied_chain(files, strict);
+    let maximum = conversion_chain::input_limit(chain, &bound, limits)?;
+    regen_formats::source::check_cancel(call.cancel)?;
+    let name = call
+        .take_limited("input", Some(source), None, maximum)?
+        .ok_or_else(invalid)?;
+    let input = call.supplied.remove(&name).ok_or_else(internal)?;
+    let mut product = conversion_chain::execute(chain, input, &bound, budget, call.cancel)
+        .map_err(|failure| Refused {
+            code: error_code(&failure.cause),
+            document: failure.document,
+        })?;
+    if product.bytes.len() > MAX_INLINE {
+        return Err(inline_conversion_limit());
+    }
+    let (from, to) = chain.endpoints();
+    let digest = sha256(&product.bytes);
+    conversion_chain::complete(&mut product.record, to, product.bytes.len(), &digest);
+    let original = product.record.pointer("/layers/0").ok_or_else(internal)?;
+    let mut head = json!({"format":CONVERSION_FORMAT,"conversion":"chain","from":arguments["from"],"to":arguments["to"],
+        "input":{"id":name,"profile":from.id(),"media_type":format_cli::media(from),"bytes":original["bytes"],"sha256":original["sha256"]},
+        "output":inline_output(to,&product.bytes,&digest),"evidence":{"level":level.name,"origin":level.origin.as_str()}});
+    kept_cli::put(&mut head, "chain", product.record);
+    #[cfg(feature = "sql")]
+    if let Some(summary) = product.sql {
+        kept_cli::put(&mut head, "sql", summary);
+    }
+    encoded(&head)
+}
+
+/// Return the converted bytes inline and attach any requested evidence companion.
 pub(super) fn convert(arguments: &Value, call: &mut Call<'_>) -> Outcome {
+    let command = format_cli::conversion_command(
+        text(arguments, "from").unwrap_or_default(),
+        text(arguments, "to").unwrap_or_default(),
+        arguments.get("conversion").is_some() || arguments.get("via").is_some(),
+    );
     let run = |call: &mut Call<'_>| -> std::result::Result<Vec<u8>, Refused> {
+        // The removed selections name the level that replaces them.
+        for (member, replacement) in [("mode", None), ("records", Some("complete"))] {
+            if let Some(value) = text(arguments, member) {
+                let replacement =
+                    replacement.unwrap_or(if value == "quick" { "none" } else { "complete" });
+                let refused: Refused = Error::invalid(
+                    "removed_option",
+                    format!("{member} was removed in 2.1: evidence {replacement} replaces it"),
+                )
+                .into();
+                return Err(
+                    refused.next(json!({"action":"replace_option","option":member,
+                    "replacement":format!("evidence {replacement}")})),
+                );
+            }
+        }
         let (from, to) = (
             text(arguments, "from").ok_or_else(invalid)?,
             text(arguments, "to").ok_or_else(invalid)?,
         );
         let (source, target) = (format_cli::profile(from)?, format_cli::profile(to)?);
-        // A conversion its two formats do not select alone is named, as `convert --conversion` names it.
-        let named = text(arguments, "conversion")
-            .map(|named| format_cli::named_conversion(named, source, target))
-            .transpose()?;
-        // The quick mode writes no per-unit records. This operation returns them, and the producer writes them always.
-        if text(arguments, "mode") == Some("quick") {
+        let via = text(arguments, "via");
+        #[cfg(feature = "reqif")]
+        if via.is_none()
+            && source == Profile::Reqif
+            && arguments
+                .get("source")
+                .and_then(|artifact| text(artifact, "file"))
+                .is_some_and(format_cli::packed_path)
+        {
             return Err(Refused::new(
-                "mode_served",
+                "reqifz_use_cli",
                 Disposition::Unsupported,
-                "this operation runs the full mode and returns its per-unit records; the quick mode runs through the command",
+                "use regen convert or regen normalize for a .reqifz archive; MCP cannot install its attachments",
             ));
         }
-        let mode = match named {
-            Some(mode) => mode,
-            None => format_cli::conversion_mode(source, target)?,
+        let plan = conversion_chain::select(source, target, text(arguments, "conversion"), via)?;
+        let level = conversion_chain::level(via, level(text(arguments, "evidence")))?;
+        let route = match plan {
+            conversion_chain::Plan::Direct(route) => route,
+            conversion_chain::Plan::Via(chain) => {
+                return convert_chain(&chain, arguments, call, &level);
+            }
         };
+        let (mode, ..) = route.key();
         let name = call
             .take("input", arguments.get("source"))?
             .ok_or_else(invalid)?;
         let mut words = words(
-            if source == target {
-                "normalize"
-            } else {
-                "convert"
-            },
+            command,
             arguments,
-            &[
-                ("--capacity", "capacity"),
-                ("--records", "records"),
-                ("--conversion", "conversion"),
-            ],
+            &[("--capacity", "capacity"), ("--conversion", "conversion")],
         );
         for (flag, name, member) in RESOURCES {
             if let Some(served) = call.take(name, arguments.get(member))? {
                 words.extend([flag.to_owned(), served]);
             }
         }
+        #[cfg(feature = "sql")]
+        if set(arguments, "strict") {
+            words.push("--strict".into());
+        }
         let (limits, args) = (call.limits, Args::parse(words)?);
+        #[cfg(feature = "sql")]
+        sql::options(&args, source, target, mode)?;
         let resources = bound(&args, call)?;
         let input = call.supplied.get(&name).ok_or_else(internal)?;
-        let stage = Served::producer(&*call)?
-            .transform_as(
-                &args,
-                input,
+        let destination = format_cli::destination(target);
+        let context = resources.context([Some(source), Some(target)]);
+        #[cfg(feature = "sql")]
+        let sql_summary;
+        let (result, companion) = if level.recording.is_none() {
+            #[cfg(feature = "sql")]
+            sql::admit_input(source, target, input.len(), limits)?;
+            #[cfg(feature = "sql")]
+            let codec = sql::Codec::default();
+            #[cfg(feature = "sql")]
+            let context = regen_formats::Context {
+                sql: regen_formats::sql::Context {
+                    codec: Some(&codec),
+                    ..context.sql
+                },
+                ..context
+            };
+            let _ = regen_formats::source::take_refusal();
+            let _ = regen_formats::source::take_refused_admission();
+            let refuse = |error| {
+                let (cause, document) = format_cli::plain::refusal(error, limits, None);
+                Refused {
+                    document,
+                    code: error_code(&cause),
+                }
+            };
+            let tree = || {
+                regen_formats::convert_plain(
+                    mode,
+                    source,
+                    target,
+                    input,
+                    &context,
+                    limits,
+                    call.cancel,
+                    true,
+                )
+                .map_err(refuse)
+            };
+            #[cfg(feature = "jsonl")]
+            let result = if let Some(regen_formats::route::Plain::Records(route)) = route.plain() {
+                let mut output = InlineConversion::default();
+                let converted =
+                    route.convert(input.as_slice(), &mut output, true, limits, call.cancel);
+                if output.overflowed {
+                    return Err(inline_conversion_limit());
+                }
+                converted.map_err(refuse)?;
+                output.bytes
+            } else {
+                tree()?
+            };
+            #[cfg(not(feature = "jsonl"))]
+            let result = tree()?;
+            #[cfg(feature = "sql")]
+            {
+                sql_summary = codec.summary.into_inner();
+            }
+            (result, None)
+        } else {
+            let at = format_cli::At {
+                renderer: Served::producer(&*call)?.renderer(),
+                args: &args,
+                level: &level,
                 source,
                 target,
-                named,
-                &resources.context([Some(source), Some(target)]),
-                limits,
-            )
-            .map_err(|failure| Refused::stopped(&failure, None, limits))?;
-        if stage.result.len() > MAX_INLINE {
-            return Err(Refused::new(
-                "inline_limit",
-                Disposition::LimitExceeded,
-                "the output exceeds 64 KiB and is not returned inline; the command installs it",
-            ));
+                mode,
+                destination,
+                bound: context,
+            };
+            let converted = at
+                .convert(input, limits)
+                .map_err(|failure| Refused::stopped(&failure, None, limits))?;
+            let result = converted
+                .evaluation
+                .generation
+                .get("result")
+                .ok_or_else(internal)?
+                .read_bytes(limits.output_bytes, &NeverCancel)?
+                .into_owned();
+            #[cfg(feature = "sql")]
+            {
+                let mut report = converted.report;
+                sql_summary = report.pointer_mut("/convenience/sql").map(Value::take);
+            }
+            (result, converted.companion)
+        };
+        if result.len() > MAX_INLINE {
+            return Err(inline_conversion_limit());
         }
-        let mut output = json!({"id":format_cli::destination(target),"profile":target.id(),"media_type":format_cli::media(target),"bytes":stage.result.len(),"sha256":sha256(&stage.result)});
-        match std::str::from_utf8(&stage.result) {
-            Ok(content) => output["content"] = json!(content),
-            Err(_) => output["content_base64"] = json!(encode64(&stage.result)),
-        }
+        let output = inline_output(target, &result, &sha256(&result));
+        let evidence = match &companion {
+            Some(kept) => json!({"level":level.name,"origin":level.origin.as_str(),
+                "companion":{"id":kept.name,"media_type":kept.media,"bytes":kept.bytes.len(),"sha256":sha256(&kept.bytes)}}),
+            None => json!({"level":level.name,"origin":level.origin.as_str()}),
+        };
         let head = json!({"format":CONVERSION_FORMAT,"conversion":mode,"from":from,"to":to,
-            "input":{"id":name,"profile":source.id(),"media_type":format_cli::media(source),"bytes":input.len(),"sha256":sha256(input)},"output":output});
-        // Each format record enters as its own bytes, so what is returned is what the command installs.
-        let mut record = encoded(&head)?;
-        record.pop();
-        record.extend_from_slice(br#","records":{"#);
-        let mut installed = vec![
-            ("inventory", "format-inventory.json", &stage.inventory),
-            (
-                "dispositions",
-                "format-dispositions.json",
-                &stage.dispositions,
-            ),
-            ("provenance", "format-provenance.json", &stage.provenance),
-        ];
-        // A run whose records are compact also writes the unit tables its dispositions and provenance refer to.
-        if let Some((source, output)) = &stage.units {
-            installed.extend([
-                ("source_units", "format-source-units.json", source),
-                ("output_units", "format-output-units.json", output),
-            ]);
-        }
-        for (index, (member, id, bytes)) in installed.into_iter().enumerate() {
-            if index > 0 {
-                record.push(b',');
+            "input":{"id":name,"profile":source.id(),"media_type":format_cli::media(source),"bytes":input.len(),"sha256":sha256(input)},
+            "output":output,"evidence":evidence});
+        // A dump conversion also returns what it omitted and the rules it used.
+        #[cfg(feature = "sql")]
+        let head = match (head, sql_summary) {
+            (Value::Object(mut members), Some(summary)) => {
+                members.insert("sql".into(), summary);
+                Value::Object(members)
             }
-            let whole = !bytes.contains(&b'\n')
-                && serde_json::from_slice::<serde::de::IgnoredAny>(bytes).is_ok();
-            let mut entry = encoded(&json!({"id":id,"bytes":bytes.len(),"sha256":sha256(bytes)}))?;
-            entry.pop();
-            record.extend(encoded(&json!(member))?);
-            record.push(b':');
-            record.extend(entry);
-            if whole {
-                record.extend_from_slice(br#","record":"#);
-                record.extend_from_slice(bytes);
-            } else {
-                record.extend_from_slice(br#","content":"#);
-                record.extend(encoded(&json!(String::from_utf8_lossy(bytes)))?);
-            }
-            record.push(b'}');
-        }
-        record.extend_from_slice(b"}}");
-        Ok(record)
+            (head, _) => head,
+        };
+        call.attachment = companion.map(|kept| Attachment {
+            name: kept.name,
+            media: kept.media,
+            bytes: kept.bytes,
+        });
+        encoded(&head)
     };
     run(call).map(|record| (record, 0)).map_err(|mut refused| {
-        advise(&mut refused.document, &stated(arguments));
-        let command = if text(arguments, "from") == text(arguments, "to") {
-            "normalize"
-        } else {
-            "convert"
-        };
-        quicker(&mut refused.document, command);
-        // The full mode stopped at a limit of its capacity: its per-unit records cost several hundred bytes a typed value.
-        // The command runs the same conversion without them, and installs an output of any size.
-        if refused.document["disposition"] == "limit_exceeded"
-            && refused.document["next"]["action"] == "fix_input"
+        if refused
+            .document
+            .pointer("/next/action")
+            .and_then(Value::as_str)
+            != Some("replace_option")
         {
-            refused.document["next"] =
-                json!({"action":"use_cli","command":format!("regen {command} --mode quick")});
-        }
-        // What only the command does is named with the option that does it.
-        if cause(&refused.document) == "mode_served" {
-            refused.document["next"]["command"] = json!(format!("regen {command} --mode quick"));
+            let formats: Vec<_> = stated(arguments).collect();
+            advise(&mut refused.document, &formats);
+            if arguments.get("conversion").is_none() {
+                conversion_chain::advise(
+                    &mut refused.document,
+                    &formats,
+                    arguments.get("via").is_some(),
+                );
+            }
+            quicker(&mut refused.document, command);
         }
         refused
     })
 }
 
+/// Form the view of a measurement's products, as the command prints it, before they are installed: a view
+/// the products cannot answer is refused while nothing has changed. No view was asked for: nothing to check.
+pub(super) fn measure_view(
+    files: &[(String, &'static str, Vec<u8>)],
+    view: &views::View,
+    limits: &Limits,
+) -> Result<Vec<u8>> {
+    let file = |name: &str| {
+        files
+            .iter()
+            .find(|(path, ..)| path == name)
+            .map(|(.., bytes)| &bytes[..])
+    };
+    let (record, operation) = match (
+        file("regen-metrics-set.json"),
+        file("regen-metrics.json"),
+        file("regen-trace.json"),
+    ) {
+        (Some(set), ..) => (
+            set_reply(set, |id| {
+                file(&format!("members/{id}.metrics.json"))
+                    .map(<[u8]>::to_vec)
+                    .ok_or_else(|| Error::missing("set member record"))
+            })?,
+            "regen.measure-set",
+        ),
+        (None, Some(metrics), Some(trace)) => (
+            [
+                &br#"{"format":"regen.mcp-measure/1","metrics":"#[..],
+                metrics,
+                &br#","trace":"#[..],
+                trace,
+                &b"}"[..],
+            ]
+            .concat(),
+            "regen.measure",
+        ),
+        (None, Some(metrics), None) => (metrics.to_vec(), "regen.measure"),
+        _ => return Err(Error::missing("measurement product for view")),
+    };
+    let mut bytes = views::of(&record, view, operation, limits)?;
+    bytes.push(b'\n');
+    Ok(bytes)
+}
 /// The commands of the operations a server also reaches. On the command line their `--json` failure document carries `next`.
 pub(super) const COMMANDS: [&str; 10] = [
     "requirement-set",
@@ -1231,15 +1706,18 @@ fn frontend(args: &Args, run: fn(&Args) -> Result<(CliOutput, u8)>) -> Result<(C
     use crate::views::{self, Detail, View};
     let viewed = VIEWED.contains(&args.command.as_str());
     let asked = viewed && (args.values.contains_key("--detail") || !args.selected.is_empty());
-    let formats: Vec<&str> = ["--from", "--to", "--format"]
-        .iter()
-        .filter_map(|flag| args.values.get(*flag).map(String::as_str))
-        .collect();
+    let formats: Vec<_> = format_cli::command_formats(args).collect();
     let limits = Limits::bounded();
     // With --json a refusal is its document on standard output; without, the error as every command prints it.
     let advised = |mut document: Value, code: u8| {
-        if args.command != "map" || document.get("next").is_none() {
+        // A removed option's refusal names its replacement; nothing replaces that.
+        let replaced =
+            document.pointer("/next/action").and_then(Value::as_str) == Some("replace_option");
+        if !replaced && (args.command != "map" || document.get("next").is_none()) {
             advise(&mut document, &formats);
+        }
+        if args.command == "convert" && !args.values.contains_key("--conversion") {
+            conversion_chain::advise(&mut document, &formats, args.values.contains_key("--via"));
         }
         if matches!(args.command.as_str(), "convert" | "normalize") {
             quicker(&mut document, &args.command);
@@ -1260,6 +1738,7 @@ fn frontend(args: &Args, run: fn(&Args) -> Result<(CliOutput, u8)>) -> Result<(C
             Detail::Full,
         )?;
         let mut plain = Args {
+            rendering: args.rendering.clone(),
             command: args.command.clone(),
             values: args.values.clone(),
             selected: if viewed {
@@ -1290,15 +1769,35 @@ fn frontend(args: &Args, run: fn(&Args) -> Result<(CliOutput, u8)>) -> Result<(C
                 printed(&whole(&record)?, "regen.capabilities", code)
             }
             "trace" => match crate::trace_cli::run(&plain)? {
-                Ok((record, code)) => printed(&record, "regen.trace", code),
-                Err(refused) => {
-                    eprintln!(
-                        "regen: {}: {}",
-                        refused.code(),
-                        refused.document["diagnostics"][0]["message"]
-                            .as_str()
-                            .unwrap_or_default()
-                    );
+                (Ok((record, code)), pending) => {
+                    // The view is formed first; the companion is installed only for a product that is printed.
+                    let product = printed(&record, "regen.trace", code)?;
+                    pending.finish()?;
+                    Ok(product)
+                }
+                (Err(refused), _) => {
+                    if !args.json {
+                        let top = refused
+                            .document
+                            .pointer("/diagnostics/0/message")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default();
+                        if let Some(inner) = provider_error(&refused.document) {
+                            notice!(
+                                "regen: trace: {}: {}",
+                                refused.code(),
+                                inner["message"].as_str().unwrap_or_default()
+                            );
+                        }
+                        notice!(
+                            "regen: {}: {top}",
+                            refused
+                                .document
+                                .pointer("/diagnostics/0/code")
+                                .and_then(Value::as_str)
+                                .unwrap_or("trace")
+                        );
+                    }
                     Ok((
                         if args.json {
                             CliOutput::Json(refused.document)
@@ -1323,67 +1822,25 @@ fn frontend(args: &Args, run: fn(&Args) -> Result<(CliOutput, u8)>) -> Result<(C
             },
             "measure" if asked => {
                 plain.json = true;
-                let (CliOutput::Json(report), code) = run(&plain)? else {
-                    return Err(Error::invalid(
-                        "internal_result",
-                        "the command reported nothing",
-                    ));
-                };
+                // The products are viewed before anything is installed: a selector they do not answer refuses
+                // the command and leaves the output as it was.
+                let mut prepared = Vec::new();
+                let (report, code) = measure_cli::measure_command(
+                    &plain,
+                    &format_cli::capacity_limits(&plain)?,
+                    None,
+                    Some((&view, &mut prepared)),
+                )?;
                 if report["transformation"] == "not_accepted" {
                     return Ok(advised(report, code));
                 }
                 if code != 0 {
                     return Ok((CliOutput::Json(report), code));
                 }
-                let set = plain.values.contains_key("--cases");
-                let (mut record, stated) = if set {
-                    (
-                        whole(&report["metrics_set"])?,
-                        &report["metrics_set_sha256"],
-                    )
-                } else {
-                    (whole(&report["metrics"])?, &report["metrics_sha256"])
-                };
-                let differs = || {
-                    Error::invalid(
-                        "internal_result",
-                        "the installed record is not the reported one",
-                    )
-                };
-                if stated.as_str() != Some(sha256(&record).as_str()) {
-                    return Err(differs());
-                }
-                if plain.values.contains_key("--trace") {
-                    let root = HostRoot::authorize(Path::new(
-                        plain.values.get("--root").map_or(".", String::as_str),
-                    ))?;
-                    let trace = root.capture(
-                        &format!("{}/regen-trace.json", plain.get("--output")?),
-                        4 << 20,
-                    )?;
-                    if report["trace"]["sha256"].as_str() != Some(sha256(&trace).as_str()) {
-                        return Err(differs());
-                    }
-                    record = [
-                        &br#"{"format":"regen.mcp-measure/1","metrics":"#[..],
-                        &record[..],
-                        &br#","trace":"#[..],
-                        &trace[..],
-                        &b"}"[..],
-                    ]
-                    .concat();
-                }
-                printed(
-                    &record,
-                    if set {
-                        "regen.measure-set"
-                    } else {
-                        "regen.measure"
-                    },
-                    0,
-                )
+                Ok((CliOutput::Raw(prepared), code))
             }
             _ => Ok(match run(&plain)? {
+                installation @ (CliOutput::Json(_), 8) => installation,
                 (CliOutput::Json(document), code)
                     if document["transformation"] == "not_accepted" =>
                 {
@@ -1397,7 +1854,6 @@ fn frontend(args: &Args, run: fn(&Args) -> Result<(CliOutput, u8)>) -> Result<(C
         if !args.json {
             return Err(error);
         }
-        eprintln!("regen: {error}");
         Ok(advised(error_value(&error), error_code(&error)))
     })
 }
@@ -1405,6 +1861,270 @@ fn frontend(args: &Args, run: fn(&Args) -> Result<(CliOutput, u8)>) -> Result<(C
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(feature = "evidence-zip")]
+    fn measured_stop_keeps_the_last_diagnostics_without_replaying() -> Result<()> {
+        let limits = Limits {
+            report_bytes: 256 * 1024,
+            ..Limits::bounded()
+        };
+        let producer = OnceCell::new();
+        let mut call = Call::new(None, &producer, &limits, &NeverCancel);
+        let arguments = json!({"from":"json","to":"json","evidence":"complete","source":{"content":format!("\"{}\"", "x".repeat(16_000))}});
+        format_cli::EVALUATIONS.set(0);
+        let refused = measured(&arguments, &mut call)
+            .err()
+            .ok_or_else(|| Error::missing("expected a refusal"))?;
+        // A measurement reads compact rows from its one evaluation: nothing is evaluated again.
+        assert_eq!(format_cli::EVALUATIONS.get(), 1);
+        assert_eq!(refused.code(), "limit_exceeded");
+        assert_eq!(
+            refused.document.pointer("/metrics/disposition"),
+            Some(&json!("limit_exceeded"))
+        );
+        assert_eq!(
+            refused.document.pointer("/metrics/format"),
+            Some(&json!("regen.transformation-metrics/2"))
+        );
+        assert!(
+            refused
+                .document
+                .pointer("/provider_diagnostics/0/diagnostics/0/message")
+                .is_some()
+        );
+        // The removed selection is refused with the level that replaces it, before anything runs.
+        let mut removed = arguments.clone();
+        removed
+            .as_object_mut()
+            .ok_or_else(|| Error::missing("measurement arguments"))?
+            .insert("records".into(), json!("compact"));
+        format_cli::EVALUATIONS.set(0);
+        let explicit = measured(
+            &removed,
+            &mut Call::new(None, &producer, &limits, &NeverCancel),
+        )
+        .err()
+        .ok_or_else(|| Error::missing("expected a refusal of the removed selection"))?;
+        assert_eq!(format_cli::EVALUATIONS.get(), 0);
+        assert_eq!(
+            explicit.document.get("next"),
+            Some(
+                &json!({"action":"replace_option","option":"records","replacement":"evidence complete"})
+            )
+        );
+        Ok(())
+    }
+    #[cfg(debug_assertions)]
+    #[test]
+    fn measurement_and_trace_visit_provider_decisions_once_without_a_native_plan() -> Result<()> {
+        let limits = Limits::bounded();
+        for level in ["none", "summary"] {
+            for (index, op) in [measured, traced, cases].into_iter().enumerate() {
+                let producer = OnceCell::new();
+                let mut call = Call::new(None, &producer, &limits, &NeverCancel);
+                let mut arguments = json!({"from":"json","to":"json","evidence":level,"source":{"content":"{\"n\":123}"}});
+                if index == 2 {
+                    arguments = json!({"from":"json","to":"json","evidence":level,"cases":[{"id":"one","source":arguments.get("source")}]});
+                }
+                let before = measure::passes();
+                let outcome = op(&arguments, &mut call)
+                    .map_err(|error| Error::invalid("measurement", error.document.to_string()))?;
+                assert_eq!(outcome.1, 0);
+                assert_eq!(measure::passes() - before, 1);
+                assert!(producer.get().is_none());
+                assert_eq!(call.attachment.is_some(), level == "summary");
+                if let Some(summary) = call.attachment {
+                    assert!(summary.bytes.len() <= 4096);
+                    regen_core::evidence::Summary::operation(&summary.bytes)?;
+                }
+            }
+        }
+        Ok(())
+    }
+    /// The population of source units is counted only where a record or summary lists them: the tool converts
+    /// such a document at `none` and, refused at `summary`, names `--evidence none`. A depth refusal is the
+    /// input's.
+    #[test]
+    fn a_population_refusal_names_evidence_none_and_a_depth_refusal_the_input() -> Result<()> {
+        let limits = Limits {
+            units: 5000,
+            ..Limits::bounded()
+        };
+        let producer = OnceCell::new();
+        let mut call = Call::new(None, &producer, &limits, &NeverCancel);
+        let content = format!("[{}0]", "0,".repeat(5000));
+        let args = json!({"from":"json","to":"json","source":{"content":content}});
+        assert!(convert(&args, &mut call).is_ok());
+        let args =
+            json!({"from":"json","to":"json","evidence":"summary","source":{"content":content}});
+        let refused = convert(
+            &args,
+            &mut Call::new(None, &producer, &limits, &NeverCancel),
+        )
+        .err()
+        .ok_or_else(|| Error::missing("expected a population refusal"))?;
+        assert_eq!(
+            refused.document.get("next"),
+            Some(
+                &json!({"action":"select_less","evidence":"none","command":"regen normalize --evidence none"})
+            )
+        );
+        assert!(
+            refused
+                .document
+                .pointer("/diagnostics/0/message")
+                .and_then(Value::as_str)
+                .is_some_and(|m| m.starts_with(format_cli::POPULATION_RECORD_HINT))
+        );
+        assert!(
+            refused
+                .document
+                .pointer("/diagnostics/0/message")
+                .and_then(Value::as_str)
+                .is_some_and(|m| m.contains("convert the document in parts"))
+        );
+        let args = json!({"from":"json","to":"json","source":{"content":format!("{}0{}", "[".repeat(70), "]".repeat(70))}});
+        let refused = convert(
+            &args,
+            &mut Call::new(None, &producer, &limits, &NeverCancel),
+        )
+        .err()
+        .ok_or_else(|| Error::missing("expected an input depth refusal"))?;
+        assert_eq!(
+            refused.document.get("next"),
+            Some(&json!({"action":"fix_input"}))
+        );
+        assert_eq!(
+            refused
+                .document
+                .pointer("/provider_diagnostics/0/diagnostics/0/message"),
+            Some(&json!("JSON depth"))
+        );
+        assert_eq!(refused.code, 5);
+        assert_eq!(refused.document.get("host_validation"), Some(&Value::Null));
+        Ok(())
+    }
+
+    #[cfg(all(feature = "yaml", feature = "jsonl"))]
+    #[test]
+    fn chain_byte_limits_name_the_total_and_never_offer_more_memory() -> Result<()> {
+        let producer = OnceCell::new();
+        for (input, to, name, allowed, step) in [
+            ("[1]", "jsonl", "output_bytes", 5, 2),
+            ("[1]", "jsonl", "stream_bytes", 8, 2),
+            ("[1]", "jsonl", "spool_bytes", 1, 2),
+            ("[1]", "jsonl", "input_resource_bytes", 3, 1),
+            ("[1]", "jsonl", "output_bytes", 4, 2),
+            ("'x'", "jsonl", "output_bytes", 2, 1),
+            #[cfg(feature = "rst")]
+            (
+                "documents: [{outline: [{heading: Clock}]}]",
+                "rst",
+                "spool_bytes",
+                1,
+                2,
+            ),
+        ] {
+            let mut limits = Limits::bounded();
+            match name {
+                "stream_bytes" => limits.stream_bytes = allowed,
+                "spool_bytes" => limits.spool_bytes = allowed,
+                "input_resource_bytes" => limits.input_resource_bytes = allowed,
+                _ => limits.output_bytes = allowed,
+            }
+            let args = json!({"from":"yaml","to":to,"via":"auto","evidence":"none","source":{"content":input}});
+            let stop = convert(
+                &args,
+                &mut Call::new(None, &producer, &limits, &NeverCancel),
+            )
+            .err()
+            .ok_or_else(|| Error::missing("expected a chain refusal"))?;
+            assert_eq!(stop.code, 5);
+            assert_eq!(stop.document.pointer("/where/step"), Some(&json!(step)));
+            let message = stop
+                .document
+                .pointer("/diagnostics/0/message")
+                .and_then(Value::as_str)
+                .ok_or_else(|| Error::missing("chain diagnostic"))?;
+            assert!(message.starts_with(&format!("step {step} (")), "{message}");
+            assert!(message.contains(&format!("Limit {name} (")), "{message}");
+            assert!(
+                message.contains(&format!("bytes needed, {allowed} bytes allowed")),
+                "{message}"
+            );
+            assert!(!message.contains("--capacity large"), "{message}");
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "jsonl")]
+    #[test]
+    fn streamed_conversion_admits_exactly_the_inline_output_limit() -> Result<()> {
+        let limits = Limits::bounded();
+        let producer = OnceCell::new();
+        let run = |lines: usize| {
+            convert(
+                &json!({"from":"jsonl","to":"jsonl","evidence":"none","source":{"content":"0\n".repeat(lines)}}),
+                &mut Call::new(None, &producer, &limits, &NeverCancel),
+            )
+        };
+        let (bytes, _) = run(MAX_INLINE / 2)
+            .map_err(|refused| Error::invalid("test", refused.document.to_string()))?;
+        let output = parse_json(&bytes)?;
+        let expected = "0\n".repeat(MAX_INLINE / 2);
+        assert_eq!(
+            output.pointer("/output/content").and_then(Value::as_str),
+            Some(expected.as_str())
+        );
+        let refused = run(MAX_INLINE / 2 + 1)
+            .err()
+            .ok_or_else(|| Error::missing("expected an inline limit refusal"))?;
+        assert_eq!(refused.code(), "inline_limit");
+        assert_eq!(
+            refused
+                .document
+                .pointer("/next/action")
+                .and_then(Value::as_str),
+            Some("use_cli")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn long_size_refusals_preserve_the_location_quantities_and_next_action() -> Result<()> {
+        const GUIDE: &str = "https://regen.critx.ai/guide/workload-size/";
+        let error = Error::limit(format!(
+            "input {}: observed 8193, allowed 8192{}",
+            "é\n\u{1b}\u{202e}".repeat(6000),
+            format_cli::EVIDENCE_HINT
+        ))
+        .at(8192);
+        let mut document = error_value(&error);
+        quicker(&mut document, "normalize");
+        let text = document
+            .pointer("/diagnostics/0/message")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Error::missing("size diagnostic"))?;
+        assert!(
+            text.chars().count() <= MESSAGE_CHARACTERS
+                && !text.contains(['\n', '\u{1b}', '\u{202e}'])
+        );
+        assert!(text.contains("more characters)") && text.contains("observed 8193, allowed 8192"));
+        assert_eq!(document.to_string().matches(GUIDE).count(), 1);
+        assert_eq!(document.get("byte_offset"), Some(&json!(8192)));
+        assert_eq!(
+            document.pointer("/next/action"),
+            Some(&json!("select_less"))
+        );
+        assert!(!error.message.contains(GUIDE));
+        assert!(
+            !Error::invalid("usage", "invalid limit_exceeded")
+                .diagnostic_message()
+                .contains(GUIDE)
+        );
+        Ok(())
+    }
+
     #[test]
     fn a_diagnostic_message_is_bounded_and_its_control_characters_escaped() {
         use crate::{MESSAGE_CHARACTERS, bounded_message};
@@ -1471,12 +2191,17 @@ mod tests {
             refused.document["next"].clone()
         };
         assert_eq!(
-            refused("stopped: --records compact keeps every record, and --mode quick writes none"),
-            json!({"action":"select_less","records":"compact","command":"regen convert --records compact"})
+            refused("stopped: --records compact failed"),
+            json!({"action":"fix_input"})
         );
         assert_eq!(
-            refused("stopped: --mode quick writes the output without records"),
-            json!({"action":"select_less","mode":"quick","command":"regen convert --mode quick"})
+            refused(format_cli::EVIDENCE_HINT),
+            json!({"action":"select_less","evidence":"none","command":"regen convert --evidence none"})
+        );
+        // A measurement's hint names the command that writes the output alone, and selects nothing.
+        assert_eq!(
+            refused(format_cli::QUICK_HINT),
+            json!({"action":"fix_input"})
         );
         assert_eq!(refused("stopped"), json!({"action":"fix_input"}));
     }

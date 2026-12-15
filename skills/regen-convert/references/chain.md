@@ -1,6 +1,14 @@
-# A chain of conversions as one trace
+# Convert through intermediate formats or trace a chain
 
-`regen trace --steps STEPS.json` and `regen_trace` with `steps` follow every typed value of one input through 1 to 15 conversions and return one element trace (`regen.element-trace/1`). Nothing is installed.
+Use `regen convert --from yaml --via json --to jsonl --input rows.yaml --output out` for the final file. `regen_convert` uses the same `via` string. `--via auto` selects an advertised chain. Each stage must accept the previous result. Use `regen capabilities --select chains` to inspect `from`, `to` and `via`. The explicit spelling must match a listed path. For example, `--via json,jsonl` can carry a YAML sequence of ordered string-valued records to CSV with `csv` enabled. Do not mix `--via` with `--conversion` or packed ReqIF. Use `--evidence none` for the final product and specify the steps separately for an element trace.
+
+Try [rows.yaml](../examples/rows.yaml) in a scratch directory with `regen convert --from yaml --via json --to jsonl --input rows.yaml --output rows --evidence none --json`. Expect two lines in `rows/result.jsonl`: `9007199254740993` remains a number and `"003"` remains a string. Only the final product is installed. `chain.steps` records the two ordered modes and `chain.layers` binds each input and output digest. On an adapter refusal, read `where.step` and interpret offsets against that step's input. A complete layer record does not establish an inverse.
+
+With `html-convert,xhtml`, use `regen convert --from commonmark --via html,xhtml --to xml --input note.md --output page`. For the return path use `--from xml --via xhtml,html --to commonmark`. The source must have an XHTML root, no extra document metadata and a body that fits the Markdown writer. JSON, YAML and TOML on these routes hold the ordered XML tree, not an arbitrary mapping.
+
+## Follow the values
+
+`regen trace --steps STEPS.json` and `regen_trace` with `steps` follow every typed value of one input through 1 to 15 conversions and return one element trace (`regen.element-trace/2`) on standard output at every level. At `--evidence summary` or `complete` the command first installs the companion under `--output DIR` (the current directory by default); the tool returns it as an embedded resource.
 
 ## The steps document (`regen.trace-steps/1`)
 
@@ -14,7 +22,7 @@
 - Each step has `from` and `to`, and optionally `input` and `candidate`, each a path under the root (`--root`, default the current directory). The tool takes the same steps with `source` and `candidate` as artifacts.
 - The first step needs `input`. A later step reads what the step before it wrote; where it states `input` again, those bytes must equal that output (`chain_broken` otherwise).
 - `candidate` measures a supplied output for that step instead of running the conversion.
-- `--capacity`, `--records`, `--max-elements` and the resources `--needs-config`, `--mapping`, `--loss` apply to every step. `--from`, `--to`, `--input`, `--candidate`, `--inverse` and `--conversion` belong to one transformation and are refused beside `--steps` (`usage` on the command, `invalid_arguments` on the tool).
+- `--capacity`, `--evidence`, `--max-elements` and the resources `--needs-config`, `--mapping`, `--loss` apply to every step. `--from`, `--to`, `--input`, `--candidate`, `--inverse` and `--conversion` belong to one transformation and are refused beside `--steps` (`usage` on the command, `invalid_arguments` on the tool).
 
 This file is [steps.json](../examples/steps.json); from the ReGen source root `regen trace --steps skills/regen-convert/examples/steps.json --detail summary` prints its summary.
 

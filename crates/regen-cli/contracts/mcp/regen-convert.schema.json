@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:regen:cli:mcp:regen-convert:2",
+  "$id": "urn:regen:cli:mcp:regen-convert:3",
   "title": "Convert or normalize a document",
-  "description": "Convert source; equal formats normalize if writable. Output inline with digest; format records by digest (full or select for contents). JSON, YAML and TOML convert both ways; JSON Lines pairs with JSON arrays. JSON for XML needs the ordered tree. CommonMark to HTML preserves raw HTML and link destinations: never open untrusted output as a page. Writes nothing. Next: regen_measure.",
+  "description": "Convert or normalize inline. For a chain in regen_capabilities set via to auto or comma-separated formats; evidence none, no conversion mode. JSON Lines needs an array; XML needs the ordered tree. CommonMark preserves raw HTML and links: never open untrusted output as a page. Complete uses a temporary file.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -19,15 +19,25 @@
       "type": "string",
       "maxLength": 32
     },
+    "via": {
+      "type": "string",
+      "maxLength": 461
+    },
     "source": {
       "$ref": "#/$defs/artifact"
     },
-    "mode": {
+    "evidence": {
       "enum": [
-        "full",
-        "quick"
+        "none",
+        "summary",
+        "complete"
       ],
-      "description": "Only full runs here."
+      "description": "none: result only; summary: adds a JSON summary; complete: adds the run record as base64. Default: the server's REGEN_EVIDENCE, else none."
+    },
+    "mode": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "Removed: use evidence."
     },
     "needs_config": {
       "$ref": "#/$defs/artifact",
@@ -46,15 +56,14 @@
       ]
     },
     "records": {
-      "enum": [
-        "auto",
-        "compact"
-      ]
+      "type": "string",
+      "maxLength": 32,
+      "description": "Removed: use evidence."
     },
     "conversion": {
       "type": "string",
       "maxLength": 64,
-      "description": "A mode of regen_capabilities that from and to do not select alone."
+      "description": "A regen_capabilities mode that from and to do not select alone."
     },
     "detail": {
       "enum": [
@@ -68,11 +77,8 @@
       "items": {
         "enum": [
           "output",
-          "inventory",
-          "dispositions",
-          "provenance",
-          "source_units",
-          "output_units"
+          "evidence",
+          "chain"
         ]
       }
     },

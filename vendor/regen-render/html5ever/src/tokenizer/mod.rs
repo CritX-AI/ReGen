@@ -317,7 +317,36 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
         // This means that `FromSet` can contain characters not in the set!
         // It shouldn't matter because the fallback `FromSet` case should
         // always do the same thing as the `NotFromSet` case.
-        if self.opts.exact_errors || self.reconsume.get() || self.ignore_lf.get() {
+        if self.reconsume.get() || self.ignore_lf.get() {
+            return self.get_char(input).map(FromSet);
+        }
+        if self.opts.exact_errors {
+            // Only printable ASCII outside the state's delimiters. Everything
+            // needing preprocessing, a diagnostic or a line update stays scalar.
+            let batch = match self.state.get() {
+                states::AttributeValue(DoubleQuoted | SingleQuoted) => true,
+                states::AttributeValue(Unquoted) => false,
+                _ => self.sink.coalesces_character_tokens(),
+            };
+            if batch {
+                let mut front = input.peek_front_chunk_mut()?;
+                let n = front
+                    .bytes()
+                    .take_while(|&b| {
+                        (0x20..0x7f).contains(&b) && (b >= 64 || set.bits & (1 << b) == 0)
+                    })
+                    .count();
+                if n > 1 {
+                    self.current_char.set(char::from(front.as_bytes()[n - 1]));
+                    let run = front.subtendril(0, n as u32);
+                    front.pop_front(n as u32);
+                    if front.is_empty() {
+                        drop(front);
+                        input.pop_front();
+                    }
+                    return Some(NotFromSet(run));
+                }
+            }
             return self.get_char(input).map(FromSet);
         }
 
@@ -436,7 +465,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
 
         self.process_token_and_continue(match c {
             '\0' => NullCharacterToken,
-            _ => CharacterTokens(StrTendril::from_char(c)),
+            _ => CharacterTokens(StrTendril::from_slice(c.encode_utf8(&mut [0; 4]))),
         });
     }
 

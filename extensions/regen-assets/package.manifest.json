@@ -1,7 +1,7 @@
 {
   "format": "regen.extension-source-package/1",
   "package": "regen-assets",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "original_source_license": "Apache-2.0",
   "default_features": [],
   "features": {"native": "Explicit process-backed engine only; no acquisition, compilation, installation or trust registration"},

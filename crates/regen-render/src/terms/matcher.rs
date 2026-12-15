@@ -509,35 +509,45 @@ pub(super) fn annotate(
                 reference(&mut html, links, id, display);
             }
             Piece::Text(segment) => {
-                let mut at = 0;
-                for found in scan(glossary, &page.applicable, segment, own) {
-                    match found {
-                        Found::Term { range, id, .. } => {
-                            changed = true;
-                            record.terms += 1;
-                            record.entries.insert(id.to_owned());
-                            escape_text(&mut html, &segment[at..range.start]);
-                            html.push_str("<span class=\"regen-term\" data-term=\"");
-                            html.push_str(id);
-                            html.push_str("\">");
-                            escape_text(&mut html, &segment[range.clone()]);
-                            html.push_str("</span>");
-                            at = range.end;
+                let mut plain = |html: &mut String, segment: &str| {
+                    let mut at = 0;
+                    for found in scan(glossary, &page.applicable, segment, own) {
+                        match found {
+                            Found::Term { range, id, .. } => {
+                                changed = true;
+                                record.terms += 1;
+                                record.entries.insert(id.to_owned());
+                                escape_text(html, &segment[at..range.start]);
+                                html.push_str("<span class=\"regen-term\" data-term=\"");
+                                html.push_str(id);
+                                html.push_str("\">");
+                                escape_text(html, &segment[range.clone()]);
+                                html.push_str("</span>");
+                                at = range.end;
+                            }
+                            Found::Ambiguous { range, ids } => {
+                                let words = segment[range]
+                                    .split(space)
+                                    .filter(|part| !part.is_empty())
+                                    .collect::<Vec<_>>()
+                                    .join(" ");
+                                let ids = ids.into_iter().map(str::to_owned).collect();
+                                *record.ambiguous.entry((words, ids)).or_default() += 1;
+                            }
+                            Found::Protected { .. } => record.protected += 1,
+                            Found::Own { .. } => (),
                         }
-                        Found::Ambiguous { range, ids } => {
-                            let words = segment[range]
-                                .split(space)
-                                .filter(|part| !part.is_empty())
-                                .collect::<Vec<_>>()
-                                .join(" ");
-                            let ids = ids.into_iter().map(str::to_owned).collect();
-                            *record.ambiguous.entry((words, ids)).or_default() += 1;
-                        }
-                        Found::Protected { .. } => record.protected += 1,
-                        Found::Own { .. } => (),
                     }
+                    escape_text(html, &segment[at..]);
+                    Ok(())
+                };
+                if let Some(ids) = page.identifiers
+                    && ids.prose(segment, &mut html, &mut plain)?
+                {
+                    changed = true;
+                } else {
+                    plain(&mut html, segment)?;
                 }
-                escape_text(&mut html, &segment[at..]);
             }
         }
     }

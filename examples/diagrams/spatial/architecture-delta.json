@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "teaching-architecture-delta",
   "title": "Teaching comparison: introduce a work queue",
-  "description": "Invented before/after snapshots demonstrate comparison semantics. They are not a report of an actual migration, an execution record, or a migration plan.",
+  "description": "Compare the proposed queue with direct dispatch to see which connections a migration would have to replace.",
   "root": "comparison",
   "views": [{
     "id": "comparison",

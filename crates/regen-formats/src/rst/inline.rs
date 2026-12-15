@@ -17,8 +17,12 @@
 //! Text runs are decoded: a backslash escape gives its character, escaped white space gives nothing, and a
 //! line break inside a block is one space (the profile's white-space rule, design 3.4). Inline literals and
 //! role contents are carried as written.
+use super::lines::push;
 use super::lines::{space, unsupported};
-use crate::requirements::view::{Spanned, TextNode};
+use crate::{
+    requirements::view::{Footprint, Spanned, TextNode},
+    source::Budget,
+};
 use regen_core::{Error, Result};
 use std::ops::Range;
 
@@ -75,8 +79,14 @@ fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || !c.is_ascii() && !space(c)
 }
 /// Read the inline markup of one text block. `offsets[i]` is the byte of the artifact behind byte `i` of `text`.
-pub(crate) fn parse(text: &str, offsets: &[usize]) -> Result<Vec<TextNode>> {
-    let mut tokens = Vec::new();
+pub(crate) fn parse(
+    text: &str,
+    offsets: &[usize],
+    budget: &mut Budget<'_>,
+) -> Result<Vec<TextNode>> {
+    let tokens_bytes = text.len().saturating_mul(size_of::<Token>());
+    budget.charge_named(tokens_bytes, "reStructuredText text block")?;
+    let mut tokens = Vec::with_capacity(text.len());
     let mut chars = text.char_indices();
     while let Some((at, c)) = chars.next() {
         if c == '\\' {
@@ -99,7 +109,9 @@ pub(crate) fn parse(text: &str, offsets: &[usize]) -> Result<Vec<TextNode>> {
             });
         }
     }
-    Parser { tokens, offsets }.run()
+    let result = Parser { tokens, offsets }.run(budget);
+    budget.release(tokens_bytes);
+    result
 }
 impl Parser<'_> {
     fn is(&self, at: usize, c: char) -> bool {
@@ -167,6 +179,53 @@ impl Parser<'_> {
             ('"', '"') | ('\'', '\'') | ('(', ')') | ('<', '>') | ('[', ']') | ('{', '}')
         )
     }
+    fn extent(&self, from: usize, to: usize) -> usize {
+        self.tokens
+            .get(from..to)
+            .and_then(|tokens| Some(tokens.last()?.high - tokens.first()?.low))
+            .unwrap_or(0)
+    }
+
+    // One recognized inline construct owns one child and up to two attributes.
+    // Include both attribute representations during element(), the possible second
+    // spelling of an embedded target, and growth of the decoder's strings.
+    fn admit_node(
+        &self,
+        from: usize,
+        to: usize,
+        attrs: usize,
+        budget: &mut Budget<'_>,
+    ) -> Result<()> {
+        let slots = 4 * size_of::<TextNode>()
+            + attrs
+                * 4
+                * (size_of::<(&str, String)>()
+                    + size_of::<(Spanned<String>, Spanned<String>)>()
+                    + 32);
+        budget.charge_named(
+            slots + 64 + self.extent(from, to).saturating_mul(6),
+            "reStructuredText inline storage",
+        )
+    }
+
+    fn pending(
+        &self,
+        from: usize,
+        to: usize,
+        nodes: &mut Vec<TextNode>,
+        budget: &mut Budget<'_>,
+    ) -> Result<()> {
+        let bytes = self.extent(from, to).saturating_mul(3).max(8);
+        budget.charge_named(bytes, "reStructuredText inline storage")?;
+        let run = self.run_node(from, to);
+        if let Some(run) = run {
+            budget.release(bytes - run.footprint());
+            push(budget, nodes, run, "reStructuredText inline storage")?;
+        } else {
+            budget.release(bytes);
+        }
+        Ok(())
+    }
     fn decoded(&self, from: usize, to: usize) -> String {
         self.tokens[from..to]
             .iter()
@@ -218,20 +277,23 @@ impl Parser<'_> {
         }
         Ok(None)
     }
-    fn run(self) -> Result<Vec<TextNode>> {
+    fn run(self, budget: &mut Budget<'_>) -> Result<Vec<TextNode>> {
         let (mut nodes, mut pending, mut at) = (Vec::new(), None::<(usize, usize)>, 0);
         while at < self.tokens.len() {
+            let held = budget.charged();
             let step = if self.tokens[at].escaped {
                 None
             } else {
-                self.construct(at)?
+                self.construct(at, budget)?
             };
             match step {
                 Some(Step::Node(node, next)) => {
+                    let admitted = usize::try_from(budget.charged() - held).unwrap_or(usize::MAX);
+                    budget.release(admitted - node.footprint());
                     if let Some((from, to)) = pending.take() {
-                        nodes.extend(self.run_node(from, to));
+                        self.pending(from, to, &mut nodes, budget)?;
                     }
-                    nodes.push(node);
+                    push(budget, &mut nodes, node, "reStructuredText inline storage")?;
                     at = next;
                 }
                 Some(Step::Text(next)) => {
@@ -245,29 +307,29 @@ impl Parser<'_> {
             }
         }
         if let Some((from, to)) = pending {
-            nodes.extend(self.run_node(from, to));
+            self.pending(from, to, &mut nodes, budget)?;
         }
         Ok(nodes)
     }
-    fn construct(&self, at: usize) -> Result<Option<Step>> {
+    fn construct(&self, at: usize, budget: &mut Budget<'_>) -> Result<Option<Step>> {
         let prefix = self.prefix(at);
         if prefix == Tri::No {
             return Ok(None);
         }
         let found = match self.tokens[at].ch {
             '*' if self.is(at + 1, '*') => {
-                self.delimited(at, 2, &['*', '*'], "strong", "inline strong")?
+                self.delimited(at, 2, &['*', '*'], "strong", "inline strong", budget)?
             }
-            '*' => self.delimited(at, 1, &['*'], "em", "inline emphasis")?,
-            '`' if self.is(at + 1, '`') => self.literal(at)?,
-            '`' => self.interpreted(at, at, None)?,
+            '*' => self.delimited(at, 1, &['*'], "em", "inline emphasis", budget)?,
+            '`' if self.is(at + 1, '`') => self.literal(at, budget)?,
+            '`' => self.interpreted(at, at, None, budget)?,
             '_' if self.is(at + 1, '`') => {
-                self.delimited(at, 2, &['`'], "target", "inline target")?
+                self.delimited(at, 2, &['`'], "target", "inline target", budget)?
             }
-            '|' if !self.is(at + 1, '|') => self.substitution(at)?,
-            '[' => self.footnote(at)?,
-            ':' => self.role(at)?,
-            c if word(c) => self.reference(at)?,
+            '|' if !self.is(at + 1, '|') => self.substitution(at, budget)?,
+            '[' => self.footnote(at, budget)?,
+            ':' => self.role(at, budget)?,
+            c if word(c) => self.reference(at, budget)?,
             _ => None,
         };
         if found.is_some() && prefix == Tri::Unknown {
@@ -283,6 +345,7 @@ impl Parser<'_> {
         end: &[char],
         tag: &str,
         what: &str,
+        budget: &mut Budget<'_>,
     ) -> Result<Option<Step>> {
         let after = at + width;
         // Rule 1.
@@ -296,6 +359,7 @@ impl Parser<'_> {
             return Err(self.unterminated(at, what));
         };
         let next = close + end.len();
+        self.admit_node(at, next, 0, budget)?;
         let children: Vec<TextNode> = self.run_node(after, close).into_iter().collect();
         if children.is_empty() {
             return Err(unsupported(format!("{what} without text"), self.source(at)));
@@ -305,7 +369,7 @@ impl Parser<'_> {
             next,
         )))
     }
-    fn literal(&self, at: usize) -> Result<Option<Step>> {
+    fn literal(&self, at: usize, budget: &mut Budget<'_>) -> Result<Option<Step>> {
         let after = at + 2;
         if self.white(after) {
             return Ok(None);
@@ -317,6 +381,7 @@ impl Parser<'_> {
             return Err(self.unterminated(at, "inline literal"));
         };
         // Backslashes are text inside a literal, the one before the end-string included.
+        self.admit_node(at, close + 2, 0, budget)?;
         let mut text = self.written(after, close);
         if self.tokens[close].escaped {
             text.push('\\');
@@ -327,7 +392,7 @@ impl Parser<'_> {
             close + 2,
         )))
     }
-    fn substitution(&self, at: usize) -> Result<Option<Step>> {
+    fn substitution(&self, at: usize, budget: &mut Budget<'_>) -> Result<Option<Step>> {
         let after = at + 1;
         if self.white(after) {
             return Ok(None);
@@ -346,6 +411,7 @@ impl Parser<'_> {
                     Tri::No => continue,
                     Tri::Unknown => return Err(self.ambiguous(close)),
                     Tri::Yes => {
+                        self.admit_node(at, close + 1 + kept, usize::from(kept != 0), budget)?;
                         let children: Vec<TextNode> =
                             self.run_node(after, close).into_iter().collect();
                         let attributes = match kept {
@@ -368,9 +434,10 @@ impl Parser<'_> {
         }
         Err(self.unterminated(at, "substitution reference"))
     }
-    /// The ends of `(?:(?!_)\w)+(?:[-._+:](?:(?!_)\w)+)*` from `at`, shortest first; true where a character is non-ASCII.
-    fn name(&self, at: usize) -> (Vec<usize>, bool) {
-        let (mut ends, mut foreign, mut cursor) = (Vec::new(), false, at);
+    /// Candidate end offsets in a simple name. A `_` or `:` inside this range
+    /// is a separator after a word, so the caller need not allocate an index.
+    fn name(&self, at: usize) -> (Range<usize>, bool) {
+        let (mut foreign, mut cursor) = (false, at);
         loop {
             let start = cursor;
             while let Some(token) = self
@@ -384,7 +451,6 @@ impl Parser<'_> {
             if cursor == start {
                 break;
             }
-            ends.push(cursor);
             if !self
                 .tokens
                 .get(cursor)
@@ -398,12 +464,12 @@ impl Parser<'_> {
             }
             cursor += 1;
         }
-        (ends, foreign)
+        (at + 1..cursor + 1, foreign)
     }
     /// A simple reference: `name_` or `name__`.
-    fn reference(&self, at: usize) -> Result<Option<Step>> {
+    fn reference(&self, at: usize, budget: &mut Budget<'_>) -> Result<Option<Step>> {
         let (ends, foreign) = self.name(at);
-        for end in ends.into_iter().rev() {
+        for end in ends.rev() {
             if !self.is(end, '_') {
                 continue;
             }
@@ -418,6 +484,7 @@ impl Parser<'_> {
                         if foreign {
                             return Err(self.ambiguous(at));
                         }
+                        self.admit_node(at, end + width, usize::from(width == 2), budget)?;
                         let attributes = if width == 2 {
                             vec![("anonymous", "true".to_owned())]
                         } else {
@@ -435,20 +502,16 @@ impl Parser<'_> {
         Ok(None)
     }
     /// A footnote reference `[1]_`, `[#]_`, `[#label]_`, `[*]_` or a citation reference `[label]_`.
-    fn footnote(&self, at: usize) -> Result<Option<Step>> {
+    fn footnote(&self, at: usize, budget: &mut Budget<'_>) -> Result<Option<Step>> {
         let start = at + 1;
         let (end, tag, foreign) = if self.is(start, '*') {
             (start + 1, "footnote-ref", false)
         } else if self.is(start, '#') {
             let (ends, foreign) = self.name(start + 1);
-            (
-                ends.last().copied().unwrap_or(start + 1),
-                "footnote-ref",
-                foreign,
-            )
+            (ends.last().unwrap_or(start + 1), "footnote-ref", foreign)
         } else {
             let (ends, foreign) = self.name(start);
-            let Some(end) = ends.last().copied() else {
+            let Some(end) = ends.last() else {
                 return Ok(None);
             };
             (
@@ -471,23 +534,26 @@ impl Parser<'_> {
             Tri::No => Ok(None),
             Tri::Unknown => Err(self.ambiguous(end)),
             Tri::Yes if foreign => Err(self.ambiguous(at)),
-            Tri::Yes => Ok(Some(Step::Node(
-                element(
-                    tag,
-                    Vec::new(),
-                    self.run_node(start, end).into_iter().collect(),
-                    self.span(at, end + 2),
-                ),
-                end + 2,
-            ))),
+            Tri::Yes => {
+                self.admit_node(at, end + 2, 0, budget)?;
+                Ok(Some(Step::Node(
+                    element(
+                        tag,
+                        Vec::new(),
+                        self.run_node(start, end).into_iter().collect(),
+                        self.span(at, end + 2),
+                    ),
+                    end + 2,
+                )))
+            }
         }
     }
     /// `:role:` directly before a backquote.
-    fn role(&self, at: usize) -> Result<Option<Step>> {
+    fn role(&self, at: usize, budget: &mut Budget<'_>) -> Result<Option<Step>> {
         let (ends, foreign) = self.name(at + 1);
-        for end in ends.into_iter().rev() {
+        for end in ends.rev() {
             if self.is(end, ':') && self.is(end + 1, '`') {
-                let found = self.interpreted(at, end + 1, Some((at + 1, end)))?;
+                let found = self.interpreted(at, end + 1, Some((at + 1, end)), budget)?;
                 if found.is_some() && foreign {
                     return Err(self.ambiguous(at));
                 }
@@ -502,6 +568,7 @@ impl Parser<'_> {
         start: usize,
         tick: usize,
         before: Option<(usize, usize)>,
+        budget: &mut Budget<'_>,
     ) -> Result<Option<Step>> {
         let after = tick + 1;
         if self.is(after, '`') || self.white(after) {
@@ -518,15 +585,13 @@ impl Parser<'_> {
             let (ends, foreign) = if self.is(close + 1, ':') {
                 self.name(close + 2)
             } else {
-                (Vec::new(), false)
+                (0..0, false)
             };
-            let mut roles: Vec<Option<(usize, usize)>> = ends
-                .into_iter()
+            let roles = ends
                 .rev()
                 .filter(|end| self.is(*end, ':'))
                 .map(|end| Some((close + 2, end)))
-                .collect();
-            roles.push(None);
+                .chain(std::iter::once(None));
             for role in roles {
                 let base = role.map_or(close + 1, |(_, end)| end + 1);
                 let underscores = (0..2).take_while(|k| self.is(base + k, '_')).count();
@@ -538,6 +603,7 @@ impl Parser<'_> {
                             if role.is_some() && foreign {
                                 return Err(self.ambiguous(close));
                             }
+                            self.admit_node(start, base + kept, 2, budget)?;
                             return self
                                 .interpreted_node(
                                     start,

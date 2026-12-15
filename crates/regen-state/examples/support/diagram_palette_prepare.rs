@@ -163,13 +163,13 @@ pub fn prepare(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             "urn:regen:diagram-studio:snapshots:1",
             palette::SNAPSHOT_SCHEMA,
         )?,
-        source: wire::BytesIdentity::capture(&source),
-        toolchain: binding("regen.example.toolchain", &toolchain)?,
-        native_provider: binding("regen.example.native-provider", &native)?,
+        source: Some(wire::BytesIdentity::capture(&source)),
+        toolchain: Some(binding("regen.example.toolchain", &toolchain)?),
+        native_provider: Some(binding("regen.example.native-provider", &native)?),
         wasm_module: Some(wire::BytesIdentity::capture(&wasm)),
         abi: "regen.model.linear-memory/1".into(),
         numeric_policy: binding("regen.diagram-studio.integer-policy", palette::NUMERIC)?,
-        dependency_inventory: wire::BytesIdentity::capture(&dependencies),
+        dependency_inventory: Some(wire::BytesIdentity::capture(&dependencies)),
     };
     identity.validate()?;
     let state = serde_json::to_vec(&palette::State::default())?;

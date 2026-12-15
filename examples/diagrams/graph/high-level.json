@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "regen-proposed-publishing-stack",
   "title": "A proposed publishing stack",
-  "description": "A deliberately hypothetical ReGen integration architecture. The named cluster boundary is authored deployment intent, not observed infrastructure.",
+  "description": "Which parts of this proposed publishing stack need to run inside the cluster, and which handoffs cross its boundary?",
   "root": "stack",
   "views": [{
     "id": "stack",

@@ -1,24 +1,30 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # Explicit asset providers
 
-Apache-2.0 original ReGen code. This leaf supplies ordinary `regen_core::OperationProvider` implementations; it does not install, discover, trust-register or silently select a provider. HTML optimization belongs to the renderer, and browser/watch/distribution orchestration is outside this leaf.
+> [!NOTE]
+> This package is the asset provider library in the ReGen suite. For the `regen` command, install [`regen-cli`](../../crates/regen-cli/README.md) with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
+
+Register an asset provider to inventory files, copy their bytes or transform CSS, JavaScript and Sass in a build plan. For an exact copy, [configure the inputs and outputs](#configuration-and-outputs) without a native worker. For a language transform, [prepare the native workers](#prepare-the-native-workers) first.
+
+The host selects each `regen_core::OperationProvider` and accepts its outputs. Use the site renderer for HTML compaction. Original ReGen code uses Apache-2.0.
 
 ## Package and feature split
 
-`regen-assets` has no default features. Its baseline is generic opaque inventory/copy plus reusable source-inventory/configuration code. `native` explicitly enables the existing shared `regen-build/executable` native host; it downloads/builds nothing. Compiler/VM packages are not Cargo dependencies. Baseline Rust dependencies are `regen-core`, `regen-formats/json`, `serde` and `serde_json`; native additionally uses `regen-build`, and consumer tests use its ordinary staging host.
+With Rust 1.100.0, add `regen-assets = { version = "2.1.0", default-features = false }` to `[dependencies]`. The package has no default features. It supports opaque inventory and copying, source inventory and configuration with `regen-core`, `regen-formats/json`, `serde` and `serde_json`.
 
-With Rust 1.100.0, add `regen-assets = { version = "2.0.0", default-features = false }` to `[dependencies]`.
-
-A consumer opts into the dependency and separately opts into `regen-assets/native` when supplying actual native workers. The native implementation requires the shared invocation-scoped raw-worker/evidence API, not a private launch implementation. No dependency-version/default-feature expansion is required for baseline consumers.
+Enable `regen-assets/native` separately when supplying native workers. The `native` feature adds `regen-build` and uses the shared `regen-build/executable` host for invocation-scoped worker calls and evidence. It does not download or build a compiler or VM. Those packages are not Cargo dependencies. Consumer tests use the ordinary staging host.
 
 ## Provider selections
 
-Construct `AssetProvider::new(&descriptor, language, engine)` and invoke the ordinary generic API. `Language::Copy` needs no engine and handles arbitrary finite byte strings, including empty and non-UTF8 files. CSS, JavaScript, SCSS and indented Sass require an explicitly supplied genuine engine. Their source syntax is selected by this constructor and the descriptor identity, never by filename guessing. JavaScript also requires explicit per-file `script` or `module` mode.
+Construct `AssetProvider::new(&descriptor, language, engine)` and use the generic API. The constructor and descriptor identity select the syntax; filenames do not. The profile and descriptor must admit each selected operation.
 
-* Opaque: `asset-inventory-and-opaque-copy`. Transform/compare implements exact byte copying/comparison. The ordinary Parse/Index callbacks validate bytes and enumerate only SourceBytes/DomainObligations; profile/descriptor admission remains authoritative and must explicitly admit every selected operation. No internal binary grammar or archive/backup claim.
-* CSS/SCSS/Sass: `css-pinned-asset-transform`, parse/index/transform/compare. Native CSS and Sass source trees remain separate. Generated CSS is parsed with the genuine selected CSS parser; it is not substituted for original Sass source.
-* JavaScript: `javascript-pinned-asset-transform`, parse/index/transform/compare. Full selected LoaderJS grammar, ESNext, no TS/JSX auto-switch, implicit bundling, tree-shaking, identifier renaming, defines, drop options, or annotation-based purity assumptions.
+- For opaque files, select `asset-inventory-and-opaque-copy` and `Language::Copy` without an engine. Transform and Compare copy and compare exact bytes, including empty and non-UTF8 files. Parse and Index validate finite byte strings and enumerate only SourceBytes and DomainObligations. They do not interpret a binary grammar or establish archive or backup properties.
+- For CSS, SCSS or indented Sass, select `css-pinned-asset-transform` and supply an engine for Parse, Index, Transform or Compare. The selected CSS parser reads generated CSS separately from the original Sass source. The two native source trees remain distinct.
+- For JavaScript, select `javascript-pinned-asset-transform`, supply an engine for Parse, Index, Transform or Compare, and set `script` or `module` per file. The full selected LoaderJS grammar uses ESNext without automatic TS/JSX switching, implicit bundling, tree-shaking, identifier renaming, defines, drop options or annotation-based purity assumptions.
 
-Both native families use genuine pinned source. Official package binaries are reference/acquisition artifacts, not substitutes for an instrumented extractor:
+### Match the native sources and licenses
+
+Both native families require instrumented extractors built from pinned source. Use official package binaries for reference or acquisition only:
 
 | Source | Version | Exact commit | Upstream license |
 | --- | --- | --- | --- |
@@ -29,7 +35,19 @@ No upstream implementation source is vendored here. The bounded upstream test ma
 
 ## Prepare the native workers
 
-These commands build on Linux. They do not test Windows or macOS. Select canonical absolute paths for every variable. `LEAF` is this directory; `PROFILES` is the exact selected profile-registry JSON. `ESBUILD_ARCHIVE` and `SASS_ARCHIVE` are independently acquired, authenticated original archives at the commits above; `ESBUILD_SOURCE`/`SASS_SOURCE` are new original snapshot destinations. `ESBUILD_CLOSURE` and `SASS_CLOSURE` are new complete `regen.original-implementation-source/2` receipts; `DART_CLOSURE` is the separately resolved exact production receipt; `PACKAGE_CONFIG` is its locked original package config. Snapshot, receipt and `PREPARED` parent directories must already be private, current-owner `0700` directories; destinations must not exist. `PYTHON`, `GO`, `GOROOT`, `GOMODCACHE`, `GOCACHE` and `TMPDIR` name explicit independently bound tools/input/cache directories. The selected compilers are official Go 1.27.3 and Dart SDK 3.13.7. Python is a build-preparation tool, not a product runtime. Receipts bind supplied bytes and evidence lineage; hashes alone establish neither upstream authenticity nor immutable loaded-byte identity.
+These commands build on Linux. They do not test Windows or macOS. Use official Go 1.27.3 and Dart SDK 3.13.7. Python prepares the build and is not a product runtime. Set every variable to a canonical absolute path.
+
+| Variables | What to supply |
+| --- | --- |
+| `LEAF`, `PROFILES` | This directory and the selected profile-registry JSON. |
+| `ESBUILD_ARCHIVE`, `SASS_ARCHIVE` | Independently acquired and authenticated original archives at the commits above. |
+| `ESBUILD_SOURCE`, `SASS_SOURCE` | New destinations for the original source snapshots. |
+| `ESBUILD_CLOSURE`, `SASS_CLOSURE` | New destinations for complete `regen.original-implementation-source/2` receipts. |
+| `DART_CLOSURE`, `PACKAGE_CONFIG` | The separately resolved Dart production receipt and its locked original package configuration. |
+| `PREPARED` | A new destination for disposable copies to instrument. |
+| `PYTHON`, `GO`, `GOROOT`, `GOMODCACHE`, `GOCACHE`, `TMPDIR` | Independently bound tools, inputs and cache or temporary directories. |
+
+The snapshot, receipt and `PREPARED` destinations must not exist. Their parents must already be private `0700` directories owned by the current user. Receipts bind the supplied bytes and evidence lineage. Hashes alone cannot establish upstream authenticity or the identity of bytes loaded at runtime.
 
 ```sh
 "$PYTHON" -I -S "$LEAF/native/source_tree.py" \
@@ -61,11 +79,19 @@ These commands build on Linux. They do not test Windows or macOS. Select canonic
   -o "$PREPARED/esbuild-observe" ./cmd/regen-assets
 ```
 
-The source extractor validates the complete archive graph before creating a tree. Receipts bind the raw archive and every regular file, directory and exact relative link target. Safe in-tree dangling build-output links remain links; no target bytes are invented. Hardlinks, special files, escaping/cyclic links, missing intermediate components and members beneath link parents reject. Snapshot ownership is the current user; privilege bits reject, file/directory modes are masked with `0755`, and snapshot roots are `0700`. Enumeration failures reject rather than hiding unreadable populations. The preparer rederives both receipts from their original archives and verifies complete original and copied trees without following links. Grammar inputs and adapter/patch destinations must have nonsymlink ancestors and leaves.
+### Retain source and build evidence
 
-This is stable, owner-controlled source custody, not protection from a compromised same-UID process changing files between checks and opens. The preparation receipt is `regen.asset-source-preparation/2`; historical `/1` receipts are not reinterpreted. Source links do not become admissible runtime members: ordinary runtime registration still requires canonical nonsymlink exact-byte inputs.
+Capture both patch tools' exact JSON stdout, the source-preparation JSON, the build invocation and environment, and compiler observations. Instrument only fresh disposable copies. Never reuse a partially modified tree.
 
-Capture both patch tools' exact JSON stdout, source-preparation JSON, exact build invocation/environment and real compiler observations. Only fresh disposable copies are instrumented; never reuse the partially modified before-repair subject. The esbuild instrumenter opens exactly the selected, digest-bound grammar-source population and requires its native observation hooks. It does not scan all parser-directory implementation files, skip arbitrary unbound required sources, instrument TS/JSX, or weaken hashes. The separately bound complete original compiler implementation closure still includes upstream implementation files; grammar admission and compilation-source custody are distinct. Source preparation checks every selected grammar-source binding and the complete immutable original Sass production package; it derives a separate package config pointing Sass to the patched copy. It does not resolve dependencies or change custody inputs.
+The extractor validates the complete archive graph before creating a tree. Receipts bind the raw archive and every regular file, directory and exact relative link target. Safe dangling links to in-tree build outputs remain links. The extractor rejects hardlinks, special files, escaping or cyclic links, missing intermediate components, members beneath link parents, privilege bits and enumeration failures. The current user owns the snapshot. File and directory modes are masked with `0755`; snapshot roots are `0700`.
+
+The preparer derives both receipts again from the original archives and verifies the complete original and copied trees without following links. Grammar inputs and adapter and patch destinations must have nonsymlink ancestors and leaves. This assumes stable, owner-controlled sources. It does not protect against a compromised same-UID process changing files between checks and opens. Preparation uses `regen.asset-source-preparation/2` and does not reinterpret `/1` receipts. Runtime registration still requires canonical nonsymlink inputs with exact bytes.
+
+The esbuild instrumenter opens exactly the selected, digest-bound grammar sources and requires the native observation hooks. It does not scan the whole parser directory, skip unbound required sources, instrument TS/JSX or relax hash checks. The separately bound compiler implementation still includes all upstream implementation files.
+
+### Select the Sass runtime
+
+Preparation checks every selected grammar-source binding and the complete immutable original Sass production package. It derives a separate package configuration pointing Sass at the patched copy without resolving dependencies or changing the original inputs.
 
 The full VM/JIT Sass worker's fixed argv is:
 
@@ -73,7 +99,9 @@ The full VM/JIT Sass worker's fixed argv is:
 ABSOLUTE_DART_EXECUTABLE --packages=ABSOLUTE_PREPARED_PACKAGE_CONFIG ABSOLUTE_PREPARED_SASS_ADAPTER_MAIN_DART
 ```
 
-These denote required concrete registration paths, not executable literals. The corresponding concrete paths are `$DART`, `$PREPARED/package_config.json`, and `$PREPARED/sass-adapter/main.dart`. Do not build this `dart:mirrors` extractor as AOT, claim an official stock snapshot identity, or add a stock-snapshot fallback. Bind the actual interpreter/compiler/platform/SDK bytes, every locked package and patched Sass/adapter source file, package config, build receipts, binary and fixed argv. The full Dart production lock closure is required even where the production package's build/test tooling creates transitive dependencies; a production package's metadata is not permission to import ambient packages.
+Substitute `$DART`, `$PREPARED/package_config.json`, and `$PREPARED/sass-adapter/main.dart` for the three paths. The `dart:mirrors` extractor requires the full VM. Do not build it as AOT, register it as an official stock snapshot or fall back to one.
+
+Bind the actual interpreter, compiler, platform and SDK bytes, every locked package and patched Sass and adapter source file, package configuration, build receipts, binary and fixed argv. Include the entire Dart production lock closure, even transitive dependencies introduced by production packages' build or test tooling. Package metadata does not authorize ambient imports.
 
 ### Optional kernel/JIT subject, not an assumed solution
 
@@ -87,7 +115,13 @@ Build the kernel from a fresh, immutable source tree:
   -o "$PREPARED/sass-observe.dill" "$PREPARED/sass-adapter/main.dart"
 ```
 
-A candidate fixed runtime argv is `--disable-dart-dev ABSOLUTE_SASS_OBSERVE_DILL`, using the full registered `$DART` executable, not `dartaotruntime`. The [same SDK VM dispatcher](https://github.com/dart-lang/sdk/blob/416e33b0ffaef062a60ec966bb8c82ed2b83f128/runtime/bin/main_options.cc) handles `--disable-dart-dev`; its [VM loader](https://github.com/dart-lang/sdk/blob/416e33b0ffaef062a60ec966bb8c82ed2b83f128/runtime/bin/main_impl.cc) distinguishes JIT/kernel and AOT loading. Bind the exact resulting kernel, depfile, actual compiler/platform/runtime bytes and original-to-patched source/package/build receipts. Observe actual runtime opens and execute the genuine mirrors/scanner/failure-prefix/resource/cancellation scenarios before reducing the runtime-read closure. Embedded sources are source-carrying data and require disclosure. Do not erase source/toolchain provenance or the immutable production dependency receipt. The parent separately reported a successful SDK 3.13.7 kernel compile with embedded sources, direct valid-SCSS transformation and invalid-SCSS prefix observations, and one successful valid-SCSS run under a 256 MiB address-space limit. These bounded observations establish feasibility for those cases only, not the complete runtime-open closure, immutable loaded bytes, the repaired retention subject, or full sandbox/grammar/target qualification. The SDK launcher and its separate full `dartvm` executable must both be accounted for where actually loaded. A training JIT snapshot would also need an explicitly bounded genuine worker training input; it is not a no-execution alternative.
+A candidate fixed runtime argv is `--disable-dart-dev ABSOLUTE_SASS_OBSERVE_DILL`, using the full registered `$DART` executable, not `dartaotruntime`. The [same SDK VM dispatcher](https://github.com/dart-lang/sdk/blob/416e33b0ffaef062a60ec966bb8c82ed2b83f128/runtime/bin/main_options.cc) handles `--disable-dart-dev`; its [VM loader](https://github.com/dart-lang/sdk/blob/416e33b0ffaef062a60ec966bb8c82ed2b83f128/runtime/bin/main_impl.cc) distinguishes JIT/kernel and AOT loading.
+
+Bind the kernel, depfile, compiler, platform and runtime bytes and the original-to-patched source, package and build receipts. Account for the SDK launcher and separate full `dartvm` executable wherever loaded. Disclose embedded sources and retain source and toolchain provenance and the immutable production dependency receipt. Before reducing the set of runtime inputs, observe the files opened and exercise mirrors, scanner, failure-prefix, resource and cancellation scenarios. Training a JIT snapshot also executes the worker and requires an explicitly bounded training input.
+
+Separate observations reported a successful SDK 3.13.7 kernel compile with embedded sources, a direct valid-SCSS transform, invalid-SCSS prefix observations and one successful valid-SCSS run under a 256 MiB address-space limit. These observations establish feasibility only for those cases. They do not establish the complete set of runtime files, immutable loaded bytes, behavior after the retention repair or sandbox, grammar or target qualification.
+
+### Account for JIT and serialization memory
 
 For a kernel subject whose optimizing compiler exceeds the selected memory
 envelope, the same SDK exposes a baseline-JIT alternative:
@@ -106,23 +140,37 @@ output bounds and the complete result population are unchanged. Chunked
 serialization reduces that avoidable peak; it is not an aggregate VM/RSS bound.
 
 
-`NativeEngine::new(family, registrations, expected_identity)` takes only the existing `regen_build::executable::Registration` records, never a private registration/member/trust schema. CSS/JS uses one esbuild registration; Sass uses the ordered pair `[Dart Sass, esbuild CSS/JS]`. The engine runtime identity is SHA-256 of `serde_json::to_vec(&registrations)` for that exact ordered array. Both environment registration files used by the tests are ordinary single Registration JSON objects. `Engine::start` opens one invocation-owned shared `RawInvocation` over the predetermined workers; its complete union of member paths is opened/hashed once and held across original-resource, fragment and generated-output calls. Fixed executable/argv, target/isolation, bounded process-tree termination and nonblocking pipe lifetime are enforced by the existing shared target backend; the leaf has no Command/thread/kill/registration implementation.
+## Register the workers and bind their limits
+
+Pass `regen_build::executable::Registration` records to `NativeEngine::new(family, registrations, expected_identity)`. CSS/JS uses one esbuild registration. Sass uses the ordered pair `[Dart Sass, esbuild CSS/JS]`. Compute the runtime identity as SHA-256 of `serde_json::to_vec(&registrations)` for that exact ordered array. Each of the two registration files used by the tests contains a single Registration JSON object.
+
+`Engine::start` opens one shared `RawInvocation` for the selected workers. The host opens and hashes the union of member paths once and holds the files across original-resource, fragment and generated-output calls. The shared target backend enforces the fixed executable and argv, target isolation, bounded process-tree termination and nonblocking pipe lifetime. The provider does not implement a separate launcher or registration protocol.
 
 These are required `regen.local-executable/2` registrations, admitted by the shared host's crate-owned registration schema and decoder, not a leaf compatibility path. Each record must explicitly include `address_space_bytes`: Linux (`linux-landlock-seccomp/2`) and macOS (`macos-seatbelt/2`) require a positive integer at least the selected `Limits.memory_bytes` and at most 8 GiB (8,589,934,592 bytes). Windows (`windows-job-trusted/1`) requires explicit `null`; a missing key rejects on every target. The registered bound is part of the shared `regen.execution-closure/2` identity and, through ordinary Registration serialization, the engine's ordered-array identity. Changing it requires rebinding the exact selected runtime closure; no runtime detection or automatic relaxation is performed.
 
 Linux installs that exact bound as `RLIMIT_AS` and the effective `Limits.memory_bytes` as `RLIMIT_DATA`, a **private writable data limit**, not a total/shared/file-mapping/aggregate RSS bound. macOS installs the registered address-space bound without claiming a separate data cap. Windows retains the actual Job committed-memory bound, with no reserved virtual-address enforcement claim. The Linux settings here are 2 GiB AS for Go/esbuild and 256 MiB AS for Dart Sass with 256 MiB effective memory; the earlier 256 MiB Go startup failures remain adverse observations, not grammar rejection or permission to relax a registration.
 
-Runtime environment is cleared and ordinary registration gates remain authoritative. No PATH/shell discovery, install, retry or parser fallback exists. Opened member hashes are **observed custody**, not proof of immutable actual loaded bytes: the shared `LOAD_LIMITATION` is retained verbatim in `parser-observations.execution.custody`, together with actual opened members/effective limits/isolation and ordered registration hashes. Every raw call carries actual bounded input/output identities, root/EOF/termination facts and disposition details. Failed transport keeps captured partial stdout/stderr; nonzero/invalid-response worker bytes and any successful-worker stderr remain losslessly in `execution.retained_responses` with their actual retention reason. Main's immutable-custody, loaded-runtime, process-tree/pipe, memory, filesystem/network and actual-platform scenarios remain required; successful source authoring proves none of them.
+### Interpret process and transport records
+
+The host clears the runtime environment and applies the ordinary registration checks. It does not discover tools through PATH or a shell, install them, retry or fall back to another parser. Opened member hashes identify what the host inspected, not necessarily immutable loaded bytes. `parser-observations.execution.custody` retains `LOAD_LIMITATION` verbatim with the opened members, effective limits, isolation and ordered registration hashes.
+
+Each raw call records bounded input and output identities, root process, EOF and termination observations, and disposition details. Transport failures retain partial stdout and stderr. `execution.retained_responses` preserves bytes from nonzero exits and invalid responses, plus stderr from successful workers, with the reason for retention. Target qualification still requires checks of immutable custody, loaded runtimes, process trees, pipes, memory, filesystem and network behavior.
 
 Every `execution.processes` record requires typed `address_space_bytes` and `native_memory_control`, emitted directly by the shared native host. Mechanisms are exactly `linux-rlimit-as-and-private-data/1`, `macos-rlimit-as/1`, or `windows-job-committed/1`; Windows address space is `null`. These identify the selected/installed mechanism, never measured memory use or RSS proof. A pre-launch failure does not prove that a mechanism was installed; preserve the host's launch-failure evidence rather than synthesizing a successful process observation. The exact result schema is `contracts/result.schema.json`; consumers must bind its current bytes, not a stale digest.
 
 ### Invocation-wide retained-data admission
 
-The native session owns one cumulative requested-payload allowance of `memory_bytes / 2` across **all** entries, resources, Sass dependency-fragment CSS parses and generated-output parses. It admits its fixed session storage, exact request serialization, raw-response capacities, decoded results, recursive CSS/range buffers, replacement owner/kind strings and vector-reallocation destinations before allocating them. A raw call reserves `2 * (stdout_max + stderr_max) + 65536`: old and new heap destinations may coexist while the shared bounded pipe vectors grow, and the shared pipe loop also holds a fixed 65,536-byte scratch buffer. Each stream maximum is constrained by the remaining session allowance as well as its ordinary per-stream/output/stderr limits. Captured raw bytes, including shared rejected-transport partials, are covered by that same reservation. Consumed allowance is **not refunded**, even when temporary buffers are dropped; this intentionally conservative policy can reject a later call before actual live payload reaches the configured maximum.
+One `memory_bytes / 2` allowance covers all entries, resources, CSS parses of Sass dependency fragments and generated-output parses. The native session charges fixed storage, serialized requests, raw-response capacities, decoded results, recursive CSS and range buffers, replacement owner and kind strings, and vector-reallocation destinations before allocation. Dropping temporary buffers does **not** refund the charge. A later call can therefore fail while the live payload remains below the maximum.
+
+Each raw call reserves `2 * (stdout_max + stderr_max) + 65536`. Old and new heap buffers may coexist as the pipe vectors grow, and the pipe loop needs 65,536 bytes of scratch space. The same reservation covers captured bytes, including partial responses after transport failure. Each stream maximum must fit both the remaining allowance and the ordinary stream, output and stderr limits.
 
 Native-result decoding first scans borrowed wire slices using a fixed delimiter stack and the existing closed typed shape; it rejects malformed/duplicate/unknown/missing fields, invalid scalar escapes and over-limit populations without a JSON DOM or heap-backed escape/nesting scratch. A counting pass sums actual decoded UTF8 string lengths and exact element counts times Rust `size_of::<T>()`, including nested paths/encodings, before admitting the complete result. Only then does the materializing pass use `try_reserve_exact` for those strings and arrays. Encoded output also reserves a later decoded-output workspace: UTF8 hex uses at most one decoded byte per two encoded characters; UTF16 hex uses at most three UTF8 bytes per four encoded characters, so its complete encoded wire-string length is a conservative byte bound, not an empirical amplification factor. Text decoding uses one exact output buffer, with no intermediate UTF16/hex collections.
 
-The provider separately pre-admits source payload and typed capture-container slots under `memory_bytes / 16`, retaining its existing stricter source-byte ceiling. The shared host independently admits its call-observation metadata under `memory_bytes / 16`. Evidence serialization uses an independent protected workspace of at most `memory_bytes / 8`: count first, then allocate exactly, retaining cancellation/grace and stream/report bounds. Successful stderr retention moves only stderr, with empty retained stdout; genuine rejected-response stdout remains available. Native postprocessing failure latches the original typed Error and preserves detached recursive decoded prefixes through the existing report `results` array. No later `evaluate` can launch another worker after that latch. `EngineSession::failure` and `retained_results` are required source APIs; the shipped native session implements both explicitly, with no compatibility defaults, new wire schema, registry or trust protocol.
+### Reserve space for evidence on failure
+
+The provider admits source payload and typed capture-container slots under `memory_bytes / 16`, subject to the stricter source-byte ceiling. The host separately admits call-observation metadata under `memory_bytes / 16`. Evidence serialization counts first, then allocates exactly within a protected `memory_bytes / 8` workspace. Cancellation, grace, stream and report bounds still apply.
+
+For a successful worker, retention moves only stderr and leaves retained stdout empty. Rejected-response stdout remains available. A native postprocessing failure preserves the original typed Error and detached recursive decoded prefixes in the report's `results` array. A later `evaluate` cannot launch another worker. The native session implements the required `EngineSession::failure` and `retained_results` APIs directly, without compatibility defaults or a separate wire schema, registry or trust protocol.
 
 Invocation/report policy and source-population state are borrowed views over the existing context, declarations, captured byte vectors and native results. Evaluation, rejection, output-unit and disposition paths share these views without a copied population or a second owning buffer; incomplete input/resource/result lengths on failure remain distinct. Required failure/prefix APIs, original typed error identity and finite failure grace are unchanged.
 
@@ -131,11 +179,31 @@ These are requested Rust payload/capacity bounds, not an allocator-header, alloc
 
 ## Configuration and outputs
 
-Transform binds `contracts/config.schema.json` as configuration schema `regen.assets-config/1`, version `1.0.0`, with its exact bytes supplied as a Schema resource. Ordinary Parse/Index/Compare instead bind the exact common schema and frozen ParseConfig/ExtractConfig/CompareConfig: strict/scalar-exact/no-frontmatter/no-lossless-source parse; selected universes plus `include_unexecuted_branches:true`/`malformed_intervals:"retain_unknown"` extraction; actual bound equivalence/expected-relation comparison. Their asset file/path/closure decisions live in a digest-bound Data resource with role `asset-policy`, profiled by the asset config schema. Its **exact logical ID** is `policy_logical_id(selected_adapter_id)`, exported by `regen_assets::provider`: `asset-policy-` + lowercase SHA-256 of the exact adapter ID UTF8 bytes + `.json`. This is not adapter-ID-as-path: every valid identifier, including colons, slashes, reserved device spellings and maximum-length IDs, remains selectable without imposing filename restrictions or case folding. Exactly one policy may match that selector; other adapters' independently scoped policies may coexist in the same ordinary closure. There is no unscoped compatibility alias. Supply the common schema and exact `contracts/result.schema.json` (`regen.assets-result/1`, `1.0.0`) offline. Every asset operation descriptor binds that closed result schema; common UnitRef/OutputInventory/DimensionResult/Provenance definitions remain authoritative. Native transforms additionally require the exact bytes of `contracts/source-loss.json`, role `loss-policy`, named by `loss_policy`. Nullable keys are required, not omitted defaults. `conformance/css-config.json` and `conformance/opaque-config.json` are reusable transform/asset-policy payloads whose artifact/declaration IDs the caller binds normally.
+Supply the common schema and exact `contracts/result.schema.json` (`regen.assets-result/1`, `1.0.0`) offline. Every operation descriptor binds that closed result schema. The common UnitRef, OutputInventory, DimensionResult and Provenance definitions remain authoritative. Include nullable keys explicitly.
 
-Every source appears exactly once in `files`, in input order, with a safe portable path, exact stage owner, explicit output decision, dependencies and notice associations. Every supplied import/partial appears exactly once in `resources`, with explicit syntax **and mode**, logical path, aliases and exact request-to-target edges. Script/module is never inferred for a JS resource. The same ASCII-case collision rule covers source/output/resource canonical paths and aliases while preserving the parser's exact strings. A canonical resource alias equal to its own exact path is redundant; another resource's canonical path, a source path or case-only ambiguity is not. Byte comparison may compare two distinct artifact occurrences at the same logical path without merging their ownership. Traversal, reserved device names, trailing dots/spaces, duplicate/ambiguous aliases, missing/extra edges and cycles reject. No import resolution scans a filesystem or network. Sass resolves only the explicitly supplied manifest and approved built-in modules. CSS fragment/data URLs do not grant JavaScript data-module imports. Generated CSS requests are reconciled with the same authorized closure.
+For Transform, supply the exact bytes of `contracts/config.schema.json` as a Schema resource for `regen.assets-config/1`, version `1.0.0`. Native transforms also require the exact `contracts/source-loss.json` bytes with role `loss-policy`, named by `loss_policy`.
+
+Parse, Index and Compare instead bind the exact common schema and the corresponding frozen configuration:
+
+- ParseConfig: strict, scalar-exact parsing without frontmatter or lossless source.
+- ExtractConfig: selected universes with `include_unexecuted_branches:true` and `malformed_intervals:"retain_unknown"`.
+- CompareConfig: the bound equivalence and expected relation.
+
+For these operations, put asset file, path and dependency decisions in a digest-bound Data resource with role `asset-policy` and the asset configuration schema. `conformance/css-config.json` and `conformance/opaque-config.json` supply reusable Transform or asset-policy payloads. Bind their artifact and declaration IDs in the plan.
+
+### Bind policies, paths and resources
+
+Use `policy_logical_id(selected_adapter_id)` from `regen_assets::provider` for the exact policy ID: `asset-policy-` + lowercase SHA-256 of the exact adapter ID UTF8 bytes + `.json`. Hashing rather than using the adapter ID as a path preserves colons, slashes, reserved device spellings, case and maximum-length IDs. Exactly one policy must match. Other adapters' scoped policies may coexist in the same closure; there is no unscoped alias.
+
+List each source once in `files`, in input order, with a safe portable path, stage owner, output decision, dependencies and notice associations. List each supplied import or partial once in `resources` with explicit syntax **and mode**, logical path, aliases and exact request-to-target edges. Specify script or module mode for each JS resource.
+
+The same ASCII-case collision rule applies to canonical source, output and resource paths and aliases. The parser retains the exact strings. A resource alias identical to its own path is redundant. An alias that matches another resource's path, a source path or a case variant is ambiguous. Byte comparison can still compare distinct artifact occurrences at one logical path without merging ownership.
+
+The provider rejects traversal, reserved device names, trailing dots or spaces, duplicate or ambiguous aliases, missing or extra edges and cycles. It never searches the filesystem or network for imports. Sass resolves only the supplied manifest and approved built-in modules. Generated CSS requests must fit the same authorized closure. CSS fragment and data URLs do not authorize JavaScript data-module imports.
 
 Logical paths and artifact IDs are separate namespaces: for example, resource logical path `theme/_unused.scss` may bind artifact ID `source-resource-0`. Parser observations retain the exact logical path; every source-unit Span and inventory artifact binds the valid actual artifact ID and digest. Do not sanitize a path into an artifact identity or relax core ID rules. Unsafe, duplicate or ASCII-case-colliding supplied resource paths are `InvalidInput`; a genuinely absent supplied source resource remains `DependencyIncomplete`.
+
+### Declare reports and outputs
 
 Declare reports before invocation:
 
@@ -153,9 +221,23 @@ A single-input Index may additionally declare `empty-inventories`. It emits the 
 
 Non-validation Parse/Index/Compare declare and complete `output-inventory` even though its primary/support `entries` are empty: Report artifacts do not belong in that array. An opaque zero-ordinary-output Parse is reportless. Reports use `application/json` and the exact `regen.assets-result/1` profile; the ordinary host admits their bodies through that exact result schema. Only primary/support products need independent grammar validation, not a second JSON-profile/parser wrapper for schema-admitted reports. Advertise the actual report media/profile and bind report-bearing expected outputs rather than accidentally selecting zero-output validation.
 
-Declare every primary output and optional `InverseSupport` output by the exact config ID. Undeclared/unclaimed ordinary outputs reject. Ordinary zero-output Parse uses only exact Report-kind declarations already bound in the node's resource closure; the shared host routes ended schema-admitted reports to separate evidence, never parser primary/support outputs. Success and rejection retain available genuine parser/lifecycle evidence. On failure, the held-data parser-observations report is drained **before** source rereads under an independent evidence-only grace of `min(cancel_grace_ms, kill_grace_ms)` measured from failure. This retains normal report/stream/output/memory byte limits and permits no native calls or primary/support writes. Original Cancelled/Timeout additionally forbids source rereads; its source census is explicitly unknown/incomplete metadata and its source-derived report disclosure remains unknown extent. No NeverCancel gate is used. Expired grace, report exhaustion or sink errors can prevent completed delivery; `asset_evidence_delivery` records both errors while preserving the original disposition. No incomplete report is accepted evidence, and private staging never grants installation. Last accepted generation protection/atomic installation remain the host's responsibility.
+Declare each primary and optional `InverseSupport` output by its exact configuration ID. Undeclared or unclaimed ordinary outputs cause rejection. Zero-output Parse uses only Report-kind declarations already bound in the node's resource closure. The host routes completed, schema-admitted reports to separate evidence rather than parser primary or support outputs.
 
-`output-inventory` is the ordinary `regen.outputs/1` contract: actual request/inverse mode, ordered primary/support entries matching emitted stream order, actual artifact identities and disclosure fields. `asset-inventory` is additional typed path/ownership metadata, never its replacement. Dispositions are exact per-unit ordinary rows; source representation loss does not imply semantic/runtime preservation or a C-wide authorization for all rows. Provenance uses the ordinary request/operation edge contract and binds actual sources/destinations with unknown pointers, not invented JSON roots. Notice resources are digest-checked, associated by source notice ID, and require exactly one separately declared opaque-copy owner; association or metadata admission does not distribute a notice. Require the final host inventory to join source notice identity to actual copied output bytes/path. Legal comments remain inline.
+### Recover available evidence after rejection
+
+Success and rejection both retain available parser and lifecycle evidence. On failure, the parser-observations report drains from held data **before** any source reread. The evidence-only grace is `min(cancel_grace_ms, kill_grace_ms)` measured from failure. Report, stream, output and memory byte limits still apply. The grace permits no native calls or writes to primary or support outputs.
+
+Cancelled and Timeout also forbid source rereads. The source census then records unknown or incomplete metadata, and the extent of source-derived report content remains unknown. There is no NeverCancel gate.
+
+If grace expires, a report exceeds its limit or the sink fails, `asset_evidence_delivery` records both errors and preserves the original disposition. Incomplete reports cannot supply accepted evidence. Private staging does not authorize installation. The host remains responsible for protecting the last accepted generation and installing outputs atomically.
+
+### Reconcile inventory, provenance and loss
+
+`output-inventory` follows `regen.outputs/1`. It records the request and inverse mode, primary and support entries in stream order, artifact identities and disclosures. `asset-inventory` adds typed paths and ownership. It cannot replace `output-inventory`.
+
+Check the digest of each notice resource, associate it by source notice ID and declare exactly one opaque-copy owner. Association or metadata admission alone does not distribute a notice. Require the final host inventory to join each notice ID to the copied output bytes and path. Legal comments remain inline.
+
+Dispositions apply per unit. A source-representation loss neither establishes semantic or runtime preservation nor authorizes all rows in a comparison. Provenance follows the request and operation edge contract. It binds sources and destinations with unknown pointers rather than inventing JSON roots.
 
 An exact opaque copy's SourceBytes root is `passthrough` to its actual output root; checked path/grammar/closure obligations have their own policy-bound records. Never replace these distinct meanings with a blanket disposition expectation. Regression reconciliation compares the provider's ordered primary/support entries against the independent real staging inventory, including exact output metadata and copied bytes.
 
@@ -173,17 +255,21 @@ A selector-bearing stylesheet is therefore not a zero-branch fixture merely
 because it has no `@media`. Genuine empty CSS remains a separate zero-universe
 case requiring its exact artifact/configuration-bound empty-inventory evidence.
 
-Sass patches the exact selected parser/scanner sources and the exact production string-scanner dependency in the disposable copy, binding their original bytes before inserting hooks. Real parser methods emit enter/return/throw observations; scanner operations emit enter/leave/success/failure and before/after UTF16 locations. Successful prefixes and backtracking are retained even when no AST is returned. Original AST/mirrors observations are additional, not substitutes for grammar hooks. Spanless observations retain the current explicit source owner, independently of their null location; no Rust entry-source reassignment occurs. Every supplied source is parsed, including unexecuted module/branch bodies. CSS decoding of parser-classified value/import fragments uses the selected genuine CSS parser, not a regex substitute. Impure evaluation functions are denied in the instrumented compiler without removing their source grammar. Complete finite grammar/transition witnessing is still required: mirrors, function lists, token enums and parser success alone prove neither grammar coverage nor a semantic oracle.
+The Sass patch binds the original bytes of the selected parser, scanner and production string-scanner dependency before inserting hooks in the disposable copy. Parser methods report enter, return and throw events. Scanner operations report enter, leave, success and failure with before and after UTF16 locations. Even without an AST, the record retains successful prefixes and backtracking. Spanless observations retain the explicit source owner; Rust does not reassign them to the entry source.
+
+The worker parses every supplied source, including unexecuted module and branch bodies. The selected CSS parser decodes value and import fragments identified by the Sass parser. The instrumented compiler denies impure evaluation functions without removing their grammar. AST and mirrors observations supplement the grammar hooks. Mirrors, function lists, token enums and successful parsing cannot establish complete grammar or transition coverage or supply a semantic oracle. Complete finite witnesses are still required.
+
+### Read source ranges and encoded values
 
 A separate full-byte lexical ledger owns original BOM, Unicode scalars, combining sequences, escapes, whitespace, CRLF and terminal trivia exactly once. Genuine scanner/production observations may overlap/backtrack and remain separately inspectable; they are not a second disjoint lexical denominator. Native sources have owned Syntax/TypedValues roots and a zero-length lexical root for empty input. Half-open ranges bind actual source bytes/digests and are checked at UTF8 boundaries. `UnitRef.span` remains a direct optional Span. Output/provenance/disclosure Selectors use required nullable `json_pointer:null`; empty string and slash are only genuine JSON root/empty-member pointers.
 
 Observation transport preserves valid language data that closed control strings cannot carry. `text` is ordinary scalar text without NUL; `utf8-bytes-hex` is lowercase two-digit hexadecimal per byte; `utf16-code-units-hex` is lowercase four-digit hexadecimal per UTF16 code unit, including NUL and unpaired surrogate units. Event values and every path component carry explicit encoding tags; imports, output and generated CSS fragments have their own tags. Encoded path components remain paired with their tags in the source-unit path. JS native string-code-unit observations preserve original unit values. Raw output is decoded only at the actual byte-output boundary. Unsupported external request identities do not alias their hex spelling to an admitted portable resource; intrinsic CSS data/fragment URLs remain language data. Report/diagnostic/source-derived encodings are disclosed as unknown-extent representations, not source-free evidence.
 
-Native diagnostics use an unambiguous whole-message prefix: `utf16hex:` for Dart messages and `utf8hex:` for Go messages. Decoding is once at that declared boundary, never by stripping arbitrary source substrings. Native raw rejected-response byte arrays are independently retained and disclosed.
+Native diagnostics prefix the whole message with `utf16hex:` for Dart or `utf8hex:` for Go. Decode once at that boundary, without stripping matching substrings from the source. Raw rejected-response byte arrays are retained and disclosed separately.
 
+### Choose the comparison dimension
 
-
-The dimensions remain separate:
+Each dimension needs its own observation or oracle:
 
 * Structural comparison is exact source or a fresh, explicitly correlated pinned normalizer relation. Different source modes do not compare equal merely because generated bytes match.
 * CSS browser/visual and JavaScript runtime equivalence need a separately selected bounded oracle. This leaf does not decide arbitrary program equivalence or promote parsing to semantic pass.
@@ -193,7 +279,9 @@ The dimensions remain separate:
 
 ## Runnable ordinary registry/assurance consumer
 
-`examples/ordinary_host.rs` and `examples/ordinary_host/scenario.rs` use the existing `ProviderRegistry`, actual `AssetProvider`/`NativeEngine`, ordinary BuildPlan decoder and `assurance::evaluate_bound_observed`. They introduce no registry implementation, worker protocol, parser substitute, installer or source-discovery mechanism. A separate fresh instance of the **same** ordinary registry serves the standalone Compare plan because ordinary node policies must cover exactly that plan; it is not a parallel registration/trust system.
+`examples/ordinary_host.rs` and `examples/ordinary_host/scenario.rs` use `ProviderRegistry`, `AssetProvider`/`NativeEngine`, the ordinary BuildPlan decoder and `assurance::evaluate_bound_observed`. Standalone Compare uses a fresh instance of the same registry because its node policies must cover exactly that plan.
+
+Before invoking the consumer, [freeze the expected files](#precommit-the-independent-oracle-before-launching-f). Select a new, absolute evidence directory outside this tree and an external expected-artifact directory. Use one case name from `CASES` in place of `all` to run a single case.
 
 **Check it.** Build and run the ordinary-host consumer:
 
@@ -207,11 +295,13 @@ cargo build --locked -p regen-assets --features native --example assets_ordinary
 
 `CONSUMER` is the absolute path to the just-built first-party example executable. The package argument is independently streamed through `PackageIdentity::from_reader`, copied to external evidence with a fixed-buffer tee, and required to equal the observed running executable. Toolchain identity is streamed separately. Registration files are existing ordinary Registration2 objects; original bytes, normalized ordered runtime arrays, descriptors and embedded source receipts are retained. No whole executable is loaded merely to obtain its package identity. Native source/runtime/memory/report/cancellation limits are unchanged. The wrapper remains trusted in-process even when workers install their native process controls.
 
-The evidence directory must be new, absolute and outside this source tree. The expected-artifact directory must also be external. The last argument may be one exact case name from `CASES` instead of `all`. No private machine paths, worker locations or organization data are embedded in public fixtures.
+Public fixtures contain no private machine paths, worker locations or organization data.
 
 ### Precommit the independent oracle before launching F
 
-The caller must freeze the following expected files independently **before** execution. The consumer only reads them; it never obtains them by transforming its source, copying current F outputs, rerunning a minifier, or accepting a mismatching spelling. Its exact-byte oracle binds the complete ordered primary inventory, manifest, relation specification and policy in the plan before F. These small semantic specifications define the expected programs/documents; the pinned tool contract defines exact printer/minifier spelling. Where that spelling is uncertain, independently freeze the correct artifact first, not regenerate it to agree with this consumer's F.
+Freeze these files independently before the forward operation (F). The table defines the expected programs and documents; the pinned tool contract defines exact printer and minifier spelling. Resolve any uncertainty before running F. Never derive expectations by transforming the input, copying F's output, rerunning a minifier or accepting a different spelling.
+
+The consumer only reads the expected files. Its plan binds the complete ordered primary inventory, manifest, relation specification and policy before F.
 
 | Expected file | Independently specified baseline |
 | --- | --- |
@@ -225,6 +315,8 @@ The caller must freeze the following expected files independently **before** exe
 | `scss.css` | Compressed CSS `a` width 6px from `@use 'tokens'`, `tokens.$n=2`, multiplication by 3px, false `.unselected` branch. Exact pinned Sass printer bytes, not an esbuild rewrite of them. |
 | `sass.css` | The same independently specified CSS from the exact indented Sass source in `source(case)`, with its own frozen artifact. |
 | `sass-empty.css` | The pinned Sass compressed printer's output for empty SCSS/indented Sass. |
+
+### Interpret case results and retained evidence
 
 Every family has correct, empty, changed-value and replayed-policy counterparts. Script and both Sass syntaxes challenge a changed branch. Module/SCSS/Sass include actual missing-resource and postbinding changed-byte challenges; Sass additionally changes the correctly rebound variable resource from 2 to 3, which must fail the original 6px oracle. Malformed CSS, script, module, SCSS and indented Sass are actual grammar failures. JS resources and Sass partials include a separate unselected source that must remain a distinct original owner.
 
@@ -262,6 +354,8 @@ git-ignored `.regen-upstream/` directory at the repository root.
 | --- | --- | --- |
 | [esbuild 0.28.2 parser/printer tests](https://github.com/evanw/esbuild/tree/609683d892977362a0f99026cb74b96263d728a9/internal) | `609683d892977362a0f99026cb74b96263d728a9` (tag `v0.28.2`), MIT; `esbuild/LICENSE` | 12 CSS escapes/identifiers/hash/function/string/at-keyword/dimension cases, 12 JavaScript script-mode expression/directive/statement/sloppy-syntax cases |
 | [sass-spec](https://github.com/sass/sass-spec/tree/1e2e5ddafe02d81dfc589d15c5218478672892fd/spec) | `1e2e5ddafe02d81dfc589d15c5218478672892fd`, MIT; `sass-spec/LICENSE` | 4 SCSS variable normalization cases; 7 indented Sass cases: 5 successful indentation/semicolon cases and 2 syntax rejections |
+
+### Compare the pinned expectations
 
 The esbuild JSON names each original upstream `expectPrinted` statement by
 its one-based source line and binds the complete source file, the statement,
@@ -314,7 +408,7 @@ bound pair, and every selected Sass member is in its pinned archive.
 
 ```sh
 python3 scripts/materialize_upstream.py --suite esbuild --suite sass-spec
-cargo +1.100.0 test --locked --offline -p regen-assets --features native \
+cargo +1.100.1 test --locked --offline -p regen-assets --features native \
   --test upstream_native pinned -- --ignored
 ```
 
@@ -323,11 +417,11 @@ workers and dependencies exist:
 
 ```sh
 REGEN_ASSETS_ESBUILD_REGISTRATION="$ESBUILD_REGISTRATION" \
-  cargo +1.100.0 test --locked --offline -p regen-assets --features native \
+  cargo +1.100.1 test --locked --offline -p regen-assets --features native \
   --test upstream_native esbuild_upstream -- --ignored --test-threads=1
 REGEN_ASSETS_ESBUILD_REGISTRATION="$ESBUILD_REGISTRATION" \
 REGEN_ASSETS_SASS_REGISTRATION="$SASS_REGISTRATION" \
-  cargo +1.100.0 test --locked --offline -p regen-assets --features native \
+  cargo +1.100.1 test --locked --offline -p regen-assets --features native \
   --test upstream_native sass_spec -- --ignored --test-threads=1
 ```
 
@@ -338,7 +432,13 @@ format selections are indexed in [format profiles](../../docs/agents/formats.md)
 
 ## Consumer regressions and qualification
 
-`tests/inventory.rs` exercises arbitrary bytes, exact lexical ownership, empty native roots, malformed UTF8, cancellation, direct nullable Span locations and encoded code-unit paths. `tests/provider.rs` invokes the real AssetProvider through ordinary frozen operation configs and the real bounded StagingSink, checking primary/support inventory order, byte identity, dispositions, provenance, parser zero-output behavior, comparator results and portable collisions. Its deliberately ignored native scenarios cover post-parse missing dependencies, separate-resource rejection, later-entry prefixes and empty-entry Sass resource failure. These are consumer/staging scenarios, not a substitute for the complete registered ordinary-assurance experiment. `tests/native.rs` uses only actual explicit native registrations, no fake parser or skip-as-success path. Its ignored tests require deliberate parent invocation and cover original dead branches/scopes, actual JS token transitions, Sass scanner/production failure prefixes, spanless resource ownership, regex/template rescans, legal comments, exact opaque CSS, valid warning syntax, imports, source modes, Sass records/modules/indentation, lossless control data and pure-effect denial. `conformance/grammar-seeds.json` supplies authored source seeds, not a completeness verdict.
+Select the test by the boundary you need to examine:
+
+- `tests/inventory.rs` covers arbitrary bytes, exact lexical ownership, empty native roots, malformed UTF8, cancellation, direct nullable Span locations and encoded code-unit paths.
+- `tests/provider.rs` invokes AssetProvider with frozen operation configurations and the bounded StagingSink. It checks primary and support inventory order, byte identity, dispositions, provenance, zero-output parsing, comparator results and portable collisions. Its opt-in native cases cover post-parse missing dependencies, separate-resource rejection, later-entry prefixes and empty-entry Sass resource failure.
+- `tests/native.rs` requires explicit native registrations. Its ignored tests cover original dead branches and scopes, JS token transitions, Sass scanner and production failure prefixes, spanless resource ownership, regex and template rescans, legal comments, exact opaque CSS, valid warning syntax, imports, source modes, Sass records, modules and indentation, lossless control data and pure-effect denial.
+
+These checks supplement the registered ordinary-assurance experiment. `conformance/grammar-seeds.json` supplies authored source seeds, not a completeness verdict.
 
 Ordinary fixtures bind actual resource-closure hashes, distinct logical paths/artifact IDs, exact report profiles and explicit report-bearing output expectations. A transparent diagnostic recorder forwards every call to the real bounded StagingSink and retains only its last admitted code/phase/message; failure assertions include that bounded diagnostic and any staging-finalization error instead of hiding an early setup failure behind a later missing-report assertion. Completed callbacks must finish every declared report. These source regressions do not substitute mocks for registered workers or turn staging observations into independent assurance qualification.
 
@@ -399,6 +499,8 @@ for face in styles.font_faces() {
 }
 ```
 
+### Resolve the complete stylesheet dependency set
+
 `ResourceKind` selects parameter-free `text/css`, `font/woff`, `font/woff2`,
 `image/png`, `image/jpeg`, or `image/webp`; charset is not part of resource
 identity. The API checks the supplied SHA-256 and byte length over the borrowed
@@ -434,6 +536,8 @@ instrumentation retains the genuine original lexer string token's extent,
 including quotes and escapes, rather than the preceding whitespace token or a
 length reconstructed from decoded text. Generic-mode native ranges are unchanged.
 
+### Check font alternatives and population limits
+
 Font faces require a single string/identifier family (128 UTF8 bytes), a single
 normal/italic/oblique style, integer weight 1..1000, and integer percentage
 stretch 50..200 (normal defaults are 400/100). Weight keywords normal/bold are
@@ -453,6 +557,8 @@ uses pre-admitted cumulative `memory_bytes/8` storage, native parsing reuses the
 existing invocation retention/custody/stream ceilings, and bounded execution
 evidence uses the existing `memory_bytes/8` drain. Cancellation, source
 validation, closure traversal and the total wall deadline are checked.
+
+### Retain admission results or failure evidence
 
 `AdmittedStylesheets` has private state and no `Deserialize` or public
 constructor. Read-only accessors expose original resources/root order,
@@ -474,7 +580,9 @@ move any wanted failure evidence before calling again. No partial failure value
 can be installed as an admitted set. This ownership split adds no heap allocation
 or diagnostic/result copies merely to represent the error return.
 
-**Trust and readiness remain external.** A caller's resource role, a digest,
+### Check browser readiness independently
+
+A caller's resource role, a digest,
 native observation or this admission result cannot grant launcher-owned shell
 provenance. Font/image bodies are byte-bound opaque data here, not
 decoder-qualified fonts or verified safe rasters. The caller must independently
@@ -490,10 +598,10 @@ failure and custody reuse across native failure, early rejection and success.
 **Check it.** Rebuild and rebind the instrumented worker, then run:
 
 ```sh
-cargo +1.100.0 clippy --offline --locked -p regen-assets --features native --all-targets -- -D warnings
-cargo +1.100.0 test --offline --locked -p regen-assets --features native --lib
-cargo +1.100.0 test --offline --locked -p regen-assets --features native --test provider --test inventory
-cargo +1.100.0 test --offline --locked -p regen-assets --features native --test native control_css_ -- --ignored
+cargo +1.100.1 clippy --offline --locked -p regen-assets --features native --all-targets -- -D warnings
+cargo +1.100.1 test --offline --locked -p regen-assets --features native --lib
+cargo +1.100.1 test --offline --locked -p regen-assets --features native --test provider --test inventory
+cargo +1.100.1 test --offline --locked -p regen-assets --features native --test native control_css_ -- --ignored
 ```
 
 The ignored tests require the explicit `REGEN_ASSETS_ESBUILD_REGISTRATION`

@@ -1,0 +1,144 @@
+{
+  "release": "2.0.0",
+  "run": "https://github.com/CritX-AI/ReGen/actions/runs/46276564561",
+  "kind": "Hosted suite results",
+  "commit": "647888c0a31d08c82d0d9eac8ebd58cb2b01dc05",
+  "date": "2026-11-29",
+  "logs_read_on": "2026-12-01",
+  "system": "Linux x86_64 glibc 2.44; Windows Server 2025 x64 10.0.26100.33828; arm64 macOS 27.0.1 (26A434); Ubuntu 26.04 build job",
+  "denominator": {
+    "nextest": {
+      "x86_64-pc-windows-msvc": {
+        "default": {
+          "passed": 1181,
+          "skipped": 19,
+          "selected": 1200
+        },
+        "minimal": {
+          "passed": 584,
+          "skipped": 7,
+          "selected": 591
+        },
+        "optional-formats": {
+          "passed": 871,
+          "skipped": 42,
+          "selected": 913
+        },
+        "full CLI": {
+          "passed": 213,
+          "skipped": 0,
+          "selected": 213
+        }
+      },
+      "x86_64-unknown-linux-gnu": {
+        "default": {
+          "passed": 1204,
+          "skipped": 20,
+          "selected": 1224
+        },
+        "minimal": {
+          "passed": 604,
+          "skipped": 8,
+          "selected": 612
+        },
+        "optional-formats": {
+          "passed": 890,
+          "skipped": 42,
+          "selected": 932
+        },
+        "full CLI": {
+          "passed": 241,
+          "skipped": 0,
+          "selected": 241
+        }
+      },
+      "aarch64-apple-darwin": {
+        "default": {
+          "passed": 1204,
+          "skipped": 20,
+          "selected": 1224
+        },
+        "minimal": {
+          "passed": 604,
+          "skipped": 8,
+          "selected": 612
+        },
+        "optional-formats": {
+          "passed": 891,
+          "skipped": 42,
+          "selected": 933
+        },
+        "full CLI": {
+          "passed": 242,
+          "skipped": 0,
+          "selected": 242
+        }
+      }
+    },
+    "skipped_test_names": "Not enumerated in the transcript. The three selection lists were temporary; the workflow did not upload them.",
+    "python": {
+      "linux": {
+        "run": 107,
+        "skipped": 1,
+        "reason": "test_unreadable_directory_cannot_hide_unexpected_population: root can enumerate mode-000 directories"
+      },
+      "windows": {
+        "run": 92,
+        "skipped": 0
+      },
+      "macos": {
+        "run": 106,
+        "skipped": 0
+      }
+    },
+    "node": "74 passed, zero skipped on each of the three systems",
+    "embedded": "Firefox on Linux: 63 passed, zero skipped. Not run on macOS or Windows. Chromium was not in this workflow.",
+    "minimum_rust": "Build only: 8 libraries at 1.98.1, assets and CLI at 1.100.0, each default/minimal/all features. Nine packaged forks at 1.98.1, default and minimal.",
+    "jobs": {
+      "x86_64-pc-windows-msvc": {
+        "url": "https://github.com/CritX-AI/ReGen/actions/runs/46276564561/job/141389024054",
+        "result": "success",
+        "skipped_steps": [
+          "Reclaim disk from unused Linux host software",
+          "Prepare Arch checkout tools",
+          "Check macOS image",
+          "Audit locked dependencies",
+          "Formatting and recorded lint sites",
+          "Build and check the guide",
+          "regen-embedded"
+        ]
+      },
+      "x86_64-unknown-linux-gnu": {
+        "url": "https://github.com/CritX-AI/ReGen/actions/runs/46276564561/job/141389024250",
+        "result": "success",
+        "skipped_steps": [
+          "Check macOS image",
+          "Check Windows image"
+        ]
+      },
+      "library-msrv": {
+        "url": "https://github.com/CritX-AI/ReGen/actions/runs/46276564561/job/141389024355",
+        "result": "success",
+        "skipped_steps": []
+      },
+      "aarch64-apple-darwin": {
+        "url": "https://github.com/CritX-AI/ReGen/actions/runs/46276564561/job/141389024474",
+        "result": "success",
+        "skipped_steps": [
+          "Reclaim disk from unused Linux host software",
+          "Prepare Arch checkout tools",
+          "Check Windows image",
+          "Audit locked dependencies",
+          "Formatting and recorded lint sites",
+          "Build and check the guide",
+          "regen-embedded"
+        ]
+      }
+    }
+  },
+  "source_sha256": [
+    "05fadf5ff2ec56ed2eb15716c8f2865fc99796adb9995d60703566c6c28cd6c0",
+    "d6a49c435c16c9eb25d353fb99a08981e563e65fb962ca0cc1e3d6043ab6cb36"
+  ],
+  "scope": "Counts were taken from the hosted job logs on December 1, 2026. Hosted logs expire. The source digests identify the maintainer's retained copies, which are not published. Counts are per selection; selections overlap. A minimum-Rust build is not a test run."
+}

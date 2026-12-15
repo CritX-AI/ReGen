@@ -15,6 +15,7 @@
     }
   ],
   "junit_line_base": 0,
+  "junit_implicit_pass": "passed",
   "format": "regen.mapped-report/1",
   "dialect": "junit",
   "rows": [
@@ -175,7 +176,9 @@
       "case": {
         "suite": "counts",
         "classname": "Counts",
-        "name": "single"
+        "name": "single",
+        "outcome": "passed",
+        "outcome_basis": "junit_implicit_pass"
       }
     },
     {

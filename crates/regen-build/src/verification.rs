@@ -8,7 +8,9 @@
 //! reported dimension, or grant acceptance/authority. Original report bytes and
 //! native dispositions are retained, including unknown/unsupported/not-run data.
 use crate::{assurance::metadata::DimensionStorage, control};
-use regen_core::{ArtifactReader, ArtifactStorage, Cancellation, Error, Result, contracts::*};
+use regen_core::{
+    ArtifactReader, ArtifactStorage, Cancellation, CommonContract, Error, Result, contracts::*,
+};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -51,7 +53,6 @@ fn equal<T: serde::Serialize>(actual: &Value, expected: &T) -> Result<()> {
 struct Verification<'scope, 'a> {
     known: BTreeMap<&'a str, &'a ArtifactStorage>,
     verified: BTreeMap<&'a str, &'a ArtifactStorage>,
-    schemas: &'scope control::Schemas,
     descriptors: BTreeMap<&'a str, (String, String, String)>,
     reader: &'scope dyn ArtifactReader,
     limits: &'scope Limits,
@@ -65,6 +66,9 @@ impl<'scope, 'a> Verification<'scope, 'a> {
     }
     fn binding(&mut self, artifact: &ArtifactRef<'_>) -> Result<()> {
         regen_core::validate_artifact(artifact)?;
+        if control::common_contract(artifact.profile.id.0)?.is_some() {
+            CommonContract::from_binding(artifact.profile)?;
+        }
         let known = *self
             .known
             .get(artifact.id.0)
@@ -156,7 +160,8 @@ impl<'scope, 'a> Verification<'scope, 'a> {
                             crate::read(self.reader, a, self.limits.control_bytes)
                         })?;
                         let decoded = control::parse(&bytes, self.limits)?;
-                        self.schemas.check("AdapterDescriptor", &decoded)?;
+                        control::Schemas::declared(&decoded)?
+                            .check("AdapterDescriptor", &decoded)?;
                         self.descriptors.insert(
                             artifact.id(),
                             (
@@ -232,7 +237,7 @@ pub fn verify_assurance_json<'a>(
     limits.validate()?;
     crate::check_cancel(cancellation)?;
     if report_bytes.len() as u64 > limits.report_bytes
-        || manifest_bytes.len() as u64 > limits.control_bytes
+        || manifest_bytes.len() as u64 > regen_core::site_accounting::plan_bytes(limits)
         || invocation_bytes.len() as u64 > limits.control_bytes
         || bindings.len() as u64
             > limits
@@ -246,7 +251,11 @@ pub fn verify_assurance_json<'a>(
     let mut report_limits = *limits;
     report_limits.control_bytes = limits.report_bytes;
     let (report, report_storage) = control::parse_with_storage(report_bytes, &report_limits)?;
-    let (manifest, manifest_storage) = control::parse_with_storage(manifest_bytes, limits)?;
+    let plan_limits = Limits {
+        control_bytes: regen_core::site_accounting::plan_bytes(limits),
+        ..*limits
+    };
+    let (manifest, manifest_storage) = control::parse_with_storage(manifest_bytes, &plan_limits)?;
     let (invocation, invocation_storage) = control::parse_with_storage(invocation_bytes, limits)?;
     if report_storage
         .checked_add(manifest_storage)
@@ -257,8 +266,7 @@ pub fn verify_assurance_json<'a>(
     }
     let schemas = control::Schemas::new()?;
     schemas.check("AssuranceReport", &report)?;
-    schemas.check("BuildPlan", &manifest)?;
-    schemas.check("Invocation", &invocation)?;
+    control::Schemas::declared(&invocation)?.check("Invocation", &invocation)?;
     let mut verification = Verification {
         known: BTreeMap::new(),
         verified: BTreeMap::new(),
@@ -266,7 +274,6 @@ pub fn verify_assurance_json<'a>(
         limits,
         cancel: cancellation,
         total: 0,
-        schemas: &schemas,
         descriptors: BTreeMap::new(),
     };
     for artifact in bindings {
@@ -282,8 +289,21 @@ pub fn verify_assurance_json<'a>(
     }
     let manifest_artifact: ArtifactStorage = decode(&report["scope"]["manifest"])?;
     manifest_artifact.verify(manifest_bytes)?;
+    let manifest_contract = manifest_artifact
+        .profile()
+        .with_view(CommonContract::from_binding)?;
+    control::Schemas::for_contract(manifest_contract)?.check("BuildPlan", &manifest)?;
     let invocation_artifact: ArtifactStorage = decode(&report["invocation"])?;
     invocation_artifact.verify(invocation_bytes)?;
+    let invocation_contract = invocation_artifact
+        .profile()
+        .with_view(CommonContract::from_binding)?;
+    if invocation.get("contract_major").and_then(Value::as_u64) != Some(invocation_contract.major())
+    {
+        return Err(invalid(
+            "invocation profile differs from its declared common contract",
+        ));
+    }
     let document =
         regen_formats::json::Document::parse_with_cancel(manifest_bytes, limits, cancellation)?;
     crate::wire::with_plan(&document, |plan| {
@@ -382,7 +402,8 @@ pub fn verify_assurance_json<'a>(
         let policy_artifact = crate::bound_policy_resource(forward)?;
         let policy_bytes = crate::read(reader, policy_artifact, limits.control_bytes)?;
         let policy = control::parse(&policy_bytes, limits)?;
-        schemas.check("EvaluationPolicy", &policy)?;
+        control::Schemas::for_contract(CommonContract::from_binding(policy_artifact.profile)?)?
+            .check("EvaluationPolicy", &policy)?;
         if invocation["evaluation"] != policy {
             return Err(invalid("original invocation policy differs"));
         }
@@ -463,6 +484,11 @@ fn validate_outputs(
     limits: &Limits,
 ) -> Result<()> {
     let resources = array(&invocation["resources"]["resources"], "original resources")?;
+    crate::assurance::individual_declarations(
+        resources
+            .iter()
+            .filter_map(|r| r.pointer("/artifact/role").and_then(Value::as_str)),
+    )?;
     let mut declarations = Vec::new();
     for resource in resources {
         if resource["artifact"]["role"] != crate::OUTPUT_DECLARATION_ROLE {
@@ -553,6 +579,28 @@ fn validate_outputs(
     if entries.len() as u64 > limits.outputs || verification.total > limits.input_resource_bytes {
         return Err(Error::limit("receipt output population"));
     }
+    Ok(())
+}
+
+#[test]
+fn a_table_and_empty_inventory_cannot_admit_an_assurance_receipt() -> Result<()> {
+    let schemas = control::Schemas::new()?;
+    let limits = Limits::bounded();
+    let reader = regen_core::BorrowedReader::default();
+    let mut verification = Verification {
+        known: BTreeMap::new(),
+        verified: BTreeMap::new(),
+        descriptors: BTreeMap::new(),
+        limits: &limits,
+        reader: &reader,
+        cancel: &regen_core::NeverCancel,
+        total: 0,
+    };
+    let invocation = serde_json::json!({"resources":{"resources":[{"artifact":{"role":crate::OUTPUT_DECLARATION_TABLE_ROLE,"bytes":0}}]}});
+    let report = serde_json::json!({"output_inventory":{"entries":[]}});
+    assert!(
+        matches!(validate_outputs(&report, &invocation, &mut verification, &schemas, &reader, &limits), Err(error) if error.disposition == Disposition::Unsupported)
+    );
     Ok(())
 }
 fn validate_spans(value: &Value, verification: &Verification<'_, '_>, depth: u64) -> Result<()> {
@@ -693,7 +741,6 @@ pub fn verify_transformation_json<'a>(
                 reader,
                 limits,
                 cancel: cancellation,
-                schemas: &schemas,
                 descriptors: BTreeMap::new(),
                 total: assurance
                     .verified_artifacts

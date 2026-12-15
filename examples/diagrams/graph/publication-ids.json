@@ -1,0 +1,20 @@
+{
+  "format": "regen.diagram/1",
+  "id": "paper-figure",
+  "title": "Versions in a paper figure",
+  "description": "When a paper cites two versions of an interface, check that punctuation still distinguishes their identifiers after export.",
+  "root": "fig.1:v/main",
+  "views": [{
+    "id": "fig.1:v/main", "title": "Interface versions", "description": "Both identifiers survive the export.",
+    "size": "fit", "layout": {"kind": "architecture", "direction": "right"},
+    "nodes": [
+      {"id": "api.v2", "label": "Keep the complete interface name even when it needs another line of text", "data": {"kind": "component", "role": "external"}},
+      {"id": "apiQ2Ev2", "label": "Compatibility service", "data": {"kind": "component", "role": "optional"}},
+      {"id": "api:v2/next", "label": "Current version"}
+    ],
+    "edges": [
+      {"id": "api:read/v2", "from": "api.v2", "to": "apiQ2Ev2", "label": "READ"},
+      {"id": "next.version", "from": "apiQ2Ev2", "to": "api:v2/next", "label": "FORWARD"}
+    ]
+  }]
+}

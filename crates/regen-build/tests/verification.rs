@@ -39,6 +39,32 @@ fn original_report_and_unestablished_dimensions_are_preserved_without_execution(
         assert_eq!(receipt.calls.get(), count);
     });
 }
+
+#[test]
+fn invocation_profile_cannot_claim_a_different_common_contract() -> Result<()> {
+    capture::capture("identity", |receipt| {
+        let decode_error = |error: serde_json::Error| Error::invalid("fixture", error.to_string());
+        let mut report: Value = serde_json::from_slice(receipt.report).map_err(decode_error)?;
+        let profile = report
+            .pointer_mut("/invocation/profile")
+            .ok_or_else(|| Error::missing("original invocation profile"))?;
+        let other = if profile.get("id").and_then(Value::as_str) == Some(CommonContract::V1.id()) {
+            CommonContract::V2
+        } else {
+            CommonContract::V1
+        };
+        *profile = serde_json::to_value(other.binding()?).map_err(decode_error)?;
+        let Err(error) = receipt.changed_report(&report) else {
+            return Err(Error::invalid("fixture", "rebound invocation was admitted"));
+        };
+        assert_eq!(error.code, "assurance_receipt_binding");
+        assert_eq!(
+            error.message,
+            "invocation profile differs from its declared common contract"
+        );
+        Ok(())
+    })
+}
 #[test]
 fn failed_native_byte_and_semantic_dispositions_do_not_become_pass() {
     with_receipt("flip", |receipt| {

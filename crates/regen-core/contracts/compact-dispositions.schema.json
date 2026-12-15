@@ -1,7 +1,7 @@
 {
   "$schema":"https://json-schema.org/draft/2020-12/schema",
   "$id":"urn:regen:compact-dispositions:2",
-  "type":"array","minItems":5,"maxItems":1000005,
+  "type":"array","minItems":5,"maxItems":8388613,
   "prefixItems":[
     {"const":"regen.dispositions.compact/2"},
     {"$ref":"urn:regen:contract:common:1#/$defs/Version"},

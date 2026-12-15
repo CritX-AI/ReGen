@@ -9,15 +9,22 @@ use std::{
 };
 #[derive(Default)]
 pub struct Inputs {
+    pub(super) ceilings: Option<super::Ceilings>,
+    pub(super) max_pages: Option<u64>,
+    pub(super) stream_maximum: Option<u64>,
     roots: Mutex<BTreeMap<String, (PathBuf, Arc<HostRoot>)>>,
     frozen: Mutex<Option<BTreeSet<String>>>,
     used: Mutex<BTreeSet<Binding>>,
-    fingerprints: Mutex<BTreeMap<Binding, String>>,
+    absent: Mutex<BTreeSet<Binding>>,
+    fingerprints: Mutex<BTreeMap<Binding, (String, u64)>>,
     track_discovery: bool,
     snapshot: Option<BTreeMap<Binding, Arc<[u8]>>>,
     virtuals: Mutex<BTreeMap<Binding, Vec<u8>>>,
 }
 impl Inputs {
+    pub(super) fn ceilings(&self, limits: &regen_core::contracts::Limits) -> super::Ceilings {
+        self.ceilings.unwrap_or_else(|| super::Ceilings::of(limits))
+    }
     pub fn discovery() -> Self {
         Self {
             track_discovery: true,
@@ -64,6 +71,10 @@ impl Inputs {
             .collect())
     }
     pub fn clear(&self) -> Result<()> {
+        self.absent
+            .lock()
+            .map_err(|error| Error::limit(error.to_string()))?
+            .clear();
         self.used
             .lock()
             .map_err(|_| Error::limit("capture lock"))?
@@ -79,7 +90,40 @@ impl Inputs {
             .fingerprints
             .lock()
             .map_err(|_| Error::limit("capture lock"))?
-            .clone())
+            .iter()
+            .map(|(binding, (digest, _))| (binding.clone(), digest.clone()))
+            .collect())
+    }
+    pub fn file_bindings(&self) -> Result<Vec<(String, u64, String)>> {
+        Ok(self
+            .fingerprints
+            .lock()
+            .map_err(|error| Error::limit(error.to_string()))?
+            .iter()
+            .map(|(binding, (digest, bytes))| (binding.path.clone(), *bytes, digest.clone()))
+            .collect())
+    }
+    pub fn still_absent(&self) -> Result<bool> {
+        let absent = self
+            .absent
+            .lock()
+            .map_err(|error| Error::limit(error.to_string()))?;
+        let roots = self
+            .roots
+            .lock()
+            .map_err(|error| Error::limit(error.to_string()))?;
+        for binding in absent.iter() {
+            let (base, root) = roots
+                .get(&binding.root)
+                .ok_or_else(|| Error::missing("registered source root"))?;
+            let path = root.comparison_path(&binding.path)?;
+            super::check_link_spelling(base, &binding.path)?;
+            if !matches!(std::fs::symlink_metadata(path), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
     pub fn freeze(&self, roots: &BTreeSet<String>) -> Result<()> {
         let mut frozen = self
@@ -145,6 +189,22 @@ impl<'a> InputRoot<'a> {
     pub fn inputs(&self) -> &'a Inputs {
         self.inputs
     }
+    pub fn checked_path(&self, path: &str) -> Result<PathBuf> {
+        self.host.comparison_path(path)
+    }
+    pub fn remember_absent(&self, path: &str) -> Result<()> {
+        if self.inputs.track_discovery {
+            self.inputs
+                .absent
+                .lock()
+                .map_err(|error| Error::limit(error.to_string()))?
+                .insert(Binding {
+                    root: self.id.clone(),
+                    path: path.into(),
+                });
+        }
+        Ok(())
+    }
     pub fn virtual_file(&self, path: &str, bytes: Vec<u8>) -> Result<()> {
         self.inputs
             .virtuals
@@ -172,6 +232,7 @@ impl<'a> InputRoot<'a> {
             }))
     }
     pub fn capture(&self, path: &str, maximum: u64) -> Result<Vec<u8>> {
+        let maximum = maximum.min(self.inputs.stream_maximum.unwrap_or(u64::MAX));
         let binding = Binding {
             root: self.id.clone(),
             path: path.into(),
@@ -211,8 +272,8 @@ impl<'a> InputRoot<'a> {
                 .fingerprints
                 .lock()
                 .map_err(|_| Error::limit("capture lock"))?
-                .insert(binding, digest.clone());
-            if previous.is_some_and(|previous| previous != digest) {
+                .insert(binding, (digest.clone(), bytes.len() as u64));
+            if previous.is_some_and(|(previous, _)| previous != digest) {
                 return Err(Error::invalid(
                     "docs_obsolete",
                     "source changed during closure discovery",

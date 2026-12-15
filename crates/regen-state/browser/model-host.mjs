@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Transport/identity admission only. All business logic executes in the Rust module.
 import {
-  MAX_CONTROL, DEFAULT_CAPACITY, capacityProfile as selectCapacity, assert, artifact, binding,
-  byteBinding, bytesView, canonical, digest, exactKeys, strictMetadata
+  MAX_CONTROL, DEFAULT_CAPACITY, capacityProfile as selectCapacity, assert, admitModel,
+  byteFields, identityFields, bytesView, canonical, digest, exactKeys, strictMetadata
 } from './bundle.mjs';
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-const fields = ['model', 'state_schema', 'command_schema', 'projection_schema', 'snapshot_schema',
-  'source', 'toolchain', 'native_provider', 'wasm_module', 'numeric_policy', 'dependency_inventory'];
-const byteFields = new Set(['source', 'wasm_module', 'dependency_inventory']);
-function validateIdentityShape(identity) {
+function validateIdentityShape(identity, expected) {
+  const fields = identityFields(expected);
   exactKeys(identity, [...fields, 'abi']);
   assert(typeof identity.abi === 'string', 'ABI identity shape');
   for (const field of fields) {
@@ -22,11 +20,6 @@ function validateIdentityShape(identity) {
       assert(['id', 'version', 'sha256'].every(key => typeof value[key] === 'string'), 'binding shape');
     }
   }
-}
-function validateIdentity(identity) {
-  exactKeys(identity, [...fields, 'abi']);
-  assert(identity.abi === 'regen.model.linear-memory/1' && identity.wasm_module !== null, 'ABI/WASM identity unavailable');
-  for (const field of fields) (byteFields.has(field) ? byteBinding : binding)(identity[field]);
 }
 function cursor(bytes) {
   let p = 0;
@@ -76,33 +69,19 @@ export function inspectModule(bytes, selectedProfile = DEFAULT_CAPACITY) {
   }
 }
 export class ModelHost {
-  #identity; #instance; #capacity; #busy = false; #eligible = false; #closed = false;
+  #identity; #canonicalIdentity; #instance; #capacity; #busy = false; #eligible = false; #closed = false;
   get actionEligible() { return this.#eligible && !this.#closed; } // Identity only, never permission.
   get identity() { return structuredClone(this.#identity); }
-  static async openObserved(identityBytes, identityArtifact, observations, { capacityProfile = DEFAULT_CAPACITY } = {}) {
+  static async open(manifest, observations, { capacityProfile = DEFAULT_CAPACITY } = {}) {
     const profile = selectCapacity(capacityProfile);
-    // Snapshot metadata and the executable before the first await. Digest snapshots every
-    // other BufferSource synchronously; those provenance buffers are never used again.
-    const bytes = bytesView(identityBytes, MAX_CONTROL).slice();
-    artifact(identityArtifact); const expected = structuredClone(identityArtifact);
-    assert(bytes.length === expected.bytes, 'identity artifact length');
-    const identity = strictMetadata(bytes); validateIdentity(identity);
-    assert(observations instanceof Map && observations.size === fields.length, 'complete observed identity required');
-    const hashes = [digest(bytes)]; let total = bytes.length, wasm;
-    for (const field of fields) {
-      const observed = observations.get(field); exactKeys(observed, ['binding', 'bytes']);
-      (byteFields.has(field) ? byteBinding : binding)(observed.binding);
-      const selected = structuredClone(observed.binding);
-      assert(canonical(selected) === canonical(identity[field]), 'observed binding join');
-      const content = bytesView(observed.bytes, profile.id === DEFAULT_CAPACITY ? profile.observations_bytes : profile.resource_bytes);
-      total += content.length; assert(total <= profile.observations_bytes, 'aggregate observation byte bound');
-      if (byteFields.has(field)) assert(content.length === selected.bytes, 'observed byte length');
-      if (field === 'wasm_module') wasm = bytesView(content, profile.resource_bytes).slice();
-      hashes.push(digest(content, profile.observations_bytes));
-    }
-    const actual = await Promise.all(hashes);
-    assert(actual[0] === expected.sha256, 'identity artifact digest');
-    for (let i = 0; i < fields.length; i++) assert(actual[i + 1] === identity[fields[i]].sha256, 'observed identity digest');
+    admitModel(manifest, observations, profile);
+    const identity = structuredClone(manifest);
+    const wasm = new Uint8Array(bytesView(observations.get('wasm_module').bytes, profile.resource_bytes));
+    // SubtleCrypto snapshots the other buffers synchronously, before the first await.
+    await Promise.all([...observations].map(async ([field, item]) => {
+      const actual = await digest(field === 'wasm_module' ? wasm : item.bytes, profile.observations_bytes);
+      assert(actual === identity[field].sha256, `observed identity digest: ${field}`);
+    }));
     inspectModule(wasm, profile.id);
     const module = await WebAssembly.compile(wasm);
     assert(WebAssembly.Module.imports(module).length === 0, 'imports forbidden');
@@ -110,6 +89,7 @@ export class ModelHost {
     assert(instance.exports.regen_abi_version() === 65536, 'ABI version');
     assert(instance.exports.memory.buffer.byteLength === profile.wasm_initial_pages * 65536, 'initial pages');
     const host = new ModelHost(); host.#identity = identity; host.#instance = instance; host.#capacity = profile;
+    host.#canonicalIdentity = canonical(identity);
     host.#eligible = true; return host;
   }
   close() { this.#closed = true; this.#eligible = false; this.#instance = undefined; }
@@ -128,9 +108,9 @@ export class ModelHost {
     let metadata;
     try {
       metadata = strictMetadata(input.subarray(4, 4 + metadataLength));
-      validateIdentityShape(metadata?.model);
+      validateIdentityShape(metadata?.model, this.#identity);
     } catch (error) { return { ...result, status: error.status || 1 }; }
-    if (canonical(metadata.model) !== canonical(this.#identity)) {
+    if (canonical(metadata.model) !== this.#canonicalIdentity) {
       this.#eligible = false; return { ...result, status: 5 };
     }
     this.#busy = true; const ex = this.#instance.exports; const allocations = [];

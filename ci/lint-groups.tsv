@@ -1,0 +1,3 @@
+# Crates whose lint totals are summed before the comparison with the base, because code moved between them.
+# Columns: crates (comma-separated), the commit of the move, the reason. A crate is in at most one group.
+regen-core,regen-formats	e6c057e	The compact record codec moved from regen-formats to regen-core for the complete-record reader.

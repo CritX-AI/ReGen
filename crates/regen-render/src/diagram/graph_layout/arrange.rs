@@ -57,6 +57,7 @@ pub(super) struct Shape {
     /// Closer spacing, for a shape that misses a reading width by a little.
     pub tight: bool,
 }
+#[derive(Clone)]
 pub(super) struct Framed<'a> {
     pub id: &'a str,
     pub label: &'a str,
@@ -64,6 +65,7 @@ pub(super) struct Framed<'a> {
     pub bounds: Rect,
     pub title: Rect,
 }
+#[derive(Clone)]
 pub(super) struct Arrangement<'a> {
     pub bounds: Vec<Rect>,
     pub frames: Vec<Framed<'a>>,
@@ -72,6 +74,66 @@ pub(super) struct Arrangement<'a> {
     pub width: f64,
     /// Bottom of the drawn content; the legend strip follows it.
     pub content: f64,
+}
+/// One shape's pass: its arrangement, or none where the shape has no clean solution.
+type Solved<'a> = Option<Arrangement<'a>>;
+type CardSizes = Vec<(f64, f64)>;
+/// The arrangement passes of one view, kept for the view's later askings. A
+/// view on a fixed canvas asks twice: for the first shape the canvas holds and
+/// for every reading width. A pass depends only on the view, its model and
+/// the shape, so a shape is solved once and a later asking gets a copy of the
+/// same result; each asking still counts its own passes.
+///
+/// It also keeps each card's size at each text measure: a size depends only
+/// on the card's own text and that measure, and every placement of every
+/// shape at the measure asks for it again.
+#[derive(Default)]
+pub(super) struct Passes<'a> {
+    shapes: std::cell::RefCell<Vec<Option<Solved<'a>>>>,
+    last_resort: std::cell::RefCell<Option<Arrangement<'a>>>,
+    cards: std::cell::RefCell<Vec<(u64, CardSizes)>>,
+}
+impl<'a> Passes<'a> {
+    fn cards(&self, measure: f64, size: impl FnOnce() -> CardSizes) -> CardSizes {
+        let key = measure.to_bits();
+        if let Some((_, sizes)) = self.cards.borrow().iter().find(|(at, _)| *at == key) {
+            return sizes.clone();
+        }
+        let sizes = size();
+        self.cards.borrow_mut().push((key, sizes.clone()));
+        sizes
+    }
+    fn shape(
+        &self,
+        index: usize,
+        scratch: &Canvas<'_>,
+        solve: impl FnOnce() -> Result<Solved<'a>>,
+    ) -> Result<Solved<'a>> {
+        if let Some(Some(done)) = self.shapes.borrow().get(index) {
+            scratch.checkpoint()?;
+            return Ok(done.clone());
+        }
+        let done = solve()?;
+        let mut shapes = self.shapes.borrow_mut();
+        if shapes.len() <= index {
+            shapes.resize_with(index + 1, || None);
+        }
+        shapes[index] = Some(done.clone());
+        Ok(done)
+    }
+    fn last_resort(
+        &self,
+        scratch: &Canvas<'_>,
+        solve: impl FnOnce() -> Result<Arrangement<'a>>,
+    ) -> Result<Arrangement<'a>> {
+        if let Some(done) = self.last_resort.borrow().as_ref() {
+            scratch.checkpoint()?;
+            return Ok(done.clone());
+        }
+        let done = solve()?;
+        *self.last_resort.borrow_mut() = Some(done.clone());
+        Ok(done)
+    }
 }
 
 #[derive(Clone, Default)]
@@ -575,6 +637,10 @@ fn hug(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one placement; the arguments are its independent inputs"
+)]
 fn place<'a>(
     view: &'a View,
     model: &Model<'a>,
@@ -583,19 +649,27 @@ fn place<'a>(
     tune: &Tune,
     tags: &dyn Fn(usize) -> (&'a str, Option<String>, Option<String>),
     ends: &[(usize, usize)],
+    kept: &Passes<'a>,
 ) -> Placement<'a> {
     let count = view.nodes.len();
     let (lines, band_of_line) = (&order.lines, &order.band_of_line);
+    let cards = kept.cards(shape.measure, || {
+        (0..count)
+            .map(|node| {
+                let (tag, badge, heading) = tags(node);
+                card(
+                    &view.nodes[node],
+                    tag,
+                    badge.as_deref(),
+                    heading.as_deref(),
+                    shape.measure,
+                )
+            })
+            .collect()
+    });
     let mut size: Vec<(f64, f64)> = (0..count)
         .map(|node| {
-            let (tag, badge, heading) = tags(node);
-            let (w, h) = card(
-                &view.nodes[node],
-                tag,
-                badge.as_deref(),
-                heading.as_deref(),
-                shape.measure,
-            );
+            let (w, h) = cards[node];
             let minimum = tune.minimum.get(node).copied().unwrap_or((0.0, 0.0));
             let fan = if model.balanced {
                 ends.iter().filter(|&&(from, _)| from == node).count()
@@ -811,6 +885,9 @@ fn place<'a>(
         }
         (base - inset).max(if crossing.is_empty() {
             20.0
+        } else if inset > 0.0 && widest > 0.0 && shape.down {
+            // A two-line mask plus clearance above and below.
+            44.0
         } else if shape.down {
             32.0
         } else {
@@ -1530,6 +1607,7 @@ fn arrange<'a>(
     tags: &dyn Fn(usize) -> (&'a str, Option<String>, Option<String>),
     template: &[Route<'a>],
     relaxed: bool,
+    kept: &Passes<'a>,
 ) -> Result<Arrangement<'a>> {
     let ends: Vec<(usize, usize)> = view
         .edges
@@ -1558,7 +1636,7 @@ fn arrange<'a>(
     let mut grown = 0;
     for _ in 0..7 {
         scratch.checkpoint()?;
-        let mut placement = place(view, model, shape, order, &tune, tags, &ends);
+        let mut placement = place(view, model, shape, order, &tune, tags, &ends, kept);
         let mut routes = template.to_vec();
         let short = attach(
             view,
@@ -1783,19 +1861,25 @@ pub(super) fn shapes(model: &Model) -> Vec<Shape> {
     result
 }
 
-/// The arrangements of a view, widest first. The first is the one a wide page
-/// shows; each later one is strictly narrower and fits a narrower reading width.
-/// `primary` stops at the first, which is the same drawing a full run starts with.
-/// `accept` instead asks for the first shape, in reading preference, that a
-/// fixed canvas can hold.
+#[derive(Clone, Copy)]
+pub(super) enum Selection<'predicate, 'a> {
+    /// The first arrangement that fits a fixed canvas.
+    Preset(&'predicate dyn Fn(&Arrangement<'a>) -> bool),
+    /// Only the widest responsive arrangement.
+    Primary,
+    /// All responsive arrangements, widest first.
+    Responsive,
+}
+
+/// The arrangements of a view, widest first.
 pub(super) fn arrangements<'a>(
     view: &'a View,
     model: &Model<'a>,
     scratch: &Canvas,
     tags: &dyn Fn(usize) -> (&'a str, Option<String>, Option<String>),
     template: &[Route<'a>],
-    primary: bool,
-    accept: Option<&dyn Fn(&Arrangement<'a>) -> bool>,
+    selection: Selection<'_, 'a>,
+    kept: &Passes<'a>,
 ) -> Result<Vec<Arrangement<'a>>> {
     let shapes = shapes(model);
     let ends: Vec<(usize, usize)> = view
@@ -1831,7 +1915,16 @@ pub(super) fn arrangements<'a>(
     let extents: Vec<f64> = shapes
         .iter()
         .map(|shape| {
-            let placement = place(view, model, *shape, order_of(shape), &tune, tags, &ends);
+            let placement = place(
+                view,
+                model,
+                *shape,
+                order_of(shape),
+                &tune,
+                tags,
+                &ends,
+                kept,
+            );
             placement
                 .bounds
                 .iter()
@@ -1847,7 +1940,7 @@ pub(super) fn arrangements<'a>(
     let solve = |index: usize, solved: &mut Vec<Option<Option<Arrangement<'a>>>>| -> Result<()> {
         if solved[index].is_none() && passes.get() < 14 {
             passes.set(passes.get() + 1);
-            solved[index] = Some(
+            solved[index] = Some(kept.shape(index, scratch, || {
                 match arrange(
                     view,
                     model,
@@ -1857,17 +1950,18 @@ pub(super) fn arrangements<'a>(
                     tags,
                     template,
                     false,
+                    kept,
                 ) {
-                    Ok(arrangement) => Some(arrangement),
+                    Ok(arrangement) => Ok(Some(arrangement)),
                     Err(error)
                         if error.disposition
                             == regen_core::contracts::Disposition::InvalidInput =>
                     {
-                        None
+                        Ok(None)
                     }
-                    Err(error) => return Err(error),
-                },
-            );
+                    Err(error) => Err(error),
+                }
+            })?);
         }
         Ok(())
     };
@@ -1880,18 +1974,21 @@ pub(super) fn arrangements<'a>(
     // Content with no clean solution in any shape is still drawn: open spacing,
     // shared tracks where there is no other way, every relation and label kept.
     let last_resort = || {
-        arrange(
-            view,
-            model,
-            shapes[0],
-            order_of(&shapes[0]),
-            scratch,
-            tags,
-            template,
-            true,
-        )
+        kept.last_resort(scratch, || {
+            arrange(
+                view,
+                model,
+                shapes[0],
+                order_of(&shapes[0]),
+                scratch,
+                tags,
+                template,
+                true,
+                kept,
+            )
+        })
     };
-    if let Some(accept) = accept {
+    if let Selection::Preset(accept) = selection {
         for index in 0..shapes.len() {
             solve(index, &mut solved)?;
             if solved[index]
@@ -1942,6 +2039,7 @@ pub(super) fn arrangements<'a>(
             .map(|(edge, _)| 36.0 + label_width(&edge.label) * 0.6)
             .fold(0.0, f64::max)
     };
+    let primary = matches!(selection, Selection::Primary);
     let mut chosen: Vec<usize> = Vec::new();
     let mut narrow_met = false;
     for (position, target) in TARGETS.iter().enumerate() {
@@ -2032,4 +2130,75 @@ pub(super) fn arrangements<'a>(
         result.truncate(1);
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use regen_core::{
+        Cancellation,
+        contracts::{Disposition, Limits},
+    };
+    use std::cell::Cell;
+
+    #[test]
+    fn cached_refusal_and_relaxed_fallback_observe_cancellation() -> Result<()> {
+        struct Switch(Cell<bool>);
+        impl Cancellation for Switch {
+            fn is_cancelled(&self) -> bool {
+                self.0.get()
+            }
+        }
+
+        let view: View = serde_json::from_value(serde_json::json!({
+            "id": "a", "title": "A", "description": "Cache test.", "size": "doc_inline",
+            "layout": {"kind": "architecture", "direction": "right"},
+            "nodes": [{"id": "a", "label": "A"}], "edges": []
+        }))
+        .map_err(|error| invalid(error.to_string()))?;
+        let (model, _) = super::super::model(&view)?
+            .ok_or_else(|| invalid("architecture test view has no graph model"))?;
+        let limits = Limits::bounded();
+        let cancel = Switch(Cell::new(false));
+        let scratch = super::super::scratch(&view, &limits, &cancel)?;
+        let kept = Passes::default();
+        // Reject every candidate so selection also caches the relaxed fallback.
+        let refused = arrangements(
+            &view,
+            &model,
+            &scratch,
+            &|_| ("", None, None),
+            &[],
+            Selection::Preset(&|_| false),
+            &kept,
+        );
+        assert_eq!(
+            refused.err().map(|error| error.disposition),
+            Some(Disposition::InvalidInput)
+        );
+        let index = shapes(&model).len();
+        assert!(kept.shape(index, &scratch, || Ok(None))?.is_none());
+
+        cancel.0.set(true);
+        for error in [
+            kept.shape(index, &scratch, || {
+                Err(invalid("expected a cached refusal"))
+            })
+            .err(),
+            kept.last_resort(&scratch, || Err(invalid("expected a cached fallback")))
+                .err(),
+        ] {
+            assert_eq!(
+                error
+                    .as_ref()
+                    .map(|error| (error.disposition, error.code, error.message.as_str())),
+                Some((
+                    Disposition::Cancelled,
+                    "cancelled",
+                    "document operation cancelled"
+                ))
+            );
+        }
+        Ok(())
+    }
 }

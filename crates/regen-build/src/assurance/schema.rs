@@ -9,6 +9,7 @@ const DOCUMENT_OVERHEAD: u64 = 4096;
 /// Held before execution. Failure admission never reopens an expired reader.
 pub(crate) struct ReportSchema {
     documents: Vec<NamedSchema>,
+    common: Option<CommonContract>,
     pub(crate) retained_storage: u64,
 }
 impl ReportSchema {
@@ -19,8 +20,14 @@ impl ReportSchema {
     ) -> Result<()> {
         match self.documents.first() {
             Some(root) => schemas.supplied(&root.value, value, &self.documents),
-            None => schemas.document(value),
+            None => self.common_schema()?.document(value),
         }
+    }
+    fn common_schema(&self) -> Result<control::Schemas> {
+        control::Schemas::for_contract(
+            self.common
+                .ok_or_else(|| Error::missing("common result schema"))?,
+        )
     }
     pub(crate) fn validate_bytes(
         &self,
@@ -48,7 +55,10 @@ impl ReportSchema {
             {
                 return Ok(());
             }
-        } else if schemas.common_provenance_bytes(bytes, limits, cancel)? {
+        } else if self
+            .common_schema()?
+            .common_provenance_bytes(bytes, limits, cancel)?
+        {
             return Ok(());
         }
         let value = control::parse(bytes, limits)?;
@@ -66,17 +76,10 @@ impl ReportSchema {
     ) -> Result<Self> {
         crate::validate_binding(binding)?;
         let Some((value, storage)) = root else {
-            if binding.id.0 != "urn:regen:contract:common:1"
-                || binding.version.0 != "1.0.0"
-                || binding.sha256.0 != crate::COMMON_SCHEMA_SHA256
-            {
-                return Err(Error::invalid(
-                    "schema_binding",
-                    "canonical common result schema identity mismatch",
-                ));
-            }
+            let contract = CommonContract::from_binding(binding)?;
             return Ok(Self {
                 documents: Vec::new(),
+                common: Some(contract),
                 retained_storage: 0,
             });
         };
@@ -93,6 +96,7 @@ impl ReportSchema {
                 value,
             }],
             retained_storage,
+            common: None,
         };
         let mut pending = BTreeSet::new();
         enqueue(&result.documents[0].value, &result.documents, &mut pending)?;
@@ -140,8 +144,8 @@ impl ReportSchema {
                         "invalid offline schema ID",
                     ));
                 }
-                if id == "urn:regen:contract:common:1" {
-                    if bytes != regen_core::COMMON_SCHEMA_BYTES {
+                if let Some(contract) = control::common_contract(&id)? {
+                    if bytes != contract.bytes() {
                         return Err(Error::invalid(
                             "schema_binding",
                             "shadowed canonical common schema",
@@ -204,7 +208,7 @@ impl ReportSchema {
     }
 }
 fn check_id(value: &serde_json::Value, expected: &str) -> Result<()> {
-    if expected == "urn:regen:contract:common:1"
+    if control::common_contract(expected)?.is_some()
         || value
             .get("$id")
             .is_some_and(|id| id.as_str() != Some(expected))
@@ -224,7 +228,7 @@ fn enqueue(
     control::schema_references(value, 0, &mut |reference| {
         let (id, _) = control::schema_reference(reference)?;
         if id.is_empty()
-            || id == "urn:regen:contract:common:1"
+            || control::common_contract(id)?.is_some()
             || documents.iter().any(|d| d.id == id)
             || pending.contains(id)
         {
@@ -269,7 +273,13 @@ pub(crate) fn load_report_schema(
         resource,
         limits.control_bytes.min(limits.memory_bytes / 16),
     )?;
-    let root = if bytes == regen_core::COMMON_SCHEMA_BYTES {
+    let root = if let Some(contract) = control::common_contract(binding.id.0)? {
+        if bytes != contract.bytes() {
+            return Err(Error::invalid(
+                "schema_binding",
+                "shadowed canonical common schema",
+            ));
+        }
         None
     } else {
         Some(super::schema_value_with_storage(&bytes, limits)?)
@@ -289,7 +299,9 @@ pub(crate) fn report_schema_key(binding: &Binding<'_>, resources: &ResourceSet<'
         field(&mut hash, value.as_bytes());
     }
     // Common documents use only the package-owned frozen definitions.
-    if binding.sha256.0 != crate::COMMON_SCHEMA_SHA256 {
+    if binding.sha256.0 != crate::COMMON_SCHEMA_SHA256
+        && binding.sha256.0 != CommonContract::V2.digest()
+    {
         for resource in resources
             .resources
             .iter()
@@ -335,7 +347,17 @@ pub(crate) fn admit_report_evidence(
     report_limits.control_bytes = limits.report_bytes;
     for report in std::iter::once(first).chain(reports) {
         let bytes = report.read_bytes(limits.report_bytes, &regen_core::NeverCancel)?;
-        schema.validate_bytes(schemas, &bytes, &report_limits, &regen_core::NeverCancel)?;
+        schema
+            .validate_bytes(schemas, &bytes, &report_limits, &regen_core::NeverCancel)
+            .map_err(|mut error| {
+                if error.count_depth_limit.is_some()
+                    && matches!(report.metadata.role(), "dispositions" | "provenance")
+                {
+                    error.count_depth_limit =
+                        Some(regen_core::CountDepthLimit::DispositionsOrProvenance);
+                }
+                error
+            })?;
     }
     Ok(())
 }
@@ -344,6 +366,36 @@ pub(crate) fn admit_report_evidence(
 mod tests {
     use super::*;
     use regen_core::{NeverCancel, contracts::Disposition};
+
+    #[test]
+    fn only_a_record_role_with_a_count_failure_carries_the_retry_signal() -> Result<()> {
+        use regen_core::CountDepthLimit::{DispositionsOrProvenance, Metadata};
+        let limits = Limits {
+            units: 2,
+            ..Limits::bounded()
+        };
+        let store = crate::PayloadStore::memory_bounded(&limits);
+        let schemas = control::Schemas::new()?;
+        let schema = ReportSchema {
+            documents: Vec::new(),
+            common: Some(CommonContract::V1),
+            retained_storage: 0,
+        };
+        for (role, bytes, expected) in [
+            ("output-inventory", "[0,0]", Some(Metadata)),
+            ("dispositions", "[0,0]", Some(DispositionsOrProvenance)),
+            ("provenance", "[0,0]", Some(DispositionsOrProvenance)),
+            ("dispositions", "[?", None),
+        ] {
+            let report = evidence("record", role, bytes.as_bytes().to_vec(), &store)?;
+            let failure = admit_report_evidence(&[report], Some(&schema), &limits, &schemas)
+                .err()
+                .ok_or_else(|| Error::missing("expected a refused report"))?;
+            assert_eq!(failure.disposition, Disposition::ProtocolError);
+            assert_eq!(failure.count_depth_limit, expected, "{role}: {bytes}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn large_report_preserves_late_row_constraints_without_whole_value_storage() {
@@ -367,6 +419,7 @@ mod tests {
                 id: "urn:test:report".into(),
                 value,
             }],
+            common: None,
             retained_storage: 0,
         };
         let schemas = control::Schemas::new().unwrap();

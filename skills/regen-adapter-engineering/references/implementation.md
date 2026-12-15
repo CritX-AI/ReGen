@@ -1,6 +1,6 @@
 # Implementing a compiled provider
 
-Steps 2, 3, 4 and 6 of the skill in full. All paths are relative to the ReGen source root.
+Use this path when ReGen must run a trusted operation inside the host process. Measuring a supplied output does not require compiling that converter into ReGen.
 
 ## Source location and portability
 

@@ -718,7 +718,7 @@ pub fn reduce(state: &State, command: &Command, specimen: &Specimen) -> Result<T
         next.palette = p;
     }
     if let Some(t) = title {
-        next.title = t.clone();
+        next.title.clone_from(t);
     }
     Ok(Transition {
         state: Some(next),

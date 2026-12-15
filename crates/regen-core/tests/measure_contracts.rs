@@ -40,12 +40,14 @@ fn both_schemas_load_and_are_closed() {
             vec![
                 "regen.transformation-metrics/1",
                 "regen.transformation-metrics-set/1",
+                "regen.transformation-metrics/2",
+                "regen.transformation-metrics-set/2",
             ],
         ),
         (
             TRACE,
             "urn:regen:element-trace:1",
-            vec!["regen.element-trace/1"],
+            vec!["regen.element-trace/1", "regen.element-trace/2"],
         ),
     ] {
         let schema = parse(bytes);
@@ -54,7 +56,7 @@ fn both_schemas_load_and_are_closed() {
         let text = std::str::from_utf8(bytes).unwrap();
         for format in formats {
             assert!(
-                text.contains(&format!("\"const\": \"{format}\"")),
+                text.contains(&format!("\"{format}\"")),
                 "{id} declares {format}"
             );
         }

@@ -52,6 +52,7 @@ PIN_FILES = (
 PROVENANCE_FILES = (
     "crates/regen-formats/source-provenance/manifest.json",
     "crates/regen-render/source-provenance/manifest.json",
+    "providers/site-images/source-provenance/manifest.json",
 )
 CRATES = "crates"
 OUTPUT = ".regen-upstream"

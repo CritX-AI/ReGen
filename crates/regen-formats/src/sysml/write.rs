@@ -376,12 +376,10 @@ impl<'v> Writer<'v> {
                             space: Some(inner),
                         },
                     );
-                    for (index, attribute) in item.attributes.iter().enumerate() {
+                    let mut stated = std::collections::HashSet::new();
+                    for attribute in &item.attributes {
                         self.name(&attribute.name)?;
-                        if item.attributes[..index]
-                            .iter()
-                            .any(|other| other.name.value == attribute.name.value)
-                        {
+                        if !stated.insert(attribute.name.value.as_str()) {
                             return Err(self.refuse(
                                 What::Shape,
                                 format!("the attribute {:?} is stated twice", attribute.name.value),
@@ -1166,9 +1164,13 @@ pub(crate) fn write(
         )
     })?;
     let loose = route == Route::View;
-    if values(&normal(view, loose), limits, cancel)?
-        != values(&normal(&again, loose), limits, cancel)?
-    {
+    if !crate::requirements::json::same(
+        || normal(view, loose),
+        || normal(&again, loose),
+        "sysml",
+        limits,
+        cancel,
+    )? {
         return Err(differs(&writer, "the notation written for this view reads back as another view: an opaque unit is not one delimited member, a name is declared twice in a namespace, or items and links are not in document order".to_owned()));
     }
     Ok(writer.out)

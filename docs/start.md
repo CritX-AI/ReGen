@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# Install ReGen and convert a file
+# Getting started: installing ReGen
 
-Install `regen`, convert a file, then read what it wrote.
+Install `regen`, convert a JSON configuration to TOML and check that a large integer keeps every digit in `out/result.toml`. Use a scratch directory or fresh checkout. These examples overwrite `input.json` and replace the entire `out/` and `again/` directories.
 
 ```sh
 regen convert --from json --to toml --input input.json --output out
@@ -9,19 +9,29 @@ regen convert --from json --to toml --input input.json --output out
 
 ## Install
 
-ReGen 2.0.0 is built and tested with Rust 1.100.0 on these targets:
+Install a [prebuilt executable](#install-a-prebuilt-executable), unpack a [release archive](#install-from-an-archive) or run the [Linux container](#run-the-container). To select individual features, [build `regen-cli` with Cargo](#build-with-cargo).
 
-| System | Rust target |
-| --- | --- |
-| Linux x86_64, glibc 2.44 or later | `x86_64-unknown-linux-gnu` |
-| Windows 11 x64, build 26200 or later | `x86_64-pc-windows-msvc` |
-| macOS 27 or later on Apple silicon | `aarch64-apple-darwin` |
+For ReGen 2.1, check the [platform targets and outstanding release checks](agents/qualification.md#build-checks). The table records the 2.0.0 baseline. It does not establish which systems can run a 2.1 archive.
 
-To build from source, install [rustup](https://rustup.rs) and a native linker: on Windows, install Visual Studio Build Tools with the Desktop development with C++ workload and Windows SDK; on macOS, install the Xcode command-line tools (`xcode-select --install`); on Linux, install a C toolchain such as GCC or Clang.
+| Rust target | Systems tested for ReGen 2.0.0 (Rust 1.100.0) | Library requirements of the 2.0.0 archive |
+| --- | --- | --- |
+| `x86_64-unknown-linux-gnu` | Linux x86_64 with glibc 2.44 | The 2.0.0 executable imports symbols through `GLIBC_2.39` and needs `libc.so.6`, `libm.so.6` and `libgcc_s.so.1`. The release check allows no symbol newer than `GLIBC_2.41`. |
+| `x86_64-pc-windows-msvc` | Windows 11 x64 (build 26200 baseline); hosted checks on Windows Server 2025 x64 (build 26100) | No separate library floor recorded. |
+| `aarch64-apple-darwin` | macOS 27 on Apple silicon | No separate library floor recorded. |
 
-Run `cargo install --locked regen-cli` to install `regen` from crates.io with the dependency versions this release was built and tested with. For XML and XHTML, add `--features xhtml`. For ReqIF, Sphinx-Needs and SysML v2 text and API arrays, use `cargo install --locked regen-cli --features reqif,rst,sysml-json`.
+The symbol floor describes imports, not additional tested systems. See [archive checks](agents/qualification.md#build-checks).
 
-To build from a checkout instead, run `git clone https://github.com/CritX-AI/ReGen` and `cd ReGen` in either shell. The first release build can take several minutes while Cargo downloads and compiles the dependencies.
+### Build with Cargo
+
+Install [rustup](https://rustup.rs) and a native linker for your system:
+
+- Windows: Visual Studio Build Tools with the Desktop development with C++ workload and Windows SDK.
+- macOS: the Xcode command-line tools (`xcode-select --install`).
+- Linux: a C toolchain such as GCC or Clang.
+
+`cargo install --locked regen-cli` installs the latest crates.io version with its tested dependencies. Archives and images can appear before crates; check `regen --version`. Add `--features xhtml` for XML and XHTML or `--features reqif,rst,sysml-json` for ReqIF, Sphinx-Needs and SysML v2 text and API arrays.
+
+To build from a checkout instead, run `git clone https://github.com/CritX-AI/ReGen` and `cd ReGen` in either shell. The first release build can take several minutes while Cargo downloads and compiles the dependencies. Add `--offline` when the locked dependencies are already on your machine.
 
 In a POSIX shell:
 
@@ -31,7 +41,7 @@ export PATH="$PWD/target/release:$PATH"
 regen --version
 ```
 
-In Windows PowerShell 5.1 or PowerShell 7 on Windows:
+In PowerShell on Windows:
 
 ```powershell
 cargo build --locked --release -p regen-cli
@@ -42,28 +52,31 @@ regen --version
 Either shell prints:
 
 ```text
-regen 2.0.0
+regen 2.1.0
 ```
 
-Add `--offline` when the locked dependencies are already on your machine. The default build converts JSON, JSON Lines, YAML and TOML and includes sites, reports, preview, diagrams and the documentation tools. For a smaller one, see [Feature sets: choose a build](features.md).
+Check `regen capabilities` in the same shell. The default build converts JSON, JSON Lines, YAML and TOML and includes sites, reports, preview, diagrams and the documentation tools. For a smaller build, see [Feature sets: choose a build](features.md).
+
+Once `target/release` leads `PATH`, `cargo install` will not replace the executable you run. To add features, repeat the build command with `--features xhtml` or the list you need.
 
 ### Install a prebuilt executable
 
-Install [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), then run `cargo binstall --locked regen-cli`. On a target without an archive, cargo-binstall compiles the default build from source.
+Install [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), then run `cargo binstall --locked regen-cli`. It selects the archive of the newest `regen-cli` on crates.io. On a target without an archive, cargo-binstall compiles the default build from source.
 
 ### Install from an archive
 
-Download the full build for your target and `SHA256SUMS` from the [release](https://github.com/CritX-AI/ReGen/releases/tag/v2.0.0). Compare the digest for your archive with its line in `SHA256SUMS`: run `sha256sum FILE` on Linux, `shasum -a 256 FILE` on macOS or `Get-FileHash FILE -Algorithm SHA256` in PowerShell, replacing `FILE` with the archive name.
-
-If the digests match, unpack the archive and open the `regen-2.0.0-TARGET` directory. Add that directory to `PATH` with `export PATH="$PWD:$PATH"` or, in PowerShell, `$env:Path = "$PWD;$env:Path"`. The macOS executable is not signed or notarized. A browser download is quarantined; after checking the digest, run `xattr -d com.apple.quarantine regen` in the unpacked directory. Run `regen --version`.
+1. Download the full build for your target and `SHA256SUMS` from the [release](https://github.com/CritX-AI/ReGen/releases/tag/v2.1.0).
+2. Compare the digest for your archive with its line in `SHA256SUMS`. Run `sha256sum FILE` on Linux, `shasum -a 256 FILE` on macOS or `Get-FileHash FILE -Algorithm SHA256` in PowerShell, replacing `FILE` with the archive name.
+3. If the digests match, unpack the archive and open the `regen-2.1.0-TARGET` directory. The macOS executable is not signed or notarized. For a quarantined browser download, run `xattr -d com.apple.quarantine regen` in the unpacked directory after checking the digest.
+4. Add that directory to `PATH` with `export PATH="$PWD:$PATH"` or, in PowerShell, `$env:Path = "$PWD;$env:Path"`. Run `regen --version`.
 
 ### Run the container
 
-The linux/amd64 image contains the full build on Debian 13. For a conversion in a directory containing `input.json`, run either command:
+The `linux/amd64` image contains the full build on Debian 13. For a conversion in a directory containing `input.json`, run either command:
 
 ```sh
-docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.0.0 convert --from json --to toml --input input.json --output out
-podman run --rm --network=none --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.0.0 convert --from json --to toml --input input.json --output out
+docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.0 convert --from json --to toml --input input.json --output out
+podman run --rm --network=none --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.0 convert --from json --to toml --input input.json --output out
 ```
 
 `--user` runs ReGen with your user and group IDs so it can write to the mounted directory; `--userns=keep-id` preserves those IDs in Podman. See [container mounts and users](agents/cli.md#container-mounts-and-users).
@@ -72,10 +85,12 @@ In a workflow with the input in the current directory:
 
 ```yaml
 - name: Convert input to TOML
-  run: docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.0.0 convert --from json --to toml --input input.json --output out
+  run: docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.0 convert --from json --to toml --input input.json --output out
 ```
 
 ## Convert a file
+
+These examples assume `REGEN_EVIDENCE` is unset.
 
 In a POSIX shell:
 
@@ -85,7 +100,7 @@ regen convert --from json --to toml --input input.json --output out
 cat out/result.toml
 ```
 
-In PowerShell, write UTF-8 without a byte-order mark. Windows PowerShell 5.1 uses UTF-16 for `>` redirection.
+In PowerShell, use `WriteAllText` to write UTF-8 without a byte-order mark. The encoding of `>` redirection depends on the shell version.
 
 ```powershell
 [IO.File]::WriteAllText((Join-Path $PWD 'input.json'), '{"name": "Delta", "number": 9007199254740993, "enabled": false}' + "`n")
@@ -94,29 +109,31 @@ Get-Content out/result.toml
 ```
 
 ```text
-Installed out/result.toml
+Installed out/result.toml. Evidence none from the default: no record kept.
 "name" = "Delta"
 "number" = 9007199254740993
 "enabled" = false
 ```
 
-The large number arrives digit for digit.
-
-**`--output` is a directory, and ReGen replaces all of it.** Give each command its own output directory and keep your sources somewhere else.
+The large integer arrives digit for digit. Check how the receiving application reads it ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)) and review the content before publishing ([RG-AoU-2](assumptions.md#ID-RG-AoU-2)).
 
 ## Read what it wrote
+
+By default, the command writes only `out/result.toml`. Add `--evidence complete` to keep the conversion record beside it:
 
 ```text
 out/
   result.toml                your document as TOML
-  format-inventory.json      the file written, with its SHA-256
-  format-dispositions.json   every part of the input: carried over or left out
-  format-provenance.json     which output bytes came from which input bytes
+  regen-evidence.zip         the file written with its SHA-256, every part of the input
+                             carried over or left out, and which output bytes came
+                             from which input bytes
 ```
 
-These records travel with every result. They are how ReGen answers the questions the rest of this guide asks: was everything carried, can you get the original back, and where did each byte come from.
+`--evidence summary` keeps counts and digests in `regen-summary.json` instead. To check coverage or reconstruction, [measure the conversion](verify.md). The metrics are a separate product.
 
-Run the command again and you get the same bytes:
+### Compare two runs
+
+Repeat the conversion in `again/` and compare the SHA-256 digests of the two TOML files:
 
 ```sh
 regen convert --from json --to toml --input input.json --output again
@@ -124,7 +141,7 @@ if command -v sha256sum >/dev/null 2>&1; then sha256sum out/result.toml again/re
 ```
 
 ```text
-Installed again/result.toml
+Installed again/result.toml. Evidence none from the default: no record kept.
 bdfde7078713df141a0617b366447ce394f461aed904e7f41893c08fec8167b0  out/result.toml
 bdfde7078713df141a0617b366447ce394f461aed904e7f41893c08fec8167b0  again/result.toml
 ```
@@ -137,23 +154,19 @@ Get-FileHash -Algorithm SHA256 -Path out/result.toml, again/result.toml | ForEac
 ```
 
 ```text
-Installed again/result.toml
+Installed again/result.toml. Evidence none from the default: no record kept.
 bdfde7078713df141a0617b366447ce394f461aed904e7f41893c08fec8167b0
 bdfde7078713df141a0617b366447ce394f461aed904e7f41893c08fec8167b0
 ```
 
-Both files have the same SHA-256 digest.
+Both files have the same SHA-256 digest. This comparison checks that repeating the conversion produced the same bytes. To check what came back from TOML, compare the reconstructed JSON with the input.
 
 ## See a transformation
 
-Follow a larger JSON file through TOML and back, compare the two JSON files, and see why the writer refuses a separate file containing `null`. The summary counts the outcomes; selecting a result or its step in the drawing opens the same detail. Start at [Format](#doc-showcase-1~level-format) to see the first output, or select Render to see which value the report leaves out. **Explore coverage** follows a value through the steps; **Trace raw bytes** opens the files behind them.
+Follow a larger JSON file through TOML and back. Select [Format](#doc-showcase-1~level-format) for the first output or **Render** for the value the report omits. A separate input with `null` shows a refusal. Choose **Explore** to follow a value or compare counts, and **Trace raw bytes** to inspect the files.
 
 ```regen-showcase
 {"producer":"document-engine","layout":"stack"}
 ```
 
-## Next
-
-[Convert between formats](convert.md): the other format pairs, and what happens when a value has no counterpart.
-
-Building ReGen into a tool or an agent? The exact contracts and limits are in the [agent track](agents/README.md).
+See [supported conversions](convert.md#supported-conversions) for other pairs and the [agent track](agents/README.md) for integration contracts.

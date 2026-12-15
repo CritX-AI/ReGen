@@ -1,0 +1,19 @@
+\begingroup
+\ifdefined\rgUnit\else\newdimen\rgUnit\fi
+\rgUnit=.75pt % One layout unit; node names are 12 units.
+\linespread{1}\selectfont
+\begin{tikzpicture}[x=\rgUnit,y=\rgUnit,inner sep=0pt,outer sep=0pt,line width=.35pt]
+\tikzset{paper/.style={draw=gray,fill=white},zone/.style={paper},paper-text/.style={text=black}}
+% A frame holds space for the document's wrapped title; its outline and ports use its anchors.
+% Name, centre, width, minimum height, title insets (sum), title height, alignment, title.
+\def\rgFrame#1#2#3#4#5#6#7#8{%
+  \expandafter\edef\csname width-#1\endcsname{\the\dimexpr#3\rgUnit\relax}%
+  \expandafter\def\csname title-#1\endcsname{\parbox{\dimexpr#3\rgUnit-#5\rgUnit\relax}{#7\rgNameFont #8\par}}%
+  \setbox0=\hbox{\pgfinterruptpicture\csname title-#1\endcsname\endpgfinterruptpicture}%
+  \dimen0=\dimexpr\ht0+\dp0-#6\rgUnit\relax
+  \ifdim\dimen0<0pt \dimen0=0pt\fi
+  \expandafter\edef\csname growth-#1\endcsname{\the\dimen0}%
+  \node[minimum width=#3\rgUnit,minimum height=\dimexpr#4\rgUnit+\csname growth-#1\endcsname\relax] (#1) at #2 {};}
+% Combine a horizontal and a vertical frame fraction with a fixed inset.
+\tikzset{rg port/.style n args={3}{shift={($(#1.west)!#2!(#1.east)+(#1.north)!#3!(#1.south)-(#1.center)$)}}}
+\def\rgNameFont{\fontsize{12\rgUnit}{14.4\rgUnit}\selectfont}

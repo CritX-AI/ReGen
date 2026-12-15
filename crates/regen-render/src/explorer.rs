@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+mod evidence;
+
 pub const FORMAT: &str = "regen.coverage-scene/1";
 pub const SCHEMA_ID: &str = "urn:regen:coverage-scene:1";
 pub const SCHEMA: &[u8] = include_bytes!("../contracts/coverage-scene.schema.json");
@@ -25,7 +27,7 @@ pub const COMPONENT_CSS: &str = include_str!("explorer/component.css");
 pub const COMPONENT_JS: &str = include_str!("explorer/component.js");
 /// The lineage's one way in. It stays hidden until the component has mounted,
 /// so a page without script, and a printed page, never offer it.
-pub const ENTRY: &str = "<button type=\"button\" data-rgx-entry hidden>Explore coverage</button>";
+pub const ENTRY: &str = "<button type=\"button\" data-rgx-entry hidden>Explore</button>";
 
 /// The whole model: every artifact that takes part as a layer, every
 /// transformation as a step with its rules and its links between cells.
@@ -791,11 +793,18 @@ impl Scene {
             }
             out.push_str("</tbody></table></div></details>");
         }
+        if self.has_measures() {
+            evidence::key(&mut out);
+        }
         let mut metrics = |caption: String, measures: &[Measure]| {
             if measures.is_empty() {
                 return;
             }
-            out.push_str(&format!("<details><summary>{caption} ({})</summary><div class=\"rgx-wide\" tabindex=\"0\" role=\"group\" aria-label=\"{caption}\"><table class=\"rgs-parts\"><thead><tr><th scope=\"col\">Metric</th><th scope=\"col\">Value</th><th scope=\"col\">Statement</th><th scope=\"col\">About</th><th scope=\"col\">Checked</th></tr></thead><tbody>", grouped(measures.len() as u64)));
+            let _ = write!(
+                out,
+                "<details><summary>{caption} ({})</summary><div class=\"rgx-wide rgx-metrics\" tabindex=\"0\" role=\"group\" aria-label=\"{caption}\"><table class=\"rgs-parts\"><thead><tr><th scope=\"col\">Metric</th><th scope=\"col\">Value</th><th scope=\"col\">Evidence</th></tr></thead><tbody>",
+                grouped(measures.len() as u64)
+            );
             for measure in measures {
                 let value = match measure.form {
                     Form::Share => format!(
@@ -813,10 +822,19 @@ impl Scene {
                         esc(&measure.word.as_deref().unwrap_or("").replace('_', " "))
                     }
                 };
-                out.push_str(&format!("<tr><td>{} <code>{}</code></td><td>{}{}</td><td>{}</td><td>{}</td><td>{}</td></tr>", esc(&titled(&measure.id)), esc(&measure.id), value.trim(), measure.reason.as_deref().map_or_else(String::new, |reason| format!(". {}", esc(reason))),
-                    match measure.basis { Basis::Observation => "observed on these inputs", Basis::Table => "read from the rule table", Basis::Specification => "read from a specification inventory" },
-                    match measure.scope { Reach::Input => "about this input", Reach::Set => "about this set of inputs", Reach::Adapter => "about the adapter", Reach::Format => "about the format" },
-                    match measure.checked_by { CheckedBy::Host => "recomputed by the measuring host", CheckedBy::Comparator => "by an evaluated comparison", CheckedBy::Producer => "from the adapter's own records, not rechecked", CheckedBy::Declared => "as declared" }));
+                let _ = write!(
+                    out,
+                    "<tr><td>{} <code>{}</code></td><td>{}",
+                    esc(&titled(&measure.id)),
+                    esc(&measure.id),
+                    value.trim()
+                );
+                if let Some(reason) = &measure.reason {
+                    let _ = write!(out, ". {}", esc(reason));
+                }
+                out.push_str("</td><td>");
+                evidence::row(&mut out, measure);
+                out.push_str("</td></tr>");
             }
             out.push_str("</tbody></table></div></details>");
         };
@@ -829,6 +847,9 @@ impl Scene {
         );
         out.push_str("</section>");
         out
+    }
+    fn has_measures(&self) -> bool {
+        !self.measures.is_empty() || self.steps.iter().any(|step| !step.measures.is_empty())
     }
     /// The scene with, on each step whose identity a check's view bears, the count that check states on the page.
     pub fn with_headlines(mut self, counts: &[(String, Headline)]) -> Self {
@@ -872,6 +893,9 @@ impl Scene {
             ("evidence", icons::LIST_CHECKED),
         ] {
             out.push_str(&icon.svg("rgs-icon", &format!(" data-rgx-icon=\"{key}\""), 16));
+        }
+        if self.has_measures() {
+            evidence::key(&mut out);
         }
         out.push_str("</template>");
         Ok(out)
@@ -1260,7 +1284,8 @@ pub fn from_records(
             .format
             .as_str()
         {
-            "regen.transformation-metrics-set/1" => {
+            // The set as 2.0 wrote it and as 2.1 delivers it: the same members, the run's metadata left out.
+            "regen.transformation-metrics-set/1" | "regen.transformation-metrics-set/2" => {
                 let set: MetricsSet = serde_json::from_slice(bytes).map_err(bad)?;
                 headlines = set
                     .members
@@ -1285,12 +1310,12 @@ pub fn from_records(
                         .collect(),
                 );
             }
-            "regen.transformation-metrics/1" => {
+            "regen.transformation-metrics/1" | "regen.transformation-metrics/2" => {
                 records.push(serde_json::from_slice::<MetricsRecord>(bytes).map_err(bad)?)
             }
             _ => {
                 return Err(refuse(
-                    "explore names metrics that are neither a regen.transformation-metrics/1 record nor a set",
+                    "explore names metrics that are neither a regen.transformation-metrics record (/1 or /2) nor a set",
                 ));
             }
         }

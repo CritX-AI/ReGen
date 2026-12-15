@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Closed launch controls; all work stays in the native render/build/install APIs.
 use super::*;
-use regen_core::{BindingStorage, OutputSink};
+mod rendering;
+use regen_core::{BindingStorage, OutputSink, SinkError};
+pub(crate) use rendering::*;
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
 
@@ -42,25 +44,144 @@ pub(crate) fn stage(
     build::host::validate_destinations(&destinations)?;
     let mut sink = build::StagingSink::new(&declarations, limits)?;
     for (declaration, file) in declarations.iter().zip(files) {
-        let handle = declaration
-            .with_view(|d| sink.begin(d))
-            .map_err(|e| Error::invalid("project_stage", format!("{e:?}")))?;
-        sink.write(handle, file.bytes)
-            .map_err(|e| Error::invalid("project_stage", format!("{e:?}")))?;
-        sink.end(handle)
-            .map_err(|e| Error::invalid("project_stage", format!("{e:?}")))?;
+        if let Err(rejection) = stage_output(&mut sink, declaration, [file.bytes]) {
+            return Err(stage_error(
+                &file.path,
+                rejection,
+                sink.finish(request).err(),
+            ));
+        }
     }
     Ok((sink.finish(request)?, destinations))
+}
+
+pub(super) fn stage_output<'a>(
+    sink: &mut build::StagingSink<'_>,
+    declaration: &build::DeclarationStorage,
+    chunks: impl IntoIterator<Item = &'a [u8]>,
+) -> Result<(), SinkError> {
+    let handle = declaration.with_view(|d| sink.begin(d))?;
+    for chunk in chunks {
+        sink.write(handle, chunk)?;
+    }
+    sink.end(handle)
+}
+
+pub(super) fn stage_error(path: &str, rejection: SinkError, detail: Option<Error>) -> Error {
+    // Without a recorded cause, finish reports only that the generation is incomplete.
+    let mut error = detail
+        .filter(|e| e.code != "incomplete_outputs")
+        .unwrap_or_else(|| match rejection {
+            SinkError::LimitExceeded => {
+                Error::limit("output limit exceeded; reduce the generated output")
+            }
+            SinkError::Cancelled => Error::new(
+                Disposition::Cancelled,
+                "cancelled",
+                "staging cancelled; no output installed",
+            ),
+            SinkError::IoUncertain => Error::new(
+                Disposition::ProviderError,
+                "project_stage",
+                "staging write uncertain; inspect the destination before retrying",
+            ),
+            SinkError::UndeclaredOutput => Error::invalid(
+                "project_stage",
+                "output not declared; check the output plan",
+            ),
+            SinkError::DuplicateId => Error::invalid(
+                "project_stage",
+                "duplicate output; use distinct output names",
+            ),
+            SinkError::InvalidState => Error::invalid(
+                "project_stage",
+                "output stream not writable; check the output plan",
+            ),
+        });
+    let omitted = if path.chars().nth(96).is_some() {
+        "…"
+    } else {
+        ""
+    };
+    error.message = format!("cannot stage {path:.96}{omitted}: {}", error.message);
+    error
+}
+
+#[test]
+fn staging_retains_the_failing_file_and_sink_budget() -> Result<()> {
+    let files = ["page.html", "notes.html"].map(|path| File {
+        path: path.into(),
+        media: "text/html",
+        bytes: b"four",
+    });
+    let mut limits = Limits {
+        streams: 2,
+        output_bytes: 8,
+        ..Limits::bounded()
+    };
+    stage(&files, "site", &limits)?;
+    for (streams, bytes, cause) in [
+        (1, 8, "streams: observed 2, allowed 1"),
+        (2, 7, "output_bytes: observed 8, allowed 7"),
+    ] {
+        limits.streams = streams;
+        limits.output_bytes = bytes;
+        let error = stage(&files, "site", &limits)
+            .err()
+            .ok_or_else(|| Error::missing("staging refusal"))?;
+        assert_eq!(error_code(&error), 5);
+        let document = error_value(&error);
+        let message = document
+            .pointer("/diagnostics/0/message")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Error::missing("staging message"))?;
+        assert!(
+            message.contains("notes.html") && message.contains(cause),
+            "{message}"
+        );
+        assert!(
+            message.contains("reduce the")
+                && message.ends_with(regen_core::diagnostic::SIZE_ADVICE)
+        );
+        assert!(error.diagnostic().to_string().contains(message));
+        assert_eq!(
+            served::Refused::from(error)
+                .document
+                .pointer("/diagnostics/0/message"),
+            Some(&json!(message))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn staging_without_detail_keeps_the_rejection_status() {
+    for (rejection, code, cause) in [
+        (SinkError::Cancelled, 6, "cancelled"),
+        (SinkError::IoUncertain, 7, "uncertain"),
+        (SinkError::LimitExceeded, 5, "reduce"),
+        (SinkError::UndeclaredOutput, 2, "not declared"),
+        (SinkError::DuplicateId, 2, "duplicate"),
+        (SinkError::InvalidState, 2, "not writable"),
+    ] {
+        let error = stage_error(
+            "page.html",
+            rejection,
+            Some(Error::invalid("incomplete_outputs", "failed sink")),
+        );
+        assert_eq!(error_code(&error), code);
+        assert!(error.message.contains("page.html") && error.message.contains(cause));
+    }
 }
 
 fn output_path(root: &Path, relative: &str, fresh: bool) -> Result<PathBuf> {
     build::host::validate_destinations(&[("output".into(), relative.into())])?;
     let mut path = root.to_owned();
-    let parts = relative.split('/').collect::<Vec<_>>();
-    for (i, part) in parts.iter().enumerate() {
+    let mut parts = relative.split('/').peekable();
+    while let Some(part) = parts.next() {
         path.push(part);
         match fs::symlink_metadata(&path) {
-            Ok(_) if fresh && i + 1 == parts.len() => {
+            Ok(_) if fresh && parts.peek().is_none() => {
                 return Err(Error::invalid(
                     "project_exists",
                     "init requires a new directory; existing content is never replaced",
@@ -73,7 +194,7 @@ fn output_path(root: &Path, relative: &str, fresh: bool) -> Result<PathBuf> {
                     "output must use real directories, not files or links",
                 ));
             }
-            Err(error) if error.kind() == io::ErrorKind::NotFound && i + 1 == parts.len() => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound && parts.peek().is_none() => {}
             Err(error) => {
                 return Err(Error::invalid(
                     "project_path",
@@ -218,8 +339,21 @@ fn init(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         .map_err(|e| Error::invalid("project_root", e.to_string()))?;
     output_path(&root_path, args.get("--output")?, true)?;
     let root = HostRoot::authorize(&root_path)?;
+    let shared: &[(&str, &str, &[u8])] = &[
+        (
+            "components.html",
+            "text/x-tera",
+            include_bytes!("../starters/shared/components.html"),
+        ),
+        (
+            "reader.js",
+            "application/javascript",
+            include_bytes!("../starters/shared/reader.js"),
+        ),
+    ];
     let files = assets
         .iter()
+        .chain(shared)
         .map(|(path, media, bytes)| File {
             path: (*path).into(),
             media,
@@ -256,8 +390,10 @@ pub(crate) struct ProjectBinding {
 }
 
 struct Launch {
+    limits: Limits,
     args: Args,
     binding: ProjectBinding,
+    level: Option<regen_core::evidence::Level>,
 }
 
 fn launch(args: &Args, limits: &Limits) -> Result<Launch> {
@@ -267,30 +403,151 @@ fn launch(args: &Args, limits: &Limits) -> Result<Launch> {
         .values
         .get("--project")
         .map_or("regen.project.json", String::as_str);
-    let bytes = root.capture(project, limits.control_bytes.min(64 * 1024))?;
+    let maximum = args.rendering.limit("control_bytes", 1_048_576);
+    let bytes = root
+        .capture(project, maximum.min(limits.memory_bytes / 8))
+        .map_err(|e| hint(e, "control_bytes"))?;
     let document = Document::parse(&bytes, limits)?;
     let node = document.root();
-    node.closed(&[
-        "format",
-        "kind",
-        "config",
-        "input",
-        "template",
-        "resources",
-        "output",
-    ])?;
-    node.field("format")?.constant("regen.project/1")?;
+    let v2 = match node.field("format")?.string()? {
+        "regen.project/1" => false,
+        "regen.project/2" => true,
+        _ => {
+            return Err(Error::invalid(
+                "project_format",
+                "use regen.project/1 or regen.project/2",
+            ));
+        }
+    };
+    if v2 {
+        let allowed = [
+            "format",
+            "kind",
+            "config",
+            "input",
+            "template",
+            "resources",
+            "output",
+            "evidence",
+            "libraries",
+            "shell",
+            "limits",
+        ];
+        for field in node.object()? {
+            if !allowed.contains(&field.key.as_ref()) {
+                return Err(Error::invalid(
+                    "closed_object",
+                    format!("unknown project field {}", field.key),
+                ));
+            }
+        }
+    } else {
+        node.closed(&[
+            "format",
+            "kind",
+            "config",
+            "input",
+            "template",
+            "resources",
+            "output",
+        ])?;
+    }
     let kind = node.field("kind")?.string()?;
+    let mut rendering = args.rendering.clone();
+    if let Some(overrides) = node.get("limits") {
+        for field in overrides.object()? {
+            let n = field.value.integer(u64::MAX)?;
+            rendering.limits.entry(field.key.to_string()).or_insert(n);
+        }
+    }
+    let base = if kind == "guide" {
+        regen_core::capacity::SiteCapacity::DOCUMENTATION
+    } else {
+        regen_core::capacity::SiteCapacity::SITE
+    };
+    let resolved = rendering.resolve(site_cli::capacity_limits(args, base)?)?;
+    let limits = &resolved;
+    if let Some(libraries) = node.get("libraries") {
+        for field in libraries.object()? {
+            let alias = field.key.to_string();
+            if !identifier(&alias) {
+                return Err(Error::invalid(
+                    "project_library",
+                    "use a letter followed by letters, digits, underscores or hyphens",
+                ));
+            }
+            let tracked = if matches!(field.value.kind, regen_formats::json::Kind::Null) {
+                None
+            } else {
+                let path = field.value.string()?;
+                if !regen_core::portable_path(path) {
+                    return Err(Error::invalid(
+                        "project_library_path",
+                        format!(
+                            "use a portable directory under --root or null and --library {alias}=PATH"
+                        ),
+                    ));
+                }
+                Some(path.to_owned())
+            };
+            if let std::collections::btree_map::Entry::Vacant(slot) =
+                rendering.libraries.entry(alias)
+            {
+                let alias = slot.key();
+                let location = if let Some(path) = tracked {
+                    LibraryRoot::Tracked(path)
+                } else if let Some(dir) = args.values.get("--libraries-root") {
+                    LibraryRoot::External(Path::new(dir).join(alias))
+                } else {
+                    return Err(Error::missing(format!(
+                        "supply --library {alias}=PATH or --libraries-root DIR"
+                    )));
+                };
+                slot.insert(location);
+            }
+        }
+    }
+    if let Some(shell) = node.get("shell") {
+        if kind != "guide" {
+            return Err(Error::invalid(
+                "project_shell",
+                "shell requires a guide project",
+            ));
+        }
+        rendering.shell = Some(shell.string()?.to_owned());
+    }
+    let level = if args.command == "run" && matches!(kind, "site" | "guide") {
+        Some(site_cli::resolve(
+            args,
+            node.get("evidence").map(|v| v.string().unwrap_or("")),
+        )?)
+    } else {
+        if args.values.contains_key("--evidence")
+            || (kind == "document" && node.get("evidence").is_some())
+        {
+            return Err(Error::invalid(
+                "usage",
+                "--evidence applies to a site or guide build",
+            ));
+        }
+        None
+    };
     let mut values = BTreeMap::from([
         ("--root".into(), root_path.into()),
         ("--output".into(), node.field("output")?.string()?.into()),
     ]);
     let mut sources = BTreeMap::new();
     for member in node.field("resources")?.object()? {
-        if !regen_core::portable_path(&member.key) || sources.len() >= 128 {
+        if sources.len() as u64 >= rendering.limit("max_resources", 4096) {
+            return Err(hint(
+                Error::limit("too many project resources"),
+                "max_resources",
+            ));
+        }
+        if !regen_core::portable_path(&member.key) {
             return Err(Error::invalid(
                 "project_resources",
-                "resources require at most 128 portable logical names",
+                "resources require portable logical names",
             ));
         }
         sources.insert(member.key.to_string(), member.value.string()?.to_owned());
@@ -353,20 +610,20 @@ fn launch(args: &Args, limits: &Limits) -> Result<Launch> {
             ));
         }
     }
-    // Capacity and mode are site generation selections of this invocation,
-    // never project data. A document project refuses them as unknown arguments.
     for name in ["--capacity", "--mode"] {
         if let Some(value) = args.values.get(name) {
-            if kind == "document" {
-                return Err(Error::invalid(
-                    "usage",
-                    "--capacity and --mode apply to site and guide projects",
-                ));
-            }
             values.insert(name.into(), value.clone());
         }
     }
+    // Verifying reads every input and installed file of a site build.
+    if args.values.contains_key("--verify") {
+        if kind != "site" {
+            return Err(Error::invalid("usage", "--verify applies to a site build"));
+        }
+        values.insert("--verify".into(), "true".into());
+    }
     let native = Args {
+        rendering,
         command: if kind == "document" { "render" } else { kind }.into(),
         values,
         sources,
@@ -382,7 +639,11 @@ fn launch(args: &Args, limits: &Limits) -> Result<Launch> {
     let mut paths: Vec<String> = if kind == "site" {
         #[cfg(feature = "site")]
         {
-            site_cli::enabled::admit_project(&native, &root, limits)?
+            if args.command == "preview" {
+                site_cli::enabled::preview_paths(&native, &root, limits)?
+            } else {
+                Vec::new() // The build protects each source as it captures it.
+            }
         }
         #[cfg(not(feature = "site"))]
         {
@@ -411,7 +672,6 @@ fn launch(args: &Args, limits: &Limits) -> Result<Launch> {
         native.get("--output")?,
         paths.iter().map(String::as_str),
     )?;
-    // Site admission already captured its full closure and planned destinations.
     if kind == "document" {
         let mut remaining = limits.input_resource_bytes.min(limits.memory_bytes / 8);
         for path in paths {
@@ -423,7 +683,9 @@ fn launch(args: &Args, limits: &Limits) -> Result<Launch> {
         fs::canonicalize(root_path).map_err(|e| Error::invalid("project_root", e.to_string()))?;
     output_path(&physical, native.get("--output")?, false)?;
     Ok(Launch {
+        limits: resolved,
         args: native,
+        level,
         binding: ProjectBinding {
             path: project.into(),
             sha256: sha256(&bytes),
@@ -443,19 +705,31 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
                 "--project",
                 "--http",
                 "--ticks",
+                "--libraries-root",
                 "--capacity",
                 "--mode",
             ]
         } else {
-            &["--root", "--project", "--capacity", "--mode"]
+            &[
+                "--root",
+                "--project",
+                "--capacity",
+                "--mode",
+                "--evidence",
+                "--verify",
+                "--libraries-root",
+            ]
         },
         false,
     )?;
-    site_cli::generation_mode(args)?;
+    site_cli::refuse_mode(args)?;
     let Launch {
         args: native,
         binding,
+        level,
+        limits: resolved,
     } = launch(args, limits)?;
+    let limits = &resolved;
     if args.command == "preview" {
         #[cfg(not(feature = "watch-http"))]
         {
@@ -491,15 +765,39 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
     }
     #[cfg(feature = "documentation")]
     if native.command == "guide" {
-        documentation::build_project(&native)?;
-        let output = native.get("--output")?;
-        return Ok((
-            json!({"output":output, "project":{"path":binding.path,"sha256":binding.sha256,"bytes":binding.bytes},"message":format!("Installed {output}/index.html and {output}/agents/all.txt")}),
-            0,
-        ));
+        let (guide, mut result, code) = documentation::build_project(
+            &native,
+            limits,
+            level.ok_or_else(|| Error::missing("guide evidence selection"))?,
+            &binding,
+        )?;
+        kept_cli::put(
+            &mut result,
+            "project",
+            json!({"path":binding.path,"sha256":binding.sha256,"bytes":binding.bytes}),
+        );
+        if let Some(guide) = guide
+            && let Some(fields) = result.as_object_mut()
+        {
+            if code == 0
+                && let Some(mut message) = guide.incomplete_message()
+            {
+                if let Some(path) = fields.get("evidence").and_then(|e| e["companion"].as_str()) {
+                    message.push_str(&format!(" Evidence: {path}"));
+                }
+                fields.insert("message".into(), Value::String(message));
+            }
+            fields.insert("guide".into(), json!(guide));
+        }
+        return Ok((result, code));
     }
     let (mut report, code) = if native.command == "site" {
-        site_cli::run(&native, limits)?
+        site_cli::run_resolved(
+            &native,
+            limits,
+            level.ok_or_else(|| Error::missing("site evidence selection"))?,
+            Some(&binding),
+        )?
     } else {
         render_cli::run(&native, limits)?
     };
@@ -510,21 +808,31 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             .get("--project")
             .map(|path| format!(" --project {path:?}"))
             .unwrap_or_default();
-        report["message"] = json!(format!(
+        let mut message = format!(
             "Installed {}/{}. Preview: regen preview --root {:?}{project}",
             native.get("--output")?,
-            report["convenience"]["entry"]
-                .as_str()
+            report
+                .pointer("/convenience/entry")
+                .and_then(Value::as_str)
                 .unwrap_or("index.html"),
             native.get("--root")?
-        ));
-        if let Some(mode) = report["tailored_build"]["mode"].as_str() {
-            report["message"] = json!(format!(
-                "{}\nTailored build (--mode {mode}): {}.",
-                report["message"].as_str().unwrap_or(""),
-                site_cli::TAILORED_NOTICE
-            ));
+        );
+        if let Some(path) = report
+            .pointer("/evidence/companion")
+            .and_then(Value::as_str)
+        {
+            message.push_str(&format!(". Evidence: {path}"));
         }
+        #[cfg(feature = "site")]
+        if let Some(line) = report
+            .get("trust")
+            .and_then(site_cli::enabled::copying::Trust::line_of)
+        {
+            message.push_str(&format!(". {line}"));
+        }
+        #[cfg(feature = "site")]
+        message.push_str(&site_cli::enabled::delivery::processing_line(&report));
+        kept_cli::put(&mut report, "message", json!(message));
     }
     Ok((report, code))
 }

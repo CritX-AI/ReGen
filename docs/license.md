@@ -25,11 +25,11 @@ Your content stays yours. Generated HTML does not take on the licenses of ReGen'
 
 Jan Toennemann `<jt@critx.ai>` holds the rights to them and authorizes their use in ReGen documentation and packages. **The artwork is not under Apache-2.0.** It carries no trademark grant and no permission for unrelated reuse, modification or endorsement claims; see the [NOTICE](../NOTICE).
 
-Site icon: the [silver CritX symbol](../examples/documentation/newbrand/r1.svg); see [CritX branding](#critx-branding). The shell lists its [artwork and font notices](../examples/documentation/newbrand/NOTICE.txt).
+The browser icon uses the [silver CritX tile](../examples/documentation/newbrand/r1-tile.svg). The header uses the [silver symbol](../examples/documentation/newbrand/r1.svg) on dark and the [paper profile](../examples/documentation/newbrand/r1-paper.svg) on light. See [CritX branding](#critx-branding) and the shell’s [artwork and font notices](../examples/documentation/newbrand/NOTICE.txt).
 
 ## Fonts
 
-First-party styles embed Space Grotesk, Manrope and IBM Plex Mono under the SIL Open Font License 1.1. The copyright notices and the OFL text are in [`examples/site/font-notices.txt`](../examples/site/font-notices.txt) and [`crates/regen-cli/starters/shared/font-notices.txt`](../crates/regen-cli/starters/shared/font-notices.txt), and in the embedded-font CSS. The root NOTICE gives attribution and names the reserved font name IBM Plex. The fonts are outside the Apache grant.
+The [bilingual example](../examples/site/font-notices.txt) embeds Space Grotesk, Manrope and IBM Plex Mono. The [starters](../crates/regen-cli/starters/shared/font-notices.txt) embed IBM Plex Sans. Both sets use the SIL Open Font License 1.1, outside the Apache grant. The linked notices and each embedded-font stylesheet include the copyright and license text.
 
 The reference guide is set in IBM Plex Sans, an unchanged upstream master, and Terminess Nerd Font Mono, under the SIL Open Font License 1.1. The guide ships a subset of Terminess: an OFL Modified Version; its coverage, provenance and fallback records travel beside it, and no Reserved Font Name is used. Their [IBM Plex Sans](../crates/regen-render/src/fonts/ibm-plex-sans-OFL.txt) and [Terminess](../crates/regen-render/src/fonts/terminess-OFL.txt) license files travel with the fonts and the generated guide. Terminess is Terminus patched by Nerd Fonts and carries third-party glyph sets: see the [complete notice bundle](../crates/regen-render/src/fonts/companion-fonts-NOTICES.txt) and the [acquisition record](../crates/regen-render/src/fonts/companion-provenance.json). Reserved font names are Plex, Terminus Font, Terminus (TTF) and Pomicons.
 

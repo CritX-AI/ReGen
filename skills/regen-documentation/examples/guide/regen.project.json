@@ -1,0 +1,9 @@
+{
+  "format": "regen.project/2",
+  "kind": "guide",
+  "config": "docs/guide-pages.json",
+  "input": null,
+  "template": "docs/agents.txt",
+  "resources": {"build": "build.json"},
+  "output": "public"
+}

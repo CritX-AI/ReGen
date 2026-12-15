@@ -1,0 +1,60 @@
+{
+  "manifest_version": 3,
+  "name": "ReGen Dev Inspector",
+  "version": "2.1.0",
+  "description": "Inspect bound content and template locations on generated ReGen pages.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "inspector_bg.wasm"
+      ],
+      "matches": [
+        "http://127.0.0.1/*",
+        "http://localhost/*",
+        "http://[::1]/*",
+        "https://127.0.0.1/*",
+        "https://localhost/*",
+        "https://[::1]/*"
+      ]
+    }
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*",
+        "http://localhost/*",
+        "http://[::1]/*",
+        "https://127.0.0.1/*",
+        "https://localhost/*",
+        "https://[::1]/*"
+      ],
+      "js": [
+        "inspector.js",
+        "resolve.js",
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "action": {
+    "default_title": "ReGen Dev Inspector",
+    "default_popup": "options.html"
+  }
+}

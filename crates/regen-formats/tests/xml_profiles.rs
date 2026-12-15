@@ -350,3 +350,155 @@ fn only_actual_named_references_are_entity_units() -> Result<()> {
     assert_eq!(names, [b"&nbsp;".as_slice(), b"&Alpha;"]);
     Ok(())
 }
+
+/// A pseudo-random sequence for the mutation tests: the same inputs on every run.
+struct Mutations(u64);
+impl Mutations {
+    fn next(&mut self, below: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((self.0 >> 33) as usize) % below.max(1)
+    }
+}
+
+#[test]
+fn the_format_check_accepts_and_refuses_what_the_reader_does() {
+    use regen_formats::{Context, Profile, check};
+    let seeds: [&[u8]; 3] = [
+        b"\xef\xbb\xbf<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE a:r>\n<!-- c --><a:r xmlns:a=\"urn:a\" xmlns=\"urn:d\" a:x=\"&lt;1&#10;\" y='\"'>\n  <e>t&amp;&#x263A;<![CDATA[<c>]]]]><![CDATA[>]]></e><?pi d?><f xml:lang=\"en\" xmlns:b=\"urn:b\" b:y=\"2\"/>\r\n</a:r>\n",
+        include_bytes!("../../../examples/transformations/inputs/note.xml"),
+        b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p title=\"x&nbsp;y\">&Alpha;<b>t</b>&amp;</p></body></html>",
+    ];
+    let limits = Limits::bounded().without_unit_ceiling();
+    let mut grammars = vec![(Profile::Xml, Grammar::Xml)];
+    #[cfg(feature = "xhtml")]
+    grammars.push((Profile::Xhtml, Grammar::Xhtml));
+    let (mut accepted, mut refused) = (0, 0);
+    let mut compare = |input: &[u8]| {
+        for (profile, grammar) in &grammars {
+            let read = Document::with_grammar(input, &limits, &NeverCancel, *grammar)
+                .map(drop)
+                .map_err(|e| (e.code, e.message, e.offset));
+            let checked = check(*profile, input, &Context::default(), &limits, &NeverCancel)
+                .map_err(|e| (e.code, e.message, e.offset));
+            assert_eq!(
+                checked,
+                read,
+                "{profile:?} {:?}",
+                String::from_utf8_lossy(input)
+            );
+            if read.is_ok() {
+                accepted += 1;
+            } else {
+                refused += 1;
+            }
+        }
+    };
+    let mut random = Mutations(20_261_209);
+    for seed in seeds {
+        for end in 0..=seed.len() {
+            compare(seed.get(..end).unwrap_or_default());
+        }
+        for _ in 0..1500 {
+            let mut bytes = seed.to_vec();
+            let at = random.next(bytes.len());
+            let pick = b"<>&;\"'=/?![]-:x \n\x00\xff#";
+            let byte = pick.get(random.next(pick.len())).copied().unwrap_or(b'x');
+            match random.next(4) {
+                0 => {
+                    bytes.remove(at);
+                }
+                1 => {
+                    if let Some(slot) = bytes.get_mut(at) {
+                        *slot = byte;
+                    }
+                }
+                2 => bytes.insert(at, byte),
+                _ => {
+                    let end = (at + random.next(24)).min(bytes.len());
+                    let copy = bytes.get(at..end).unwrap_or_default().to_vec();
+                    bytes.splice(at..at, copy);
+                }
+            }
+            compare(&bytes);
+        }
+    }
+    assert!(
+        accepted > 50 && refused > 1000,
+        "accepted {accepted}, refused {refused}"
+    );
+}
+
+#[test]
+fn the_first_character_outside_char_is_found_without_decoding() {
+    // The byte scan against the character test of production [2], on every kind of character it separates.
+    let pieces = [
+        "a",
+        "\t",
+        "\n",
+        "\r",
+        "\u{0}",
+        "\u{1}",
+        "\u{1f}",
+        " ",
+        "\u{7f}",
+        "\u{80}",
+        "\u{9f}",
+        "é",
+        "\u{d7ff}",
+        "\u{e000}",
+        "\u{fefe}",
+        "\u{fdd0}",
+        "\u{fffd}",
+        "\u{fffe}",
+        "\u{ffff}",
+        "\u{ef}",
+        "\u{fbf}",
+        "\u{10000}",
+        "\u{10ffff}",
+        "\u{efbf}",
+        "ﾾ",
+    ];
+    let expected = |text: &str| {
+        text.char_indices()
+            .find(|(_, c)| !regen_formats::xml::is_char(*c))
+            .map(|(at, _)| at)
+    };
+    let mut random = Mutations(7);
+    for _ in 0..20_000 {
+        let text: String = (0..random.next(40))
+            .filter_map(|_| pieces.get(random.next(pieces.len())).copied())
+            .collect();
+        assert_eq!(
+            regen_formats::xml::first_illegal(&text),
+            expected(&text),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn an_element_depth_refusal_comes_at_the_limit_with_its_four_parts() {
+    // A document far deeper than the limit is refused where the limit is passed, not after it is read.
+    let input = "<a>".repeat(1_000_000);
+    let error = Document::with_grammar(
+        input.as_bytes(),
+        &Limits::bounded(),
+        &NeverCancel,
+        Grammar::Xml,
+    )
+    .err();
+    assert_eq!(
+        error
+            .as_ref()
+            .map(|e| (e.code, e.message.as_str(), e.offset)),
+        Some(("limit_exceeded", "XML element depth", Some(64 * 3)))
+    );
+    let refusal = regen_formats::source::take_refusal();
+    assert_eq!(
+        refusal.map(|r| (r.limit, r.observed, r.allowed)),
+        Some(("depth", 65, 64))
+    );
+}

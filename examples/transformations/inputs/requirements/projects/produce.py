@@ -5,11 +5,13 @@
 Start with the records.json shipped for each project: a satellite, a motorway driving
 function, a medical scanner and a factory robot.
 
-  run   --binary REGEN --work-dir DIR [--traces DIR]
-        regenerate the documents and measurements here; optionally keep all traces under DIR
+  run   --binary REGEN --work-dir DIR --output DIR [--traces DIR]
+        write the documents, records and named files to a separate directory
   check --binary REGEN --work-dir DIR
         replay the checked-in chains in scratch, compare documents and read-backs by digest,
         and compare each measurement with its retained record
+
+Use examples/transformations/measurements.py to replace the retained records and packet together.
 
 Per project the directory holds: `records.json` with `records-mapping.json` (the input of the one-off
 production), `mapping.json`, `loss.json` and `ubproject.toml` (the resources the steps bind), the documents,
@@ -31,7 +33,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-import showcase
+if __package__:
+    from . import showcase
+else:
+    import showcase
 
 HERE = Path(__file__).resolve().parent
 RUN_EXCLUDED = ("command", "working_directory", "source_hashes", "source_changed_during_run", "host_build_artifact_hashes",
@@ -95,7 +100,8 @@ def bound(*formats):
 def command(kept, source, source_format, target, target_format):
     """One step as one shell line, run from the project directory. A step between ReqIF and RST also runs its declared inverse."""
     inverse = ["--inverse"] if {source_format, target_format} == {"reqif", "rst-needs"} else []
-    return shlex.join(["regen", "measure", "--from", source_format, "--to", target_format, "--input", source, "--output", f"out/{kept}", "--destination", target, "--trace"]
+    return shlex.join(["regen", "measure", "--from", source_format, "--to", target_format, "--input", source, "--output", f"out/{kept}", "--destination", target, "--trace",
+                       "--evidence", "complete"]
                       + inverse + [part for pair in bound(source_format, target_format) for part in pair])
 
 
@@ -149,20 +155,23 @@ def expected_records(source):
     return wanted
 
 
-def produce(binary, work, project, spec, traces):
-    directory, scratch = HERE / project, Path(work) / project
+def produce(binary, work, project, spec, traces, projects):
+    directory, scratch = projects / project, Path(work) / project
     scratch.mkdir(parents=True)
     for name in ("records.json", "records-mapping.json", *RESOURCES):
-        shutil.copyfile(directory / name, scratch / name)
-    for stale in ("production", "measure"):
-        shutil.rmtree(directory / stale, ignore_errors=True)
+        shutil.copyfile(HERE / project / name, scratch / name)
+    directory.mkdir(parents=True)
+    for name in ("records.json", "records-mapping.json"):
+        shutil.copyfile(scratch / name, directory / name)
 
     def step(kept, source, source_format, target, target_format):
         arguments = command(kept, source, source_format, target, target_format)
         line = regen(binary, arguments, scratch)
-        shutil.copyfile(scratch / "out" / kept / target, scratch / target)
-        (directory / kept).mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(scratch / "out" / kept / "regen-metrics.json", directory / kept / "regen-metrics.json")
+        # A measurement installs its records; its complete record keeps the converted file.
+        converted = subprocess.run([str(binary), "evidence", "read", f"out/{kept}/regen-evidence.zip", f"forward/{target}"],
+                                   cwd=scratch, capture_output=True, timeout=600, check=True).stdout
+        (scratch / target).write_bytes(converted)
+        showcase.retain_record(scratch / "out" / kept, directory / kept)
         if traces:
             (Path(traces) / project / kept).mkdir(parents=True, exist_ok=True)
             shutil.copyfile(scratch / "out" / kept / "regen-trace.json", Path(traces) / project / kept / "regen-trace.json")
@@ -201,7 +210,7 @@ def produce(binary, work, project, spec, traces):
          "files": [{"id": identifier(name), "path": name, "label": name, "role": role} for name, role in files], "steps": steps,
          "explore": {"trace": steps[0]["metrics"].replace("regen-metrics.json", "regen-trace.json"), "metrics": steps[0]["metrics"]}})
     # The closing check: the project's records from the last file of the chain, and its evidence number from every read-back.
-    records = json.loads((directory / "records.json").read_text(encoding="utf-8"))
+    records = json.loads((scratch / "records.json").read_text(encoding="utf-8"))
     name, source_format = spec["records"]
     if not (scratch / f"{name}.json").is_file():
         regen(binary, ["regen", "convert", "--from", source_format, "--to", "json", "--input", name, "--output", "out/view-back", "--destination", f"{name}.json"] + [part for pair in bound(source_format, "json") for part in pair], scratch)
@@ -274,14 +283,21 @@ def main():
         sub.add_argument("--binary", required=True, type=Path, help="the regen executable, built with reqif, rst and sysml")
         sub.add_argument("--work-dir", required=True, type=Path, help="existing scratch parent; a fresh child is allocated")
         if name == "run":
+            sub.add_argument("--output", required=True, type=Path, help="new or empty output directory; " + showcase.REPLACE)
             sub.add_argument("--traces", type=Path, help="keep the trace of every step under this directory")
     args = parser.parse_args()
-    binary, work = args.binary.resolve(strict=True), Path(tempfile.mkdtemp(prefix="regen-projects-", dir=args.work_dir))
+    binary = args.binary.resolve(strict=True)
+    parent = showcase.outside_library(args.work_dir)
+    if args.command == "run":
+        projects = showcase.output_directory(args.output)
+        if args.traces:
+            args.traces = showcase.output_directory(args.traces)
+    work = Path(tempfile.mkdtemp(prefix="regen-projects-", dir=parent))
     print(f"binary sha256 {digest(binary)}; scratch {work}")
     if args.command == "check":
         return 1 if check(binary, work) else 0
     for project, spec in PROJECTS.items():
-        produce(binary, work, project, spec, args.traces)
+        produce(binary, work, project, spec, args.traces, projects)
     return 0
 
 

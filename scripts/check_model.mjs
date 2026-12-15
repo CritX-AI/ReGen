@@ -46,9 +46,12 @@ async function readLocal(locator, maximum = 8388608) {
   } finally { await file.close(); }
 }
 const manifestBytes = await readLocal(casesURL, 1048576);
-const { cases, observations } = await modelConformance(
+const { cases, observations, observed } = await modelConformance(
   () => observeFixtures(identityURL, pin, readLocal, options), manifestBytes,
   (name, maximum) => readLocal(new URL(name, casesURL), maximum), options);
+for (const key of ['source', 'toolchain', 'native_provider', 'dependency_inventory']) {
+  assert(observed.observations.has(key), 'qualification requires ' + key);
+}
 await admitCaseManifest(await readLocal(casesURL, 1048576), options);
 assert(await digest(await readLocal(identityURL, 1048576)) === pin, 'fixture identity changed during qualification');
 console.log(JSON.stringify({

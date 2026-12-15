@@ -25,6 +25,7 @@ pub(crate) fn universe_name(universe: Universe) -> &'static str {
 }
 /// One unit as the extractor emitted it.
 pub(crate) struct Unit {
+    pub kind: Universe,
     pub universe: &'static str,
     pub span: Option<(u64, u64)>,
     pub path: Vec<String>,
@@ -74,7 +75,7 @@ impl Side<'_> {
         if self.supplied.is_some() || self.index.as_ref().is_some_and(|index| index.ordered()) {
             Some(element as u64)
         } else {
-            self.layer.elements[element].span.map(|span| span.start)
+            self.span(element).map(|span| span.0 as u64)
         }
     }
     /// The elements of this side by address and role, to link a side that has no index.
@@ -87,22 +88,81 @@ impl Side<'_> {
             .collect()
     }
     pub fn class(&self, element: usize) -> &str {
-        self.layer.elements[element]
-            .class
-            .as_deref()
+        if let Some(index) = &self.index {
+            return index.place(element).3;
+        }
+        self.layer
+            .elements
+            .get(element)
+            .and_then(|row| row.class.as_deref())
             .unwrap_or("other")
     }
     pub fn leaf(&self, element: usize) -> bool {
         !matches!(self.class(element), "document" | "map" | "sequence")
     }
     pub fn span(&self, element: usize) -> Option<(usize, usize)> {
-        self.layer.elements[element]
-            .span
-            .map(|span| (span.start as usize, span.end as usize))
+        let (start, end) = if let Some(row) = self.layer.elements.get(element) {
+            let span = row.span?;
+            (span.start, span.end)
+        } else {
+            self.units
+                .get(&self.index.as_ref()?.occurrence(element))?
+                .span?
+        };
+        Some((usize::try_from(start).ok()?, usize::try_from(end).ok()?))
     }
     pub fn text(&self, element: usize) -> Option<&[u8]> {
         self.span(element)
             .and_then(|(start, end)| self.bytes.get(start..end))
+    }
+    /// Build only the current address, reusing its storage. Apply the same disambiguation
+    /// as the trace listing, including aliases and stream record positions.
+    pub(super) fn address(&self, element: usize, buffer: &mut String) -> Result<&'static str> {
+        use std::fmt::Write as _;
+        fn append(index: &Index<'_>, node: usize, address: &mut String) -> Result<&'static str> {
+            let (parent, place, ..) = index.place(node);
+            if let Some(parent) = parent {
+                append(index, parent, address)?;
+            }
+            match place {
+                Place::Document => return Ok("document"),
+                Place::Root => (),
+                Place::Member(key) | Place::Name(key) => {
+                    address.push('/');
+                    for ch in key.chars() {
+                        match ch {
+                            '~' => address.push_str("~0"),
+                            '/' => address.push_str("~1"),
+                            _ => address.push(ch),
+                        }
+                    }
+                    if matches!(place, Place::Name(_)) {
+                        return Ok("name");
+                    }
+                }
+                Place::Item(n) => {
+                    write!(address, "/{n}").map_err(|_error| Error::limit("element address"))?;
+                }
+                Place::Reference => address.push_str("/*"),
+            }
+            Ok("value")
+        }
+        buffer.clear();
+        let role = append(
+            self.index
+                .as_ref()
+                .ok_or_else(|| Error::missing("measured index"))?,
+            element,
+            buffer,
+        )?;
+        if buffer.len() > 256
+            && buffer.chars().count() > 256
+            && let Some((end, _)) = buffer.char_indices().nth(236)
+        {
+            buffer.truncate(end);
+            write!(buffer, "…#{element}").map_err(|_error| Error::limit("element address"))?;
+        }
+        Ok(role)
     }
     pub fn kind(&self, element: usize) -> String {
         crate::model::kind_id(&self.paths[element])
@@ -141,7 +201,7 @@ pub(crate) fn shown(pointer: &str) -> String {
         text
     }
 }
-fn escape(key: &str) -> String {
+pub(super) fn escape(key: &str) -> String {
     key.replace('~', "~0").replace('/', "~1")
 }
 
@@ -150,6 +210,7 @@ pub(crate) fn read<T>(
     bound: &Bound<'_>,
     context: &crate::Context<'_>,
     grouped: bool,
+    listing: bool,
     limits: &Limits,
     cancel: &dyn Cancellation,
     visit: impl FnOnce(&Side<'_>) -> Result<T>,
@@ -171,7 +232,7 @@ pub(crate) fn read<T>(
         })?;
     let mut units = BTreeMap::new();
     // Units are matched to a run's records by occurrence, so the artifact is read as the run recorded it.
-    let index = model.index_as(
+    let index = model.index_rows(
         bound.profile,
         bound.bytes,
         grouped,
@@ -182,6 +243,7 @@ pub(crate) fn read<T>(
             units.insert(
                 unit.occurrence.0,
                 Unit {
+                    kind: *unit.universe,
                     universe: universe_name(*unit.universe),
                     span: unit.span.map(|span| (span.start, span.end)),
                     path: unit.path.iter().map(|part| part.0.to_owned()).collect(),
@@ -192,20 +254,28 @@ pub(crate) fn read<T>(
     )?;
     let count = index.len();
     let (mut elements, mut groups, mut paths, mut by_occurrence) = (
-        Vec::with_capacity(count),
+        Vec::with_capacity(if listing { count } else { 0 }),
         Vec::new(),
         Vec::with_capacity(count),
         BTreeMap::new(),
     );
     // The address of each node as a value, and the group each container opens.
-    let (mut addresses, mut opened): (Vec<String>, Vec<Option<u64>>) =
-        (Vec::with_capacity(count), Vec::with_capacity(count));
+    let listed_count = if listing { count } else { 0 };
+    let (mut addresses, mut opened): (Vec<String>, Vec<Option<u64>>) = (
+        Vec::with_capacity(listed_count),
+        Vec::with_capacity(listed_count),
+    );
     for node in 0..count {
         crate::source::check_cancel(cancel)?;
         let (parent, place, occurrence, class) = index.place(node);
         let unit = units
             .get(&occurrence)
             .ok_or_else(|| Error::invalid("measure_units", "a native node has no emitted unit"))?;
+        by_occurrence.insert(occurrence, node);
+        paths.push(unit.path.clone());
+        if !listing {
+            continue;
+        }
         let base = parent.map_or("", |parent| addresses[parent].as_str());
         let (address, role) = match place {
             Place::Document => (String::new(), "document"),
@@ -256,9 +326,7 @@ pub(crate) fn read<T>(
             group,
             span,
         });
-        paths.push(unit.path.clone());
         addresses.push(address);
-        by_occurrence.insert(occurrence, node);
     }
     for element in &elements {
         let mut group = element.group;
@@ -285,7 +353,7 @@ pub(crate) fn read<T>(
         unit: "typed values".to_owned(),
         totals: Totals {
             elements: count as u64,
-            listed: count as u64,
+            listed: listed_count as u64,
         },
         groups,
         elements,

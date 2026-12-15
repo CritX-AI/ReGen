@@ -1,58 +1,63 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Feature sets and builds
 
-> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Install ReGen and convert a file](../start.md).
+> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-**Use this page to:** choose the features of a `regen` build or of a library crate, and see what each one links.
-
-Read from each crate's `Cargo.toml`. Package counts are the normal-edge closure on Linux x86_64, the `regen-cli` package included: `cargo tree --offline --locked -e normal -p regen-cli --prefix none --no-dedupe`, unique lines. Which crate owns which interface: [Crates and interfaces](crates.md).
+Choose a build by the commands and formats you need. For example, the default executable exports diagrams as SVG. To export PNG as well, add `--features diagram-png`. To embed the renderer instead, check the selection for [`regen-render`](#regen-render).
 
 ## Named builds
 
 Start with `cargo install --locked regen-cli` to install `regen`, or `cargo build --locked --release -p regen-cli` to build from a checkout. Both use the dependency versions tested for this release and accept the feature flags below.
 
-The release archives and linux/amd64 image contain the full build.
+The release archives and `linux/amd64` image contain the full build. The package counts include `regen-cli` and its normal dependencies on Linux x86_64. Count unique lines from `cargo tree --offline --locked -e normal -p regen-cli --prefix none --no-dedupe` with the selected flags.
 
 | Build | Flags | Commands | Packages |
 | --- | --- | --- | --- |
-| Default | None | Site and report workflows, documentation, JSON/YAML/TOML conversion, measurement, imports and MCP. The requirements formats need additional features. | 153 |
-| Full | `--all-features` | Every CLI feature | 153 |
-| Minimal | `--no-default-features` | The JSON operations, `normalize`, `convert`, `measure`, `rules` and `model` for JSON, the expert commands | 29 |
-| Conversion only | `--no-default-features --features yaml,toml,jsonl` | JSON, YAML and TOML in either direction; JSON Lines to and from JSON arrays; `roundtrip` for declared inverses | 54 |
-| Documentation tools | `--no-default-features --features documentation` | `docs-dev`, `documentation`, `inspect`, and with them `site`, `render`, `run`, `preview`, `watch`, `diagram` and TOML | 137 |
-| With executable adapters | `--features executable` | Default, with `executable-build`, `executable-identity`, `executable-assure`, `catalog` | 153 |
-| With graphs | `--features graph` | Default, with `regen graph` | 153 |
-| With front matter | `--features frontmatter` | Selects the Markdown, YAML and TOML parsers together (already in the default build) | 153 |
-| With CSV tables | `--features csv` | Header-bearing CSV, conversion to JSON or JSON Lines, and JSON Lines to CSV | 153 |
-| With CommonMark and HTML conversion | `--features html-convert` | Convert between Markdown and the supported HTML fragment profile. | 153 |
-| With XML and XHTML | `--features xhtml` | Exchange XML with JSON and read XHTML. Use `xml` for XML alone, including JUnit report mappings. | 153 |
-| With the requirements formats | `--features reqif,rst,sysml-json` | Default, with the formats `reqif`, `rst`, `rst-needs`, `needs-json`, `sysml`, `sysml-json` and their conversions; `regen capabilities` lists them | 153 |
+| Default | None | Site and report workflows, documentation, JSON/YAML/TOML conversion, measurement, imports and MCP. The requirements formats need additional features. | 180 |
+| Full | `--all-features` | Every CLI feature | 221 |
+| With PNG | `--features diagram-png` | Default, plus static diagram bitmaps | 220 |
+| Minimal | `--no-default-features` | The JSON operations, `normalize`, `convert`, `measure`, `rules` and `model` for JSON, the expert commands | 32 |
+| Conversion only | `--no-default-features --features yaml,toml,jsonl` | JSON, YAML and TOML in either direction; JSON Lines to and from JSON arrays; `roundtrip` for declared inverses | 57 |
+| Documentation tools | `--no-default-features --features documentation` | `docs-dev`, `documentation`, `inspect`, and with them `site`, `render`, `run`, `preview`, `watch`, `diagram` and TOML | 140 |
+| With executable adapters | `--features executable` | Default, with `executable-build`, `executable-identity`, `executable-assure`, `catalog` | 180 |
+| With graphs | `--features graph` | Default, with `regen graph` | 180 |
+| With front matter | `--features frontmatter` | Selects the Markdown, YAML and TOML parsers together (already in the default build) | 180 |
+| With CSV tables | `--features csv` | Header-bearing CSV, conversion to JSON or JSON Lines, and JSON Lines to CSV | 180 |
+| With CommonMark and HTML conversion | `--features html-convert` | Convert between Markdown and HTML fragments. Add `xhtml` to exchange fragments with XHTML documents. | 180 |
+| With XML and XHTML | `--features xhtml` | Exchange XML with JSON and read XHTML. Use `xml` for XML alone, including JUnit report mappings. | 180 |
+| With the requirements formats | `--features reqif,rst,sysml-json` | Default, with the formats `reqif`, `rst`, `rst-needs`, `needs-json`, `sysml`, `sysml-json` and their conversions; `regen capabilities` lists them | 180 |
 
-- A command whose feature is missing refuses before any file is read, exit 3, and names what to add (*observed* on a default build): `regen: graph_unavailable: graph requires an explicitly graph-enabled regen binary; rebuild regen-cli with --features graph`. Codes: [feature selection](cli.md#feature-selection).
-- Features are additive. Nothing is acquired at run time: rebuild to change what a binary can do.
-- No addition to the default build in this table adds a package. `mcp`, in the default build, and `executable` select no dependency: the MCP protocol is written over `serde_json` and the standard library. `graph` and the requirements features select packages the default build already links.
+If a command's feature is missing, ReGen exits with code 3 before reading any file and names the feature to add. For example, a default build reported `regen: graph_unavailable: graph requires an explicitly graph-enabled regen binary; rebuild regen-cli with --features graph`. See [feature selection](cli.md#feature-selection) for refusal codes.
 
 ## What each feature selects
+
+Cargo features are additive. Rebuild to change what the executable can do; it acquires nothing at runtime. A new command need not add a package:
+
+- `diagram-png` adds 40 packages for raster output. `sql` adds `regen-db`.
+- `graph` and the requirements features use packages the default build already links. The MCP protocol uses `serde_json` and the standard library.
+- The default `site` feature selects `regen-build/executable` to run the image helper. To add the adapter commands, enable the CLI's `executable` feature too.
+
+Follow the diagram from a CLI feature to the features it selects. The tables below list the selections in each crate's `Cargo.toml`; [Crates and interfaces](crates.md) identifies the corresponding entry points.
 
 ```regen-diagram
 {
   "format": "regen.diagram/1",
   "id": "feature-map",
-  "title": "Features of the regen executable",
+  "title": "Features of the ReGen CLI",
   "description": "Select a feature to read what it adds, then open its view.",
   "root": "default",
   "views": [
     {
       "id": "default",
-      "title": "What the default regen build selects",
+      "title": "What the default build selects",
       "description": "An arrow reads selects. JSON, the JSON operations and the editor catalog are in every build.",
       "layout": {"kind":"architecture","direction":"down"},
       "size": "fit",
       "nodes": [
-        {"id":"default","label":"default","technical":"cargo build -p regen-cli","focal":true,"description":"The default build selects site, watch-http, documentation, yaml, toml, jsonl, imports and mcp. Together they link 153 packages; a build with none of them links 29."},
+        {"id":"default","label":"default","technical":"cargo build -p regen-cli","focal":true,"description":"The default build selects site, scss, watch-http, documentation, yaml, toml, jsonl, imports, mcp and evidence-zip. Together they link 180 packages; a build with none of them links 32."},
         {"id":"documentation","label":"documentation","technical":"docs-dev, documentation","child":"documentation","description":"The Markdown adapter, diagram, highlight, fonts, fenced figures and the development service. Open for the rendering features."},
         {"id":"watch-http","label":"watch-http, watch","technical":"preview, inspect, watch --http","child":"preview","description":"The loopback HTTP server over the watch loop."},
-        {"id":"site","label":"site","technical":"render, site, run","child":"rendering","description":"Templates and site composition from regen-render."},
+        {"id":"site","label":"site","technical":"render, site, run","child":"rendering","description":"Selects regen-render/site for templates and composition, and regen-build/executable to run the image helper."},
         {"id":"yaml","label":"yaml","technical":"the yaml format","child":"formats","description":""},
         {"id":"toml","label":"toml","technical":"the toml format","child":"formats","description":"The toml format; JSON to and from TOML; with yaml, TOML to and from YAML."},
         {"id":"jsonl","label":"jsonl","technical":"the jsonl format","child":"formats","description":""},
@@ -72,7 +77,7 @@ The release archives and linux/amd64 image contain the full build.
     {
       "id": "documentation",
       "title": "What documentation selects",
-      "description": "The largest feature: 137 packages on its own.",
+      "description": "The largest feature: 140 packages on its own.",
       "layout": {"kind":"architecture","direction":"down"},
       "size": "fit",
       "nodes": [
@@ -122,22 +127,24 @@ The release archives and linux/amd64 image contain the full build.
     {
       "id": "rendering",
       "title": "What the rendering features select",
-      "description": "Features of regen-render. The regen-cli features site, graph and diagram each select the one of the same name.",
+      "description": "Features of regen-render. The CLI selects the matching rendering feature for site, graph, diagram and diagram-png.",
       "layout": {"kind":"architecture","direction":"down"},
       "size": "fit",
       "nodes": [
         {"id":"site","label":"site","technical":"regen-render","focal":true,"description":"Routes, languages and composition. Also selects the package url 2.5.9."},
-        {"id":"diagram","label":"diagram","technical":"regen-render","description":"Diagram books, the showcase and the coverage explorer."},
+        {"id":"diagram","label":"diagram","technical":"regen-render","description":"Diagrams, SVG export, the showcase and the coverage explorer."},
+        {"id":"diagram-png","label":"diagram-png","technical":"regen-render","description":"Adds PNG export with resvg and png. The default build omits the rasterizer."},
         {"id":"graph","label":"graph","technical":"regen-render","description":"Graph presentation. Outside the default build."},
         {"id":"exploration","label":"exploration","technical":"regen-render","description":"Guided stories. Selected by documentation. Also selects the package url 2.5.9."},
         {"id":"tera","label":"tera","technical":"regen-render","description":"Templates."},
         {"id":"html","label":"html","technical":"regen-render","description":"The HTML parser for site, graph, diagram and exploration."},
-        {"id":"vtera","label":"regen-vendor-tera","technical":"1.20.1-regen.2","data":{"kind":"component","role":"external"},"description":"The vendored Tera with its pest parser crates, default features off."},
-        {"id":"vhtml","label":"regen-vendor-html5ever","technical":"0.40.1-regen.1","data":{"kind":"component","role":"external"},"description":"The vendored html5ever with markup5ever."}
+        {"id":"vtera","label":"regen-vendor-tera","technical":"1.20.1-regen.3","data":{"kind":"component","role":"external"},"description":"The vendored Tera with its pest parser crates, default features off."},
+        {"id":"vhtml","label":"regen-vendor-html5ever","technical":"0.40.1-regen.2","data":{"kind":"component","role":"external"},"description":"The vendored html5ever with markup5ever."}
       ],
       "edges": [
         {"id":"site-tera","from":"site","to":"tera","relation":"dependency"},
         {"id":"site-html","from":"site","to":"html","relation":"dependency"},
+        {"id":"png-diagram","from":"diagram-png","to":"diagram","relation":"dependency"},
         {"id":"diagram-html","from":"diagram","to":"html","relation":"dependency"},
         {"id":"graph-html","from":"graph","to":"html","relation":"dependency"},
         {"id":"exploration-html","from":"exploration","to":"html","relation":"dependency"},
@@ -159,7 +166,7 @@ The release archives and linux/amd64 image contain the full build.
         {"id":"jsonl","label":"jsonl","technical":"jsonl","description":""},
         {"id":"json","label":"json","technical":"in every regen build","focal":true,"description":"Strict JSON, the provider, the rule tables, the format models and the metrics. It adds no package."},
         {"id":"cmark","label":"pulldown-cmark","technical":"0.13.6","data":{"kind":"component","role":"external"},"description":""},
-        {"id":"yamlforks","label":"Two vendored YAML crates","technical":"granit-parser, serde-saphyr","data":{"kind":"component","role":"external"},"description":"regen-vendor-granit-parser 2.0.0-regen.2 and regen-vendor-serde-saphyr 2.0.0-regen.1."},
+        {"id":"yamlforks","label":"Two vendored YAML crates","technical":"granit-parser, serde-saphyr","data":{"kind":"component","role":"external"},"description":"regen-vendor-granit-parser 2.0.0-regen.3 and regen-vendor-serde-saphyr 2.0.0-regen.2."},
         {"id":"tomlcrates","label":"toml, toml_edit","technical":"1.1.8, 0.24.1","data":{"kind":"component","role":"external"},"description":""}
       ],
       "edges": [
@@ -204,43 +211,48 @@ The release archives and linux/amd64 image contain the full build.
       "layout": {"kind":"architecture","direction":"down"},
       "size": "fit",
       "nodes": [
-        {"id":"executable","label":"executable","technical":"executable-build, executable-assure","description":"Explicit local executable adapters. It selects regen-build's executable feature and adds no package."},
+        {"id":"executable","label":"executable","technical":"regen-cli","description":"Enable this CLI feature for executable-build, executable-identity, executable-assure and catalog."},
         {"id":"graph","label":"graph","technical":"regen graph","child":"rendering","description":"Selects regen-render's graph feature."},
         {"id":"requirements","label":"reqif, rst, sysml, sysml-json","technical":"requirements formats","child":"requirements","description":"Four optional features. Each selects the regen-formats feature of the same name."},
-        {"id":"buildexec","label":"executable","technical":"regen-build","description":"The registration and framed transport of a local worker process."}
+        {"id":"site","label":"site","technical":"regen-cli default","child":"rendering","description":"Runs the image helper without enabling the CLI's executable feature."},
+        {"id":"buildexec","label":"executable","technical":"regen-build","description":"Registration and framed transport of a local worker process. The default build already selects it through site."}
       ],
       "edges": [
-        {"id":"executable-build","from":"executable","to":"buildexec","relation":"dependency"}
+        {"id":"executable-build","from":"executable","to":"buildexec","relation":"dependency"},
+        {"id":"site-build","from":"site","to":"buildexec","relation":"dependency"}
       ]
     }
   ]
 }
 ```
 
-## The regen executable
+## The `regen` executable
 
-`crates/regen-cli/Cargo.toml`. In every build: `regen-core`, `regen-formats` with `json`, `regen-build` with `json`, `regen-dev` with `editor`.
+`crates/regen-cli/Cargo.toml`. In every build: `regen-core`, `regen-formats` with `json`, `regen-build` with `json`, `regen-dev` with `editor`. The summary level of a run record needs no archive code and is in every build.
 
 | Feature | Selects | Adds |
 | --- | --- | --- |
-| `default` | `site`, `watch-http`, `documentation`, `yaml`, `toml`, `jsonl`, `mcp`, `imports` | The product build |
+| `default` | `site`, `scss`, `watch-http`, `documentation`, `yaml`, `toml`, `jsonl`, `mcp`, `imports`, `evidence-zip` | The product build |
 | `imports` | `ctrlc`, `markdown`, `toml`, `yaml`, `jsonl`, `regen-formats/requirement-set` and `regen-formats/report-map` | `requirement-set`, `map` |
 | `jsonl` | `regen-formats/jsonl` | JSON Lines to and from a JSON array |
 | `yaml` | `regen-formats/yaml`, `regen-render/yaml` with `site` | JSON to and from YAML; with `toml`, YAML to and from TOML; YAML site data |
 | `toml` | `regen-formats/toml`, `regen-render/toml` with `site` | JSON to and from TOML; with `yaml`, TOML to and from YAML; TOML site data and include data |
 | `markdown` | `regen-formats/markdown` | The `commonmark` format |
-| `html-convert` | `markdown`, `regen-render/html-convert`, `regen-formats/html-convert` | Measured CommonMark and HTML conversions |
+| `html-convert` | `markdown`, `regen-render/html-convert`, `regen-formats/html-convert` | CommonMark and HTML conversions; HTML and XHTML with `xhtml` |
 | `frontmatter` | `regen-formats/frontmatter` | `yaml-frontmatter`, `toml-frontmatter` |
 | `csv` | `jsonl`, `regen-formats/csv` | The `csv` table format |
+| `sql` | `toml`, `regen-formats/sql`, `regen-db/sql-pg`, `regen-db/sql-sqlite` | Plain-text PostgreSQL and SQLite dump conversion |
 | `xml` | `regen-formats/xml` | XML 1.0 and its checked JSON tree |
 | `xhtml` | `xml`, `regen-formats/xhtml` | XML with an XHTML root and named entities |
 | `reqif` | `regen-formats/reqif` | The `reqif` format |
 | `rst` | `regen-formats/rst` | The `rst`, `rst-needs` and `needs-json` formats |
 | `sysml-json` | `sysml`, `regen-formats/sysml-json` | SysML API element arrays and textual requirements |
 | `sysml` | `regen-formats/sysml` | The `sysml` format |
-| `site` | `regen-render` with `site` | `render`, `site`, `run`, `site-descriptor`, `site-build` |
+| `site` | `regen-render` with `site`, `regen-build/executable`, `regen-state/browser-host` | `render`, `site`, `run`, `site-descriptor`, `site-build` |
+| `scss` | `site`, `regen-render/scss` | Compile Sass and SCSS stylesheets |
 | `graph` | `regen-render` with `graph` | `graph` |
-| `diagram` | `regen-render` with `diagram` | `diagram`; `measure --explore` |
+| `diagram` | `regen-render` with `diagram` | `diagram` including SVG; `gsn`; `measure --explore` |
+| `diagram-png` | `diagram` and `regen-render/diagram-png` | `regen diagram --to png` |
 | `watch` | `site`, `regen-dev/refresh` | `watch` |
 | `watch-http` | `watch`, `regen-dev/http`, `regen-dev/inspection`, `tokio` | `watch --http`, `preview`, `inspect` |
 | `highlight` | `regen-render/highlight` | Syntax classes for fenced code and the shared token stylesheet |
@@ -248,8 +260,13 @@ The release archives and linux/amd64 image contain the full build.
 | `documentation` | `site`, `diagram`, `toml`, `highlight`, `fonts`, `watch-http`, `regen-render/exploration`, `regen-render/terms`, `regen-render/review`, `regen-dev/editor`, `pulldown-cmark`, `toml` | `docs-dev`, `documentation` |
 | `executable` | `regen-build/executable` | `executable-build`, `executable-identity`, `executable-assure`, `catalog` |
 | `mcp` | Nothing | `regen mcp`: ten tools, in the default build |
+| `evidence-zip` | `regen-core/evidence-zip` | Write complete run records with `--evidence complete` and inspect or unpack them with `regen evidence`. Without this feature, `Recording::parse("complete")` refuses with `evidence_zip_unavailable` |
 
-## regen-formats
+## Library features
+
+Select features on the crate your application calls. A library may ship without a default parser even when the executable always includes one.
+
+### `regen-formats`
 
 `crates/regen-formats/Cargo.toml`. No default feature. One row for each format; a new format adds a row here and in [profiles](formats.md#profiles).
 
@@ -261,13 +278,14 @@ The release archives and linux/amd64 image contain the full build.
 | `yaml` | `json`, the vendored `granit-parser` and `serde-saphyr` | YAML 1.2 core, string keys | Implemented |
 | `toml` | `json`, `toml`, `toml_edit`, `toml_parser` | TOML 1.1 | Implemented |
 | `markdown` | `json`, `pulldown-cmark` | CommonMark 0.31.2 | Implemented |
-| `html-convert` | `markdown`; the embedding supplies the HTML reader | CommonMark and body-fragment conversions | Implemented |
+| `html-convert` | `markdown`; the embedding supplies the HTML reader | CommonMark and body-fragment conversions; HTML and XHTML with `xhtml` | Implemented |
 | `frontmatter` | `markdown`, `yaml`, `toml` | YAML or TOML metadata with a CommonMark body | Implemented |
 | `csv` | `jsonl` | UTF-8 comma-separated tables with a header | Implemented |
+| `sql` | `json` | Embedding-supplied SQL dump codecs | Preview |
 | `xml` | `json` | XML with namespaces; no external resolver | Implemented |
 | `xhtml` | `xml` | XHTML root check and built-in named character entities | Implemented |
 | `requirements` | `json` | The shared requirements view | Implemented |
-| `reqif` | `requirements` | ReqIF 1.2 | Implemented |
+| `reqif` | `requirements`, `flate2`, `zip` | ReqIF 1.2 documents and packed `.reqifz` exchanges | Implemented |
 | `rst` | `requirements`, `toml` | reStructuredText, with Sphinx-Needs directives, and `needs.json` | Implemented |
 | `sysml-json` | `sysml` | Systems Modeling API element arrays | Implemented |
 | `sysml` | `requirements` | SysML v2 textual notation | Implemented |
@@ -276,7 +294,7 @@ The release archives and linux/amd64 image contain the full build.
 
 `Profile::available()` in [`lib.rs`](../../crates/regen-formats/src/lib.rs) answers for each profile; with its feature each requirements profile is available. `regen-cli` passes the features through as `reqif`, `rst`, `sysml` and `sysml-json`, outside the default build. What each reads and writes: [Requirements formats](formats.md#requirements-formats).
 
-## regen-build
+### `regen-build`
 
 `crates/regen-build/Cargo.toml`. No default feature: the registry, evaluator, staging, installation and assurance need no parser.
 
@@ -286,7 +304,7 @@ The release archives and linux/amd64 image contain the full build.
 | `json` | `regen-formats/json` | `baseline`, `json`, `operations`, `text`, `wire`, `verification`: the JSON provider, the seven operations, the JSON plan decoder |
 | `executable` | Nothing | `executable`: registration and framed transport of a local worker |
 
-## regen-render
+### `regen-render`
 
 `crates/regen-render/Cargo.toml`. No default feature: `encode`, `syntax` and the provider's `Context` profile need none.
 
@@ -295,9 +313,11 @@ The release archives and linux/amd64 image contain the full build.
 | `default` | Nothing | No additional features |
 | `html` | The vendored `html5ever` | `html` |
 | `tera` | The vendored `tera` | `template`; with `html` also `template_measure` |
-| `site` | `html`, `tera`, `url` | `site` |
+| `site` | `exploration`, `tera` | `site` |
+| `scss` | `site`, `grass_compiler` | Compile Sass and SCSS through a supplied filesystem |
 | `graph` | `html` | `graph` |
 | `diagram` | `html` | `diagram`, `showcase`, `explorer`, `viewport` |
+| `diagram-png` | `diagram`, `resvg` and `png` | PNG figures from the native drawing |
 | `exploration` | `html`, `url` | `exploration`, `viewport` |
 | `html-convert` | `html`, `regen-formats/html-convert`, `pulldown-cmark` | The native body-fragment reader and checked Markdown inverse |
 | `toml` | `regen-formats/toml` | TOML site data |
@@ -307,7 +327,7 @@ The release archives and linux/amd64 image contain the full build.
 | `terms` | Nothing | `terms`: the `regen.glossary/1` format, its matcher, the glossary page and the term component ([Glossaries and term help](glossary.md)) |
 | `review` | `pulldown-cmark` | [Review page and studio templates](../../crates/regen-render/README.md#review-pages) |
 
-## regen-dev
+### `regen-dev`
 
 `crates/regen-dev/Cargo.toml`. No default feature: capture, watch, the in-memory view and the directory publisher need none.
 
@@ -320,7 +340,7 @@ The release archives and linux/amd64 image contain the full build.
 | `editor` | `regen-formats/json` | `editor` |
 | `ordinary` | `regen-build/json`, `regen-formats/json` | `ordinary`: a runnable JSON consumer |
 
-## regen-state
+### `regen-state`
 
 `crates/regen-state/Cargo.toml`. The one library with a default feature. Workspace dependents take it with `default-features = false`.
 
@@ -333,7 +353,7 @@ The release archives and linux/amd64 image contain the full build.
 | `four-part` | `regen-render` with `tera` and `html` | The `four_part` model and its projection |
 | `diagram-palette` | `regen-render` with `diagram` | The `diagram_palette` model |
 
-## regen-host
+### `regen-host`
 
 `crates/regen-host/Cargo.toml`. No default feature: memory and JSON file stores need none.
 
@@ -343,7 +363,7 @@ The release archives and linux/amd64 image contain the full build.
 | `yaml` | `regen-formats/yaml`, the vendored `serde-saphyr` | YAML as a file store format |
 | `sqlite` | `rusqlite`, bundled | `sqlite` |
 
-## Extensions
+### Extensions
 
 No default feature in either crate.
 
@@ -354,14 +374,25 @@ No default feature in either crate.
 | `regen-db` | `default` | Nothing | No additional features |
 | `regen-db` | `common-relational` | Nothing | The common relational profile |
 | `regen-db` | `source-extraction` | `regen-formats` | `provider::SourceExtractor` |
+| `regen-db` | `sql-pg` | Nothing | Read and write PostgreSQL plain dumps |
+| `regen-db` | `sql-sqlite` | Nothing | Read and write SQLite shell dumps |
 
-## regen-core
+### `regen-core`
 
 | Feature | Selects | Adds |
 | --- | --- | --- |
 | `default` | Nothing | No additional features |
+| `evidence-zip` | `zip` 9.9.0 with `flate2` 1.1.10 and `zlib-rs` 0.6.8; `rustix` 1.1.6 for link-safe extraction on Linux, Android and Apple | Write complete records, open them, read their members and unpack them. `unpack` works through directory handles on Linux, Android and Apple; on Windows and every other target it refuses with `unpack_unavailable` (read the members one by one, or extract the ZIP with any archive tool, which does not check them against the manifest) |
 
-## regen-allocation-tests
+## Checkout tools
+
+Build the image helper separately and select allocation tests by the renderer they exercise.
+
+### `regen-site-images`
+
+`providers/site-images/Cargo.toml`. No Cargo features. Build this [optional site image helper](../../providers/site-images/README.md) separately from a checkout. `regen-cli` does not link the helper or its codec forks. With `diagram-png`, the CLI and helper share the registry PNG encoder and some of its dependencies.
+
+### `regen-allocation-tests`
 
 | Feature | Selects | Adds |
 | --- | --- | --- |
@@ -369,10 +400,10 @@ No default feature in either crate.
 
 ## Check a selection
 
+Use `cargo tree` to trace feature selection or list the packages in a particular build. Use `cargo metadata` to read every package's feature table as JSON. These commands do not build the packages.
+
 ```sh
 cargo tree --offline --locked -e features -p regen-cli
 cargo tree --offline --locked -e normal -p regen-cli --no-default-features --features yaml,toml,jsonl
 cargo metadata --offline --locked --format-version 1 --no-deps
 ```
-
-The first prints which feature of which package selects which; the second the packages of one build; the third every package's feature table as JSON. None of them builds anything.

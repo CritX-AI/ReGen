@@ -136,15 +136,124 @@ export async function diagramCameraRegression() {
       && !document.querySelector('#element-label').value && document.querySelector('#diagram-source').value === source
       && !stage.querySelector('.rgv-map-selection rect') && stage.querySelector('.rgv-workspace[data-rgv-context="true"]')
       && state().every((value,i)=>value===rest[i]), `${route} left a selected record or highlight`);
-    const split = stage.querySelector('.rgv-separator');
+    const split = stage.querySelector('.rgv-separator'), held = JSON.stringify(camera().getBoundingClientRect());
     stage.querySelector('.rgv-close').click();
     require(split.checkVisibility() && !stage.querySelector('.studio-viewport-context').checkVisibility(), 'Closing the view pane hid its separator');
+    // The view pane lies over the preview's edge: closing and reopening it neither moves nor resizes the preview.
+    require(JSON.stringify(camera().getBoundingClientRect()) === held, 'Closing the view pane moved or resized the preview');
     split.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
     require(stage.querySelector('.studio-viewport-context').checkVisibility(), 'Separator did not restore the view pane');
+    require(JSON.stringify(camera().getBoundingClientRect()) === held, 'Reopening the view pane moved or resized the preview');
+    // Home sets the smallest open pane, which the separator reports as its minimum; Enter restores the size.
     split.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));
+    require(stage.querySelector('.studio-viewport-context').checkVisibility() && Math.abs(+split.getAttribute('aria-valuenow') - +split.getAttribute('aria-valuemin')) <= 1, 'Home did not set the smallest open pane');
+    split.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
     await choose('#element-select', JSON.stringify({kind:'node', id:'renderer'}));
   }
+  // A press on the preview selects the box under the pointer and keeps the reader's camera, as in a reader.
+  await choose('#element-select', '');
   await choose('[data-rgv-option=framing]', 'focus');
+  document.querySelector('.rgv-tools [aria-label="Fit the whole drawing"]').click();
+  const pressed = target.boxes[0].map(v=>v/100);
+  // Only part of the box is in the pane, its centre still is: a selection without the press would move the camera to it.
+  const painted = () => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  const zoomIn = document.querySelector('.rgv-tools [aria-label="Zoom in"]');
+  camera().scrollIntoView({block:'center'});
+  const onScreen = () => {
+    const f=camera().querySelector('.rgv-frame').getBoundingClientRect(), k=camera().regenViewport.scale(), p=camera().getBoundingClientRect();
+    const b=[f.left+pressed[0]*k,f.top+pressed[1]*k,f.left+(pressed[0]+pressed[2])*k,f.top+(pressed[1]+pressed[3])*k];
+    return {b,p,centre:[(b[0]+b[2])/2,(b[1]+b[3])/2]};
+  };
+  for (let i=0;i<3;i++) { zoomIn.click(); await painted(); }
+  for (const [axis,cut] of [['scrollLeft',(b,p)=>b[0]-p.left+(b[2]-b[0])/4],['scrollLeft',(b,p)=>b[2]-p.right-(b[2]-b[0])/4],['scrollTop',(b,p)=>b[1]-p.top+(b[3]-b[1])/4],['scrollTop',(b,p)=>b[3]-p.bottom-(b[3]-b[1])/4]]) {
+    const {b,p}=onScreen(); camera()[axis]+=cut(b,p); await painted();
+    const now=onScreen(), partly=now.b[0]<now.p.left-1 || now.b[2]>now.p.right+1 || now.b[1]<now.p.top-1 || now.b[3]>now.p.bottom+1;
+    if (partly && now.centre[0]>now.p.left && now.centre[0]<now.p.right && now.centre[1]>now.p.top && now.centre[1]<now.p.bottom) break;
+  }
+  {
+    const {b,p,centre}=onScreen();
+    require(b[0]<p.left-1 || b[2]>p.right+1 || b[1]<p.top-1 || b[3]>p.bottom+1, 'The pressed box is wholly inside the pane: the press would keep the camera without its origin');
+    require(document.elementFromPoint(...centre)?.closest('#preview-camera') && centre[0]>p.left && centre[0]<p.right && centre[1]>p.top && centre[1]<p.bottom, 'The centre of the partly shown box is not in the pane');
+  }
+  const held = snapshot(), frame = camera().querySelector('.rgv-frame').getBoundingClientRect(), k = camera().regenViewport.scale();
+  // Delay delivery, not computation: the selection still comes from the real worker.
+  const {LocalStudioModel} = await import(new URL('local-studio.mjs',location.href));
+  const project = LocalStudioModel.prototype.projectContext;
+  LocalStudioModel.prototype.projectContext = async function(context) {
+    const result = await project.call(this,context); await new Promise(resolve=>setTimeout(resolve,5100)); return result;
+  };
+  try {
+    camera().dispatchEvent(new MouseEvent('click', {clientX:frame.left+(pressed[0]+pressed[2]/2)*k, clientY:frame.top+(pressed[1]+pressed[3]/2)*k, bubbles:true}));
+    await ready();
+  } finally { LocalStudioModel.prototype.projectContext = project; }
+  require(record().selection?.id === 'renderer', 'A press on the preview did not select the box under it');
+  require(sameCamera(held, snapshot()), 'A press on the preview moved its camera');
+  // A fresh picker request for the same node is navigation, not the preceding press.
+  await choose('#element-select', '');
+  const fitWhole = document.querySelector('.rgv-tools [aria-label="Fit the whole drawing"]'); fitWhole.click();
+  const all = JSON.parse(document.querySelector('#native-identity').textContent).geometry.targets;
+  const distant = all.filter(t=>t.node!==target.node).sort((a,b)=>{
+    const distance=t=>Math.hypot(t.boxes[0][0]-target.boxes[0][0],t.boxes[0][1]-target.boxes[0][1]);
+    return distance(b)-distance(a);
+  })[0];
+  const screen = () => {
+    const f=camera().querySelector('.rgv-frame').getBoundingClientRect(), k=camera().regenViewport.scale();
+    return [f.left+(pressed[0]+pressed[2]/2)*k,f.top+(pressed[1]+pressed[3]/2)*k];
+  };
+  const [x,y]=screen(); camera().dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true})); await ready();
+  await choose('#element-select',JSON.stringify({kind:'node',id:distant.node}));
+  camera().regenViewport.focus(distant.boxes.map(b=>b.map(v=>v/100)));
+  const inPane = () => { const [x,y]=screen(), r=camera().getBoundingClientRect();return x>=r.left && x<r.right && y>=r.top && y<r.bottom; };
+  require(!inPane(),'The distant target did not take the preceding selection off screen');
+  await choose('#element-select',JSON.stringify({kind:'node',id:target.node}));
+  require(inPane(),'A later picker request inherited the preview press and left its node off screen');
+  // The card keeps clear of what a selection protects: a selected arrow its endpoints, a selected box its
+  // directly connected boxes, including a change view's arrows before and after the change.
+  const original = window.RegenViewport, protectedBy = [];
+  window.RegenViewport = {mount:(...args) => {
+    const controller = original.mount(...args), select = controller.selection;
+    controller.selection = (boxes, options = {}) => { protectedBy.push(options.around || []); return select(boxes, options); };
+    return controller;
+  }};
+  const neighbours = () => {
+    const around = protectedBy.at(-1) || [], targets = JSON.parse(document.querySelector('#native-identity').textContent).geometry.targets;
+    const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < .01);
+    return targets.filter(t => t.boxes.some(box => around.some(a => same(a, box.map(v => v/100))))).map(t => t.node).sort();
+  };
+  const openSample = async id => {
+    const gallery = document.querySelector('#diagram-gallery');
+    if (!gallery.open) { const opened = new Promise(r => gallery.addEventListener('toggle', r, {once:true})); document.querySelector('#browse-diagrams').click(); await opened; }
+    if (!document.querySelector('#replacement-confirmation').hidden) {
+      const confirm = document.querySelector('#confirm-replacement'); confirm.checked = true; confirm.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+    document.querySelector(`[data-open-sample="${id}"]`).click(); await ready();
+    require(JSON.parse(document.querySelector('#diagram-source').value).views.some(v => v.id === document.querySelector('#view-select').value), `the ${id} sample did not open`);
+  };
+  // Each case is judged on its own: a wrong set for one does not hide the others.
+  const misses = [];
+  const expectNeighbours = async (selection, expected, what) => {
+    const value = JSON.stringify(selection);
+    require([...document.querySelector('#element-select').options].some(o => o.value === value), `${what} is not offered by the element picker`);
+    protectedBy.length = 0; await choose('#element-select', value);
+    require(record().selection?.kind === selection.kind && record().selection?.id === selection.id, `${what} was not selected`);
+    if (JSON.stringify(neighbours()) !== JSON.stringify([...expected].sort())) misses.push(`${what} protected ${JSON.stringify(neighbours())}, expected ${JSON.stringify([...expected].sort())}`);
+  };
+  try {
+    const shown = () => JSON.parse(document.querySelector('#diagram-source').value).views.find(v => v.id === document.querySelector('#view-select').value);
+    const arrow = shown().edges.find(e => e.from !== e.to);
+    await expectNeighbours({kind:'edge', id:arrow.id}, [arrow.from, arrow.to], `the arrow ${arrow.id}`);
+    await openSample('architecture-delta');
+    const delta = shown(), ends = e => [e.before, e.after].filter(Boolean).flatMap(v => [v.from, v.to]);
+    const changed = delta.edges.find(e => e.before && e.after && ends(e).length === 4 && new Set(ends(e)).size === 3);
+    require(changed, 'the change view has no arrow whose endpoint changed');
+    await expectNeighbours({kind:'edge', id:changed.id}, new Set(ends(changed)), `the changed arrow ${changed.id}`);
+    const box = delta.nodes.find(n => delta.edges.filter(e => ends(e).includes(n.id)).some(e => !e.before) && delta.edges.filter(e => ends(e).includes(n.id)).some(e => !e.after));
+    require(box, 'the change view has no box with a removed and an added arrow');
+    const peers = new Set(delta.edges.flatMap(e => ends(e).includes(box.id) ? ends(e) : []).filter(id => id !== box.id));
+    await expectNeighbours({kind:'node', id:box.id}, peers, `the changed box ${box.id}`);
+    await openSample('architecture');
+    require(!misses.length, misses.join('; '));
+  } finally { window.RegenViewport = original; }
   document.querySelector('.rgv-tools button:nth-of-type(2)').click();
   camera().scrollLeft += 40;
   const before = snapshot();
@@ -155,6 +264,83 @@ export async function diagramCameraRegression() {
   await ready();
   require(sameCamera(before, snapshot()), 'Palette projection discarded the reader camera');
   return { overview_selection_preserved:true, appearance_camera_preserved:true, palette_camera_preserved:true };
+}
+
+// The next two run from outside the page, with a Playwright page (or one with the same mouse, keyboard and
+// evaluate), on an assembled Studio after diagramCameraRegression and before diagramWorkbenchRegression.
+const settled = page => page.waitForFunction(() => !document.querySelector('#export-source').disabled && !document.querySelector('#apply-structure').disabled, null, {timeout: 20000});
+const centre = (page, selector) => page.evaluate(selector => { const e = document.querySelector(selector); e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; }, selector);
+const press = async (page, selector) => { const at = await centre(page, selector); await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.up(); };
+
+// The camera bar: the zoom, fit and opening-view controls carry the reader's icons and names; every control
+// is apart from the others; Display options, opened by a real click on its summary, shows each of its
+// settings with a visible label, hit at its centre and not cut by any box around it.
+export async function diagramCameraBarRegression(page) {
+  await settled(page);
+  const names = await page.evaluate(() => [...document.querySelectorAll('#preview-stage .rgv-tools .rgv-zoom button')].map(b => [b.getAttribute('aria-label'), b.querySelector('svg[data-carbon]')?.dataset.carbon || null, b.textContent.trim()]));
+  require(JSON.stringify(names) === JSON.stringify([['Zoom out', 'zoom--out', ''], ['Zoom in', 'zoom--in', ''], ['Fit the whole drawing', 'fit-to-screen', ''], ['Back to the opening view', 'reset', '']]),
+    `camera controls do not carry the reader's icons and names: ${JSON.stringify(names)}`);
+  const apart = await page.evaluate(() => {
+    const bar = document.querySelector('#preview-stage .rgv-tools'), out = [];
+    const parts = [...bar.querySelectorAll(':scope button:not([hidden]),:scope>.rgv-minimap,:scope>.rgv-options>summary')].filter(c => c.checkVisibility({visibilityProperty: true})).map(c => [c, c.getBoundingClientRect()]);
+    parts.forEach(([a, r], i) => parts.slice(i + 1).forEach(([b, q]) => { if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > .5 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > .5) out.push(`${a.getAttribute('aria-label') || a.textContent} and ${b.getAttribute('aria-label') || b.textContent}`); }));
+    return out;
+  });
+  require(!apart.length, `Camera controls overlap: ${apart.join('; ')}`);
+  await press(page, '#preview-stage .rgv-tools>.rgv-options>summary');
+  const shown = await page.evaluate(async () => {
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const options = document.querySelector('#preview-stage .rgv-tools>.rgv-options'), problems = [], labels = [];
+    if (!options.open) return {problems: ['a click did not open Display options'], labels};
+    for (const row of options.querySelectorAll('label')) {
+      if (!row.checkVisibility({visibilityProperty: true})) continue;
+      const name = [...row.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim(), r = row.getBoundingClientRect();
+      if (!name || r.width < 1 || r.height < 1) { problems.push(`a setting without a visible label: ${row.outerHTML.slice(0, 80)}`); continue; }
+      labels.push(name);
+      if (!row.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) problems.push(`${name} is not hit at its centre`);
+      for (let box = row.parentElement; box && box !== document.body; box = box.parentElement) {
+        const css = getComputedStyle(box); if (css.overflowX === 'visible' && css.overflowY === 'visible') continue;
+        const c = box.getBoundingClientRect();
+        if (!(r.left >= c.left - .5 && r.right <= c.right + .5 && r.top >= c.top - .5 && r.bottom <= c.bottom + .5)) problems.push(`${name} is cut`);
+      }
+    }
+    return {problems, labels, mapless: !!options.closest('[data-rgv-mapless]')};
+  });
+  require(!shown.problems.length, `Display options: ${shown.problems.join('; ')}`);
+  const expected = ['Labels', 'Emphasize relations', ...(shown.mapless ? [] : ['Show minimap']), 'Show inspector', 'Selection framing', 'Expand canvas'];
+  require(JSON.stringify(shown.labels) === JSON.stringify(expected), `Display options shows ${JSON.stringify(shown.labels)}, expected ${JSON.stringify(expected)}`);
+  await press(page, '#preview-stage .rgv-tools>.rgv-options>summary');
+  return {reader_icons_and_names: true, camera_bar_apart: true, display_options_labelled: shown.labels};
+}
+
+// A view title typed with real keys into its authoring field reaches the admitted source, the view index and
+// the preview.
+export async function diagramTypedTitleRegression(page, title = 'Typed view title') {
+  await settled(page);
+  require(await page.evaluate(() => document.querySelectorAll('[id="view-title"]').length === 1 && document.getElementById('view-title').matches('input')), 'the view title field is not the only element with its id');
+  const viewId = await page.evaluate(() => JSON.parse(document.getElementById('diagram-source').value).views[0].id);
+  await page.evaluate(id => { const select = document.getElementById('view-select'); if (select.value !== id) { select.value = id; select.dispatchEvent(new Event('change', {bubbles: true})); } }, viewId);
+  await settled(page);
+  // The field sits in the collapsed "Edit current view and selection"; a person opens it first.
+  if (!await page.evaluate(() => document.getElementById('view-title').closest('details').open)) {
+    await page.evaluate(() => { document.getElementById('view-title').closest('details').querySelector(':scope>summary').id ||= 'structure-summary'; });
+    await press(page, '#structure-summary');
+  }
+  require(await page.evaluate(() => !document.getElementById('view-title').disabled && document.getElementById('view-title').checkVisibility()), 'the view title field is not shown or not enabled');
+  await press(page, '#view-title');
+  require(await page.evaluate(() => document.activeElement?.id === 'view-title'), 'a click did not focus the view title field');
+  await page.keyboard.press('Control+A'); await page.keyboard.press('Backspace');
+  await page.keyboard.type(title);
+  require(await page.evaluate(title => document.getElementById('view-title').value === title, title), 'typing did not reach the view title field');
+  await press(page, '#apply-structure'); await settled(page);
+  const result = await page.evaluate(({title, viewId}) => ({
+    admitted: JSON.parse(document.getElementById('diagram-source').value).views[0].title === title,
+    index: document.getElementById('view-select').value === viewId && document.getElementById('view-select').selectedOptions[0].textContent.includes(title),
+  }), {title, viewId});
+  require(result.admitted, 'the typed view title was not admitted');
+  require(result.index, 'the typed view title did not reach the view index');
+  await page.waitForFunction(title => document.getElementById('preview-context').textContent.startsWith(title), title, {timeout: 20000});
+  return {typed_title_admitted: true, view_index: true, preview: true};
 }
 
 // Run with the model request refused by the browser transport.
@@ -203,11 +389,17 @@ export async function diagramWorkbenchRegression() {
     require(!$('diagram-gallery').open, 'opening a diagram did not return to the workbench');
   };
   require(ids.length === 15 && new Set(ids).size === 15, 'all typed examples plus palette mappings must be discoverable');
+  const corner = document.createElement('canvas');
+  corner.width = corner.height = 1;
+  const pixel = corner.getContext('2d', { willReadFrequently:true });
   for (const id of ids) {
     await browse();
     const card = cards.find(card => card.dataset.sampleCard === id), image = card.querySelector('img');
     image.scrollIntoView({ block:'center', behavior:'instant' }); await image.decode();
     require(image.naturalWidth > 0 && image.naturalHeight > 0, `native thumbnail did not render: ${id}`);
+    pixel.clearRect(0, 0, 1, 1);
+    pixel.drawImage(image, 0, 0);
+    require(pixel.getImageData(0, 0, 1, 1).data[3] === 0, `opaque thumbnail canvas: ${id}`);
     await openCard(id);
     require($('error').hidden, `native example refused: ${id}`);
     const sample = manifest.samples.find(item => item.id === id);

@@ -23,6 +23,8 @@ pub struct StrInput<'a> {
     /// This tracks how many characters the parser asked us to look ahead for so we can return the
     /// correct value in [`Self::buflen`].
     lookahead: usize,
+    /// The bytes [`Input::fence`] hides at the end of [`Self::buffer`]; zero when none are hidden.
+    hidden: usize,
 }
 
 impl<'a> StrInput<'a> {
@@ -33,6 +35,7 @@ impl<'a> StrInput<'a> {
             original: input,
             buffer: input,
             lookahead: 0,
+            hidden: 0,
         }
     }
 
@@ -43,7 +46,7 @@ impl<'a> StrInput<'a> {
     #[inline]
     #[must_use]
     fn consumed_bytes(&self) -> usize {
-        self.original.len() - self.buffer.len()
+        self.original.len() - self.hidden - self.buffer.len()
     }
 
     /// Find the end of the next plain-scalar chunk in the current input buffer.
@@ -189,6 +192,27 @@ impl Input for StrInput<'_> {
     #[inline]
     fn byte_offset(&self) -> Option<usize> {
         Some(self.consumed_bytes())
+    }
+
+    fn fence(&mut self, bytes: usize) -> Option<usize> {
+        if self.hidden != 0 || bytes >= self.buffer.len() {
+            return None;
+        }
+        let mut end = bytes;
+        while !self.buffer.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.hidden = self.buffer.len() - end;
+        self.buffer = &self.buffer[..end];
+        Some(self.consumed_bytes() + end)
+    }
+
+    fn unfence(&mut self) {
+        if self.hidden != 0 {
+            let consumed = self.consumed_bytes();
+            self.hidden = 0;
+            self.buffer = &self.original[consumed..];
+        }
     }
 
     #[inline]

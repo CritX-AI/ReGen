@@ -480,79 +480,38 @@ fn yaml_held_upstream_oracles_strict() {
 #[cfg(feature = "toml")]
 mod toml_oracle {
     use super::*;
-    use regen_formats::toml::{Document, ExactFloat, Scalar};
+    use regen_formats::toml::{Document, ExactFloat, Node, Scalar};
     use serde_json::Value as Json;
-    use toml_edit::{Item, Table, Value};
 
-    fn table(doc: &Document<'_>, actual: &Table, expected: &Json) -> Result<(), String> {
-        let expected = expected
-            .as_object()
-            .ok_or("expected upstream table object")?;
-        if actual.len() != expected.len() {
-            return Err("table key count differs".into());
-        }
-        for (key, actual) in actual.iter() {
-            item(
-                doc,
-                actual,
-                expected
-                    .get(key)
-                    .ok_or_else(|| format!("unexpected table key {key:?}"))?,
-            )
-            .map_err(|e| format!("{key:?}: {e}"))?;
-        }
-        Ok(())
-    }
-    fn item(doc: &Document<'_>, actual: &Item, expected: &Json) -> Result<(), String> {
-        match actual {
-            Item::Table(actual) => table(doc, actual, expected),
-            Item::Value(actual) => value(doc, actual, expected),
-            Item::ArrayOfTables(actual) => {
-                let expected = expected
-                    .as_array()
-                    .ok_or("expected upstream array of tables")?;
-                if actual.len() != expected.len() {
-                    return Err("array of tables length differs".into());
-                }
-                for (actual, expected) in actual.iter().zip(expected) {
-                    table(doc, actual, expected)?;
-                }
-                Ok(())
+    fn value(doc: &Document<'_>, actual: &Node<'_>, expected: &Json) -> Result<(), String> {
+        if let Some(table) = actual.as_table_like() {
+            let expected = expected
+                .as_object()
+                .ok_or("expected upstream table object")?;
+            if table.iter().len() != expected.len() {
+                return Err("table key count differs".into());
             }
-            Item::None => Err("unexpected missing native item".into()),
+            for (key, child) in table.iter() {
+                value(
+                    doc,
+                    child,
+                    expected
+                        .get(key)
+                        .ok_or_else(|| format!("unexpected table key {key:?}"))?,
+                )
+                .map_err(|e| format!("{key:?}: {e}"))?;
+            }
+            return Ok(());
         }
-    }
-    fn value(doc: &Document<'_>, actual: &Value, expected: &Json) -> Result<(), String> {
-        match actual {
-            Value::Array(actual) => {
-                let expected = expected.as_array().ok_or("expected upstream array")?;
-                if actual.len() != expected.len() {
-                    return Err("array length differs".into());
-                }
-                for (actual, expected) in actual.iter().zip(expected) {
-                    value(doc, actual, expected)?;
-                }
-                return Ok(());
+        if let Some(array) = actual.sequence() {
+            let expected = expected.as_array().ok_or("expected upstream array")?;
+            if array.len() != expected.len() {
+                return Err("array length differs".into());
             }
-            Value::InlineTable(actual) => {
-                let expected = expected
-                    .as_object()
-                    .ok_or("expected upstream inline table")?;
-                if actual.len() != expected.len() {
-                    return Err("inline table key count differs".into());
-                }
-                for (key, actual) in actual.iter() {
-                    value(
-                        doc,
-                        actual,
-                        expected
-                            .get(key)
-                            .ok_or_else(|| format!("unexpected inline key {key:?}"))?,
-                    )?;
-                }
-                return Ok(());
+            for (child, expected) in array.iter().zip(expected) {
+                value(doc, child, expected)?;
             }
-            _ => (),
+            return Ok(());
         }
         let kind = expected
             .get("type")
@@ -665,7 +624,7 @@ mod toml_oracle {
                     .ok_or("valid TOML case lacks upstream typed JSON")?;
                 let expected: Json =
                     serde_json::from_slice(&read(oracle)).map_err(|e| e.to_string())?;
-                table(&doc, doc.root(), &expected)?;
+                value(&doc, doc.root(), &expected)?;
                 #[cfg(feature = "yaml")]
                 match doc.to_yaml_checked(limits, &NeverCancel) {
                     Ok(yaml) => {
@@ -673,7 +632,7 @@ mod toml_oracle {
                             .and_then(|doc| doc.to_toml_checked(limits, &NeverCancel))
                             .map_err(|e| e.to_string())?;
                         let back = Document::parse(&back, limits).map_err(|e| e.to_string())?;
-                        table(&back, back.root(), &expected)?;
+                        value(&back, back.root(), &expected)?;
                         *outcomes.entry("restored").or_insert(0) += 1;
                     }
                     Err(e)
