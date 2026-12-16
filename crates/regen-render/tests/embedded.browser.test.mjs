@@ -1601,7 +1601,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
       await page.mouse.wheel(0,160);await until(()=>page.evaluate(y=>scrollY>y,y),'Closing releases the wheel');
     });
   });
-  for(const width of [390,1440])await t.test(`${width}px following a value`,{timeout:45000},async()=>{
+  for(const width of [390,1440])await t.test(`${width}px following a value`,async flow=>{
     await withClosed(await browser.newPage({viewport:{width,height:900},hasTouch:width===390,reducedMotion:'reduce'}),async page=>{
       await page.goto(pathToFileURL(resolve(paths[2])).href);const first=s=>page.locator(s).filter({visible:true}).first();await first('[data-rgx-entry]').press('Enter');const stage=first('.rgx-stage'),key=k=>stage.press(k),pose=()=>stage.getAttribute('data-pose');
       const ax=async()=>{await stage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));let tree;
@@ -1627,16 +1627,20 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         await until(async()=>await stage.getAttribute('data-rg-engaged')!==null,`Released after pressing ${selector||'canvas'}`);
         assert(await stage.evaluate(s=>!s.dispatchEvent(new WheelEvent('wheel',{deltaY:1,bubbles:true,cancelable:true}))));
       };
-      await pressMark(null);await pressMark('.fc-cover');await pressMark('.fc-tile');await key('Home');await pressMark('.fc-joint');await pressMark('.fc-ink path');
-      await key('Home');await key('ArrowRight');assert.equal(await stage.evaluate(s=>document.getElementById(s.getAttribute('aria-activedescendant')).dataset.step),'format');
-      await key('ArrowRight');assert.equal(await stage.evaluate(s=>document.getElementById(s.getAttribute('aria-activedescendant')).closest('.fc-panel').dataset.panel),'formatted');
-      await first('[data-rgx-tab=space]').evaluate(b=>b.focus());assert.equal(await first('.rgx-tip').evaluate(n=>n.textContent),await first('[data-rgx-tab=space]').getAttribute('title'));
-      const host=first('.rgx-dialog');await host.evaluate(n=>n.style.setProperty('height','406px','important'));
-      await stage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-      assert.equal(await host.evaluate(e=>Math.round(e.getBoundingClientRect().height)),406);await evidence();
-      if(width===1440){for(let i=0;i<3;i++){await key('Enter');await evidence()}for(let i=0;i<10;i++)await key('ArrowDown');await key('Enter');await evidence()}
-      await host.evaluate(n=>n.style.removeProperty('height'));await key('Home');
-      for(const expanded of [false,true]){
+      // Keep one live selection across the transitions, but time each interaction separately.
+      const host=first('.rgx-dialog');
+      await flow.test('pointer selection and compact layout', {timeout:45000}, async()=>{
+        await pressMark(null);await pressMark('.fc-cover');await pressMark('.fc-tile');await key('Home');await pressMark('.fc-joint');await pressMark('.fc-ink path');
+        await key('Home');await key('ArrowRight');assert.equal(await stage.evaluate(s=>document.getElementById(s.getAttribute('aria-activedescendant')).dataset.step),'format');
+        await key('ArrowRight');assert.equal(await stage.evaluate(s=>document.getElementById(s.getAttribute('aria-activedescendant')).closest('.fc-panel').dataset.panel),'formatted');
+        await first('[data-rgx-tab=space]').evaluate(b=>b.focus());assert.equal(await first('.rgx-tip').evaluate(n=>n.textContent),await first('[data-rgx-tab=space]').getAttribute('title'));
+        await host.evaluate(n=>n.style.setProperty('height','406px','important'));
+        await stage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+        assert.equal(await host.evaluate(e=>Math.round(e.getBoundingClientRect().height)),406);await evidence();
+        if(width===1440){for(let i=0;i<3;i++){await key('Enter');await evidence()}for(let i=0;i<10;i++)await key('ArrowDown');await key('Enter');await evidence()}
+        await host.evaluate(n=>n.style.removeProperty('height'));await key('Home');
+      });
+      for(const expanded of [false,true])await flow.test(expanded?'full screen':'inline', {timeout:45000}, async()=>{
         if(expanded){await first('.rg-full-control').press('Enter');await page.waitForFunction(()=>{const b=document.querySelector('[data-rg-full]')?.getBoundingClientRect();return b&&Math.abs(b.width-innerWidth)<2&&Math.abs(b.height-innerHeight)<2})}
         await key('Home');await ax();await evidence();await first('.fc-joint[data-step=format]').press('Enter');assert.equal(await pose(),'spread');await ax();await evidence();
         await key('Home');await key('Enter');await key('Enter');await key('Enter');assert.match(await first('.rgx-live').evaluate(n=>n.textContent),/Original JSON, document, root/);
@@ -1668,7 +1672,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         await page.evaluate(()=>dispatchEvent(new Event('afterprint')));assert(await first('.fc-end-plate').count());
         assert.equal(await first('[data-follow="1"]').count(),0);assert.equal(await first('.fc-end-plate strong').evaluate(n=>n.textContent),'Omitted at Render, No template expression reads this value.');await key('Shift+ArrowLeft');assert.equal(await root.evaluate(e=>e.rgxExplorer.state.selection.cell.id),'toml/9');
         assert.match(await first('.rgx-live').evaluate(e=>e.textContent),/Carried on to Rebuilt JSON, at Reconstruct/);
-      }
+      });
     });
   });
   await t.test('a text-only exploration first measures its pane when revealed', async () => {

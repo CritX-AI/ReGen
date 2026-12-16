@@ -1,5 +1,6 @@
 /target/
 /release-artifacts/
+/RELEASING.md
 /.dd-12/
 /.test-chain-nextest/
 /extensions/regen-inspector/target/

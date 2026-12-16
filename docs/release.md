@@ -68,14 +68,14 @@ The Linux **Audit locked dependencies** step in **Native suite checks** uses car
 
 After building the default CLI, run `python3 scripts/native_ci.py smoke --profile default --binary target/release/regen` (on Windows use `target/release/regen.exe`). The result names the version, input identity and workflows exercised.
 
-Before tagging a 2.0.x patch, put the full build of the published 2.0.0 on `PATH`, from its full release archive or `cargo install --locked regen-cli --version 2.0.0 --all-features`. From the checkout root, run:
+To compare a local 2.0.x build with 2.0.0, put the published 2.0.0 CLI on `PATH`, from its full release archive or `cargo install --locked regen-cli --version 2.0.0 --all-features`. From the checkout root, run:
 
 ```sh
 cargo build --locked --release -p regen-cli --all-features
 python3 ci/compare-conversions.py "$PWD/target/release/regen" > comparison.tsv
 ```
 
-The comparison passes when it exits 0 and every row reads `passed`. A `failed` row holds the release.
+The comparison passes when it exits 0 and every row reads `passed`.
 
 ```regen-diagram
 {

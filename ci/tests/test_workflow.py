@@ -36,7 +36,7 @@ JOBS_ALLOWED = {
                 "needs.bundle.result == 'success' }}", None, None),
     'preflight': (['gate', 'bundle'],
                   "${{ !cancelled() && inputs.mode == 'publish' && needs.gate.result == 'success' && "
-                  "needs.bundle.result == 'success' }}", {'contents': 'read', 'packages': 'read'}, None),
+                  "needs.bundle.result == 'success' }}", {'contents': 'read', 'packages': 'read'}, 'release'),
     'publish-assets': (['gate', 'compare', 'preflight'], WRITER_BASE + " && needs.gate.outputs.assets == 'true' }}",
                        {'contents': 'write'}, None),
     'publish-image': (['gate', 'compare', 'preflight', 'publish-assets'],
@@ -44,10 +44,10 @@ JOBS_ALLOWED = {
                       {'contents': 'read', 'packages': 'write'}, None),
     'publish-crates': (['gate', 'compare', 'preflight', 'publish-assets', 'publish-image'],
                        WRITER_BASE + ' && ' + DONE.format('publish-assets') + ' && ' + DONE.format('publish-image') +
-                       " && needs.gate.outputs.crates == 'true' }}", None, 'crates-io'),
+                       " && needs.gate.outputs.crates == 'true' }}", None, 'release'),
 }
 # Review the workflow and the runner configuration it consumes together.
-WORKFLOW_SHA256 = '5ede0d567b4f528365cb3cc210f38778ff58ddd29e733d460b3aa2f23ebf4a5f'
+WORKFLOW_SHA256 = '344f193ad6b91b3913e937b8f7239797397926dde6c1725b091ba1a47e0222d8'
 # Steps that may carry a condition, with exactly that condition; no step or job may continue on error.
 STEP_CONDITIONS = {
     ('archives', 'Prepare Linux build tools'): "runner.os == 'Linux'",
@@ -177,8 +177,8 @@ def violations(text):
         allowed += [(('jobs', job, 'steps', i, 'env', variable), expression) for i in steps]
     if secrets != allowed or len(allowed) != len(SECRET_ALLOWED):
         found.append(f'secret references: {secrets}')
-    if variables - VARS_ALLOWED:
-        found.append(f'variables: {sorted(variables - VARS_ALLOWED)}')
+    if variables != VARS_ALLOWED:
+        found.append(f'variables: expected {sorted(VARS_ALLOWED)}, got {sorted(variables)}')
     for variable in ('RELEASE_GH_COMMAND', 'RELEASE_SKOPEO_COMMAND', 'RELEASE_REGISTRY_URL', 'STANDIN_'):
         if variable in text:
             found.append(f'test override {variable} set')
@@ -232,12 +232,17 @@ class Structure(unittest.TestCase):
              "&& (needs.compare.result == 'success' || true) && needs.preflight.result == 'success' && needs.gate.outputs.assets",
              'condition'),
             ('  compare:\n    needs:', '  compare:\n    permissions:\n      packages: write\n    needs:', 'permissions'),
-            ('    environment: crates-io\n', '    environment: release\n', 'environment'),
-            ('  bundle:\n    needs: gate\n', '  bundle:\n    needs: gate\n    environment: crates-io\n', 'environment'),
+            ('    environment: release\n', '', 'environment'),
+            ('    environment: release\n    runs-on: ubuntu-26.04\n    timeout-minutes: 330\n',
+             '    environment: crates-io\n    runs-on: ubuntu-26.04\n    timeout-minutes: 330\n', 'environment'),
+            ('  bundle:\n    needs: gate\n', '  bundle:\n    needs: gate\n    environment: release\n', 'environment'),
             ('uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd', 'uses: actions/checkout@v6', 'not pinned'),
             (gate_step, '      - "uses": actions/upload-artifact@v4\n' + gate_step, 'unreadable'),
             (gate_step, leak % "secrets['CRATES_IO_TOKEN']" + gate_step, 'secret references'),
             (gate_step, leak % 'toJSON(secrets)' + gate_step, 'secret references'),
+            ('      - name: Check the image and crate destinations without writing\n',
+             leak % 'secrets.CRATES_IO_TOKEN' + '      - name: Check the image and crate destinations without writing\n',
+             'secret references'),
             ('        run: python -B ci/release.py publish-crates sealed\n',
              '        run: python -B ci/release.py publish-crates sealed\n' + leak % 'secrets.CRATES_IO_TOKEN',
              'secret references'),
@@ -248,6 +253,7 @@ class Structure(unittest.TestCase):
             ('          persist-credentials: false\n', '          persist-credentials: true\n', 'keeps credentials'),
             (gate_step, leak % 'github.event.inputs.bundle' + gate_step, 'untrusted context'),
             (gate_step, leak % 'vars.OTHER' + gate_step, 'variables'),
+            ('          CRATES_IO_OWNER: ${{ vars.CRATES_IO_OWNER }}\n', '', 'variables'),
             ('        options:\n          - rehearse\n          - publish\n', '        options: [rehearse, publish]\n', 'unreadable'),
         ]
         for old, new, reason in changes:
@@ -288,13 +294,6 @@ class Structure(unittest.TestCase):
             self.assertIn(step['uses'], [*re.findall(r'\buses:\s*([^\s#]+)', CI_TEXT),
                                          'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9',
                                          'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'])
-
-    def test_header_points_to_the_maintainer_procedure(self):
-        self.assertIn('RELEASING.md', TEXT.split('\nname:', 1)[0])
-        page = (support.ROOT / 'RELEASING.md').read_text(encoding='utf-8')
-        self.assertIn('RELEASING.md', (support.ROOT / 'CONTRIBUTING.md').read_text(encoding='utf-8'))
-        self.assertNotIn('Publish a release', (support.ROOT / 'docs/release.md').read_text(encoding='utf-8'))
-        self.assertNotIn('gh workflow run release.yml', page)
 
     def test_only_the_verified_same_run_transfer_is_uploaded(self):
         self.assertNotIn('actions/upload-artifact@', CI_TEXT)

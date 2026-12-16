@@ -127,9 +127,9 @@ the runner does not clean a recovery journal or retry a failed installation.
 
 `measurement-files.tar.xz` holds one `regen-evidence.zip` for each of the 22 measurements. To place the ZIPs beside their `regen-metrics.json` files, run `tar -xJf examples/transformations/measurement-files.tar.xz -C examples/transformations` in a disposable copy of the repository. Use `regen evidence list FILE` to find a member and `regen evidence read FILE PATH` to read it. To verify the packet without unpacking it into your checkout, run `python3 -B examples/transformations/measurements.py --verify --binary "$REGEN"` with a 2.1 reader built with `evidence-zip`.
 
-The 22 records were measured on 2026-12-15 on Linux x86_64 with a build of commit 1b5c706 (Rust 1.100.1). In each companion's `manifest.json`, `producer.version` and `producer.sha256` match `reported_version` and `executable_sha256` in the [build record](measurement-build.json).
+The 22 records were measured on 2026-12-16 on Linux x86_64 with a build of commit a30b761 (Rust 1.100.1). In each companion's `manifest.json`, `producer.version` and `producer.sha256` match `reported_version` and `executable_sha256` in the [build record](measurement-build.json).
 
-At the freeze, measure again with the release executable. From the repository root run `python3 -B examples/transformations/measurements.py --binary "$REGEN" --commit "$BUILD_COMMIT" --rust-version "$BUILD_RUST_VERSION"`, using its source commit and compiler version from the release build. The command replaces all 22 records, the packet, the showcase files, the build record and its guide and case references. No prose or expected output needs a manual edit. Regenerate the normal guide indexes after the source pages change.
+To regenerate the examples, run `python3 -B examples/transformations/measurements.py --binary "$REGEN" --commit "$BUILD_COMMIT" --rust-version "$BUILD_RUST_VERSION"` from the repository root. Supply the executable’s source commit and compiler version. The command replaces the 22 records, packet, showcase files and build record. It updates this page and the citations in the guide’s assurance diagram. The separate `assurance-case.json` and guide indexes are independent of this command. Keep the expected outputs independent of the measurement.
 
 ## Cases and intended results
 

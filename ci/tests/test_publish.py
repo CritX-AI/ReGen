@@ -240,8 +240,7 @@ class Dispatch(Base):
         self.assertEqual(list(run.codes), ['gate'])
         self.assertNothingWritten()
 
-    def test_crate_children_are_held_by_the_repository_code(self):
-        self.assertIn('\nCRATES_HELD = True\n', (support.CI / 'release.py').read_text())
+    def test_crate_hold_stops_dispatch_before_registry_access(self):
         held = support.Fixture(self.fixture.tmp / 'held', crates_held=True)
         every = held.children()
         inventory = support.inventory_bytes(held.files, every, held.commit)
@@ -613,7 +612,7 @@ class OneInventoryPerVersion(Base):
         run = self.fixture.pipeline(env)
         self.assertEqual(self.fixture.provider_writes(), [])
         # No release yet: publication is held (there is no draft to publish), the rest open; crates stay out
-        # of the advice while they are held, as in the repository.
+        # of the advice while they are held.
         script = self.fixture.root / 'ci' / 'release.py'
         script.write_text(script.read_text().replace('\nCRATES_HELD = False\n', '\nCRATES_HELD = True\n'))
         verdicts, text = self.fixture.settle(env, run, children='')

@@ -1,4 +1,4 @@
-# Release ReGen. The maintainer procedure is RELEASING.md at the repository root.
+# Release ReGen from verified files at a checked tag.
 # Rehearsal keeps results, not files. Only a verified publishing bundle is shared.
 # Read destinations after interruption; never re-run a publishing job.
 name: Release ReGen
@@ -309,6 +309,7 @@ jobs:
     permissions:
       contents: read
       packages: read
+    environment: release
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -403,7 +404,7 @@ jobs:
       - publish-assets
       - publish-image
     if: ${{ !cancelled() && needs.gate.result == 'success' && needs.compare.result == 'success' && needs.preflight.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.publish-assets.result) && contains(fromJSON('["success","skipped"]'), needs.publish-image.result) && needs.gate.outputs.crates == 'true' }}
-    environment: crates-io
+    environment: release
     runs-on: ubuntu-26.04
     timeout-minutes: 330
     steps:

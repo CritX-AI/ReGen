@@ -174,12 +174,11 @@ class Fixture:
         (self.root / 'ci').mkdir(parents=True)
         for script in SCRIPTS:
             shutil.copyfile(CI / script, self.root / 'ci' / script)
-        if not crates_held:
-            # The repository holds crate children in code; this copy lifts the hold to exercise the writer.
+        if crates_held:
+            # Exercise a held release without changing the publisher's ordinary path.
             path = self.root / 'ci' / 'release.py'
             text = path.read_text(encoding='utf-8')
-            assert '\nCRATES_HELD = True\n' in text
-            path.write_text(text.replace('\nCRATES_HELD = True\n', '\nCRATES_HELD = False\n'), encoding='utf-8', newline='\n')
+            path.write_text(text.replace('\nCRATES_HELD = False\n', '\nCRATES_HELD = True\n'), encoding='utf-8', newline='\n')
         (self.root / '.github/workflows').mkdir(parents=True)
         shutil.copyfile(Path(__file__).with_name('contract') / 'workflow.yml', self.root / inv.WORKFLOW)
         (self.root / 'Cargo.toml').write_text(

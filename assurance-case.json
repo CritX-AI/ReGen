@@ -5,7 +5,7 @@
     "title": "ReGen 2.1 conversion and delivery assurance case",
     "subject": "ReGen 2.1: conversion, rendering, record selection and installation for the selected fixtures and profiles",
     "root_goal": "G1",
-    "revision": {"number": 22, "predecessor_sha256": "sha256:fa7e5682d97b42697c7f53f554def547f8ce33c9aef50911b720575172f97202"},
+    "revision": {"number": 23, "predecessor_sha256": "sha256:12dda95eaa12171b662b2fd0be7773c6bd8f0cd288a628cdf78e5526d9d7805d"},
     "modules": []
   },
   "nodes": [
@@ -23,7 +23,7 @@
         {"path": "examples/transformations/inputs/requirements/projects/medical/mapping.json", "sha256": "sha256:b20aa5569dd9c09bd5873a8a8794146c4f100c6e3e1b22720aea52d01232a168"},
         {"path": "examples/transformations/inputs/requirements/projects/medical/loss.json", "sha256": "sha256:8bb7eb2c0495c18215cac7e2067768a53c535b8582cddffb4a274574deba31a2"},
         {"path": "examples/transformations/inputs/requirements/projects/medical/acquisition-gate.sysml", "sha256": "sha256:ab88970278d043f96f9a46ee5443c98980804b5bfc626a6c8dbcd445e14de273"},
-        {"path": "examples/transformations/measurement-files.tar.xz", "sha256": "sha256:f6e61479422ad4f9187e3a808d49b361781666a0f564d099799fc7c54187b82c"}
+        {"path": "examples/transformations/measurement-files.tar.xz", "sha256": "sha256:1a13003c86b3854a1d6e75b0742303e050e17b1b40d3197d361b22d13b29ecae"}
       ],
       "status": "supported", "undeveloped": false, "uninstantiated": false
     },
@@ -53,7 +53,7 @@
       "status": "supported", "undeveloped": false, "uninstantiated": false,
       "evidence": {
         "path": "docs/qualification.md",
-        "sha256": "sha256:cfd3c60b04a1538cba4b119b84e2bd9149f7091d2c27e1ea84a3a18c56f7f256",
+        "sha256": "sha256:866e56a4c7f2a67cfb317470f0a5326fd0d0d79b024ac0c429bf353507a80efc",
         "kind": "design", "dimension": "evidence_linked", "class": "design_record"
       }
     },
@@ -68,7 +68,7 @@
       "status": "supported", "undeveloped": false, "uninstantiated": false,
       "evidence": {
         "path": "docs/evidence/2.0.0-commands.json",
-        "sha256": "sha256:5b5fa7e0177a50c76f7202c1fddd0d2f299f740f22d978463f013a606d4d46e5",
+        "sha256": "sha256:932a3d81b84eb5576151c4e16fac21ca8ef8514b0192092e21c97d9d10380a16",
         "kind": "observed", "dimension": "observed_execution", "class": "technical_check",
         "property": "The 2.0 development records report 108 Linux examples passed at 7c68fd0 and seven native suites per system at 279a6cb."
       }
@@ -172,7 +172,7 @@
     },
     {
       "id": "GBuild", "kind": "goal", "claim_kind": "observed",
-      "statement": "The development build on Linux x86_64 at 1b5c706 on 2026-12-15 reported version 2.1.0.",
+      "statement": "The development build on Linux x86_64 at a30b761 on 2026-12-16 reported version 2.1.0.",
       "status": "supported", "undeveloped": false, "uninstantiated": false
     },
     {
@@ -181,9 +181,9 @@
       "status": "supported", "undeveloped": false, "uninstantiated": false,
       "evidence": {
         "path": "examples/transformations/measurement-build.json",
-        "sha256": "sha256:0f29f692107e8e20e9c6dc47827e45f63596534c439efc908fb0f494619887ce",
+        "sha256": "sha256:c44d9cf1799bd58d0c964723ef492b454cc0fc118488d917233cea3c70dd9c79",
         "kind": "observed", "dimension": "observed_execution", "class": "technical_check",
-        "property": "The development build on Linux x86_64 at 1b5c706 on 2026-12-15 reported version 2.1.0."
+        "property": "The development build on Linux x86_64 at a30b761 on 2026-12-16 reported version 2.1.0."
       }
     },
     {

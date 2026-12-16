@@ -36,7 +36,7 @@ cargo test --locked --offline --workspace
 
 The checkout pins the upstream suites but does not include them. `python3 scripts/materialize_upstream.py` downloads and verifies them; `python3 scripts/native_ci.py conformance --target TARGET --output NEW_DIR` runs them. Ordinary `cargo test` reports their tests as ignored.
 
-For a guide change, [check the rendered pages and citations](#check-it-yourself). The [hosted workflow](../.github/workflows/ci.yml) selects native suites on Linux, Windows Server and macOS. Linux also checks the guide, the transformation examples and the reader in Firefox and Chromium. The [release checks](agents/qualification.md#release-checks) distinguish those jobs from archive and image checks, reference engines and native Windows 11 runs.
+For a guide change, [check the rendered pages and citations](#check-it-yourself). The [hosted workflow](../.github/workflows/ci.yml) selects native suites on Linux, Windows Server and macOS. Linux also checks the guide and transformation examples. Firefox and Chromium interactions produce advisory warnings. A successful job alone does not establish a browser pass. The [release checks](agents/qualification.md#release-checks) distinguish those jobs from archive and image checks, reference engines and native Windows 11 runs.
 
 ## Included without full qualification
 
@@ -473,11 +473,11 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
         {
           "id": "G28",
           "label": "CI suites shared across systems and their exceptions",
-          "description": "The workflow configures the default, minimal, optional-format, full CLI, first-use, Node and Python suites on Linux x86_64, Windows Server 2025 x64 and macOS 27 on Apple silicon. Linux alone builds at the minimum Rust version, audits dependencies, checks formatting and lint sites, builds and checks the guide, tests the reader in Firefox and Chromium, checks exact-case output, and runs all twelve transformation groups with measurement-file verification.",
+          "description": "The workflow configures the default, minimal, optional-format, full CLI, first-use, Node and Python suites on Linux x86_64, Windows Server 2025 x64 and macOS 27 on Apple silicon. Linux alone builds at the minimum Rust version, audits dependencies, checks formatting and lint sites, builds and checks the guide, reports advisory reader results for Firefox and Chromium, checks exact-case output, and runs all twelve transformation groups with measurement-file verification.",
           "technical": "design_goal",
           "data": {
             "kind": "goal",
-            "statement": "The workflow configures the default, minimal, optional-format, full CLI, first-use, Node and Python suites on all three hosted systems. Linux alone builds at the minimum Rust version, audits dependencies, checks formatting and lint sites, builds and checks the guide, tests the reader in Firefox and Chromium, checks exact-case output, and runs all twelve transformation groups with measurement-file verification. Windows omits the offline installation test (G6, G21), unchanged-rebuild reuse tests (G17), API-cache tests (G27) and asset-source custody tests. The separate Windows 11 checks are not part of this workflow. Sn24 records the hosted jobs at 2.0.0. G26 calls for new results at the 2.1 release commit.",
+            "statement": "The workflow configures the default, minimal, optional-format, full CLI, first-use, Node and Python suites on all three hosted systems. Linux alone builds at the minimum Rust version, audits dependencies, checks formatting and lint sites, builds and checks the guide, reports advisory reader results for Firefox and Chromium, checks exact-case output, and runs all twelve transformation groups with measurement-file verification. Windows omits the offline installation test (G6, G21), unchanged-rebuild reuse tests (G17), API-cache tests (G27) and asset-source custody tests. The separate Windows 11 checks are not part of this workflow. Sn24 records the hosted jobs at 2.0.0. G26 calls for new results at the 2.1 release commit.",
             "status": "supported",
             "undeveloped": false,
             "uninstantiated": false
@@ -495,7 +495,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": ".github/workflows/ci.yml",
-              "sha256": "5cf7247230113d87d200ee8ced0adda6757eb9c450840d4f4ce4e2f2c3f1739e",
+              "sha256": "2d65218cf333155e12ac70c733ab66383f73a2bb38b840368983717ca2b30166",
               "kind": "design",
               "class": "design_record"
             }
@@ -2280,12 +2280,12 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
           "technical": "2.0.0-commands.json: observed_execution",
           "data": {
             "kind": "solution",
-            "statement": "On November 29, 2026, 108 of 108 examples passed on Linux x86_64. Seven native suites passed on each of Linux x86_64, Windows 11 x64 and macOS 27 arm64. The 22 measurement records are from December 15, 2026, on Linux x86_64 with Rust 1.100.1. None of these results was measured at the 2.0.0 release commit.",
+            "statement": "On November 29, 2026, 108 of 108 examples passed on Linux x86_64. Seven native suites passed on each of Linux x86_64, Windows 11 x64 and macOS 27 arm64. The 22 measurement records are from December 16, 2026, on Linux x86_64 with Rust 1.100.1. None of these results was measured at the 2.0.0 release commit.",
             "status": "in_progress",
             "uninstantiated": false,
             "evidence": {
               "path": "docs/evidence/2.0.0-commands.json",
-              "sha256": "5b5fa7e0177a50c76f7202c1fddd0d2f299f740f22d978463f013a606d4d46e5",
+              "sha256": "932a3d81b84eb5576151c4e16fac21ca8ef8514b0192092e21c97d9d10380a16",
               "kind": "observed",
               "class": "technical_check"
             }

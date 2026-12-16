@@ -25,7 +25,6 @@ class Crates(unittest.TestCase):
         self.sleeps = []
         self.enterContext(patch.object(release.time, 'sleep', side_effect=self.sleeps.append))
         self.enterContext(patch.object(release, 'ROOT', self.fixture.root))
-        self.enterContext(patch.object(release, 'CRATES_HELD', False))
 
     def publish(self, children=(A, B), files=None, order=None):
         files = files or self.fixture.files

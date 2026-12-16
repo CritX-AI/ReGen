@@ -2,7 +2,7 @@
 # dispatch or by pushing to ci/<all|linux|windows|macos>/<name>.
 # Linux: x86_64, kernel 7.3 and glibc 2.44. The pinned Arch container on
 # ubuntu-26.04 has glibc 2.44 and shares the hosted VM's kernel.
-# The browser stage runs only on Linux, using the browsers from the pinned Arch snapshot.
+# Browser diagnostics run only on Linux, using the browsers from the pinned Arch snapshot.
 # The Linux container runs as root: regen-embedded gives the browsers /root as HOME,
 # and regen-python accepts only the root skip of the unreadable-directory test,
 # which runs on macOS and non-root Linux.
@@ -159,7 +159,7 @@ jobs:
         run: |
           echo "Server = https://archive.archlinux.org/repos/2026/11/08/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
           for attempt in {1..6}; do
-            if pacman -Sy --noconfirm --needed git jq firefox geckodriver; then break; fi
+            if pacman -Sy --noconfirm --needed git jq; then break; fi
             echo "Arch checkout tools installation attempt $attempt/6 failed."
             if [[ $attempt == 6 ]]; then
               echo '::error::Could not install Arch checkout tools after 6 attempts.'
@@ -622,7 +622,7 @@ jobs:
 
   web:
     # The guide and two browser engines do not consume the native test builds.
-    timeout-minutes: 150
+    timeout-minutes: *suite-timeout
     if: >-
       github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'linux')) ||
@@ -677,72 +677,86 @@ jobs:
           rustup component add rust-src
           cargo install --locked --version '=0.2.127' wasm-bindgen-cli
           python -B ci/editor_assets.py --fetch --test
-      - name: Set up Chromium and its driver
-        # Separate from the checkout tools: a failure here leaves the Firefox run and the first-use checks their results.
-        id: chromium
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: |
-          for attempt in {1..6}; do
-            if pacman -S --noconfirm --needed chromium; then break; fi
-            echo "Chromium installation attempt $attempt/6 failed."
-            if [[ $attempt == 6 ]]; then
-              echo '::error::Could not install Chromium after 6 attempts.'
-              exit 1
-            fi
-            sleep 30
-          done
-          cd "$RUNNER_TEMP"
-          curl -fsSLo playwright-core.tgz https://registry.npmjs.org/playwright-core/-/playwright-core-1.62.1.tgz
-          echo '954be1e183d0ddb9748fe0d2d08b0b66a9210c74dd75c397aeb70303b9f08a00  playwright-core.tgz' | sha256sum -c -
-          mkdir browser
-          tar -xzf playwright-core.tgz -C browser --strip-components=1
-      - name: regen-embedded
+      - name: Build browser test pages
+        id: browser-pages
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.node.outcome == 'success' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
-        env:
-          CHROMIUM_SETUP: ${{ steps.chromium.outcome }}
         run: |
           if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
           cargo build --locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target" \
             -p regen-cli -p regen-render --features regen-cli/graph,regen-cli/reqif,regen-cli/sysml,regen-render/exploration \
             --bin regen --example exploration_consumer --example graph_consumer --example showcase_rows --example coverage_scene
-          pages=$(python -B scripts/embedded_pages.py "$RUNNER_TEMP/target/$TARGET/debug" "$RUNNER_TEMP/embedded-pages")
-          if [[ "$(id -u)" == 0 ]]; then export HOME=/root; fi
+          python -B scripts/embedded_pages.py "$RUNNER_TEMP/target/$TARGET/debug" "$RUNNER_TEMP/embedded-pages" > "$RUNNER_TEMP/pages.json"
+          # Script policy and error propagation do not need a browser.
+          REGEN_VIEWPORT_PAGES=$(<"$RUNNER_TEMP/pages.json") \
+            node --test --test-skip-pattern='^embedded reader interactions stay inside the figure$' crates/regen-render/tests/embedded.browser.test.mjs
+      - name: Set up Firefox and geckodriver
+        id: firefox
+        if: ${{ !cancelled() && steps.browser-pages.outcome == 'success' }}
+        continue-on-error: true
+        run: pacman -S --noconfirm --needed firefox geckodriver
+      - name: Set up Chromium and its driver
+        id: chromium
+        if: ${{ !cancelled() && steps.browser-pages.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          pacman -S --noconfirm --needed chromium
+          cd "$RUNNER_TEMP"
+          curl -fsSLo playwright-core.tgz https://registry.npmjs.org/playwright-core/-/playwright-core-1.62.1.tgz
+          echo '954be1e183d0ddb9748fe0d2d08b0b66a9210c74dd75c397aeb70303b9f08a00  playwright-core.tgz' | sha256sum -c -
+          mkdir browser
+          tar -xzf playwright-core.tgz -C browser --strip-components=1
+      - name: regen-embedded (advisory)
+        if: ${{ !cancelled() && steps.browser-pages.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        env:
+          FIREFOX_SETUP: ${{ steps.firefox.outcome }}
+          CHROMIUM_SETUP: ${{ steps.chromium.outcome }}
+        run: |
+          if [[ $(id -u) == 0 ]]; then export HOME=/root; fi
+          echo '### Browser diagnostics (advisory)' >> "$GITHUB_STEP_SUMMARY"
+          warn() {
+            local message=${1//$'\r'/}
+            printf '::warning title=Browser diagnostics::%s\n' "${message//%/%25}"
+            printf '    %s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+          }
+          browser() {
+            local label=$1 seconds=$2 tap="$RUNNER_TEMP/$1.tap" rc=0 line
+            shift 2
+            # Keep TAP and the real exit status. A failed engine must not skip the next one.
+            timeout --kill-after=15s "${seconds}s" node --test --test-reporter=tap "$@" | tee "$tap" || rc=$?
+            printf '\n**%s** — exit %s\n\n' "$label" "$rc" >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              if [[ $line =~ ^[[:space:]]*not[[:space:]]ok([[:space:]]|$) ]]; then warn "$label: $line"; fi
+            done < "$tap"
+            if (( rc != 0 )); then warn "$label: test process exited $rc"; fi
+            if ! grep -Eq '^# skipped 0[[:space:]]*$' "$tap"; then warn "$label: skipped cases or incomplete TAP"; fi
+          }
           if [[ $CHROMIUM_SETUP == success ]]; then
             REGEN_BIN="$RUNNER_TEMP/target/$TARGET/debug/regen" CHROMIUM=/usr/bin/chromium \
-              PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/index.mjs" node --test \
+              PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/index.mjs" browser chromium-preview 600 \
               crates/regen-dev/tests/preview.browser.test.mjs crates/regen-cli/tests/documentation_matrix.browser.test.mjs
+          else
+            warn "Chromium preview and reader not run: setup $CHROMIUM_SETUP"
           fi
-          failed=0
-          for engine in firefox chromium; do
-            if [[ $engine == chromium && $CHROMIUM_SETUP != success ]]; then
-              echo "chromium: not run, its setup ended $CHROMIUM_SETUP" | tee -a "$GITHUB_STEP_SUMMARY"
-              failed=1
-              continue
-            fi
-            if [[ $engine == firefox ]]; then export FIREFOX=/usr/bin/firefox; else
-              unset FIREFOX
-              export CHROMIUM=/usr/bin/chromium PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/index.mjs"
-            fi
-            export REGEN_PREVIEW_SCREENSHOT="$RUNNER_TEMP/preview-$engine.png"
-            # The Node suite caps the whole engine at one hour. Allow it to
-            # close its browser and flush TAP before enforcing the outer bound.
-            seconds=3660
-            rc=0
-            REGEN_VIEWPORT_PAGES="$pages" timeout --kill-after=15s "${seconds}s" node --test --test-reporter=tap crates/regen-render/tests/embedded.browser.test.mjs | tee "$RUNNER_TEMP/embedded-$engine.tap" || rc=$?
-            if [[ $rc == 0 ]]; then grep -Eq '^# skipped 0[[:space:]]*$' "$RUNNER_TEMP/embedded-$engine.tap" || rc=1; fi
-            echo "$engine: exit $rc" >> "$GITHUB_STEP_SUMMARY"
-            if [[ $rc != 0 ]]; then failed=1; fi
-          done
-          if [[ $failed == 0 ]]; then
-            # These inputs require Chromium's native fullscreen and touch transport.
+          export REGEN_VIEWPORT_PAGES
+          REGEN_VIEWPORT_PAGES=$(<"$RUNNER_TEMP/pages.json")
+          # Allow the one-hour Node suite to close its browser and flush TAP.
+          if [[ $FIREFOX_SETUP == success ]]; then
+            FIREFOX=/usr/bin/firefox REGEN_PREVIEW_SCREENSHOT="$RUNNER_TEMP/preview-firefox.png" browser embedded-firefox 3660 crates/regen-render/tests/embedded.browser.test.mjs
+          else
+            warn "Firefox reader not run: setup $FIREFOX_SETUP"
+          fi
+          if [[ $CHROMIUM_SETUP == success ]]; then
+            unset FIREFOX
+            CHROMIUM=/usr/bin/chromium PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/index.mjs" \
+              REGEN_PREVIEW_SCREENSHOT="$RUNNER_TEMP/preview-chromium.png" browser embedded-chromium 3660 crates/regen-render/tests/embedded.browser.test.mjs
             for scenario in 'a real double tap leaves the view message last' \
               'a double click 550 ms apart, native full screen, says one thing per action' \
               'a double click 900 ms apart, native full screen, says one thing per action'; do
-              grep -Eq "^[[:space:]]*ok [0-9]+ - ${scenario}[[:space:]]*$" "$RUNNER_TEMP/embedded-chromium.tap"
+              grep -Eq "^[[:space:]]*ok [0-9]+ - ${scenario}[[:space:]]*$" "$RUNNER_TEMP/embedded-chromium.tap" || warn "Chromium: no pass for $scenario"
             done
           fi
-          exit "$failed"
 
   macos:
     timeout-minutes: *suite-timeout

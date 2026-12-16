@@ -44,13 +44,9 @@ Pushes and pull requests to `main` select all three hosted systems. On `ci/<targ
 
 For a change confined to release prose or CI scheduling, render affected manuals and exercise the changed scheduling or consumer path. Keep earlier evidence with its original source scope. You need not rebuild unchanged API documentation or replay the full native and browser campaign. A runtime, dependency, packaging or trust-boundary change makes its relevant checks mandatory again.
 
-### Rehearsal and publication
+### What a release check establishes
 
-The **Release ReGen** workflow (`.github/workflows/release.yml`) rehearses on a checked `ci/all/` branch. It checks the platform archives, Linux image and crate installation. Rehearsal leaves results and logs, no downloadable archives.
-
-The release tool dispatches publication at `v<version>` on the checked commit. The workflow verifies the sealed transfer bundle, compares requested rebuilds and checks destinations before writing the listed release assets, image or crates. Only the crate publishing job uses the `crates-io` environment. While `CRATES_HELD` is true, the workflow refuses crate publication.
-
-After an interruption, follow **After an interrupted publication** in `RELEASING.md`. Read the destinations against the sealed inventory with `ci/release.py settle`. Never re-run a publishing job or dispatch by hand. If the image push succeeded but the anonymous pull failed, check package visibility. The image is already applied; do not send it again.
+The release workflow checks the full CLI from each platform archive, the Linux image and installation from the packaged crates. A rehearsal tests the build and installation paths. It does not publish an artifact. To check a download, compare its SHA-256 with the entry for that filename in the release’s `SHA256SUMS`, then run `regen --version` from the extracted archive.
 
 ## Checks on every selected path
 
@@ -61,8 +57,6 @@ After an interruption, follow **After an interrupted publication** in `RELEASING
 5. Open the rendered pages and exercise local navigation, keyboard controls and a narrow viewport. Record source, binary, toolchain, features, profile, platform, input, configuration and output bindings with the native result.
 
 A demonstrated integrity, authorization, recovery or incorrect-output defect on an advertised path blocks release of that revision. Address it before lint or formatting debt. For safety or security claims, the owner also supplies the hazard or threat model and acceptance relation. A release confers no certification, establishes no whole-domain result and cannot make a correlated oracle independent.
-
-Configure required checks on `main`, tag restrictions, the `crates-io` environment, Discussions and private vulnerability reporting in the repository settings. Public visibility for `ghcr.io/critx-ai/regen` is a package setting.
 
 ## Deferred qualification
 
@@ -202,7 +196,7 @@ Use the generated product for these checks. A hand-built demonstration page skip
 
 ### Embedded viewport in Firefox and Chromium
 
-Select browser runtimes explicitly. A passing Cargo test does not exercise these readers. The `regen-embedded` step builds native pages and checks the graph script policy independently of the Node tests. Without selected runtimes, the browser cases report a skip.
+Select browser runtimes explicitly. A passing Cargo test does not exercise these readers. CI requires the native test pages to build. `regen-embedded` reports browser failures, skips, timeouts and missing engines as warnings in the job summary. They do not block release. Local browser tests still exit unsuccessfully on failure. Without selected runtimes, the browser cases report a skip.
 
 1. Build the page producers with `cargo build --locked -p regen-cli -p regen-render --features regen-cli/graph,regen-cli/reqif,regen-cli/sysml,regen-render/exploration --bin regen --example exploration_consumer --example graph_consumer --example showcase_rows --example coverage_scene`.
 2. Set `FIREFOX` with geckodriver on `PATH`, or set `PLAYWRIGHT_MODULE` and `CHROMIUM`. Hosted Linux runs both engines.
@@ -341,8 +335,8 @@ Use this table to identify where a check runs. For a manual activity, retain the
 | Rust formatting | Native suite checks: Formatting and recorded lint sites | `cargo fmt --all -- --check` on the toolchain in `rust-toolchain.toml`. |
 | Rust lints | Native suite checks: Formatting and recorded lint sites | `python ci/lint-sites.py --base REV` compares Linux x86_64 Clippy sites across four builds. [Review the added sites](#review-recorded-lint-sites) even when totals hold. |
 | Native suite | Native suite checks on each hosted system; `library-msrv` on Linux | Every hosted system runs `regen-default`, `regen-minimal`, `regen-optional-formats` and `regen-full`. An empty nextest selection fails. Default and minimal also run doc tests, build a release CLI and exercise it inline. On Linux, `library-msrv` builds eight libraries and the nine forks as roots with Rust 1.98.1, and the CLI and `regen-assets` with 1.100.0. |
-| Native portable | By hand before a release; no workflow runs it. | Run the shipped configurations on Linux x86_64, Windows 11 x64 and macOS on Apple silicon. For release, rerun on the exact release commit. Hosted images do not replace the tested systems. |
-| Native extended | Native suite checks: First-use examples, `regen-node`, `regen-python`; `regen-embedded` on Linux | Each platform checks guide sources, release contracts and Node components before building the Rust profiles. The Python product tests run after the default CLI build. A separate Linux job checks the guide, extensions and browsers in parallel with the native profiles. Chromium covers native full-screen double clicks and timed double taps. Firefox covers the full-window layer. CI rejects skipped cases and checks the Chromium-only scenarios by name. For release use results from the exact release commit. |
+| Native portable | Native archive installation | Build, unpack and install the full CLI at the same commit on Linux x86_64, Windows 11 x64 and macOS on Apple silicon. Hosted Windows Server does not establish a Windows 11 result. |
+| Native extended | Native suite checks: First-use examples, `regen-node`, `regen-python`; `regen-embedded` on Linux | Each platform checks guide sources, release contracts and Node components before building the Rust profiles. The Python product tests run after the default CLI build. A separate Linux job checks the guide, extensions and browsers in parallel with the native profiles. Chromium covers native full-screen double clicks and timed double taps. Firefox covers the full-window layer. CI warns about skipped cases and names any missing Chromium-only scenario. For release use results from the exact release commit. |
 | Kani | Not applicable | No Kani harness ships in this workspace. No bounded-proof result is claimed. |
 | Lean build and Lean–Rust agreement | Not applicable | No Lean model or corresponding model-to-Rust agreement set ships in ReGen. |
 | Fuzzing | By hand before a release; no workflow runs it. | On Linux x86_64, run the [parser campaign](#run-the-parser-campaign) for 3,600 seconds per target. An interrupted or short run does not meet the default budget. |

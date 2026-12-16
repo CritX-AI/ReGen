@@ -660,9 +660,9 @@ def wait_index(registry, name, version, data):
     return 'absent'
 
 
-# Keep the hold until a reviewed change cites its parent's complete native seal.
-CRATES_HELD = True
-CRATE_HOLD = 'crate children are held pending the native sealing evidence in RELEASING.md; the release is incomplete'
+# The release commit cites the complete native seal for its parent.
+CRATES_HELD = False
+CRATE_HOLD = 'crate children are held until the native release evidence is verified; the release is incomplete'
 
 
 def refuse_held_crates(children):

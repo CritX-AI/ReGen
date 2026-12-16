@@ -6,4 +6,4 @@ Report bugs in [GitHub issues](https://github.com/CritX-AI/ReGen/issues), ask qu
 
 After changing the Quickstart or first-run guide, run `python3 ci/first-use.py` (`py -3 ci/first-use.py` on Windows). It runs the blocks for your system in its native shell and compares the output with the page.
 
-Maintainers publish releases as [RELEASING.md](RELEASING.md) describes.
+Pull requests run the [native checks](docs/agents/qualification.md#routine-checks-and-release-checks). Review the browser diagnostics separately: a green build can still carry warnings for individual browsers.

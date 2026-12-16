@@ -81,10 +81,9 @@ class Contract(unittest.TestCase):
                 self.assertEqual(raw, wire(request))
                 self.assertEqual(set(request), {'inputs', 'ref'})
                 self.assertEqual(set(request['inputs']), set(WORKFLOW['on']['workflow_dispatch']['inputs']))
-                with self.assertRaisesRegex(release.Stop, 'crate children are held'):
+                with patch.object(release, 'CRATES_HELD', True), self.assertRaisesRegex(release.Stop, 'crate children are held'):
                     self.gate(request)
-                with patch.object(release, 'CRATES_HELD', False):
-                    dispatch, values = self.gate(request)
+                dispatch, values = self.gate(request)
                 self.assertEqual([row['target'] for row in json.loads(values.pop('platforms'))], ['x86_64-unknown-linux-gnu'])
                 self.assertEqual(values, dict(assets='true', image='true', crates='true',
                                               rebuild_archives='true', rebuild_crates='false'))
