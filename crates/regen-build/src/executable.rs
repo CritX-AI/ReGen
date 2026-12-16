@@ -132,6 +132,10 @@ pub enum RuntimeKind {
     Import,
     Asset,
 }
+// Apple’s allocator can reserve 24 GiB for its pointer range and guards,
+// in addition to the 6 GiB dyld region. Both count against the registration.
+const MACOS_MAX_ADDRESS_SPACE: u64 = 32 << 30;
+
 /// Local authorization record. Runtime identity serializes fixed launch fields
 /// and ordered members. Package identity is the actual executable bytes, so a
 /// descriptor asset can belong to the closure without a circular package hash.
@@ -190,7 +194,7 @@ impl Registration {
     fn invalid_memory_envelope() -> Error {
         Error::invalid(
             "native_memory_envelope",
-            "explicit address-space bound must cover selected memory and fit 8 GiB on Linux/macOS; Windows requires null",
+            "set address_space_bytes to cover selected memory, up to 8 GiB on Linux or 32 GiB on macOS ARM64; Windows requires null",
         )
     }
 
@@ -221,11 +225,13 @@ impl Registration {
                 "selected native target/isolation profile is unavailable; no downgrade",
             ));
         }
-        match (r.target.as_str(), r.address_space_bytes) {
-            ("linux-x86_64" | "macos-arm64", Some(bytes))
-                if (1..=8_589_934_592).contains(&bytes) => {}
-            ("windows-x86_64", None) => {}
-            _ => return Err(Self::invalid_memory_envelope()),
+        if !matches!(
+            (r.target.as_str(), r.address_space_bytes),
+            ("linux-x86_64", Some(1..=8_589_934_592))
+                | ("macos-arm64", Some(1..=MACOS_MAX_ADDRESS_SPACE))
+                | ("windows-x86_64", None)
+        ) {
+            return Err(Self::invalid_memory_envelope());
         }
         let mut paths = BTreeSet::new();
         for m in &r.members {
@@ -460,7 +466,7 @@ pub struct ProcessObservation {
     pub isolation: &'static str,
     pub limitations: &'static str,
 }
-pub const LOAD_LIMITATION: &str = "Registered members are rehashed from opened regular files before launch; registered versus opened identities are separate observations, not proof of complete actual loaded bytes. Concurrent in-place writes and pre-exec/path/load replacement races remain; no hostile writer may access the runtime closure. Runtime directory names/stat metadata can be visible. Linux Landlock constrains file data/exec and grants read-only kernel-generated mapping metadata for the launched root process only, for native stack discovery; this dynamic metadata is not a hashed artifact input. Other process maps, process memory and general proc access are not granted. Seccomp denies network/group/namespace escape; clone3 stays denied with ENOSYS while legacy clone rejects namespace flags. Linux uses the exact registered per-process RLIMIT_AS and selected Limits.memory_bytes as RLIMIT_DATA, a private writable data limit, not a total/shared/file-mapping/aggregate RSS bound. macOS ARM64 sets per-process RLIMIT_AS to address_space_bytes plus 385 GiB of fixed GPU and commpage reservations. The dyld shared region counts against the registered budget; no separate private-data cap. Seatbelt requests exact file reads/exec and denies network/fork. Kernel enforcement and dynamic-loader compatibility require actual native qualification. Windows requires null address space and retains Job committed-memory/user-CPU limits and descendant containment, but the trusted profile does NOT restrict ambient filesystem/network/import search and cannot qualify enforced pinned-load/input isolation. Selected memory metadata is not memory usage, RSS proof or proof of installation after a launch failure. Per-process CPU limits are not aggregate CPU. No clock/random determinism, semantic purity or whole-release qualification is inferred.";
+pub const LOAD_LIMITATION: &str = "Registered members are rehashed from opened regular files before launch; registered versus opened identities are separate observations, not proof of complete actual loaded bytes. Concurrent in-place writes and pre-exec/path/load replacement races remain; no hostile writer may access the runtime closure. Runtime directory names/stat metadata can be visible. Linux Landlock constrains file data/exec and grants read-only kernel-generated mapping metadata for the launched root process only, for native stack discovery; this dynamic metadata is not a hashed artifact input. Other process maps, process memory and general proc access are not granted. Seccomp denies network/group/namespace escape; clone3 stays denied with ENOSYS while legacy clone rejects namespace flags. Linux uses the exact registered per-process RLIMIT_AS and selected Limits.memory_bytes as RLIMIT_DATA, a private writable data limit, not a total/shared/file-mapping/aggregate RSS bound. macOS ARM64 sets per-process RLIMIT_AS to address_space_bytes plus 385 GiB of fixed GPU and commpage reservations. The dyld shared region and allocator reservations count against the registered budget; no separate private-data cap. Seatbelt requests exact file reads/exec and denies network/fork. Kernel enforcement and dynamic-loader compatibility require actual native qualification. Windows requires null address space and retains Job committed-memory/user-CPU limits and descendant containment, but the trusted profile does NOT restrict ambient filesystem/network/import search and cannot qualify enforced pinned-load/input isolation. Selected memory metadata is not memory usage, RSS proof or proof of installation after a launch failure. Per-process CPU limits are not aggregate CPU. No clock/random determinism, semantic purity or whole-release qualification is inferred.";
 
 pub struct ExecutableProvider<'a> {
     descriptor: &'a AdapterDescriptor<'a>,

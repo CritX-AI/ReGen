@@ -136,9 +136,10 @@ impl Helper {
             descriptor_sha256: self.descriptor_sha256.clone(),
             target: TARGET.into(),
             isolation: ISOLATION.into(),
-            // The ARM64 dyld shared region alone occupies 6 GiB of the budget.
+            // ARM64: 24 GiB for the allocator range and guards, 6 GiB for dyld,
+            // 2 GiB for the executable and other mappings.
             address_space_bytes: match TARGET {
-                "macos-arm64" => Some(8 << 30),
+                "macos-arm64" => Some(32 << 30),
                 "linux-x86_64" => Some(4 << 30),
                 _ => None,
             },

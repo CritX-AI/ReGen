@@ -103,7 +103,9 @@ pub(super) fn launch(
     address_space_bytes: Option<u64>,
 ) -> Result<Child> {
     let address_space = address_space_bytes
-        .filter(|bytes| *bytes > 0 && *bytes >= limits.memory_bytes && *bytes <= 8_589_934_592)
+        .filter(|bytes| {
+            *bytes > 0 && *bytes >= limits.memory_bytes && *bytes <= super::MACOS_MAX_ADDRESS_SPACE
+        })
         .map(|bytes| KERNEL_RESERVED_BYTES + bytes)
         .ok_or_else(|| {
             Error::invalid(
@@ -193,7 +195,7 @@ pub(super) fn launch(
             Disposition::Unsupported,
             "macos_confined_launch",
             format!(
-                "{e}; check the Seatbelt runtime closure and that the inherited map and helper each fit RLIMIT_AS of {address_space} bytes (385 GiB reserved plus the registered budget)"
+                "{e}; check the Seatbelt runtime closure and that the inherited map and helper each fit RLIMIT_AS of {address_space} bytes (385 GiB fixed plus the registered budget, which must cover dyld and the system allocator)"
             ),
         )
     })

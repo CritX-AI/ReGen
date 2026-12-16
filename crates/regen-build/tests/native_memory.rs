@@ -129,11 +129,16 @@ fn target_memory_authorization_checks_selected_limits_and_ceiling() {
     } else {
         value["address_space_bytes"] = Value::Null;
         reject_before_custody(&value, &limits);
-        for bytes in [0, limits.memory_bytes - 1, 8_589_934_593] {
+        let ceiling = if cfg!(target_os = "macos") {
+            32 << 30
+        } else {
+            8 << 30
+        };
+        for bytes in [0, limits.memory_bytes - 1, ceiling + 1] {
             value["address_space_bytes"] = json!(bytes);
             reject_before_custody(&value, &limits);
         }
-        for bytes in [limits.memory_bytes, limits.memory_bytes + 1, 8_589_934_592] {
+        for bytes in [limits.memory_bytes, limits.memory_bytes + 1, ceiling] {
             value["address_space_bytes"] = json!(bytes);
             assert_eq!(
                 decode(&value, &limits).unwrap().address_space_bytes,
@@ -184,7 +189,7 @@ fn darwin_charges_the_shared_region_to_the_selected_budget()
             sha256: identity.sha256().into(),
         }],
     };
-    let large = registration(8 << 30);
+    let large = registration(32 << 30);
     let small = registration(4 << 30);
     let mut session = RawInvocation::open_workers(&[&large, &small], &limits, &NeverCancel)?;
     let output = session.run_worker(0, b"", 4096, 4096)?;

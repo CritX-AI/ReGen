@@ -63,8 +63,8 @@ A host integration that provides these controls needs:
 3. Enforced work-root disk quota no greater than negotiated spool bounds; owned
    descendant-tree termination on cancellation/failure/deadline and retained EOF.
 4. Separate explicit virtual-reservation ceilings and measured/enforced private
-   resident/committed process-tree budgets. The host's existing 8 GiB AS ceiling
-   is not proof Node/Chromium can start, and changing it is not an RSS bound.
+   resident/committed process-tree budgets. The host's address-space ceilings do
+   not establish that Node or Chromium can start or bound their resident memory.
 5. Exact executable/argv/environment/library/data/font custody, target-native fault
    evidence, and runtime license inventories. Held-file hashes are not immutable
    loaded-image proof.
@@ -251,9 +251,10 @@ Prepare these closed local inputs (outside the source package):
   (absolute installed executable), `browser_version` (the four-field object above),
   `runtime_inventory` (absolute inventory file), `browser_environment` (explicit
   key/value closure, usually `{}`), `work_root`, `native_policy`,
-  `address_space_bytes` (explicit `null` on Windows, positive budget on Linux
-  and macOS; macOS ARM64 includes dyld in that budget and adds only 385 GiB
-  of fixed GPU and commpage reservations for `RLIMIT_AS`),
+  `address_space_bytes` (explicit `null` on Windows, positive budget up to
+  8 GiB on Linux or 32 GiB on macOS ARM64). The macOS budget includes dyld
+  and allocator reservations. Only the 385 GiB of fixed GPU and commpage
+  reservations are added to the budget for `RLIMIT_AS`. Also supply
   `profile_spool_bytes` (positive, at most 16777216, leaving room
   for all declared output maxima; the generic recipe reserves 622592 output bytes).
   An 8 MiB quota-controlled profile selection fits that declared spool reservation;

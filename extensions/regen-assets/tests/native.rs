@@ -581,7 +581,7 @@ fn changing_registered_address_space_requires_rebinding_the_engine_identity() {
     let mut registrations = vec![registration("REGEN_ASSETS_ESBUILD_REGISTRATION")];
     let digest = regen_core::sha256(&serde_json::to_vec(&registrations).unwrap());
     let selected = registrations[0].address_space_bytes.unwrap();
-    registrations[0].address_space_bytes = Some(if selected == 8_589_934_592 {
+    registrations[0].address_space_bytes = Some(if selected > Limits::bounded().memory_bytes {
         selected - 1
     } else {
         selected + 1
