@@ -101,7 +101,7 @@ pub(super) fn render(
         links.push(json!({"href":path,"title":title}));
         external.push(path.to_owned());
     }
-    let mut guides = pages
+    let guides = pages
         .iter()
         .filter(|page| {
             [
@@ -117,13 +117,8 @@ pub(super) fn render(
         })
         .map(|page| json!({"title":page.title,"href":format!("guide/{}",route(page))}))
         .collect::<Vec<_>>();
-    let studio = "guide/studio/index.html";
     if diagram_studio {
-        guides.insert(
-            0,
-            json!({"title":"Diagram Studio: edit and export","href":studio}),
-        );
-        external.push(studio.to_owned());
+        external.push("guide/studio/index.html".to_owned());
     }
     let mut entries = Vec::with_capacity(guide.len());
     let mut mounts = Vec::with_capacity(guide.len());

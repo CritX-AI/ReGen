@@ -147,6 +147,8 @@ exploded-axonometric
 
 ## Assurance case
 
+Follow the support arrows in **Diagram** view. Switch to **Outline** to read the claims and evidence as a hierarchy.
+
 [Source JSON: assurance case](../examples/diagrams/graph/assurance-case.json). Compare the two route claims with the [site configuration](../examples/site/site.json), then [challenge the argument](assurance-cases.md#argue-a-case).
 
 ```regen-include

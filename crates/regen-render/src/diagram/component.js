@@ -457,7 +457,8 @@
     const aliases = new Map(), rows = outline ? [...outline.querySelectorAll('[data-case-node]')] : [];
     for (const row of rows) for (const alias of row.dataset.caseAliases.split(' ')) aliases.set(alias, row);
     const map = book.querySelector(':scope > .rgd-map');
-    let reader, caseMode = map ? 'map' : outline ? 'outline' : 'diagram';
+    const startInOutline = outline && !book.closest('[data-rgd-case-start=diagram]');
+    let reader, caseMode = map ? 'map' : startInOutline ? 'outline' : 'diagram';
     const caseRow = (view, id) => aliases.get(`${view.id}-node-${id}`);
     const rowHead = row => row.querySelector('.rgd-case-row');
     function markRow(current) {
@@ -1120,6 +1121,7 @@
       }
       const target = document.getElementById(id); if (!target || !book.contains(target)) return;
       if (outline && outline.contains(target)) {
+        if (caseMode !== 'outline') { changeCaseMode('outline', false); show(active); }
         const row = target.closest('[data-case-node]'); if (row) chooseRow(row,true,false);
         return;
       }

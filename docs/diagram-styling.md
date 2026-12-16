@@ -122,9 +122,7 @@ Set `by` to `selection` to highlight one element or `vicinity` to color by dista
 
 ## Reuse a palette
 
-If available, choose **Open Diagram Studio** under **Diagrams**. Import JSON or open an example. Choose **Design** for literal colors, a harmony or seeded variations, then **Color by** for the mapping. Open **Why these colors?** and compare both appearances. ReGen adjusts contrast without changing your configured RGB values.
-
-Under **Native exports and study recovery**, choose **Export palette config**. Pass the downloaded file to `--config` in place of `review.json`. It sets `view` to `null` so you can reuse it across diagrams. To keep both source and palette, export a study before leaving the tab. Editing in [Diagram Studio](../examples/diagram-studio/README.md) requires JavaScript and WebAssembly.
+To reuse `review.json` with another diagram, set `view` to `null` and pass the file to `--config`. Each diagram then opens at its own root.
 
 ## Print or export a view
 

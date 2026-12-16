@@ -1480,7 +1480,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": "docs/agents/documentation.md",
-              "sha256": "7d7503f30c4b67043dfe00e2a48018c6ce4f30c2cc9f6b1b3753fd3b40024df5",
+              "sha256": "174d4282d56bddafbc22b6f3345c3ab8932e17de8adff9a5c805f3af55ea6105",
               "kind": "design",
               "class": "design_record"
             }
@@ -1685,7 +1685,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": "docs/agents/documentation.md",
-              "sha256": "7d7503f30c4b67043dfe00e2a48018c6ce4f30c2cc9f6b1b3753fd3b40024df5",
+              "sha256": "174d4282d56bddafbc22b6f3345c3ab8932e17de8adff9a5c805f3af55ea6105",
               "kind": "design",
               "class": "design_record"
             }

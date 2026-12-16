@@ -57,8 +57,8 @@ class MapOrder(unittest.TestCase):
             studio = stage / 'guide/studio/index.html'
             studio.parent.mkdir()
             studio.write_text('<h1>Diagram Studio</h1>', encoding='utf-8')
-            with self.assertRaisesRegex(RuntimeError, 'Diagram Studio tool'):
-                check_reading_order(stage, pages)
+            self.assertEqual(check_reading_order(stage, pages), rows)
             tool = '<ul class="guide-tools"><li><a href="studio/index.html">Open Diagram Studio</a></li></ul>'
             index.write_text(guide.replace('</nav>', tool + '</nav>'), encoding='utf-8')
-            self.assertEqual(check_reading_order(stage, pages), rows)
+            with self.assertRaisesRegex(RuntimeError, 'only reader pages'):
+                check_reading_order(stage, pages)

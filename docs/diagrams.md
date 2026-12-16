@@ -329,10 +329,6 @@ The default build includes SVG. For PNG use the full build or add `--features di
 
 Both images have transparent backgrounds. Use `appearance` to [match the label colors to the page](diagram-styling.md#set-the-appearance-and-colors). For an opaque canvas, [set `background` to `paper`](diagram-styling.md#print-or-export-a-view).
 
-### Edit in the browser
-
-If available, choose **Open Diagram Studio** under **Diagrams**. In [Diagram Studio](../examples/diagram-studio/README.md), edit an example’s text or JSON, then download the source, an SVG or a standalone HTML page. **Export before leaving** to keep your edits.
-
 ### Put it in a guide
 
 Use `regen-diagram` for native JSON, `regen-mermaid` for Mermaid or `regen-plantuml` for PlantUML. Plain `mermaid` and `plantuml` fences show source code. See [Write a guide in Markdown](documentation.md) or the Rust [embedding API](agents/diagrams.md#embedding-api).

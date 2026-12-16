@@ -720,9 +720,8 @@ def check_reading_order(stage, page_rows):
             groups[route] = key
     if [(route, title) for _, route, title in sidebar] != list(readers.items()):
         raise RuntimeError("guide: use each selected reader page's route and title once in reading order")
-    tools = ["guide/studio/index.html"] if (stage / "guide/studio/index.html").is_file() else []
-    if sorted(_guide_links(guide, home)) != sorted([*readers, *tools]):
-        raise RuntimeError("guide: keep only reader pages and the installed Diagram Studio tool in reader navigation")
+    if sorted(_guide_links(guide, home)) != sorted(readers):
+        raise RuntimeError("guide: keep only reader pages in reader navigation")
 
     table = html.partition('aria-label="Reference table: Read the guide in order"')[2].partition("</table>")[0]
     rows = []

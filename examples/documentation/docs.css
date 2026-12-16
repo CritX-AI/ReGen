@@ -568,11 +568,6 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
 .guide-agents > summary, .guide-packages > summary { padding: .625rem .25rem; font-size: var(--cx-label-size); font-stretch: var(--cx-label-stretch); letter-spacing: 0; }
 .guide-agents[open] > summary::before, .guide-packages[open] > summary::before { color: var(--context-ink); }
 .docs-navigation, .docs-navigation > nav { scrollbar-gutter: stable; }
-.docs-navigation .guide-tools a {
-  display: flex; align-items: center; gap: .5rem; min-block-size: 44px;
-  color: var(--context-ink); font-weight: 500; --cx-art-size: 1rem;
-}
-.docs-navigation .guide-tools a:hover { color: var(--link-hover); }
 .guide-agents > ul a::first-letter { text-transform: uppercase; }
 .guide-packages { margin-top: .75rem; }
 /* Its inner rule dissolves at the free end like the one above the group. */
@@ -611,8 +606,6 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
 }
 .cx-ui .badge[data-track="agent"] { color: var(--ink); border-color: var(--line-strong); border-style: dashed; }
 /* A pointer to a tool: explanation, then the one action. */
-.cx-ui .studio-pointer { grid-template-columns: 1.25rem minmax(0, 1fr); max-width: 74ch; margin-bottom: 2rem; }
-.cx-ui .studio-pointer > .btn { grid-column: 2; justify-self: start; }
 
 /* One page outline: a disclosure above the article, and from 82rem a rail
    beside it that is always open and marks the section being read. The rule
@@ -1092,7 +1085,7 @@ footer p { max-width: none; margin: 0 0 .75rem; }
     font-size: 10.5pt;
   }
   .reading-options, .explorer-controls, .corporate-mark, .repository-link, .transform-field, .lead-plate::before, .code-tools, footer::before, footer::after,
-  .docs-navigation, .guide-search, .page-contents, .page-tools, .studio-pointer, .source-note summary, .documentation-landing article > h2::after,
+  .docs-navigation, .guide-search, .page-contents, .page-tools, .source-note summary, .documentation-landing article > h2::after,
   .lead-stage::before, .cx-ui .motion-choice, .docs-layout > main::before, .explore-figure, .cx-ui .explore-title::after { display: none; }
   .explore { display: block; margin-block-end: 0; }
   .explore-entry { display: block; padding-block-end: .75rem; }

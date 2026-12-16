@@ -132,11 +132,6 @@
         <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
       {% endfor %}{% endfor %}
       </ul>
-      {% if key == "diagrams" and shared.diagram_studio %}
-      <ul class="guide-tools" aria-label="Diagram tools">
-        <li><a data-icon-end="arrow-right" href="{{ site_root }}studio/index.html">Open Diagram Studio</a></li>
-      </ul>
-      {% endif %}
       {% endfor %}
       {% set_global agents = false %}{% set_global packages = false %}{% set_global other_guides = false %}
       {% for item in navigation %}
@@ -182,7 +177,7 @@
         {% endif %}
         {% if packages %}
         {% set package_ids = ["crate-regen-core", "crate-regen-formats", "crate-regen-build", "crate-regen-cli", "crate-regen-state", "crate-regen-host", "crate-regen-render", "crate-regen-dev", "crate-regen-assets", "crate-regen-db"] %}
-        {% set note_ids = ["source-examples-transformations-readme", "source-examples-build-report-readme", "source-examples-diagram-studio-readme"] %}
+        {% set note_ids = ["source-examples-transformations-readme", "source-examples-build-report-readme"] %}
         <details class="guide-packages"{% if on_package %} open{% endif %}>
           <summary data-icon="cube">Packages and source notes</summary>
           <ul>
@@ -246,7 +241,7 @@
       {% endfor %}{% endfor %}
       {% endif %}
       {# The article starts at the old title bookmark; the new heading keeps its native id. #}
-      <article class="cx-flow"{% if shared.regen_brand %}{% if translation_id == "site" %} id="build-a-site-from-json-and-a-template"{% elif translation_id == "report" %} id="build-a-one-file-report"{% elif translation_id == "diagram-styling" %} id="diagram-styling"{% elif translation_id == "reference" %} id="run-regen-commands-mcp-tools-and-skills"{% endif %}{% endif %}>{% if is_route_map %}
+      <article class="cx-flow"{% if shared.regen_brand %}{% if translation_id == "diagram-layouts" %} data-rgd-case-start="diagram"{% elif translation_id == "site" %} id="build-a-site-from-json-and-a-template"{% elif translation_id == "report" %} id="build-a-one-file-report"{% elif translation_id == "diagram-styling" %} id="diagram-styling"{% elif translation_id == "reference" %} id="run-regen-commands-mcp-tools-and-skills"{% endif %}{% endif %}>{% if is_route_map %}
       {{ page.data.studio_opening | safe }}
       <nav class="route-map" id="guide-stations" aria-label="Guide map">
         {% for key in keys %}{% set i = loop.index0 %}
@@ -271,7 +266,6 @@
       {% elif shared.regen_brand and translation_id == "diagrams" %}
       {% if page.data.studio_opening %}
       {{ page.data.studio_opening | safe }}
-      <p class="alert alert-compact studio-pointer" data-tone="info" data-icon="information">Choose a diagram family, edit its source or palette, and download the native result. No local installation required. <a class="btn" data-icon-end="arrow-right" href="{{ site_root }}studio/index.html">Open Diagram Studio</a></p>
       {% endif %}
       {# Land old section bookmarks on the links to the moved instructions. #}
       {{ page.data.body

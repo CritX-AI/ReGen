@@ -71,7 +71,6 @@
     {"source":"examples/transformations/README.md","title":"examples/transformations: Conformance cases","slug":"source-examples-transformations-readme","id":"source-examples-transformations-readme","features":["csv","graph","html-convert","xml"]},
     {"source":"examples/build-report/README.md","title":"examples/build-report: Render a reusable build report","slug":"source-examples-build-report-readme","id":"source-examples-build-report-readme"},
     {"source":"examples/glossary/README.md","title":"examples/glossary: Glossary example","slug":"source-examples-glossary-readme","id":"source-examples-glossary-readme","description":"Build a three-page guide with a glossary and give one term a different meaning on a selected page."},
-    {"source":"examples/diagram-studio/README.md","title":"examples/diagram-studio: Diagram Studio","slug":"source-examples-diagram-studio-readme","id":"source-examples-diagram-studio-readme"},
     {"source":"examples/transformations/inputs/article.md","title":"examples/transformations/inputs: Field notes","slug":"source-examples-transformations-inputs-article","id":"source-examples-transformations-inputs-article","description":"A CommonMark conversion input with a link to the specification and a fenced text sample."},
     {"source":"crates/regen-render/GRAPH.md","title":"crates/regen-render: Read-only graph projections","slug":"source-crates-regen-render-graph","id":"source-crates-regen-render-graph","features":["graph"]}
   ],
@@ -96,6 +95,6 @@
     "assurance-case": {"template":"docs/plates/diagram.md.tera","data":"examples/diagrams/graph/assurance-case.json"}
   },
   "supplementary_roots": ["crates", "examples", "extensions"],
-  "supplementary_exclusions": ["entries.md"],
+  "supplementary_exclusions": ["entries.md", "diagram-studio"],
   "excluded_components": [".git",".hg",".svn",".regen-dev",".regen-stage",".regen-previous","__pycache__","target","dist","review","node_modules","private","release-artifacts",".ssh",".aws",".netrc",".npmrc",".pypirc",".git-credentials","credentials","credentials.toml","tests","conformance","glossary","spec.md"]
 }

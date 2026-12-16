@@ -405,7 +405,7 @@ Contracts: [`diagram-palette.schema.json`](../../crates/regen-render/contracts/d
 
 ## Studio
 
-**Diagram Studio** runs the same Rust renderer in the browser. Local assembly: [Studio guide](../../examples/diagram-studio/README.md).
+**Diagram Studio** runs the same Rust renderer in the browser.
 
 Downloads:
 

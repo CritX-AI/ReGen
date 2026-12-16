@@ -311,9 +311,8 @@ In the public scope the assembler removes rustdoc Source anchors for source page
 
 ### Include Diagram Studio
 
-Pass `--diagram-model-bundle` with an explicitly prepared diagram model bundle ("Build the optional local application" in the [Studio guide](../../examples/diagram-studio/README.md)).
+Pass `--diagram-model-bundle` with a prepared model bundle to include the optional local application. The guide does not link to it.
 
-- Landing page and guide navigation link to `guide/studio/index.html`, the [Studio](diagrams.md#studio) gallery with exact local sources and explicit Open actions. Without the bundle: no link, ordinary native prerequisites.
 - Runs the observed Rust/WASM model locally: no backend, browser extension or remote resource.
 - Assembly checks the model's observed artifacts and packages the maintained workbench.
 - The browser enables edits only after initial native/WASM result equality.
