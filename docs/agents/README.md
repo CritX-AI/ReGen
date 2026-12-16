@@ -128,7 +128,7 @@ Package pages: [`regen-core`](../../crates/regen-core/README.md), [`regen-format
 
 ## Conventions
 
-- **Status.** Rows marked *observed* describe the `regen 2.0.0` binary. Commands show how to check your build.
+- **Status.** An *observed* result applies to the inputs and build that produced it. Check `regen --version` and `regen capabilities` before repeating a command.
 - **Limits** are selected ceilings. Exceeding one fails the whole operation; nothing is truncated to fit.
 - **Commands** are verbatim; repository paths are relative to the repository root.
 - **Cite** artifacts by SHA-256, role and profile, not by file name.

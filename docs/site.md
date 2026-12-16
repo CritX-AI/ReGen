@@ -298,7 +298,7 @@ For a mounted site, prefix `regen-site.json` with the mount. The ZIP also contai
 
 A complete record can exceed [report, provenance or spool limits](workload-size.md#size-a-site-build) even when the pages fit. Choose `summary` if you only need fingerprints. If you see `site_build_running`, wait for the other build of this output to finish.
 
-## Upgrade a site from ReGen 2.0
+## Upgrade an existing site
 
 Update [record readers](agents/run-record.md#control-documents-and-stages) before builders. In `run.json`, `selection.capacity` still sets archive limits. The optional `selection.site_capacity` identifies the build capacity. ReGen 2.1 writes `urn:regen:contract:common:2` and `regen.site-capacity.bounded/2` or `regen.site-capacity.large/2`. It reads `/1` capacities and older records without the field.
 

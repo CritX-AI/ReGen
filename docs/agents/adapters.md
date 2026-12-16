@@ -492,7 +492,7 @@ Payloads, evidence rows, case rows and terminal records share the selected spool
 
 ## CLI commands
 
-Signatures: [`cli.md`](cli.md#expert-commands). *Observed*: output of a built `regen 2.0.0` with normal features.
+See [expert commands](cli.md#expert-commands) for signatures. Check `regen capabilities` for the features in your build.
 
 - `compiled-descriptor`: exact compiled JSON descriptor and packaged common-schema/profile metadata; executes no provider. Observed members: `descriptor_utf8`, `common_schema_utf8`, `profiles_catalog_utf8`, `qualification: not_run`, `metadata_execution: none`.
 - `site-descriptor`: observed: prints compiled site descriptor, its digest, profile and schema members with `qualification: not_run`.

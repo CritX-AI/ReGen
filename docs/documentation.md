@@ -99,7 +99,7 @@ Use `mailto:` for email and `./` to require a file. A reference such as `[hi]: d
 
 ReGen refuses missing files by default. In 2.1, add `"missing_links": "placeholder"` to the selection to show absent images and attachments as labels and addresses. The guide marks incomplete pages and editions; `regen run --json` lists each occurrence. Restore the files before publication.
 
-A missing selected page or include, unsafe path, unreadable file or case mismatch still stops the build. Match every directory and filename exactly. ReGen 2.0 refuses selections with `missing_links`.
+A missing selected page or include, unsafe path, unreadable file or case mismatch still stops the build. Match every directory and filename exactly.
 
 ### Highlight a note
 

@@ -29,7 +29,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || inputs.targets || github.event_name }}
+  # Different PR revisions can finish their native profiles independently.
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.event.pull_request.head.sha || inputs.targets || github.event_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:

@@ -59,8 +59,7 @@ def publications(library, records, verified=None):
                 f"commit {build['commit'][:7]} (Rust {build['rust_version']})")
     path = library / 'README.md'
     paragraph = (f"{observed}. In each companion's `manifest.json`, `producer.version` and `producer.sha256` "
-                 f"match `reported_version` and `executable_sha256` in the [build record]({BUILD}). "
-                 "These measurements supersede the 2.0.0 records, whose files were not kept as a complete set.")
+                 f"match `reported_version` and `executable_sha256` in the [build record]({BUILD}).")
     yield path, replace_once(path.read_text(encoding='utf-8'), r'^The 22 records were measured .+$', paragraph)
     summary = json.loads((root / SUMMARY).read_bytes())
     scope = summary['replacement_measurements']['scope']

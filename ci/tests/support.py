@@ -22,6 +22,9 @@ import yaml_subset
 ROOT = Path(__file__).resolve().parents[2]
 CI = ROOT / 'ci'
 STANDINS = Path(__file__).resolve().parent / 'standins'
+# A Windows venv launcher sits between the writer and its child. The stand-ins
+# use only the standard library and must interrupt the writer, not a launcher.
+STANDIN_PYTHON = str(Path(sys.base_prefix) / 'python.exe') if os.name == 'nt' else sys.executable
 for path in (CI, STANDINS):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
@@ -174,21 +177,21 @@ class Fixture:
         if not crates_held:
             # The repository holds crate children in code; this copy lifts the hold to exercise the writer.
             path = self.root / 'ci' / 'release.py'
-            text = path.read_text()
+            text = path.read_text(encoding='utf-8')
             assert '\nCRATES_HELD = True\n' in text
-            path.write_text(text.replace('\nCRATES_HELD = True\n', '\nCRATES_HELD = False\n'))
+            path.write_text(text.replace('\nCRATES_HELD = True\n', '\nCRATES_HELD = False\n'), encoding='utf-8', newline='\n')
         (self.root / '.github/workflows').mkdir(parents=True)
         shutil.copyfile(Path(__file__).with_name('contract') / 'workflow.yml', self.root / inv.WORKFLOW)
         (self.root / 'Cargo.toml').write_text(
-            f'[workspace]\nmembers = ["a", "b"]\n[workspace.package]\nversion = "{VERSION}"\n')
+            f'[workspace]\nmembers = ["a", "b"]\n[workspace.package]\nversion = "{VERSION}"\n', newline='\n')
         for path, name, deps in (('a', 'regen-a', ''), ('b', 'regen-b', '[dependencies]\nregen-a = { path = "../a", version = "=1.0.0" }\n')):
             (self.root / path / 'src').mkdir(parents=True)
-            (self.root / path / 'src/lib.rs').write_text('pub fn value() -> u8 { 1 }\n')
+            (self.root / path / 'src/lib.rs').write_text('pub fn value() -> u8 { 1 }\n', newline='\n')
             (self.root / path / 'Cargo.toml').write_text(
-                f'[package]\nname = "{name}"\nversion.workspace = true\ninclude = ["src"]\n{deps}')
+                f'[package]\nname = "{name}"\nversion.workspace = true\ninclude = ["src"]\n{deps}', newline='\n')
         (self.root / 'Cargo.lock').write_text('version = 4\n\n[[package]]\nname = "regen-a"\nversion = "1.0.0"\n\n'
                                               '[[package]]\nname = "regen-b"\nversion = "1.0.0"\n'
-                                              'dependencies = ["regen-a"]\n')
+                                              'dependencies = ["regen-a"]\n', newline='\n')
         git(self.root, 'init', '-q', '-b', 'main')
         # The shared dispatch fixture pins the workflow and package tree, not the Python test harness.
         git(self.root, '-c', 'core.autocrlf=input', 'add', *(['.github', 'Cargo.toml', 'Cargo.lock', 'a', 'b']
@@ -280,8 +283,8 @@ class Fixture:
                                             workflow_sha256=self.workflow_digest, inventory_sha256=sha256(inventory),
                                             expires=expires, children=','.join(children), bundle=bundle,
                                             draft=str(release), rebuild=rebuild)),
-            RELEASE_GH_COMMAND=json.dumps([sys.executable, '-B', str(STANDINS / 'gh.py')]), STANDIN_GH_STATE=str(self.gh_root),
-            RELEASE_SKOPEO_COMMAND=json.dumps([sys.executable, '-B', str(STANDINS / 'skopeo.py')]),
+            RELEASE_GH_COMMAND=json.dumps([STANDIN_PYTHON, '-B', str(STANDINS / 'gh.py')]), STANDIN_GH_STATE=str(self.gh_root),
+            RELEASE_SKOPEO_COMMAND=json.dumps([STANDIN_PYTHON, '-B', str(STANDINS / 'skopeo.py')]),
             STANDIN_OCI_ROOT=str(self.oci_root), CARGO_REGISTRY_TOKEN=TOKEN, CRATES_IO_OWNER='owner',
             PYTHONDONTWRITEBYTECODE='1')
         if registry:
@@ -366,8 +369,11 @@ class Fixture:
         step, = jobs['compare']['steps']
         bindings = {f'${{{{ needs.{k}.result }}}}': v for k, v in statuses.items()}
         bindings.update({f'${{{{ needs.gate.outputs.{k} }}}}': v for k, v in run.outputs.items()})
-        run.codes['compare'] = subprocess.run([bash, '-e', '-o', 'pipefail', '-c', step['run']],
-                                              env={**env, **{k: bindings[v] for k, v in step['env'].items()}}).returncode
+        comparison = subprocess.run([bash, '-e', '-o', 'pipefail', '-c', step['run']],
+                                    env={**env, **{k: bindings[v] for k, v in step['env'].items()}},
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        run.log += f'## compare\n{comparison.stdout}'
+        run.codes['compare'] = comparison.returncode
         if run.codes['compare']:
             return run
         if not job('preflight', 'ci/release.py', 'preflight', handoff('preflight')):

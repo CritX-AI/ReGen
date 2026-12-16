@@ -25,7 +25,7 @@ The owner configures tag restrictions, dispatch access, image visibility and the
 
 ## Before each release
 
-A pull request into `main` runs `library-msrv`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`. A push to a branch such as `2.1` alone does not. Require all four checks on the latest revision in the `main` branch ruleset to block a merge on missing or failing results. The workflow schedules jobs; it cannot enforce a merge rule. Linux also builds Diagram Studio and the inspector extensions. These checks do not replace the native seal or release rehearsal.
+A pull request into `main` runs `library-msrv`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`, `aarch64-apple-darwin` and a parallel Linux job for the guide, extensions and browsers. A push to a branch such as `2.1` alone does not. Require all five checks on the latest revision in the `main` branch ruleset to block a merge on missing or failing results. The workflow schedules jobs; it cannot enforce a merge rule. These checks do not replace the native seal or release rehearsal.
 
 - The owner has answered the sheet for this release's version and inventory, including the files, lengths, checksums, destinations, readers and expiry.
 - The native macOS checks have passed at the release commit.
@@ -65,8 +65,6 @@ Every changed line of the two locks is the `version` of a package of this worksp
 Commit changes to a file cited by the assurance case together with its updated SHA-256 citation, and run the guide assembly to check the binding.
 
 Run `cargo check --workspace --all-targets --locked --offline` with the updated locks. Follow the [local build checks](docs/agents/qualification.md#build-checks) and check that `regen --version` prints `regen <version>`. The measurement step below updates the 22 records, the build record and the agent index.
-
-For 2.0.x patches only, the [archived comparison procedure](docs/release.md#check-your-local-build) uses `ci/compare-conversions.py`. It requires `regen 2.0.0` on `PATH` and a separate patch executable.
 
 ## Prepare the editor extensions
 
@@ -127,7 +125,7 @@ To repeat the crate step without a network read, add `--offline-from /work/crate
 
 ## What the hosted checks share
 
-The release push goes to `main`, which starts all four required jobs. For separate testing of `maint/2.0`, push the checked commit to a branch such as `ci/all/2.0.1`; `maint/2.0` itself does not trigger those jobs. Put creation and deletion of that branch on the same sheet. The commit pushed must already suppress unjudged file uploads; the sheet states what its run uploads. Check the push event, workflow digest, commit and successful MSRV, Linux, Windows and macOS jobs before tagging. A skipped job is not a pass. Hosted Windows Server does not replace Windows 11. Dispatch a rehearsal at the checked `ci/all/` branch. It neither needs nor creates the version tag.
+A push to `main` starts all five jobs. To check a candidate separately, use a branch such as `ci/all/2.1.0`. Put creation and deletion of that branch on the same sheet. The commit pushed must already suppress unjudged file uploads; the sheet states what its run uploads. Check the push event, workflow digest, commit and successful MSRV, Linux, Windows, macOS and web jobs before tagging. A skipped job is not a pass. Hosted Windows Server does not replace Windows 11. Dispatch a rehearsal at the checked `ci/all/` branch. It neither needs nor creates the version tag.
 
 | Files | Who receives them |
 | --- | --- |

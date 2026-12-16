@@ -1,6 +1,6 @@
 {
   "asset": "carbon.svg",
-  "sha256": "cdff3f90cbd2ecb0604ec550a046a97ccb16de556d58f338b096670ce14a6404",
+  "sha256": "0cacf57eb5dcc43a29b6be7076813c89e2af91477bd96428d37c0456a236d950",
   "upstream": {
     "name": "Carbon Design System",
     "repository": "https://github.com/carbon-design-system/carbon",
@@ -19,7 +19,7 @@
       "Copyright IBM Corp. 2016, 2023"
     ],
     "local_attribution_file": "NOTICE.txt",
-    "local_attribution_sha256": "5210f20f1824e7db45079611bc03621582d248388f3352373e47a2a38ea0b227"
+    "local_attribution_sha256": "5935a242fcec4b3e552547eff953845abbc5e4ec3bc31ea5157e09fe1c07fb46"
   },
   "distributions": [
     {
@@ -45,9 +45,9 @@
   ],
   "curated_source": {
     "file": "symbols-source.json",
-    "sha256": "92eb685e31822ddba78bd2e5fc03d757c06ee995b748c1b4c233171d2e178cee",
+    "sha256": "8d12b149159bdad35528f0528d0cc7b42031f90f4b72acead17da1f854628eca",
     "generator": "build-kit.mjs",
-    "symbols": 23
+    "symbols": 22
   },
   "sources": [
     {
@@ -68,27 +68,6 @@
         "width": 24,
         "height": 24,
         "view_box": "0 0 24 24",
-        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
-      }
-    },
-    {
-      "symbol_id": "carbon-arrow-left",
-      "upstream_source": {
-        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/arrow--left.svg",
-        "sha256": "2426bbe8cae91f42fe01d11e769ab1b743ebf24b112e12a76683a180eff01396",
-        "path": "packages/icons/src/svg/32/arrow--left.svg",
-        "grid": "0 0 32 32"
-      },
-      "distributed_descriptor": {
-        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/arrow--left/24.js",
-        "archive_member": "package/es/arrow--left/24.js",
-        "sha256": "1827da3fd9e397a431024c6503c75eaf1edce029c7977081269599f2034fae2b",
-        "package": "@carbon/icons",
-        "version": "11.91.0",
-        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
-        "width": 24,
-        "height": 24,
-        "view_box": "0 0 32 32",
         "copyright_notice": "Copyright IBM Corp. 2016, 2023"
       }
     },

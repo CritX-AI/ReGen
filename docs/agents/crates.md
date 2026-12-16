@@ -390,7 +390,7 @@ The tables pair the entry points in each crate's `src/lib.rs` or executable with
 | --- | --- |
 | Role | Byte identities and the frozen contracts every crate shares |
 | Call | `sha256`, `StreamHasher`; `ArtifactStorage::{capture, verify}`, `BindingStorage`; traits `OperationProvider`, `ArtifactReader`, `OutputSink`, `Cancellation`; `InvocationContext`, `BorrowedReader`, `BoundedBytes`, `ByteLedger`; `Limits::{bounded, validate}`; `coordinates`; modules `contracts`, `graph`, `capacity`, `unit_identity` |
-| Owns | `crates/regen-core/contracts/`: `common.schema.json` (2.0) and `common-v2.schema.json` (2.1), `profiles.json`, `empty-inventories.schema.json`, the compact carrier schemas, `transformation-metrics.schema.json` and `element-trace.schema.json` |
+| Owns | `crates/regen-core/contracts/`: `common.schema.json` (`common:1`) and `common-v2.schema.json` (`common:2`), `profiles.json`, `empty-inventories.schema.json`, the compact carrier schemas, `transformation-metrics.schema.json` and `element-trace.schema.json` |
 | Features | None |
 | Tests | `crates/regen-core/tests/`: `graph.rs`, `limits.rs`, `measure_contracts.rs` |
 | Page | [`regen-core`](../../crates/regen-core/README.md) |

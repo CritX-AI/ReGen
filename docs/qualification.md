@@ -40,13 +40,13 @@ For a guide change, [check the rendered pages and citations](#check-it-yourself)
 
 ## Included without full qualification
 
-The [22 measurements](../examples/transformations/README.md#measurement-files) come from a [Linux development build](../examples/transformations/measurement-build.json) that reported version `2.1.0`. They supersede the incomplete 2.0.0 measurement set. Each result applies to its input, mapping and executable.
+The [22 measurements](../examples/transformations/README.md#measurement-files) come from a [Linux development build](../examples/transformations/measurement-build.json) that reported version `2.1.0`. Each result applies to its input, mapping and executable.
 
-A test source or workflow specifies a check. Only a run record tells you which build ran it and how it ended. Neither the development measurements nor the [earlier platform runs](agents/qualification.md#current-status) establish results for the 2.1 release.
+A test source or workflow specifies a check. Only a run record tells you which build ran it and how it ended. For [platform results](agents/qualification.md#current-status), match the commit and feature selection to the build you use.
 
-[Earlier development builds](evidence/2.0.0-commands.json) passed 108 of 108 Linux examples and seven native suites per system. At the 2.0.0 tag, [three hosted test jobs and one build-only job](evidence/2.0.0-hosted.json) succeeded. The 2.1 release checks for [documented commands](#doc-diagram-1-view-argument-G22-node-G25) and [hosted and native platforms](#doc-diagram-1-view-argument-G22-node-G26) remain open.
+The release checks for [documented commands](#doc-diagram-1-view-argument-G22-node-G25) and [hosted and native platforms](#doc-diagram-1-view-argument-G22-node-G26) remain open.
 
-Check the [feature sets](features.md), [format profiles](formats.md) and [deferred checks](agents/qualification.md#deferred-qualification) before extending a result to other inputs. The [Changelog](../CHANGELOG.md) lists the changes since 2.0.0.
+Check the [feature sets](features.md), [format profiles](formats.md) and [deferred checks](agents/qualification.md#deferred-qualification) before extending a result to other inputs. The [Changelog](../CHANGELOG.md) lists changes by release.
 
 ## Read the assurance case
 
@@ -495,7 +495,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": ".github/workflows/ci.yml",
-              "sha256": "0d529f53f7b08440c4a6f553aa44a075e6b57da225f3301dff32a1d740217483",
+              "sha256": "5cf7247230113d87d200ee8ced0adda6757eb9c450840d4f4ce4e2f2c3f1739e",
               "kind": "design",
               "class": "design_record"
             }
@@ -1480,7 +1480,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": "docs/agents/documentation.md",
-              "sha256": "a2cd6aa4617cf249202f5a07c07f13349dcb715ad5de9b19758f2278573adadc",
+              "sha256": "7d7503f30c4b67043dfe00e2a48018c6ce4f30c2cc9f6b1b3753fd3b40024df5",
               "kind": "design",
               "class": "design_record"
             }
@@ -1534,7 +1534,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": "docs/agents/operations.md",
-              "sha256": "4d5add44b22e337dee3c22c59317e3bbb93c0d575733e1c58e5910c28de0a2b6",
+              "sha256": "b39bdf7bde6874f55ed82671276734a0107754aa489f834b6dd290da82742db5",
               "kind": "design",
               "class": "design_record"
             }
@@ -1685,7 +1685,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": "docs/agents/documentation.md",
-              "sha256": "a2cd6aa4617cf249202f5a07c07f13349dcb715ad5de9b19758f2278573adadc",
+              "sha256": "7d7503f30c4b67043dfe00e2a48018c6ce4f30c2cc9f6b1b3753fd3b40024df5",
               "kind": "design",
               "class": "design_record"
             }

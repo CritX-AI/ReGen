@@ -1,6 +1,6 @@
 # Security policy
 
-ReGen supports security fixes for **2.0.x**. Run it on a host you control. It is not a general sandbox for hostile input.
+Security fixes target the latest stable release of ReGen. Run it on a host you control. It is not a general sandbox for hostile input.
 
 ## Runtime trust boundaries
 

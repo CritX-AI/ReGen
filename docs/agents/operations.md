@@ -49,7 +49,7 @@ Both `baseline` helpers build a frozen plan and call the generic evaluator. They
 
 ### Inspect the resources bound by a helper
 
-Both helpers create an ordinary byte-bound `ResourceSet` with the exact schema, catalog and declaration bytes, separate source and output parser configurations, evaluation policy and output-validator operation binding. Observed roles (`regen select --json`, 2.0.0): `schema` (two), `output-declaration`, `parser-configuration`, `output-parser-configuration`, `evaluation-policy`, `format-validator`.
+Both helpers create an ordinary byte-bound `ResourceSet` with the exact schema, catalog and declaration bytes, separate source and output parser configurations, evaluation policy and output-validator operation binding. `regen select --json` lists the following resource roles: `schema` (two), `output-declaration`, `parser-configuration`, `output-parser-configuration`, `evaluation-policy`, `format-validator`.
 
 Even a change to declaration whitespace changes the closure, regardless of the output bytes. Reserved helper input, configuration and resource IDs cannot serve as output IDs. Both helpers use the registry, sink and actual input and output format checks. Text extraction parses the source as JSON and checks the output with the distinct `regen-text` compiled UTF-8 parser and transformer.
 
@@ -202,7 +202,7 @@ The DAG result identifies each implementation by hash and records its observatio
 - CLI additionally records SHA-256 of its exact raw plan bytes.
 - Pure execution reports `input_isolation_not_enforced`.
 
-Observed `evaluation` values (`regen select --json`, 2.0.0): `assurance: "not_claimed"`, `source_unit_extraction: "not_run"`, `independent_semantics: "not_run"`, `round_trip: "not_run"`, `coverage: "not_claimed"`, `input_isolation: "not_enforced"`.
+`regen select --json` reports these `evaluation` fields: `assurance: "not_claimed"`, `source_unit_extraction: "not_run"`, `independent_semantics: "not_run"`, `round_trip: "not_run"`, `coverage: "not_claimed"`, `input_isolation: "not_enforced"`.
 
 ## Incremental evaluation
 

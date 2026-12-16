@@ -1,5 +1,5 @@
 {
-  "source": "Curated published Carbon SVG descriptor children for the ReGen 2.0 documentation shell; edit this explicit source and run build-kit.mjs. Preserve upstream geometry and bundled notices.",
+  "source": "Curated published Carbon SVG descriptor children for the ReGen documentation shell; edit this explicit source and run build-kit.mjs. Preserve upstream geometry and bundled notices.",
   "upstream_commit": "571cd549545dd156e11f06fd046eb14efa6a61c3",
   "symbols": [
     {
@@ -11,19 +11,6 @@
           "elem": "path",
           "attrs": {
             "d": "M14 4 12.9 5.1 18.9 11.2 2 11.2 2 12.8 18.9 12.8 12.9 18.9 14 20 22 12z"
-          }
-        }
-      ]
-    },
-    {
-      "id": "carbon-arrow-left",
-      "viewBox": "0 0 32 32",
-      "fill": "currentColor",
-      "content": [
-        {
-          "elem": "path",
-          "attrs": {
-            "d": "M14 26 15.41 24.59 7.83 17 28 17 28 15 7.83 15 15.41 7.41 14 6 4 16 14 26z"
           }
         }
       ]

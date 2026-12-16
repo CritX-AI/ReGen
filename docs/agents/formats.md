@@ -7,7 +7,7 @@ Choose the source and target [profiles](#profiles), then look up the pair in the
 
 TikZ and CeTZ are [diagram rendering targets](diagrams.md#command-and-products), not conversion profiles or LaTeX and Typst readers.
 
-Unless a different build is named, *observed* results refer to one local `regen 2.0.0` run with `json`, `jsonl`, `yaml`, `toml` compiled in. F denotes the forward operation (Serialize) and C the independently selected comparator.
+Run `regen capabilities` to see which profiles and conversions your executable provides. The data examples use `json`, `jsonl`, `yaml` and `toml`. F denotes the forward operation (Serialize) and C the independently selected comparator.
 
 ## Feature and dependency selection
 
@@ -68,7 +68,7 @@ A format outside the core catalog carries its own profile document, bound by its
 - *Observed* in `format-inventory.json` (first four rows): binding version `1.0.0`; media types `application/json`, `application/x-ndjson`, `application/yaml`, `application/toml`. CommonMark ids are read from `Profile::id` in [`crates/regen-formats/src/lib.rs`](../../crates/regen-formats/src/lib.rs); not compiled into the observed build.
 - Frontmatter variants share one frozen composition profile id; each is configured independently before parsing; delimiter content never selects a mode.
 - With `--output` and `--evidence none`, `convert` and `normalize` use the selected reader and writer directly. CSV and JSON Lines stream to CSV, JSON Lines or JSON; a named requirements mapping retains a table instead. The installer verifies the staged product. No evaluator receipt or second host format check is produced.
-- Adapter ids: `regen-formats-<profile id>`, version `2.0.0` (*observed*, for example `regen-formats-toml11`).
+- Adapter IDs take the form `regen-formats-<profile id>`, for example `regen-formats-toml11`. Use the version and digest in the retained implementation record to identify the build.
 
 ## XML and XHTML
 
@@ -237,7 +237,7 @@ A compact run states each unit once and refers to it by index. Keep all five rec
 
 - The report's `convenience.records` reads `compact`; the result schema is `urn:regen:formats:compact-results:1`. The compact carriers of the assurance stages: [compact carriers](assurance.md#compact-carriers).
 - `regen measure` and `regen trace` can read either form. In `/1` metrics, a compact run's `size.record_bytes` has five parts, one per record. The `/2` products omit retained sizes; inspect the [stage members](run-record.md#limits-and-expansion) instead.
-- In the 2.0 interface, profiles without a typed-value address model (CommonMark, the front-matter formats) write per unit at any size. Selecting `--records compact` for them gives `unsupported` with provider code `compact_records`. In 2.1 use `--evidence complete` for retention.
+- Use `--evidence complete` to retain the records. The provider chooses the representation for the selected profile.
 - `format-source-units.json` and `format-output-units.json` are reserved destination names, as the other three, `regen-summary.json` and `regen-evidence.zip` are: `--destination` that is one of them, in any letter case, or whose first directory is one, is refused with `usage`; a deeper directory of such a name is an ordinary path.
 
 ### Unit and location rules
@@ -991,19 +991,6 @@ regen measure --from reqif --to sysml --input projects/satellite/satellite.reqif
 - A measurement or evidence record admits 1,000,000 units per artifact at `bounded` and 4,000,000 at `large`: typed values and the groups of leaves and syntax. A population refusal names the capacity that fits the observed count or advises splitting the artifact.
 - Commands naming a requirements format already default to `--capacity large` (64 MiB per report, 1 GiB accounted memory). Use `--evidence none` for the product without a companion. `roundtrip` still writes its comparison. See [Tuning size limits](../workload-size.md).
 - [ReqIF archives](#reqif) require an exchange-aware command. Markdown content in `needs.json` is not read. You cannot select a version other than `current_version`, a TOML table other than `[needs]` or `identity: foreign-id`.
-
-#### Historical size observations
-
-The 2026-11-11 measurements used a 2.0 release build, `--capacity large` and generated requirements with about 160 characters of text each. The columns show the 2.0 options and the accepted and refused sizes. Full records correspond to `--evidence complete`, which also compresses them, and `--mode quick` to `--evidence none`, which builds less. Neither 2.1 level was measured on these inputs.
-
-| Format | Full records | `--mode quick` | What binds |
-| --- | --- | --- | --- |
-| ReqIF | 16 MiB (18 s, 499 MiB); 20 MiB refused | 40 MiB; 44 MiB refused | Full: the parser's share of memory while units are addressed. Quick: units |
-| RST | 5 MiB (20 s, 482 MiB); 6 MiB refused | 10 MiB; 11.5 MiB refused | Full: parser memory. Quick: units |
-| SysML | 13 MiB (46 s, 1.2 GiB); 14 MiB refused | 13 MiB; 14 MiB refused | Units |
-| JSON | 22 MiB (42 s, 818 MiB); 24 MiB refused | 22 MiB; 24 MiB refused | Units |
-
-The unit count per MiB matters. Generated ReqIF had about 24,000 units per MiB, a pinned DOORS export about 35,000, reaching the full-record limit near 11 MiB. Generated RST had about 92,000 per MiB, the pinned Sphinx-Needs changelog about 170,000. Every format refused 64 MiB in both modes. Under `--capacity bounded`, a 4 MiB ReqIF file converted with full records (4.6 s, 153 MiB) and 16 MiB was refused.
 
 ### Requirements evidence
 

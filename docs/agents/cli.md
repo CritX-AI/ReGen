@@ -499,7 +499,7 @@ Members of `regen.roundtrip/2` (`regen-roundtrip.json`), the same bytes at every
 - `qualification`: `not_claimed`
 - `preformat` (with `--preformat native`): `mode`, `profile`, `original_bytes`, `formatted_output` (`id`, `profile`, `media_type`, `bytes`, `sha256`), `compared_input: "formatted_output"`, `typed_values{kept,total}`, `other_units_excluded`, `stable_when_formatted_again`, `original_relations{FORMAT-values,bytes}`
 
-A `regen.roundtrip/1` comparison of 2.0 also held `request_id` and the two stage reports (`forward`, `inverse`, and `preformat.stage`); in 2.1 the request is in the command's result and the stage reports are in the complete record.
+Read `request_id` from the command result. Use `--evidence complete` to retain the stage reports for the forward conversion, inverse and any preformatting.
 
 `--json` prints the comparison plus `request_id`, `comparison_sha256`, `inventory`, `installation`, `installation_initial`, `evidence`, `run` and `message`. Other dimensions need an [assurance experiment](assurance.md).
 

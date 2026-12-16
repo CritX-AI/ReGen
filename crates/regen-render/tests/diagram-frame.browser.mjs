@@ -618,7 +618,14 @@ export async function panelTransitions(page, url, {full = false} = {}) {
     }
     const n = what === 'opener' ? window.rgdPanel(book, panel).opener : document.getElementById(what);
     if (!n) return null;
-    if (what === 'opener') n.scrollIntoView({block: panel === 'complete source' ? 'center' : 'nearest', behavior:'instant'});
+    if (what === 'opener' && panel === 'complete source') {
+      // Firefox can leave an SVG link outside the clipped drawing when
+      // scrollIntoView moves the article. Pan the actual viewport first.
+      const canvas = n.closest('.rgv-viewport'), box = n.getBoundingClientRect(), port = canvas.getBoundingClientRect();
+      canvas.scrollBy({left: box.left - port.left + (box.width - port.width) / 2,
+        top: box.top - port.top + (box.height - port.height) / 2, behavior:'instant'});
+      canvas.scrollIntoView({block:'center', behavior:'instant'});
+    } else if (what === 'opener') n.scrollIntoView({block:'nearest', behavior:'instant'});
     const r = n.getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2};
   }, {book, panel, what});
   // A cited solution is selected before its digest can open.

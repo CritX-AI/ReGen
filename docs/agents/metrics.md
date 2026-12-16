@@ -5,7 +5,7 @@
 
 To find what a conversion lost, compare coverage with fidelity. A value can reach the target and still change type, spelling or location. Check the format model and conversion rules before interpreting the counts.
 
-*Observed* results refer to the named inputs and local `regen 2.0.0` release builds with the default features and `mcp` unless another build is specified. The [run record contract](run-record.md) describes retention in 2.1.
+Treat *observed* results as examples for the named inputs. To compare builds, keep the input bytes, selected features and comparison relation fixed. The [run record](run-record.md) identifies the executable and the evidence it retained.
 
 ## Reading a metric
 

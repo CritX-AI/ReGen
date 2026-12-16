@@ -23,7 +23,7 @@ ReGen 2.1 pins Rust 1.100.1 for source builds. The [hosted workflow](../../.gith
 
 The [measurement packet](../../examples/transformations/README.md#measurement-files) contains one companion ZIP for each of 22 measurements. Match the producer version and SHA-256 in each manifest to the [build record](../../examples/transformations/measurement-build.json). A match identifies the producer; it does not close the platform matrix.
 
-The [2.0.0 hosted results](../evidence/2.0.0-hosted.json) used Rust 1.100.0. The [command records](../evidence/2.0.0-commands.json) distinguish earlier development runs, including Windows 11, from observations at that release commit. Keep these results with their original builds. See [supported paths](../qualification.md#supported-user-paths) and [qualification limits](../qualification.md#included-without-full-qualification) for the current scope.
+Use the [CI results](https://github.com/CritX-AI/ReGen/actions/workflows/ci.yml) for the commit you are testing. See [supported paths](../qualification.md#supported-user-paths) and [qualification limits](../qualification.md#included-without-full-qualification) for the current scope.
 
 ### Supported user paths
 
@@ -286,7 +286,7 @@ cargo +1.100.1 test --locked --offline -p regen-cli --no-default-features \
 python3 -m unittest discover -s scripts -p test_documentation.py
 ```
 
-`regen-python` runs `test_check_guide_pages`, `test_documentation_cache`, `test_release`, `test_release_workflow`, `test_documentation`, `test_documentation_notices`, `test_asset_sources`, `test_measurement_packet` and two workflow-selection tests in `test_native_ci`; Windows omits the cache and asset-source modules. The other Python modules run by hand. The hosted Linux job is configured to run all twelve groups of `examples/transformations/run.py` and check each file named by the measurements. On Windows and macOS the runner is manual. The local hook installed by `python3 scripts/pre_commit.py --install` checks formatting, lint sites on Linux x86_64, Python, workspace and doc tests, and the default CLI smoke test.
+Before the Rust builds, CI runs `test_run_evidence`, `test_check_guide_pages`, `test_release`, `test_release_workflow` and two workflow-selection tests in `test_native_ci`. After building the default CLI, `regen-python` runs `test_documentation_cache`, `test_documentation`, `test_documentation_notices`, `test_asset_sources` and `test_measurement_packet`. Windows omits the cache and asset-source modules. The other Python modules run by hand. The hosted Linux job is configured to run all twelve groups of `examples/transformations/run.py` and check each file named by the measurements. On Windows and macOS the runner is manual. The local hook installed by `python3 scripts/pre_commit.py --install` checks formatting, lint sites on Linux x86_64, Python, workspace and doc tests, and the default CLI smoke test.
 
 #### Inspect the guide in a browser
 

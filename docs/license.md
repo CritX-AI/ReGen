@@ -37,7 +37,7 @@ The reference guide is set in IBM Plex Sans, an unchanged upstream master, and T
 
 ## Icons and adapted design sources
 
-The lineage component and the documentation shell draw icons and pictograms from the [Carbon Design System](https://github.com/carbon-design-system/carbon), Copyright IBM Corp. 2016, 2023, under Apache-2.0, at release v11.119.0. The geometry is unchanged. The [renderer provenance](../crates/regen-render/src/icons.provenance.json) and [documentation shell provenance](../examples/documentation/carbon/provenance.json) list the upstream paths and SHA-256 digests. The shell uses 20 icons and three pictograms. Carbon and IBM are named to state origin. GitHub’s name and logo identify the repository destination only. No trademark right, sponsorship or endorsement is implied.
+The lineage component and the documentation shell draw icons and pictograms from the [Carbon Design System](https://github.com/carbon-design-system/carbon), Copyright IBM Corp. 2016, 2023, under Apache-2.0, at release v11.119.0. The geometry is unchanged. The [renderer provenance](../crates/regen-render/src/icons.provenance.json) and [documentation shell provenance](../examples/documentation/carbon/provenance.json) list the upstream paths and SHA-256 digests. The shell uses 19 icons and three pictograms. Carbon and IBM are named to state origin. GitHub’s name and logo identify the repository destination only. No trademark right, sponsorship or endorsement is implied.
 
 Jan Toennemann `<jt@critx.ai>` holds the rights to the etched plate in the [start-page header](../examples/documentation/landing.html). It is not under Apache-2.0.
 

@@ -226,7 +226,7 @@ The workspace has eleven product packages and one test package. Eight libraries 
 
 ## Status and license
 
-The [installation guide](https://regen.critx.ai/guide/start/#install) identifies the systems tested for 2.0.0. Check the [supported user paths](https://regen.critx.ai/guide/agent-qualification/#supported-user-paths) and [read the assurance case](https://regen.critx.ai/guide/qualification/#read-the-assurance-case) to see which results apply to your build.
+Use the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) and check `regen --version`. The [installation guide](https://regen.critx.ai/guide/start/#install) lists the targets for ReGen 2.1. See [supported workflows](https://regen.critx.ai/guide/agent-qualification/#supported-user-paths) and the [assurance case](https://regen.critx.ai/guide/qualification/#read-the-assurance-case) for the checks that apply to your build.
 
 Code and documentation are [Apache-2.0](LICENSE) with a [NOTICE](NOTICE). The ReGen artwork, fonts and third-party material keep their own terms: see [Licenses and notices](https://regen.critx.ai/guide/license/).
 

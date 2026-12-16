@@ -455,9 +455,8 @@ command, then reload the generated document. The **entire output directory** is
 replaced. Text interpolation remains escaped; this example needs no raw-HTML
 trust. If you add includes or imports, supply each prerequisite by its exact
 logical name with `--source NAME=FILE`; files are not discovered automatically.
-Both commands require a source-built CLI with `site`; these instructions do not
-assume a published 2.0 registry release. The explicit `site-build` and library APIs
-remain available.
+Both commands require the `site` feature, included in the default CLI build.
+The explicit `site-build` command and library APIs remain available.
 
 ### Reuse a report composition
 

@@ -5,7 +5,7 @@
 
 Use the [operation table](#operations) to find the command and tool for a task. To compare their records, give both interfaces the same bytes, artifact names, parameters and view.
 
-*Observed*: a `regen 2.0.0` build with the default features. [`crates/regen-cli/tests/skills.rs`](../../crates/regen-cli/tests/skills.rs) runs every example in [Examples, both ways](#examples-both-ways) through the command and through the server, and holds the table of operations to the capability record.
+[`crates/regen-cli/tests/skills.rs`](../../crates/regen-cli/tests/skills.rs) runs every example in [Examples, both ways](#examples-both-ways) through the command and through the server, and holds the table of operations to the capability record.
 
 ## One operation, three ways in
 

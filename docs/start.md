@@ -11,15 +11,15 @@ regen convert --from json --to toml --input input.json --output out
 
 Install a [prebuilt executable](#install-a-prebuilt-executable), unpack a [release archive](#install-from-an-archive) or run the [Linux container](#run-the-container). To select individual features, [build `regen-cli` with Cargo](#build-with-cargo).
 
-For ReGen 2.1, check the [platform targets and outstanding release checks](agents/qualification.md#build-checks). The table records the 2.0.0 baseline. It does not establish which systems can run a 2.1 archive.
+Choose the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) for your system. Run `regen --version` to check which executable your shell finds. This guide describes ReGen 2.1.
 
-| Rust target | Systems tested for ReGen 2.0.0 (Rust 1.100.0) | Library requirements of the 2.0.0 archive |
+| System | Archive target | Release check |
 | --- | --- | --- |
-| `x86_64-unknown-linux-gnu` | Linux x86_64 with glibc 2.44 | The 2.0.0 executable imports symbols through `GLIBC_2.39` and needs `libc.so.6`, `libm.so.6` and `libgcc_s.so.1`. The release check allows no symbol newer than `GLIBC_2.41`. |
-| `x86_64-pc-windows-msvc` | Windows 11 x64 (build 26200 baseline); hosted checks on Windows Server 2025 x64 (build 26100) | No separate library floor recorded. |
-| `aarch64-apple-darwin` | macOS 27 on Apple silicon | No separate library floor recorded. |
+| Windows on x64 | `x86_64-pc-windows-msvc` | Windows 11 build 26200 or later. Hosted CI runs on Windows Server 2025, not Windows 11. |
+| macOS on Apple silicon | `aarch64-apple-darwin` | macOS 27. |
+| Linux on x86-64 | `x86_64-unknown-linux-gnu` | Linux with glibc 2.44. The archive check rejects imports newer than `GLIBC_2.41`. |
 
-The symbol floor describes imports, not additional tested systems. See [archive checks](agents/qualification.md#build-checks).
+See the [platform checks](agents/qualification.md#current-status) for the difference between a CI run and a check of the released archive.
 
 ### Build with Cargo
 
@@ -65,9 +65,9 @@ Install [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), then run
 
 ### Install from an archive
 
-1. Download the full build for your target and `SHA256SUMS` from the [release](https://github.com/CritX-AI/ReGen/releases/tag/v2.1.0).
+1. Download the full build for your target and `SHA256SUMS` from the [latest release](https://github.com/CritX-AI/ReGen/releases/latest).
 2. Compare the digest for your archive with its line in `SHA256SUMS`. Run `sha256sum FILE` on Linux, `shasum -a 256 FILE` on macOS or `Get-FileHash FILE -Algorithm SHA256` in PowerShell, replacing `FILE` with the archive name.
-3. If the digests match, unpack the archive and open the `regen-2.1.0-TARGET` directory. The macOS executable is not signed or notarized. For a quarantined browser download, run `xattr -d com.apple.quarantine regen` in the unpacked directory after checking the digest.
+3. If the digests match, unpack the archive and open the `regen-VERSION-TARGET` directory for your download. The macOS executable is not signed or notarized. For a quarantined browser download, run `xattr -d com.apple.quarantine regen` in the unpacked directory after checking the digest.
 4. Add that directory to `PATH` with `export PATH="$PWD:$PATH"` or, in PowerShell, `$env:Path = "$PWD;$env:Path"`. Run `regen --version`.
 
 ### Run the container

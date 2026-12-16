@@ -5,7 +5,7 @@
     "title": "ReGen 2.1 conversion and delivery assurance case",
     "subject": "ReGen 2.1: conversion, rendering, record selection and installation for the selected fixtures and profiles",
     "root_goal": "G1",
-    "revision": {"number": 21, "predecessor_sha256": "sha256:68d99e5ca31503c9ca15e4254af671ea50bbe6a93a25712dc0b1cadc60ebc37c"},
+    "revision": {"number": 22, "predecessor_sha256": "sha256:fa7e5682d97b42697c7f53f554def547f8ce33c9aef50911b720575172f97202"},
     "modules": []
   },
   "nodes": [
@@ -53,7 +53,7 @@
       "status": "supported", "undeveloped": false, "uninstantiated": false,
       "evidence": {
         "path": "docs/qualification.md",
-        "sha256": "sha256:3164e492bc4919abbb0b15c60d313c0689b1b97ff399f5357333c788e0f21ef8",
+        "sha256": "sha256:cfd3c60b04a1538cba4b119b84e2bd9149f7091d2c27e1ea84a3a18c56f7f256",
         "kind": "design", "dimension": "evidence_linked", "class": "design_record"
       }
     },
@@ -247,7 +247,7 @@
       "status": "supported", "undeveloped": false, "uninstantiated": false,
       "evidence": {
         "path": "docs/agents/operations.md",
-        "sha256": "sha256:4d5add44b22e337dee3c22c59317e3bbb93c0d575733e1c58e5910c28de0a2b6",
+        "sha256": "sha256:b39bdf7bde6874f55ed82671276734a0107754aa489f834b6dd290da82742db5",
         "kind": "design", "dimension": "evidence_linked", "class": "design_record"
       }
     },
@@ -277,7 +277,7 @@
       "status": "supported", "undeveloped": false, "uninstantiated": false,
       "evidence": {
         "path": "docs/agents/documentation.md",
-        "sha256": "sha256:a2cd6aa4617cf249202f5a07c07f13349dcb715ad5de9b19758f2278573adadc",
+        "sha256": "sha256:7d7503f30c4b67043dfe00e2a48018c6ce4f30c2cc9f6b1b3753fd3b40024df5",
         "kind": "design", "dimension": "evidence_linked", "class": "design_record"
       }
     },

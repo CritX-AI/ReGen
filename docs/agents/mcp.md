@@ -7,7 +7,7 @@ Register `regen mcp` to convert supplied bytes or measure an adapter's output. I
 
 The server exposes each operation of [`regen capabilities`](interfaces.md#operations) that names a Model Context Protocol tool. For the same bytes, names, parameters and view, a tool returns the record its command prints or installs, or the refusal the command prints with `--json`. See [Commands, MCP tools and skills](interfaces.md) for paired examples.
 
-*Observed*: one local `regen 2.0.0` build with the default features; every quoted message was sent to it or printed by it.
+Read `serverInfo.version` in the response to identify the running server. It can differ from the `regen` on your shell’s `PATH`.
 
 ## Build and register
 
@@ -163,12 +163,12 @@ The agent supplies the six artifacts as bytes and asks for the full metrics reco
 ```text
 > {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"regen_measure","arguments":{"from":"ini","to":"json","source":{"content":"; Service settings\n[server]\nhost = example.org\nport = 8080\ndebug = true\n\n[paths]\nroot = /srv/www\nnote =\n"},"candidate":{"content":"{\"server\":{\"host\":\"example.org\",\"port\":8080,…"},"source_elements":{"content":"…"},"rules":{"content":"…"},"rule_trace":{"content":"…"},"source_model":{"content":"…"},"detail":"full"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
 
-< {"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"regen","title":"ReGen","version":"2.0.0"}},"content":[{"type":"text","text":"{\"format\":\"regen.transformation-metrics/1\",\"i…"}],"structuredContent":{"format":"regen.transformation-metrics/1","id":"convert",…},"isError":false}}
+< {"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"regen","title":"ReGen","version":"2.1.0"}},"content":[{"type":"text","text":"{\"format\":\"regen.transformation-metrics/2\",\"i…"}],"structuredContent":{"format":"regen.transformation-metrics/2","id":"convert",…},"isError":false}}
 ```
 
-`…` marks shortened members. The artifacts are the files under `examples/transformations/inputs/ini/`. The request is 8,294 bytes; a server started with `--root` on `examples/transformations/` takes the same call as six paths in 549 bytes.
+`…` marks shortened members. The artifacts are under `examples/transformations/inputs/ini/`. Start the server with `--root` set to the absolute path of `examples/transformations/` to pass the six paths instead of their contents.
 
-The full response is 28,295 bytes. Its structured content matches `regen-metrics.json` byte for byte when `regen measure` uses the same files under the server's names. Without `detail` the summary returns every number below in 11,751 bytes. Selecting `select: ["metric:coverage.", "metric:exercise."]` takes 5,905 bytes.
+With `detail: "full"`, the structured content matches `regen-metrics.json` byte for byte when `regen measure` uses the same files and artifact names. Omit `detail` for the summary, or use `select: ["metric:coverage.", "metric:exercise."]` to request just coverage and rule exercise.
 
 ### Interpret counts over a supplied list
 
@@ -212,7 +212,7 @@ name = "api"
 port = "8443"
 ```
 
-With `from: json`, `to: toml`, that `source` and that `candidate`, `regen_measure` returns a summary of 7,695 bytes (22,511 with `detail: "full"`). The record includes:
+With `from: json`, `to: toml`, that `source` and that `candidate`, `regen_measure` reports the missing value and the change in type. The record includes:
 
 ```text
 coverage.scalars     4 of 5 scalar values       [observation, input, host]
