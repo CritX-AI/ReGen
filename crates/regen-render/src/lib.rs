@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
-//! Source-observed documents and optional pure site assembly; no ambient discovery.
+//! Render a report from a template and data, assemble a site or draw a diagram from a structured description.
+//!
+//! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
+//! with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
+#[cfg(feature = "html")]
+pub mod compact;
 pub mod encode;
 mod evidence;
 #[cfg(feature = "fonts")]

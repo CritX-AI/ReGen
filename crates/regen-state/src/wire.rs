@@ -37,14 +37,18 @@ pub struct Identity {
     pub command_schema: BindingStorage,
     pub projection_schema: BindingStorage,
     pub snapshot_schema: BindingStorage,
-    pub source: BytesIdentity,
-    pub toolchain: BindingStorage,
-    pub native_provider: BindingStorage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<BytesIdentity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toolchain: Option<BindingStorage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_provider: Option<BindingStorage>,
     #[serde(deserialize_with = "required_nullable")]
     pub wasm_module: Option<BytesIdentity>,
     pub abi: String,
     pub numeric_policy: BindingStorage,
-    pub dependency_inventory: BytesIdentity,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dependency_inventory: Option<BytesIdentity>,
 }
 impl Identity {
     pub fn from_view(value: &ModelIdentity<'_>) -> Result<Self> {
@@ -59,18 +63,27 @@ impl Identity {
             command_schema: binding(value.command_schema)?,
             projection_schema: binding(value.projection_schema)?,
             snapshot_schema: binding(value.snapshot_schema)?,
-            source: bytes(value.source),
-            toolchain: binding(value.toolchain)?,
-            native_provider: binding(value.native_provider)?,
+            source: value.source.map(bytes),
+            toolchain: value.toolchain.map(binding).transpose()?,
+            native_provider: value.native_provider.map(binding).transpose()?,
             wasm_module: value.wasm_module.map(bytes),
             abi: value.abi.as_str().to_owned(),
             numeric_policy: binding(value.numeric_policy)?,
-            dependency_inventory: bytes(value.dependency_inventory),
+            dependency_inventory: value.dependency_inventory.map(bytes),
         };
         identity.validate()?;
         Ok(identity)
     }
     pub fn with_view<T>(&self, f: impl FnOnce(&ModelIdentity<'_>) -> T) -> Result<T> {
+        fn optional<T>(
+            value: Option<&BindingStorage>,
+            f: impl FnOnce(Option<&Binding<'_>>) -> T,
+        ) -> T {
+            match value {
+                Some(b) => b.with_view(|v| f(Some(v))),
+                None => f(None),
+            }
+        }
         self.validate()?;
         // Stack-backed sibling views avoid a deeply nested callback expression and any clones.
         let bindings = [
@@ -79,28 +92,37 @@ impl Identity {
             &self.command_schema,
             &self.projection_schema,
             &self.snapshot_schema,
-            &self.toolchain,
-            &self.native_provider,
             &self.numeric_policy,
         ];
         let ids = bindings.map(|binding| Id(binding.id()));
         let versions = bindings.map(|binding| Version(binding.version()));
         let digests = bindings.map(|binding| Digest(binding.digest()));
-        let views: [Binding<'_>; 8] = std::array::from_fn(|i| Binding {
+        let views: [Binding<'_>; 6] = std::array::from_fn(|i| Binding {
             id: &ids[i],
             version: &versions[i],
             sha256: &digests[i],
         });
-        let source_digest = Digest(&self.source.sha256);
-        let source = ByteBinding {
-            sha256: &source_digest,
-            bytes: self.source.bytes,
-        };
-        let dependency_digest = Digest(&self.dependency_inventory.sha256);
-        let dependency_inventory = ByteBinding {
-            sha256: &dependency_digest,
-            bytes: self.dependency_inventory.bytes,
-        };
+        let source_digest = self.source.as_ref().map(|b| Digest(b.sha256.as_str()));
+        let source = self
+            .source
+            .as_ref()
+            .zip(source_digest.as_ref())
+            .map(|(b, sha256)| ByteBinding {
+                sha256,
+                bytes: b.bytes,
+            });
+        let dependency_digest = self
+            .dependency_inventory
+            .as_ref()
+            .map(|b| Digest(b.sha256.as_str()));
+        let dependency_inventory = self
+            .dependency_inventory
+            .as_ref()
+            .zip(dependency_digest.as_ref())
+            .map(|(b, sha256)| ByteBinding {
+                sha256,
+                bytes: b.bytes,
+            });
         let wasm_digest = self
             .wasm_module
             .as_ref()
@@ -113,19 +135,23 @@ impl Identity {
                     sha256,
                     bytes: bytes.bytes,
                 });
-        Ok(f(&ModelIdentity {
-            model: &views[0],
-            state_schema: &views[1],
-            command_schema: &views[2],
-            projection_schema: &views[3],
-            snapshot_schema: &views[4],
-            source: &source,
-            toolchain: &views[5],
-            native_provider: &views[6],
-            wasm_module: wasm_module.as_ref(),
-            abi: ModelIdentityAbi,
-            numeric_policy: &views[7],
-            dependency_inventory: &dependency_inventory,
+        Ok(optional(self.toolchain.as_ref(), |toolchain| {
+            optional(self.native_provider.as_ref(), |native_provider| {
+                f(&ModelIdentity {
+                    model: &views[0],
+                    state_schema: &views[1],
+                    command_schema: &views[2],
+                    projection_schema: &views[3],
+                    snapshot_schema: &views[4],
+                    source: source.as_ref(),
+                    toolchain,
+                    native_provider,
+                    wasm_module: wasm_module.as_ref(),
+                    abi: ModelIdentityAbi,
+                    numeric_policy: &views[5],
+                    dependency_inventory: dependency_inventory.as_ref(),
+                })
+            })
         }))
     }
     pub fn validate(&self) -> Result<()> {
@@ -135,21 +161,31 @@ impl Identity {
             &self.command_schema,
             &self.projection_schema,
             &self.snapshot_schema,
-            &self.toolchain,
-            &self.native_provider,
             &self.numeric_policy,
-        ] {
+        ]
+        .into_iter()
+        .chain(self.toolchain.iter())
+        .chain(self.native_provider.iter())
+        {
             binding.validate()?;
         }
-        for bytes in [&self.source, &self.dependency_inventory]
-            .into_iter()
+        for bytes in self
+            .source
+            .iter()
+            .chain(self.dependency_inventory.iter())
             .chain(self.wasm_module.iter())
         {
             if !regen_core::valid_digest(&bytes.sha256) || bytes.bytes > 2_147_483_648 {
                 return Err(mismatch());
             }
         }
-        if self.abi != "regen.model.linear-memory/1" {
+        if self.abi != "regen.model.linear-memory/1"
+            || (self.wasm_module.is_none()
+                && (self.source.is_none()
+                    || self.dependency_inventory.is_none()
+                    || self.native_provider.is_none()
+                    || self.toolchain.is_none()))
+        {
             return Err(mismatch());
         }
         Ok(())

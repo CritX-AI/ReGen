@@ -8,6 +8,8 @@
 //! reordered or dropped; text a tokenizer cannot place keeps its position as
 //! `tk-err`. This is presentation only: it validates, parses and executes nothing.
 
+mod powershell;
+
 /// The shared token palette for the classes below: a host links it and sets the
 /// seven `--tk-*` colours it names.
 pub const STYLESHEET: &str = include_str!("syntax/tokens.css");
@@ -26,6 +28,7 @@ pub enum Language {
     Toml,
     Yaml,
     Shell,
+    PowerShell,
     Console,
     Rust,
     Html,
@@ -39,11 +42,12 @@ pub enum Language {
     Ini,
 }
 impl Language {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Json,
         Self::Toml,
         Self::Yaml,
         Self::Shell,
+        Self::PowerShell,
         Self::Console,
         Self::Rust,
         Self::Html,
@@ -69,6 +73,7 @@ impl Language {
             "toml" => Self::Toml,
             "yaml" | "yml" => Self::Yaml,
             "sh" | "bash" | "shell" => Self::Shell,
+            "powershell" | "pwsh" | "ps1" => Self::PowerShell,
             "console" => Self::Console,
             "rust" | "rs" => Self::Rust,
             "html" => Self::Html,
@@ -95,6 +100,7 @@ impl Language {
             "application/json" => Self::Json,
             "application/toml" => Self::Toml,
             "application/yaml" | "text/yaml" => Self::Yaml,
+            "text/x-powershell" | "application/x-powershell" => Self::PowerShell,
             "text/html" => Self::Html,
             "text/x-tera" => Self::Tera,
             "text/x-python" | "text/x-script.python" => Self::Python,
@@ -113,6 +119,7 @@ impl Language {
             Self::Toml => "toml",
             Self::Yaml => "yaml",
             Self::Shell => "sh",
+            Self::PowerShell => "powershell",
             Self::Console => "console",
             Self::Rust => "rust",
             Self::Html => "html",
@@ -248,6 +255,7 @@ pub fn highlight(language: Language, source: &str) -> Option<String> {
         Language::Toml => toml(&mut sink),
         Language::Yaml => yaml(&mut sink),
         Language::Shell => Shell::new().lex(&mut sink, 0, source.len()),
+        Language::PowerShell => powershell::lex(&mut sink),
         Language::Console => console(&mut sink),
         Language::Rust => rust(&mut sink),
         Language::Html | Language::Tera => html(&mut sink),

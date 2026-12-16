@@ -1,5 +1,13 @@
 /target/
 /release-artifacts/
+/.dd-12/
+/.test-chain-nextest/
+/extensions/regen-inspector/target/
+# Local Impeccable context and generated design assets
+/PRODUCT.md
+/DESIGN.md
+/.impeccable/
+/.impeccable.md
 # Credentials and build output
 .env
 .env.*

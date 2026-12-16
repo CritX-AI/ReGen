@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Opt-in descriptive names, never byte authority or a filesystem grant.
 use crate::{AcceptedGeneration, assurance::metadata::InventoryStorage, control};
-use regen_core::{Result, contracts::*};
+use regen_core::{
+    Result,
+    contracts::*,
+    site_accounting::{self as accounting, admit_count},
+};
 use std::collections::BTreeSet;
 
 /// Call only after every Report has passed the selected result schema. This
@@ -36,30 +40,49 @@ pub(crate) fn finalize(
         .iter()
         .filter(|a| a.kind != "report")
         .count();
-    if inventory.entries.len() != expected
-        || inventory.entries.len() as u64 > limits.outputs
-        || (inventory.entries.len() as u64).saturating_mul(4096) > limits.memory_bytes / 8
-    {
+    admit_count(
+        "output-metadata entries",
+        inventory.entries.len() as u64,
+        limits,
+        |candidate| candidate.outputs,
+    )?;
+    if inventory.entries.len() != expected {
         return Err(control::protocol(
             "output-metadata must cover exactly primary/support outputs",
         ));
     }
     let mut seen = BTreeSet::new();
     let mut finalized = Vec::with_capacity(inventory.entries.len());
+    let mut metadata_bytes = 0u64;
     for entry in inventory.entries {
         entry
             .artifact
             .validate()
             .map_err(|e| control::protocol(e.message))?;
+        let strings = entry.artifact.with_view(accounting::artifact_strings);
+        metadata_bytes = metadata_bytes.saturating_add(accounting::snapshot_entry_charge(
+            (2 * size_of::<(usize, regen_core::ArtifactStorage)>() + size_of::<String>()) as u64,
+            strings + entry.artifact.id().len() as u64,
+        ));
+        admit_count(
+            "output inventory metadata bytes",
+            metadata_bytes,
+            limits,
+            accounting::snapshot_share,
+        )?;
         if !seen.insert(entry.artifact.id().to_owned()) {
             return Err(control::protocol("duplicate output-metadata identity"));
         }
-        let index = generation
-            .outputs
-            .iter()
-            .position(|a| a.kind != "report" && a.metadata.id() == entry.artifact.id())
+        let (index, actual) = generation
+            .output_position(entry.artifact.id())
+            .and_then(|index| {
+                generation
+                    .outputs
+                    .get(index)
+                    .map(|artifact| (index, artifact))
+            })
+            .filter(|(_, artifact)| artifact.kind != "report")
             .ok_or_else(|| control::protocol("foreign output-metadata identity"))?;
-        let actual = &generation.outputs[index];
         let kind_matches = matches!(
             (actual.kind.as_str(), entry.kind),
             ("primary_required", OutputEntryKind::PrimaryRequired)
@@ -136,15 +159,15 @@ mod tests {
     }
     fn observed() -> AcceptedGeneration {
         let custody = regen_core::ByteLedger::new(Limits::bounded().spool_bytes);
-        AcceptedGeneration {
-            request_id: "current".into(),
-            report_maximum: Limits::bounded().report_bytes,
-            outputs: vec![
+        AcceptedGeneration::new(
+            "current".into(),
+            vec![
                 artifact("first", "primary_required", b"false", &custody),
                 artifact("second", "inverse_support", b"false", &custody),
             ],
+            Limits::bounded().report_bytes,
             custody,
-        }
+        )
     }
     fn inventory(generation: &AcceptedGeneration) -> Value {
         let mut value: Value =
@@ -154,17 +177,30 @@ mod tests {
         }
         value
     }
-    fn append(generation: &mut AcceptedGeneration, value: &Value) {
+    fn with_reports(
+        generation: AcceptedGeneration,
+        reports: impl IntoIterator<Item = AcceptedArtifact>,
+    ) -> AcceptedGeneration {
+        let mut outputs = generation.outputs;
+        outputs.extend(reports);
+        AcceptedGeneration::new(
+            generation.request_id,
+            outputs,
+            generation.report_maximum,
+            generation.custody,
+        )
+    }
+
+    fn names_report(generation: &AcceptedGeneration, value: &Value) -> AcceptedArtifact {
         let bytes = serde_json::to_vec(value).unwrap();
-        generation
-            .outputs
-            .push(artifact("names", "report", &bytes, &generation.custody));
+        artifact("names", "report", &bytes, generation.custody())
     }
     #[test]
     fn exact_complete_names_keep_byte_bindings_and_duplicate_labels() {
-        let mut generation = observed();
+        let generation = observed();
         let value = inventory(&generation);
-        append(&mut generation, &value);
+        let names = names_report(&generation, &value);
+        let mut generation = with_reports(generation, [names]);
         let report_digest = generation
             .get("names")
             .unwrap()
@@ -216,10 +252,11 @@ mod tests {
             |v| v["entries"][1]["artifact"]["display_name"] = json!("x".repeat(257)),
         ];
         for mutate in cases {
-            let mut generation = observed();
+            let generation = observed();
             let mut value = inventory(&generation);
             mutate(&mut value);
-            append(&mut generation, &value);
+            let names = names_report(&generation, &value);
+            let mut generation = with_reports(generation, [names]);
             assert!(finalize("current", &mut generation, &Limits::bounded()).is_err());
             for output in &generation.outputs[..2] {
                 output
@@ -239,7 +276,7 @@ mod tests {
     }
     #[test]
     fn only_explicit_unambiguous_report_role_opts_in() {
-        let mut generation = observed();
+        let generation = observed();
         let mut report = artifact(
             "historical",
             "report",
@@ -255,17 +292,18 @@ mod tests {
                 })
             })
             .unwrap();
-        generation.outputs.push(report);
+        let mut generation = with_reports(generation, [report]);
         finalize("current", &mut generation, &Limits::bounded()).unwrap();
-        let mut selected = observed();
+        let selected = observed();
         let value = inventory(&selected);
-        append(&mut selected, &value);
-        selected.outputs.push(artifact(
+        let names = names_report(&selected, &value);
+        let duplicate = artifact(
             "second-names",
             "report",
             &serde_json::to_vec(&value).unwrap(),
-            &selected.custody,
-        ));
+            selected.custody(),
+        );
+        let mut selected = with_reports(selected, [names, duplicate]);
         assert!(finalize("current", &mut selected, &Limits::bounded()).is_err());
         assert!(
             selected.outputs[0]

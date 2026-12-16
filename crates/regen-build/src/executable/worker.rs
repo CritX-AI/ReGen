@@ -415,6 +415,8 @@ mod native {
             &registration.executable,
             &registration.argv,
             &session.files,
+            #[cfg(target_os = "macos")]
+            &session.custody.opened_members,
             session.limits,
             registration.address_space_bytes,
         )?;

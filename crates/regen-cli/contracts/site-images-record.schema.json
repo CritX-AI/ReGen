@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:site-images:record:1",
+  "description": "What the regen-site-images helper made from one recipe: per original its name, oriented size, key and variants, or its refusal.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "recipe", "provider", "originals"],
+  "properties": {
+    "format": {"const": "regen.site-images.record/1"},
+    "recipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "sha256", "variants_sha256"],
+      "properties": {
+        "name": {"type": "string"},
+        "sha256": {"$ref": "#/$defs/Digest"},
+        "variants_sha256": {"$ref": "#/$defs/Digest"}
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["descriptor_sha256", "description"],
+      "properties": {
+        "descriptor_sha256": {"$ref": "#/$defs/Digest"},
+        "description": {"type": "string"}
+      }
+    },
+    "originals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "sha256", "bytes", "key", "width", "height", "variants", "refusal"],
+        "properties": {
+          "name": {"type": "string"},
+          "sha256": {"$ref": "#/$defs/Digest"},
+          "bytes": {"type": "integer", "minimum": 0},
+          "key": {"$ref": "#/$defs/Digest"},
+          "width": {"oneOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
+          "height": {"oneOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "artifact", "width", "height", "media_type", "bytes", "sha256"],
+              "properties": {
+                "name": {"type": "string"},
+                "artifact": {"type": "string"},
+                "width": {"type": "integer", "minimum": 1},
+                "height": {"type": "integer", "minimum": 1},
+                "media_type": {"enum": ["image/jpeg", "image/png"]},
+                "bytes": {"type": "integer", "minimum": 0},
+                "sha256": {"$ref": "#/$defs/Digest"}
+              }
+            }
+          },
+          "refusal": {
+            "oneOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["code", "limit", "observed", "allowed", "message", "remedy"],
+                "properties": {
+                  "code": {"type": "string"},
+                  "limit": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+                  "observed": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+                  "allowed": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+                  "message": {"type": "string"},
+                  "remedy": {"type": "string"}
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "Digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

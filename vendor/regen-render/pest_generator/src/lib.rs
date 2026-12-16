@@ -14,6 +14,8 @@
 )]
 #![warn(missing_docs, rust_2018_idioms, unused_qualifications)]
 #![recursion_limit = "256"]
+//! [ReGen](https://regen.critx.ai/) is published as several crates; this is the library for PEG parser code generation (a pest_generator fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+//!
 //! # pest generator
 //!
 //! This crate generates code from ASTs (which is used in the `pest_derive` crate).

@@ -1,4 +1,6 @@
 #![doc(html_root_url = "https://docs.rs/tera")]
+//! [ReGen](https://regen.critx.ai/) is published as several crates; this is the library for template rendering (a Tera fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+//!
 //! # Tera
 //!
 //! A powerful, fast and easy-to-use template engine for Rust

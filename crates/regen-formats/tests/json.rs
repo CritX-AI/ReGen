@@ -257,3 +257,335 @@ fn borrowed_scalars_and_decoding_capacity_are_accounted_before_exposure() {
         Disposition::LimitExceeded
     );
 }
+
+/// The plain path (DD-21 rule 1): no value count applies, and what protects the parse is its budget.
+fn plain() -> Limits {
+    regen_formats::source::RunPath::Plain.limits(&Limits::bounded())
+}
+/// The refusal of a parse that must refuse, or a stand-in that the assertions after it reject.
+fn refused<T>(result: regen_core::Result<T>) -> regen_core::Error {
+    result
+        .err()
+        .unwrap_or_else(|| regen_core::Error::invalid("accepted", "the document was accepted"))
+}
+/// `count` repetitions of what `item` writes for each index, one after the other.
+fn repeated(count: usize, item: impl Fn(&mut String, usize)) -> String {
+    (0..count).fold(String::new(), |mut text, index| {
+        item(&mut text, index);
+        text
+    })
+}
+
+#[test]
+fn a_plain_parse_counts_no_values_against_the_unit_ceiling() -> regen_core::Result<()> {
+    let input = format!("[{}0]", "0,".repeat(1_000_000));
+    let mut evidence = Limits::bounded();
+    evidence.units = 1_000_000;
+    let error = refused(Document::parse(input.as_bytes(), &evidence));
+    assert_eq!(
+        (error.disposition, error.message.as_str()),
+        (Disposition::LimitExceeded, "JSON value count")
+    );
+    let document = Document::parse(input.as_bytes(), &plain())?;
+    assert_eq!(document.root().array()?.len(), 1_000_001);
+    Ok(())
+}
+
+#[test]
+fn each_refusal_of_the_parser_names_its_limit_and_both_quantities() {
+    use regen_formats::source::take_refusal;
+    let input = format!("[{}0]", "[0],".repeat(10_000));
+    let mut limits = plain();
+    limits.memory_bytes = 64 * 1024;
+    let _ = take_refusal();
+    let error = refused(Document::parse(input.as_bytes(), &limits));
+    assert_eq!(
+        (error.disposition, error.message.as_str()),
+        (Disposition::LimitExceeded, "JSON view storage")
+    );
+    let refusal = take_refusal();
+    assert_eq!(
+        refusal.map(|refusal| (refusal.limit, refusal.allowed)),
+        Some(("memory_bytes", 64 * 1024))
+    );
+    assert!(refusal.is_some_and(|refusal| refusal.observed > refusal.allowed));
+
+    let mut limits = plain();
+    limits.depth = 3;
+    let error = refused(Document::parse(b"[[[[0]]]]", &limits));
+    assert_eq!(error.message, "JSON depth");
+    assert_eq!(
+        take_refusal().map(|refusal| (refusal.limit, refusal.observed, refusal.allowed)),
+        Some(("depth", 4, 3))
+    );
+    assert!(Document::parse(b"[[[0]]]", &limits).is_ok());
+
+    let mut limits = plain();
+    limits.stream_bytes = 3;
+    let error = refused(Document::parse(b"null", &limits));
+    assert_eq!(error.message, "JSON input bytes");
+    assert_eq!(
+        take_refusal().map(|refusal| (
+            refusal.limit,
+            refusal.observed,
+            refusal.allowed,
+            refusal.exact
+        )),
+        Some(("stream_bytes", 4, 3, true))
+    );
+
+    let mut limits = plain();
+    limits.output_bytes = 3;
+    let error = refused(regen_formats::json_support::serialize(
+        b"null",
+        &limits,
+        &regen_core::NeverCancel,
+    ));
+    assert_eq!(error.message, "serialized output bytes");
+    assert_eq!(
+        take_refusal().map(|r| (r.limit, r.observed, r.allowed, r.exact)),
+        Some(("output_bytes", 4, 3, false))
+    );
+}
+
+#[test]
+fn a_parsed_container_holds_exactly_its_children() -> regen_core::Result<()> {
+    let input = br#"[[0],[1,2],{"a":[[3]]},[]]"#;
+    let document = Document::parse(input, &plain())?;
+    let capacity = |node: &regen_formats::json::Node<'_>| match &node.kind {
+        Kind::Array(values) => values.capacity(),
+        Kind::Object(members) => members.capacity(),
+        _ => usize::MAX,
+    };
+    assert_eq!(
+        document
+            .root()
+            .array()?
+            .iter()
+            .map(capacity)
+            .collect::<Vec<_>>(),
+        [1, 2, 1, 0]
+    );
+    // What is charged is what is held: the input, the root's allowance and the exact containers.
+    let node = size_of::<regen_formats::json::Node<'_>>() as u64;
+    let member = size_of::<regen_formats::json::Member<'_>>() as u64;
+    assert_eq!(
+        document.storage_bytes(),
+        input.len() as u64 + 64 + node + 4 * node + node + 2 * node + member + node + node
+    );
+    Ok(())
+}
+
+#[test]
+fn duplicate_members_of_a_wide_object_are_refused_where_they_occur() {
+    use std::fmt::Write as _;
+    for width in [3, 16, 17, 100, 5_000] {
+        let mut input = String::from("{");
+        input.push_str(&repeated(width, |text, i| {
+            let _ = write!(text, "\"k{i}\":{i},");
+        }));
+        let duplicate = input.len();
+        input.push_str("\"k1\":0}");
+        let error = refused(Document::parse(input.as_bytes(), &plain()));
+        assert_eq!(error.code, "duplicate_key", "{width}");
+        assert_eq!(error.message, "duplicate object member \"k1\"", "{width}");
+        assert_eq!(error.offset, Some(duplicate as u64), "{width}");
+        // Escaped spellings of one name are one name.
+        let escaped = input.replace("\"k1\":0}", "\"k\\u0031\":0}");
+        assert_eq!(
+            refused(Document::parse(escaped.as_bytes(), &plain())).code,
+            "duplicate_key"
+        );
+        let distinct = input.replace("\"k1\":0}", "\"k1x\":0}");
+        assert!(Document::parse(distinct.as_bytes(), &plain()).is_ok());
+    }
+}
+
+#[test]
+fn strings_with_long_runs_end_and_fail_where_they_did() -> regen_core::Result<()> {
+    let long = "x".repeat(200_000);
+    let input = format!("[\"{long}\",\"a\\nb\"]");
+    let document = Document::parse(input.as_bytes(), &plain())?;
+    let values = document
+        .root()
+        .array()?
+        .iter()
+        .map(regen_formats::json::Node::string)
+        .collect::<regen_core::Result<Vec<_>>>()?;
+    assert_eq!(values, [long.as_str(), "a\nb"]);
+    for (input, message, at) in [
+        (format!("\"{long}"), "unterminated string", long.len() + 1),
+        (
+            format!("\"{long}\u{1}\""),
+            "unescaped control in string",
+            long.len() + 2,
+        ),
+        (format!("\"{long}\\x\""), "invalid escape", long.len() + 3),
+        (
+            format!("\"{long}\\u12g4\""),
+            "invalid Unicode escape",
+            long.len() + 5,
+        ),
+    ] {
+        let error = refused(Document::parse(input.as_bytes(), &plain()));
+        assert_eq!(error.message, message);
+        assert_eq!(error.offset, Some(at as u64), "{message}");
+    }
+    Ok(())
+}
+
+/// Valid and invalid documents for comparing the streamed reader with the parsed tree.
+fn streamed_cases() -> Vec<String> {
+    use std::fmt::Write as _;
+    let long = "y".repeat(70_000);
+    let members = repeated(40, |text, i| {
+        let _ = write!(text, "\"k{i}\":{i},");
+    });
+    [
+        "null",
+        " true ",
+        "false",
+        "0",
+        "-0.5e+3",
+        "\"a\\u00e9\\ud83d\\ude00\\n\"",
+        "[]",
+        "{}",
+        "[1,[2,[3,{}]],{\"a\":{\"b\":[null]}}]",
+        "{\"a\":1,\"b\":{\"a\":2},\"c\":[{\"a\":3}]}",
+        "{\"a\":1,\"a\":2}",
+        "{\"a\":{\"x\":1,\"x\":2}}",
+        "{\"k\\u0031\":1,\"k1\":2}",
+        "[1,]",
+        "{\"a\":1,}",
+        "01",
+        "1.",
+        "1e+",
+        "NaN",
+        "//x\nnull",
+        "true false",
+        "[1 2]",
+        "{\"a\" 1}",
+        "{1:2}",
+        "\"\\x\"",
+        "\"\\u12g4\"",
+        "\"\u{1}\"",
+        "\"\\ud800\"",
+        "\"\\udc00\"",
+        "[",
+        "{",
+        "\"",
+        "",
+        " ",
+        "[[[[[[[[[[0]]]]]]]]]]",
+        "\u{feff}null",
+        "\"\\ud800\\u0041\"",
+    ]
+    .iter()
+    .map(|case| (*case).to_owned())
+    .chain([
+        format!("[\"{long}\",\"{long}\\t\"]"),
+        format!("{{{members}\"k7\":0}}"),
+        format!("{{{members}\"k77\":0}}"),
+    ])
+    .collect()
+}
+
+/// The check without a tree and the normalization written as it is read accept and refuse exactly what the
+/// parser does, with the same diagnostic at the same offset, and write what the tree writes.
+#[test]
+fn the_streamed_check_and_normalization_agree_with_the_parsed_tree() {
+    let cases = streamed_cases();
+    let mut deep = plain();
+    deep.depth = 5;
+    let mut counted = Limits::bounded();
+    counted.units = 6;
+    let key = |error: &regen_core::Error| {
+        (
+            error.disposition,
+            error.code,
+            error.message.clone(),
+            error.offset,
+        )
+    };
+    for limits in [plain(), deep, counted] {
+        for case in &cases {
+            let parsed = Document::parse(case.as_bytes(), &limits).and_then(|document| {
+                let mut output = Vec::new();
+                Value::Source(document.root()).write_json(&mut output, limits.output_bytes)?;
+                Ok(output)
+            });
+            let checked =
+                regen_formats::json::check(case.as_bytes(), &limits, &regen_core::NeverCancel);
+            let normalized = regen_formats::json_support::serialize(
+                case.as_bytes(),
+                &limits,
+                &regen_core::NeverCancel,
+            );
+            match &parsed {
+                Ok(output) => {
+                    assert!(checked.is_ok(), "{case:?}: {checked:?}");
+                    assert_eq!(normalized.as_ref().ok(), Some(output), "{case:?}");
+                }
+                Err(error) => {
+                    assert_eq!(
+                        checked.err().as_ref().map(key),
+                        Some(key(error)),
+                        "{case:?}"
+                    );
+                    assert_eq!(
+                        normalized.err().as_ref().map(key),
+                        Some(key(error)),
+                        "{case:?}"
+                    );
+                }
+            }
+        }
+    }
+    // Output beyond its limit is refused only once the document was read whole: a later syntax error
+    // is still the refusal.
+    let mut limits = plain();
+    limits.output_bytes = 8;
+    let serialize = |input: &[u8]| {
+        refused(regen_formats::json_support::serialize(
+            input,
+            &limits,
+            &regen_core::NeverCancel,
+        ))
+        .message
+    };
+    assert_eq!(serialize(b"[1,2,3,4,5,6]"), "serialized output bytes");
+    assert_eq!(serialize(b"[1,2,3,4,5,6,]"), "expected JSON value");
+}
+
+/// One object of a million distinct members is read within the budget, and a duplicate after them is refused
+/// at its own position with the same message: names are compared through a set once there are more than
+/// sixteen.
+#[test]
+fn an_object_of_a_million_members_is_read_and_its_late_duplicate_refused() -> regen_core::Result<()>
+{
+    use std::fmt::Write as _;
+    let members = repeated(1_000_000, |text, i| {
+        let _ = write!(text, "\"f{i}\":{i},");
+    });
+    let started = std::time::Instant::now();
+    let input = format!("{{{members}\"last\":0}}");
+    let document = Document::parse(input.as_bytes(), &plain())?;
+    assert_eq!(document.root().object()?.len(), 1_000_001);
+    assert!(
+        regen_formats::json::check(input.as_bytes(), &plain(), &regen_core::NeverCancel).is_ok()
+    );
+    let duplicate = format!("{{{members}\"f999999\":0}}");
+    for error in [
+        refused(Document::parse(duplicate.as_bytes(), &plain())),
+        refused(regen_formats::json::check(
+            duplicate.as_bytes(),
+            &plain(),
+            &regen_core::NeverCancel,
+        )),
+    ] {
+        assert_eq!(error.message, "duplicate object member \"f999999\"");
+        assert_eq!(error.offset, Some(members.len() as u64 + 1));
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(60));
+    Ok(())
+}

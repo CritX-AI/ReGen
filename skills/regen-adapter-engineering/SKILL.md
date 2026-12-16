@@ -6,59 +6,49 @@ license: Apache-2.0
 
 # ReGen adapter engineering
 
-Engineer one bounded adapter against the existing public ReGen interfaces, then measure what it carries on a frozen set of cases. Introduce no other registry, universal data IR, plugin SDK, discovery service or qualification framework; no CritX product, account or model service is a prerequisite.
+Start with one input, its expected output and a refusal that matters to the caller. Check the selected build's readers, direct conversions and chains before adding a format or accepting an external candidate.
 
 ## Interfaces
 
 | Operation | Command | Tool |
 | --- | --- | --- |
-| Formats and conversions this build reads | `regen capabilities` | `regen_capabilities` |
-| Model of a format this build declares | `regen model --format FORMAT` | `regen_model` |
-| Check a candidate model and an element list | `regen model --check MODEL.json --elements LIST.json --input FILE` | `regen_model` with `candidate`, `elements`, `source` |
-| Analyse a candidate rule table | `regen rules --check TABLE.json --source-model FILE` | `regen_rules` with `candidate` |
-| Measure one candidate output | `regen measure --from A --to B --input FILE --candidate FILE --output DIR` | `regen_measure` with `candidate` |
-| Measure a frozen set of cases | `regen measure --from A --to B --cases CASES.json --output DIR` | `regen_measure_set` |
+| Capabilities | `regen capabilities` | `regen_capabilities` |
+| Model | `regen model --format FORMAT` | `regen_model` |
+| Model | `regen model --check MODEL.json --elements LIST.json --input FILE` | `regen_model` with `candidate`, `elements`, `source` |
+| Rules | `regen rules --check TABLE.json --source-model FILE` | `regen_rules` with `candidate` |
+| Measure | `regen measure --from A --to B --input FILE --candidate FILE --output DIR` | `regen_measure` with `candidate` |
+| Measure | `regen measure --from A --to B --cases CASES.json --output DIR` | `regen_measure_set` |
 | Trace one case | `regen trace --from A --to B --input FILE --candidate FILE` | `regen_trace` |
-| Observe a compiled package's descriptors | `regen compiled-descriptor --root DIR --package FILE` | None: it reads a package path on the host |
-| Encode an executable adapter's closure | `regen executable-identity --root DIR --registration FILE --adapter-descriptor FILE` | None: it binds a local executable the owner supplied, a choice made at planning |
+| Compiled-descriptor | `regen compiled-descriptor --root DIR --package FILE` | None: local files |
+| Executable-identity | `regen executable-identity --root DIR --registration FILE --adapter-descriptor FILE` | None: local files |
 
 Use the tool when the session offers it and either the server has a root or the bytes are small enough to supply exactly: at most 8 KiB of text a model retypes. Otherwise run the command by the path the workspace selects. Both return the same record. A file that will be bound as evidence is written by a command, never retyped by a model. Expect the command when the output exceeds 64 KiB or the record exceeds `max_result_bytes`.
 
-A server started with `regen mcp --root ABS` reads `{"file": PATH}` under that root, so a round of the loop costs paths. With supplied bytes it names each artifact by its role (`input`, `candidate`, `reference`). Executable adapters need a build with the feature `executable` (`executable_unavailable`, exit 3, otherwise) and are never reached through the server.
-
 ## Fail closed
 
-- Stop on a missing, rebound or reparsed original; a caller-asserted hash; an undeclared resource, schema or output; a limit admitted after allocation; a failure replaced by success, repaired data or an empty output.
-- Keep missing, null, false, zero, empty, duplicate occurrences, exact numbers, Unicode scalars and line endings distinct unless the selected policy authorizes a change. Unsupported types reject with a source-bound diagnosis, never stringification.
-- Never download, register or execute a third-party provider the owner did not supply at planning, and never install a toolchain. Building the selected source and running its checks is routine.
-- Never produce or refresh a reference or expectation with the candidate, and never delete a rule or a case to raise a share.
-- No test, report, metric, inventory hash or catalog entry is qualification, Domain Acceptance or permission to publish.
+Use only the selected provider and its declared resources. Reject a missing original, a changed binding or an unsupported value at its source location. Bound memory, depth, expansion and writes before spending them. Cancellation and a malformed last record must leave the previous result intact.
 
-## Steps
+## Choose the integration
 
-All paths are relative to the caller-selected ReGen source root, never to this installed skill. Locate that source and read its instructions first; a missing source or feature is a reported prerequisite.
+- **Existing output to assess:** run the candidate separately under the owner's controls. Pass its exact output to `measure --candidate`. For a format ReGen cannot read, supply an element list for that side. This needs no provider registration.
+- **New in-process operation:** implement `OperationProvider` in trusted Rust. Bind a descriptor and execution identity, register the provider for the selected nodes and evaluate the plan. `compiled-descriptor` describes the compiled implementation, not an arbitrary plugin.
+- **External process:** use the `executable` feature and an explicit registration. `executable-identity` checks the binding without launching the worker. Use the framed protocol for an operation provider. A compiled extension invoking one fixed native worker through `RawInvocation` is a different interface.
+- **New built-in format route:** add the reader or writer, its profile and feature, the conversion selection and refusal rules, then expose it to the relevant CLI and MCP consumers. A registration or rule table alone does not extend `regen convert`.
 
-1. **Fix the capability boundary.** Name the operation, input and output media and profile versions, accepted grammar and types, config and result schema, source-unit universes, target platforms, intended forward relation, and finite input, output, resource, memory and time bounds. State supported, rejected and unknown cases. Supporting Parse does not imply Index, Compare, inverse or browser support.
-2. **Choose the existing seam**: `regen_core::OperationProvider` for a compiled provider, or the explicitly selected `executable` feature for a local worker. [references/implementation.md](references/implementation.md).
-3. **Bind the exact implementation and plan**: observed package bytes, exact descriptor and runtime-closure bytes, one node binding per node, one evaluation policy. Same reference.
-4. **Implement finite, honest execution**: admit capacities before allocation, check cancellation and arithmetic at each boundary, propagate every failure. Same reference.
-5. **For executables, close the runtime and wire boundary**: registration, framing, admission, platform cells. [references/executable-adapters.md](references/executable-adapters.md).
-6. **Expose provenance without inventing proof.** Bind actual invocation bytes and source, output and unit ownership; keep unknown locations explicit. A forward provider never selects its own oracle. [references/implementation.md](references/implementation.md).
-7. **Measure the candidate on a frozen set**: model, table, frozen cases, the candidate run outside ReGen, `regen measure --cases`, a trace of one case, read in a fixed order. [references/measured-loop.md](references/measured-loop.md). Worked on the shipped INI candidate: [examples/worked.md](examples/worked.md).
-8. **Add one consumer path and hand over** to verification with exact proposed or executed commands. [references/handoff.md](references/handoff.md).
+## Select the working model
 
-## Reading a measurement
+Match `mode`, `from` and `to` in `conversions[]`. Inspect `representation.model` and `representation.plain` before adding a path. The latter describes file output without evidence. It does not describe inline memory use or imply an inverse. Diagram notations belong to `regen.diagram` under `operations`, not to `conversions[]`.
 
-- `exercise.undeclared` first: a kind pair the table does not declare; it must be 0.
-- Each number with its checker: `host` recounted it, `producer` is the candidate's own account, `declared` rests on a list you supplied, `comparator` compared two artifacts.
-- `accounting.reconciled` stays `unknown` over a supplied list: read the unlisted byte runs it shows.
-- `agreement.elements` names each address that differs from the reference: `missing`, `kind differs`, `value differs`, `order differs`, `extra`.
+Write down what the next operation must distinguish. Test two inputs differing in just one of those properties. If both would map to the same intermediate value, keep the missing distinction in the model or in a source-bound record, use a direct reader and writer, or refuse the input. Stream only if all decisions need bounded state. References between arbitrary rows can require a complete domain model or a bounded external sort.
 
-## Report
+## Build and measure
 
-Supported, rejected and unknown capabilities; the exact source, package, descriptor, runtime, resource, operation and output bindings; expected loss and errors; each measured number with its denominator and checker; observed checks apart from unexecuted ones. Report source coverage, semantics, inversion, the intended forward relation, native containment and installation separately.
+1. Choose a [compiled provider](references/implementation.md) or an [executable adapter](references/executable-adapters.md). Bind the implementation, formats, limits, resource closure and output declarations. Keep missing, null, false, zero, duplicates and exact numbers distinct.
+2. Separate artifact production from optional accounting. Stream rows into a stage. Collect counts for a summary and retain per-unit records only for `complete` or an explicit experiment.
+3. Freeze the population, mapping, loss policy and oracle before running the [measurement loop](references/measured-loop.md). Include a boundary case and one input outside the grammar. Compare output independently before examining producer counts.
+4. Report accepted and refused cases, unsupported profiles, unknown origins and the first mismatch. Supply exact files for the [verification handoff](references/handoff.md). See the [worked example](examples/worked.md).
 
 ## Related skills
 
-- `regen-convert`: conversions this build already checks, measured and traced the same way. https://github.com/CritX-AI/ReGen
+- `regen-convert`: built-in conversions, source indexing and report mappings. https://github.com/CritX-AI/ReGen
 - `regen-transformation-verification`: the handoff, with an independent extractor and oracle. https://github.com/CritX-AI/ReGen

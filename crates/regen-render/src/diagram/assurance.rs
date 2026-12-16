@@ -30,7 +30,7 @@ const FOOT: f64 = 18.0;
 const TAB_HEIGHT: f64 = 10.0;
 const TAB_WIDTH: f64 = 44.0;
 /// The band of an Away Goal that names its module.
-const BAND: f64 = 24.0;
+pub(super) const BAND: f64 = 24.0;
 /// Corner radius of a Context.
 const ROUND: f64 = 14.0;
 
@@ -808,7 +808,7 @@ fn content(node: &Node, tag: &str, measure: f64) -> Content {
             2.0 * (text::width(identifier, 9.0) + CLAIM_SQUARE + 6.0) + 24.0
         });
     let width = name_width
-        .max(text::width(tag, 12.0) + 24.0)
+        .max(tag_width(tag) + 24.0)
         .max(module_width)
         .max(claim_width)
         .max(24.0);
@@ -823,6 +823,11 @@ fn content(node: &Node, tag: &str, measure: f64) -> Content {
 
 fn grid(value: f64) -> f64 {
     (value / 4.0).ceil() * 4.0
+}
+
+// GSN identifiers use the technical face at 12px rather than 11px.
+fn tag_width(tag: &str) -> f64 {
+    text::width(tag, 9.0) * (12.0 / 11.0)
 }
 
 /// The box of an element at a measure. Every box holds its outline, its
@@ -948,7 +953,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, node: &Node, bounds: Rect, tag: &str
     } else {
         "rgd-box rgd-gsn"
     };
-    let challenge = canvas.challenge_mark(node, element.defeated);
+    let challenge = canvas.node_challenge(node, element.defeated);
     canvas.node_open_titled(node, &title(node, challenge))?;
     let p = |x: f64, y: f64| Point { x, y };
     match outline.form {
@@ -1055,15 +1060,24 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, node: &Node, bounds: Rect, tag: &str
                 element.status.map(CaseStatus::label)
             }
         });
+        let tag_width = tag_width(tag);
         let start = if round {
-            origin - text::width(tag, 12.0).midpoint(24.0)
+            origin - tag_width.midpoint(24.0)
         } else {
             origin
         };
         canvas.text(start, y + 12.0, tag, "label", "start")?;
         if let Some(status) = status {
-            let x = start + text::width(tag, 12.0) + 6.0;
-            canvas.raw(&format!("<g class=\"rgd-status-mark\" data-rgd-state=\"{status}\" transform=\"translate({x:.2} {:.2})\" aria-hidden=\"true\"><path fill-rule=\"evenodd\" d=\"{}\"/></g>", y-2.0, super::case_outline::mark(status)))?;
+            canvas.raw(&format!(
+                "<g class=\"rgd-status-mark\" data-rgd-state=\"{status}\" transform=\"translate("
+            ))?;
+            canvas.number(start + tag_width + 6.0)?;
+            canvas.raw(" ")?;
+            canvas.number(y - 2.0)?;
+            canvas.raw(&format!(
+                ")\" aria-hidden=\"true\"><path fill-rule=\"evenodd\" d=\"{}\"/></g>",
+                super::case_outline::mark(status)
+            ))?;
         }
         y += 20.0;
     }

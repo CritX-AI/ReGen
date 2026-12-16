@@ -1,0 +1,25 @@
+{
+ "format": "regen.adapter-rules/1",
+ "id": "csv-table-to-requirements",
+ "source": "csv-rfc4180-header-utf8",
+ "target": "json-rfc8259-unique-utf8",
+ "rules": [
+  {"universe":"typed_values","source":[],"when":"","effect":{"kind":"mapped","target":[]}},
+  {"universe":"typed_values","source":["csv","field"],"when":"identifier, link endpoint","effect":{"kind":"mapped","target":["json","string-key"]}},
+  {"universe":"typed_values","source":["csv","field"],"when":"attribute or text","effect":{"kind":"mapped","target":["json","string"]}},
+  {"universe":"typed_values","source":null,"when":"declared cell trim or join","effect":{"kind":"mapped","target":["json","string"],"value":"rewritten"}},
+  {"universe":"typed_values","source":["csv","field"],"when":"empty control cell","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":["csv","name"],"when":"member the mapping consumes","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":["csv","table"],"when":"table or link list","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":["csv","record"],"when":"source row","effect":{"kind":"excluded"}},
+  {"universe":"typed_values","source":null,"when":"unassigned column","effect":{"kind":"refused","code":"records_member_unmapped"}},
+  {"universe":"typed_values","source":null,"when":"invalid or unresolved identifier","effect":{"kind":"refused","code":"records_identifier"}},
+  {"universe":"typed_values","source":null,"when":"cell conflicts with its role","effect":{"kind":"refused","code":"records_value_kind"}},
+  {"universe":"typed_values","source":null,"when":"member the mapping excludes","effect":{"kind":"excluded"}},
+  {"universe":"syntax","source":null,"when":"","effect":{"kind":"excluded"}},
+  {"universe":"lexical_trivia","source":null,"when":"","effect":{"kind":"excluded"}},
+  {"universe":"source_bytes","source":null,"when":"","effect":{"kind":"excluded"}}
+ ],
+ "round_trip":null,
+ "held_by":[{"test":"table_cells","file":"crates/regen-formats/tests/table_requirements.rs","corpus":"sensor readings, multiline and joined text, notes in place, excluded cells and existing links"}]
+}

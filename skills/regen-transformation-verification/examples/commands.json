@@ -36,11 +36,10 @@
    },
    "exit": 0,
    "prints": [
-    "Installed converted/result.json"
+    "Installed converted/result.json. Evidence none from the default: no record kept."
    ],
    "writes": [
-    "converted/result.json",
-    "converted/format-inventory.json"
+    "converted/result.json"
    ]
   },
   {
@@ -54,14 +53,32 @@
     "--input",
     "aliases.yaml",
     "--output",
-    "measured"
+    "measured",
+    "--evidence",
+    "complete"
    ],
    "scratch": "forward",
    "exit": 0,
    "record": "measured/regen-metrics.json",
    "writes": [
     "measured/regen-metrics.json",
-    "measured/result.json"
+    "measured/regen-evidence.zip"
+   ]
+  },
+  {
+   "id": "unpack",
+   "arguments": [
+    "evidence",
+    "unpack",
+    "measured/regen-evidence.zip",
+    "--output",
+    "kept"
+   ],
+   "scratch": "forward",
+   "exit": 0,
+   "writes": [
+    "kept/forward/format-inventory.json",
+    "kept/forward/result.json"
    ]
   },
   {
@@ -103,7 +120,7 @@
    "run_in": ".",
    "exit": 0,
    "expect": {
-    "/record/format": "regen.element-trace/1",
+    "/record/format": "regen.element-trace/2",
     "/record/steps/0/adapter": "yaml-to-json-checked"
    }
   },
@@ -162,7 +179,9 @@
     "--input",
     "input.json",
     "--output",
-    "trip"
+    "trip",
+    "--evidence",
+    "complete"
    ],
    "scratch": "trip",
    "copy": {
@@ -176,8 +195,7 @@
     "trip/forward.toml",
     "trip/reconstructed.json",
     "trip/regen-roundtrip.json",
-    "trip/forward/format-inventory.json",
-    "trip/inverse/format-provenance.json"
+    "trip/regen-evidence.zip"
    ]
   },
   {
@@ -213,9 +231,9 @@
     "--root",
     ".",
     "--inventory",
-    "converted/format-inventory.json",
+    "kept/forward/format-inventory.json",
     "--source",
-    "result=converted/result.json",
+    "result=kept/forward/result.json",
     "--json"
    ],
    "scratch": "forward",

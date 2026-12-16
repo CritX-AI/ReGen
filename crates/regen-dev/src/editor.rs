@@ -45,22 +45,42 @@ pub fn create(request: &CatalogRequest<'_>, limits: &Limits) -> Result<Vec<u8>> 
         ));
     }
     safe(request.report_path)?;
-    if request.source_roots.is_empty()
-        || request.source_roots.len() > 32
-        || request.sources.len() > 1024
-        || request.sources.len() as u64 > limits.resources
-    {
-        return Err(Error::limit("editor catalog root or source population"));
+    if !(1..=32).contains(&request.source_roots.len()) {
+        return Err(Error::limit(format!(
+            "editor source roots: observed {}, allowed 1 through 32; select between one and 32 roots",
+            request.source_roots.len()
+        )));
     }
+    regen_core::site_accounting::admit_count(
+        "editor source locators",
+        request.sources.len() as u64,
+        limits,
+        |l| l.resources,
+    )?;
     let report_path = absolute_root(request.report_root)?;
     let report_host = HostRoot::authorize(&report_path)?;
-    let bytes = report_host.capture(
-        request.report_path,
+    let index_limit = |limits: &Limits| {
         limits
             .report_bytes
             .min(limits.memory_bytes / 16)
-            .min(product_bytes(limits)),
-    )?;
+            .min(product_bytes(limits))
+    };
+    let maximum = index_limit(limits);
+    let bytes = report_host.capture(request.report_path, maximum).map_err(|error| {
+        if error.disposition == regen_core::contracts::Disposition::LimitExceeded
+            && let Ok(path) = report_host.comparison_path(request.report_path)
+            && let Ok(metadata) = std::fs::symlink_metadata(path)
+            && metadata.len() > maximum
+        {
+            let observed = metadata.len();
+            return Error::limit(format!(
+                "editor index {}: observed {observed} bytes, allowed {maximum}; {}, or split the guide",
+                request.report_path,
+                regen_core::capacity::admitting(limits, |other| observed <= index_limit(other))
+            ));
+        }
+        error
+    })?;
     let document = Document::parse(&bytes, limits)?;
     document.root().closed(&[
         "format",
@@ -118,16 +138,33 @@ pub fn create(request: &CatalogRequest<'_>, limits: &Limits) -> Result<Vec<u8>> 
     let resources = report["resources"]
         .as_array()
         .ok_or_else(|| Error::invalid("editor_session", "missing resources"))?;
-    let artifacts: Vec<_> = std::iter::once(&report["configuration"])
-        .chain(resources.iter().map(|r| &r["artifact"]))
-        .collect();
-    if resources.len() > 1024 || resources.len() as u64 > limits.resources {
-        return Err(Error::limit("editor native source population"));
-    }
-    for value in &artifacts {
-        let artifact: regen_core::ArtifactStorage = serde_json::from_value((*value).clone())
+    regen_core::site_accounting::admit_count(
+        "editor native sources",
+        resources.len() as u64,
+        limits,
+        |l| l.resources,
+    )?;
+    let mut artifacts = BTreeMap::new();
+    for value in std::iter::once(report.get("configuration"))
+        .chain(resources.iter().map(|r| r.get("artifact")))
+    {
+        let value =
+            value.ok_or_else(|| Error::invalid("editor_session", "missing source artifact"))?;
+        let artifact: regen_core::ArtifactStorage = serde_json::from_value(value.clone())
             .map_err(|e| Error::invalid("editor_session", e.to_string()))?;
         artifact.validate()?;
+        let id = value["id"]
+            .as_str()
+            .ok_or_else(|| Error::invalid("editor_session", "missing source id"))?;
+        if artifacts
+            .insert(id, value)
+            .is_some_and(|prior| prior != value)
+        {
+            return Err(Error::invalid(
+                "editor_session",
+                "conflicting source identity",
+            ));
+        }
     }
     let mut hosts = BTreeMap::new();
     let mut roots = Vec::new();
@@ -162,19 +199,9 @@ pub fn create(request: &CatalogRequest<'_>, limits: &Limits) -> Result<Vec<u8>> 
                 "ambiguous source locators",
             ));
         }
-        let mut matches = artifacts
-            .iter()
-            .copied()
-            .filter(|a| a["id"].as_str() == Some(id));
-        let artifact = matches.next().ok_or_else(|| {
+        let artifact = *artifacts.get(id.as_str()).ok_or_else(|| {
             Error::invalid("editor_session", "source is not in exact native closure")
         })?;
-        if matches.any(|a| a != artifact) {
-            return Err(Error::invalid(
-                "editor_session",
-                "conflicting source identity",
-            ));
-        }
         let length = artifact["bytes"]
             .as_u64()
             .ok_or_else(|| Error::invalid("editor_session", "invalid source byte binding"))?;
@@ -273,6 +300,9 @@ fn generation_mode(generation: &serde_json::Value) -> Result<GenerationMode> {
     {
         return Err(invalid());
     }
+    if let Some(id) = generation["capacity"].as_str() {
+        regen_core::capacity::SiteCapacity::from_id(id)?;
+    }
     let mode = generation["mode"]
         .as_str()
         .and_then(|name| GenerationMode::from_name(name).ok())
@@ -335,8 +365,19 @@ fn validate_index(report: &serde_json::Value, root_bytes: u64, limits: &Limits) 
         .chain(resources.iter().map(|r| &r["artifact"]))
         .filter_map(|a| a["id"].as_str())
         .collect();
+    // A site may also render JSON or plain text. Bind each route to its
+    // actual product; the browser selects only an HTML route for navigation.
+    let mut destinations = BTreeMap::new();
+    for route in routes {
+        let path = route["destination"].as_str().ok_or_else(invalid)?;
+        let artifact = inventory.get(path).ok_or_else(invalid)?;
+        if route["media_type"].as_str() != Some(artifact.media_type())
+            || destinations.insert(path, route).is_some()
+        {
+            return Err(invalid());
+        }
+    }
     let mut page_ids = BTreeSet::new();
-    let mut html_paths = BTreeSet::new();
     let mut shard_paths = BTreeSet::new();
     let mut profile = None;
     let mut report_bytes = root_bytes;
@@ -348,24 +389,11 @@ fn validate_index(report: &serde_json::Value, root_bytes: u64, limits: &Limits) 
             .as_str()
             .filter(|id| regen_core::valid_id(id))
             .ok_or_else(invalid)?;
-        let html = entry["destination"].as_str().ok_or_else(invalid)?;
+        let path = entry["destination"].as_str().ok_or_else(invalid)?;
+        let route = destinations.remove(path).ok_or_else(invalid)?;
         if !page_ids.insert(id)
-            || !html_paths.insert(html)
-            || inventory
-                .get(html)
-                .is_none_or(|a| a.media_type() != "text/html")
-        {
-            return Err(invalid());
-        }
-        if routes
-            .iter()
-            .filter(|route| {
-                route["translation_id"] == entry["translation_id"]
-                    && route["language"] == entry["language"]
-                    && route["destination"] == entry["destination"]
-            })
-            .count()
-            != 1
+            || route["translation_id"] != entry["translation_id"]
+            || route["language"] != entry["language"]
         {
             return Err(invalid());
         }
@@ -405,8 +433,9 @@ fn validate_index(report: &serde_json::Value, root_bytes: u64, limits: &Limits) 
     }
     if report_bytes > limits.report_bytes {
         return Err(Error::limit(format!(
-            "editor aggregate report bytes: {report_bytes} exceed the selected {}; select a larger capacity (--capacity large) or a tailored mode",
-            limits.report_bytes
+            "editor aggregate report bytes: {report_bytes} exceed the selected {}; {}, or split the pages into smaller guides",
+            limits.report_bytes,
+            regen_core::capacity::admitting(limits, |other| report_bytes <= other.report_bytes)
         )));
     }
     if inventory
@@ -483,37 +512,33 @@ mod tests {
         }
     }
     #[test]
-    fn catalog_binds_actual_sources_with_independent_output_custody() {
+    fn catalog_binds_actual_sources_with_independent_output_custody()
+    -> Result<(), Box<dyn std::error::Error>> {
         let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)?
             .as_nanos();
         let directory = Directory(
             std::env::temp_dir().join(format!("regen-editor-{}-{nonce}", std::process::id())),
         );
         let source_root = directory.0.join("repository");
         let report_root = directory.0.join("private-output");
-        std::fs::create_dir_all(&source_root).unwrap();
-        std::fs::create_dir_all(report_root.join("generations/g1")).unwrap();
+        std::fs::create_dir_all(&source_root)?;
+        std::fs::create_dir_all(report_root.join("generations/g1"))?;
         let source = b"{\"title\":\"actual source\"}\r\n";
-        std::fs::write(source_root.join("data.json"), source).unwrap();
+        std::fs::write(source_root.join("data.json"), source)?;
         let artifact = regen_core::ArtifactStorage::capture(
             "data",
             "data",
             "application/json",
-            regen_core::BindingStorage::new("json-rfc8259-unique-utf8", "1.0.0", "a".repeat(64))
-                .unwrap(),
+            regen_core::BindingStorage::new("json-rfc8259-unique-utf8", "1.0.0", "a".repeat(64))?,
             source,
-        )
-        .unwrap();
+        )?;
         let report = serde_json::json!({"format":"regen.site-report/2","site_id":"sample","configuration":artifact,
             "generation":{"capacity":"regen.site-capacity.bounded/1","limits":Limits::bounded(),"mode":"full","omitted":[]},
             "mode":"deployed","mount":"","static_inventory":null,"languages":[],"resources":[],"copies":[],"routes":[],"page_reports":[],"payloads":[]});
-        std::fs::write(
-            report_root.join("generations/g1/regen-site.json"),
-            serde_json::to_vec(&report).unwrap(),
-        )
-        .unwrap();
+        let report = serde_json::to_vec(&report)?;
+        let observed = report.len() as u64;
+        std::fs::write(report_root.join("generations/g1/regen-site.json"), report)?;
         let roots = BTreeMap::from([("repo".to_owned(), source_root.clone())]);
         let sources = BTreeMap::from([(
             "data".to_owned(),
@@ -532,35 +557,61 @@ mod tests {
             sources: &sources,
         };
         let catalog: serde_json::Value =
-            serde_json::from_slice(&create(&request, &Limits::bounded()).unwrap()).unwrap();
-        assert_eq!(catalog["format"], "regen.editor-session/2");
-        for (value, root) in [
-            (&catalog["report"]["root"], &report_root),
-            (&catalog["source_roots"][0]["path"], &source_root),
+            serde_json::from_slice(&create(&request, &Limits::bounded())?)?;
+        assert_eq!(
+            catalog.get("format").ok_or("missing catalog format")?,
+            "regen.editor-session/2"
+        );
+        let mut limited = Limits::bounded();
+        limited.report_bytes = observed - 1;
+        let refusal = create(&request, &limited)
+            .err()
+            .ok_or("accepted an oversized editor index")?;
+        for expected in [
+            "editor index",
+            &observed.to_string(),
+            &limited.report_bytes.to_string(),
+            "--capacity",
+            "split",
         ] {
-            let presented = value.as_str().unwrap();
+            assert!(refusal.message.contains(expected), "{}", refusal.message);
+        }
+        let first = |key: &str| catalog.get(key).and_then(|values| values.get(0));
+        let source_root_entry = first("source_roots").ok_or("missing source root")?;
+        for (value, root) in [
+            (catalog.pointer("/report/root"), &report_root),
+            (source_root_entry.get("path"), &source_root),
+        ] {
+            let presented = value
+                .and_then(serde_json::Value::as_str)
+                .ok_or("missing root path")?;
             assert_eq!(
-                std::fs::canonicalize(presented).unwrap(),
-                std::fs::canonicalize(root).unwrap()
+                std::fs::canonicalize(presented)?,
+                std::fs::canonicalize(root)?
             );
             #[cfg(windows)]
-            if !root.to_str().unwrap().starts_with(r"\\?\") {
+            if !root.to_str().ok_or("non-UTF-8 root")?.starts_with(r"\\?\") {
                 assert!(!presented.starts_with(r"\\?\"));
             }
         }
-        assert_eq!(catalog["sources"][0]["path"], "data.json");
-        assert_eq!(catalog["sources"][0]["root"], "repo");
-        assert_eq!(catalog["sources"][0]["sha256"], regen_core::sha256(source));
-        std::fs::write(source_root.join("data.json"), b"changed since generation").unwrap();
+        let data = first("sources").ok_or("missing source")?;
+        assert_eq!(data.get("path").ok_or("missing path")?, "data.json");
+        assert_eq!(data.get("root").ok_or("missing root")?, "repo");
+        assert_eq!(
+            data.get("sha256").ok_or("missing digest")?,
+            &regen_core::sha256(source)
+        );
+        std::fs::write(source_root.join("data.json"), b"changed since generation")?;
         assert!(create(&request, &Limits::bounded()).is_err());
-        std::fs::write(source_root.join("data.json"), source).unwrap();
+        std::fs::write(source_root.join("data.json"), source)?;
         let mut changed = sources.clone();
-        changed.get_mut("data").unwrap().root = "undeclared".into();
+        changed.get_mut("data").ok_or("missing source")?.root = "undeclared".into();
         let request = CatalogRequest {
             sources: &changed,
             ..request
         };
         assert!(create(&request, &Limits::bounded()).is_err());
+        Ok(())
     }
     fn index(shard: u64, limits: &Limits) -> serde_json::Value {
         let profile = |id: &str, version: &str| {
@@ -591,10 +642,21 @@ mod tests {
         serde_json::json!({"format":"regen.site-report/2","site_id":"sample","configuration":html,
             "generation":{"capacity":null,"limits":limits,"mode":"full","omitted":[]},
             "mode":"deployed","mount":"","static_inventory":null,"languages":[],"resources":[],"copies":[],
-            "routes":[{"translation_id":"home","language":"en","destination":"index.html"}],
+            "routes":[{"translation_id":"home","language":"en","destination":"index.html","media_type":"text/html"}],
             "page_reports":[{"id":"page-1","translation_id":"home","language":"en","destination":"index.html","source_ids":[],
                 "report":{"destination":destination,"artifact":body}}],
             "payloads":[{"destination":"index.html","artifact":html},{"destination":destination,"artifact":body}]})
+    }
+    #[test]
+    fn route_media_must_match_the_product_even_on_a_mixed_site() -> Result<()> {
+        let limits = Limits::bounded();
+        let mut report = index(100, &limits);
+        let media = report
+            .pointer_mut("/routes/0/media_type")
+            .ok_or_else(|| Error::missing("route"))?;
+        *media = "text/plain".into();
+        assert!(validate_index(&report, 4096, &limits).is_err());
+        Ok(())
     }
     #[test]
     fn aggregate_reports_and_one_report_follow_the_selected_capacity() {

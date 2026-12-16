@@ -13,6 +13,8 @@
 )]
 #![warn(missing_docs, rust_2018_idioms, unused_qualifications)]
 #![allow(clippy::doc_overindented_list_items)]
+//! [ReGen](https://regen.critx.ai/) is published as several crates; this is the library for bounded PEG parsing (a pest fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+//!
 //! # pest. The Elegant Parser
 //!
 //! pest is a general purpose parser written in Rust with a focus on accessibility, correctness,

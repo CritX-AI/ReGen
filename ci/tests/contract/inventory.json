@@ -1,0 +1,100 @@
+{
+  "format": "regen.release-inventory/1",
+  "repository": "example/project",
+  "version": "1.0.0",
+  "commit": "592253e3786803d6d47f3347141a0e17a4434a03",
+  "files": [
+    {
+      "key": "SHA256SUMS",
+      "length": 321,
+      "sha256": "6d287b585d48d1240c12872b22d58606e0864e3b03164bf00e8e6bd198f320c7"
+    },
+    {
+      "key": "regen-1.0.0-aarch64-apple-darwin.tar.gz",
+      "length": 47,
+      "sha256": "27f11826abd51bc1680c87aec7b697df4ded8e9313f62046dba7eb6355b934a6"
+    },
+    {
+      "key": "regen-1.0.0-image.oci.tar",
+      "length": 20480,
+      "sha256": "b8b26b8c22f7381bc42a1052c2186bb00069266b6a5ad3e32a137b31b18093d5"
+    },
+    {
+      "key": "regen-1.0.0-x86_64-pc-windows-msvc.zip",
+      "length": 46,
+      "sha256": "4e8770e04a794cc5ec0bb95075bb28ec42c7932f76243980a197bd66ae499021"
+    },
+    {
+      "key": "regen-1.0.0-x86_64-unknown-linux-gnu.tar.gz",
+      "length": 51,
+      "sha256": "8bbf8309ec3e1e070b9695b766e2aaeb0f113850600ceacf60e30ec6c3cef394",
+      "reproducible": true
+    },
+    {
+      "key": "regen-a-1.0.0.crate",
+      "length": 10263,
+      "sha256": "327eaa7c2e9a0633a246ec12f9213bf48ba883056faa67e1f391191d4e2a23c0"
+    },
+    {
+      "key": "regen-b-1.0.0.crate",
+      "length": 10263,
+      "sha256": "9921f35f81c725377761c6b911521bddee69521063ee4c0429252a14dbffd4f6"
+    }
+  ],
+  "children": [
+    {
+      "id": "release-draft",
+      "kind": "release-draft",
+      "tag": "v1.0.0",
+      "title": "v1.0.0",
+      "notes": "ReGen 1.0.0"
+    },
+    {
+      "id": "asset:regen-1.0.0-aarch64-apple-darwin.tar.gz",
+      "kind": "release-asset",
+      "file": "regen-1.0.0-aarch64-apple-darwin.tar.gz"
+    },
+    {
+      "id": "asset:regen-1.0.0-x86_64-pc-windows-msvc.zip",
+      "kind": "release-asset",
+      "file": "regen-1.0.0-x86_64-pc-windows-msvc.zip"
+    },
+    {
+      "id": "asset:regen-1.0.0-x86_64-unknown-linux-gnu.tar.gz",
+      "kind": "release-asset",
+      "file": "regen-1.0.0-x86_64-unknown-linux-gnu.tar.gz"
+    },
+    {
+      "id": "asset:SHA256SUMS",
+      "kind": "release-asset",
+      "file": "SHA256SUMS"
+    },
+    {
+      "id": "release-publish",
+      "kind": "release-publish"
+    },
+    {
+      "id": "image",
+      "kind": "image",
+      "file": "regen-1.0.0-image.oci.tar",
+      "reference": "ghcr.io/critx-ai/regen:v1.0.0",
+      "manifest_digest": "sha256:46779d6881d6882123dbdb59f2d803294972a4b2b5e7c56155e78d6f58eb78bb"
+    },
+    {
+      "id": "crate:regen-a@1.0.0",
+      "kind": "crate",
+      "file": "regen-a-1.0.0.crate",
+      "name": "regen-a",
+      "version": "1.0.0",
+      "cksum": "327eaa7c2e9a0633a246ec12f9213bf48ba883056faa67e1f391191d4e2a23c0"
+    },
+    {
+      "id": "crate:regen-b@1.0.0",
+      "kind": "crate",
+      "file": "regen-b-1.0.0.crate",
+      "name": "regen-b",
+      "version": "1.0.0",
+      "cksum": "9921f35f81c725377761c6b911521bddee69521063ee4c0429252a14dbffd4f6"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+Build report: {{ shared.build.report }}

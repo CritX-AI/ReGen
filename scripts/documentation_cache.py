@@ -9,7 +9,7 @@ the environment variables Cargo and rustdoc read (a declared allow-list:
 `RUSTDOCFLAGS`, `RUSTFLAGS`, `CARGO_*`, `RUSTC*`, `RUSTDOC*`, `RUSTUP_*`,
 `PATH`, `HOME`, `LANG`, `LC_ALL` and the validation guard's build variables),
 the Cargo configuration files Cargo reads, files named by `RUSTDOCFLAGS`, the
-digests of every file under `crates/`, `vendor/` and `extensions/`, the root
+digests of every file under `crates/`, `vendor/`, `extensions/` and `providers/`, the root
 manifests, and the files a literal include, `#[path]` or pest grammar outside
 those trees names. A computed include whose path cannot be shown to stay in
 the trees makes the inputs undeclared, and the tree is then never cached.
@@ -44,7 +44,7 @@ from documentation_sources import is_name_link, link_free_tree, tree_entries
 KEY_FORMAT = "regen.documentation-api-key/2"
 RECORD_FORMAT = "regen.documentation-api-entry/1"
 OUTCOME_FORMAT = "regen.documentation-memo-outcome/1"
-INPUT_TREES = ("crates", "vendor", "extensions")
+INPUT_TREES = ("crates", "vendor", "extensions", "providers")
 INPUT_FILES = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml")
 # The environment Cargo and rustdoc read, by exact name or prefix.
 ENVIRONMENT_NAMES = ("RUSTDOCFLAGS", "RUSTFLAGS", "PATH", "HOME", "LANG", "LC_ALL",

@@ -46,6 +46,32 @@ fn retained_project_refuses_unbound_or_unsafe_artifacts()
 }
 
 #[test]
+fn a_project_figure_requires_its_recording_version_and_original_inputs()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let directory = super::super::tests::Directory::new();
+    let inputs = Inputs::default();
+    let root = InputRoot::authorize(&directory.0, &inputs)?;
+    let path = "examples/specification/entries.md";
+    let pins = directory.0.join(PROJECT_RECORD);
+    fs::create_dir_all(pins.parent().ok_or("parent")?)?;
+    fs::create_dir_all(directory.0.join("examples/specification"))?;
+    fs::write(directory.0.join(path), b"first")?;
+    let model = b"measured model";
+    let check = || verify_project(&root, "specification", model, &Limits::bounded());
+    let mut record = json!({"format":"regen.documentation-project-cases/1","regen_version":env!("CARGO_PKG_VERSION"),"executable_sha256":sha256(b"program"),"cases":{"specification":{"model_sha256":sha256(model),"inputs":{(path):sha256(b"first")}}}});
+    fs::write(&pins, encode(&record)?)?;
+    check()?;
+    record["regen_version"] = json!("0.0.1");
+    fs::write(&pins, encode(&record)?)?;
+    assert!(matches!(check(), Err(error) if error.message.contains("recording version")));
+    record["regen_version"] = json!(env!("CARGO_PKG_VERSION"));
+    fs::write(&pins, encode(&record)?)?;
+    fs::write(directory.0.join(path), b"second")?;
+    assert!(matches!(check(), Err(error) if error.message.contains(path)));
+    Ok(())
+}
+
+#[test]
 fn native_case_retains_real_outputs_and_both_comparison_relations()
 -> std::result::Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -56,7 +82,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
     let inputs = Inputs::default();
     let root = InputRoot::authorize(path, &inputs).unwrap();
     let limits = Limits::native_documentation();
-    let captured = produce(&root, "document-engine", &[], &limits)?;
+    let captured = measure_case(&root, &limits)?;
     let case = &captured.model;
     let records = case["artifacts"].as_array().unwrap();
     let find = |id: &str| records.iter().find(|record| record["id"] == id).unwrap();
@@ -402,7 +428,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
         find("metrics")["content"].is_string()
             && find("element-trace")["content"].is_string()
             && html.contains("data-rgx-scene")
-            && html.contains("Explore coverage")
+            && html.contains("Explore")
     );
     assert_eq!(
         regen_formats::serialize(
@@ -580,12 +606,13 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
         ),
         (values.len(), true)
     );
+    let summary = case["summary"].as_str().ok_or("missing showcase summary")?;
     assert!(
         !report.contains("platform-team")
-            && case["summary"]
-                .as_str()
-                .unwrap()
-                .contains("one value the report template leaves out")
+            && summary.contains("which value the template omits")
+            && summary.contains(
+                "For each completed transformation, see which values it carried and whether it can be reversed."
+            )
     );
     assert_eq!(crate::format_cli::value_coverage(br#"[{"unit":{"universe":"typed_values"},"disposition":"mapped"},{"unit":{"universe":"typed_values"},"disposition":"passthrough"},{"unit":{"universe":"typed_values"},"disposition":"excluded"},{"unit":{"universe":"syntax"},"disposition":"excluded"}]"#), Some((2, 3, 1)));
     assert_eq!(crate::format_cli::value_coverage(b"[]"), None);
@@ -901,6 +928,7 @@ fn markdown_requests_cannot_choose_paths_or_commands() {
     let inputs = Inputs::default();
     let root = InputRoot::authorize(path, &inputs).unwrap();
     let pages = [Page {
+        order: None,
         description: None,
         features: Vec::new(),
         source: "README.md".into(),
@@ -927,9 +955,13 @@ fn markdown_requests_cannot_choose_paths_or_commands() {
         rewrites: Vec::new(),
         diagram_palette: None,
         includes: &NO_INCLUDES,
+        identifiers: None,
+        pending: &mut Default::default(),
         excluded_components: &[],
+        missing_links: MissingLinks::Refuse,
         included: Vec::new(),
         components: BTreeSet::new(),
+        layout: true,
         limits: &limits,
         routing: None,
     };
@@ -980,6 +1012,7 @@ fn external_captures_move_once_and_manifest_root_and_nested_routes_stay_exact() 
     let root = InputRoot::authorize(path, &inputs).unwrap();
     let pages = [
         Page {
+            order: None,
             description: None,
             features: Vec::new(),
             source: "README.md".into(),
@@ -988,6 +1021,7 @@ fn external_captures_move_once_and_manifest_root_and_nested_routes_stay_exact() 
             id: "home".into(),
         },
         Page {
+            order: None,
             description: None,
             features: Vec::new(),
             source: "README.md".into(),
@@ -1015,9 +1049,13 @@ fn external_captures_move_once_and_manifest_root_and_nested_routes_stay_exact() 
         rewrites: Vec::new(),
         diagram_palette: None,
         includes: &NO_INCLUDES,
+        identifiers: None,
+        pending: &mut Default::default(),
         excluded_components: &[],
+        missing_links: MissingLinks::Refuse,
         included: Vec::new(),
         components: BTreeSet::new(),
+        layout: true,
         limits: &limits,
         routing: None,
     };
@@ -1076,7 +1114,7 @@ fn drill_down_views_restate_native_records_and_adapter_tables()
     let inputs = Inputs::default();
     let root = InputRoot::authorize(path, &inputs).unwrap();
     let limits = Limits::native_documentation();
-    let captured = produce(&root, "document-engine", &[], &limits)?;
+    let captured = measure_case(&root, &limits)?;
     let case = &captured.model;
     let view = |id: &str| {
         case["views"]
@@ -1433,12 +1471,7 @@ fn the_manifest_carries_the_metrics_and_trace_of_the_fixtures()
         .unwrap();
     let inputs = Inputs::default();
     let root = InputRoot::authorize(path, &inputs).unwrap();
-    let captured = produce(
-        &root,
-        "document-engine",
-        &[],
-        &Limits::native_documentation(),
-    )?;
+    let captured = measure_case(&root, &Limits::native_documentation())?;
     let content = |id: &str| {
         captured.model["artifacts"]
             .as_array()
@@ -1509,7 +1542,7 @@ fn the_landing_fragment_fits_the_html_budget_of_one_page()
     let inputs = Inputs::default();
     let root = InputRoot::authorize(path, &inputs).unwrap();
     let limits = Limits::native_documentation();
-    let captured = produce(&root, "document-engine", &[], &limits)?;
+    let captured = measure_case(&root, &limits)?;
     let model = captured
         .presentation("index.html", "guide/assets/showcase/document-engine")
         .unwrap();
@@ -1550,5 +1583,117 @@ fn the_landing_fragment_fits_the_html_budget_of_one_page()
         (Some(METRICS_MEDIA_TYPE), Some(TRACE_MEDIA_TYPE))
     );
     assert!(METRICS_MEDIA_TYPE.ends_with("+json") && TRACE_MEDIA_TYPE.ends_with("+json"));
+    Ok(())
+}
+
+#[test]
+fn the_kept_document_engine_case_is_read_verified_and_refused_by_name_when_stale()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("checkout")?;
+    let limits = generation(None, Records::None)?.limits;
+    // The committed record is current for this checkout. Its figures are those a
+    // measurement gives now; digests that name the measuring executable differ
+    // between executables and are compared as digests only.
+    fn figures(bytes: &[u8]) -> Vec<u8> {
+        let mut kept = Vec::with_capacity(bytes.len());
+        let mut at = 0;
+        while at < bytes.len() {
+            let run = bytes[at..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+                .count();
+            if run == 64 {
+                kept.extend_from_slice(b"<sha256>");
+                at += run;
+            } else {
+                let step = run.max(1);
+                kept.extend_from_slice(&bytes[at..at + step]);
+                at += step;
+            }
+        }
+        kept
+    }
+    let inputs = Inputs::default();
+    let kept = produce(
+        &InputRoot::authorize(checkout, &inputs)?,
+        "document-engine",
+        &[],
+        &limits,
+    )?;
+    let measured = measure_case(&InputRoot::authorize(checkout, &inputs)?, &limits)?;
+    assert_eq!(
+        figures(&serde_json::to_vec(&kept.model)?),
+        figures(&serde_json::to_vec(&measured.model)?)
+    );
+    assert_eq!(
+        kept.captures.keys().collect::<Vec<_>>(),
+        measured.captures.keys().collect::<Vec<_>>()
+    );
+    for (id, bytes) in &kept.captures {
+        assert_eq!(figures(bytes), figures(&measured.captures[id]), "{id}");
+    }
+    // A copy of the inputs: kept, read, then refused by name once anything it read changes.
+    let directory = super::super::tests::Directory::new();
+    for path in CASE_INPUTS {
+        let target = directory.0.join(path);
+        fs::create_dir_all(target.parent().ok_or("parent")?)?;
+        fs::copy(checkout.join(path), target)?;
+    }
+    let inputs = Inputs::default();
+    let root = InputRoot::authorize(&directory.0, &inputs)?;
+    let refused = |expected: &str| -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let inputs = Inputs::default();
+        let root = InputRoot::authorize(&directory.0, &inputs)?;
+        let Err(error) = produce(&root, "document-engine", &[], &limits) else {
+            return Err("accepted a stale document-engine case".into());
+        };
+        assert_eq!(error.code, "docs_showcase");
+        assert!(error.message.contains(expected), "{}", error.message);
+        assert!(
+            error
+                .message
+                .contains("regen documentation --record-showcase"),
+            "{}",
+            error.message
+        );
+        Ok(())
+    };
+    refused("cannot be read")?;
+    let record_path = directory.0.join(CASE_RECORD);
+    let (bytes, files) = record(&root, &limits)?;
+    fs::create_dir_all(directory.0.join(CASE_CAPTURES))?;
+    for (path, content) in &files {
+        fs::write(directory.0.join(path), content)?;
+    }
+    fs::write(&record_path, &bytes)?;
+    produce(&root, "document-engine", &[], &limits)?;
+    let mut older: Value = serde_json::from_slice(&bytes)?;
+    older["regen_version"] = json!("0.0.0");
+    fs::write(&record_path, serde_json::to_vec(&older)?)?;
+    refused("was measured by ReGen \"0.0.0\"")?;
+    fs::write(&record_path, &bytes)?;
+    // An input document of the example changed: the case is stale.
+    let input = directory
+        .0
+        .join("examples/documentation/showcase/report.html");
+    let mut source = fs::read(&input)?;
+    source.extend_from_slice(b"\n");
+    fs::write(&input, source)?;
+    refused("is stale: examples/documentation/showcase/report.html changed since it was measured")?;
+    fs::remove_file(&input)?;
+    refused("examples/documentation/showcase/report.html")?;
+    fs::copy(
+        checkout.join("examples/documentation/showcase/report.html"),
+        &input,
+    )?;
+    // The code that measures the case is not among the files it binds.
+    assert!(CASE_INPUTS.iter().all(|path| path.starts_with("examples/")));
+    produce(&root, "document-engine", &[], &limits)?;
+    let (first, _) = files.first().ok_or("no capture")?;
+    fs::write(directory.0.join(first), b"changed")?;
+    refused(&format!("does not match {first}"))?;
     Ok(())
 }

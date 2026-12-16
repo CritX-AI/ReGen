@@ -1,8 +1,10 @@
+ReGen is published as several crates; this is the library for template rendering (a Tera fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+
 # Tera
 
 > ReGen fork of Tera 1.20.1 (MIT): bounds parsing and rendering and observes
 > the expressions and source positions used to produce output.
-> See `source-provenance/instrumentation.patch` in regen-render 2.0.0.
+> See `source-provenance/instrumentation.patch` in regen-render 2.1.0.
 
 [![Actions Status](https://github.com/Keats/tera/workflows/ci/badge.svg)](https://github.com/Keats/tera/actions)
 [![Crates.io](https://img.shields.io/crates/v/tera.svg)](https://crates.io/crates/tera)

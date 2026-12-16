@@ -133,9 +133,9 @@ fn aggregate(id: &str, adapter: &str, found: &[&Metric]) -> Option<Metric> {
         .scope("set")
         .by(&first.checked_by)
         .adapter(adapter);
-    metric.from = first.from.clone();
+    metric.from.clone_from(&first.from);
     if found.iter().all(|metric| metric.relation == first.relation) {
-        metric.relation = first.relation.clone();
+        metric.relation.clone_from(&first.relation);
     }
     let layers = first
         .anchor

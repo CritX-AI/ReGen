@@ -28,6 +28,8 @@ PIN_ROOTS = {
                                                            "esbuild/files.json", "sass-spec/files.json"},
     "crates/regen-formats/source-provenance": {"manifest.json", "regenerate.py", "eof-block-scalar.patch"},
     "crates/regen-render/source-provenance": {"manifest.json", "regenerate.py", "instrumentation.patch"},
+    # Git attributes pin the patch and manifest line endings.
+    "providers/site-images/source-provenance": {".gitattributes", "manifest.json", "regenerate.py", "image.patch", "zune-jpeg.patch"},
 }
 
 
@@ -52,7 +54,7 @@ class RepositoryPins(unittest.TestCase):
         self.assertEqual(set(suites) - set(requirements), {*FORMAT_SUITES, "html5lib", "esbuild", "sass-spec", "crates"})
         self.assertLessEqual({"reqif", "sphinx-needs", "docutils"}, set(suites))
         self.assertEqual({name: len(suite["files"]) for name, suite in suites.items()},
-                         {"json": 320, "yaml": 1888, "toml": 897, "commonmark": 1306, "xml": 1196, "csv-spectrum": 25, "html5lib": 61, "esbuild": 3, "sass-spec": 4, "crates": 9,
+                         {"json": 320, "yaml": 1888, "toml": 897, "commonmark": 1306, "xml": 1196, "csv-spectrum": 25, "html5lib": 61, "esbuild": 3, "sass-spec": 4, "crates": 11,
                           **{name: count for name, count in requirements.items() if name in suites}})
         for name, count in FORMAT_SUITES.items():
             pinned = {entry["path"]: (entry["bytes"], entry["sha256"]) for entry in suites[name]["files"]}

@@ -11,9 +11,9 @@ pub const DEFAULT_MAX_ELEMENTS: usize = 2048;
 pub const DEFAULT_PER_STRATUM: u64 = 8;
 /// The hard limits of the contract.
 pub const MAX_LISTED_ELEMENTS: usize = 4096;
-const MAX_GROUPS: usize = 1024;
+pub(super) const MAX_GROUPS: usize = 1024;
 const MAX_LINKS: usize = 8192;
-const MAX_BUNDLES: usize = 2048;
+pub(super) const MAX_BUNDLES: usize = 2048;
 const MAX_ENDS: usize = 4096;
 const MAX_STARTS: usize = 1024;
 
@@ -228,6 +228,27 @@ pub struct Trace {
     pub steps: Vec<Step>,
     pub listing: Listing,
 }
+impl Layer {
+    /// Keep the artifact binding and totals, not the unrequested element listing.
+    fn unlisted(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            label: self.label.clone(),
+            role: self.role.clone(),
+            rank: self.rank,
+            lane: self.lane,
+            artifact: self.artifact.clone(),
+            universe: self.universe.clone(),
+            unit: self.unit.clone(),
+            totals: Totals {
+                elements: self.totals.elements,
+                listed: 0,
+            },
+            groups: Vec::new(),
+            elements: Vec::new(),
+        }
+    }
+}
 impl Trace {
     /// Layers and steps as produced, with the listing they amount to. Layers are
     /// referenced by id, so a layer two steps share is supplied once.
@@ -375,6 +396,17 @@ pub fn reduce(trace: &Trace, maximum: usize, per_stratum: u64) -> Result<Trace> 
         .collect();
     let deepest = depths.iter().flatten().copied().max().unwrap_or(0);
     for depth in (0..=deepest).rev() {
+        // Every group through this depth is retained, independently of link sampling.
+        if depths.iter().any(|layer| {
+            layer
+                .iter()
+                .filter(|d| **d <= depth)
+                .take(MAX_GROUPS + 1)
+                .count()
+                > MAX_GROUPS
+        }) {
+            continue;
+        }
         let reduced = attempt(trace, &depths, depth, per_stratum)?;
         if fits(&reduced) {
             return Ok(reduced);
@@ -498,7 +530,36 @@ fn attempt(trace: &Trace, depths: &[Vec<usize>], depth: usize, per_stratum: u64)
             }
         }
     }
-    let mut reduced = trace.clone();
+    // Only the selected rows are copied below. Cloning the full trace first
+    // would transiently double the largest allocation of a sampled run.
+    let mut reduced = Trace {
+        format: trace.format.clone(),
+        title: trace.title.clone(),
+        summary: trace.summary.clone(),
+        metrics_sha256: trace.metrics_sha256.clone(),
+        listing: trace.listing.clone(),
+        layers: trace.layers.iter().map(Layer::unlisted).collect(),
+        steps: trace
+            .steps
+            .iter()
+            .map(|step| Step {
+                id: step.id.clone(),
+                label: step.label.clone(),
+                disposition: step.disposition.clone(),
+                sources: step.sources.clone(),
+                target: step.target.clone(),
+                adapter: step.adapter.clone(),
+                scope: step.scope.clone(),
+                rules: step.rules.clone(),
+                links: Vec::new(),
+                bundles: None,
+                ends: Vec::new(),
+                starts: Vec::new(),
+                totals: step.totals,
+                evidence: step.evidence.clone(),
+            })
+            .collect(),
+    };
     let (mut elements, mut groups) = (Vec::new(), Vec::new());
     for (layer, entry) in trace.layers.iter().enumerate() {
         let element_map: BTreeMap<usize, u64> = keep[layer]

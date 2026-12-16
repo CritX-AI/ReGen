@@ -1,4 +1,4 @@
-ReGen 2.0
+ReGen 2.1
 ReGen code and documentation are licensed under Apache-2.0.
 The licensor and sole copyright owner of the first-party work is Jan Toennemann <jt@critx.ai>.
 
@@ -42,12 +42,14 @@ Registry archives of the forks under vendor/ are pinned in the source-provenance
 manifests under crates/regen-formats/ and crates/regen-render/.
 Selected dependency license obligations remain the respective upstream terms.
 
-The starters embed these third-party fonts under the SIL Open Font License 1.1:
+The bilingual example embeds these fonts under the SIL Open Font License 1.1:
 Space Grotesk, Copyright 2020 The Space Grotesk Project Authors
 (https://github.com/floriankarsten/space-grotesk);
 Manrope, Copyright 2018 The Manrope Project Authors
 (https://github.com/googlefonts/manrope);
 IBM Plex Mono, Copyright 2017 IBM Corp., Reserved Font Name "Plex".
+The starters embed IBM Plex Sans under the same license, Copyright 2017
+IBM Corp., Reserved Font Name "Plex".
 The complete copyright notices and OFL 1.1 text accompany the embedded fonts in
 examples/site/font-notices.txt and crates/regen-cli/starters/shared/font-notices.txt,
 and in the corresponding fonts.css files. Generated site starters copy these
@@ -76,10 +78,18 @@ is bound separately in examples/documentation/newbrand/NOTICE.txt.
 The optional native diagram renderer embeds these same Space Grotesk and Exo 2
 masters in self-contained HTML, with their complete original copyright/license
 texts. The source fonts and notices are in crates/regen-render/src/fonts/.
+Standalone SVG figures embed the Space Grotesk, Exo 2 and Terminess faces
+they use with their notices. Terminess Diagram Greek is a separate subset
+of the complete Terminess master for these figures. The optional diagram-png
+feature renders the same figures with static TrueType versions of those
+faces under SIL OFL 1.1.
+See crates/regen-render/NOTICE and crates/regen-render/src/fonts/diagram-fonts.json
+for provenance and changes.
 The diagram identity does not import or relicense other artwork.
 
-The lineage component of regen-render draws eleven icons from the Carbon Design
-System (https://github.com/carbon-design-system/carbon), Copyright IBM Corp.
+The lineage component and the diagram reader of regen-render draw twenty-one
+icons from the Carbon Design System (https://github.com/carbon-design-system/carbon),
+fourteen of them for the diagram reader's controls, Copyright IBM Corp.
 2016, 2023, licensed under Apache-2.0: release v11.119.0, commit
 571cd549545dd156e11f06fd046eb14efa6a61c3, as published in @carbon/icons 11.91.0.
 Changed here: the standalone svg wrapper is written by the renderer; the icon
@@ -108,3 +118,26 @@ the Rust standard library retain their own licenses, with their texts in
 THIRD-PARTY-LICENSES/. The container image includes the archive under
 /opt/regen/ and Debian packages under their own licenses, recorded in
 /usr/share/doc/*/copyright.
+
+With diagram-png, regen links resvg 0.45.1 (Apache-2.0 OR MIT), usvg
+0.45.1 (Apache-2.0 OR MIT), tiny-skia 0.11.4 (BSD-3-Clause) and png
+0.18.1 (MIT OR Apache-2.0). Their dependencies include arrayref 0.3.9
+(BSD-2-Clause); its copyright notice, terms and disclaimer accompany
+the executable under THIRD-PARTY-LICENSES/crates/arrayref-0.3.9/LICENSE.
+
+The optional image helper in providers/site-images is built as its own
+executable and is not linked into regen. Cargo.lock records registry sources
+and checksums for its unmodified crates: adler2, bytemuck, byteorder-lite,
+crc32fast, fdeflate, flate2, miniz_oxide (two versions), moxcms, num-traits,
+png, pxfm, simd-adler32, zlib-rs and zune-core.
+
+The helper builds two modified forks from vendor/site-images:
+regen-vendor-image 0.25.10-regen.1 and regen-vendor-zune-jpeg 0.5.15-regen.1.
+They use scalar JPEG decoding, stricter scan termination, bounded colour
+profile handling and streaming PNG output. The original image 0.25.10 and
+zune-jpeg 0.5.15 archives are pinned by URL, size and digest rather than
+included in the repository. The source provenance manifest and patches in
+providers/site-images/source-provenance record the exact differences. The
+linked packages keep their own licenses (including MIT, Apache-2.0,
+BSD-3-Clause, Zlib, 0BSD and Unlicense). The helper's codec license texts are
+in providers/site-images/THIRD-PARTY-LICENSES.

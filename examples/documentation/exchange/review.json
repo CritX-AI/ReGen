@@ -1,0 +1,26 @@
+{
+  "format": "regen.diagram/1",
+  "id": "exchange",
+  "title": "Flowchart",
+  "description": "Nodes and directed edges from the supplied diagram.",
+  "root": "diagram",
+  "views": [{
+    "id": "diagram",
+    "title": "Flowchart",
+    "description": "Nodes and directed edges from the supplied diagram.",
+    "size": "fit",
+    "layout": {"kind": "flowchart", "direction": "down"},
+    "nodes": [
+      {"id": "D", "label": "Draft", "data": {"kind": "start"}},
+      {"id": "Q", "label": "Approved?", "data": {"kind": "decision"}},
+      {"id": "P", "label": "Publish", "data": {"kind": "end"}},
+      {"id": "R", "label": "Revise", "data": {"kind": "end"}}
+    ],
+    "edges": [
+      {"id": "edge-1", "from": "D", "to": "Q"},
+      {"id": "edge-2", "from": "Q", "to": "P", "label": "yes"},
+      {"id": "edge-3", "from": "Q", "to": "R", "label": "no"}
+    ],
+    "notes": []
+  }]
+}

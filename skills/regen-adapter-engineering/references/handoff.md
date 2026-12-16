@@ -2,7 +2,7 @@
 
 ## Add one meaningful consumer path and verification handoff
 
-Reuse `examples/transformations/cases.json`, `run.py`, and independently authored expectations for curated CLI use cases; feed each actual intermediate into the next operation. For adapters, reuse the public API fixtures and the native adapter tests mapping/CLI preparation in `docs/agents/adapters.md`, “Conformance commands” and “Regression mapping”. Select only applicable cases plus the actual changed boundary, not a whole-release campaign. Run these checks without asking; return the exact command and an explicit unexecuted status only for a check that is genuinely unavailable.
+Use `examples/transformations/cases.json`, `run.py` and independently authored CLI expectations. Feed each actual intermediate into the next operation. For adapters, use the public API fixtures and the native tests in `docs/agents/adapters.md`, “Conformance commands” and “Regression mapping”. Select cases for the changed boundary and its consumers. Follow the workspace's execution policy and identify every unrun check by command and reason.
 
 ## Completion rules
 

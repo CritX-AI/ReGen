@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "regen-publishing-handoffs",
   "title": "Publishing handoffs by role",
-  "description": "An authored explanation of source, rendering and reading handoffs. Role lanes describe responsibilities, not access grants or executed work.",
+  "description": "If a reader receives the source instead of the rendered page, trace the handoff where the publisher should have supplied HTML.",
   "root": "handoffs",
   "views": [{
     "id": "handoffs",
@@ -25,7 +25,7 @@
     },
     "nodes": [
       {"id": "book", "label": "Author a diagram", "technical": "regen.diagram/1", "group": "author", "stage": "describe", "data": {"kind": "component", "role": "input"}},
-      {"id": "render", "label": "Render the book", "technical": "native renderer", "group": "publisher", "stage": "render", "focal": true},
+      {"id": "render", "label": "Render the diagram", "technical": "native renderer", "group": "publisher", "stage": "render", "focal": true},
       {"id": "publish", "label": "Serve the products", "technical": "site-owned installation", "group": "publisher", "stage": "publish"},
       {"id": "inspect", "label": "Explore the diagram", "technical": "selection and child views", "group": "reader", "stage": "inspect", "data": {"kind": "component", "role": "external"}}
     ],

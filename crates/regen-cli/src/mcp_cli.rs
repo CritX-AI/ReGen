@@ -7,7 +7,9 @@
 //! caller asks for, or the failure document of the command.
 //!
 //! The server creates no state and no authority. It launches no process, opens
-//! no connection and writes no file. It reads its own executable once, because
+//! no connection and writes no file of the caller's; while a call keeps a complete record it builds it in an
+//! unnamed temporary file (Linux) or a private temporary directory removed after the call. It reads its own
+//! executable once, because
 //! every evaluation record binds the package identity of the executable that
 //! ran. Started with `--root`, an absolute directory its operator fixes, it
 //! also reads the files under that directory a call names, as the commands
@@ -54,6 +56,8 @@ pub(super) fn run(args: &Args) -> Result<u8> {
             HostRoot::authorize(Path::new(root))
         })
         .transpose()?;
+    // The evidence level a call states no level for is the environment's as the server starts.
+    served::sample_environment();
     Ok(server::serve(io::stdin().lock(), io::stdout(), root))
 }
 #[cfg(not(feature = "mcp"))]
@@ -120,24 +124,46 @@ mod tests {
             (json!({"id":"abcde"}), Shape, "/id", "pattern"),
             (json!({"id":1}), Shape, "/id", "type"),
             (json!({"id":"a","n":1}), Shape, "/n", "minimum"),
-            (json!({"id":"a","n":5}), Limit, "/n", "maximum"),
+            (
+                json!({"id":"a","n":5}),
+                Limit {
+                    observed: 5,
+                    allowed: 4,
+                },
+                "/n",
+                "maximum",
+            ),
             (json!({"id":"a","n":2.5}), Shape, "/n", "type"),
             (json!({"id":"a","on":"yes"}), Shape, "/on", "type"),
             (json!({"id":"a","list":[]}), Shape, "/list", "minItems"),
             (
                 json!({"id":"a","list":["a","b","a"]}),
-                Limit,
+                Limit {
+                    observed: 3,
+                    allowed: 2,
+                },
                 "/list",
                 "maxItems",
             ),
             (json!({"id":"a","list":["a","c"]}), Shape, "/list/1", "enum"),
             (json!({"id":"a","text":""}), Shape, "/text", "minLength"),
-            (json!({"id":"a","text":"abcd"}), Limit, "/text", "maxLength"),
+            (
+                json!({"id":"a","text":"abcd"}),
+                Limit {
+                    observed: 4,
+                    allowed: 3,
+                },
+                "/text",
+                "maxLength",
+            ),
             (json!(["id"]), Shape, "", "type"),
             // A fault under a definition is placed where the arguments are, and a member the contract does not name is placed at its parent.
             (
                 json!({"id":"a","part":{"content":"abc"}}),
-                Limit,
+                Limit {
+                    observed: 3,
+                    allowed: 2,
+                },
                 "/part/content",
                 "maxLength",
             ),

@@ -311,7 +311,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let other = regen_core::sha256(b"adversarial independently different bytes");
         match field {
             "model" => call.model.model = Binding::changed(&call.model.model, &other)?,
-            "source" => call.model.source.sha256 = other,
+            "source" => {
+                call.model
+                    .source
+                    .as_mut()
+                    .ok_or("missing provenance")?
+                    .sha256 = other;
+            }
             "state_schema" => {
                 call.model.state_schema = Binding::changed(&call.model.state_schema, &other)?
             }
@@ -327,7 +333,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "abi" => call.model.abi = "wrong-abi".into(),
             "native_provider" => {
-                call.model.native_provider = Binding::changed(&call.model.native_provider, &other)?
+                call.model.native_provider = Some(Binding::changed(
+                    call.model
+                        .native_provider
+                        .as_ref()
+                        .ok_or("missing provenance")?,
+                    &other,
+                )?);
             }
             "wasm_module" => {
                 call.model
@@ -339,8 +351,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "numeric_policy" => {
                 call.model.numeric_policy = Binding::changed(&call.model.numeric_policy, &other)?
             }
-            "toolchain" => call.model.toolchain = Binding::changed(&call.model.toolchain, &other)?,
-            _ => call.model.dependency_inventory.sha256 = other,
+            "toolchain" => {
+                call.model.toolchain = Some(Binding::changed(
+                    call.model.toolchain.as_ref().ok_or("missing provenance")?,
+                    &other,
+                )?);
+            }
+            _ => {
+                call.model
+                    .dependency_inventory
+                    .as_mut()
+                    .ok_or("missing provenance")?
+                    .sha256 = other;
+            }
         }
         let input = bundle::encode(&serde_json::to_vec(&call)?, &frame.artifacts)?;
         save(

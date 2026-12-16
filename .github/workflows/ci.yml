@@ -2,8 +2,8 @@
 # dispatch or by pushing to ci/<all|linux|windows|macos>/<name>.
 # Linux: x86_64, kernel 7.3 and glibc 2.44. The pinned Arch container on
 # ubuntu-26.04 has glibc 2.44 and shares the hosted VM's kernel.
-# The browser stage runs only on Linux, with Firefox and geckodriver from the pinned Arch snapshot.
-# The Linux container runs as root: regen-embedded gives Firefox /root as HOME,
+# The browser stage runs only on Linux, using the browsers from the pinned Arch snapshot.
+# The Linux container runs as root: regen-embedded gives the browsers /root as HOME,
 # and regen-python accepts only the root skip of the unreadable-directory test,
 # which runs on macOS and non-root Linux.
 # The Linux job makes room on the hosted VM by emptying /usr/local/lib/android,
@@ -29,7 +29,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || inputs.targets || github.event_name }}
+  # Different PR revisions can finish their native profiles independently.
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.event.pull_request.head.sha || inputs.targets || github.event_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
@@ -55,7 +56,7 @@ jobs:
           persist-credentials: false
       - name: Build the published libraries and CLI at their minimum Rust versions
         run: |
-          rustup toolchain install 1.98.1 --profile minimal
+          rustup toolchain install 1.98.1 1.100.0 --profile minimal
           mkdir -p .cargo
           { echo '[patch.crates-io]'
             cargo metadata --offline --no-deps --format-version 1 |
@@ -100,7 +101,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'linux')) ||
       (github.event_name == 'push' && (startsWith(github.ref_name, 'ci/all/') || startsWith(github.ref_name, 'ci/linux/')))
     name: &suite-name ${{ matrix.target }}
-    strategy:
+    strategy: &linux-strategy
       fail-fast: false
       matrix:
         include:
@@ -114,8 +115,10 @@ jobs:
             node_asset: node-v24.22.1-linux-x64.tar.gz
             node_sha: eb6728e77c576a35162c122c45ccadf224d89ff00abc8dae46cc2897c6002d7c
     runs-on: &suite-image ${{ matrix.image }}
-    container:
+    container: &linux-container
       image: ${{ matrix.container }}
+      # Reap orphaned browser processes after the driver group stops.
+      options: --init
       volumes:
         - /usr/local/lib/android:/mnt/host-preinstalled/android:rw
         - /usr/share/dotnet:/mnt/host-preinstalled/dotnet:rw
@@ -135,7 +138,8 @@ jobs:
       NODE_ASSET: ${{ matrix.node_asset }}
       NODE_SHA: ${{ matrix.node_sha }}
     steps: &suite-steps
-      - name: Reclaim disk from unused Linux host software
+      - &reclaim
+        name: Reclaim disk from unused Linux host software
         if: runner.os == 'Linux'
         run: |
           echo 'Disk before reclaiming space:'
@@ -149,7 +153,8 @@ jobs:
           df -h . / 2>/dev/null || echo 'Disk reading unavailable.'
       - name: Record available disk
         run: df -h . / 2>/dev/null || echo 'Disk reading unavailable.'
-      - name: Prepare Arch checkout tools
+      - &arch-tools
+        name: Prepare Arch checkout tools
         if: runner.os == 'Linux'
         run: |
           echo "Server = https://archive.archlinux.org/repos/2026/11/08/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
@@ -180,26 +185,30 @@ jobs:
           version=$(cmd //c ver | tr -d '\r')
           echo "::notice::$ImageOS $ImageVersion $RUNNER_ARCH $version"
           [[ $RUNNER_ARCH == X64 && $version =~ 10\.0\.26100\.[0-9]+ ]] || { echo '::error::Expected x64 Windows Server build 10.0.26100.'; exit 1; }
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - &source-checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         id: checkout
         with:
           path: ${{ env.PRODUCT }}
           fetch-depth: 0 # The lint comparison needs the default branch and its history.
           persist-credentials: false
-      - uses: astral-sh/setup-uv@681c641aba71e4a1c380be3ab5e12ad51f415867 # v7.1.6
+      - &setup-uv
+        uses: astral-sh/setup-uv@681c641aba71e4a1c380be3ab5e12ad51f415867 # v7.1.6
         id: uv
         with:
           version: '0.13.8'
           checksum: ${{ env.UV_SHA }}
           enable-cache: false
-      - name: Select native Python
+      - &native-python
+        name: Select native Python
         id: python
         if: ${{ !cancelled() && steps.uv.outcome == 'success' }}
         run: |
           uv venv --managed-python --python 3.14.0 "$RUNNER_TEMP/venv"
           if [[ $RUNNER_OS == Windows ]]; then bin=Scripts; else bin=bin; fi
           echo "$RUNNER_TEMP/venv/$bin" >> "$GITHUB_PATH"
-      - name: Install catalog Node
+      - &catalog-node
+        name: Install catalog Node
         id: node
         if: &checked-out ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: |
@@ -214,7 +223,8 @@ jobs:
             tar -xzf node.asset -C node-bin --strip-components=2 "${NODE_ASSET%.tar.gz}/bin/node"
           fi
           echo "$RUNNER_TEMP/node-bin" >> "$GITHUB_PATH"
-      - name: Install native Rust tools
+      - &native-rust
+        name: Install native Rust tools
         id: rust
         if: *checked-out
         working-directory: ${{ env.PRODUCT }}
@@ -240,10 +250,13 @@ jobs:
           test -f rust-toolchain.toml
           echo 'dee2762203c22dd667fb6cce6a742648d349936e4ed5060ac5cb016791f1a415  ci/nextest.toml' | "${sum[@]}" -c -
           # rustup reads the checked-in pin and components in this directory.
-          test "$(rustup show active-toolchain | cut -d' ' -f1)" = "1.100.0-$TARGET"
+          pin=$(awk -F '"' '/^channel = / {print $2; exit}' rust-toolchain.toml)
+          test "$(rustup show active-toolchain | cut -d' ' -f1 | tr -d '\r')" = "$pin-$TARGET"
+          if [[ $RUNNER_OS == Linux ]]; then rustup target add wasm32-unknown-unknown; fi
           printf 'CARGO_HOME=%s\nRUSTUP_HOME=%s\n' "$CARGO_HOME" "$RUSTUP_HOME" >> "$GITHUB_ENV"
           echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
-      - name: Write the Cargo overlay
+      - &cargo-overlay
+        name: Write the Cargo overlay
         id: overlay
         if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
         run: |
@@ -257,8 +270,60 @@ jobs:
             done
           } > .cargo/config.next
           mv .cargo/config.next .cargo/config.toml
+      - name: Check guide sources and release contracts
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' && steps.python.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          python -B scripts/pack_frame_controls.py --check
+          python -I -B - <<'PY'
+          import sys
+          import unittest
+
+          sys.path.insert(0, "scripts")
+          suite = unittest.defaultTestLoader.loadTestsFromNames([
+              "test_run_evidence", "test_check_guide_pages", "test_release", "test_release_workflow",
+              "test_native_ci.PublicEvidence.test_workflow_selects_systems_for_contributors",
+              "test_native_ci.PublicEvidence.test_preview_selection_covers_nondefault_format_features",
+          ])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          sys.exit(not result.wasSuccessful() or not result.testsRun or bool(result.skipped))
+          PY
+      - name: regen-node
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          roots=(extensions/regen-browser crates/regen-dev/browser
+                 crates/regen-dev/tests/dash_browser crates/regen-state/browser
+                 crates/regen-state/examples/browser crates/regen-state/tests
+                 examples/logo-studio
+                 crates/regen-render/src/exploration crates/regen-render/src/diagram
+                 examples/diagram-studio)
+          entries=(crates/regen-dev/src/client.js crates/regen-dev/tests/client.test.cjs
+                   crates/regen-cli/src/documentation_search.js crates/regen-render/tests/guide-appearance.browser.mjs
+                   crates/regen-render/tests/embedded.browser.test.mjs crates/regen-render/tests/viewport.browser.mjs
+                   crates/regen-render/tests/review-groups.test.cjs crates/regen-render/tests/firefox-transport.test.mjs
+                   crates/regen-render/src/viewport/component.js crates/regen-render/src/showcase/component.js
+                   crates/regen-render/src/explorer/component.js crates/regen-render/src/graph/reader.js)
+          for path in "${roots[@]}"; do test -d "$path" && test ! -L "$path" || exit 1; done
+          for path in "${entries[@]}"; do test -f "$path" && test ! -L "$path" || exit 1; done
+          git ls-files -z -- "${roots[@]}" "${entries[@]}" > "$RUNNER_TEMP/node-sources"
+          tests=()
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              *.js|*.mjs|*.cjs)
+                test -f "$path" && test ! -L "$path" || exit 1
+                node --check "$path"
+                if [[ $path == *.test.* && $path != extensions/regen-browser/test/browser.native.test.mjs && $path != crates/regen-render/tests/embedded.browser.test.mjs ]]; then
+                  tests+=("$path")
+                fi
+                ;;
+            esac
+          done < "$RUNNER_TEMP/node-sources"
+          test "${#tests[@]}" -gt 0
+          node --test "${tests[@]}"
       - name: Audit locked dependencies
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
         run: |
           if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
@@ -272,7 +337,7 @@ jobs:
           cargo fetch --locked
           PATH="$RUNNER_TEMP/tools/bin:$PATH" cargo deny --locked check bans licenses sources
       - name: Formatting and recorded lint sites
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -298,9 +363,15 @@ jobs:
           base=(--locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target")
           binary="$RUNNER_TEMP/target/$TARGET/release/regen"
           if [[ $RUNNER_OS == Windows ]]; then binary+=.exe; fi
-          cargo fetch --locked --target "$TARGET"
           features=()
-          if [[ $PROFILE == minimal ]]; then features=(--no-default-features); else packages+=(-p regen-allocation-tests); fi
+          if [[ $PROFILE == minimal ]]; then
+            cargo fetch --locked --target "$TARGET"
+            features=(--no-default-features)
+          else
+            # The image helper's linkage check reads the CLI graph for all targets offline.
+            cargo fetch --locked
+            packages+=(-p regen-allocation-tests -p regen-site-images)
+          fi
           common=("${base[@]}" "${packages[@]}" "${features[@]}")
           selection=("${common[@]}" --all-targets --config-file ci/nextest.toml --profile ci)
           cargo test --no-run --all-targets "${common[@]}"
@@ -311,7 +382,6 @@ jobs:
 
           python -I -B - "$binary" "$PROFILE" <<'PY'
           import hashlib
-          from html import escape
           import json
           from pathlib import Path
           import subprocess
@@ -321,7 +391,6 @@ jobs:
 
           binary, profile = sys.argv[1:]
           version = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
-          examples = Path("examples/diagrams").resolve()
 
           def snapshot(directory):
               return {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}
@@ -396,68 +465,85 @@ jobs:
                   (root / "records.jsonl").write_bytes(b' {"value":false}\r\n{"value":false}\n')
                   invoke("normalize", "--format", "jsonl", "--input", "records.jsonl", "--output", "jsonl", "--json")
                   assert (root / "jsonl/result.jsonl").read_bytes() == b'{"value":false}\n{"value":false}\n'
+          PY
+      - name: Build the starter binary if needed
+        id: starter-build
+        if: ${{ !cancelled() && steps.overlay.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          binary="$RUNNER_TEMP/target/$TARGET/release/regen"
+          if [[ $RUNNER_OS == Windows ]]; then binary+=.exe; fi
+          if [[ ! -f $binary ]]; then
+            cargo build --locked --release --bin regen -p regen-cli --target "$TARGET" --target-dir "$RUNNER_TEMP/target"
+          fi
+          # The minimal build later replaces target/.../release/regen. Keep
+          # the default build for the starters and the measurement packet reader.
+          mkdir -p "$RUNNER_TEMP/regen-default"
+          cp "$binary" "$RUNNER_TEMP/regen-default/"
+          echo "STARTER_BINARY=$RUNNER_TEMP/regen-default/${binary##*/}" >> "$GITHUB_ENV"
+      - name: Check both starters
+        if: &starter-ready ${{ !cancelled() && steps.starter-build.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        run: python -B ci/starters.py "$STARTER_BINARY"
+      - name: Check diagram examples
+        if: *starter-ready
+        working-directory: ${{ env.PRODUCT }}
+        run: python -B scripts/diagram_smoke.py --binary "$STARTER_BINARY"
+      - name: Measure both starters and examples
+        if: *starter-ready
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          python -B ci/starter-baseline.py "$STARTER_BINARY" "$RUNNER_TEMP/starter-baseline.json"
+          python - "$RUNNER_TEMP/starter-baseline.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding='utf-8') as report:
+              for row in json.load(report)['runs']:
+                  print(row['fixture'], row['install'], 'wall ns:', row['wall_ns'],
+                        'peak bytes:', row['peak_resident_bytes'], 'output bytes:', row['output_bytes'],
+                        'record bytes:', row['record_bytes'])
+          PY
+      - name: regen-python
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
+          export REGEN_BIN="$STARTER_BINARY"
+          python -I -B - <<'PY'
+          import os
+          import sys
+          import unittest
 
-                  books = (
-                      "graph/architecture", "graph/flowchart", "graph/state-machine", "graph/tree",
-                      "graph/high-level", "graph/data-flow", "graph/dependency-graph", "graph/assurance-case",
-                      "structured/kanban", "structured/deployment", "structured/uml-class",
-                      "structured/database-schema", "spatial/architecture-delta", "spatial/loop",
-                      "spatial/exploded-axonometric", "palette-mappings",
-                  )
+          sys.path.insert(0, "scripts")
+          modules = [
+              "test_documentation_cache", "test_documentation", "test_documentation_notices",
+              "test_asset_sources", "test_measurement_packet",
+          ]
+          if sys.platform == "win32":
+              modules.remove("test_documentation_cache")
+              modules.remove("test_asset_sources")
 
-                  def consume(name, source, *controls):
-                      path.write_bytes(source)
-                      cli = json.loads(invoke("diagram", "--input", "input.json", "--output", name, "--json", *controls))
-                      products = snapshot(root / name)
-                      assert {p.as_posix() for p in products} == {"index.html", "diagram-data.json", "regen-diagram.json"}
-                      assert products[Path("diagram-data.json")] == source
-                      book = json.loads(source)
-                      page = products[Path("index.html")].decode()
-                      description = f'{book["id"]}-description'
-                      assert f'aria-describedby="{description}"' in page
-                      assert f'id="{description}">{escape(book["description"], quote=False)}</p>' in page
-                      receipt = json.loads(products[Path("regen-diagram.json")])
-                      assert cli["diagram"] == receipt and receipt["format"] == "regen.diagram-results/1"
-                      assert receipt["evidence_status"] == "presentation-not-evidence"
-                      assert receipt["selected_view"] == (controls[-1] if controls else json.loads(source)["root"])
-                      assert all(receipt["source"][key] == value for key, value in binding(source).items())
-                      assert sorted(p["destination"] for p in receipt["payloads"]) == ["diagram-data.json", "index.html"]
-                      for payload in receipt["payloads"]:
-                          assert all(payload["artifact"][key] == value for key, value in
-                                     binding(products[Path(payload["destination"])]).items())
+          class GuardLoader(unittest.TestLoader):
+              def getTestCaseNames(self, case):
+                  names = super().getTestCaseNames(case)
+                  if sys.platform in ("win32", "darwin") and case.__module__ == "test_documentation":
+                      exact_case = "test_exact_case_output_requires_explicit_scope_and_preserves_both_targets"
+                      return [name for name in names if name != exact_case]
+                  return names
 
-                  sources = {name: (examples / f"{name}.json").read_bytes() for name in books}
-                  for number, source in enumerate(sources.values()):
-                      consume(f"diagram-{number}", source)
-
-                  architecture = sources["graph/architecture"]
-                  nested = json.loads(architecture)
-                  shared = next(node["child"] for view in nested["views"] for node in view["nodes"] if node.get("child"))
-                  first = next(view for view in nested["views"] if view["id"] == nested["root"])
-                  next(node for node in first["nodes"] if not node.get("child"))["child"] = "second-parent"
-                  nested["views"].append({
-                      "id": "second-parent", "title": "Second parent", "description": "Shared-child navigation fixture.",
-                      "size": "fit", "layout": {"kind": "architecture"},
-                      "nodes": [{"id": first["nodes"][0]["id"], "label": "Shared detail", "child": shared}], "edges": [],
-                  })
-                  consume("diagram-shared-child", json.dumps(nested, indent=2).replace("\n", "\r\n").encode(), "--view", shared)
-
-                  invalid = [b"{broken", b'{"id":"duplicate",' + architecture.lstrip()[1:]]
-                  for source, mutate in (
-                      (architecture, lambda v: v["layout"].update(kind="not_a_layout")),
-                      (architecture, lambda v: v["nodes"][0].update(child="absent")),
-                      (architecture, lambda v: v["nodes"][0].update(child=v["id"])),
-                      (architecture, lambda v: v["edges"][0].update(to="absent")),
-                      (sources["spatial/exploded-axonometric"], lambda v: v.update(size="doc_inline")),
-                      (sources["spatial/architecture-delta"], lambda v: v["nodes"][0]["data"].update(status="added")),
-                  ):
-                      book = json.loads(source)
-                      mutate(book["views"][0])
-                      invalid.append(json.dumps(book).encode())
-                  for source in invalid:
-                      path.write_bytes(source)
-                      invoke("diagram", "--input", "input.json", "--output", "refused", "--json", expected=None)
-                      assert path.read_bytes() == source and not (root / "refused").exists()
+          suite = GuardLoader().loadTestsFromNames(modules)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          allowed_skip = (
+              "test_asset_sources.SourceCustody."
+              "test_unreadable_directory_cannot_hide_unexpected_population"
+              if getattr(os, "geteuid", lambda: -1)() == 0 else None
+          )
+          unexpected_skips = False
+          for test, _ in result.skipped:
+              if test.id() == allowed_skip:
+                  print(f"Accepted root-only skip: {allowed_skip}")
+              else:
+                  unexpected_skips = True
+          sys.exit(not result.wasSuccessful() or not result.testsRun or unexpected_skips)
           PY
       - name: regen-minimal
         if: *rust-suite-ready
@@ -512,115 +598,151 @@ jobs:
           cargo nextest run --locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target" \
             -p regen-cli --all-features --all-targets --config-file ci/nextest.toml --profile ci \
             --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast
+      - name: Run the transformation examples
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          cargo build --locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target" \
+            -p regen-cli -p regen-render --all-features --bin regen --example graph_consumer
+          bin="$RUNNER_TEMP/target/$TARGET/debug"
+          "$bin/examples/graph_consumer" "$RUNNER_TEMP/example-graph"
+          python -B examples/transformations/run.py --binary "$bin/regen" --work-dir "$RUNNER_TEMP" \
+            --group core --group formats --group csv --group html-convert --group xml --group measure \
+            --group candidate --group candidate-mcp --group site --group graph \
+            --group requirements-projects --group sysml-json --graph-input "$RUNNER_TEMP/example-graph/input-0.json"
       - name: First-use examples
         if: *rust-suite-ready
         working-directory: ${{ env.PRODUCT }}
         run: |
           if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
           python -B ci/first-use.py
-      - name: Build and check the guide
-        if: runner.os == 'Linux'
+      - name: Record remaining disk
+        if: ${{ !cancelled() }}
+        run: df -h . / 2>/dev/null || echo 'Disk reading unavailable.'
+
+  web:
+    # The guide and two browser engines do not consume the native test builds.
+    timeout-minutes: 150
+    if: >-
+      github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'linux')) ||
+      (github.event_name == 'push' && (startsWith(github.ref_name, 'ci/all/') || startsWith(github.ref_name, 'ci/linux/')))
+    name: Guide, editor and browsers
+    strategy: *linux-strategy
+    runs-on: *suite-image
+    container: *linux-container
+    env: *suite-env
+    steps:
+      - *reclaim
+      - *arch-tools
+      - *source-checkout
+      - *setup-uv
+      - *native-python
+      - *catalog-node
+      - *native-rust
+      - *cargo-overlay
+      - name: Fetch the native and WebAssembly build inputs
+        working-directory: ${{ env.PRODUCT }}
+        run: cargo fetch --locked
+      - name: Build and check the guide with Diagram Studio
+        if: &linux-web ${{ !cancelled() && runner.os == 'Linux' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' && steps.node.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
         run: |
-          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
-          python -B scripts/documentation.py --profile guide --output "$RUNNER_TEMP/guide"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          model=(--release --locked --offline -p regen-state --no-default-features)
+          cargo build "${model[@]}" --features diagram-palette --example model_native
+          RUSTFLAGS='-C panic=abort' cargo build "${model[@]}" --features builtin-model-wasm,diagram-palette \
+            --lib --target wasm32-unknown-unknown
+          # Bind mounts belong to the runner, not the container user. Stage
+          # just the observer's inputs beneath a private, owned ancestor.
+          studio=$(mktemp -d /root/regen-studio.XXXXXXXX)
+          trap 'rm -rf -- "$studio"' EXIT
+          umask 022
+          install -m 700 "$CARGO_TARGET_DIR/release/examples/model_native" "$studio/model_native"
+          install -m 600 "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/regen_state.wasm" "$studio/model.wasm"
+          for source in Cargo.lock examples/diagrams/{graph,structured,spatial}/*.json examples/diagrams/palette-mappings.json; do
+            install -Dm 600 "$source" "$studio/$source"
+          done
+          { rustc -vV; cargo -V; } > "$studio/toolchain.txt"
+          "$studio/model_native" prepare-diagram-palette \
+            "$studio" "$studio/toolchain.txt" "$studio/model.wasm" "$RUNNER_TEMP/diagram-model"
+          python -B scripts/documentation.py --profile guide --diagram-model-bundle "$RUNNER_TEMP/diagram-model" \
+            --output "$RUNNER_TEMP/guide"
           python -B scripts/check_guide_pages.py "$RUNNER_TEMP/guide"
-      - name: regen-node
-        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+      - name: Build and test editor and browser packages
+        if: *linux-web
         working-directory: ${{ env.PRODUCT }}
         run: |
-          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
-          roots=(extensions/regen-browser crates/regen-dev/browser
-                 crates/regen-dev/tests/dash_browser crates/regen-state/browser
-                 crates/regen-state/examples/browser crates/regen-state/tests
-                 examples/logo-studio
-                 crates/regen-render/src/exploration crates/regen-render/src/diagram
-                 examples/diagram-studio)
-          entries=(crates/regen-dev/src/client.js crates/regen-dev/tests/client.test.cjs
-                   crates/regen-render/tests/embedded.browser.test.mjs crates/regen-render/tests/viewport.browser.mjs
-                   crates/regen-render/tests/review-groups.test.cjs
-                   crates/regen-render/src/viewport/component.js crates/regen-render/src/showcase/component.js
-                   crates/regen-render/src/explorer/component.js crates/regen-render/src/graph/reader.js)
-          for path in "${roots[@]}"; do test -d "$path" && test ! -L "$path" || exit 1; done
-          for path in "${entries[@]}"; do test -f "$path" && test ! -L "$path" || exit 1; done
-          git ls-files -z -- "${roots[@]}" "${entries[@]}" > "$RUNNER_TEMP/node-sources"
-          tests=()
-          while IFS= read -r -d '' path; do
-            case "$path" in
-              *.js|*.mjs|*.cjs)
-                test -f "$path" && test ! -L "$path" || exit 1
-                node --check "$path"
-                if [[ $path == *.test.* && $path != extensions/regen-browser/test/browser.native.test.mjs && $path != crates/regen-render/tests/embedded.browser.test.mjs ]]; then
-                  tests+=("$path")
-                fi
-                ;;
-            esac
-          done < "$RUNNER_TEMP/node-sources"
-          test "${#tests[@]}" -gt 0
-          node --test "${tests[@]}"
+          # The signed module includes remapped locations in Rust library sources.
+          rustup component add rust-src
+          cargo install --locked --version '=0.2.127' wasm-bindgen-cli
+          python -B ci/editor_assets.py --fetch --test
+      - name: Set up Chromium and its driver
+        # Separate from the checkout tools: a failure here leaves the Firefox run and the first-use checks their results.
+        id: chromium
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          for attempt in {1..6}; do
+            if pacman -S --noconfirm --needed chromium; then break; fi
+            echo "Chromium installation attempt $attempt/6 failed."
+            if [[ $attempt == 6 ]]; then
+              echo '::error::Could not install Chromium after 6 attempts.'
+              exit 1
+            fi
+            sleep 30
+          done
+          cd "$RUNNER_TEMP"
+          curl -fsSLo playwright-core.tgz https://registry.npmjs.org/playwright-core/-/playwright-core-1.62.1.tgz
+          echo '954be1e183d0ddb9748fe0d2d08b0b66a9210c74dd75c397aeb70303b9f08a00  playwright-core.tgz' | sha256sum -c -
+          mkdir browser
+          tar -xzf playwright-core.tgz -C browser --strip-components=1
       - name: regen-embedded
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.node.outcome == 'success' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
+        env:
+          CHROMIUM_SETUP: ${{ steps.chromium.outcome }}
         run: |
           if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
-          cargo fetch --locked --target "$TARGET"
           cargo build --locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target" \
             -p regen-cli -p regen-render --features regen-cli/graph,regen-cli/reqif,regen-cli/sysml,regen-render/exploration \
             --bin regen --example exploration_consumer --example graph_consumer --example showcase_rows --example coverage_scene
           pages=$(python -B scripts/embedded_pages.py "$RUNNER_TEMP/target/$TARGET/debug" "$RUNNER_TEMP/embedded-pages")
           if [[ "$(id -u)" == 0 ]]; then export HOME=/root; fi
-          export FIREFOX=/usr/bin/firefox
-          REGEN_VIEWPORT_PAGES="$pages" timeout --kill-after=15s 480s node --test --test-reporter=tap crates/regen-render/tests/embedded.browser.test.mjs | tee "$RUNNER_TEMP/embedded.tap"
-          grep -Eq '^# skipped 0[[:space:]]*$' "$RUNNER_TEMP/embedded.tap"
-      - name: regen-python
-        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
-        working-directory: ${{ env.PRODUCT }}
-        run: |
-          if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
-          python -B scripts/pack_frame_controls.py --check
-          python -I -B - <<'PY'
-          import os
-          import sys
-          import unittest
-
-          sys.path.insert(0, "scripts")
-          modules = [
-              "test_check_guide_pages", "test_documentation_cache",
-              "test_documentation", "test_asset_sources",
-              "test_release", "test_release_workflow",
-              "test_native_ci.PublicEvidence.test_workflow_selects_systems_for_contributors",
-              "test_native_ci.PublicEvidence.test_preview_selection_covers_nondefault_format_features",
-          ]
-          if sys.platform == "win32":
-              modules.remove("test_documentation_cache")
-              modules.remove("test_asset_sources")
-
-          class GuardLoader(unittest.TestLoader):
-              def getTestCaseNames(self, case):
-                  names = super().getTestCaseNames(case)
-                  if sys.platform in ("win32", "darwin") and case.__module__ == "test_documentation":
-                      exact_case = "test_exact_case_output_requires_explicit_scope_and_preserves_both_targets"
-                      return [name for name in names if name != exact_case]
-                  return names
-
-          suite = GuardLoader().loadTestsFromNames(modules)
-          result = unittest.TextTestRunner(verbosity=2).run(suite)
-          allowed_skip = (
-              "test_asset_sources.SourceCustody."
-              "test_unreadable_directory_cannot_hide_unexpected_population"
-              if getattr(os, "geteuid", lambda: -1)() == 0 else None
-          )
-          unexpected_skips = False
-          for test, _ in result.skipped:
-              if test.id() == allowed_skip:
-                  print(f"Accepted root-only skip: {allowed_skip}")
-              else:
-                  unexpected_skips = True
-          sys.exit(not result.wasSuccessful() or not result.testsRun or unexpected_skips)
-          PY
-      - name: Record remaining disk
-        if: ${{ !cancelled() }}
-        run: df -h . / 2>/dev/null || echo 'Disk reading unavailable.'
+          if [[ $CHROMIUM_SETUP == success ]]; then
+            REGEN_BIN="$RUNNER_TEMP/target/$TARGET/debug/regen" CHROMIUM=/usr/bin/chromium \
+              PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/index.mjs" node --test \
+              crates/regen-dev/tests/preview.browser.test.mjs crates/regen-cli/tests/documentation_matrix.browser.test.mjs
+          fi
+          failed=0
+          for engine in firefox chromium; do
+            if [[ $engine == chromium && $CHROMIUM_SETUP != success ]]; then
+              echo "chromium: not run, its setup ended $CHROMIUM_SETUP" | tee -a "$GITHUB_STEP_SUMMARY"
+              failed=1
+              continue
+            fi
+            if [[ $engine == firefox ]]; then export FIREFOX=/usr/bin/firefox; else
+              unset FIREFOX
+              export CHROMIUM=/usr/bin/chromium PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/index.mjs"
+            fi
+            export REGEN_PREVIEW_SCREENSHOT="$RUNNER_TEMP/preview-$engine.png"
+            # The Node suite caps the whole engine at one hour. Allow it to
+            # close its browser and flush TAP before enforcing the outer bound.
+            seconds=3660
+            rc=0
+            REGEN_VIEWPORT_PAGES="$pages" timeout --kill-after=15s "${seconds}s" node --test --test-reporter=tap crates/regen-render/tests/embedded.browser.test.mjs | tee "$RUNNER_TEMP/embedded-$engine.tap" || rc=$?
+            if [[ $rc == 0 ]]; then grep -Eq '^# skipped 0[[:space:]]*$' "$RUNNER_TEMP/embedded-$engine.tap" || rc=1; fi
+            echo "$engine: exit $rc" >> "$GITHUB_STEP_SUMMARY"
+            if [[ $rc != 0 ]]; then failed=1; fi
+          done
+          if [[ $failed == 0 ]]; then
+            # These inputs require Chromium's native fullscreen and touch transport.
+            for scenario in 'a real double tap leaves the view message last' \
+              'a double click 550 ms apart, native full screen, says one thing per action' \
+              'a double click 900 ms apart, native full screen, says one thing per action'; do
+              grep -Eq "^[[:space:]]*ok [0-9]+ - ${scenario}[[:space:]]*$" "$RUNNER_TEMP/embedded-chromium.tap"
+            done
+          fi
+          exit "$failed"
 
   macos:
     timeout-minutes: *suite-timeout

@@ -52,6 +52,11 @@ impl Serialize for Item<'_> {
                     m.serialize_entry(key, v)?;
                 }
             }
+            #[cfg(feature = "xml")]
+            if matches!(row.implicit, Some(super::junit::Implicit::Passed)) {
+                m.serialize_entry("outcome", "passed")?;
+                m.serialize_entry("outcome_basis", "junit_implicit_pass")?;
+            }
         }
         m.end()
     }
@@ -141,6 +146,10 @@ impl Serialize for Row {
         }
         if self.non_file_locations != 0 {
             m.serialize_entry("non_file_locations", &self.non_file_locations)?;
+        }
+        #[cfg(feature = "xml")]
+        if let Some(super::junit::Implicit::AmbiguousAt(at)) = self.implicit {
+            m.serialize_entry("ambiguous_outcome_at", &at)?;
         }
         m.serialize_entry("bytes", &self.bytes)?;
         m.serialize_entry("fields", &self.fields)?;

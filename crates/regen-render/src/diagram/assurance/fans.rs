@@ -394,8 +394,10 @@ mod tests {
                 .filter_map(|s| s.split_once("\n```").map(|(body, _)| body))
         }
         let limits = Limits::bounded();
-        for source in fences(include_str!("../../../../../docs/assurance-case.md"))
-            .chain(fences(include_str!("../../../../../docs/diagrams.md")))
+        for source in fences(include_str!("../../../../../docs/qualification.md"))
+            .chain(fences(include_str!(
+                "../../../../../docs/assurance-cases.md"
+            )))
             .chain([
                 include_str!("../../../../../examples/diagrams/graph/assurance-case.json"),
                 include_str!("../../../../../examples/diagrams/graph/assurance-case-complete.json"),

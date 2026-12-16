@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Source-owned documentation adapter over the actual native site and installer.
-//! Not a generic Markdown profile, a second renderer or a release qualification.
+//! Turn selected Markdown pages and their local dependencies into a guide
+//! through the native site renderer and installer.
 use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, html};
 use regen_build::{
     DeclarationStorage, StagingSink,
     host::{HostRoot, InstallOutcome, RecoveryAction},
 };
 use regen_core::{
-    ArtifactStorage, BindingStorage, Error, NeverCancel, OutputSink, Result, contracts::Limits,
-    sha256,
+    ArtifactStorage, BindingStorage, Error, NeverCancel, Result, contracts::Limits, sha256,
 };
 use regen_render::site::{self, Resource, ResourceKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fs,
     io::Write,
@@ -29,12 +29,21 @@ use regen_dev::{
 };
 #[path = "documentation_dev.rs"]
 pub mod dev;
+#[path = "documentation_ids.rs"]
+mod ids;
+use regen_render::terms::Identifiers;
 #[path = "documentation_landing.rs"]
 mod documentation_landing;
 #[path = "documentation_memo.rs"]
 mod documentation_memo;
 #[path = "documentation_showcase.rs"]
 mod documentation_showcase;
+#[path = "documentation_matrix.rs"]
+mod matrix;
+#[path = "documentation_search.rs"]
+mod search;
+#[path = "documentation_spans.rs"]
+mod spans;
 
 const ADAPTER: &str = "regen-docs-markdown/1";
 /// The builder's per-input ceilings under the selected limits. Each is a fixed
@@ -69,18 +78,28 @@ impl Ceilings {
     /// and the capacity that would admit the input: from its size when known,
     /// otherwise the next capacity's larger ceiling.
     fn refusal(
+        self,
         limits: &Limits,
         what: &str,
         bytes: Option<u64>,
         ceiling: fn(&Ceilings) -> u64,
     ) -> Error {
         use regen_core::capacity::SiteCapacity;
-        let selected = ceiling(&Ceilings::of(limits));
+        let selected = ceiling(&self);
+        let key = match ceiling(&Self {
+            markdown: 1,
+            attachment: 2,
+            normalized: 3,
+        }) {
+            1 => "markdown_bytes",
+            2 => "attachment_bytes",
+            _ => "normalized_bytes",
+        };
         let hint = match bytes {
             Some(bytes) => regen_core::capacity::admitting(limits, |limits| {
                 bytes <= ceiling(&Ceilings::of(limits))
             }),
-            None => SiteCapacity::ALL
+            None => SiteCapacity::SELECTABLE
                 .into_iter()
                 .map(|capacity| (capacity, ceiling(&Ceilings::of(&capacity.limits()))))
                 .find(|(_, larger)| *larger > selected)
@@ -88,7 +107,7 @@ impl Ceilings {
                     || {
                         format!(
                             "no named capacity admits more ({}, the largest, does not)",
-                            SiteCapacity::LargeV1.name()
+                            SiteCapacity::LARGEST.name()
                         )
                     },
                     |(capacity, larger)| {
@@ -102,19 +121,20 @@ impl Ceilings {
         };
         let size = bytes.map_or_else(String::new, |bytes| format!(" of {bytes} bytes"));
         Error::limit(format!(
-            "{what}{size} is above this capacity's ceiling of {selected} bytes; {hint}"
+            "{what}{size} is above this capacity's ceiling of {selected} bytes; {hint}; raise limits.{key} or use --limit {key}=VALUE"
         ))
     }
     /// Capture under `ceiling`, naming the ceiling and the capacity on refusal.
     fn capture(
+        self,
         limits: &Limits,
         what: &str,
         ceiling: fn(&Ceilings) -> u64,
         capture: impl FnOnce(u64) -> Result<Vec<u8>>,
     ) -> Result<Vec<u8>> {
-        capture(ceiling(&Ceilings::of(limits))).map_err(|error| {
+        capture(ceiling(&self)).map_err(|error| {
             if error.disposition == regen_core::contracts::Disposition::LimitExceeded {
-                Ceilings::refusal(limits, what, None, ceiling)
+                self.refusal(limits, what, None, ceiling)
             } else {
                 error
             }
@@ -135,6 +155,8 @@ const BRAND_FILES: [&str; 7] = [
 #[serde(deny_unknown_fields)]
 struct Page {
     #[serde(skip_serializing_if = "Option::is_none")]
+    order: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     features: Vec<String>,
@@ -144,11 +166,17 @@ struct Page {
     id: String,
 }
 
-/// Plain accessible descriptions from the reading table of ReGen's own guide.
+/// Retain the reading table's code spans. The template inserts this fragment
+/// as HTML, so escape both kinds of text and admit no authored tags.
 fn reading_outcomes(readme: &str) -> BTreeMap<String, String> {
     let section = readme
-        .split_once("\n## Read the guide in order\n")
-        .map_or("", |(_, rest)| rest.split("\n## ").next().unwrap_or(""));
+        .split_once("\n## Read the guide in order")
+        .and_then(|(_, rest)| {
+            rest.strip_prefix("\r\n")
+                .or_else(|| rest.strip_prefix('\n'))
+        })
+        .and_then(|rest| rest.split("\n## ").next())
+        .unwrap_or_default();
     let mut outcomes = BTreeMap::new();
     let (mut page, mut outcome) = (String::new(), String::new());
     let mut column = None;
@@ -156,11 +184,13 @@ fn reading_outcomes(readme: &str) -> BTreeMap<String, String> {
         match event {
             Event::Start(Tag::TableRow) => column = Some(0),
             Event::Start(Tag::TableCell) => column = column.map(|n| n + 1),
-            Event::Text(part) | Event::Code(part) => match column {
-                Some(2) => page.push_str(&part),
-                Some(3) => outcome.push_str(&part),
-                _ => {}
-            },
+            Event::Text(part) | Event::Code(part) if column == Some(2) => page.push_str(&part),
+            Event::Text(part) if column == Some(3) => outcome.push_str(&attribute(&part)),
+            Event::Code(part) if column == Some(3) => {
+                outcome.push_str("<code>");
+                outcome.push_str(&attribute(&part));
+                outcome.push_str("</code>");
+            }
             Event::End(TagEnd::TableRow) => {
                 outcomes.insert(std::mem::take(&mut page), std::mem::take(&mut outcome));
                 column = None;
@@ -174,10 +204,12 @@ fn reading_outcomes(readme: &str) -> BTreeMap<String, String> {
 /// Markdown file below SOURCE_ROOT (`source`), such as a page a site build
 /// wrote, or a Tera template rendered as text over one data file (`template`,
 /// `data`, optional `format`: json, toml or yaml, else the data's extension).
-/// Only the files an include names are read, and only where a page uses it.
+/// Only declared definition sources and embedded fragments are read.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Include {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    defines: Option<ids::Definitions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -187,13 +219,54 @@ pub(crate) struct Include {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     format: Option<String>,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase", try_from = "String")]
+enum MissingLinks {
+    #[default]
+    Refuse,
+    Placeholder,
+}
+impl TryFrom<String> for MissingLinks {
+    type Error = &'static str;
+    fn try_from(value: String) -> std::result::Result<Self, Self::Error> {
+        match value.as_str() {
+            "refuse" => Ok(Self::Refuse),
+            "placeholder" => Ok(Self::Placeholder),
+            _ => Err("missing_links must be \"refuse\" or \"placeholder\""),
+        }
+    }
+}
+#[test]
+fn guide_policy_refuses_non_string_spellings() {
+    for input in [r#"{"placeholder":null}"#, "null", "true", "1", r#""skip""#] {
+        assert!(
+            serde_json::from_str::<MissingLinks>(input).is_err(),
+            "{input}"
+        );
+    }
+}
+impl MissingLinks {
+    fn refuses(&self) -> bool {
+        *self == Self::Refuse
+    }
+}
+const MISSING_HINT: &str = "The file is missing; set \"missing_links\": \"placeholder\" in the guide selection to build an incomplete guide that names it.";
+
 /// The prepared control naming what a guide states beside its pages: its site
 /// title and its includes. `docs-dev` prepares it from `docs/guide-pages.json`;
 /// a prepared input root may carry it as `guide-settings.json`.
 #[derive(Clone, Debug, Default, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GuideSettings {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    use_components: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    minify: Option<site::Minify>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    asset_addresses: Option<site::AssetAddresses>,
     format: String,
+    #[serde(default, skip_serializing_if = "MissingLinks::refuses")]
+    missing_links: MissingLinks,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     excluded_components: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -211,6 +284,10 @@ impl GuideSettings {
     pub(crate) fn new(title: Option<String>, includes: BTreeMap<String, Include>) -> Self {
         Self {
             format: SETTINGS_FORMAT.into(),
+            use_components: Vec::new(),
+            minify: None,
+            asset_addresses: None,
+            missing_links: MissingLinks::Refuse,
             excluded_components: Vec::new(),
             title,
             public_url: None,
@@ -439,7 +516,78 @@ fn slug(text: &str) -> String {
         .collect()
 }
 fn options() -> Options {
-    Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
+    Options::ENABLE_TABLES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_GFM
+}
+fn markdown_events(
+    source: &str,
+    limit: u64,
+) -> impl Iterator<Item = Result<(Event<'_>, std::ops::Range<usize>)>> {
+    Parser::new_ext(source, options())
+        .into_offset_iter()
+        .enumerate()
+        .map(move |(n, item)| {
+            if n as u64 >= limit {
+                Err(Error::limit("documentation Markdown event count"))
+            } else {
+                Ok(item)
+            }
+        })
+}
+
+/// GFM splits cells before inline parsing and discards excess cells. Give its
+/// parser a native `\|` for each `[[id|` in a table, including code examples.
+/// Only the opener matters here: the glossary still checks placement, closing
+/// brackets, display text and entry ownership after Markdown parsing.
+fn table_markdown(source: &str, limit: u64) -> Result<(Cow<'_, str>, Vec<usize>)> {
+    let mut probe = Cow::Borrowed(source);
+    let mut pipes = Vec::new();
+    let mut start = 0;
+    for (pipe, _) in source.match_indices('|') {
+        let preceding = source.split_at(pipe).0.split_at(start).1;
+        start = pipe + 1;
+        if let Some((before, id)) = preceding.rsplit_once('[')
+            && (before.ends_with('[') || before.ends_with("[\\"))
+            && regen_render::terms::valid_id(id)
+        {
+            // A same-width probe lets the parser recognize even a table whose
+            // header contains a reference. Never render this text.
+            probe.to_mut().replace_range(pipe..=pipe, ":");
+            pipes.push(pipe);
+        }
+    }
+    if pipes.is_empty() {
+        return Ok((Cow::Borrowed(source), pipes));
+    }
+    // The parser reports disjoint tables in source order. Copy a span only
+    // when it contains a reference, never editing an unrelated prose run.
+    let mut candidates = pipes.into_iter().peekable();
+    let mut copied = 0;
+    let mut text = String::new();
+    let mut escapes = Vec::new();
+    for item in markdown_events(&probe, limit) {
+        let (Event::Start(Tag::Table(_)), span) = item? else {
+            continue;
+        };
+        while let Some(pipe) = candidates.next_if(|p| *p < span.end) {
+            if pipe >= span.start {
+                text.push_str(source.split_at(pipe).0.split_at(copied).1);
+                escapes.push(text.len());
+                text.push('\\');
+                copied = pipe;
+            }
+        }
+        if candidates.peek().is_none() {
+            break;
+        }
+    }
+    if escapes.is_empty() {
+        return Ok((Cow::Borrowed(source), escapes));
+    }
+    text.push_str(source.split_at(copied).1);
+    Ok((Cow::Owned(text), escapes))
 }
 fn external(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")
@@ -495,13 +643,20 @@ fn attribute(text: &str) -> String {
     escaped
 }
 fn words(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let mut result = String::with_capacity(text.len());
+    for word in text.split_whitespace() {
+        if !result.is_empty() {
+            result.push(' ');
+        }
+        result.push_str(word);
+    }
+    result
 }
 /// First prose sentence, without Markdown, image labels or track banners.
 fn page_description(source: &str, title: &str) -> String {
     let mut paragraph = None;
     let mut skip = 0usize;
-    for event in Parser::new_ext(source, Options::ENABLE_TABLES) {
+    for event in Parser::new_ext(source, options()) {
         match event {
             Event::Start(Tag::BlockQuote(_) | Tag::Image { .. }) => skip += 1,
             Event::End(TagEnd::BlockQuote(_) | TagEnd::Image) => skip -= 1,
@@ -714,7 +869,32 @@ fn lexical(path: &Path) -> Result<PathBuf> {
     Ok(result)
 }
 
+struct MarkdownPage {
+    body: String,
+    contents: Vec<Value>,
+    stations: Option<std::ops::Range<usize>>,
+}
+
+/// Includes share their host page's heading level, DOM namespace and rendering budget.
+struct MarkdownPosition<'a> {
+    heading: u8,
+    components: u8,
+    trace: Option<&'a mut spans::Guide>,
+    landing_matrix: Option<&'a mut String>,
+}
+
+impl MarkdownPosition<'_> {
+    fn scope(&mut self, kind: &str) -> Result<String> {
+        if self.components == 16 {
+            return Err(Error::limit("documentation components per page"));
+        }
+        self.components += 1;
+        Ok(format!("doc-{kind}-{}", self.components))
+    }
+}
+
 struct Adapter<'a> {
+    missing_links: MissingLinks,
     regen_brand: bool,
     root: &'a InputRoot<'a>,
     inputs: &'a InputRoot<'a>,
@@ -729,9 +909,21 @@ struct Adapter<'a> {
     diagram_palette: Option<&'a regen_render::diagram::palette::Palette>,
     /// The guide's includes, and the record of each one a page embedded.
     includes: &'a BTreeMap<String, Include>,
+    identifiers: Option<&'a Identifiers<'a>>,
+    pending: &'a mut ids::Pending,
     excluded_components: &'a [String],
     included: Vec<Value>,
     components: BTreeSet<&'static str>,
+    /// Lay out diagram books. A discovery pass only learns which files the
+    /// pages read, which a diagram's layout never changes, so it skips it.
+    layout: bool,
+}
+/// What one pass over the guide does: build it, or only discover the files
+/// its pages read (the closure), with or without laying out diagrams.
+enum Pass<'a> {
+    Build,
+    Discover { layout: bool },
+    Live(&'a mut Option<Result<spans::Catalog>>),
 }
 /// Prose containers whose text is annotated, and those whose text never is.
 #[derive(Default)]
@@ -774,22 +966,31 @@ fn annotate_events<'e>(
     events: Vec<Event<'e>>,
     raw: &BTreeSet<usize>,
     term_links: &BTreeMap<usize, String>,
-    terms: &TermContext<'_>,
+    terms: Option<&TermContext<'_>>,
+    identifiers: Option<&Identifiers<'_>>,
     record: &mut regen_render::terms::Record,
+    marks: &mut spans::Marks,
 ) -> Result<Vec<Event<'e>>> {
     fn flush<'e>(
         run: &mut Vec<Event<'e>>,
         text: &mut String,
         out: &mut Vec<Event<'e>>,
-        terms: &TermContext<'_>,
+        terms: Option<&TermContext<'_>>,
+        identifiers: Option<&Identifiers<'_>>,
         record: &mut regen_render::terms::Record,
     ) -> Result<()> {
         if run.is_empty() {
             return Ok(());
         }
-        let annotated = match terms.own {
-            Some(own) => terms.page.annotate_own(text, &terms.links, record, own)?,
-            None => terms.page.annotate(text, &terms.links, record)?,
+        let annotated = if let Some(terms) = terms {
+            match terms.own {
+                Some(own) => terms.page.annotate_own(text, &terms.links, record, own)?,
+                None => terms.page.annotate(text, &terms.links, record)?,
+            }
+        } else if let Some(ids) = identifiers {
+            ids.annotate(text, false)?
+        } else {
+            None
         };
         match annotated {
             Some(html) => {
@@ -807,6 +1008,7 @@ fn annotate_events<'e>(
     let mut text = String::new();
     // Text of a heading, link, image or table head, merged as the parser split it.
     let mut quiet = String::new();
+    let mut marked = std::mem::take(marks).into_iter().peekable();
     for (index, event) in events.into_iter().enumerate() {
         let prose = contexts.code == 0 && contexts.quiet == 0 && !raw.contains(&index);
         match &event {
@@ -820,7 +1022,9 @@ fn annotate_events<'e>(
                 run.push(event);
                 continue;
             }
-            Event::Text(value) if contexts.code == 0 && !raw.contains(&index) => {
+            Event::Text(value)
+                if terms.is_some() && contexts.code == 0 && !raw.contains(&index) =>
+            {
                 quiet.push_str(value)
             }
             _ => {
@@ -842,7 +1046,21 @@ fn annotate_events<'e>(
                 quiet.clear();
             }
         }
-        flush(&mut run, &mut text, &mut out, terms, record)?;
+        flush(&mut run, &mut text, &mut out, terms, identifiers, record)?;
+        let mark = marked.next_if(|(at, _)| *at == index);
+        if prose
+            && let Event::Code(code) = &event
+            && let Some(ids) = identifiers
+            && let Some(link) = ids.annotate(code, true)?
+        {
+            out.push(Event::InlineHtml(CowStr::from(link)));
+            continue;
+        }
+        // Prose runs can shrink. Move only surviving constructs, never marks
+        // inside generated glossary or identifier markup.
+        if let Some((_, span)) = mark {
+            marks.push((out.len(), span));
+        }
         match event {
             Event::Start(Tag::Link {
                 dest_url, title, ..
@@ -873,20 +1091,104 @@ fn annotate_events<'e>(
             other => out.push(other),
         }
     }
-    flush(&mut run, &mut text, &mut out, terms, record)?;
+    flush(&mut run, &mut text, &mut out, terms, identifiers, record)?;
     Ok(out)
 }
+#[derive(serde::Serialize)]
+pub(super) struct GuideReport {
+    missing_links: MissingLinks,
+    unresolved_references: usize,
+    unresolved_targets: usize,
+    warnings: Vec<Value>,
+}
+impl GuideReport {
+    pub(super) fn incomplete_message(&self) -> Option<String> {
+        (!self.warnings.is_empty()).then(|| {
+            format!(
+                "Installed incomplete guide: {} unresolved reference{} to {} target{}.",
+                self.unresolved_references,
+                if self.unresolved_references == 1 {
+                    ""
+                } else {
+                    "s"
+                },
+                self.unresolved_targets,
+                if self.unresolved_targets == 1 {
+                    ""
+                } else {
+                    "s"
+                }
+            )
+        })
+    }
+}
+
+enum Link {
+    Url(String),
+    Outside,
+    Missing,
+}
+
+// Match the guide selection's Unicode lowercase rule, not the host filesystem's.
+// Prefer an exact name when a case-sensitive directory contains both spellings.
+fn check_link_spelling(base: &Path, source: &str) -> Result<()> {
+    let mut directory = base.to_owned();
+    let mut remaining = 100_000usize;
+    for wanted in source.split('/').filter(|part| !part.is_empty()) {
+        let folded = wanted.to_ascii_lowercase(); // portable_path admits only ASCII.
+        let mut alternative = None;
+        let mut directory_found = false;
+        for entry in fs::read_dir(&directory).map_err(io)? {
+            remaining = remaining
+                .checked_sub(1)
+                .ok_or_else(|| Error::limit("guide link directory entries"))?;
+            let entry = entry.map_err(io)?;
+            let name = entry.file_name();
+            if name == wanted {
+                alternative = None;
+                directory_found = entry.file_type().map_err(io)?.is_dir();
+                break;
+            }
+            if let Some(name) = name.to_str()
+                && (name.eq_ignore_ascii_case(wanted)
+                    || (!name.is_ascii() && name.to_lowercase() == folded))
+                && alternative.as_deref().is_none_or(|old| name < old)
+            {
+                alternative = Some(name.to_owned());
+            }
+        }
+        if let Some(actual) = alternative {
+            return Err(Error::invalid(
+                "docs_link",
+                format!(
+                    "`{source}`: `{wanted}` exists as `{actual}`; local links match letter case exactly"
+                ),
+            ));
+        }
+        if !directory_found {
+            break; // Absent, a file or a link: leave classification to the host lookup.
+        }
+        directory.push(wanted);
+    }
+    Ok(())
+}
+
 impl Adapter<'_> {
     fn link(&mut self, page: &Page, target: &str, image: bool) -> Result<Option<String>> {
-        self.link_at(page, target, (!image).then_some(LinkType::Inline), None)
+        Ok(
+            match self.link_at(page, target, (!image).then_some(LinkType::Inline), None)? {
+                Link::Url(url) => Some(url),
+                Link::Outside | Link::Missing => None,
+            },
+        )
     }
     fn link_at(
         &mut self,
         page: &Page,
         target: &str,
         link_type: Option<LinkType>, // None for images.
-        position: Option<(&str, usize)>,
-    ) -> Result<Option<String>> {
+        position: Option<&dyn Fn() -> Option<usize>>,
+    ) -> Result<Link> {
         if external(target) {
             if link_type.is_none() {
                 return Err(Error::invalid(
@@ -897,7 +1199,7 @@ impl Adapter<'_> {
             if self.regen_brand {
                 let (url, fragment) = target.split_at(target.find('#').unwrap_or(target.len()));
                 if url == "https://regen.critx.ai/" {
-                    return Ok(Some(format!(
+                    return Ok(Link::Url(format!(
                         "{}{fragment}",
                         relative(&route(page), "index.html")
                     )));
@@ -913,16 +1215,16 @@ impl Adapter<'_> {
                         })
                     && let Some(local) = self.pages.iter().find(|entry| entry.slug == slug)
                 {
-                    return Ok(Some(format!(
+                    return Ok(Link::Url(format!(
                         "{}{fragment}",
                         relative(&route(page), &route(local))
                     )));
                 }
             }
-            return Ok(Some(target.into()));
+            return Ok(Link::Url(target.into()));
         }
         if target.starts_with('#') {
-            return Ok(Some(target.into()));
+            return Ok(Link::Url(target.into()));
         }
         let mail_fallback = matches!(
             link_type,
@@ -932,16 +1234,16 @@ impl Adapter<'_> {
             && !target.ends_with(".md")
             && !target.ends_with(".txt");
         if mail_fallback && !regen_core::portable_path(target) {
-            return Ok(Some(format!("mailto:{target}")));
+            return Ok(Link::Url(format!("mailto:{target}")));
         }
         let (path, fragment) = target
             .split_once('#')
             .map_or((target, None), |(a, b)| (a, Some(b)));
-        let (source, source_path) = if let Some(routing) = self.routing {
+        let (source, base, root_name) = if let Some(routing) = self.routing {
             let Some((root, source)) = routing.locate(self.path, &page.source, path)? else {
                 self.rewrites.push(json!({"source":page.source,"url":target,"relation":"outside_registered_roots_unavailable",
                     "availability":"unavailable","fetch":"not_attempted","exact_field_mapping":"unknown"}));
-                return Ok(None);
+                return Ok(Link::Outside);
             };
             let directory_readme = if source.is_empty() {
                 "README.md".into()
@@ -963,10 +1265,17 @@ impl Adapter<'_> {
                 }
                 self.rewrites.push(json!({"source":page.source,"url":target,"relation":"registered_selected_generated_destination",
                     "target_root":root,"target_source":destination.source,"destination":destination.destination,"required":true,"exact_field_mapping":"unknown"}));
-                return Ok(Some(result));
+                return Ok(Link::Url(result));
             }
-            let destination = routing.roots[root].join(&source);
-            (source, destination)
+            (
+                source,
+                routing
+                    .roots
+                    .get(root)
+                    .ok_or_else(|| Error::missing("registered source root"))?
+                    .as_path(),
+                Some(root),
+            )
         } else {
             let source = resolve(&page.source, path)?;
             let directory_readme = format!("{source}/README.md");
@@ -980,30 +1289,58 @@ impl Adapter<'_> {
                     result.push('#');
                     result.push_str(fragment);
                 }
-                return Ok(Some(result));
+                return Ok(Link::Url(result));
             }
-            let destination = self.path.join(&source);
-            (source, destination)
+            (source, self.path, None)
         };
+        check_link_spelling(base, &source)?;
+        let source_path = base.join(&source);
         let metadata = match fs::symlink_metadata(&source_path) {
-            Err(error) if mail_fallback && error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Some(format!("mailto:{target}")));
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let root = InputRoot::authorize_canonical(base, self.root.inputs())?;
+                let checked = root.checked_path(&source);
+                let absent = checked.is_ok();
+                if self.missing_links == MissingLinks::Placeholder {
+                    checked?;
+                }
+                if mail_fallback {
+                    return Ok(Link::Url(format!("mailto:{target}")));
+                }
+                let line = position.and_then(|line| line());
+                if self.missing_links == MissingLinks::Placeholder
+                    && let Some(line) = line
+                {
+                    root.remember_absent(&source)?;
+                    self.rewrites.push(json!({"relation":"missing_local_target","source":page.source,"line":line,"url":target,
+                        "kind":if link_type.is_none() {"image"} else {"attachment"}, "target_source":source,"target_root":root_name}));
+                    return Ok(Link::Missing);
+                }
+                let location = line.map_or_else(String::new, |n| format!(":{n}"));
+                let mut error = Error::invalid(
+                    "docs_link",
+                    format!(
+                        "{}{location}: unresolved link `{target}`; link to the source file, not the generated page",
+                        page.source
+                    ),
+                );
+                if absent && position.is_some() {
+                    error.hint = Some(MISSING_HINT);
+                }
+                return Err(error);
             }
-            result => result,
-        }.map_err(|error| {
-            if error.kind() != std::io::ErrorKind::NotFound { return io(error); }
-            let line = position.map_or(String::new(), |(markdown, offset)| {
-                format!(":{}", 1 + markdown.as_bytes()[..offset].iter().filter(|&&b| b == b'\n').count())
-            });
-            Error::invalid("docs_link", format!("{}{line}: unresolved link `{target}`; link to the source file, not the generated page", page.source))
-        })?;
+            Err(error) => return Err(io(error)),
+        };
         let (name, destination, media_type, bytes) = if metadata.is_dir() {
+            if self.missing_links == MissingLinks::Placeholder && !source.is_empty() {
+                InputRoot::authorize_canonical(base, self.root.inputs())?.checked_path(&source)?;
+            }
             self.rewrites.push(json!({"source":page.source,"url":target,"relation":"directory_to_retained_source_listing","exact_field_mapping":"unknown"}));
             (
                 "directory-listing.txt".to_owned(),
                 "assets/source-directory.txt".to_owned(),
                 "text/plain",
-                Ceilings::capture(
+                self.root.inputs().ceilings(self.limits).capture(
                     self.limits,
                     "documentation directory listing",
                     |c| c.attachment,
@@ -1029,7 +1366,7 @@ impl Adapter<'_> {
             };
             let what = format!("documentation attachment {source}");
             let bytes = if source_path.starts_with(self.path) {
-                Ceilings::capture(
+                self.root.inputs().ceilings(self.limits).capture(
                     self.limits,
                     &what,
                     |c| c.attachment,
@@ -1047,7 +1384,7 @@ impl Adapter<'_> {
                 self.rewrites.push(json!({"source":page.source,"url":target,"relation":"registered_required_source_attachment",
                         "target_root":name,"target_source":source,"required":true,"exact_field_mapping":"unknown"}));
                 let root = InputRoot::authorize(root, self.root.inputs())?;
-                Ceilings::capture(
+                self.root.inputs().ceilings(self.limits).capture(
                     self.limits,
                     &what,
                     |c| c.attachment,
@@ -1071,7 +1408,7 @@ impl Adapter<'_> {
         self.closure
             .add(&name, ResourceKind::Asset, media_type, bytes, self.limits)?;
         self.assets.insert(name, destination.clone());
-        Ok(Some(relative(&route(page), &destination)))
+        Ok(Link::Url(relative(&route(page), &destination)))
     }
     fn exploration_fragment(&mut self, page: &Page, source: &[u8], scope: &str) -> Result<Vec<u8>> {
         // Admit original duplicate-free bytes before derived URL normalization.
@@ -1118,7 +1455,8 @@ impl Adapter<'_> {
     }
     #[cfg(test)]
     fn markdown(&mut self, page: &Page, source: &str) -> Result<(String, Vec<Value>)> {
-        self.markdown_with(page, source, None, &mut Default::default())
+        self.markdown_with(page, source, None, &mut Default::default(), None, None)
+            .map(|page| (page.body, page.contents))
     }
     /// With `terms`, prose is annotated and explicit references resolve
     /// (`record` counts both); without, `term:` links refuse and `[[…]]` stays text.
@@ -1128,19 +1466,31 @@ impl Adapter<'_> {
         source: &str,
         terms: Option<&TermContext<'_>>,
         record: &mut regen_render::terms::Record,
-    ) -> Result<(String, Vec<Value>)> {
-        self.markdown_inner(page, source, terms, record, None, &mut 1)
+        trace: Option<&mut spans::Guide>,
+        landing_matrix: Option<&mut String>,
+    ) -> Result<MarkdownPage> {
+        let mut position = MarkdownPosition {
+            heading: 1,
+            components: 0,
+            trace,
+            landing_matrix,
+        };
+        self.markdown_inner(page, source, terms, record, None, &mut position)
     }
     /// The fragment a `regen-include` fence names, as Markdown: the named file,
     /// or its template rendered as text over its data. Records what was read.
-    fn include_source(&mut self, name: &str) -> Result<String> {
+    fn include_source(
+        root: &InputRoot<'_>,
+        limits: &Limits,
+        name: &str,
+        include: &Include,
+    ) -> Result<(String, Value)> {
         let refuse = |message: String| {
             Error::invalid("docs_include", format!("regen-include {name}: {message}"))
         };
-        let include = guide_paths::include(self.includes, name)?.clone();
-        let limits = self.limits;
-        let read = |path: &str, ceiling: fn(&Ceilings) -> u64, root: &InputRoot<'_>| {
-            Ceilings::capture(
+        let ceilings = root.inputs().ceilings(limits);
+        let read = |path: &str, ceiling: fn(&Ceilings) -> u64| {
+            ceilings.capture(
                 limits,
                 &format!("documentation include {path}"),
                 ceiling,
@@ -1149,13 +1499,13 @@ impl Adapter<'_> {
         };
         let (markdown, mut entry) = match (&include.source, &include.template, &include.data) {
             (Some(source), None, None) => {
-                let bytes = read(source, |c| c.markdown, self.root)?;
+                let bytes = read(source, |c| c.markdown)?;
                 let entry = json!({"name":name,"source":source,"sha256":sha256(&bytes),"bytes":bytes.len()});
                 (bytes, entry)
             }
             (None, Some(template), Some(data)) => {
-                let template_bytes = read(template, |c| c.attachment, self.root)?;
-                let data_bytes = read(data, |c| c.attachment, self.root)?;
+                let template_bytes = read(template, |c| c.attachment)?;
+                let data_bytes = read(data, |c| c.attachment)?;
                 let format = match &include.format {
                     Some(format) => site::DataFormat::from_name(format)?,
                     None => site::DataFormat::of_extension(data).unwrap_or(site::DataFormat::Json),
@@ -1167,7 +1517,7 @@ impl Adapter<'_> {
                 context.push(b'}');
                 // Text, not HTML: the template chooses its own escaping; the
                 // Markdown it writes is read like the page's own.
-                let rendered = regen_render::template::render(
+                let rendered = regen_render::template::render_product(
                     &[regen_render::template::Resource {
                         name: template.as_str(),
                         artifact: "include-template",
@@ -1184,14 +1534,13 @@ impl Adapter<'_> {
                         environment: BTreeMap::new(),
                         attributes: regen_render::template::AttributePolicy::Deny,
                     },
-                    None,
                     limits,
                     &NeverCancel,
                 )
                 .map_err(|error| refuse(format!("template {template}: {}", error.message)))?;
                 let entry = json!({"name":name,"template":template,"template_sha256":sha256(&template_bytes),
                     "data":data,"format":format.name(),"data_sha256":sha256(&data_bytes),"data_bytes":data_bytes.len()});
-                (rendered.bytes, entry)
+                (rendered, entry)
             }
             _ => {
                 return Err(refuse(
@@ -1199,8 +1548,8 @@ impl Adapter<'_> {
                 ));
             }
         };
-        if markdown.len() as u64 > Ceilings::of(limits).markdown {
-            return Err(Ceilings::refusal(
+        if markdown.len() as u64 > ceilings.markdown {
+            return Err(ceilings.refusal(
                 limits,
                 &format!("documentation include {name}"),
                 Some(markdown.len() as u64),
@@ -1209,8 +1558,10 @@ impl Adapter<'_> {
         }
         entry["output_sha256"] = json!(sha256(&markdown));
         entry["output_bytes"] = json!(markdown.len());
-        self.included.push(entry);
-        String::from_utf8(markdown).map_err(|_| refuse("the fragment is not UTF-8".into()))
+        let text = String::from_utf8(markdown).map_err(|error| {
+            refuse(format!("the fragment is not UTF-8: {}", error.utf8_error()))
+        })?;
+        Ok((text, entry))
     }
     fn markdown_inner(
         &mut self,
@@ -1218,28 +1569,80 @@ impl Adapter<'_> {
         source: &str,
         terms: Option<&TermContext<'_>>,
         record: &mut regen_render::terms::Record,
-        // An included fragment: the anchors its page already uses.
-        taken: Option<&BTreeSet<String>>,
-        host_heading: &mut u8,
-    ) -> Result<(String, Vec<Value>)> {
-        let nested = taken.is_some();
+        // An included fragment: existing page anchors and definition events.
+        included: Option<(&BTreeSet<String>, &ids::Marks)>,
+        position: &mut MarkdownPosition<'_>,
+    ) -> Result<MarkdownPage> {
+        let nested = included.is_some();
         let page_source = !nested && !terms.is_some_and(|t| t.body);
-        // Offsets below are the actual parser event ranges into held original UTF-8.
-        // They are not whole-root coordinates reassigned to normalized JSON fields.
-        let mut events: Vec<_> = Parser::new_ext(source, options())
-            .into_offset_iter()
-            .collect();
-        if events.len() as u64 > self.limits.units {
-            return Err(Error::limit("documentation Markdown event count"));
+        let (markdown, escapes) = table_markdown(source, self.limits.units)?;
+        let before = |at| escapes.partition_point(|&escape| escape < at);
+        let mut events = Vec::new();
+        let mut autolink = None;
+        for item in ids::events(
+            &markdown,
+            self.limits.units,
+            included.is_some_and(|(_, marks)| !marks.is_empty()),
+        ) {
+            let (mut event, span) = item?;
+            let (start, end) = (before(span.start), before(span.end));
+            let original = span.start - start..span.end - end;
+            // Inline HTML and autolinks retain Markdown escapes. Restore only
+            // spans containing an inserted byte, not unrelated authored escapes.
+            if start != end {
+                let raw = || {
+                    source
+                        .get(original.clone())
+                        .ok_or_else(|| Error::missing("Markdown source span"))
+                };
+                match &mut event {
+                    Event::InlineHtml(value) => *value = CowStr::Borrowed(raw()?),
+                    Event::Start(Tag::Link {
+                        link_type: LinkType::Autolink,
+                        dest_url,
+                        ..
+                    }) => {
+                        let url = raw()?
+                            .strip_prefix('<')
+                            .and_then(|s| s.strip_suffix('>'))
+                            .ok_or_else(|| Error::missing("Markdown autolink span"))?;
+                        *dest_url = CowStr::Borrowed(url);
+                        autolink = Some(url);
+                    }
+                    _ => {}
+                }
+            }
+            if let Event::Text(value) = &mut event
+                && let Some(url) = autolink.take()
+            {
+                *value = CowStr::Borrowed(url);
+            }
+            // The ReGen README links to live release badges. Retain the link
+            // and its accessible label offline, never the network dependency.
+            if self.regen_brand
+                && matches!(event, Event::End(TagEnd::Image))
+                && let [
+                    ..,
+                    (Event::Start(Tag::Link { .. }), _),
+                    (image, _),
+                    (Event::Text(label), _),
+                ] = events.as_mut_slice()
+                && !label.trim().is_empty()
+                && matches!(image, Event::Start(Tag::Image { dest_url, .. }) if dest_url.starts_with("https://img.shields.io/"))
+            {
+                *image = Event::Start(Tag::Strong);
+                event = Event::End(TagEnd::Strong);
+            }
+            events.push((event, original));
         }
         let mut headings = Vec::new();
-        let mut used = taken.cloned().unwrap_or_default();
+        let mut used = included.map(|(taken, _)| taken.clone()).unwrap_or_default();
         let mut task_names = BTreeMap::new();
         for index in 0..events.len() {
             if let Event::TaskListMarker(checked) = events[index].0 {
                 task_names.insert(index, task_name(&events[index + 1..], checked));
             }
-            if matches!(events[index].0, Event::Start(Tag::Heading { .. })) {
+            if let Event::Start(Tag::Heading { level, .. }) = events[index].0 {
                 let mut text = String::new();
                 for (event, _) in &events[index + 1..] {
                     match event {
@@ -1264,9 +1667,11 @@ impl Adapter<'_> {
                 if let Event::Start(Tag::Heading { id: target, .. }) = &mut events[index].0 {
                     *target = Some(CowStr::from(id.clone()));
                 }
-                headings.push(json!({"title":text,"id":id,"source_start":events[index].1.start,"source_end":events[index].1.end}));
+                headings.push(json!({"title":text,"id":id,"level":level as u8,"source_start":events[index].1.start,"source_end":events[index].1.end}));
             }
         }
+        let map =
+            page_source && self.regen_brand && page.id == "map" && spans::has_stations(&events);
         if terms.is_some_and(|terms| terms.body) && !headings.is_empty() {
             return Err(Error::invalid(
                 "docs_terms",
@@ -1278,9 +1683,18 @@ impl Adapter<'_> {
         let mut raw = BTreeSet::new();
         let mut term_links = BTreeMap::new();
         let mut output = Vec::with_capacity(events.len());
+        // Includes share the position but never the host's byte coordinates.
+        let mut trace = position.trace.take();
+        let mut marks = Vec::new();
+        let mut mark = |at, span| {
+            if let Some(guide) = &mut trace {
+                guide.mark(&mut marks, at, span);
+            }
+        };
         let mut unavailable = Vec::new();
+        let last_line = std::cell::Cell::new((0, 1));
         let mut component_source: Option<(&str, String)> = None;
-        let mut component_ordinal = 0usize;
+        let mut include_count = 0u8;
         // A fenced block in a known language is held and classified whole: its
         // language, the parser's class word and its events.
         let mut code: Option<(regen_render::syntax::Language, String, Vec<Event<'_>>)> = None;
@@ -1298,8 +1712,11 @@ impl Adapter<'_> {
             {
                 let kind = match language.as_ref() {
                     "regen-diagram" => Some("diagram"),
+                    "regen-mermaid" => Some("mermaid"),
+                    "regen-plantuml" => Some("plantuml"),
                     "regen-exploration" => Some("exploration"),
                     "regen-showcase" => Some("showcase"),
+                    "regen-matrix" => Some("matrix"),
                     "regen-include" => Some("include"),
                     _ => None,
                 };
@@ -1310,14 +1727,21 @@ impl Adapter<'_> {
                             "a glossary entry body holds no component fence",
                         ));
                     }
-                    if kind != "include" {
-                        self.components.insert(kind);
+                    match kind {
+                        "include" => {}
+                        "mermaid" | "plantuml" => {
+                            self.components.insert("diagram");
+                        }
+                        _ => {
+                            self.components.insert(kind);
+                        }
                     }
                     component_source = Some((kind, String::new()));
                     continue;
                 }
                 if let Some(selected) = regen_render::syntax::Language::from_info(language) {
                     let word = language.split(' ').next().unwrap_or("").to_owned();
+                    mark(output.len(), range);
                     code = Some((selected, word, vec![event]));
                     continue;
                 }
@@ -1340,11 +1764,17 @@ impl Adapter<'_> {
                     .collect();
                 let whole = block[1..].iter().all(|part| matches!(part, Event::Text(_)));
                 match regen_render::syntax::highlight(selected, &text).filter(|_| whole) {
-                    Some(html) => output.push(Event::Html(CowStr::from(format!(
-                        "<pre><code class=\"language-{}\" data-syntax=\"{}\">{html}</code></pre>\n",
-                        attribute(&word),
-                        selected.name()
-                    )))),
+                    Some(html) => {
+                        // Only the opening pair belongs to the fence. The
+                        // highlighter's spans have no authored start tags.
+                        output.push(Event::Html(CowStr::from(format!(
+                            "<pre><code class=\"language-{}\" data-syntax=\"{}\">",
+                            attribute(&word),
+                            selected.name()
+                        ))));
+                        output.push(Event::Html(CowStr::from(html)));
+                        output.push(Event::Html("</code></pre>\n".into()));
+                    }
                     None => {
                         output.append(&mut block);
                         output.push(event);
@@ -1356,22 +1786,20 @@ impl Adapter<'_> {
                 match &event {
                     Event::Text(text) => {
                         let total = bytes.len().saturating_add(text.len()) as u64;
-                        if total > Ceilings::of(self.limits).attachment {
-                            return Err(Ceilings::refusal(
+                        if total > self.root.inputs().ceilings(self.limits).attachment {
+                            return Err(self.root.inputs().ceilings(self.limits).refusal(
                                 self.limits,
                                 "inline component source",
                                 Some(total),
                                 |c| c.attachment,
                             ));
                         }
+                        if *kind == "matrix" {
+                            matrix::check_size(total)?;
+                        }
                         bytes.push_str(text);
                     }
                     Event::End(TagEnd::CodeBlock) => {
-                        component_ordinal += 1;
-                        if component_ordinal > 16 {
-                            return Err(Error::limit("documentation components per page"));
-                        }
-                        let scope = format!("doc-{kind}-{component_ordinal}");
                         let mut end_host = None;
                         let fragment = if *kind == "include" {
                             if nested {
@@ -1380,17 +1808,34 @@ impl Adapter<'_> {
                                     "an included fragment holds no regen-include fence",
                                 ));
                             }
+                            include_count += 1;
+                            if include_count > 16 {
+                                return Err(Error::limit("documentation includes per page"));
+                            }
                             let name = bytes.trim().to_owned();
-                            let fragment = self.include_source(&name)?;
+                            let include = guide_paths::include(self.includes, &name)?;
+                            let (fragment, entry, marks) = if let Some(def) = &include.defines {
+                                let saved = ids::take(&name, def, page, self.pending)?;
+                                (saved.markdown, saved.record, saved.marks)
+                            } else {
+                                let (text, entry) =
+                                    Self::include_source(self.root, self.limits, &name, include)?;
+                                (text, entry, ids::Marks::new())
+                            };
+                            self.included.push(entry);
                             let before = self.rewrites.len();
-                            let (html, included) = self
+                            let MarkdownPage {
+                                body: html,
+                                contents: included,
+                                ..
+                            } = self
                                 .markdown_inner(
                                     page,
                                     &fragment,
                                     terms,
                                     record,
-                                    Some(&used),
-                                    host_heading,
+                                    Some((&used, &marks)),
+                                    position,
                                 )
                                 .map_err(|mut error| {
                                     error.message =
@@ -1399,6 +1844,16 @@ impl Adapter<'_> {
                                 })?;
                             for rewrite in &mut self.rewrites[before..] {
                                 rewrite["included"] = json!(name);
+                                if rewrite["relation"] == "missing_local_target"
+                                    && let Some(include) = self.includes.get(&name)
+                                {
+                                    rewrite["source"] = json!(
+                                        include.source.as_ref().or(include.template.as_ref())
+                                    );
+                                    if include.template.is_some() {
+                                        rewrite["line_basis"] = json!("rendered include");
+                                    }
+                                }
                             }
                             for mut heading in included {
                                 let id = heading["id"].as_str().unwrap_or_default().to_owned();
@@ -1420,23 +1875,59 @@ impl Adapter<'_> {
                                 inserted.push((section_ordinal, heading));
                             }
                             html.into_bytes()
-                        } else if *kind == "diagram" {
-                            let mut book = regen_render::diagram::decode(
-                                bytes.as_bytes(),
-                                self.limits,
-                                &NeverCancel,
-                            )?;
+                        } else if matches!(*kind, "diagram" | "mermaid" | "plantuml") {
+                            use regen_render::diagram::{
+                                self,
+                                exchange::{self, Notation},
+                            };
+                            let scope = position.scope("diagram")?;
+                            let mut book = if *kind == "diagram" {
+                                diagram::decode(bytes.as_bytes(), self.limits, &NeverCancel)?
+                            } else {
+                                let notation = if *kind == "mermaid" {
+                                    Notation::Mermaid
+                                } else {
+                                    Notation::PlantUml
+                                };
+                                exchange::read(
+                                    notation,
+                                    bytes.as_bytes(),
+                                    self.limits,
+                                    &NeverCancel,
+                                )
+                                .map_err(|mut error| {
+                                    error.message =
+                                        format!("regen-{kind} {scope}: {}", error.message);
+                                    error
+                                })?
+                                .book
+                            };
                             if book.palette.is_none() {
                                 book.palette = self.diagram_palette.cloned();
                             }
-                            regen_render::diagram::render_book_fragment_at(
-                                &book,
-                                &scope,
-                                None,
-                                &Default::default(),
-                                *host_heading,
-                                self.limits,
-                                &NeverCancel,
+                            // The book is decoded and checked in every pass; only a pass
+                            // whose pages are kept lays it out.
+                            if self.layout {
+                                diagram::render_book_fragment_at(
+                                    &book,
+                                    &scope,
+                                    None,
+                                    &Default::default(),
+                                    position.heading,
+                                    self.limits,
+                                    &NeverCancel,
+                                )?
+                            } else {
+                                Vec::new()
+                            }
+                        } else if *kind == "matrix" {
+                            let scope = position.scope(kind)?;
+                            matrix::fragment(bytes, &scope, self.limits, self.layout).map_err(
+                                |mut error| {
+                                    error.message =
+                                        format!("regen-matrix {scope}: {}", error.message);
+                                    error
+                                },
                             )?
                         } else if *kind == "showcase" {
                             let request = documentation_showcase::Request::parse(
@@ -1447,15 +1938,23 @@ impl Adapter<'_> {
                                 output.push(Event::Html("<div data-rgs-layout=\"stack\">".into()));
                                 end_host = Some(Event::Html("</div>".into()));
                             }
-                            self.showcase_fragment(page, &request, &scope)?
+                            self.showcase_fragment(page, &request, &position.scope(kind)?)?
                         } else {
-                            self.exploration_fragment(page, bytes.as_bytes(), &scope)?
+                            self.exploration_fragment(
+                                page,
+                                bytes.as_bytes(),
+                                &position.scope(kind)?,
+                            )?
                         };
-                        output.push(Event::Html(CowStr::from(
-                            String::from_utf8(fragment).map_err(|_| {
-                                Error::invalid("docs_component", "renderer returned non-UTF-8")
-                            })?,
-                        )));
+                        let html = String::from_utf8(fragment)
+                            .map_err(|error| Error::invalid("docs_component", error.to_string()))?;
+                        // Both pages use the same validated, self-contained table and hints.
+                        if *kind == "matrix"
+                            && let Some(target) = position.landing_matrix.take()
+                        {
+                            target.push_str(&html);
+                        }
+                        output.push(Event::Html(CowStr::from(html)));
                         output.extend(end_host);
                         component_source = None;
                     }
@@ -1468,7 +1967,53 @@ impl Adapter<'_> {
                 }
                 continue;
             }
+            if let Some(length) = included.and_then(|(_, marks)| marks.get(&index)) {
+                let code = matches!(event, Event::Code(_));
+                let (Event::Text(value) | Event::Code(value)) = &event else {
+                    return Err(Error::missing("identifier definition event"));
+                };
+                let (id, suffix) = value
+                    .split_at_checked(*length)
+                    .ok_or_else(|| Error::missing("identifier span"))?;
+                let (open, close) = if code {
+                    ("<code>", "</code>")
+                } else {
+                    ("", "")
+                };
+                output.push(Event::InlineHtml(CowStr::from(format!(
+                    "<a id=\"ID-{id}\" href=\"#ID-{id}\">{open}{id}{close}</a>"
+                ))));
+                if !suffix.is_empty() {
+                    output.push(Event::Text(CowStr::from(suffix.to_owned())));
+                }
+                continue;
+            }
+            if self.identifiers.is_some()
+                && unavailable.last().is_some_and(Option::is_some)
+                && matches!(event, Event::Text(_) | Event::Code(_))
+            {
+                raw.insert(output.len());
+            }
             match event {
+                Event::Start(Tag::Link {
+                    link_type,
+                    dest_url,
+                    title,
+                    id,
+                }) if self.identifiers.is_some() && dest_url.starts_with("id:") => {
+                    let ids = self
+                        .identifiers
+                        .ok_or_else(|| Error::missing("identifier index"))?;
+                    let target = ids.href(dest_url.strip_prefix("id:").unwrap_or_default())?;
+                    unavailable.push(None);
+                    mark(output.len(), range);
+                    output.push(Event::Start(Tag::Link {
+                        link_type,
+                        dest_url: target.into(),
+                        title,
+                        id,
+                    }));
+                }
                 Event::Start(Tag::Link {
                     link_type,
                     dest_url,
@@ -1490,7 +2035,8 @@ impl Adapter<'_> {
                         ));
                     }
                     term_links.insert(output.len(), entry.to_owned());
-                    unavailable.push(false);
+                    unavailable.push(None);
+                    mark(output.len(), range);
                     output.push(Event::Start(Tag::Link {
                         link_type,
                         dest_url: CowStr::from(terms.links.entry(entry)),
@@ -1503,93 +2049,110 @@ impl Adapter<'_> {
                     ..
                 }) => {
                     // The HTML writer supplies the scheme for CommonMark email autolinks.
-                    unavailable.push(false);
+                    unavailable.push(None);
+                    mark(output.len(), range);
                     output.push(event);
                 }
-                Event::Start(Tag::Link {
-                    link_type,
-                    dest_url,
-                    title,
-                    id,
-                }) => {
-                    let target = self.link_at(
-                        page,
-                        &dest_url,
-                        Some(link_type),
-                        page_source.then_some((source, range.start)),
-                    )?;
-                    unavailable.push(target.is_none());
-                    // A link to an entry of the glossary page is a term reference too.
-                    if let (Some(terms), Some(target)) = (terms, target.as_deref())
-                        && let Some((path, fragment)) = target.split_once('#')
-                        && path == terms.links.glossary
-                        && terms.page.glossary().entry(fragment).is_some()
-                    {
-                        term_links.insert(output.len(), fragment.to_owned());
-                    }
-                    if let Some(target) = target {
-                        output.push(Event::Start(Tag::Link {
+                Event::Start(mut tag @ (Tag::Link { .. } | Tag::Image { .. })) => {
+                    let (url, link_type) = match &mut tag {
+                        Tag::Link {
+                            dest_url,
                             link_type,
-                            dest_url: CowStr::from(target),
-                            title,
-                            id,
-                        }));
+                            ..
+                        } => (dest_url, Some(*link_type)),
+                        Tag::Image { dest_url, .. } => (dest_url, None),
+                        _ => unreachable!(),
+                    };
+                    let located = page_source || self.missing_links == MissingLinks::Placeholder;
+                    let line = || {
+                        let (start, number) = last_line.get();
+                        let number = number
+                            + source
+                                .get(start..range.start)
+                                .unwrap_or_default()
+                                .bytes()
+                                .filter(|&b| b == b'\n')
+                                .count();
+                        last_line.set((range.start, number));
+                        located.then_some(number)
+                    };
+                    let target = self.link_at(page, url, link_type, Some(&line))?;
+                    if let Link::Url(target) = target {
+                        if let Some(terms) = terms
+                            && link_type.is_some()
+                            && let Some((path, fragment)) = target.split_once('#')
+                            && path == terms.links.glossary
+                            && terms.page.glossary().entry(fragment).is_some()
+                        {
+                            term_links.insert(output.len(), fragment.to_owned());
+                        }
+                        *url = CowStr::from(target);
+                        unavailable.push(None);
+                        mark(output.len(), range);
+                        output.push(Event::Start(tag));
                     } else {
                         if let Some(record) = self.rewrites.last_mut() {
                             record["source_start"] = json!(range.start);
                             record["source_end"] = json!(range.end);
+                            if terms.is_some_and(|t| t.body) && matches!(target, Link::Missing) {
+                                record["line_basis"] = json!("glossary entry body");
+                                record["entry"] = json!(terms.and_then(|t| t.own));
+                            }
                         }
-                        output.push(Event::Start(Tag::Emphasis));
-                    }
-                }
-                Event::Start(Tag::Image {
-                    link_type,
-                    dest_url,
-                    title,
-                    id,
-                }) => {
-                    let target = self.link_at(
-                        page,
-                        &dest_url,
-                        None,
-                        page_source.then_some((source, range.start)),
-                    )?;
-                    unavailable.push(target.is_none());
-                    if let Some(target) = target {
-                        output.push(Event::Start(Tag::Image {
-                            link_type,
-                            dest_url: CowStr::from(target),
-                            title,
-                            id,
-                        }));
-                    } else {
-                        if let Some(record) = self.rewrites.last_mut() {
-                            record["source_start"] = json!(range.start);
-                            record["source_end"] = json!(range.end);
-                        }
+                        let note = if matches!(target, Link::Missing) {
+                            let kind = if link_type.is_some() {
+                                "attachment"
+                            } else {
+                                "image"
+                            };
+                            let escaped = attribute(url);
+                            Event::InlineHtml(CowStr::from(format!(
+                                " <span data-regen-missing=\"{escaped}\">[Missing {kind}: {escaped}]</span>"
+                            )))
+                        } else {
+                            Event::Text(CowStr::Borrowed(
+                                " (unavailable source reference: outside selected roots)",
+                            ))
+                        };
+                        unavailable.push(Some(note));
                         output.push(Event::Start(Tag::Emphasis));
                     }
                 }
                 Event::End(end @ (TagEnd::Link | TagEnd::Image)) => {
-                    if unavailable.pop().unwrap_or(false) {
+                    if let Some(Some(note)) = unavailable.pop() {
                         output.push(Event::End(TagEnd::Emphasis));
                         raw.insert(output.len());
-                        output.push(Event::Text(CowStr::Borrowed(
-                            " (unavailable source reference: outside selected roots)",
-                        )));
+                        output.push(note);
                     } else {
                         output.push(Event::End(end));
                     }
                 }
                 Event::Start(heading @ Tag::Heading { level, .. }) => {
-                    *host_heading = level as u8;
+                    position.heading = level as u8;
                     section = headings
                         .get(section_ordinal)
                         .and_then(|entry| entry["title"].as_str())
                         .map(words)
                         .unwrap_or_default();
                     section_ordinal += 1;
+                    mark(output.len(), range);
                     output.push(Event::Start(heading));
+                }
+                Event::Start(Tag::BlockQuote(Some(kind))) => {
+                    use pulldown_cmark::BlockQuoteKind;
+                    let label = match kind {
+                        BlockQuoteKind::Note => "Note",
+                        BlockQuoteKind::Tip => "Tip",
+                        BlockQuoteKind::Important => "Important",
+                        BlockQuoteKind::Warning => "Warning",
+                        BlockQuoteKind::Caution => "Caution",
+                    };
+                    output.push(Event::Html(CowStr::from(format!(
+                        "<div class=\"guide-alert\" role=\"note\"><strong>{label}</strong>"
+                    ))));
+                }
+                Event::End(TagEnd::BlockQuote(Some(_))) => {
+                    output.push(Event::Html(CowStr::Borrowed("</div>\n")));
                 }
                 Event::Start(Tag::Table(alignments)) => {
                     table_ordinal += 1;
@@ -1608,6 +2171,7 @@ impl Adapter<'_> {
                         "<div class=\"table-scroll\" role=\"region\" aria-label=\"{}\" tabindex=\"0\">",
                         attribute(&name)
                     ))));
+                    mark(output.len(), range);
                     output.push(Event::Start(Tag::Table(alignments)));
                 }
                 Event::TaskListMarker(checked) => {
@@ -1615,6 +2179,7 @@ impl Adapter<'_> {
                     let name = task_names
                         .get(&index)
                         .ok_or_else(|| Error::missing("task-list checkbox name"))?;
+                    mark(output.len(), range);
                     output.push(Event::InlineHtml(CowStr::from(format!(
                         "<input disabled=\"\" type=\"checkbox\"{} aria-label=\"{}\"/>\n",
                         if checked { " checked=\"\"" } else { "" },
@@ -1625,6 +2190,24 @@ impl Adapter<'_> {
                     output.push(Event::End(TagEnd::Table));
                     output.push(Event::Html(CowStr::Borrowed("</div>")));
                 }
+                // A Markdown-escaped opening bracket is literal, even when
+                // annotation joins adjacent text events into one prose run.
+                Event::Text(value)
+                    if terms.is_some()
+                        && value.starts_with('[')
+                        && source
+                            .split_at(range.start)
+                            .0
+                            .bytes()
+                            .rev()
+                            .take_while(|&b| b == b'\\')
+                            .count()
+                            % 2
+                            == 1 =>
+                {
+                    raw.insert(output.len());
+                    output.push(Event::Text(value));
+                }
                 Event::Html(value) | Event::InlineHtml(value) => {
                     // Source-owned comments have no visible content. Other raw HTML
                     // is escaped rather than silently acquiring template/value trust.
@@ -1633,19 +2216,35 @@ impl Adapter<'_> {
                         output.push(Event::Text(value));
                     }
                 }
-                other => output.push(other),
+                other => {
+                    if matches!(
+                        other,
+                        Event::Start(_) | Event::Code(_) | Event::HardBreak | Event::Rule
+                    ) {
+                        mark(output.len(), range);
+                    }
+                    output.push(other);
+                }
             }
         }
         if let Some((_, _, mut block)) = code {
             output.append(&mut block);
         }
-        if let Some(terms) = terms {
-            output = annotate_events(output, &raw, &term_links, terms, record)?;
+        if terms.is_some() || self.identifiers.is_some() {
+            output = annotate_events(
+                output,
+                &raw,
+                &term_links,
+                terms,
+                self.identifiers,
+                record,
+                &mut marks,
+            )?;
         }
         let mut body = String::new();
-        html::push_html(&mut body, output.into_iter());
-        if body.len() as u64 > Ceilings::of(self.limits).normalized {
-            return Err(Ceilings::refusal(
+        let stations = spans::Guide::render(trace, &mut body, source, output, marks, map)?;
+        if body.len() as u64 > self.root.inputs().ceilings(self.limits).normalized {
+            return Err(self.root.inputs().ceilings(self.limits).refusal(
                 self.limits,
                 "normalized documentation body",
                 Some(body.len() as u64),
@@ -1655,19 +2254,95 @@ impl Adapter<'_> {
         for (position, heading) in inserted.into_iter().rev() {
             headings.insert(position.min(headings.len()), heading);
         }
-        Ok((body, headings))
+        Ok(MarkdownPage {
+            body,
+            contents: headings,
+            stations,
+        })
     }
 }
-/// Named capacity and generation mode of one documentation build. Both are
-/// explicit host selections; `large`, the limits documentation always ran
-/// under, and `full` are the defaults.
-pub(crate) fn generation(capacity: Option<&str>, mode: Option<&str>) -> Result<site::Generation> {
-    Ok(site::Generation::select(
-        capacity.map_or(
-            Ok(site::SiteCapacity::DOCUMENTATION),
-            site::SiteCapacity::from_name,
-        )?,
-        mode.map_or(Ok(Default::default()), site::GenerationMode::from_name)?,
+/// What a guide's documentation or development build keeps beside the guide:
+/// nothing, or the guide's complete records (its index, page reports, offline
+/// packet, adapter record and native inputs) for source inspection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Records {
+    None,
+    Complete,
+}
+impl Records {
+    /// `--evidence`, then `REGEN_EVIDENCE`, then `none`, as for site builds.
+    /// These builds keep complete records or none: `summary` is refused with
+    /// both choices, so that no selection is silently changed.
+    pub(crate) fn select(explicit: Option<&str>) -> Result<Self> {
+        let environment = std::env::var_os(regen_core::evidence::ENVIRONMENT);
+        Self::resolve(explicit, environment.as_deref())
+    }
+    pub(crate) fn resolve(
+        explicit: Option<&str>,
+        environment: Option<&std::ffi::OsStr>,
+    ) -> Result<Self> {
+        let (value, place) = match (explicit, environment) {
+            (Some(value), _) => (value, "--evidence"),
+            (None, Some(value)) => (
+                value.to_str().ok_or_else(|| {
+                    Error::invalid(
+                        "evidence_level",
+                        format!(
+                            "{} is not UTF-8; unset it, or choose none or complete",
+                            regen_core::evidence::ENVIRONMENT
+                        ),
+                    )
+                })?,
+                regen_core::evidence::ENVIRONMENT,
+            ),
+            (None, None) => return Ok(Self::None),
+        };
+        match value {
+            "none" => Ok(Self::None),
+            "complete" => Ok(Self::Complete),
+            "summary" => Err(Error::invalid(
+                "evidence_level",
+                format!(
+                    "{place} summary: a guide's documentation and development builds keep complete records or none; choose --evidence complete for source inspection or --evidence none"
+                ),
+            )),
+            _ => Err(Error::invalid(
+                "evidence_level",
+                format!("{place} {value:?} is not a level; choose none or complete"),
+            )),
+        }
+    }
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Complete => "complete",
+        }
+    }
+}
+/// The refusal of a removed `--mode` on `documentation` and `docs-dev`, with
+/// the selection that replaces it.
+pub(crate) fn removed_mode(value: &str) -> Error {
+    let replacement = if value == "quick" {
+        "--evidence none"
+    } else {
+        "--evidence complete"
+    };
+    Error::invalid(
+        "removed_option",
+        format!("--mode {value} was removed; use {replacement}"),
+    )
+}
+/// Named capacity and record selection of one documentation build. `large`,
+/// the limits documentation always ran under, is the default capacity.
+pub(crate) fn generation(capacity: Option<&str>, records: Records) -> Result<site::Generation> {
+    Ok(site::Generation::site(
+        &capacity
+            .map_or(
+                Ok(site::SiteCapacity::DOCUMENTATION),
+                site::SiteCapacity::from_name,
+            )?
+            .limits(),
+        records == Records::Complete,
     ))
 }
 /// The glossary of `--glossary PATH` and `--glossary-page ID`: both or neither.
@@ -1688,10 +2363,13 @@ pub(crate) fn glossary_selection(
     }
 }
 pub fn run(args: &[std::ffi::OsString]) -> Result<()> {
-    // Leading `--capacity NAME`, `--mode NAME`, `--font-base-url URL`, `--memo-cache DIR`,
-    // `--glossary PATH` and `--glossary-page ID`, each at most once.
-    let (mut capacity, mut mode, mut font_base, mut memo, mut at) = (None, None, None, None, 0);
-    let (mut glossary, mut glossary_page) = (None, None);
+    if args.first().and_then(|arg| arg.to_str()) == Some("--record-showcase") {
+        return record_showcase(args);
+    }
+    // Leading `--capacity NAME`, `--evidence LEVEL`, `--font-base-url URL`, `--memo-cache DIR`,
+    // `--glossary PATH` and `--glossary-page ID`, each at most once; `--mode` is refused.
+    let (mut capacity, mut evidence, mut font_base, mut memo, mut at) = (None, None, None, None, 0);
+    let (mut glossary, mut glossary_page, mut mode) = (None, None, None);
     while let Some(name) = args
         .get(at)
         .and_then(|arg| arg.to_str())
@@ -1699,6 +2377,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Result<()> {
     {
         let slot = match name {
             "--capacity" => &mut capacity,
+            "--evidence" => &mut evidence,
             "--mode" => &mut mode,
             "--font-base-url" => &mut font_base,
             "--memo-cache" => &mut memo,
@@ -1715,35 +2394,82 @@ pub fn run(args: &[std::ffi::OsString]) -> Result<()> {
         }
         at += 2;
     }
-    let generation = generation(capacity, mode)?;
+    if let Some(mode) = mode {
+        return Err(removed_mode(mode));
+    }
+    let records = Records::select(evidence)?;
+    let generation = generation(capacity, records)?;
     let glossary = glossary_selection(glossary, glossary_page)?;
     let mut selection = documentation_memo::Selection {
         directory: memo.map(PathBuf::from),
         outcome: None,
     };
-    run_memoised(
+    let (_, report) = run_memoised(
         &args[at..],
         &generation,
+        records,
         font_base,
         glossary.as_ref(),
         &Inputs::default(),
-        false,
+        Pass::Build,
         &NeverCancel,
         &mut selection,
         None,
     )?;
+    if selection.outcome.is_none()
+        && let Some(message) = report.and_then(|r| r.incomplete_message())
+    {
+        crate::print_line(message)?;
+    }
     if let Some(outcome) = selection.outcome {
         // The build record of the explicit memo; the assembly never contains it.
-        println!("{outcome}");
-    }
-    if generation.mode.tailored() {
-        eprintln!(
-            "regen: tailored build (--mode {}): not a complete build; do not verify, assemble or publish it (default: --mode full)",
-            generation.mode.name()
-        );
+        crate::print_line(outcome)?;
     }
     Ok(())
 }
+/// `--record-showcase SOURCE_ROOT`: the explicit job that measures the
+/// document-engine case and keeps it, with the digest of every file it read,
+/// in the source tree, where every later guide build reads and verifies it.
+fn record_showcase(args: &[std::ffi::OsString]) -> Result<()> {
+    let [_, root] = args else {
+        return Err(Error::invalid(
+            "usage",
+            "documentation --record-showcase SOURCE_ROOT",
+        ));
+    };
+    let root = fs::canonicalize(root).map_err(io)?;
+    let inputs = Inputs::default();
+    let source = InputRoot::authorize(&root, &inputs)?;
+    let (bytes, files) =
+        documentation_showcase::record(&source, &generation(None, Records::None)?.limits)?;
+    // The captures first, each replaced by rename; the case that binds them last.
+    let directory = root.join(documentation_showcase::CASE_CAPTURES);
+    fs::create_dir_all(&directory).map_err(io)?;
+    let kept: BTreeSet<_> = files.iter().map(|(path, _)| root.join(path)).collect();
+    for entry in fs::read_dir(&directory).map_err(io)? {
+        let path = entry.map_err(io)?.path();
+        if !kept.contains(&path) && path.extension().is_some_and(|e| e == "txt") {
+            fs::remove_file(&path).map_err(io)?;
+        }
+    }
+    for (path, content) in files
+        .iter()
+        .map(|(p, b)| (root.join(p), b))
+        .chain(std::iter::once((
+            root.join(documentation_showcase::CASE_RECORD),
+            &bytes,
+        )))
+    {
+        let pending = path.with_extension("pending");
+        write_new(&pending, content)?;
+        fs::rename(&pending, &path).map_err(io)?;
+    }
+    crate::output(
+        &json!({"format":"regen.documentation-showcase-recorded/1","record":documentation_showcase::CASE_RECORD,
+        "bytes":bytes.len(),"sha256":sha256(&bytes)}),
+    )
+}
+/// A test build with the guide's complete records, which most tests read.
 #[cfg(test)]
 fn run_with(
     args: &[std::ffi::OsString],
@@ -1753,11 +2479,16 @@ fn run_with(
 ) -> Result<Option<service::Product>> {
     run_selected(
         args,
-        &generation(None, None)?,
+        &generation(None, Records::Complete)?,
+        Records::Complete,
         None,
         None,
         captures,
-        capture_only,
+        if capture_only {
+            Pass::Discover { layout: false }
+        } else {
+            Pass::Build
+        },
         cancellation,
     )
 }
@@ -1850,7 +2581,7 @@ fn reference_shell(
             name,
             ResourceKind::Asset,
             media,
-            Ceilings::capture(
+            Ceilings::of(limits).capture(
                 limits,
                 &format!("documentation renderer resource {path}"),
                 |c| c.attachment,
@@ -1893,6 +2624,7 @@ fn reference_shell(
         "touch.png",
     ]
     .into_iter()
+    .chain(regen_brand.then_some("r1-tile.svg"))
     .chain(regen_brand.then_some("social-preview.png"))
     {
         let path = format!("examples/documentation/newbrand/{name}");
@@ -1908,7 +2640,7 @@ fn reference_shell(
             &resource,
             ResourceKind::Asset,
             media,
-            Ceilings::capture(
+            Ceilings::of(limits).capture(
                 limits,
                 &format!("documentation renderer resource {path}"),
                 |c| c.attachment,
@@ -2023,7 +2755,7 @@ fn reference_shell(
                 &resource,
                 ResourceKind::Asset,
                 media(name),
-                Ceilings::capture(
+                Ceilings::of(limits).capture(
                     limits,
                     &format!("documentation renderer resource {path}"),
                     |c| c.attachment,
@@ -2039,7 +2771,7 @@ fn reference_shell(
         "page.html",
         ResourceKind::Template,
         "text/x-tera",
-        Ceilings::capture(
+        Ceilings::of(limits).capture(
             limits,
             "documentation renderer resource examples/documentation/page.html",
             |c| c.attachment,
@@ -2051,18 +2783,47 @@ fn reference_shell(
 }
 
 /// Resolve the project's original records once for the chapter includes and the text edition.
-pub(super) fn build_project(args: &super::Args) -> Result<()> {
+pub(super) fn build_project(
+    args: &super::Args,
+    limits: &Limits,
+    level: regen_core::evidence::Level,
+    project: &super::project_cli::ProjectBinding,
+) -> Result<(Option<GuideReport>, Value, u8)> {
     let root = Path::new(args.get("--root")?);
-    let captures = Inputs::default();
+    let mut captures = if level.recording.is_some() {
+        Inputs::discovery()
+    } else {
+        Inputs::default()
+    };
+    let base = super::site_cli::capacity_limits(args, site::SiteCapacity::DOCUMENTATION)?;
+    let defaults = Ceilings::of(&base);
+    let ceilings = Ceilings {
+        markdown: args.rendering.limit("markdown_bytes", defaults.markdown),
+        attachment: args
+            .rendering
+            .limit("attachment_bytes", defaults.attachment),
+        normalized: args
+            .rendering
+            .limit("normalized_bytes", defaults.normalized),
+    };
+    captures.ceilings = Some(ceilings);
+    captures.stream_maximum = Some(
+        limits
+            .stream_bytes
+            .min(limits.input_resource_bytes)
+            .min(limits.memory_bytes / 8),
+    );
+    captures.max_pages = Some(args.rendering.limit("max_pages", limits.outputs));
     let source = InputRoot::authorize(root, &captures)?;
-    let selection = generation(
-        args.values.get("--capacity").map(String::as_str),
-        args.values.get("--mode").map(String::as_str),
-    )?;
-    let limits = &selection.limits;
+    let selection = site::Generation::site(limits, true);
     let topology = dev::select(root, &captures, limits, args.get("--config")?)?;
-    let mut context = regen_core::BoundedBytes::new(Ceilings::of(limits).normalized);
-    let context_limit = || Error::limit("guide shared records exceed the selected capacity");
+    let mut context = regen_core::BoundedBytes::new(ceilings.normalized);
+    let context_limit = || {
+        crate::project_cli::hint(
+            Error::limit("guide shared records exceed the selected capacity"),
+            "normalized_bytes",
+        )
+    };
     context
         .write_all(b"{\"shared\":{")
         .map_err(|_| context_limit())?;
@@ -2073,7 +2834,9 @@ pub(super) fn build_project(args: &super::Args) -> Result<()> {
                 "each record names a distinct original file",
             ));
         }
-        let bytes = source.capture(path, Ceilings::of(limits).attachment)?;
+        let bytes = source
+            .capture(path, ceilings.attachment)
+            .map_err(|e| crate::project_cli::hint(e, "attachment_bytes"))?;
         regen_formats::json::Document::parse(&bytes, limits)?;
         if n != 0 {
             context.write_all(b",").map_err(|_| context_limit())?;
@@ -2087,8 +2850,10 @@ pub(super) fn build_project(args: &super::Args) -> Result<()> {
     }
     context.write_all(b"}}").map_err(|_| context_limit())?;
     let name = args.get("--template")?;
-    let template = source.capture(name, Ceilings::of(limits).attachment)?;
-    let agent = regen_render::template::render(
+    let template = source
+        .capture(name, ceilings.attachment)
+        .map_err(|e| crate::project_cli::hint(e, "attachment_bytes"))?;
+    let agent = regen_render::template::render_product(
         &[regen_render::template::Resource {
             name,
             artifact: "agent-template",
@@ -2105,65 +2870,83 @@ pub(super) fn build_project(args: &super::Args) -> Result<()> {
             environment: BTreeMap::new(),
             attributes: regen_render::template::AttributePolicy::Deny,
         },
-        None,
         limits,
         &NeverCancel,
     )?;
     let root = root.as_os_str().to_owned();
-    run_memoised(
+    let mut result = (Value::Null, 0);
+    let (_, report) = run_memoised(
         &[root.clone(), root.clone(), root],
         &selection,
+        Records::Complete,
         None,
         topology.glossary.as_ref(),
         &captures,
-        false,
+        Pass::Build,
         &NeverCancel,
         &mut Default::default(),
-        Some((args.get("--output")?, &agent.bytes)),
+        Some(super::site_cli::enabled::delivery::guide::ProjectGuide {
+            args,
+            project,
+            level,
+            text: &agent,
+            result: &mut result,
+        }),
     )?;
-    Ok(())
+    Ok((report, result.0, result.1))
 }
 /// `font_base`: where pages load the machine-text face. `None` ships it inside the guide
 /// below `assets/fonts/<sha256>/`; an absolute `https:` base (the deployed sites' shared
 /// path) loads it from `<base><sha256>/` and ships no font file. `glossary`: the
 /// glossary the guide names, if any.
-pub(crate) fn run_selected(
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the independent selections of one documentation build"
+)]
+fn run_selected(
     args: &[std::ffi::OsString],
     selection: &site::Generation,
+    records: Records,
     font_base: Option<&str>,
     glossary: Option<&GlossarySelection>,
     captures: &Inputs,
-    capture_only: bool,
+    pass: Pass<'_>,
     cancellation: &dyn Cancellation,
 ) -> Result<Option<service::Product>> {
     run_memoised(
         args,
         selection,
+        records,
         font_base,
         glossary,
         captures,
-        capture_only,
+        pass,
         cancellation,
         &mut Default::default(),
         None,
     )
+    .map(|(product, _)| product)
 }
 #[allow(clippy::too_many_arguments)]
 fn run_memoised(
     args: &[std::ffi::OsString],
     selection: &site::Generation,
+    evidence: Records,
     font_base: Option<&str>,
     glossary_selection: Option<&GlossarySelection>,
     captures: &Inputs,
-    capture_only: bool,
+    pass: Pass<'_>,
     cancellation: &dyn Cancellation,
     memo: &mut documentation_memo::Selection,
-    project: Option<(&str, &[u8])>,
-) -> Result<Option<service::Product>> {
+    project: Option<super::site_cli::enabled::delivery::guide::ProjectGuide<'_>>,
+) -> Result<(Option<service::Product>, Option<GuideReport>)> {
+    let capture_only = matches!(pass, Pass::Discover { .. });
+    let live = matches!(pass, Pass::Live(_));
+    let mut trace = live.then(spans::Guide::default);
     if !(3..=5).contains(&args.len()) {
         return Err(Error::invalid(
             "usage",
-            "documentation [--capacity large|bounded] [--mode full|dev|quick] [--font-base-url https://HOST/PATH/] [--memo-cache DIR] [--glossary PATH --glossary-page ID] SOURCE_ROOT PREPARED_INPUT_ROOT NEW_ASSEMBLY_STAGE [RENDERER_RESOURCE_ROOT [SOURCE_ROUTING_JSON]]",
+            "documentation [--capacity large|bounded] [--evidence none|complete] [--font-base-url https://HOST/PATH/] [--memo-cache DIR] [--glossary PATH --glossary-page ID] SOURCE_ROOT PREPARED_INPUT_ROOT NEW_ASSEMBLY_STAGE [RENDERER_RESOURCE_ROOT [SOURCE_ROUTING_JSON]]",
         ));
     }
     let source_path = fs::canonicalize(PathBuf::from(&args[0])).map_err(io)?;
@@ -2210,12 +2993,16 @@ fn run_memoised(
     let page_bytes = inputs.capture("pages.json", limits.control_bytes)?;
     let pages: Vec<Page> = serde_json::from_slice(&page_bytes)
         .map_err(|error| Error::invalid("docs_pages", error.to_string()))?;
-    if pages.is_empty() || pages.len() > 96 {
-        return Err(Error::limit("documentation page population"));
+    let ceilings = captures.ceilings(&limits);
+    if pages.is_empty() || pages.len() as u64 > captures.max_pages.unwrap_or(limits.outputs) {
+        return Err(crate::project_cli::hint(
+            Error::limit("documentation page population"),
+            "max_pages",
+        ));
     }
     let settings = GuideSettings::read(&inputs, Path::new(&args[1]), &limits)?;
     let site_title = settings.title.as_deref().unwrap_or(if regen_brand {
-        "ReGen 2.0"
+        "ReGen"
     } else {
         "Source documentation"
     });
@@ -2244,6 +3031,8 @@ fn run_memoised(
                                 | "frontmatter"
                                 | "xml"
                                 | "xhtml"
+                                | "sql"
+                                | "diagram-png"
                                 | "executable"
                                 | "graph"
                         ))
@@ -2337,7 +3126,7 @@ fn run_memoised(
                 ));
             };
             // The glossary file's ceiling is the Markdown source ceiling (1/32 of the products).
-            let bytes = Ceilings::capture(
+            let bytes = ceilings.capture(
                 &limits,
                 &format!("documentation glossary {}", chosen.source),
                 |c| c.markdown,
@@ -2384,7 +3173,7 @@ fn run_memoised(
                     .as_bytes()
                     .to_vec()
                 } else {
-                    Ceilings::capture(
+                    ceilings.capture(
                         &limits,
                         &format!("documentation renderer resource {path}"),
                         |c| c.attachment,
@@ -2422,16 +3211,49 @@ fn run_memoised(
         };
         assets.insert(original, format!("assets/source/{}{suffix}", chosen.source));
     }
-    let (mut shell_sources, font_license) = if let Some((_, agent)) = project {
-        closure.add(
-            "guide.css",
-            ResourceKind::Asset,
-            "text/css",
-            site::GUIDE_CSS.to_vec(),
+    let mut library = if let Some(project) = &project {
+        crate::components::Plan::guide(
+            project.args,
+            &settings.use_components,
             &limits,
-        )?;
-        assets.insert("guide.css".into(), "assets/guide.css".into());
-        let text = std::str::from_utf8(agent)
+            project.level.recording.is_some(),
+        )?
+    } else {
+        crate::components::Plan::default()
+    };
+    library.derive_guide(
+        settings.minify.unwrap_or_default(),
+        settings.asset_addresses.unwrap_or_default(),
+        &limits,
+    )?;
+    let page_template = library.shell.as_deref().unwrap_or("page.html");
+    for (name, bytes) in std::mem::take(&mut library.templates) {
+        closure.add(&name, ResourceKind::Template, "text/x-tera", bytes, &limits)?;
+    }
+    for asset in library.entries {
+        let bytes = library
+            .assets
+            .remove(&asset.resource)
+            .ok_or_else(|| Error::missing("guide library asset"))?;
+        let media = crate::site_cli::enabled::asset_media(&asset.destination);
+        closure.add(&asset.resource, ResourceKind::Asset, media, bytes, &limits)?;
+        assets.insert(asset.resource, asset.destination);
+    }
+    // Discovery establishes the source set only. The built-in project shell
+    // has no guide search field; the reference reader owns the index.
+    let mut search = (project.is_none() && !capture_only).then(|| search::Index::new(&limits));
+    let (mut shell_sources, font_license) = if let Some(project) = &project {
+        if library.shell.is_none() {
+            closure.add(
+                "guide.css",
+                ResourceKind::Asset,
+                "text/css",
+                site::GUIDE_CSS.to_vec(),
+                &limits,
+            )?;
+            assets.insert("guide.css".into(), "assets/guide.css".into());
+        }
+        let text = std::str::from_utf8(project.text)
             .map_err(|_| Error::invalid("guide_agent", "text edition is not UTF-8"))?;
         let data =
             json!({"title":"Agent text", "description":"Plain-text edition", "data":{"text":text}});
@@ -2439,30 +3261,38 @@ fn run_memoised(
             "agent.json",
             ResourceKind::Data,
             "application/json",
-            encode_within(&data, Ceilings::of(&limits).normalized)?,
+            encode_within(&data, ceilings.normalized)?,
             &limits,
         )?;
         closure.add(
             "agent.txt",
             ResourceKind::Template,
             "text/x-tera",
-            b"{{ page.data.text }}".to_vec(),
+            if settings.missing_links == MissingLinks::Placeholder {
+                b"{% if shared.incomplete %}Incomplete guide: local files are missing.\n\n{% endif %}{{ page.data.text }}".to_vec()
+            } else {
+                b"{{ page.data.text }}".to_vec()
+            },
             &limits,
         )?;
-        closure.add(
-            "page.html",
-            ResourceKind::Template,
-            "text/x-tera",
-            site::GUIDE_TEMPLATE.to_vec(),
-            &limits,
-        )?;
-        (
-            vec![
-                "regen-render:site/guide.html".into(),
-                "regen-render:site/guide.css".into(),
-            ],
-            None,
-        )
+        if let Some(name) = &library.shell {
+            (vec![name.clone()], None)
+        } else {
+            closure.add(
+                "page.html",
+                ResourceKind::Template,
+                "text/x-tera",
+                site::GUIDE_TEMPLATE.to_vec(),
+                &limits,
+            )?;
+            (
+                vec![
+                    "regen-render:site/guide.html".into(),
+                    "regen-render:site/guide.css".into(),
+                ],
+                None,
+            )
+        }
     } else {
         reference_shell(
             &mut closure,
@@ -2481,9 +3311,24 @@ fn run_memoised(
         encode(&json!({}))?,
         &limits,
     )?;
-    let mut outcomes = None;
+    let capture_markdown = |source: &str| {
+        let bytes = ceilings.capture(
+            &limits,
+            &format!("documentation Markdown {source}"),
+            |c| c.markdown,
+            |maximum| source_root.capture(source, maximum),
+        )?;
+        String::from_utf8(bytes).map_err(|error| Error::invalid("docs_utf8", error.to_string()))
+    };
+    // A placeholder build renders the entry last. The map needs its reading
+    // table before then, from the same capture that will produce the entry.
+    let mut readme = (regen_brand && pages.iter().any(|page| page.source == "README.md"))
+        .then(|| capture_markdown("README.md"))
+        .transpose()?;
+    let outcomes = readme.as_deref().map(reading_outcomes);
+    let mut landing_matrix = String::new();
     let mut records = Vec::new();
-    let mut routes = Vec::new();
+    let mut routes = vec![Value::Null; pages.len()];
     let mut showcases = BTreeMap::new();
     let mut annotations = Vec::new();
     let mut diagnostics = Vec::new();
@@ -2498,15 +3343,24 @@ fn run_memoised(
     } else {
         None
     };
-    for page in &pages {
-        let original = Ceilings::capture(
-            &limits,
-            &format!("documentation Markdown {}", page.source),
-            |c| c.markdown,
-            |maximum| source_root.capture(&page.source, maximum),
-        )?;
-        let text = std::str::from_utf8(&original)
-            .map_err(|error| Error::invalid("docs_utf8", error.to_string()))?;
+    // The entry can announce gaps on later pages without parsing any page twice.
+    let entry_last =
+        |page: &Page| settings.missing_links == MissingLinks::Placeholder && page.slug.is_empty();
+    let (identifiers, mut pending) =
+        ids::Index::prepare(&settings.includes, &pages, &source_root, &limits)?;
+    let mut incomplete = false;
+    let authored = pages.iter().enumerate();
+    for (index, page) in authored
+        .clone()
+        .filter(|(_, p)| !entry_last(p))
+        .chain(authored.filter(|(_, p)| entry_last(p)))
+    {
+        let original = if regen_brand && page.source == "README.md" {
+            readme.take().ok_or_else(|| Error::missing("README.md"))?
+        } else {
+            capture_markdown(&page.source)?
+        };
+        let text = original.as_str();
         let description = if let Some(description) = &page.description {
             description.clone()
         } else if regen_brand {
@@ -2518,11 +3372,12 @@ fn run_memoised(
                 page.title
             )
         };
-        if regen_brand && page.source == "README.md" {
-            outcomes = Some(reading_outcomes(text));
-        }
+        let links = identifiers.links(page, ceilings.normalized)?;
         let mut adapter = Adapter {
+            identifiers: links.as_ref(),
+            pending: &mut pending,
             regen_brand,
+            missing_links: settings.missing_links,
             root: &source_root,
             inputs: &inputs,
             path: &source_path,
@@ -2537,13 +3392,17 @@ fn run_memoised(
             excluded_components: &settings.excluded_components,
             included: Vec::new(),
             components: BTreeSet::new(),
+            layout: !matches!(pass, Pass::Discover { layout: false }),
             limits: &limits,
         };
         // Terms: the entries that apply on this page (contexts match its path
         // relative to the glossary file's directory), and its way to the glossary page.
-        let terms_page = glossary
+        let mut terms_page = glossary
             .as_ref()
             .map(|(chosen, _, decoded, _)| decoded.page(&relative(&chosen.source, &page.source)));
+        if let (Some(terms), Some(ids)) = (&mut terms_page, &links) {
+            terms.set_identifiers(ids);
+        }
         let glossary_href = glossary.as_ref().map(|(_, position, _, _)| {
             let target = route(&pages[*position]);
             if target == route(page) {
@@ -2563,8 +3422,19 @@ fn run_memoised(
                     body: false,
                 });
         let mut term_record = regen_render::terms::Record::default();
-        let (mut body, mut contents) = adapter
-            .markdown_with(page, text, context.as_ref(), &mut term_record)
+        let MarkdownPage {
+            mut body,
+            mut contents,
+            stations,
+        } = adapter
+            .markdown_with(
+                page,
+                text,
+                context.as_ref(),
+                &mut term_record,
+                trace.as_mut(),
+                (regen_brand && page.id == "convert").then_some(&mut landing_matrix),
+            )
             .map_err(|mut error| {
                 error.message =
                     format!("documentation Markdown {}: {}", page.source, error.message);
@@ -2578,6 +3448,7 @@ fn run_memoised(
                 // The glossary page: the authored introduction, then the entries.
                 // Bodies and sources resolve beside the glossary file, on this route.
                 let beside = Page {
+                    order: None,
                     description: None,
                     features: Vec::new(),
                     source: chosen.source.clone(),
@@ -2601,10 +3472,17 @@ fn run_memoised(
                             body: true,
                             ..*context
                         };
-                        let (html, _) = adapter
-                            .markdown_with(&beside, markdown, Some(&own), &mut term_record)
+                        let rendered = adapter
+                            .markdown_with(
+                                &beside,
+                                markdown,
+                                Some(&own),
+                                &mut term_record,
+                                None,
+                                None,
+                            )
                             .map_err(named)?;
-                        bodies.insert(entry.id.clone(), html);
+                        bodies.insert(entry.id.clone(), rendered.body);
                     }
                     if let Some(source) = &entry.source {
                         let href = adapter
@@ -2655,7 +3533,7 @@ fn run_memoised(
                 body.push_str(&rendered.html);
                 term_record.add(&rendered.record);
                 contents.extend(rendered.headings.iter().map(
-                    |heading| json!({"title":heading.title,"id":heading.id,"generated":true}),
+                    |heading| json!({"title":heading.title,"id":heading.id,"level":2,"generated":true}),
                 ));
                 glossary_data = json!({"source":chosen.source,"sha256":sha256(bytes),"bytes":bytes.len(),
                     "source_url":relative(&route(page),&format!("assets/source/{}{}",chosen.source,if media(&chosen.source)=="text/plain" {".txt"} else {""}))});
@@ -2674,22 +3552,48 @@ fn run_memoised(
         };
         components.extend(adapter.components);
         let rewrites = adapter.rewrites;
+        let mut prefix = 0;
+        if settings.missing_links == MissingLinks::Placeholder {
+            let affected = rewrites
+                .iter()
+                .any(|r| r["relation"] == "missing_local_target");
+            incomplete |= affected;
+            if affected || (page.slug.is_empty() && incomplete) {
+                let notice = "<p><strong>Incomplete guide:</strong> Local files are missing.</p>\n";
+                body.insert_str(0, notice);
+                prefix = notice.len();
+            }
+        }
         let included = adapter.included;
         let original_name = format!("original/{}", page.source);
         let original_destination = format!("assets/source/{}.txt", page.source);
-        let source_sha256 = sha256(&original);
+        let source_sha256 = sha256(original.as_bytes());
         let source_bytes = original.len();
         let source_id = closure.add(
             &original_name,
             ResourceKind::Asset,
             "text/plain",
-            original,
+            original.into_bytes(),
             &limits,
         )?;
         assets.insert(original_name, original_destination.clone());
         let mut opening = None;
+        let full_length = body.len();
         let mut body = body.as_str();
-        if diagram_studio && page.id == "diagrams" {
+        if page.id == "map" && outcomes.as_ref().is_some_and(|table| !table.is_empty()) {
+            let stations = stations.ok_or_else(|| {
+                Error::invalid(
+                    "docs_map",
+                    "Map: bracket the station lists with one '## Guide stations' and one '## Before you start', in that order.",
+                )
+            })?;
+            // The live editor admits two verbatim HTML scalars. As for the
+            // studio, the template inserts its own navigation between them.
+            let (before, _) = body.split_at(prefix + stations.start);
+            let (_, after) = body.split_at(prefix + stations.end);
+            opening = Some(before);
+            body = after;
+        } else if diagram_studio && page.id == "diagrams" {
             let end = "</code></pre>";
             if let Some(at) = body.find(end) {
                 let (first, rest) = body.split_at(at + end.len());
@@ -2697,22 +3601,30 @@ fn run_memoised(
                 body = rest;
             }
         }
+        if let Some(index) = &mut search {
+            // Search exactly the article slices the shell inserts, not the
+            // Markdown lists replaced by the interactive navigation map.
+            index.add(page, opening, body, &limits, cancellation)?;
+        }
+        let planned_route = route(page);
         let mut normalized = json!({"title":page.title,"description":description,
-            "data":{"features":page.features,"body":body,"studio_opening":opening,"contents":contents,"source":page.source,"source_url":relative(&route(page),&original_destination),
+            "data":{"features":page.features,"body":body,"studio_opening":opening,"contents":contents,"source":page.source,"source_url":relative(&planned_route,&original_destination),
                 "source_sha256":source_sha256,"source_bytes":source_bytes,"source_artifact":source_id,
-                "planned_route":route(page),"normalized_resource":format!("pages/{}.json",page.id)}});
+                "planned_route":planned_route,"normalized_resource":format!("pages/{}.json",page.id)}});
         if !terms_data.is_null() {
             normalized["data"]["terms"] = terms_data;
         }
-        let normalized =
-            encode_within(&normalized, Ceilings::of(&limits).normalized).map_err(|_| {
-                Ceilings::refusal(
-                    &limits,
-                    &format!("normalized documentation page {} as JSON", page.source),
-                    None,
-                    |c| c.normalized,
-                )
-            })?;
+        let normalized = encode_within(&normalized, ceilings.normalized).map_err(|error| {
+            if error.disposition != regen_core::contracts::Disposition::LimitExceeded {
+                return error;
+            }
+            ceilings.refusal(
+                &limits,
+                &format!("normalized documentation page {} as JSON", page.source),
+                None,
+                |c| c.normalized,
+            )
+        })?;
         let name = format!("pages/{}.json", page.id);
         let normalized_id = closure.add(
             &name,
@@ -2731,9 +3643,57 @@ fn run_memoised(
             record["terms"] = term_record.to_value();
         }
         records.push(record);
-        routes.push(json!({"translation_id":page.id,"language":"en","slug":page.slug,"template":"page.html","data":name}));
+        if let Some(guide) = &mut trace {
+            guide.page(
+                planned_route,
+                source_id,
+                normalized_id,
+                prefix,
+                full_length - body.len(),
+            )?;
+        }
+        let mut route = json!({"translation_id":page.id,"language":"en","slug":page.slug,"template":page_template,"data":name});
+        if let Some(order) = page.order
+            && let Some(row) = route.as_object_mut()
+        {
+            row.insert("order".into(), json!(order));
+        }
+        *routes
+            .get_mut(index)
+            .ok_or_else(|| Error::missing("guide route"))? = route;
+    }
+    if let Some(name) = pending.keys().next() {
+        return Err(Error::invalid(
+            "docs_identifier",
+            format!("embed regen-include {name} on its declared definition page"),
+        ));
     }
     let mut shared = json!({"public_url":settings.public_url,"regen_brand":regen_brand,"reading_outcomes":outcomes,"diagram_studio":diagram_studio,"font_license":font_license,"crates":pages.iter().filter(|p|p.id.starts_with("crate-")).map(|p|&p.id).collect::<Vec<_>>()});
+    if incomplete && let Some(shared) = shared.as_object_mut() {
+        shared.insert("incomplete".into(), Value::Bool(true));
+    }
+    let report = if settings.missing_links == MissingLinks::Placeholder {
+        let warnings: Vec<_> = records
+            .iter()
+            .filter_map(|r| r["rewrites"].as_array())
+            .flatten()
+            .filter(|r| r["relation"] == "missing_local_target")
+            .cloned()
+            .collect();
+        let targets = warnings
+            .iter()
+            .map(|r| (r["target_root"].as_str(), r["target_source"].as_str()))
+            .collect::<BTreeSet<_>>()
+            .len();
+        Some(GuideReport {
+            missing_links: settings.missing_links,
+            unresolved_targets: targets,
+            unresolved_references: warnings.len(),
+            warnings,
+        })
+    } else {
+        None
+    };
     if let Some((_, position, _, _)) = &glossary {
         shared["terms"] = json!({"glossary":route(&pages[*position])});
     }
@@ -2744,6 +3704,62 @@ fn run_memoised(
         encode(&shared)?,
         &limits,
     )?;
+    if let Some(search) = search {
+        let data = search.finish()?;
+        let name = "regen-search-data.js";
+        let destination = format!("assets/regen-search-{}.js", sha256(&data));
+        closure.add(
+            name,
+            ResourceKind::Asset,
+            "application/javascript",
+            data,
+            &limits,
+        )?;
+        assets.insert(name.into(), destination);
+        let name = "regen-search.js";
+        closure.add(
+            name,
+            ResourceKind::Asset,
+            "application/javascript",
+            include_bytes!("documentation_search.js").to_vec(),
+            &limits,
+        )?;
+        shell_sources.push("regen-cli:documentation_search.js".into());
+        assets.insert(name.into(), format!("assets/{name}"));
+    }
+    if components.contains("matrix") {
+        for (ext, media, embedded) in [
+            (
+                "css",
+                "text/css",
+                include_bytes!("documentation_matrix.css").as_slice(),
+            ),
+            (
+                "js",
+                "application/javascript",
+                include_bytes!("documentation_matrix.js").as_slice(),
+            ),
+        ] {
+            let name = format!("regen-matrix.{ext}");
+            let source = format!("documentation_matrix.{ext}");
+            let bytes = if project.is_some() {
+                shell_sources.push(format!("regen-cli:{source}"));
+                embedded.to_vec()
+            } else {
+                let path = format!("crates/regen-cli/src/{source}");
+                let bytes = ceilings.capture(
+                    &limits,
+                    &format!("documentation renderer resource {path}"),
+                    |c| c.attachment,
+                    |maximum| resource_root.capture(&path, maximum),
+                )?;
+                shell_sources.push(path);
+                bytes
+            };
+            closure.add(&name, ResourceKind::Asset, media, bytes, &limits)?;
+            assets.insert(name.clone(), format!("assets/{name}"));
+        }
+    }
     if project.is_some() {
         routes.push(json!({"translation_id":"agent-text", "language":"en", "slug":"agents", "file":"all.txt", "template":"agent.txt", "data":"agent.json"}));
         let has = |kind: &str| components.contains(kind);
@@ -2798,8 +3814,17 @@ fn run_memoised(
         }
     }
     let landing_template = if regen_brand && showcases.contains_key("document-engine") {
+        if capture_only && evidence == Records::Complete {
+            for path in dev::SHOWCASE_CODE {
+                if source_root.checked_path(path)?.try_exists().map_err(io)? {
+                    source_root.capture(path, ceilings.attachment)?;
+                } else {
+                    source_root.remember_absent(path)?;
+                }
+            }
+        }
         let path = "examples/documentation/landing.html";
-        let bytes = Ceilings::capture(
+        let bytes = ceilings.capture(
             &limits,
             &format!("documentation renderer resource {path}"),
             |c| c.attachment,
@@ -2813,6 +3838,22 @@ fn run_memoised(
             &limits,
         )?;
         shell_sources.push(path.to_owned());
+        let field = "examples/documentation/transformation-field.webp";
+        let name = "transformation-field.webp";
+        closure.add(
+            name,
+            ResourceKind::Asset,
+            media(name),
+            ceilings.capture(
+                &limits,
+                "landing particle field",
+                |c| c.attachment,
+                |maximum| resource_root.capture(field, maximum),
+            )?,
+            &limits,
+        )?;
+        assets.insert(name.to_owned(), format!("assets/{name}"));
+        shell_sources.push(field.to_owned());
         Some(bytes)
     } else {
         None
@@ -2832,12 +3873,22 @@ fn run_memoised(
         "languages":[{"code":"en","name":"English","direction":"ltr","data":"language.json"}],"pages":routes,"shared":"shared.json",
         "assets":assets.iter().map(|(resource,destination)|json!({"resource":resource,"destination":destination})).collect::<Vec<_>>(),
         "mode":"offline","adapted_origins":[],"trusted_safe_inputs":[]});
+    if let Some(minify) = settings.minify
+        && let Some(row) = config.as_object_mut()
+    {
+        row.insert("minify".into(), json!({"html":minify.html}));
+    }
+    if !library.head.libraries.is_empty()
+        && let Some(row) = config.as_object_mut()
+    {
+        row.insert("library_context".into(), json!(library.head));
+    }
     if diagram_studio {
         closure.add(
             "diagram-studio-inventory.json",
             ResourceKind::StaticInventory,
             "application/json",
-            Ceilings::capture(
+            ceilings.capture(
                 &limits,
                 "documentation diagram studio inventory",
                 |c| c.attachment,
@@ -2882,7 +3933,7 @@ fn run_memoised(
         &config_bytes,
     )?;
     if capture_only {
-        return Ok(None);
+        return Ok((None, report));
     }
     if cancellation.is_cancelled() {
         return Err(Error::new(
@@ -2894,11 +3945,17 @@ fn run_memoised(
     let stage = HostRoot::authorize(&stage_path)?;
     let config = site::Config::decode(&config_bytes, &limits, cancellation)?;
     let resources = closure.resources();
-    let planned = site::plan_outputs_with(&config, &resources, selection)?;
+    let planned = if project.is_some() {
+        site::plan_outputs(&config, &resources, &limits)?
+    } else {
+        site::plan_outputs_with(&config, &resources, selection)?
+    };
+    let mut members = Vec::new();
     let declared = documentation_memo::Declared {
         config: &config_bytes,
         blobs: &closure.blobs,
         generation: selection,
+        records: evidence,
         regen_brand,
         diagram_studio,
         pages: &page_bytes,
@@ -2922,36 +3979,64 @@ fn run_memoised(
             .transpose()?,
     };
     let (guide_products, landing) = memo.render(&declared, &limits, cancellation, || {
-        let rendered = site::render_with(
-            Resource {
-                name: "site.json",
-                kind: ResourceKind::Data,
-                artifact: &config_artifact,
-                bytes: &config_bytes,
-            },
-            &resources,
-            selection,
-            cancellation,
-        )?;
+        if let Some(project) = &project {
+            let delivery = site::render_with(
+                Resource {
+                    name: "site.json",
+                    kind: ResourceKind::Data,
+                    artifact: &config_artifact,
+                    bytes: &config_bytes,
+                },
+                &resources,
+                &site::Generation::site(&limits, project.level.name == "complete"),
+                cancellation,
+            )?;
+            members = delivery.members;
+            return Ok((delivery.products, None));
+        }
+        let configuration = Resource {
+            name: "site.json",
+            kind: ResourceKind::Data,
+            artifact: &config_artifact,
+            bytes: &config_bytes,
+        };
+        // Without records the guide is rendered as a site build renders it: the
+        // same checks, no index, page reports, maps or offline packet.
+        let products = match evidence {
+            Records::Complete => {
+                let inspection = site::inspect(configuration, &resources, selection, cancellation)?;
+                if let (Pass::Live(catalog), Some(guide)) = (pass, trace) {
+                    *catalog =
+                        Some(guide.bind(inspection.report, &inspection.products, cancellation));
+                }
+                inspection.products
+            }
+            Records::None => {
+                site::render_with(configuration, &resources, selection, cancellation)?.products
+            }
+        };
         let landing = landing_template
             .as_ref()
             .map(|template| {
                 documentation_landing::render(
                     template,
                     &showcases["document-engine"],
+                    &landing_matrix,
                     &pages,
-                    &rendered,
+                    &products,
+                    evidence,
                     &stage_path,
                     diagram_studio,
                     settings.public_url.as_deref(),
-                    &limits,
+                    selection,
+                    live,
                     cancellation,
                 )
             })
             .transpose()?;
         Ok((
-            rendered.products,
-            landing.map(|landing| (landing.site.products, landing.inputs)),
+            products,
+            landing.map(|landing| (landing.products, landing.inputs)),
         ))
     })?;
     if planned.len() != guide_products.len() {
@@ -2969,16 +4054,28 @@ fn run_memoised(
         .map(|p| (p.id.clone(), p.destination.clone()))
         .collect();
     // Use the existing file-backed sink and installer, not a second install path.
-    let destination = project.map_or("guide", |(output, _)| output);
+    let destination = project
+        .as_ref()
+        .map(|p| p.args.get("--output"))
+        .transpose()?
+        .unwrap_or("guide");
     if project.is_some() {
+        let captured = captures.sources()?;
+        if captured.bindings.iter().any(|b| {
+            b.path
+                .split('/')
+                .next()
+                .is_some_and(|p| p.eq_ignore_ascii_case(".regen"))
+        }) {
+            return Err(Error::invalid(
+                "guide_resource",
+                "private .regen state is not a guide resource",
+            ));
+        }
         super::simple::protect_sources(
             Some(&stage_path),
             destination,
-            captures
-                .sources()?
-                .bindings
-                .iter()
-                .map(|binding| &binding.path),
+            captured.bindings.iter().map(|binding| &binding.path),
         )?;
     }
     let store = stage.payload_store("native-spool", &limits)?;
@@ -3002,15 +4099,15 @@ fn run_memoised(
             .iter()
             .find(|d| d.id() == plan.id)
             .ok_or_else(|| Error::missing("documentation declaration"))?;
-        let handle = declaration
-            .with_view(|d| sink.begin(d))
-            .map_err(|_| Error::limit("docs output begin"))?;
-        for chunk in product.bytes.chunks(65_536) {
-            sink.write(handle, chunk)
-                .map_err(|_| Error::limit("docs output transfer"))?;
+        if let Err(rejection) =
+            super::project_cli::stage_output(&mut sink, declaration, product.bytes.chunks(65_536))
+        {
+            return Err(super::project_cli::stage_error(
+                &product.destination,
+                rejection,
+                sink.finish("regen-documentation").err(),
+            ));
         }
-        sink.end(handle)
-            .map_err(|_| Error::invalid("docs_output", "output stream did not complete"))?;
     }
     let generation = sink.finish("regen-documentation")?;
     if cancellation.is_cancelled() {
@@ -3020,17 +4117,29 @@ fn run_memoised(
             "cancelled",
         ));
     }
+    if let Some(mut project) = project {
+        let level = project.level;
+        let binding = project.project;
+        let base = project
+            .args
+            .values
+            .get("--capacity")
+            .map_or(Ok(site::SiteCapacity::DOCUMENTATION), |c| {
+                site::SiteCapacity::from_name(c)
+            })?;
+        project.install(&stage, (&generation, &destinations), &config, &guide_products, &limits, |recording, token, dir| {
+            let adapter = if matches!(recording,regen_core::evidence::Recording::Complete(_)) {
+                json!({"format":ADAPTER,"configuration":config_artifact,"pages":records,"resources":resources.iter().map(|r|json!({"name":r.name,"artifact":r.artifact})).collect::<Vec<_>>(),"guide":report})
+            } else { Value::Null };
+            let mut inputs=captures.file_bindings()?;
+            inputs.extend(library.bindings.into_iter().map(|(key,(size,digest))|(key,size,digest)));
+            super::site_cli::enabled::delivery::guide::GuideRecord {base,level, project:binding, output:destination, inputs, products:&guide_products, members:&members, resources:&resources, configuration:&config_bytes, adapter:&adapter}.stage(dir,recording,token,&limits)
+        })?;
+        return Ok((None, report));
+    }
     let installation = stage
         .install(&generation, &destinations, destination, &limits)
         .map_err(|error| Error::invalid("docs_installation", error.to_string()))?;
-    if project.is_some()
-        && installation.outcome == InstallOutcome::Unchanged
-        && installation.synchronized
-        && !installation.cleanup_pending
-        && installation.error.is_none()
-    {
-        return Ok(None);
-    }
     if installation.outcome != InstallOutcome::New
         || !installation.synchronized
         || installation.cleanup_pending
@@ -3063,56 +4172,60 @@ fn run_memoised(
             "native completion requires explicit recovery",
         ));
     }
-    if project.is_some() {
-        return Ok(None);
-    }
-    write_new(&stage_path.join("native-inputs/site.json"), &config_bytes)?;
+    // The guide's own records and exact native inputs, only when requested.
     let mut retained_paths = BTreeMap::new();
-    for blob in &closure.blobs {
-        if matches!(
-            blob.kind,
-            ResourceKind::GeneratedData | ResourceKind::Data | ResourceKind::Template
-        ) {
-            let path = if matches!(blob.kind, ResourceKind::Template) {
-                format!("native-inputs/{}.txt", blob.name)
-            } else {
-                format!("native-inputs/{}", blob.name)
-            };
-            write_new(&stage_path.join(&path), &blob.bytes)?;
-            retained_paths.insert(blob.name.as_str(), path);
+    if evidence == Records::Complete {
+        write_new(&stage_path.join("native-inputs/site.json"), &config_bytes)?;
+        for blob in &closure.blobs {
+            if matches!(
+                blob.kind,
+                ResourceKind::GeneratedData | ResourceKind::Data | ResourceKind::Template
+            ) {
+                let path = if matches!(blob.kind, ResourceKind::Template) {
+                    format!("native-inputs/{}.txt", blob.name)
+                } else {
+                    format!("native-inputs/{}", blob.name)
+                };
+                write_new(&stage_path.join(&path), &blob.bytes)?;
+                retained_paths.insert(blob.name.as_str(), path);
+            }
         }
+        let mut build_record = json!({"format":ADAPTER,"implementation":{"source":"crates/regen-cli/src/documentation.rs","sha256":sha256(include_bytes!("documentation.rs"))},
+            "markdown":{"parser":"pulldown-cmark 0.13.5","extensions":["tables","strikethrough","tasklists"],"raw_html":"comments omitted; other raw HTML escaped",
+                "task_lists":"disabled checkbox named by its item text, else by its state",
+                "tables":"scroll region named by the nearest preceding heading, else by ordinal; unique per page",
+                "attachments":"svg, png, jpg, jpeg, gif, webp, webm, mp4, vtt, json and pdf keep name and media type; other regular files are retained as .txt source text",
+                "generic_commonmark_qualification":"not_claimed"},
+            "source_retention":"exact original bytes in native guide assets; any source archive belongs to the outer assembly scope","native_field_mapping":"normalized JSON only; adapted_origins empty",
+            "source_routing":routing_record,
+            "resource_roots":{"originals":if routing.is_some() {"explicit SOURCE_ROOT and registered companion roots"} else {"explicit SOURCE_ROOT"},"renderer_shell":if args.len()>=4 {"explicit RENDERER_RESOURCE_ROOT"} else {"SOURCE_ROOT"}},
+            "renderer_shell_sources":shell_sources,"subject_brand":if regen_brand {"ReGen"} else {"source-neutral"},
+            "resources":closure.blobs.iter().map(|b|json!({"name":b.name,"artifact":b.artifact,"retained_path":retained_paths.get(b.name.as_str())})).collect::<Vec<_>>(),"configuration":config_artifact,"configuration_path":"native-inputs/site.json","pages":records,
+            "installation_initial":installation,"installation_completion":completion,"generation":selection.record(),"qualification":"not_claimed"});
+        if report.is_some()
+            || settings.title.is_some()
+            || settings.public_url.is_some()
+            || !settings.includes.is_empty()
+        {
+            // The prepared guide settings: the title and every declared include.
+            build_record["settings"] = json!(settings);
+        }
+        if let Some((chosen, position, decoded, _)) = &glossary {
+            // The glossary: its identity and counts, the page it fills, what annotation
+            // did on each page and every form it left unmarked rather than guess.
+            let mut record = decoded.summary();
+            record["selection"] = json!(chosen);
+            record["page"] = json!({"id":pages[*position].id,"source":pages[*position].source,"route":route(&pages[*position])});
+            record["data"] = json!({"resource":"regen-terms-data.js","destination":"assets/regen-terms-data.js","format":regen_render::terms::DATA_FORMAT});
+            record["matching"] = json!(
+                "leftmost, then longest; whole words; abbreviations and case-exact entries as written, other forms by per-character Unicode lowercase; never inside code, links, headings, image text or table heads"
+            );
+            record["annotations"] = json!(annotations);
+            record["diagnostics"] = json!(diagnostics);
+            build_record["glossary"] = record;
+        }
+        write_new(&stage_path.join("adapter.json"), &encode(&build_record)?)?;
     }
-    let mut build_record = json!({"format":ADAPTER,"implementation":{"source":"crates/regen-cli/src/documentation.rs","sha256":sha256(include_bytes!("documentation.rs"))},
-        "markdown":{"parser":"pulldown-cmark 0.13.5","extensions":["tables","strikethrough","tasklists"],"raw_html":"comments omitted; other raw HTML escaped",
-            "task_lists":"disabled checkbox named by its item text, else by its state",
-            "tables":"scroll region named by the nearest preceding heading, else by ordinal; unique per page",
-            "attachments":"svg, png, jpg, jpeg, gif, webp, webm, mp4, vtt, json and pdf keep name and media type; other regular files are retained as .txt source text",
-            "generic_commonmark_qualification":"not_claimed"},
-        "source_retention":"exact original bytes in native guide assets; any source archive belongs to the outer assembly scope","native_field_mapping":"normalized JSON only; adapted_origins empty",
-        "source_routing":routing_record,
-        "resource_roots":{"originals":if routing.is_some() {"explicit SOURCE_ROOT and registered companion roots"} else {"explicit SOURCE_ROOT"},"renderer_shell":if args.len()>=4 {"explicit RENDERER_RESOURCE_ROOT"} else {"SOURCE_ROOT"}},
-        "renderer_shell_sources":shell_sources,"subject_brand":if regen_brand {"ReGen 2.0"} else {"source-neutral"},
-        "resources":closure.blobs.iter().map(|b|json!({"name":b.name,"artifact":b.artifact,"retained_path":retained_paths.get(b.name.as_str())})).collect::<Vec<_>>(),"configuration":config_artifact,"configuration_path":"native-inputs/site.json","pages":records,
-        "installation_initial":installation,"installation_completion":completion,"generation":selection.record(),"qualification":"not_claimed"});
-    if settings.title.is_some() || settings.public_url.is_some() || !settings.includes.is_empty() {
-        // The prepared guide settings: the title and every declared include.
-        build_record["settings"] = json!(settings);
-    }
-    if let Some((chosen, position, decoded, _)) = &glossary {
-        // The glossary: its identity and counts, the page it fills, what annotation
-        // did on each page and every form it left unmarked rather than guess.
-        let mut record = decoded.summary();
-        record["selection"] = json!(chosen);
-        record["page"] = json!({"id":pages[*position].id,"source":pages[*position].source,"route":route(&pages[*position])});
-        record["data"] = json!({"resource":"regen-terms-data.js","destination":"assets/regen-terms-data.js","format":regen_render::terms::DATA_FORMAT});
-        record["matching"] = json!(
-            "leftmost, then longest; whole words; abbreviations and case-exact entries as written, other forms by per-character Unicode lowercase; never inside code, links, headings, image text or table heads"
-        );
-        record["annotations"] = json!(annotations);
-        record["diagnostics"] = json!(diagnostics);
-        build_record["glossary"] = record;
-    }
-    write_new(&stage_path.join("adapter.json"), &encode(&build_record)?)?;
     drop(generation);
     // PayloadStore owns and removes its exact spool files and empty directory.
     let mut files = guide_products
@@ -3124,10 +4237,15 @@ fn run_memoised(
             media_type: p.artifact.media_type().into(),
         })
         .collect::<Vec<_>>();
-    for path in std::iter::once("adapter.json".to_owned())
-        .chain(std::iter::once("native-inputs/site.json".to_owned()))
-        .chain(retained_paths.values().cloned())
-    {
+    let kept = if evidence == Records::Complete {
+        vec![
+            "adapter.json".to_owned(),
+            "native-inputs/site.json".to_owned(),
+        ]
+    } else {
+        Vec::new()
+    };
+    for path in kept.into_iter().chain(retained_paths.values().cloned()) {
         let bytes = stage.capture(&path, limits.stream_bytes)?;
         files.push(service::File {
             media_type: if path.ends_with(".json") {
@@ -3183,16 +4301,26 @@ fn run_memoised(
         }
         entrypoints.insert(0, "index.html".into());
     }
-    Ok(Some(service::Product {
-        inventory: Inventory { files, entrypoints },
-        editor_catalog: None,
-    }))
+    Ok((
+        Some(service::Product {
+            inventory: Inventory { files, entrypoints },
+            editor_catalog: None,
+        }),
+        report,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// The command with the guide's records, which these tests read.
+    fn run(args: &[std::ffi::OsString]) -> Result<()> {
+        let mut selected = vec!["--evidence".into(), "complete".into()];
+        selected.extend_from_slice(args);
+        super::run(&selected)
+    }
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
     pub(super) struct Directory(pub(super) PathBuf);
@@ -3219,6 +4347,7 @@ mod tests {
         let root = InputRoot::authorize(Path::new(env!("CARGO_MANIFEST_DIR")), &inputs).unwrap();
         let pages = vec![
             Page {
+                order: None,
                 description: None,
                 features: Vec::new(),
                 source: "docs/a.md".into(),
@@ -3227,6 +4356,7 @@ mod tests {
                 id: "a".into(),
             },
             Page {
+                order: None,
                 description: None,
                 features: Vec::new(),
                 source: "docs/b.md".into(),
@@ -3254,9 +4384,13 @@ mod tests {
             rewrites: Vec::new(),
             diagram_palette: None,
             includes: &NO_INCLUDES,
+            identifiers: None,
+            pending: &mut Default::default(),
             excluded_components: &[],
+            missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            layout: true,
             limits: &limits,
         };
         let source = "# One\n\n# One\n\n| Key | Value |\n| --- | --- |\n| false | 0 |\n\n```rust\nlet x = false;\n```\n\n[Next](b.md#two)\n";
@@ -3272,18 +4406,21 @@ mod tests {
         );
         assert!(error.message.contains("link to the source file"));
         for fragment in ["\n[link](missing.md)", "\n![image](missing.png)"] {
-            let error = adapter
-                .markdown_inner(
-                    &pages[0],
-                    fragment,
-                    None,
-                    &mut Default::default(),
-                    Some(&BTreeSet::new()),
-                    &mut 1,
-                )
-                .unwrap_err();
-            assert_eq!(error.code, "docs_link");
-            assert!(error.message.contains("docs/a.md: unresolved link"));
+            let result = adapter.markdown_inner(
+                &pages[0],
+                fragment,
+                None,
+                &mut Default::default(),
+                Some((&BTreeSet::new(), &ids::Marks::new())),
+                &mut MarkdownPosition {
+                    heading: 1,
+                    components: 0,
+                    trace: None,
+                    landing_matrix: None,
+                },
+            );
+            assert!(matches!(result, Err(error) if error.code == "docs_link"
+                && error.message.contains("docs/a.md: unresolved link")));
         }
         assert!(body.contains("<table>"));
         assert!(body.contains("<pre><code class=\"language-rust\" data-syntax=\"rust\"><span class=\"tk-kw\">let</span> x <span class=\"tk-op\">=</span> <span class=\"tk-lit\">false</span>;\n</code></pre>"));
@@ -3304,6 +4441,7 @@ mod tests {
         let inputs = Inputs::default();
         let root = InputRoot::authorize(&directory.0, &inputs)?;
         let page = Page {
+            order: None,
             description: None,
             features: Vec::new(),
             source: "README.md".into(),
@@ -3327,9 +4465,13 @@ mod tests {
             rewrites: Vec::new(),
             diagram_palette: None,
             includes: &NO_INCLUDES,
+            identifiers: None,
+            pending: &mut Default::default(),
             excluded_components: &[],
+            missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            layout: true,
             limits: &Limits::bounded(),
         };
         let (body, _) = adapter
@@ -3393,6 +4535,24 @@ mod tests {
             error.message,
             "README.md:1: unresolved link `team/missing@example.com`; link to the source file, not the generated page"
         );
+        let table = "A | B\n--- | ---\n<https://example.org/[[packet|a]]> | B\n";
+        let (markdown, _) = table_markdown(table, u64::MAX)?;
+        let mut limits = Limits::bounded();
+        limits.units = Parser::new_ext(&markdown, options()).count() as u64;
+        let mut below = limits;
+        below.units -= 1;
+        adapter.limits = &limits;
+        let (html, _) = adapter.markdown(&page, table)?;
+        let (plain, _) = adapter.markdown(&page, "<https://example.org/[[packet|a]]>")?;
+        let anchor = plain
+            .trim()
+            .trim_start_matches("<p>")
+            .trim_end_matches("</p>");
+        assert!(anchor.contains(">https://example.org/[[packet|a]]</a>"));
+        assert!(html.contains(&format!("<td>{anchor}</td><td>B</td>")));
+        adapter.limits = &below;
+        assert!(matches!(adapter.markdown(&page, table), Err(error)
+            if error.code == "limit_exceeded" && error.message == "documentation Markdown event count"));
         Ok(())
     }
     #[test]
@@ -3401,6 +4561,7 @@ mod tests {
         let inputs = Inputs::default();
         let root = InputRoot::authorize(path, &inputs).unwrap();
         let pages = vec![Page {
+            order: None,
             description: None,
             features: Vec::new(),
             source: "README.md".into(),
@@ -3426,9 +4587,13 @@ mod tests {
             rewrites: Vec::new(),
             diagram_palette: None,
             includes: &NO_INCLUDES,
+            identifiers: None,
+            pending: &mut Default::default(),
             excluded_components: &[],
+            missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            layout: true,
             limits: &limits,
             routing: None,
         };
@@ -3451,6 +4616,7 @@ mod tests {
         let inputs = Inputs::default();
         let root = InputRoot::authorize(path, &inputs).unwrap();
         let pages = vec![Page {
+            order: None,
             description: None,
             features: Vec::new(),
             source: "README.md".into(),
@@ -3476,9 +4642,13 @@ mod tests {
             rewrites: Vec::new(),
             diagram_palette: None,
             includes: &NO_INCLUDES,
+            identifiers: None,
+            pending: &mut Default::default(),
             excluded_components: &[],
+            missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            layout: true,
             limits: &limits,
             routing: None,
         };
@@ -3520,6 +4690,7 @@ mod tests {
         let root = InputRoot::authorize(path, &inputs).unwrap();
         let pages = vec![
             Page {
+                order: None,
                 description: None,
                 features: Vec::new(),
                 source: "README.md".into(),
@@ -3528,6 +4699,7 @@ mod tests {
                 id: "reading".into(),
             },
             Page {
+                order: None,
                 description: None,
                 features: Vec::new(),
                 source: "guide.md".into(),
@@ -3554,9 +4726,13 @@ mod tests {
             rewrites: Vec::new(),
             diagram_palette: None,
             includes: &NO_INCLUDES,
+            identifiers: None,
+            pending: &mut Default::default(),
             excluded_components: &[],
+            missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            layout: true,
             limits: &limits,
             routing: None,
         };
@@ -3597,6 +4773,7 @@ mod tests {
         let inputs = Inputs::default();
         let root = InputRoot::authorize(path, &inputs).unwrap();
         let pages = vec![Page {
+            order: None,
             description: None,
             features: Vec::new(),
             source: "README.md".into(),
@@ -3631,9 +4808,13 @@ mod tests {
             rewrites: Vec::new(),
             diagram_palette: None,
             includes: &NO_INCLUDES,
+            identifiers: None,
+            pending: &mut Default::default(),
             excluded_components: &[],
+            missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            layout: true,
             limits: &limits,
         };
         let source = "[Deployment](../../../../../outside/example-site/preview-deployment.md)\n";
@@ -3660,6 +4841,7 @@ mod tests {
         let root = InputRoot::authorize(path, &inputs).unwrap();
         let companion = path.parent().unwrap().join("registered-companion");
         let pages = vec![Page {
+            order: None,
             description: None,
             features: Vec::new(),
             source: "README.md".into(),
@@ -3700,9 +4882,13 @@ mod tests {
             rewrites: Vec::new(),
             diagram_palette: None,
             includes: &NO_INCLUDES,
+            identifiers: None,
+            pending: &mut Default::default(),
             excluded_components: &[],
+            missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            layout: true,
             limits: &limits,
         };
         assert_eq!(
@@ -3817,6 +5003,7 @@ mod tests {
         let inputs = Inputs::default();
         let root = InputRoot::authorize(path, &inputs).unwrap();
         let pages = vec![Page {
+            order: None,
             description: None,
             features: Vec::new(),
             source: "README.md".into(),
@@ -3842,9 +5029,13 @@ mod tests {
             rewrites: Vec::new(),
             diagram_palette: None,
             includes: &NO_INCLUDES,
+            identifiers: None,
+            pending: &mut Default::default(),
             excluded_components: &[],
+            missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            layout: true,
             limits: &limits,
             routing: None,
         };
@@ -3864,6 +5055,21 @@ mod tests {
             })
             .collect()
     }
+    #[test]
+    fn alerts_keep_their_label_and_links_out_of_the_page_summary() {
+        for label in ["Note", "Tip", "Important", "Warning", "Caution"] {
+            let source = format!(
+                "# Library\n\n> [!{}]\n> [Install](https://regen.critx.ai/) `regen-cli`.\n\nFirst sentence. More.\n\n> Ordinary quote\n",
+                label.to_ascii_uppercase()
+            );
+            let body = rendered(&source);
+            assert!(body.contains(&format!("role=\"note\"><strong>{label}</strong>")));
+            assert!(body.contains("<a href=\"https://regen.critx.ai/\">Install</a>"));
+            assert!(body.contains("<blockquote>"));
+            assert_eq!(page_description(&source, "Library"), "First sentence.");
+        }
+    }
+
     #[test]
     fn task_checkboxes_are_named_by_item_text_or_state_and_stay_disabled() {
         let body = rendered(concat!(
@@ -3931,7 +5137,7 @@ mod tests {
             ["Reference table 1", "Reference table 2"]
         );
     }
-    fn generic_consumer(
+    pub(super) fn generic_consumer(
         markdown: &str,
         files: &[(&str, &[u8])],
     ) -> (Directory, [std::ffi::OsString; 4]) {
@@ -3965,6 +5171,100 @@ mod tests {
         ];
         (directory, args)
     }
+    #[test]
+    fn exchanged_diagrams_share_native_scopes_but_plain_code_stays_literal()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let input = "# View\n\n```regen-mermaid\nflowchart LR\nA --> B\n```\n\n\
+            ```regen-plantuml\n@startuml\nrectangle \"Read\" as A\nrectangle \"Write\" as B\nA --> B\n@enduml\n```\n\n\
+            ```mermaid\nnot a diagram\n```\n\n```plantuml\nalso literal\n```\n";
+        let (dir, args) = generic_consumer(input, &[]);
+        run(&args)?;
+        let guide = dir.0.join("stage/guide");
+        let page = fs::read_to_string(guide.join("index.html"))?;
+        assert!(guide.join("assets/regen-diagram.js").is_file());
+        assert_eq!(page.matches("regen-diagram.js").count(), 1);
+        for id in [
+            "doc-diagram-1",
+            "doc-diagram-2",
+            "not a diagram",
+            "also literal",
+        ] {
+            assert!(page.contains(id), "missing {id}");
+        }
+        let (dir, args) = generic_consumer(
+            &input.replace("A --> B\n@enduml", "!include file\n@enduml"),
+            &[],
+        );
+        assert!(matches!(run(&args), Err(e) if e.message.contains("regen-plantuml doc-diagram-2")));
+        assert!(!dir.0.join("stage/guide").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn guide_outcomes_keep_code_but_not_authored_html() {
+        let table = "\n## Read the guide in order\n\n| Group | Task | Outcome |\n|---|---|---|\n| A | B | `<script>` & <b>names</b> |\n";
+        let outcomes = reading_outcomes(table);
+        assert_eq!(outcomes, reading_outcomes(&table.replace('\n', "\r\n")));
+        assert_eq!(
+            outcomes.get("B").map(String::as_str),
+            Some("<code>&lt;script&gt;</code> &amp; names")
+        );
+    }
+
+    #[test]
+    fn matrix_fences_keep_the_axes_legend_and_text_offline()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let example = include_str!("../../../docs/agents/documentation.md")
+            .split_once("````markdown\n```regen-matrix\n")
+            .and_then(|(_, tail)| tail.split_once("\n```"))
+            .ok_or("missing matrix example")?
+            .0;
+        let fence = format!("```regen-matrix\n{example}\n```\n");
+        let (dir, args) = generic_consumer(&format!("# Editions\n\n{fence}\n{fence}"), &[]);
+        run(&args)?;
+        let guide = dir.0.join("stage/guide");
+        let html = fs::read_to_string(guide.join("index.html"))?;
+        for asset in ["regen-matrix.css", "regen-matrix.js"] {
+            assert!(guide.join("assets").join(asset).is_file());
+            assert_eq!(html.matches(asset).count(), 1);
+        }
+        for n in 1..=2 {
+            assert!(html.contains(&format!(
+                "tabindex=\"0\" role=\"region\" aria-labelledby=\"doc-matrix-{n}-title\""
+            )));
+            assert!(html.contains(&format!(
+                "aria-labelledby=\"doc-matrix-{n}-r0 doc-matrix-{n}-c0 doc-matrix-{n}-key-Y\""
+            )));
+        }
+        assert!(html.contains("scope=\"col\"><span>Source files</span>"));
+        assert!(html.contains("scope=\"row\">Brief</th>"));
+        assert!(html.contains(
+            "<dt>Brief</dt><dd>Included: Summary</dd><dd>Omitted: Source files [1]</dd>"
+        ));
+        assert!(
+            html.contains("<dt>Archive</dt><dd>Included: Summary [2], Source files [2, 3]</dd>")
+        );
+        assert!(html.contains("<li id=\"doc-matrix-2-n1\">The brief links to the archive.</li>"));
+        let escaped = rendered(&fence.replace("Summary", "<script>&"));
+        assert!(escaped.contains("&lt;script&gt;&amp;") && !escaped.contains("<script>"));
+        let padded = |size| {
+            format!(
+                "```regen-matrix\n{example}{}\n```\n",
+                " ".repeat(size - example.len() - 1)
+            )
+        };
+        assert!(rendered(&padded(16_384)).contains("<dt>Archive</dt>"));
+        let (dir, args) = generic_consumer(&padded(16_385), &[]);
+        assert!(
+            matches!(run(&args), Err(e) if e.code == "limit_exceeded" && e.message.contains("16384"))
+        );
+        assert!(!dir.0.join("stage/guide").exists());
+        let (dir, args) = generic_consumer(&fence.repeat(17), &[]);
+        assert!(matches!(run(&args), Err(e) if e.message.contains("components per page")));
+        assert!(!dir.0.join("stage/guide").exists());
+        Ok(())
+    }
+
     #[test]
     fn linked_media_keep_name_type_and_exact_bytes_in_the_offline_closure() {
         // Not UTF-8: capture, inventory and copy must stay byte-exact.
@@ -4196,6 +5496,7 @@ mod tests {
         let inputs = Inputs::default();
         let root = InputRoot::authorize(path, &inputs).unwrap();
         let pages = vec![Page {
+            order: None,
             description: None,
             features: Vec::new(),
             source: "README.md".into(),
@@ -4221,9 +5522,13 @@ mod tests {
             rewrites: Vec::new(),
             diagram_palette: None,
             includes: &NO_INCLUDES,
+            identifiers: None,
+            pending: &mut Default::default(),
             excluded_components: &[],
+            missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            layout: true,
             limits: &limits,
             routing: None,
         };
@@ -4604,6 +5909,93 @@ mod tests {
         assert_eq!(page["data"]["terms"]["exclude"], "element-of-an-argument");
     }
     #[test]
+    fn table_references_keep_cells_and_original_source_coordinates()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let source = concat!(
+            "# Guide\r\n\r\nOutside [[packet|one]] and `[[missing|code]]`.\r\n\r\n",
+            "| Item | Detail |\r\n| --- | --- |\r\n",
+            "| [[packet|Päck & Co]] + [[critic|two]] | end |\r\n",
+            "| `[[missing|code]]` | a\\|b |\r\n",
+            "| \\[[missing|literal]] | [[packet\\|three]] |\r\n",
+            "| [[not-an-id]] | <i title=\"[[missing|raw]]\"> |\r\n\r\n",
+            "> Before <span\r\n> title=\"a\\|b\"> after\r\n\r\n",
+            "## After\r\n\r\n```regen-include\r\nrows\r\n```\r\n\r\n",
+            "```\r\n[[missing|fenced]]\r\n```\r\n",
+        );
+        // A trailing prose reference keeps the probe running to its last event.
+        let probe = "Title\n\nMore [[packet|one]]\n";
+        let count = Parser::new_ext(&probe.replace('|', ":"), options()).count() as u64;
+        assert_eq!(table_markdown(probe, count)?.0, probe);
+        assert!(matches!(table_markdown(probe, count - 1), Err(error)
+            if error.code == "limit_exceeded" && error.message == "documentation Markdown event count"));
+        let rows = "Left | Right\n--- | ---\nfirst | **[[critic|last]]**\n";
+        let (dir, args) = glossary_guide(&[("docs/index.md", source), ("rows.md", rows)]);
+        fs::write(
+            dir.0.join("inputs").join(SETTINGS),
+            br#"{"format":"regen.guide-settings/1","includes":{"rows":{"source":"rows.md"}}}"#,
+        )?;
+        run(&args)?;
+        let stage = dir.0.join("stage");
+        let body = fs::read_to_string(stage.join("guide/index.html"))?;
+        assert!(body.contains("title=\"a\\|b\"&gt; after"));
+        assert!(!body.contains("&gt; title=\"a\\|b\""));
+        let link = |id: &str, label: &str| {
+            format!(
+                "<a class=\"regen-term-ref\" data-term=\"{id}\" href=\"glossary/index.html#{id}\">{label}</a>"
+            )
+        };
+        assert!(body.contains(&format!(
+            "Outside {} and <code>[[missing|code]]</code>",
+            link("packet", "one")
+        )));
+        assert!(body.contains(&format!(
+            "<td>{} + {}</td><td>end</td>",
+            link("packet", "Päck &amp; Co"),
+            link("critic", "two")
+        )));
+        assert!(body.contains("<td><code>[[missing|code]]</code></td><td>a|b</td>"));
+        assert!(body.contains(&format!(
+            "<td>[[missing|literal]]</td><td>{}</td>",
+            link("packet", "three")
+        )));
+        assert!(
+            body.contains("<td>[[not-an-id]]</td><td>&lt;i title=\"[[missing|raw]]\"&gt;</td>")
+        );
+        assert!(body.contains(&format!(
+            "<td>first</td><td><strong>{}</strong></td>",
+            link("critic", "last")
+        )));
+        assert!(body.contains("<pre><code>[[missing|fenced]]\n</code></pre>"));
+        let adapter: Value = serde_json::from_slice(&fs::read(stage.join("adapter.json"))?)?;
+        let page = adapter.pointer("/pages/0").ok_or("missing guide page")?;
+        assert_eq!(page.pointer("/terms/references"), Some(&json!(5)));
+        assert_eq!(
+            page.pointer("/includes/0/output_sha256"),
+            Some(&json!(sha256(rows.as_bytes())))
+        );
+        let heading = page
+            .pointer("/heading_ranges/1")
+            .ok_or("missing second heading")?;
+        let start = usize::try_from(
+            heading
+                .get("source_start")
+                .and_then(Value::as_u64)
+                .ok_or("heading start")?,
+        )?;
+        let end = usize::try_from(
+            heading
+                .get("source_end")
+                .and_then(Value::as_u64)
+                .ok_or("heading end")?,
+        )?;
+        assert_eq!(source.get(start..end), Some("## After\r\n"));
+        assert_eq!(
+            fs::read(stage.join("guide/assets/source/docs/index.md.txt"))?,
+            source.as_bytes()
+        );
+        Ok(())
+    }
+    #[test]
     fn a_form_left_ambiguous_on_a_page_is_unmarked_and_reported() {
         // Contexts whose overlap exceeds the decoder's budget: both entries are
         // admitted, and on a page where both apply "review" is not guessed.
@@ -4635,7 +6027,8 @@ mod tests {
         );
     }
     #[test]
-    fn unresolved_or_misplaced_references_refuse_the_build() {
+    fn unresolved_or_misplaced_references_refuse_the_build()
+    -> Result<(), Box<dyn std::error::Error>> {
         for (changes, expected) in [
             (
                 vec![("docs/index.md", "See [the thing](term:nothing).\n")],
@@ -4652,6 +6045,25 @@ mod tests {
             (
                 vec![("docs/index.md", "A [[packet|packet] here.\n")],
                 "is not closed with ]]",
+            ),
+            (
+                vec![("docs/index.md", "A | B\n--- | ---\nx | [[missing|last]]\n")],
+                "[[missing|last]] names no glossary entry",
+            ),
+            (
+                vec![("docs/index.md", "A | B\n--- | ---\n[[packet|open | b\n")],
+                "is not closed with ]]",
+            ),
+            (
+                vec![("docs/index.md", "[[packet|A]] | B\n--- | ---\nx | y\n")],
+                "not admitted in a heading, link, image text or table head",
+            ),
+            (
+                vec![(
+                    "docs/index.md",
+                    "A | B\n--- | ---\n<https://example.org/[[packet|a]]> | B\n",
+                )],
+                "not admitted in a heading, link, image text or table head",
             ),
             (
                 vec![("docs/glossary.md", "# Glossary\n\n## packet\n")],
@@ -4688,13 +6100,15 @@ mod tests {
                 .contains("term:packet: this guide names no glossary")
         );
         drop(directory);
-        let (directory, args) = generic_consumer("A [[packet|packet]].\n", &[]);
-        run(&args).unwrap();
-        assert!(
-            fs::read_to_string(directory.0.join("stage/guide/index.html"))
-                .unwrap()
-                .contains("<p>A [[packet|packet]].</p>")
+        let (directory, args) = generic_consumer(
+            "A [[packet|packet]].\n\nA | B\n--- | ---\n[[packet|literal]] | kept\n",
+            &[],
         );
+        run(&args)?;
+        let html = fs::read_to_string(directory.0.join("stage/guide/index.html"))?;
+        assert!(html.contains("<p>A [[packet|packet]].</p>"));
+        assert!(html.contains("<td>[[packet|literal]]</td><td>kept</td>"));
+        Ok(())
     }
     /// A guide whose settings name a title and three includes: a Markdown file,
     /// a template over TOML data and one over JSON data.
@@ -4714,6 +6128,154 @@ mod tests {
         .unwrap();
         (directory, args)
     }
+    #[test]
+    fn definition_links_follow_selected_includes_without_changing_originals()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let home = concat!(
+            "# X1\n\nX1, X10 & `X1` and [[packet|X1]]. [X1](#x1) [rule](id:X10)\r\n\r\n",
+            "X100 preX1 X1a X1_2 X1-x x1 αX1 X1β X1.2 X1@old X1/file `let X1` 1\n\n",
+            "<span title=\"X1\"> &amp; X1.\n\n```text\nX1\n```\n\n",
+            "```regen-include\nitems\n```\n\n```regen-include\ngroups\n```\n",
+        );
+        let other = "# Other\n\n```regen-include\nrows\n```\n";
+        let rows = "| ID | Statement |\n| --- | --- |\n| X1 Name | X10, Z-4, `Y-2` |\n| `X10` | X1 |\n| REQ_1 | A-1_2 |\n";
+        let (dir, args) = glossary_guide(&[
+            ("docs/index.md", home),
+            ("docs/case/argument.md", other),
+            ("rows.md", rows),
+            ("items.md", "- **Y-2.** See X1.\n- **A-1_2.** See REQ_1.\n"),
+            (
+                "groups.md",
+                "Group | Use\n--- | ---\nNames (`Z-4`, `Z-5`) | `X10`\n",
+            ),
+        ]);
+        fs::write(
+            dir.0.join("inputs").join(SETTINGS),
+            encode(&json!({
+                "format":SETTINGS_FORMAT, "includes":{
+                    "rows":{"source":"rows.md","defines":{"page":"p02-argument","kind":"first-cell"}},
+                    "items":{"source":"items.md","defines":{"page":"p01-handoff","kind":"list-item"}},
+                    "groups":{"source":"groups.md","defines":{"page":"p01-handoff","kind":"cell-codes"}}
+                }
+            }))?,
+        )?;
+        run(&args)?;
+        let stage = dir.0.join("stage");
+        let body = fs::read_to_string(stage.join("guide/index.html"))?;
+        assert!(body.contains("<a href=\"argument/index.html#ID-X1\">X1</a>, <a href=\"argument/index.html#ID-X10\">X10</a> &amp; <a href=\"argument/index.html#ID-X1\"><code>X1</code></a>"));
+        assert!(body.contains("glossary/index.html#packet\">X1</a>"));
+        assert!(
+            body.contains("<a href=\"#x1\">X1</a> <a href=\"argument/index.html#ID-X10\">rule</a>")
+        );
+        assert!(body.contains(
+            "X100 preX1 X1a X1_2 X1-x x1 αX1 X1β X1.2 X1@old X1/file <code>let X1</code> 1"
+        ));
+        assert!(body.contains(
+            "&lt;span title=\"X1\"&gt; &amp; <a href=\"argument/index.html#ID-X1\">X1</a>."
+        ));
+        assert!(body.contains("<pre><code class=\"language-text\">X1\n</code></pre>"));
+        for id in ["Y-2", "Z-4", "Z-5"] {
+            assert_eq!(body.matches(&format!("id=\"ID-{id}\"")).count(), 1);
+        }
+        let target = fs::read_to_string(stage.join("guide/argument/index.html"))?;
+        assert!(target.contains("<a id=\"ID-X1\" href=\"#ID-X1\">X1</a> Name"));
+        assert!(target.contains("<a id=\"ID-REQ_1\" href=\"#ID-REQ_1\">REQ_1</a>"));
+        assert!(target.contains("href=\"../index.html#ID-A-1_2\">A-1_2</a>"));
+        assert!(body.contains("href=\"#ID-A-1_2\">A-1_2</a>.</strong>"));
+        assert!(body.contains("href=\"argument/index.html#ID-REQ_1\">REQ_1</a>"));
+        assert!(target.contains("<a href=\"#ID-X10\">X10</a>, <a href=\"../index.html#ID-Z-4\">Z-4</a>, <a href=\"../index.html#ID-Y-2\"><code>Y-2</code></a>"));
+        assert_eq!(
+            fs::read(stage.join("guide/assets/source/docs/index.md.txt"))?,
+            home.as_bytes()
+        );
+        let adapter: Value = serde_json::from_slice(&fs::read(stage.join("adapter.json"))?)?;
+        assert_eq!(
+            adapter.pointer("/pages/0/terms/references"),
+            Some(&json!(1))
+        );
+        assert_eq!(
+            adapter.pointer("/pages/1/includes/0/output_sha256"),
+            Some(&json!(sha256(rows.as_bytes())))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn definition_includes_require_unique_present_targets() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let fence = "```regen-include\nrows\n```\n";
+        for (page, source, rows, reason) in [
+            ("absent", fence.to_owned(), "X1", "select definition page"),
+            ("guide", "No include".into(), "X1", "embed regen-include"),
+            ("guide", fence.repeat(2), "X1", "only once"),
+            ("guide", fence.into(), "X1\nX1", "duplicate definition"),
+            ("guide", fence.into(), "12", "invalid identifier"),
+            ("guide", fence.into(), "A-1[note]", "invalid identifier"),
+            (
+                "guide",
+                fence.into(),
+                "A-1[link](#other)",
+                "separate a leading identifier",
+            ),
+            (
+                "guide",
+                format!("[missing](id:X2)\n\n{fence}"),
+                "X1",
+                "no definition",
+            ),
+        ] {
+            let table = format!("| ID |\n| --- |\n| {} |\n", rows.replace('\n', " |\n| "));
+            let (dir, args) = generic_consumer(&source, &[("rows.md", table.as_bytes())]);
+            fs::write(
+                dir.0.join("inputs").join(SETTINGS),
+                encode(&json!({
+                    "format":SETTINGS_FORMAT, "includes":{"rows":{"source":"rows.md",
+                        "defines":{"page":page,"kind":"first-cell"}}}
+                }))?,
+            )?;
+            assert!(
+                matches!(run(&args), Err(error) if error.code == "docs_identifier" && error.message.contains(reason)),
+                "{reason}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn definition_fragments_share_the_inclusive_product_budget()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Every fragment is at the per-source ceiling (1/32 of the product budget).
+        let (dir, _) = generic_consumer("Guide", &[]);
+        let source = dir.0.join("source");
+        let inputs = Inputs::default();
+        let mut includes = BTreeMap::new();
+        for n in 0..=32 {
+            let name = format!("part-{n:02}");
+            let path = format!("{name}.md");
+            fs::write(source.join(&path), format!("- A{n:02}\n"))?;
+            includes.insert(
+                name,
+                serde_json::from_value(json!({
+                    "source":path, "defines":{"page":"guide","kind":"list-item"}
+                }))?,
+            );
+        }
+        let root = InputRoot::authorize(&source, &inputs)?;
+        let pages: Vec<Page> = serde_json::from_slice(&fs::read(dir.0.join("inputs/pages.json"))?)?;
+        let limits = Limits {
+            memory_bytes: 8 * 32 * 6,
+            ..Limits::bounded()
+        };
+        assert!(
+            matches!(ids::Index::prepare(&includes,&pages,&root,&limits),
+            Err(e) if e.message.contains("identifier includes"))
+        );
+        includes.pop_last();
+        let (_, fragments) = ids::Index::prepare(&includes, &pages, &root, &limits)?;
+        assert_eq!(fragments.len(), 32);
+        Ok(())
+    }
+
     fn include_settings() -> Value {
         json!({"format":"regen.guide-settings/1","title":"Project guidelines","includes":{
             "rules-table":{"source":"build/rules.md"},
@@ -4790,6 +6352,29 @@ mod tests {
             (&json!("rules.toml"), &json!("toml"))
         );
         assert_eq!(includes[2]["format"], "json");
+    }
+    #[test]
+    fn included_diagrams_share_page_ids_and_component_limit()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let data = include_str!("../../../examples/diagrams/graph/architecture.json");
+        let diagram = format!("```regen-diagram\n{data}\n```\n\n");
+        let include = "```regen-include\nrules-table\n```\n\n";
+        let markdown = format!("{include}{diagram}{include}");
+        let (dir, args) = included_guide(&markdown, include_settings());
+        fs::write(dir.0.join("source/build/rules.md"), &diagram)?;
+        run(&args)?;
+        let html = fs::read_to_string(dir.0.join("stage/guide/index.html"))?;
+        for n in 1..=3 {
+            assert_eq!(html.matches(&format!(" id=\"doc-diagram-{n}\"")).count(), 1);
+        }
+
+        // Each fragment is below the limit, but the page has 8 + 1 + 8 diagrams.
+        let (dir, args) = included_guide(&markdown, include_settings());
+        fs::write(dir.0.join("source/build/rules.md"), diagram.repeat(8))?;
+        assert!(matches!(run(&args), Err(error) if error.message.contains("components per page")));
+        let (_dir, args) = included_guide(&include.repeat(17), include_settings());
+        assert!(matches!(run(&args), Err(error) if error.message.contains("includes per page")));
+        Ok(())
     }
     #[test]
     fn includes_are_closed_named_and_not_nested() {

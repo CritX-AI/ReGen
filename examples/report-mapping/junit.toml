@@ -3,6 +3,7 @@ dialect = "junit"
 # pytest -o junit_family=xunit1 writes zero-based test lines; the default xunit2 omits them.
 # For another producer, compare one reported line with the test definition. Use 1 if one-based.
 junit_line_base = 0
+junit_implicit_pass = "passed"
 # Keep every reported testcase, including cases without an explicit outcome.
 # This capture does not establish that the tool ran every test or reported every result.
 rows = "$[*]"

@@ -17,11 +17,11 @@
 //! where it stands, as an opaque unit: the canonical place of a statement differs from its written
 //! place, and moving an unresolved reference would change the namespace it resolves in (KerML 8.2.3.5.2).
 use super::lex::{self, Kind, Lexed, pretty};
-use super::skim::{self, Class, Ctx, Head, Literal, Tokens};
+use super::skim::{self, Class, Ctx, Head, Literal, References, Tokens};
 use crate::requirements::view::*;
 use crate::source::{Budget, check_cancel};
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 pub(crate) const LINK_TYPES: [&str; 5] =
@@ -155,22 +155,66 @@ fn member(name: &str, value: Residue) -> Member {
         value,
     }
 }
+
+fn reserve<T>(
+    budget: &mut Budget<'_>,
+    values: &mut Vec<T>,
+    capacity: usize,
+    what: &'static str,
+) -> Result<()> {
+    let old = values.capacity();
+    if capacity > old {
+        let bytes = |slots: usize| slots.saturating_mul(size_of::<T>());
+        budget.charge_named(bytes(capacity), what)?;
+        values
+            .try_reserve_exact(capacity - values.len())
+            .map_err(|error| Error::limit(format!("{what}: {error}")))?;
+        if values.capacity() > capacity {
+            budget.charge_named(bytes(values.capacity() - capacity), what)?;
+        }
+        budget.release(bytes(old));
+    }
+    Ok(())
+}
+fn push<T>(
+    budget: &mut Budget<'_>,
+    values: &mut Vec<T>,
+    value: T,
+    what: &'static str,
+) -> Result<()> {
+    if values.len() == values.capacity() {
+        let capacity = values.capacity().saturating_mul(2).max(4);
+        reserve(budget, values, capacity, what)?;
+    }
+    values.push(value);
+    Ok(())
+}
 /// The body of a documentation comment as paragraphs. The comment text is processed as KerML 8.2.3.3.2,
 /// note 1, prescribes; a paragraph is a run of lines that are not blank, each trimmed and joined by one
 /// space, so line wrapping is spelling.
-pub(crate) fn doc_text(source: &str, token: Range<usize>) -> Text {
+fn doc_text(source: &str, token: Range<usize>, budget: &mut Budget<'_>) -> Result<Text> {
     let (bytes, start, end) = (source.as_bytes(), token.start + 2, token.end - 2);
     let space = |byte: u8| matches!(byte, b' ' | b'\t' | b'\x0c');
     let (mut text, mut paragraph): (Text, Option<(String, Range<usize>)>) = (Vec::new(), None);
-    let flush = |paragraph: &mut Option<(String, Range<usize>)>, text: &mut Text| {
+    let what = "SysML documentation storage";
+    let flush = |paragraph: &mut Option<(String, Range<usize>)>,
+                 text: &mut Text,
+                 budget: &mut Budget<'_>| {
         if let Some((run, span)) = paragraph.take() {
-            text.push(TextNode::Element {
-                tag: Spanned::derived("p".to_owned()),
-                attributes: Vec::new(),
-                children: vec![TextNode::Run(Spanned::new(run, span.clone()))],
-                span: Some(span),
-            });
+            budget.charge_named(1 + size_of::<TextNode>(), what)?;
+            push(
+                budget,
+                text,
+                TextNode::Element {
+                    tag: Spanned::derived("p".to_owned()),
+                    attributes: Vec::new(),
+                    children: vec![TextNode::Run(Spanned::new(run, span.clone()))],
+                    span: Some(span),
+                },
+                what,
+            )?;
         }
+        Ok::<_, Error>(())
     };
     let (mut at, mut first) = (start, true);
     loop {
@@ -196,12 +240,22 @@ pub(crate) fn doc_text(source: &str, token: Range<usize>) -> Text {
             to -= 1;
         }
         if from == to {
-            flush(&mut paragraph, &mut text);
+            flush(&mut paragraph, &mut text, budget)?;
         } else if let Some((run, span)) = &mut paragraph {
+            let old = run.capacity();
+            let needed = run.len() + 1 + to - from;
+            if needed > old {
+                let capacity = needed.max(old.saturating_mul(2));
+                budget.charge_named(capacity, what)?;
+                run.try_reserve_exact(capacity - run.len())
+                    .map_err(|error| Error::limit(format!("{what}: {error}")))?;
+                budget.release(old);
+            }
             run.push(' ');
             run.push_str(&source[from..to]);
             span.end = to;
         } else {
+            budget.charge_named(to - from, what)?;
             paragraph = Some((source[from..to].to_owned(), from..to));
         }
         if stop >= end {
@@ -215,8 +269,8 @@ pub(crate) fn doc_text(source: &str, token: Range<usize>) -> Text {
             };
         first = false;
     }
-    flush(&mut paragraph, &mut text);
-    text
+    flush(&mut paragraph, &mut text, budget)?;
+    Ok(text)
 }
 
 struct PackageEntry {
@@ -236,6 +290,8 @@ struct ItemEntry {
     children: Vec<usize>,
     objective: bool,
     offset: usize,
+    /// The names of `item.attributes`, to find a second declaration of one without a search.
+    names: std::collections::HashSet<String>,
 }
 struct Reference {
     segments: Vec<String>,
@@ -285,22 +341,52 @@ struct Frame {
     /// The qualified name of the namespace; empty for the root, `None` where an owner has no name.
     qualified: Option<String>,
 }
-struct Draft {
+struct Draft<'a> {
     rank: u8,
-    kind: Spanned<String>,
-    source: Spanned<String>,
-    target: Spanned<String>,
+    place: usize,
+    kind: Spanned<&'static str>,
+    source: Spanned<&'a str>,
+    target: Spanned<&'a str>,
     same: bool,
 }
-
-fn reference(lexed: &Lexed<'_>, (from, to): Tokens) -> Reference {
-    Reference {
-        segments: (from..to)
-            .step_by(2)
-            .map(|index| lexed.name_value(index))
-            .collect(),
-        span: lexed.span(from, to),
+impl<'a> Draft<'a> {
+    fn triple(&self) -> (u8, &'a str, &'a str) {
+        (self.rank, self.source.value, self.target.value)
     }
+}
+
+fn reference(lexed: &Lexed<'_>, (from, to): Tokens, budget: &mut Budget<'_>) -> Result<Reference> {
+    let indices = (from..to).step_by(2);
+    let mut segments = Vec::new();
+    let what = "SysML reference storage";
+    let names = indices.clone().map(|index| lexed.text(index).len()).sum();
+    budget.charge_named(names, what)?;
+    reserve(budget, &mut segments, indices.len(), what)?;
+    segments.extend(indices.map(|index| lexed.name_value(index)));
+    Ok(Reference {
+        segments,
+        span: lexed.span(from, to),
+    })
+}
+fn references(
+    lexed: &Lexed<'_>,
+    list: &References,
+    budget: &mut Budget<'_>,
+) -> Result<Vec<(Range<usize>, Reference)>> {
+    let mut references = Vec::new();
+    reserve(
+        budget,
+        &mut references,
+        list.len,
+        "SysML reference list storage",
+    )?;
+    for (keyword, tokens) in list.iter(lexed) {
+        references.push((
+            lexed.span(keyword, keyword + 1),
+            reference(lexed, tokens, budget)?,
+        ));
+    }
+    Ok(references)
 }
 /// One delimited member: its bytes and what the reader took it for.
 pub(crate) type Members = Vec<(Range<usize>, &'static str, usize)>;
@@ -316,13 +402,20 @@ pub(crate) fn view_with(
     cancel: &dyn Cancellation,
     mut members: Option<&mut Members>,
 ) -> Result<View> {
-    let mut budget = Budget::new(limits, cancel, lexed.source.len() as u64)?;
+    let held = lexed.source.len()
+        + lexed.tokens.capacity() * size_of::<lex::Token>()
+        + lexed.pair.capacity() * size_of::<u32>();
+    let mut budget = Budget::new(limits, cancel, held as u64)?;
     let (mut scope, mut arena, mut root, mut root_imports): (
         Scope,
         Vec<Entry>,
         Vec<usize>,
         Vec<Spanned<String>>,
     ) = (Scope::default(), Vec::new(), Vec::new(), Vec::new());
+    budget.charge_named(
+        size_of::<Space>() * 4 + size_of::<Frame>(),
+        "SysML scope storage",
+    )?;
     let root_space = scope.open(None, false);
     let mut frames = vec![Frame {
         owner: None,
@@ -335,21 +428,33 @@ pub(crate) fn view_with(
     let name_of = |index: Option<usize>| {
         index.map(|index| spanned(lexed.name_value(index), lexed.span(index, index + 1)))
     };
-    let head_residue = |head: &Head| {
-        let mut residue = Vec::new();
+    let head_residue = |head: &Head, residue: &mut Vec<Member>, budget: &mut Budget<'_>| {
+        let what = "SysML declaration residue storage";
         if let Some(index) = head.visibility {
-            residue.push(member(
-                "visibility",
-                Residue::String(spanned(lexed.text(index), lexed.span(index, index + 1))),
-            ));
+            budget.charge_named("visibility".len() + lexed.text(index).len(), what)?;
+            push(
+                budget,
+                residue,
+                member(
+                    "visibility",
+                    Residue::String(spanned(lexed.text(index), lexed.span(index, index + 1))),
+                ),
+                what,
+            )?;
         }
         if let Some(index) = head.is_abstract {
-            residue.push(member(
-                "abstract",
-                Residue::Boolean(Spanned::new(true, lexed.span(index, index + 1))),
-            ));
+            budget.charge_named("abstract".len(), what)?;
+            push(
+                budget,
+                residue,
+                member(
+                    "abstract",
+                    Residue::Boolean(Spanned::new(true, lexed.span(index, index + 1))),
+                ),
+                what,
+            )?;
         }
-        residue
+        Ok::<_, Error>(())
     };
     let private = |head: &Head| {
         head.visibility
@@ -362,24 +467,41 @@ pub(crate) fn view_with(
             continue;
         }
         check_cancel(cancel)?;
-        budget.charge(192)?;
         let from = frame.at;
         let (end, class) = skim::member(lexed, from, frame.limit, frame.ctx)?;
         frame.at = end;
-        let (owner, ctx, space, qualified) =
-            (frame.owner, frame.ctx, frame.space, frame.qualified.clone());
+        let (owner, ctx, space, qualified) = (
+            frame.owner,
+            frame.ctx,
+            frame.space,
+            frame.qualified.as_deref(),
+        );
         let span = lexed.span(from, end);
-        let qualify = |name: Option<&str>| match (&qualified, name.and_then(escaped)) {
-            (Some(owner), Some(name)) if owner.is_empty() => Some(name),
-            (Some(owner), Some(name)) => Some(format!("{owner}::{name}")),
-            _ => None,
+        let qualify = |name: Option<&str>| {
+            let owner = qualified?;
+            let name = escaped(name?)?;
+            if owner.is_empty() {
+                Some(name)
+            } else {
+                let mut path = String::with_capacity(owner.len() + 2 + name.len());
+                path.push_str(owner);
+                path.push_str("::");
+                path.push_str(&name);
+                Some(path)
+            }
         };
         let mut pushed = None;
         let at = span.clone();
-        let mut note = |role: &'static str, entry: usize| {
+        let mut note = |role: &'static str, entry: usize, budget: &mut Budget<'_>| {
             if let Some(list) = members.as_deref_mut() {
-                list.push((at.clone(), role, entry));
+                push(
+                    budget,
+                    list,
+                    (at.clone(), role, entry),
+                    "SysML member storage",
+                )?;
             }
+            Ok::<_, Error>(())
         };
         let entry = match class {
             Class::Import if matches!(ctx, Ctx::Item(_)) => {
@@ -388,19 +510,35 @@ pub(crate) fn view_with(
             }
             Class::Import => {
                 scope.spaces[space].blocked = true;
+                let what = "SysML import storage";
+                budget.charge_named(span.len() + end - from, what)?;
                 let text = spanned(pretty(lexed, from, end), span);
                 match owner {
                     Some(owner) => {
                         if let Entry::Package(package) = &mut arena[owner] {
-                            package.imports.push(Residue::String(text));
+                            push(
+                                &mut budget,
+                                &mut package.imports,
+                                Residue::String(text),
+                                what,
+                            )?;
                         }
                     }
-                    None => root_imports.push(text),
+                    None => push(&mut budget, &mut root_imports, text, what)?,
                 }
-                note("import", usize::MAX);
+                note("import", usize::MAX, &mut budget)?;
                 continue;
             }
             Class::Package { head, body } if ctx == Ctx::Root || head.name.is_some() => {
+                budget.charge_named(
+                    4 * (size_of::<Space>() + size_of::<Decl>())
+                        + [head.short, head.name]
+                            .into_iter()
+                            .flatten()
+                            .map(|n| 8 * lexed.text(n).len() + 128)
+                            .sum::<usize>(),
+                    "SysML scope storage",
+                )?;
                 let (short, name) = (name_of(head.short), name_of(head.name));
                 let inner = scope.open(Some(space), false);
                 scope.declare(
@@ -413,12 +551,16 @@ pub(crate) fn view_with(
                         space: Some(inner),
                     },
                 );
-                let own = qualify(
-                    name.as_ref()
-                        .or(short.as_ref())
-                        .map(|name| name.value.as_str()),
-                );
                 if let Some((start, close)) = body {
+                    budget.charge_named(
+                        qualified.map_or(0, str::len),
+                        "SysML qualified name storage",
+                    )?;
+                    let own = qualify(
+                        name.as_ref()
+                            .or(short.as_ref())
+                            .map(|name| name.value.as_str()),
+                    );
                     pushed = Some(Frame {
                         owner: None,
                         at: start,
@@ -431,9 +573,16 @@ pub(crate) fn view_with(
                 let mut residue = Vec::new();
                 let top = ctx == Ctx::Root;
                 if !top && let Some(short) = &short {
-                    residue.push(member("short_name", Residue::String(short.clone())));
+                    let what = "SysML declaration residue storage";
+                    budget.charge_named("short_name".len(), what)?;
+                    push(
+                        &mut budget,
+                        &mut residue,
+                        member("short_name", Residue::String(short.clone())),
+                        what,
+                    )?;
                 }
-                residue.extend(head_residue(&head));
+                head_residue(&head, &mut residue, &mut budget)?;
                 Entry::Package(PackageEntry {
                     top,
                     id: if top { short } else { None },
@@ -445,10 +594,10 @@ pub(crate) fn view_with(
             }
             Class::Doc { comment } => {
                 let token = lexed.span(comment, comment + 1);
-                match owner.map(|owner| &mut arena[owner]) {
+                match owner.and_then(|owner| arena.get_mut(owner)) {
                     Some(Entry::Item(entry)) if entry.item.text.is_none() => {
-                        entry.item.text = Some(doc_text(lexed.source, token));
-                        note("documentation", usize::MAX);
+                        entry.item.text = Some(doc_text(lexed.source, token, &mut budget)?);
+                        note("documentation", usize::MAX, &mut budget)?;
                         continue;
                     }
                     _ => Entry::Opaque(span),
@@ -461,6 +610,18 @@ pub(crate) fn view_with(
                 tail,
                 body,
             } => {
+                budget.charge_named(
+                    size_of::<ItemEntry>()
+                        + 4 * (size_of::<Space>() + size_of::<Decl>())
+                        + qualified.map_or(0, |q| 3 * q.len())
+                        + kind.name().len()
+                        + [head.short, head.name]
+                            .into_iter()
+                            .flatten()
+                            .map(|n| 12 * lexed.text(n).len() + 128)
+                            .sum::<usize>(),
+                    "SysML view storage",
+                )?;
                 let (short, name) = (name_of(head.short), name_of(head.name));
                 let own = qualify(
                     name.as_ref()
@@ -501,20 +662,39 @@ pub(crate) fn view_with(
                         }
                         let mut residue = Vec::new();
                         if short.is_none() {
-                            residue.push(member(
-                                "key",
-                                Residue::String(Spanned::derived("qualified-name".to_owned())),
-                            ));
+                            let what = "SysML declaration residue storage";
+                            budget.charge_named("key".len() + "qualified-name".len(), what)?;
+                            push(
+                                &mut budget,
+                                &mut residue,
+                                member(
+                                    "key",
+                                    Residue::String(Spanned::derived("qualified-name".to_owned())),
+                                ),
+                                what,
+                            )?;
                         }
-                        residue.extend(head_residue(&head));
+                        head_residue(&head, &mut residue, &mut budget)?;
                         if let Some((start, stop)) = tail {
-                            residue.push(member(
-                                "specialization",
-                                Residue::String(spanned(
-                                    pretty(lexed, start, stop),
-                                    lexed.span(start, stop),
-                                )),
-                            ));
+                            let what = "SysML specialization storage";
+                            budget.charge_named(
+                                "specialization".len()
+                                    + lexed.span(start, stop).len()
+                                    + (stop - start),
+                                what,
+                            )?;
+                            push(
+                                &mut budget,
+                                &mut residue,
+                                member(
+                                    "specialization",
+                                    Residue::String(spanned(
+                                        pretty(lexed, start, stop),
+                                        lexed.span(start, stop),
+                                    )),
+                                ),
+                                what,
+                            )?;
                         }
                         let item = Item {
                             id: key,
@@ -525,6 +705,7 @@ pub(crate) fn view_with(
                             residue,
                         };
                         Entry::Item(Box::new(ItemEntry {
+                            names: std::collections::HashSet::new(),
                             item,
                             short,
                             qualified: own,
@@ -542,30 +723,57 @@ pub(crate) fn view_with(
                 value,
                 literal,
             } => {
+                let name_bytes = lexed.text(name).len();
+                budget.charge_named(name_bytes, "SysML attribute storage")?;
                 let text = lexed.name_value(name);
-                match owner.map(|owner| &mut arena[owner]) {
-                    Some(Entry::Item(entry))
-                        if entry
-                            .item
-                            .attributes
-                            .iter()
-                            .all(|attribute| attribute.name.value != text) =>
-                    {
-                        let at = lexed.span(value.0, value.1);
+                match owner.and_then(|owner| arena.get_mut(owner)) {
+                    Some(Entry::Item(entry)) if !entry.names.contains(&text) => {
+                        let (start, stop) = value;
+                        let at = lexed.span(start, stop);
+                        let bytes = match literal {
+                            Literal::String => at.len() - 2,
+                            Literal::Integer | Literal::Real => {
+                                (start..stop).map(|i| lexed.text(i).len()).sum()
+                            }
+                            Literal::Boolean(_) => 0,
+                        };
+                        budget.charge_named(
+                            bytes + text.len() * 3 + size_of::<Decl>() + 128,
+                            "SysML attribute storage",
+                        )?;
                         let value = match literal {
-                            Literal::String(value) => Value::String(Spanned::new(value, at)),
-                            Literal::Integer(value) => Value::Integer(Spanned::new(value, at)),
-                            Literal::Real(value) => Value::Real(Spanned::new(value, at)),
+                            Literal::String => {
+                                let raw = lexed.text(start);
+                                Value::String(spanned(lex::unescape(&raw[1..raw.len() - 1]), at))
+                            }
+                            Literal::Integer | Literal::Real => {
+                                let mut number = String::with_capacity(bytes);
+                                number.extend((start..stop).map(|i| lexed.text(i)));
+                                let number = spanned(number, at);
+                                if literal == Literal::Integer {
+                                    Value::Integer(number)
+                                } else {
+                                    Value::Real(number)
+                                }
+                            }
                             Literal::Boolean(value) => Value::Boolean(Spanned::new(value, at)),
                         };
                         if let Some((start, stop)) = declared {
-                            entry.types.push(member(
-                                &text,
-                                Residue::String(spanned(
-                                    pretty(lexed, start, stop),
-                                    lexed.span(start, stop),
-                                )),
-                            ));
+                            let what = "SysML attribute type storage";
+                            budget.charge_named(
+                                text.len() + lexed.span(start, stop).len() + stop - start,
+                                what,
+                            )?;
+                            let spelling = pretty(lexed, start, stop);
+                            push(
+                                &mut budget,
+                                &mut entry.types,
+                                member(
+                                    &text,
+                                    Residue::String(spanned(spelling, lexed.span(start, stop))),
+                                ),
+                                what,
+                            )?;
                         }
                         scope.declare(
                             space,
@@ -577,14 +785,22 @@ pub(crate) fn view_with(
                                 space: None,
                             },
                         );
-                        entry.item.attributes.push(Attribute {
-                            name: spanned(text, lexed.span(name, name + 1)),
-                            value,
-                        });
-                        note("attribute", usize::MAX);
+                        entry.names.insert(text.clone());
+                        push(
+                            &mut budget,
+                            &mut entry.item.attributes,
+                            Attribute {
+                                name: spanned(text, lexed.span(name, name + 1)),
+                                value,
+                            },
+                            "SysML attribute storage",
+                        )?;
+                        note("attribute", usize::MAX, &mut budget)?;
                         continue;
                     }
                     _ => {
+                        drop(text);
+                        budget.release(name_bytes);
                         scope.spaces[space].blocked = true;
                         Entry::Opaque(span)
                     }
@@ -605,8 +821,10 @@ pub(crate) fn view_with(
                 } else {
                     let relation = Relation::Satisfy {
                         keyword: lexed.span(keyword, keyword + 1),
-                        target: reference(lexed, target),
-                        by: by.map(|by| reference(lexed, by)),
+                        target: reference(lexed, target, &mut budget)?,
+                        by: by
+                            .map(|tokens| reference(lexed, tokens, &mut budget))
+                            .transpose()?,
                     };
                     Entry::Statement(Statement {
                         span,
@@ -622,14 +840,10 @@ pub(crate) fn view_with(
                     entry.objective = true;
                     let host = owner;
                     // The objective is a requirement usage of its own: its references are written in its namespace (KerML 8.2.3.5.2).
+                    budget.charge_named(4 * size_of::<Space>(), "SysML scope storage")?;
                     let inner = scope.open(Some(space), true);
                     let relation = Relation::Objective {
-                        verifies: verifies
-                            .into_iter()
-                            .map(|(keyword, tokens)| {
-                                (lexed.span(keyword, keyword + 1), reference(lexed, tokens))
-                            })
-                            .collect(),
+                        verifies: references(lexed, &verifies, &mut budget)?,
                     };
                     Entry::Statement(Statement {
                         span,
@@ -646,13 +860,8 @@ pub(crate) fn view_with(
             },
             Class::Derivation { original, derived } => {
                 let relation = Relation::Derivation {
-                    original: reference(lexed, original),
-                    derived: derived
-                        .into_iter()
-                        .map(|(keyword, tokens)| {
-                            (lexed.span(keyword, keyword + 1), reference(lexed, tokens))
-                        })
-                        .collect(),
+                    original: reference(lexed, original, &mut budget)?,
+                    derived: references(lexed, &derived, &mut budget)?,
                 };
                 Entry::Statement(Statement {
                     span,
@@ -671,8 +880,8 @@ pub(crate) fn view_with(
                 let relation = Relation::Dependency {
                     refinement,
                     keyword: lexed.span(keyword, keyword + 1),
-                    client: reference(lexed, client),
-                    supplier: reference(lexed, supplier),
+                    client: reference(lexed, client, &mut budget)?,
+                    supplier: reference(lexed, supplier, &mut budget)?,
                 };
                 Entry::Statement(Statement {
                     span,
@@ -700,16 +909,18 @@ pub(crate) fn view_with(
                 Entry::Statement(_) => "relation",
             },
             index,
-        );
-        budget.push(&mut arena, entry)?;
-        match owner.map(|owner| &mut arena[owner]) {
-            Some(Entry::Package(package)) => package.children.push(index),
-            Some(Entry::Item(item)) => item.children.push(index),
-            _ => root.push(index),
-        }
+            &mut budget,
+        )?;
+        push(&mut budget, &mut arena, entry, "SysML arena storage")?;
+        let list = match owner.and_then(|owner| arena.get_mut(owner)) {
+            Some(Entry::Package(package)) => &mut package.children,
+            Some(Entry::Item(item)) => &mut item.children,
+            _ => &mut root,
+        };
+        push(&mut budget, list, index, "SysML child storage")?;
         if let Some(mut frame) = pushed {
             frame.owner = Some(index);
-            frames.push(frame);
+            push(&mut budget, &mut frames, frame, "SysML scope storage")?;
         }
     }
     // A short name is unique in its namespace, not in a file (KerML 7.2.5.2): an item whose short name another item
@@ -729,9 +940,16 @@ pub(crate) fn view_with(
         let Some(short) = entry.short.take().filter(|short| shorts[&short.value] > 1) else {
             continue;
         };
-        let Some(qualified) = entry.qualified.clone() else {
+        let Some(qualified) = entry.qualified.take() else {
             return Err(Error::invalid("sysml_item_key", format!("the short name {} names two items and this one has no qualified name to tell it apart: an owner has no name", short.value)).at(entry.offset));
         };
+        let what = "SysML declaration residue storage";
+        budget.charge_named(
+            "short_name".len() + "key".len() + "qualified-name".len(),
+            what,
+        )?;
+        let capacity = entry.item.residue.len() + 2;
+        reserve(&mut budget, &mut entry.item.residue, capacity, what)?;
         entry.item.id = Spanned::derived(qualified);
         entry.item.residue.splice(
             0..0,
@@ -745,55 +963,62 @@ pub(crate) fn view_with(
         );
     }
     let key_at = |index: usize| match &arena[index] {
-        Entry::Item(entry) => entry.item.id.value.clone(),
-        _ => String::new(),
+        Entry::Item(entry) => entry.item.id.value.as_str(),
+        _ => "",
     };
-    // Item keys, in document order.
-    let mut ordinal: BTreeMap<String, usize> = BTreeMap::new();
+    let mut keys = BTreeSet::new();
     for entry in &arena {
-        if let Entry::Item(entry) = entry {
-            let next = ordinal.len();
-            if ordinal.insert(entry.item.id.value.clone(), next).is_some() {
-                return Err(Error::invalid(
-                    "sysml_item_key",
-                    format!("two items have the key {}", entry.item.id.value),
-                )
-                .at(entry.offset));
-            }
+        if let Entry::Item(entry) = entry
+            && !keys.insert(entry.item.id.value.as_str())
+        {
+            return Err(Error::invalid(
+                "sysml_item_key",
+                format!("two items have the key {}", entry.item.id.value),
+            )
+            .at(entry.offset));
         }
     }
+    drop(keys);
     // Second pass: every relation statement resolves completely or stays an opaque unit.
     let resolve = |space: usize, reference: &Reference, feature: bool| {
         scope
             .resolve(space, &reference.segments, feature)
-            .filter(|decl| decl.item.is_some())
+            .and_then(|decl| decl.item.map(|index| (index, decl)))
     };
     let item = |space: usize, reference: &Reference| resolve(space, reference, true);
-    let key = |decl: &Decl, reference: &Reference| {
-        spanned(
-            decl.item.map(key_at).unwrap_or_default(),
-            reference.span.clone(),
-        )
-    };
-    let word = |rank: usize, span: &Range<usize>| spanned(LINK_TYPES[rank], span.clone());
-    let mut drafts: Vec<Option<Vec<Draft>>> = Vec::with_capacity(arena.len());
-    let mut count: BTreeMap<(u8, String, String), usize> = BTreeMap::new();
+    let key =
+        |index: usize, reference: &Reference| Spanned::new(key_at(index), reference.span.clone());
+    let word = |kind, span: &Range<usize>| Spanned::new(kind, span.clone());
+    let what = "SysML statement storage";
+    let mut drafts: Vec<Option<Vec<Draft<'_>>>> = Vec::new();
+    reserve(&mut budget, &mut drafts, arena.len(), what)?;
     for entry in &arena {
         check_cancel(cancel)?;
         let Entry::Statement(statement) = entry else {
             drafts.push(None);
             continue;
         };
-        let host = || statement.host.map(|index| Spanned::derived(key_at(index)));
-        let found = (|| {
-            Some(match &statement.relation {
+        let host = || {
+            statement
+                .host
+                .map(|index| (Spanned::derived(key_at(index)), index))
+        };
+        let mut found = Vec::new();
+        let capacity = match &statement.relation {
+            Relation::Objective { verifies } => verifies.len(),
+            Relation::Derivation { derived, .. } => derived.len(),
+            _ => 1,
+        };
+        reserve(&mut budget, &mut found, capacity, what)?;
+        let resolved = (|| {
+            match &statement.relation {
                 Relation::Satisfy {
                     keyword,
                     target,
                     by,
                 } => {
-                    let requirement = item(statement.space, target)?;
-                    let source = match by {
+                    let (target_index, requirement) = item(statement.space, target)?;
+                    let (source, place) = match by {
                         None => host()?,
                         Some(by) => {
                             // The satisfying feature is written inside the satisfy usage, which subsets the requirement and so
@@ -805,48 +1030,49 @@ pub(crate) fn view_with(
                             {
                                 return None;
                             }
-                            key(item(statement.space, by)?, by)
+                            let (source_index, _) = item(statement.space, by)?;
+                            (key(source_index, by), source_index)
                         }
                     };
-                    vec![Draft {
+                    found.push(Draft {
                         rank: 0,
-                        kind: word(0, keyword),
+                        place,
+                        kind: word(LINK_TYPES[0], keyword),
                         source,
-                        target: key(requirement, target),
+                        target: key(target_index, target),
                         same: false,
-                    }]
+                    });
                 }
                 Relation::Objective { verifies } => {
-                    let mut links = Vec::new();
+                    let (source, place) = host()?;
                     for (keyword, target) in verifies {
-                        links.push(Draft {
+                        found.push(Draft {
                             rank: 1,
-                            kind: word(1, keyword),
-                            source: host()?,
-                            target: key(item(statement.space, target)?, target),
+                            place,
+                            kind: word(LINK_TYPES[1], keyword),
+                            source: source.clone(),
+                            target: key(item(statement.space, target)?.0, target),
                             same: false,
                         });
                     }
-                    links
                 }
                 Relation::Derivation { original, derived } => {
-                    let origin = item(statement.space, original)?;
-                    let mut links = Vec::new();
+                    let (origin, _) = item(statement.space, original)?;
                     for (index, (keyword, source)) in derived.iter().enumerate() {
                         let target = if index == 0 {
                             key(origin, original)
                         } else {
-                            Spanned::derived(origin.item.map(key_at).unwrap_or_default())
+                            Spanned::derived(key_at(origin))
                         };
-                        links.push(Draft {
+                        found.push(Draft {
                             rank: 2,
-                            kind: word(2, keyword),
-                            source: key(item(statement.space, source)?, source),
+                            place: 0,
+                            kind: word(LINK_TYPES[2], keyword),
+                            source: key(item(statement.space, source)?.0, source),
                             target,
                             same: index > 0,
                         });
                     }
-                    links
                 }
                 Relation::Dependency {
                     refinement,
@@ -854,47 +1080,66 @@ pub(crate) fn view_with(
                     client,
                     supplier,
                 } => {
-                    let rank = if *refinement { 3 } else { 4 };
+                    let (rank, kind) = if *refinement {
+                        (3, LINK_TYPES[3])
+                    } else {
+                        (4, LINK_TYPES[4])
+                    };
                     // The ends of a dependency are elements of any kind: a qualified name may go into a definition or usage.
-                    vec![Draft {
-                        rank: rank as u8,
-                        kind: word(rank, keyword),
-                        source: key(resolve(statement.space, client, false)?, client),
-                        target: key(resolve(statement.space, supplier, false)?, supplier),
+                    found.push(Draft {
+                        rank,
+                        place: 0,
+                        kind: word(kind, keyword),
+                        source: key(resolve(statement.space, client, false)?.0, client),
+                        target: key(resolve(statement.space, supplier, false)?.0, supplier),
                         same: false,
-                    }]
+                    });
                 }
-            })
+            }
+            Some(())
         })();
-        for draft in found.iter().flatten() {
-            *count
-                .entry((
-                    draft.rank,
-                    draft.source.value.clone(),
-                    draft.target.value.clone(),
-                ))
-                .or_default() += 1;
+        if resolved.is_none() {
+            let bytes = found.capacity() * size_of::<Draft<'_>>();
+            drop(found);
+            budget.release(bytes);
+            drafts.push(None);
+            continue;
         }
-        drafts.push(found);
+        drafts.push(Some(found));
     }
     // The view names a link by type, source and target: statements that state one triple twice all stay opaque.
-    for found in &mut drafts {
-        if found.iter().flatten().any(|draft| {
-            count[&(
-                draft.rank,
-                draft.source.value.clone(),
-                draft.target.value.clone(),
-            )] > 1
-        }) {
-            *found = None;
+    let mut triples = Vec::new();
+    let total = drafts.iter().flatten().map(Vec::len).sum();
+    reserve(&mut budget, &mut triples, total, what)?;
+    for (index, found) in drafts.iter().enumerate() {
+        triples.extend(found.iter().flatten().map(|draft| (draft.triple(), index)));
+    }
+    triples.sort_unstable();
+    for (&(left, first), &(right, second)) in triples.iter().zip(triples.iter().skip(1)) {
+        if left == right {
+            for index in [first, second] {
+                if let Some(discarded) = drafts.get_mut(index).and_then(Option::take) {
+                    let bytes = discarded.capacity() * size_of::<Draft<'_>>();
+                    drop(discarded);
+                    budget.release(bytes);
+                }
+            }
         }
     }
-    let (mut links, mut carriers) = (Vec::<(u8, usize, usize, Draft)>::new(), [false; 2]);
-    for index in 0..drafts.len() {
-        let Some(found) = drafts[index].take() else {
+    let bytes = triples.capacity() * size_of::<((u8, &str, &str), usize)>();
+    drop(triples);
+    budget.release(bytes);
+    let (mut links, mut carriers) = (Vec::<(usize, Draft<'_>)>::new(), [false; 2]);
+    let total = drafts.iter().flatten().map(Vec::len).sum();
+    reserve(&mut budget, &mut links, total, what)?;
+    let mut recognized = Vec::new();
+    reserve(&mut budget, &mut recognized, drafts.len(), what)?;
+    for (entry, found) in arena.iter().zip(&mut drafts) {
+        let Some(resolved) = found.take() else {
+            recognized.push(false);
             continue;
         };
-        if let Entry::Statement(statement) = &arena[index] {
+        if let Entry::Statement(statement) = entry {
             if statement.root && matches!(statement.relation, Relation::Derivation { .. }) {
                 carriers[0] = true;
             }
@@ -910,27 +1155,41 @@ pub(crate) fn view_with(
                 carriers[1] = true;
             }
         }
-        for draft in found {
-            let place = if draft.rank < 2 {
-                ordinal[&draft.source.value]
-            } else {
-                0
-            };
-            links.push((draft.rank, place, links.len(), draft));
+        let bytes = resolved.capacity() * size_of::<Draft<'_>>();
+        for draft in resolved {
+            links.push((links.len(), draft));
         }
-        drafts[index] = Some(Vec::new());
+        budget.release(bytes);
+        recognized.push(true);
     }
+    let bytes = drafts.capacity() * size_of::<Option<Vec<Draft<'_>>>>();
+    drop(drafts);
+    budget.release(bytes);
     // Link order is independent of where a statement stands: by type, then for satisfy and verify by the
     // source item, then as written. The canonical spelling moves statements, so their place is spelling.
-    links.sort_by_key(|(rank, place, sequence, _)| (*rank, *place, *sequence));
+    links.sort_unstable_by_key(|(sequence, draft)| (draft.rank, draft.place, *sequence));
     for (_, role, entry) in members.iter_mut().flat_map(|list| list.iter_mut()) {
-        if *role == "relation" && drafts[*entry].is_none() {
+        if *role == "relation" && recognized.get(*entry) == Some(&false) {
             *role = "opaque";
         }
     }
     let mut view = View::default();
-    for (_, _, _, draft) in links {
+    reserve(&mut budget, &mut view.links, total, what)?;
+    let owned = |span: Spanned<&str>| Spanned {
+        value: span.value.to_owned(),
+        span: span.span,
+    };
+    let bytes = links.capacity() * size_of::<(usize, Draft<'_>)>();
+    for (_, draft) in links {
+        budget.charge_named(
+            draft.kind.value.len() + draft.source.value.len() + draft.target.value.len(),
+            "SysML link storage",
+        )?;
         let residue = if draft.same {
+            budget.charge_named(
+                size_of::<Member>() + "same_connection".len(),
+                "SysML link storage",
+            )?;
             vec![member(
                 "same_connection",
                 Residue::Boolean(Spanned::derived(true)),
@@ -939,103 +1198,171 @@ pub(crate) fn view_with(
             Vec::new()
         };
         view.links.push(Link {
-            kind: draft.kind,
-            source: draft.source,
-            target: draft.target,
+            kind: owned(draft.kind),
+            source: owned(draft.source),
+            target: owned(draft.target),
             condition: None,
             residue,
         });
     }
+    budget.release(bytes);
     // Outline nodes bottom-up: a child always has a higher index than its owner.
+    let outline_bytes = arena.len() * (size_of::<Option<Vec<Node>>>() + size_of::<Option<Node>>());
+    budget.charge_named(outline_bytes, "SysML outline scratch storage")?;
     let mut built: Vec<Option<Vec<Node>>> = (0..arena.len()).map(|_| None).collect();
     let mut nodes: Vec<Option<Node>> = (0..arena.len()).map(|_| None).collect();
-    let opaque = |span: &Range<usize>| Node {
-        content: Content::Opaque(spanned(&lexed.source[span.clone()], span.clone())),
-        outline: Vec::new(),
-        residue: Vec::new(),
+    let opaque = |span: &Range<usize>, budget: &mut Budget<'_>| {
+        budget.charge_named(span.len(), "SysML opaque storage")?;
+        Ok::<_, Error>(Node {
+            content: Content::Opaque(spanned(&lexed.source[span.clone()], span.clone())),
+            outline: Vec::new(),
+            residue: Vec::new(),
+        })
     };
-    for index in (0..arena.len()).rev() {
-        check_cancel(cancel)?;
-        let children = |list: &[usize], nodes: &mut Vec<Option<Node>>| {
-            list.iter()
-                .filter_map(|child| nodes[*child].take())
-                .collect::<Vec<Node>>()
-        };
-        match &mut arena[index] {
-            Entry::Opaque(span) => nodes[index] = Some(opaque(span)),
-            Entry::Statement(statement) => {
-                if drafts[index].is_none() {
-                    nodes[index] = Some(opaque(&statement.span));
-                }
+    let children = |list: &[usize], nodes: &mut [Option<Node>], budget: &mut Budget<'_>| {
+        let count = list
+            .iter()
+            .filter(|&&child| nodes.get(child).is_some_and(Option::is_some))
+            .count();
+        let mut outline = Vec::new();
+        reserve(budget, &mut outline, count, "SysML child outline storage")?;
+        for &child in list {
+            if let Some(node) = nodes.get_mut(child).and_then(Option::take) {
+                outline.push(node);
             }
+        }
+        Ok::<_, Error>(outline)
+    };
+    for (index, ((entry, built), recognized)) in arena
+        .iter_mut()
+        .zip(&mut built)
+        .zip(recognized)
+        .enumerate()
+        .rev()
+    {
+        check_cancel(cancel)?;
+        let node = match entry {
+            Entry::Opaque(span) => Some(opaque(span, &mut budget)?),
+            Entry::Statement(statement) if !recognized => {
+                Some(opaque(&statement.span, &mut budget)?)
+            }
+            Entry::Statement(_) => None,
             Entry::Item(entry) => {
-                let outline = children(&entry.children, &mut nodes);
-                nodes[index] = Some(Node {
+                budget.charge_named(entry.item.id.value.len(), "SysML outline storage")?;
+                let outline = children(&entry.children, &mut nodes, &mut budget)?;
+                Some(Node {
                     content: Content::Item(Spanned::derived(entry.item.id.value.clone())),
                     outline,
                     residue: Vec::new(),
-                });
+                })
             }
             Entry::Package(package) => {
-                let outline = children(&package.children, &mut nodes);
+                let outline = children(&package.children, &mut nodes, &mut budget)?;
                 if !package.imports.is_empty() {
-                    package.residue.push(member(
-                        "imports",
-                        Residue::List(std::mem::take(&mut package.imports)),
-                    ));
+                    let what = "SysML declaration residue storage";
+                    budget.charge_named("imports".len(), what)?;
+                    push(
+                        &mut budget,
+                        &mut package.residue,
+                        member(
+                            "imports",
+                            Residue::List(std::mem::take(&mut package.imports)),
+                        ),
+                        what,
+                    )?;
                 }
                 if package.top {
-                    built[index] = Some(outline);
+                    *built = Some(outline);
+                    None
                 } else {
                     let text = package
                         .title
                         .take()
                         .unwrap_or_else(|| Spanned::derived(String::new()));
-                    nodes[index] = Some(Node {
+                    Some(Node {
                         content: Content::Heading { text, label: None },
                         outline,
                         residue: std::mem::take(&mut package.residue),
-                    });
+                    })
                 }
             }
+        };
+        if let Some(slot) = nodes.get_mut(index) {
+            *slot = node;
         }
     }
     // Documents: each top-level package; members that stand outside every package form a document marked `root`.
     let mut loose: Vec<Node> = Vec::new();
-    let flush = |loose: &mut Vec<Node>, view: &mut View| {
+    let flush = |loose: &mut Vec<Node>, view: &mut View, budget: &mut Budget<'_>| {
         if !loose.is_empty() {
-            view.documents.push(Document {
-                outline: std::mem::take(loose),
-                residue: vec![member("root", Residue::Boolean(Spanned::derived(true)))],
-                ..Document::default()
-            });
+            let mut residue = Vec::new();
+            reserve(
+                budget,
+                &mut residue,
+                1,
+                "SysML root document residue storage",
+            )?;
+            budget.charge_named("root".len(), "SysML root document residue name")?;
+            residue.push(member("root", Residue::Boolean(Spanned::derived(true))));
+            push(
+                budget,
+                &mut view.documents,
+                Document {
+                    outline: std::mem::take(loose),
+                    residue,
+                    ..Document::default()
+                },
+                "SysML root document storage",
+            )?;
         }
+        Ok::<_, Error>(())
     };
+    let root_bytes = root.capacity() * size_of::<usize>();
     for index in root {
         if let (Entry::Package(package), Some(outline)) = (&mut arena[index], built[index].take()) {
-            flush(&mut loose, &mut view);
-            view.documents.push(Document {
-                id: package.id.take(),
-                title: package.title.take(),
-                kind: None,
-                outline,
-                residue: std::mem::take(&mut package.residue),
-            });
+            flush(&mut loose, &mut view, &mut budget)?;
+            push(
+                &mut budget,
+                &mut view.documents,
+                Document {
+                    id: package.id.take(),
+                    title: package.title.take(),
+                    kind: None,
+                    outline,
+                    residue: std::mem::take(&mut package.residue),
+                },
+                "SysML package document storage",
+            )?;
         } else if let Some(node) = nodes[index].take() {
-            loose.push(node);
+            push(&mut budget, &mut loose, node, "SysML loose outline storage")?;
         }
     }
-    flush(&mut loose, &mut view);
+    drop((built, nodes));
+    budget.release(root_bytes + outline_bytes);
+    flush(&mut loose, &mut view, &mut budget)?;
+    let items = arena
+        .iter()
+        .filter(|entry| matches!(entry, Entry::Item(_)))
+        .count();
+    reserve(&mut budget, &mut view.items, items, "SysML item storage")?;
+    let arena_bytes = arena.capacity() * size_of::<Entry>();
     for entry in arena {
         if let Entry::Item(entry) = entry {
             let mut item = entry.item;
             if !entry.types.is_empty() {
-                item.residue
-                    .push(member("attribute_types", Residue::Map(entry.types)));
+                let what = "SysML declaration residue storage";
+                budget.charge_named("attribute_types".len(), what)?;
+                push(
+                    &mut budget,
+                    &mut item.residue,
+                    member("attribute_types", Residue::Map(entry.types)),
+                    what,
+                )?;
             }
             view.items.push(item);
         }
     }
+    budget.release(arena_bytes);
     // A library import the canonical spelling wrote beside its statements is their carrier, not residue.
     for (carrier, text) in carriers
         .into_iter()
@@ -1049,10 +1376,26 @@ pub(crate) fn view_with(
         }
     }
     if !root_imports.is_empty() {
-        view.residue.push(member(
-            "imports",
-            Residue::List(root_imports.into_iter().map(Residue::String).collect()),
-        ));
+        let mut imports = Vec::new();
+        reserve(
+            &mut budget,
+            &mut imports,
+            root_imports.len(),
+            "SysML view residue import list storage",
+        )?;
+        budget.charge_named("imports".len(), "SysML view residue name")?;
+        reserve(
+            &mut budget,
+            &mut view.residue,
+            1,
+            "SysML view residue storage",
+        )?;
+        let root_import_bytes = root_imports.capacity() * size_of::<Spanned<String>>();
+        for import in root_imports {
+            imports.push(Residue::String(import));
+        }
+        budget.release(root_import_bytes);
+        view.residue.push(member("imports", Residue::List(imports)));
     }
     Ok(view)
 }

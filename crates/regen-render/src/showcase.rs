@@ -2200,7 +2200,7 @@ fn render(
         .collect();
     write!(
         out,
-        "<section class=\"regen-showcase\" data-regen-showcase id=\"{scope}\" aria-label=\"{}\"><div class=\"rgs-layout\"><header data-rgs-part=\"header\"><h2>{}</h2><p>{}</p>",
+        "<section class=\"regen-showcase\" data-regen-showcase id=\"{scope}\" aria-label=\"{}\"><div class=\"rgs-layout\"><div class=\"rgs-intro\"><header data-rgs-part=\"header\"><h2>{}</h2><p>{}</p>",
         escape(&case.title),
         escape(&case.title),
         escape(&case.summary)
@@ -2247,7 +2247,7 @@ fn render(
     }
     write!(
         out,
-        "</header><div class=\"rgs-reader\"><div class=\"rgs-viewport\" data-rgs-part=\"drawing\">"
+        "</header></div><div class=\"rgs-reader\"><div class=\"rgs-viewport\" data-rgs-part=\"drawing\">"
     )?;
     let mut meanings: Vec<(String, &str)> = Vec::new();
     if !steps.is_empty() {
@@ -2500,7 +2500,7 @@ fn render(
     if !shown.is_empty() {
         write!(
             out,
-            "<div class=\"rgs-outcomes\" data-rgs-part=\"results\">"
+            "<div class=\"rgs-result-slot\"><div class=\"rgs-outcomes\" data-rgs-part=\"results\">"
         )?;
         if !rows.is_empty() {
             // A unit shows only where the rows of this lineage count different things; one shared unit needs no word beside each count.
@@ -2599,7 +2599,7 @@ fn render(
             }
             write!(out, "</p>")?;
         }
-        write!(out, "</div>")?;
+        write!(out, "</div></div>")?;
     }
     if levels.any() {
         write!(out, "<div class=\"rgs-levels\" data-rgs-part=\"levels\">")?;

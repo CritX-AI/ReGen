@@ -255,6 +255,8 @@ pub fn all() -> &'static [&'static Adapter] {
             &crate::html_conversion::tables::FORWARD,
             &crate::html_conversion::tables::REVERSE,
         ]);
+        #[cfg(all(feature = "html-convert", feature = "xhtml"))]
+        all.extend([&crate::xml::body::FROM_HTML, &crate::xml::body::TO_HTML]);
         #[cfg(feature = "xml")]
         all.extend([
             &crate::xml::rules::NORMAL,
@@ -267,6 +269,8 @@ pub fn all() -> &'static [&'static Adapter] {
             &crate::xml::rules::TO_XML,
             &crate::xml::rules::TO_XHTML,
         ]);
+        #[cfg(feature = "sql")]
+        all.extend(crate::sql::TABLES);
         // The requirements formats register a table beside each conversion they implement.
         #[cfg(feature = "requirements")]
         all.extend(crate::requirements::tables());
@@ -516,20 +520,32 @@ impl Table {
     /// applies, and a refusal code declared twice.
     pub fn conflicts(&self) -> Vec<Conflict> {
         let mut found = Vec::new();
-        for (index, rule) in self.rules.iter().enumerate() {
-            for (other, same) in self.rules.iter().enumerate().skip(index + 1) {
+        let conditions: Vec<_> = self
+            .rules
+            .iter()
+            .map(|rule| rule.when.trim().to_lowercase())
+            .collect();
+        for (index, (rule, when)) in self.rules.iter().zip(&conditions).enumerate() {
+            for (other, (same, again)) in self
+                .rules
+                .iter()
+                .zip(&conditions)
+                .enumerate()
+                .skip(index + 1)
+            {
                 if rule.universe != same.universe {
                     continue;
                 }
+                let overlap = when.is_empty() || again.is_empty() || when == again;
                 match (&rule.effect, &same.effect) {
                     (TableEffect::Mapped { target }, TableEffect::Mapped { target: again }) if rule.source == same.source && target == again =>
                         found.push(Conflict { code: "duplicate_carried", rules: vec![index, other], message: format!("rules {index} and {other} carry the same source to the same target") }),
                     // A code declared twice; or a family beside one of its codes that names no kind, which the family already covers.
                     (TableEffect::Refused { code }, TableEffect::Refused { code: again }) if code == again || (declares(code, again) && same.source.is_none()) || (declares(again, code) && rule.source.is_none()) =>
                         found.push(Conflict { code: "duplicate_refusal", rules: vec![index, other], message: format!("rules {index} and {other} declare the refusal {code}") }),
-                    (TableEffect::Excluded, TableEffect::Excluded) if rule.source == same.source =>
+                    (TableEffect::Excluded, TableEffect::Excluded) if rule.source == same.source && overlap =>
                         found.push(Conflict { code: "duplicate_excluded", rules: vec![index, other], message: format!("rules {index} and {other} exclude the same units") }),
-                    _ if rule.source.is_some() && rule.source == same.source && (rule.when.is_empty() || same.when.is_empty() || rule.when == same.when) =>
+                    _ if rule.source.is_some() && rule.source == same.source && overlap =>
                         found.push(Conflict { code: "condition_missing", rules: vec![index, other], message: format!("rules {index} and {other} share a source; each needs its own condition") }),
                     _ => {}
                 }
@@ -955,8 +971,8 @@ mod tests {
             deep.as_bytes(),
         ];
         for table in all().iter().filter(|a| {
-            matches!(a.source, Profile::Xml | Profile::Xhtml)
-                || matches!(a.target, Profile::Xml | Profile::Xhtml)
+            a.id == "same-profile" && matches!(a.source, Profile::Xml | Profile::Xhtml)
+                || crate::XML_CONVERSIONS.contains(&(a.id, a.source, a.target))
         }) {
             let inputs = if table.source == Profile::Json {
                 tree
@@ -1378,7 +1394,11 @@ mod tests {
         4 + 5 * usize::from(cfg!(feature = "yaml"))
             + 3 * usize::from(cfg!(feature = "jsonl"))
             + 4 * usize::from(cfg!(feature = "csv"))
-            + 2 * usize::from(cfg!(feature = "html-convert"))
+            + 14 * usize::from(cfg!(feature = "sql"))
+            + crate::MARKUP_CONVERSIONS
+                .iter()
+                .filter(|(_, from, to)| from.available() && to.available())
+                .count()
             + 3 * (usize::from(cfg!(feature = "xml")) + usize::from(cfg!(feature = "xhtml")))
     }
     #[test]
@@ -1421,7 +1441,7 @@ mod tests {
                         .file
                         .starts_with("crates/regen-formats/")
                         || held.file.starts_with("crates/regen-render/tests/")
-                        || held.file == "crates/regen-cli/tests/measure.rs"),
+                        || held.file.starts_with("crates/regen-cli/tests/")),
                 "{}: a table names the tests that hold it",
                 adapter.id
             );
@@ -1431,7 +1451,28 @@ mod tests {
                         table.observed(rule.universe, rule.source.unwrap_or(&[]), Some(target))
                     }
                     Effect::Excluded => {
-                        table.observed(rule.universe, rule.source.unwrap_or(&[]), None)
+                        let source = rule.source.unwrap_or(&[]);
+                        let first = table.observed(rule.universe, source, None);
+                        assert_eq!(first, adapter.observed_at(rule.universe, source, None));
+                        #[cfg(feature = "requirements")]
+                        let first = if first == Some(index) {
+                            first
+                        } else {
+                            let kind = match rule.source {
+                                Some(["json", "object"]) => Some("json/object"),
+                                Some(["json", "array"]) => Some("json/array"),
+                                _ => None,
+                            };
+                            kind.and_then(|kind| {
+                                crate::requirements::convert::excluding_rule(
+                                    adapter.id,
+                                    adapter.source,
+                                    adapter.target,
+                                    (kind, rule.when),
+                                )
+                            })
+                        };
+                        first
                     }
                     Effect::Refused { code } => table.refusal(code),
                 };
@@ -1481,5 +1522,33 @@ mod tests {
                 "{broken}"
             );
         }
+    }
+
+    #[test]
+    fn exclusion_conditions_ignore_case_and_edge_space() {
+        let mut exclusions = Table::of(&crate::toml::JSON_TO_TOML);
+        exclusions.rules = ["excluded column", " Excluded Column ", "   ", "container"]
+            .into_iter()
+            .map(|when| TableRule {
+                universe: "typed_values".into(),
+                source: Some(vec!["json".into(), "string".into()]),
+                when: when.into(),
+                effect: TableEffect::Excluded,
+                value: None,
+            })
+            .collect();
+        assert_eq!(
+            exclusions
+                .conflicts()
+                .into_iter()
+                .map(|c| (c.code, c.rules))
+                .collect::<Vec<_>>(),
+            [
+                ("duplicate_excluded", vec![0, 1]),
+                ("duplicate_excluded", vec![0, 2]),
+                ("duplicate_excluded", vec![1, 2]),
+                ("duplicate_excluded", vec![2, 3]),
+            ]
+        );
     }
 }

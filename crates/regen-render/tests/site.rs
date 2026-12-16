@@ -8,7 +8,7 @@ use regen_render::{
 };
 use site_support::{Fixture, binding};
 
-fn output<'a>(site: &'a site::Site, path: &str) -> &'a [u8] {
+fn output<'a>(site: &'a site::Inspection, path: &str) -> &'a [u8] {
     &site
         .products
         .iter()
@@ -28,7 +28,7 @@ fn text_contains(node: &regen_render::html::DomNode, value: &str) -> bool {
             .is_some_and(|child| text_contains(child, value))
 }
 #[test]
-fn multilingual_routes_canonicals_resources_and_payloads_are_deterministic() {
+fn multilingual_routes_canonicals_resources_and_payloads_are_deterministic() -> Result<()> {
     let fixture = Fixture::new(false).unwrap();
     let first = fixture.render().unwrap();
     let second = fixture.render().unwrap();
@@ -52,10 +52,10 @@ fn multilingual_routes_canonicals_resources_and_payloads_are_deterministic() {
             .map(|r| r.destination.as_str())
             .collect::<Vec<_>>(),
         [
-            "ueber-uns/index.html",
             "index.html",
-            "en/about/index.html",
-            "en/index.html"
+            "ueber-uns/index.html",
+            "en/index.html",
+            "en/about/index.html"
         ]
     );
     let home = regen_render::html::parse(
@@ -81,8 +81,11 @@ fn multilingual_routes_canonicals_resources_and_payloads_are_deterministic() {
     assert!(text_contains(home.tree(), "Grüße"));
     assert_eq!(first.products.len(), 11);
     assert_eq!(first.report.payloads.len(), 10);
-    let spec =
-        site::plan_outputs(&fixture.config, &fixture.resources(), &Limits::bounded()).unwrap();
+    let spec = site::plan_outputs_with(
+        &fixture.config,
+        &fixture.resources(),
+        &site::Generation::full(&Limits::bounded()),
+    )?;
     assert_eq!(
         spec.iter()
             .map(|o| (&o.destination, o.id.as_str()))
@@ -104,6 +107,7 @@ fn multilingual_routes_canonicals_resources_and_payloads_are_deterministic() {
             regen_core::sha256(&original.bytes)
         );
     }
+    Ok(())
 }
 #[test]
 fn offline_packet_uses_real_relative_file_targets_and_same_canonical_identity() {
@@ -821,7 +825,7 @@ fn declared_adapter_root_is_retained_but_never_promoted_to_navigation() {
 }
 
 #[test]
-fn index_binds_complete_native_page_bodies_and_predeclares_every_report() {
+fn index_binds_complete_native_page_bodies_and_predeclares_every_report() -> Result<()> {
     for mount in ["", "study/nested"] {
         let mut fixture = Fixture::new(false).unwrap();
         fixture.config.mount = mount.into();
@@ -835,8 +839,11 @@ fn index_binds_complete_native_page_bodies_and_predeclares_every_report() {
         assert!(index.get("pages").is_none());
         let entries = index["page_reports"].as_array().unwrap();
         assert_eq!(entries.len(), built.report.pages.len());
-        let planned =
-            site::plan_outputs(&fixture.config, &fixture.resources(), &Limits::bounded()).unwrap();
+        let planned = site::plan_outputs_with(
+            &fixture.config,
+            &fixture.resources(),
+            &site::Generation::full(&Limits::bounded()),
+        )?;
         assert_eq!(
             planned.iter().filter(|output| output.report).count(),
             entries.len() + 1
@@ -911,33 +918,12 @@ fn index_binds_complete_native_page_bodies_and_predeclares_every_report() {
         // the exact byte boundary is asserted by the capacity test below.
         let mut limits = Limits::bounded();
         limits.report_bytes = reports - 64;
-        let bytes = site_support::bytes(&fixture.config).unwrap();
-        let configuration = ArtifactStorage::capture(
-            "site-config",
-            "configuration",
-            "application/json",
-            binding(site::CONFIG_ID, site::CONFIG_SCHEMA).unwrap(),
-            &bytes,
-        )
-        .unwrap();
-        assert!(
-            site::render(
-                Resource {
-                    name: "site.json",
-                    kind: ResourceKind::Data,
-                    artifact: &configuration,
-                    bytes: &bytes
-                },
-                &fixture.resources(),
-                &limits,
-                &NeverCancel
-            )
-            .is_err()
-        );
+        assert!(generate(&fixture, &site::Generation::full(&limits)).is_err());
     }
+    Ok(())
 }
 
-fn generate(fixture: &Fixture, generation: &site::Generation) -> regen_core::Result<site::Site> {
+fn generate(fixture: &Fixture, generation: &site::Generation) -> Result<site::Inspection> {
     let bytes = site_support::bytes(&fixture.config).unwrap();
     let configuration = ArtifactStorage::capture(
         "site-config",
@@ -947,7 +933,7 @@ fn generate(fixture: &Fixture, generation: &site::Generation) -> regen_core::Res
         &bytes,
     )
     .unwrap();
-    site::render_with(
+    site::inspect(
         Resource {
             name: "site.json",
             kind: ResourceKind::Data,
@@ -1051,7 +1037,7 @@ fn tailored_modes_declare_their_omissions_and_keep_pages_and_source_maps() {
         &Generation::select(SiteCapacity::BoundedV1, GenerationMode::Full),
     )
     .unwrap();
-    let index = |built: &site::Site| -> serde_json::Value {
+    let index = |built: &site::Inspection| -> serde_json::Value {
         serde_json::from_slice(output(built, "regen-site.json")).unwrap()
     };
     assert_eq!(index(&full)["format"], site::REPORT_FORMAT);
@@ -1355,10 +1341,10 @@ fn tailored_statement_is_a_body_element_or_the_build_is_refused() {
 }
 
 #[test]
-fn named_capacity_is_recorded_and_bounds_reports_on_both_sides() {
+fn named_capacity_is_recorded_and_bounds_reports_on_both_sides() -> Result<()> {
     use site::{Generation, GenerationMode, SiteCapacity};
     let fixture = Fixture::new(false).unwrap();
-    let reports = |built: &site::Site| {
+    let reports = |built: &site::Inspection| {
         built
             .products
             .iter()
@@ -1366,21 +1352,19 @@ fn named_capacity_is_recorded_and_bounds_reports_on_both_sides() {
             .map(|product| product.bytes.len() as u64)
             .sum::<u64>()
     };
-    let capacity = |built: &site::Site| -> serde_json::Value {
+    let capacity = |built: &site::Inspection| -> serde_json::Value {
         serde_json::from_slice::<serde_json::Value>(output(built,"regen-site.json")).unwrap()["generation"]["capacity"].clone()
     };
     let bounded = generate(
         &fixture,
         &Generation::select(SiteCapacity::BoundedV1, GenerationMode::Full),
-    )
-    .unwrap();
+    )?;
     let large = generate(
         &fixture,
-        &Generation::select(SiteCapacity::LargeV1, GenerationMode::Full),
-    )
-    .unwrap();
+        &Generation::select(SiteCapacity::LargeV2, GenerationMode::Full),
+    )?;
     assert_eq!(capacity(&bounded), "regen.site-capacity.bounded/1");
-    assert_eq!(capacity(&large), "regen.site-capacity.large/1");
+    assert_eq!(capacity(&large), "regen.site-capacity.large/2");
     // Explicit unnamed limits remain a valid library selection and are recorded
     // exactly. The smallest admitted aggregate is filled to the byte; one byte
     // less is refused.
@@ -1410,23 +1394,24 @@ fn named_capacity_is_recorded_and_bounds_reports_on_both_sides() {
         refused.disposition,
         regen_core::contracts::Disposition::LimitExceeded
     );
+    for part in [
+        "report_bytes",
+        "observed",
+        &format!("allowed {} bytes", under.report_bytes),
+        "--evidence none",
+    ] {
+        assert!(refused.to_string().contains(part), "{refused}");
+    }
     // A dev build fits where the complete trace does not.
     let dev = generate(
         &fixture,
-        &Generation {
-            limits: under,
-            mode: GenerationMode::Dev,
-        },
+        &Generation::inspection(&under, GenerationMode::Dev),
     );
     let quick = generate(
         &fixture,
-        &Generation {
-            limits: under,
-            mode: GenerationMode::Quick,
-        },
-    )
-    .unwrap();
-    assert!(reports(&quick) < under.report_bytes);
+        &Generation::inspection(&under, GenerationMode::Quick),
+    );
+    assert!(quick.is_ok_and(|built| reports(&built) < under.report_bytes));
     if let Ok(dev) = dev {
         assert!(reports(&dev) <= under.report_bytes);
     }
@@ -1446,7 +1431,7 @@ fn named_capacity_is_recorded_and_bounds_reports_on_both_sides() {
         regen_core::contracts::Disposition::LimitExceeded
     );
     // Above the largest named capacity nothing is admitted.
-    let mut beyond = SiteCapacity::LargeV1.limits();
+    let mut beyond = SiteCapacity::LargeV2.limits();
     beyond.report_bytes += 1;
     assert_eq!(
         generate(&fixture, &Generation::full(&beyond))
@@ -1455,9 +1440,10 @@ fn named_capacity_is_recorded_and_bounds_reports_on_both_sides() {
             .disposition,
         regen_core::contracts::Disposition::LimitExceeded
     );
-    let mut beyond = SiteCapacity::LargeV1.limits();
+    let mut beyond = SiteCapacity::LargeV2.limits();
     beyond.memory_bytes += 1;
     assert!(generate(&fixture, &Generation::full(&beyond)).is_err());
+    Ok(())
 }
 
 #[test]

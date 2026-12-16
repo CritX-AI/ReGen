@@ -6,6 +6,14 @@ use std::{ffi::OsString, time::Duration};
 #[serde(deny_unknown_fields)]
 struct Selection {
     format: String,
+    #[serde(default)]
+    use_components: Vec<String>,
+    #[serde(default)]
+    minify: Option<site::Minify>,
+    #[serde(default)]
+    asset_addresses: Option<site::AssetAddresses>,
+    #[serde(default)]
+    missing_links: MissingLinks,
     pages: Vec<Page>,
     supplementary_roots: Vec<String>,
     excluded_components: Vec<String>,
@@ -90,7 +98,9 @@ pub(super) fn select(
     selection_path: &str,
 ) -> Result<Topology> {
     let source = InputRoot::authorize(root, inputs)?;
-    let bytes = source.capture(selection_path, Ceilings::of(limits).normalized)?;
+    let bytes = source
+        .capture(selection_path, inputs.ceilings(limits).normalized)
+        .map_err(|e| crate::project_cli::hint(e, "normalized_bytes"))?;
     let mut selection: Selection = serde_json::from_slice(&bytes)
         .map_err(|e| Error::invalid("docs_selection", e.to_string()))?;
     if selection.format != "regen.guide-selection/1"
@@ -115,7 +125,7 @@ pub(super) fn select(
         if selected.contains(path) {
             continue;
         }
-        let bytes = Ceilings::capture(
+        let bytes = inputs.ceilings(limits).capture(
             limits,
             &format!("documentation Markdown {path}"),
             |c| c.markdown,
@@ -138,6 +148,7 @@ pub(super) fn select(
         .to_lowercase();
         let parent = path.rsplit_once('/').map_or("", |(p, _)| p);
         selection.pages.push(Page {
+            order: None,
             description: None,
             features: Vec::new(),
             source: path.clone(),
@@ -147,12 +158,19 @@ pub(super) fn select(
         });
         selected.insert(path.clone());
     }
-    if selection.pages.len() > 96 {
-        return Err(Error::limit("documentation guide page population"));
+    if selection.pages.len() as u64 > inputs.max_pages.unwrap_or(limits.outputs) {
+        return Err(crate::project_cli::hint(
+            Error::limit("documentation guide page population"),
+            "max_pages",
+        ));
     }
     source.virtual_file("pages.json", encode(&selection.pages)?)?;
     let mut settings = GuideSettings::new(selection.title, selection.includes);
     settings.excluded_components = selection.excluded_components;
+    settings.use_components = selection.use_components;
+    settings.minify = selection.minify;
+    settings.asset_addresses = selection.asset_addresses;
+    settings.missing_links = selection.missing_links;
     settings.public_url = selection.public_url;
     settings.validate()?;
     source.virtual_file(SETTINGS, encode(&settings)?)?;
@@ -178,6 +196,11 @@ pub struct GuideBuilder {
     session: String,
     report_root: PathBuf,
     generation: site::Generation,
+    /// `complete`: each generation keeps its records privately and carries an
+    /// editor catalog; `none`: pages only.
+    evidence: Records,
+    #[cfg(test)]
+    last_inspection_refusal: Option<String>,
     frozen: Option<BTreeSet<String>>,
     discovery: Option<Discovery>,
     /// `--glossary` and `--glossary-page`; with a derived selection, the
@@ -211,7 +234,10 @@ impl GuideBuilder {
             derived: prepared.is_none(),
             session: session.into(),
             report_root: output.into(),
-            generation: generation(None, None)?,
+            generation: generation(None, Records::None)?.for_preview(),
+            evidence: Records::None,
+            #[cfg(test)]
+            last_inspection_refusal: None,
             frozen: None,
             discovery: None,
             glossary: None,
@@ -237,8 +263,9 @@ impl GuideBuilder {
         }
     }
     /// One selection governs both the build and its editor catalog.
-    pub fn select(mut self, generation: site::Generation) -> Self {
-        self.generation = generation;
+    pub fn select(mut self, generation: site::Generation, evidence: Records) -> Self {
+        self.generation = generation.for_preview();
+        self.evidence = evidence;
         self
     }
     fn prepare(&self, inputs: &Inputs) -> Result<Option<GlossarySelection>> {
@@ -254,7 +281,46 @@ impl GuideBuilder {
         };
         self.named(topology.as_ref())
     }
+
+    fn inspection_refused(&mut self, error: &Error) {
+        let diagnostic = inspection_refusal(error);
+        notice!("{diagnostic}");
+        #[cfg(test)]
+        {
+            self.last_inspection_refusal = Some(diagnostic.to_string());
+        }
+    }
 }
+// Source navigation for the document-engine interpolation. The implementation
+// files are checkout references, not claims about the running binary.
+pub(super) const SHOWCASE_CODE: [&str; 2] = [
+    "crates/regen-cli/src/documentation_showcase.rs",
+    "crates/regen-render/src/showcase.rs",
+];
+
+fn showcase_sources(captured: &[Captured], root: &str, catalog: &[u8]) -> Result<Vec<u8>> {
+    let mut files = BTreeMap::new();
+    for input in captured {
+        let path = input.binding.path.as_str();
+        if input.binding.root == root
+            && (documentation_showcase::CASE_INPUTS.contains(&path)
+                || SHOWCASE_CODE.contains(&path)
+                || matches!(
+                    path,
+                    documentation_showcase::CASE_RECORD
+                        | "crates/regen-render/src/showcase/component.css"
+                        | "crates/regen-render/src/showcase/component.js"
+                        | "examples/documentation/docs.css"
+                ))
+        {
+            files.insert(path, &input.sha256);
+        }
+    }
+    encode(
+        &json!({"format":"regen.showcase-sources/1", "catalog_sha256":sha256(catalog), "files":files}),
+    )
+}
+
 impl Builder for GuideBuilder {
     fn sources(&mut self) -> Result<Sources> {
         // Exact byte hashes plus the complete selected Markdown topology avoid
@@ -274,7 +340,7 @@ impl Builder for GuideBuilder {
                 )
                 .is_ok_and(|files| files == topology.files)
             });
-            if same_bytes && same_topology {
+            if same_bytes && same_topology && self.inputs.still_absent()? {
                 return Ok(discovery.sources.clone());
             }
         }
@@ -293,10 +359,11 @@ impl Builder for GuideBuilder {
         run_selected(
             &self.args,
             &self.generation,
+            self.evidence,
             None,
             glossary.as_ref(),
             &self.inputs,
-            true,
+            Pass::Discover { layout: false },
             &NeverCancel,
         )?;
         let sources = self.inputs.sources()?;
@@ -332,16 +399,49 @@ impl Builder for GuideBuilder {
         let glossary = self.prepare(&snapshot)?;
         let mut args = self.args.clone();
         args[2] = output.as_os_str().to_owned();
-        let mut product = run_selected(
-            &args,
+        let build = |evidence: Records, generation: &site::Generation, pass| {
+            run_selected(
+                &args,
+                generation,
+                evidence,
+                None,
+                glossary.as_ref(),
+                &snapshot,
+                pass,
+                cancel,
+            )?
+            .ok_or_else(|| Error::missing("actual documentation products"))
+        };
+        if self.evidence == Records::None {
+            return build(Records::None, &self.generation, Pass::Build);
+        }
+        // Source inspection: the records stay in the private generation
+        // directory and only the pages are served. A capacity refusal of the
+        // records leaves the preview working on a build without them.
+        let mut catalog = None;
+        let mut product = match build(
+            Records::Complete,
             &self.generation,
-            None,
-            glossary.as_ref(),
-            &snapshot,
-            false,
-            cancel,
-        )?
-        .ok_or_else(|| Error::missing("actual documentation products"))?;
+            Pass::Live(&mut catalog),
+        ) {
+            Ok(product) => product,
+            Err(error)
+                if error.disposition == regen_core::contracts::Disposition::LimitExceeded =>
+            {
+                self.inspection_refused(&error);
+                clear(output)?;
+                return build(
+                    Records::None,
+                    &site::Generation::site(&self.generation.limits, false).for_preview(),
+                    Pass::Build,
+                );
+            }
+            Err(error) => return Err(error),
+        };
+        product
+            .inventory
+            .files
+            .retain(|file| !record_path(&file.path));
         let source = InputRoot::authorize(Path::new(&args[0]), &snapshot)?;
         let pages: Vec<Page> = serde_json::from_slice(
             &InputRoot::authorize(Path::new(&args[1]), &snapshot)?.capture(
@@ -369,29 +469,111 @@ impl Builder for GuideBuilder {
             Path::new(&args[0])
         };
         let resource = InputRoot::authorize(resource_path, &snapshot)?;
-        locators.insert(
-            format!("docs-{}", sha256(b"page.html")),
-            SourceLocator {
-                root: resource.id().into(),
-                path: "examples/documentation/page.html".into(),
-            },
-        );
+        let template = |name: &str| {
+            (
+                format!("docs-{}", sha256(name.as_bytes())),
+                SourceLocator {
+                    root: resource.id().into(),
+                    path: format!("examples/documentation/{name}"),
+                },
+            )
+        };
         let paths = self.inputs.paths()?;
-        let report_path = format!("generations/{generation}/guide/regen-site.json");
-        product.editor_catalog = Some(regen_dev::editor::create(
-            &CatalogRequest {
-                session_id: &self.session,
-                generation,
-                live: true,
-                report_root: &self.report_root,
-                report_path: &report_path,
-                source_roots: &paths,
-                sources: &locators,
-            },
-            &self.generation.limits,
-        )?);
+        let limits = &self.generation.limits;
+        let encode = |catalog: spans::Catalog| {
+            // The landing and the guide have distinct site IDs and distinct
+            // index.html routes. Bind the immutable landing report inside this
+            // generation, never as a second independently live attachment.
+            if product
+                .inventory
+                .entrypoints
+                .iter()
+                .any(|p| p == "index.html")
+            {
+                let landing = BTreeMap::from([template("landing.html")]);
+                let bytes = regen_dev::editor::create(
+                    &CatalogRequest {
+                        session_id: &self.session,
+                        generation,
+                        live: false,
+                        report_root: &self.report_root,
+                        report_path: &format!("generations/{generation}/regen-site.json"),
+                        source_roots: &paths,
+                        sources: &landing,
+                    },
+                    limits,
+                )?;
+                write_new(
+                    &output.join("native-inputs/landing/editor-session.json"),
+                    &bytes,
+                )?;
+                write_new(
+                    &output.join("native-inputs/landing/showcase-sources.json"),
+                    &showcase_sources(captured, resource.id(), &bytes)?,
+                )?;
+                locators.extend(landing);
+            }
+            locators.extend([template("page.html")]);
+            catalog.encode(
+                &CatalogRequest {
+                    session_id: &self.session,
+                    generation,
+                    live: true,
+                    report_root: &self.report_root,
+                    report_path: &format!("generations/{generation}/guide/regen-site.json"),
+                    source_roots: &paths,
+                    sources: &locators,
+                },
+                limits,
+            )
+        };
+        match catalog
+            .ok_or_else(|| Error::missing("live guide inspection"))?
+            .and_then(encode)
+        {
+            Ok(catalog) => product.editor_catalog = Some(catalog),
+            Err(error)
+                if error.disposition == regen_core::contracts::Disposition::LimitExceeded =>
+            {
+                self.inspection_refused(&error);
+            }
+            Err(error) => return Err(error),
+        }
         Ok(product)
     }
+}
+/// Files of a guide generation that belong to its records, never to the pages
+/// a development session serves.
+fn record_path(path: &str) -> bool {
+    let inner = path.strip_prefix("guide/").unwrap_or(path);
+    matches!(inner, "regen-site.json" | "offline-packet.json")
+        || inner.starts_with("regen-site-pages/")
+        || path == "adapter.json"
+        || path.starts_with("native-inputs/")
+}
+/// Keep the failing layer's observed quantities and capacity advice. In
+/// docs-dev the alternative to complete records is pages without a record.
+fn inspection_refusal(error: &Error) -> impl std::fmt::Display + '_ {
+    std::fmt::from_fn(move |out| {
+        write!(
+            out,
+            "regen: warning: source inspection is not available for this generation: {}. The pages are served without it, and no source location is guessed in its place. Restart with --evidence none to build only pages.",
+            error.diagnostic()
+        )
+    })
+}
+/// Empty a generation directory a refused attempt wrote into, keeping the directory.
+fn clear(output: &Path) -> Result<()> {
+    for entry in fs::read_dir(output).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let kind = entry.file_type().map_err(io)?;
+        if kind.is_dir() && !kind.is_symlink() {
+            fs::remove_dir_all(entry.path()).map_err(io)?;
+        } else {
+            fs::remove_file(entry.path()).map_err(io)?;
+        }
+    }
+    Ok(())
 }
 pub fn run(args: &BTreeMap<String, String>) -> Result<()> {
     let required = |name: &str| {
@@ -412,20 +594,14 @@ pub fn run(args: &BTreeMap<String, String>) -> Result<()> {
         .map_or("127.0.0.1:0", String::as_str)
         .parse()
         .map_err(|_| Error::invalid("usage", "numeric loopback IP:PORT required"))?;
-    let generation = generation(
-        args.get("capacity").map(String::as_str),
-        args.get("mode").map(String::as_str),
-    )?;
-    if generation.mode == site::GenerationMode::Quick {
-        return Err(Error::invalid(
-            "usage",
-            "docs-dev binds an editor source catalog; --mode quick writes no page reports (use full or dev)",
-        ));
+    if let Some(mode) = args.get("mode") {
+        return Err(removed_mode(mode));
     }
-    if generation.mode.tailored() {
-        eprintln!(
-            "regen: tailored development session (--mode {}): generations are not complete builds; do not verify, assemble or publish them",
-            generation.mode.name()
+    let evidence = Records::select(args.get("evidence").map(String::as_str))?;
+    let generation = generation(args.get("capacity").map(String::as_str), evidence)?;
+    if evidence == Records::None {
+        notice!(
+            "regen: source inspection is off: generations carry pages only. Restart with --evidence complete to map each page back to its sources."
         );
     }
     let mut builder = GuideBuilder::new(
@@ -436,13 +612,14 @@ pub fn run(args: &BTreeMap<String, String>) -> Result<()> {
         session,
         &output,
     )?
-    .select(generation)
+    .select(generation, evidence)
     .glossary(glossary_selection(
         args.get("glossary").map(String::as_str),
         args.get("glossary-page").map(String::as_str),
     )?);
     regen_dev::service_run::run(
-        service::Session::development(session, service::Limits::documentation())?,
+        service::Session::development(session, service::Limits::documentation())?
+            .with_diagnostics(|error| notice!("regen: guide build failed: {}", error.diagnostic())),
         address,
         Some(regen_dev::service_run::Development {
             builder: &mut builder,

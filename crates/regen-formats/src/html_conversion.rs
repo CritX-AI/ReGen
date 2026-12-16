@@ -73,13 +73,62 @@ impl Marks {
     }
 }
 
-pub trait Reader: std::fmt::Debug + Send + Sync {
+/// Plain fragment validation uses parser limits, not authored plan limits.
+pub trait PlainValidation {
+    /// Validate the complete fragment without an evidence-unit ceiling.
+    ///
+    /// # Errors
+    /// Returns encoding, grammar, capacity and cancellation failures.
+    fn validate_plain(
+        &self,
+        bytes: &[u8],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<()>;
+}
+
+/// Borrowed children of the native fragment tree. The synthetic HTML root is
+/// the container, not a child. `kind` and `layout` use the reader's own mark
+/// vocabulary so a conversion can address the same occurrences as `marks`.
+pub trait Body: std::fmt::Debug {
+    /// # Errors
+    /// Refuses material outside the HTML namespace or other than elements and text.
+    fn child(&self, index: usize) -> Result<Option<BodyChild<'_>>>;
+}
+
+#[derive(Debug)]
+pub enum BodyChild<'a> {
+    Element {
+        name: &'a str,
+        kind: &'static str,
+        attributes: &'a [(String, String, String)],
+        children: &'a dyn Body,
+        at: usize,
+    },
+    Text {
+        text: &'a str,
+        layout: bool,
+    },
+}
+
+pub trait Reader: std::fmt::Debug + Send + Sync + PlainValidation {
     /// # Errors
     /// Rejects invalid UTF-8 and reports parser limits or cancellation.
     fn validate(&self, bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) -> Result<()>;
     /// # Errors
     /// Parsing or retaining the complete population can exceed the selected limits.
     fn marks(&self, bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) -> Result<Marks>;
+    /// Visit the fragment and its storage charge while the native tree is live.
+    ///
+    /// # Errors
+    /// Refuses recovery, implied structure, limits, cancellation and visitor errors.
+    fn body(
+        &self,
+        bytes: &[u8],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        visit: &mut dyn FnMut(&dyn Body, u64) -> Result<()>,
+    ) -> Result<()>;
     /// # Errors
     /// Refuses unsupported constructs, read-back differences, limits and cancellation.
     fn markdown(&self, bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation)
@@ -105,14 +154,61 @@ pub trait Reader: std::fmt::Debug + Send + Sync {
         cancel: &dyn Cancellation,
     ) -> Result<Vec<u8>> {
         let bytes = crate::render_markdown(Profile::CommonMark, markdown, limits, cancel)?;
-        self.validate(&bytes, limits, cancel)?;
+        validate_in(self, &bytes, limits, cancel)?;
         Ok(bytes)
+    }
+}
+pub(crate) fn validate_in<R: Reader + ?Sized>(
+    reader: &R,
+    bytes: &[u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<()> {
+    if limits.unit_ceiling().is_none() {
+        reader.validate_plain(bytes, limits, cancel)
+    } else {
+        reader.validate(bytes, limits, cancel)
     }
 }
 pub(crate) fn reader<'a>(context: &crate::Context<'a>) -> Result<&'a dyn Reader> {
     context
         .html
         .ok_or_else(|| Error::missing("supply the native HTML reader with the format context"))
+}
+
+// The registry already matched the full (mode, source, target) triple.
+// A final newline in a fragment is body text, not file framing.
+pub(crate) fn convert(
+    pair: (Profile, Profile),
+    bytes: &[u8],
+    bound: &crate::Context<'_>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+    newline: bool,
+) -> Result<Vec<u8>> {
+    match pair {
+        (Profile::CommonMark, Profile::Html) => reader(bound)?.render(bytes, limits, cancel),
+        (Profile::Html, Profile::CommonMark) => {
+            let output = reader(bound)?.markdown(bytes, limits, cancel)?;
+            crate::finish_lines(output, newline, bytes.len(), limits, cancel)
+        }
+        #[cfg(feature = "xhtml")]
+        (Profile::Html, Profile::Xhtml) | (Profile::Xhtml, Profile::Html) => {
+            crate::xml::body::convert(
+                bytes,
+                pair.1 == Profile::Html,
+                bound,
+                limits,
+                cancel,
+                newline,
+            )
+        }
+        _ => Err(crate::source::unsupported(
+            "format_feature",
+            "install both html-convert and xhtml to convert between their profiles",
+            0,
+        )),
+    }
 }
 
 fn literal_pieces(

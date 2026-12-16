@@ -20,52 +20,126 @@ use regen_core::{
         EquivalencePolicyDatetime, EquivalencePolicyMultiplicity, EquivalencePolicyNan,
         EquivalencePolicyNegativeZero, EquivalencePolicyNumber, EquivalencePolicyObjectOrder,
         EquivalencePolicyRecordOrder, EquivalencePolicyTrivia, EquivalencePolicyUnicode, Id,
-        Limits, Version,
+        Limits, Universe, Version,
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-struct RecordedSpan {
-    start: u64,
-    end: u64,
+/// A conversion whose decisions feed the product directly, without a retained run.
+#[derive(Debug)]
+pub struct Observation {
+    pub output: Vec<u8>,
+    statements: crate::Exclusions,
+    aligned: Option<aligned::Walk>,
+    tracing: bool,
+    pub tally: Option<crate::records::Tally>,
 }
-struct RecordedUnit {
-    universe: String,
-    span: Option<RecordedSpan>,
-    occurrence: u64,
-    path: Vec<String>,
+
+#[cfg(debug_assertions)]
+thread_local! { static PASSES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+
+/// Number of traversals of provider decisions on this thread.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+#[must_use]
+pub fn passes() -> u64 {
+    PASSES.get()
 }
-struct RecordedPolicy {
-    id: String,
-}
-/// One row of a dispositions record, as either form states it (`records::dispositions`).
-struct Disposed {
-    unit: RecordedUnit,
-    disposition: String,
-    outputs: Vec<RecordedUnit>,
-    policy: Option<RecordedPolicy>,
-    reason: String,
-}
-impl From<crate::records::Unit> for RecordedUnit {
-    fn from(unit: crate::records::Unit) -> Self {
-        Self {
-            universe: layer::universe_name(unit.universe).to_owned(),
-            span: unit.span.map(|(start, end)| RecordedSpan { start, end }),
-            occurrence: unit.occurrence,
-            path: unit.path,
+
+impl Observation {
+    /// Execute the selected conversion under the caller's resource and parser budgets.
+    /// `trace` requests a listing for a single step; `None` keeps the full
+    /// address relation for a chain, where reduction must see all steps.
+    /// # Errors
+    /// Returns the reader's or writer's refusal, including a refused output allocation.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "J-INTERFACE: pass the resolved route, trace choice and conversion budgets together"
+    )]
+    pub fn convert(
+        mode: &str,
+        trace: Option<bool>,
+        from: crate::Profile,
+        to: crate::Profile,
+        input: &[u8],
+        context: &crate::Context<'_>,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<Self> {
+        let statements = crate::Exclusions::default();
+        let bound = crate::Context {
+            excluded: Some(&statements),
+            ..*context
+        };
+        let (output, aligned) = if let Some(trace) =
+            trace.filter(|_| from == crate::Profile::Json && to == from && mode == "same-profile")
+        {
+            let (output, walk) = aligned::convert(input, trace, limits, cancel)?;
+            (output, Some(walk))
+        } else {
+            (
+                crate::provider::conversion_bytes(
+                    mode, to, from, input, &bound, limits, cancel, true,
+                )
+                .map_err(|error| source_failure(error, from, to, input, context, limits, cancel))?,
+                None,
+            )
+        };
+        if output.len() as u64 > limits.output_bytes.min(limits.memory_bytes / 16) {
+            return Err(Error::limit(
+                "measurement output bytes; split the input artifact",
+            ));
         }
+        Ok(Self {
+            output,
+            statements,
+            aligned,
+            tracing: trace.unwrap_or(true),
+            tally: None,
+        })
     }
 }
-impl From<crate::records::Disposed> for Disposed {
-    fn from(row: crate::records::Disposed) -> Self {
-        Self {
-            unit: row.unit.into(),
-            disposition: row.disposition,
-            outputs: row.outputs.into_iter().map(RecordedUnit::from).collect(),
-            policy: row.policy.map(|id| RecordedPolicy { id }),
-            reason: row.reason,
+
+// A target writer or the smaller measurement index can exhaust storage before
+// counting the source. Give the same input refusal precedence as native admission.
+// Successful conversions do not need another reading or a second decision pass.
+fn source_failure(
+    error: Error,
+    from: crate::Profile,
+    to: crate::Profile,
+    input: &[u8],
+    context: &crate::Context<'_>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Error {
+    if error.disposition == Disposition::LimitExceeded
+        && !matches!(
+            error.message.as_str(),
+            "source unit population" | "JSON value count"
+        )
+    {
+        let grouped = crate::is_requirements(from)
+            || crate::is_requirements(to)
+            || input.len() > crate::records::PER_UNIT_SOURCE_BYTES;
+        if let Err(refusal) =
+            crate::source_units_checked(from, input, context, grouped, "input", limits, cancel)
+        {
+            return refusal;
         }
     }
+    error
+}
+
+struct Row<'a> {
+    universe: &'static str,
+    span: Option<(u64, u64)>,
+    path: &'a [String],
+    host: bool,
+    element: Option<usize>,
+    outputs: &'a [usize],
+    disposition: &'a str,
+    reason: &'a str,
+    policy: Option<&'a str>,
 }
 
 /// The relation value fidelity is checked under: decoded scalars, numbers by their exact lexeme.
@@ -96,7 +170,7 @@ pub(crate) fn exact_policy() -> EquivalencePolicy<'static> {
         allowed_losses: &[],
     }
 }
-fn artifact(side: &PairSide<'_>, role: &str) -> Artifact {
+fn artifact(side: &PairSide<'_>, role: &str, digest: Option<&str>) -> Artifact {
     Artifact {
         id: side.artifact.to_owned(),
         label: Some(clip(side.label, 80)),
@@ -104,7 +178,7 @@ fn artifact(side: &PairSide<'_>, role: &str) -> Artifact {
         profile: Some(side.profile().to_owned()),
         media_type: side.media_type.to_owned(),
         bytes: side.bytes.len() as u64,
-        sha256: regen_core::sha256(side.bytes),
+        sha256: digest.map_or_else(|| regen_core::sha256(side.bytes), str::to_owned),
     }
 }
 /// A measured step, however its sides came to be read.
@@ -174,6 +248,7 @@ fn reading<T>(
     side: &PairSide<'_>,
     context: &crate::Context<'_>,
     grouped: bool,
+    listing: bool,
     limits: &Limits,
     cancel: &dyn Cancellation,
     visit: impl FnOnce(&Side<'_>) -> Result<T>,
@@ -193,6 +268,7 @@ fn reading<T>(
             },
             context,
             grouped,
+            listing,
             limits,
             cancel,
             visit,
@@ -425,6 +501,49 @@ pub fn conversion_with(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Measured> {
+    conversion_data(subject, run, units, None, context, limits, cancel)
+}
+/// Measure the typed decisions of a completed conversion without encoding its records.
+/// # Errors
+/// Refuses a missing target, an unreadable side or an exceeded measurement budget.
+pub fn observed(
+    subject: &Subject<'_>,
+    observation: &Observation,
+    context: &crate::Context<'_>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Measured> {
+    conversion_data(
+        subject,
+        None,
+        None,
+        Some(observation),
+        context,
+        limits,
+        cancel,
+    )
+    .map_err(|error| match &subject.target {
+        Some(target) => source_failure(
+            error,
+            subject.source.profile,
+            target.profile,
+            subject.source.bytes,
+            context,
+            limits,
+            cancel,
+        ),
+        None => error,
+    })
+}
+fn conversion_data(
+    subject: &Subject<'_>,
+    run: Option<&Run<'_>>,
+    units: Option<&[Retained<'_>; 2]>,
+    observation: Option<&Observation>,
+    context: &crate::Context<'_>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Measured> {
     let target = subject
         .target
         .as_ref()
@@ -445,18 +564,29 @@ pub fn conversion_with(
     // A compact run above the size of per-unit records records every format so (`records::PER_UNIT_SOURCE_BYTES`).
     let grouped = crate::is_requirements(subject.source.profile)
         || crate::is_requirements(target.profile)
-        || (run.is_some_and(|run| crate::records::is_compact(run.dispositions.bytes))
+        || ((observation.is_some()
+            || run.is_some_and(|run| crate::records::is_compact(run.dispositions.bytes)))
             && subject.source.bytes.len() > crate::records::PER_UNIT_SOURCE_BYTES);
-    reading(&frame.source, context, grouped, limits, cancel, |a| {
-        reading(
-            &PairSide::of(target),
-            context,
-            grouped,
-            limits,
-            cancel,
-            |b| measure(&frame, a, b, run, units, limits, cancel),
-        )
-    })
+    let listing = observation.is_none_or(|rows| rows.tracing);
+    reading(
+        &frame.source,
+        context,
+        grouped,
+        listing,
+        limits,
+        cancel,
+        |a| {
+            reading(
+                &PairSide::of(target),
+                context,
+                grouped,
+                listing,
+                limits,
+                cancel,
+                |b| measure(&frame, a, b, run, units, observation, limits, cancel),
+            )
+        },
+    )
 }
 /// The table a supplied pair is read against: the candidate's own, or this build's where the pair is one of its conversions.
 fn pair_table(pair: &Pair<'_>) -> Option<Table> {
@@ -506,26 +636,28 @@ pub fn pair_in(
         .into_iter()
         .flatten()
         .any(crate::is_requirements);
-    reading(&pair.source, context, grouped, limits, cancel, |a| {
-        reading(&pair.target, context, grouped, limits, cancel, |b| {
-            measure(&frame, a, b, None, None, limits, cancel)
+    reading(&pair.source, context, grouped, true, limits, cancel, |a| {
+        reading(&pair.target, context, grouped, true, limits, cancel, |b| {
+            measure(&frame, a, b, None, None, None, limits, cancel)
         })
     })
 }
+#[expect(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    reason = "J-PERFORMANCE: live decisions, retained rows and supplied pairs share one set of borrowed counters without buffering live links"
+)]
 fn measure(
     frame: &Frame<'_>,
     a: &Side<'_>,
     b: &Side<'_>,
     run: Option<&Run<'_>>,
     units: Option<&[Retained<'_>; 2]>,
+    observation: Option<&Observation>,
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Measured> {
-    let (table, target) = (
-        frame.table,
-        frame.target.as_ref().expect("checked by the caller"),
-    );
-    let step_id = frame.id;
+    let table = frame.table;
     // The candidate's own table and its own account of the rules it followed.
     let own = frame.pair.is_some_and(|pair| pair.table.is_some());
     let claims = frame.pair.and_then(|pair| pair.claims);
@@ -585,7 +717,419 @@ fn measure(
             });
         kinds[at].add(disposition);
     };
-    if let Some(run) = run {
+    let produced = run.is_some() || observation.is_some();
+    let metrics_only = observation.is_some_and(|row| !row.tracing);
+    let mut stats = Stats::default();
+    let mut counted = vec![false; a.layer.elements.len()];
+    let mut carried = vec![false; a.paths.len()];
+    let mut order = vec![
+        (None, true);
+        if metrics_only {
+            a.paths.len()
+        } else {
+            a.layer.groups.len()
+        }
+    ];
+    let mut source_spans = Vec::new();
+    let mut output_spans = Vec::new();
+    let mut kind_pairs = Vec::<Part>::new();
+    let mut denominator = |at: usize| {
+        if metrics_only
+            || counted
+                .get_mut(at)
+                .is_some_and(|seen| !std::mem::replace(seen, true))
+        {
+            match a.class(at) {
+                "string" | "number" | "boolean" | "null" | "datetime" => stats.scalar_total += 1,
+                "name" => stats.name_total += 1,
+                "map" | "sequence" => stats.holder_total += 1,
+                _ => (),
+            }
+        }
+    };
+    let policy = exact_policy();
+    let mut links = Vec::new();
+    let mut unchecked = 0u64;
+    let mut undeclared = BTreeMap::<(String, String), u64>::new();
+    let mut extra = Vec::<((String, String), u64)>::new();
+    let mut addresses = (String::new(), String::new());
+    let mut link = |from: usize,
+                    to: usize,
+                    named: Option<usize>,
+                    last: bool,
+                    fired: &mut [u64]|
+     -> Result<()> {
+        let missing = || Error::missing("measured link endpoint");
+        let (class, address, group) = if metrics_only {
+            let left = a.address(from, &mut addresses.0)?;
+            let right = b.address(to, &mut addresses.1)?;
+            (
+                a.class(from) == b.class(to),
+                left == right && addresses.0 == addresses.1,
+                a.index.as_ref().ok_or_else(missing)?.place(from).0,
+            )
+        } else {
+            let ea = a.layer.elements.get(from).ok_or_else(missing)?;
+            let eb = b.layer.elements.get(to).ok_or_else(missing)?;
+            (
+                ea.class == eb.class,
+                ea.address == eb.address && ea.role == eb.role,
+                ea.group.and_then(|n| usize::try_from(n).ok()),
+            )
+        };
+        let first = !std::mem::replace(carried.get_mut(from).ok_or_else(missing)?, true);
+        stats.carried += u64::from(first);
+        stats.link_count += 1;
+        let leaf = a.leaf(from);
+        let value = leaf
+            && same_value(a, from, b, to, &policy, cancel).unwrap_or_else(|| {
+                unchecked += 1;
+                false
+            });
+        let lexeme = leaf && a.text(from).is_some_and(|text| Some(text) == b.text(to));
+        if lexeme {
+            source_spans.extend(a.span(from));
+            output_spans.extend(b.span(to));
+        }
+        stats.leaves += u64::from(leaf);
+        stats.values += u64::from(value);
+        stats.classes += u64::from(class);
+        stats.addresses += u64::from(address);
+        stats.lexemes += u64::from(lexeme);
+        match a.class(from) {
+            "string" | "number" | "boolean" | "null" | "datetime" => {
+                stats.scalars += u64::from(first);
+                stats.scalar_links += 1;
+                stats.scalar_values += u64::from(value);
+            }
+            "name" => {
+                stats.names += u64::from(first);
+                stats.name_links += 1;
+                stats.name_values += u64::from(value);
+            }
+            "map" | "sequence" => stats.holders += u64::from(first),
+            _ => (),
+        }
+        if last
+            && let Some(group) = group
+            && let Some(at) = b.position(to)
+        {
+            let (previous, ordered) = order.get_mut(group).ok_or_else(missing)?;
+            *ordered &= previous.is_none_or(|position| position <= at);
+            *previous = Some(at);
+        }
+        let source = a.paths.get(from).ok_or_else(missing)?;
+        let target = b.paths.get(to).ok_or_else(missing)?;
+        let declared = table.and_then(|table| {
+            table.observed("typed_values", source.as_slice(), Some(target.as_slice()))
+        });
+        let selected = if own { named } else { named.or(declared) };
+        let rule = if let Some(rule) = selected {
+            *fired.get_mut(rule).ok_or_else(missing)? += 1;
+            rule
+        } else {
+            let pair = (a.kind(from), b.kind(to));
+            if table.is_some() && declared.is_none() {
+                *undeclared.entry(pair.clone()).or_default() += 1;
+            }
+            let next = extra.len();
+            let at = match extra
+                .iter_mut()
+                .enumerate()
+                .find(|(_, (known, _))| *known == pair)
+            {
+                Some((at, (_, count))) => {
+                    *count += 1;
+                    at
+                }
+                None if rule_count + next < 64 => {
+                    extra.push((pair, 1));
+                    next
+                }
+                None if next != 0 => next - 1,
+                None => {
+                    return Err(Error::limit(
+                        "a trace step holds 64 rules and this table leaves none for an undeclared kind pair",
+                    ));
+                }
+            };
+            rule_count + at
+        };
+        let key = clip(&format!("{} → {}", a.kind(from), b.kind(to)), 96);
+        if let Some(part) = kind_pairs.iter_mut().find(|part| part.key == key) {
+            *part.value.get_or_insert(0) += 1;
+        } else {
+            let merged = table.is_some_and(|table| table::sources_of(table, target).len() > 1);
+            let note = if a.class(from) != b.class(to) {
+                "class_changed"
+            } else if merged {
+                "collapsed"
+            } else if source.last() == target.last() {
+                "same"
+            } else {
+                "refined"
+            };
+            kind_pairs.push(
+                Part::count(key, 1)
+                    .with_rule((rule < rule_count).then_some(rule))
+                    .with_note(note),
+            );
+        }
+        if !metrics_only {
+            let same = [
+                (value, "value"),
+                (class, "class"),
+                (address, "address"),
+                (lexeme, "lexeme"),
+            ]
+            .into_iter()
+            .filter(|(yes, _)| *yes)
+            .map(|(_, word)| word.to_owned())
+            .collect();
+            links.push(Link {
+                source: None,
+                from: from as u64,
+                to: to as u64,
+                rule: rule as u64,
+                same,
+            });
+        }
+        Ok(())
+    };
+    let by_reason: BTreeMap<String, usize> = table
+        .map(|table| {
+            table
+                .rules
+                .iter()
+                .enumerate()
+                .filter(|(_, rule)| matches!(rule.effect, TableEffect::Excluded))
+                .map(|(index, _)| {
+                    (
+                        crate::exclusion_reason(&table.id, &table.source, &table.target, index),
+                        index,
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let excluding = |element: usize, reason: &str| {
+        table.and_then(|table| {
+            by_reason
+                .get(reason)
+                .copied()
+                .or_else(|| table.observed("typed_values", a.paths.get(element)?.as_slice(), None))
+        })
+    };
+    let mut collect = |unit: Row<'_>| -> Result<()> {
+        match universes
+            .iter_mut()
+            .find(|(universe, _)| *universe == unit.universe)
+        {
+            Some((_, count)) => *count += 1,
+            None => universes.push((unit.universe.to_owned(), 1)),
+        }
+        *recorded.entry(unit.universe).or_default() += 1;
+        if unit.host {
+            *reconciled.entry(unit.universe).or_default() += 1;
+        }
+        if unit.universe == "lexical_trivia"
+            && let Some(span) = &unit.span
+        {
+            lexical.push((
+                usize::try_from(span.0).map_err(|_overflow| Error::limit("lexical start"))?,
+                usize::try_from(span.1).map_err(|_overflow| Error::limit("lexical end"))?,
+            ));
+        }
+        let carried = matches!(unit.disposition, "mapped" | "passthrough");
+        if unit.universe != "typed_values" {
+            if carried {
+                return Ok(());
+            }
+            let rule = if unit.disposition == "excluded" {
+                table.and_then(|table| table.observed(unit.universe, unit.path, None))
+            } else {
+                None
+            };
+            if let Some(rule) = rule {
+                *fired
+                    .get_mut(rule)
+                    .ok_or_else(|| Error::missing("spelling rule"))? += 1;
+            }
+            let label = clip(
+                &match unit.universe {
+                    "lexical_trivia" => format!(
+                        "lexical: {}",
+                        unit.path
+                            .last()
+                            .map_or("unit", String::as_str)
+                            .replace('-', " ")
+                    ),
+                    other => universe_words(other),
+                },
+                48,
+            );
+            let outcome = end_state(unit.disposition);
+            let bytes = match unit.universe {
+                "syntax" => None,
+                _ => unit.span.as_ref().map(|span| span.1 - span.0),
+            };
+            // A shared label such as "syntax" can cover several distinct table rules.
+            match lost.iter_mut().find(|entry| {
+                entry.universe == unit.universe
+                    && entry.label == label
+                    && entry.state == outcome
+                    && entry.rule == rule
+            }) {
+                Some(entry) => {
+                    entry.count += 1;
+                    if let (Some(sum), Some(bytes)) = (entry.bytes.as_mut(), bytes) {
+                        *sum += bytes;
+                    }
+                }
+                None => lost.push(Lost {
+                    universe: unit.universe.to_owned(),
+                    label,
+                    state: outcome,
+                    rule,
+                    count: 1,
+                    bytes,
+                    reason: unit.reason.to_owned(),
+                    policy: unit.policy.map(str::to_owned),
+                }),
+            }
+            return Ok(());
+        }
+        // A typed-value record is located by its occurrence in the host's own reading.
+        let Some(element) = unit.element else {
+            return Ok(());
+        };
+        kind_row(&mut kinds, element, unit.disposition);
+        let outputs = unit.outputs;
+        let named = by_carrying.get(unit.reason).copied();
+        if metrics_only {
+            // Live decisions have one row per source element and at most one target.
+            denominator(element);
+            if let Some(&target) = outputs.first() {
+                link(element, target, named, true, &mut fired)?;
+            } else {
+                stats.ended += 1;
+                if unit.disposition == "excluded"
+                    && let Some(rule) = excluding(element, unit.reason)
+                    && let Some(count) = fired.get_mut(rule)
+                {
+                    *count += 1;
+                }
+            }
+            return Ok(());
+        }
+        if outputs.is_empty() {
+            ended.push((
+                element,
+                if carried {
+                    "unknown".to_owned()
+                } else {
+                    unit.disposition.to_owned()
+                },
+                unit.policy.map(str::to_owned),
+                unit.reason.to_owned(),
+            ));
+        }
+        for &output in outputs {
+            pairs.push((
+                element,
+                output,
+                if unit.disposition == "passthrough" {
+                    "passthrough"
+                } else {
+                    "mapped"
+                },
+                named,
+            ));
+        }
+
+        Ok(())
+    };
+    if let Some(observation) = observation {
+        let mode = frame
+            .conversion
+            .ok_or_else(|| Error::missing("measured conversion mode"))?;
+        let (Some(left), Some(right)) = (&a.index, &b.index) else {
+            return Err(Error::missing("measured conversion indexes"));
+        };
+        let policy = EquivalencePolicy {
+            number: EquivalencePolicyNumber::ExactValue,
+            nan: EquivalencePolicyNan::Unsupported,
+            ..exact_policy()
+        };
+        let exact =
+            mode == "same-profile" && left.profile() == right.profile() && a.bytes == b.bytes;
+        let decisions = crate::provider::decisions::Decisions::new(
+            &observation.statements,
+            mode,
+            left.profile(),
+            right.profile(),
+            Some(left),
+            Some(right),
+            mode != "same-profile",
+        );
+        #[cfg(debug_assertions)]
+        PASSES.set(PASSES.get() + 1);
+        for (&occurrence, unit) in &a.units {
+            crate::source::check_cancel(cancel)?;
+            let node = a.elements.get(&occurrence).copied();
+            let alias = node.is_some_and(|n| left.is_reference_node(n))
+                || unit.path.iter().any(|part| part == "alias-expansion");
+            let decision = decisions.decide(
+                node,
+                unit.kind,
+                unit.span,
+                alias,
+                a.bytes,
+                b.bytes,
+                exact,
+                false,
+                true,
+                false,
+                &policy,
+                cancel,
+                |_| Ok(()),
+            )?;
+            if let Some(tally) = &observation.tally {
+                let mut path = [""; 64];
+                for (slot, part) in path.iter_mut().zip(&unit.path) {
+                    *slot = part;
+                }
+                tally.add(
+                    unit.kind,
+                    path.get(..unit.path.len())
+                        .ok_or_else(|| Error::limit("unit path depth"))?,
+                    decision.disposition,
+                )?;
+            }
+            let output = match decision.disposition {
+                "passthrough" => node,
+                "mapped" => decision.target,
+                _ => None,
+            };
+            collect(Row {
+                universe: unit.universe,
+                span: unit.span,
+                path: &unit.path,
+                host: true,
+                element: node,
+                outputs: output.as_slice(),
+                disposition: decision.disposition,
+                reason: decision.reason,
+                policy: decision.dropped.or_else(|| {
+                    (decision.disposition == "excluded").then_some("normalization-loss")
+                }),
+            })?;
+        }
+        records = a.units.len() as u64;
+        for unit in b.units.values().filter(|u| u.kind != Universe::TypedValues) {
+            *started.entry(unit.universe.to_owned()).or_default() += 1;
+        }
+    } else if let Some(run) = run {
         // Either form of the records is read one row at a time; a compact record with the unit tables beside it.
         let unreadable = |what: &str, id: &str, error: Error| {
             if error.code == "compact_record" {
@@ -606,148 +1150,47 @@ fn measure(
         records =
             crate::records::dispositions(run.dispositions.bytes, tables.as_ref(), limits, |row| {
                 crate::source::check_cancel(cancel)?;
-                let record = &Disposed::from(row);
-                let unit = &record.unit;
-                match universes
-                    .iter_mut()
-                    .find(|(universe, _)| *universe == unit.universe)
-                {
-                    Some((_, count)) => *count += 1,
-                    None => universes.push((unit.universe.clone(), 1)),
-                }
-                let host = a.units.get(&unit.occurrence).filter(|host| {
-                    host.universe == unit.universe
-                        && host.span == unit.span.as_ref().map(|span| (span.start, span.end))
-                        && host.path == unit.path
+                let unit = &row.unit;
+                let universe = layer::universe_name(unit.universe);
+                let host = a.units.get(&unit.occurrence).is_some_and(|host| {
+                    host.universe == universe && host.span == unit.span && host.path == unit.path
                 });
-                if let Some(host) = host {
-                    *recorded.entry(host.universe).or_default() += 1;
-                    *reconciled.entry(host.universe).or_default() += 1;
-                } else if let Some(name) =
-                    ["typed_values", "syntax", "lexical_trivia", "source_bytes"]
-                        .into_iter()
-                        .find(|name| *name == unit.universe)
-                {
-                    *recorded.entry(name).or_default() += 1;
-                }
-                if unit.universe == "lexical_trivia"
-                    && let Some(span) = &unit.span
-                {
-                    lexical.push((span.start as usize, span.end as usize));
-                }
-                let carried = matches!(record.disposition.as_str(), "mapped" | "passthrough");
-                if unit.universe != "typed_values" {
-                    if carried {
-                        return Ok(());
-                    }
-                    let rule = if record.disposition == "excluded" {
-                        table.and_then(|table| {
-                            table.observed(&unit.universe, unit.path.as_slice(), None)
+                let outputs = row
+                    .outputs
+                    .iter()
+                    .filter(|_| matches!(row.disposition.as_str(), "mapped" | "passthrough"))
+                    .filter_map(|output| {
+                        b.elements.get(&output.occurrence).copied().filter(|found| {
+                            output.universe == Universe::TypedValues
+                                && b.paths[*found] == output.path
+                                && b.layer
+                                    .elements
+                                    .get(*found)
+                                    .and_then(|row| row.span)
+                                    .map(|s| (s.start, s.end))
+                                    == output.span
                         })
-                    } else {
-                        None
-                    };
-                    if let Some(rule) = rule {
-                        fired[rule] += 1;
-                    }
-                    let label = clip(
-                        &match unit.universe.as_str() {
-                            "lexical_trivia" => format!(
-                                "lexical: {}",
-                                unit.path
-                                    .last()
-                                    .map_or("unit", String::as_str)
-                                    .replace('-', " ")
-                            ),
-                            other => universe_words(other),
-                        },
-                        48,
-                    );
-                    let state = end_state(&record.disposition);
-                    let bytes = match unit.universe.as_str() {
-                        "syntax" => None,
-                        _ => unit.span.as_ref().map(|span| span.end - span.start),
-                    };
-                    match lost.iter_mut().find(|entry| {
-                        entry.universe == unit.universe
-                            && entry.label == label
-                            && entry.state == state
-                    }) {
-                        Some(entry) => {
-                            entry.count += 1;
-                            if let (Some(sum), Some(bytes)) = (entry.bytes.as_mut(), bytes) {
-                                *sum += bytes;
-                            }
-                        }
-                        None => lost.push(Lost {
-                            universe: unit.universe.clone(),
-                            label,
-                            state,
-                            rule,
-                            count: 1,
-                            bytes,
-                            reason: record.reason.clone(),
-                            policy: record.policy.as_ref().map(|policy| policy.id.clone()),
-                        }),
-                    }
-                    return Ok(());
-                }
-                // A typed-value record is located by its occurrence in the host's own reading.
-                let Some(element) = host.and_then(|_| a.elements.get(&unit.occurrence)).copied()
-                else {
-                    return Ok(());
-                };
-                kind_row(&mut kinds, element, &record.disposition);
-                let outputs: Vec<usize> = if carried {
-                    record
-                        .outputs
-                        .iter()
-                        .filter_map(|output| {
-                            b.elements.get(&output.occurrence).copied().filter(|found| {
-                                output.universe == "typed_values"
-                                    && b.paths[*found] == output.path
-                                    && b.layer.elements[*found]
-                                        .span
-                                        .map(|span| (span.start, span.end))
-                                        == output.span.as_ref().map(|span| (span.start, span.end))
-                            })
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                if outputs.is_empty() {
-                    ended.push((
-                        element,
-                        if carried {
-                            "unknown".to_owned()
-                        } else {
-                            record.disposition.clone()
-                        },
-                        record.policy.as_ref().map(|policy| policy.id.clone()),
-                        record.reason.clone(),
-                    ));
-                }
-                let named = by_carrying.get(record.reason.as_str()).copied();
-                for output in outputs {
-                    pairs.push((
-                        element,
-                        output,
-                        if record.disposition == "passthrough" {
-                            "passthrough"
-                        } else {
-                            "mapped"
-                        },
-                        named,
-                    ));
-                }
-                Ok(())
+                    })
+                    .collect::<Vec<_>>();
+                collect(Row {
+                    universe,
+                    span: unit.span,
+                    path: &unit.path,
+                    host,
+                    element: host
+                        .then(|| a.elements.get(&unit.occurrence).copied())
+                        .flatten(),
+                    outputs: &outputs,
+                    disposition: &row.disposition,
+                    reason: &row.reason,
+                    policy: row.policy.as_deref(),
+                })
             })
             .map_err(|error| unreadable("the dispositions", run.dispositions.id, error))?;
         implementation =
             crate::records::provenance(run.provenance.bytes, tables.as_ref(), limits, |universe| {
-                if let Some(universe) = universe
-                    .filter(|universe| *universe != regen_core::contracts::Universe::TypedValues)
+                if let Some(universe) =
+                    universe.filter(|universe| *universe != Universe::TypedValues)
                 {
                     *started
                         .entry(layer::universe_name(universe).to_owned())
@@ -896,122 +1339,42 @@ fn measure(
             universes.push(("typed_values".to_owned(), a.layer.elements.len() as u64));
         }
     }
-    pairs.sort_by_key(|pair| (pair.0, pair.1));
-    // What the host finds unchanged across each link, and the rule each link followed.
-    let policy = exact_policy();
-    let (mut links, mut unchecked, mut undeclared, mut extra) = (
-        Vec::<Link>::new(),
-        0u64,
-        BTreeSet::<(String, String)>::new(),
-        Vec::<(String, String)>::new(),
-    );
-    for (from, to, _, named) in &pairs {
-        crate::source::check_cancel(cancel)?;
-        let (ea, eb) = (&a.layer.elements[*from], &b.layer.elements[*to]);
-        let mut same = Vec::new();
-        if a.leaf(*from) {
-            match same_value(a, *from, b, *to, &policy, cancel) {
-                Some(true) => same.push("value".to_owned()),
-                Some(false) => {}
-                None => unchecked += 1,
-            }
-        }
-        if ea.class == eb.class {
-            same.push("class".to_owned());
-        }
-        if ea.address == eb.address && ea.role == eb.role {
-            same.push("address".to_owned());
-        }
-        if a.leaf(*from) && a.text(*from).is_some() && a.text(*from) == b.text(*to) {
-            same.push("lexeme".to_owned());
-        }
-        // The rule a link followed: the one its record names by reason (a move, a rewrite), else the one the table
-        // declares for the kind pair, or, for a candidate's own table, the one its rule trace names for the element.
-        // What none covers is listed as observed.
-        let declared = table.and_then(|table| {
-            table.observed(
-                "typed_values",
-                a.paths[*from].as_slice(),
-                Some(b.paths[*to].as_slice()),
-            )
-        });
-        let rule = match if own {
-            claimed.get(from).copied()
-        } else {
-            named.or(declared)
-        } {
-            Some(rule) => {
-                fired[rule] += 1;
-                rule
-            }
-            None => {
-                // No rule declares this pair: it is listed with the run's own observation as its rule.
-                let pair = (a.kind(*from), b.kind(*to));
-                if table.is_some() && declared.is_none() {
-                    undeclared.insert(pair.clone());
-                }
-                let at = match extra.iter().position(|known| *known == pair) {
-                    Some(at) => at,
-                    // A step holds 64 rules; further undeclared pairs share the last place.
-                    None if rule_count + extra.len() < 64 => {
-                        extra.push(pair);
-                        extra.len() - 1
-                    }
-                    None if !extra.is_empty() => extra.len() - 1,
-                    None => {
-                        return Err(Error::limit(
-                            "a trace step holds 64 rules and this table leaves none for an undeclared kind pair",
-                        ));
-                    }
-                };
-                rule_count + at
-            }
-        };
-        links.push(Link {
-            source: None,
-            from: *from as u64,
-            to: *to as u64,
-            rule: rule as u64,
-            same,
-        });
+    if run.is_some() {
+        pairs.sort_by_key(|pair| (pair.0, pair.1));
     }
-    // Elements that end here, with the excluding rule where the table has one for typed values.
-    // An exclusion that states the reason of a rule (`exclusion_reason`) followed exactly that rule, the value itself or
-    // a value above it; one that states none is attributed to the first excluding rule of its kind, as before.
-    let by_reason: BTreeMap<String, usize> = table
-        .map(|table| {
-            table
-                .rules
-                .iter()
-                .enumerate()
-                .filter(|(_, rule)| matches!(rule.effect, TableEffect::Excluded))
-                .map(|(index, _)| {
-                    (
-                        crate::exclusion_reason(&table.id, &table.source, &table.target, index),
-                        index,
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let mut ends: Vec<Terminal> = ended
+    for (element, ..) in &ended {
+        denominator(*element);
+    }
+    for (i, &(from, to, _, named)) in pairs.iter().enumerate() {
+        crate::source::check_cancel(cancel)?;
+        denominator(from);
+        let final_target = pairs.get(i + 1).is_none_or(|next| next.0 != from);
+        link(
+            from,
+            to,
+            if own {
+                claimed.get(&from).copied()
+            } else {
+                named
+            },
+            final_target,
+            &mut fired,
+        )?;
+    }
+    let ends: Vec<Terminal> = ended
         .iter()
         .map(|(element, disposition, policy, reason)| Terminal {
             element: Some(*element as u64),
-            state: if run.is_some() || disposition == "excluded" {
+            state: if produced || disposition == "excluded" {
                 end_state(disposition)
             } else {
                 "omitted"
             }
             .to_owned(),
-            rule: if run.is_some() {
-                table
-                    .filter(|_| disposition == "excluded")
-                    .and_then(|table| {
-                        by_reason.get(reason.as_str()).copied().or_else(|| {
-                            table.observed("typed_values", a.paths[*element].as_slice(), None)
-                        })
-                    })
+            rule: if produced {
+                (disposition == "excluded")
+                    .then(|| excluding(*element, reason))
+                    .flatten()
             } else {
                 claimed.get(element).copied()
             }
@@ -1027,118 +1390,177 @@ fn measure(
             fired[rule as usize] += 1;
         }
     }
-    let has = |link: &Link, flag: &str| link.same.iter().any(|found| found == flag);
-    let count =
-        |links: &[&Link], flag: &str| links.iter().filter(|link| has(link, flag)).count() as u64;
-    let all: Vec<&Link> = links.iter().collect();
-    let leaves: Vec<&Link> = links
+    stats.ordered = order
         .iter()
-        .filter(|link| a.leaf(link.from as usize))
-        .collect();
-    let of_class = |classes: &[&str]| -> Vec<&Link> {
-        links
-            .iter()
-            .filter(|link| classes.contains(&a.class(link.from as usize)))
-            .collect()
-    };
-    let (scalars, names, holders) = (
-        of_class(&["string", "number", "boolean", "null", "datetime"]),
-        of_class(&["name"]),
-        of_class(&["map", "sequence"]),
-    );
-    let carried: BTreeSet<u64> = links.iter().map(|link| link.from).collect();
-    let carried_of = |group: &[&Link]| {
-        group
-            .iter()
-            .map(|link| link.from)
-            .collect::<BTreeSet<_>>()
-            .len() as u64
-    };
-    // Denominators: in run mode the units the producer recorded and the host located; in pair mode the host's own reading.
-    let measured: BTreeSet<usize> = pairs
-        .iter()
-        .map(|pair| pair.0)
-        .chain(ended.iter().map(|end| end.0))
-        .collect();
-    let total_of = |classes: &[&str]| {
-        measured
-            .iter()
-            .filter(|element| classes.contains(&a.class(**element)))
-            .count() as u64
-    };
-    let typed_total = if run.is_some() {
+        .enumerate()
+        .filter(|&(at, &(_, ordered))| {
+            let element = if metrics_only {
+                Some(at)
+            } else {
+                a.layer
+                    .groups
+                    .get(at)
+                    .and_then(|group| usize::try_from(group.element?).ok())
+            };
+            ordered
+                && element.is_some_and(|node| {
+                    node != 0 && carried.get(node) == Some(&true) && !a.leaf(node)
+                })
+        })
+        .count() as u64;
+    let typed_total = if produced {
         recorded.get("typed_values").copied().unwrap_or(0)
     } else {
         a.layer.elements.len() as u64
     };
-    // Sibling order: the members of each carried container appear in the target in the source's order.
-    let to_of: BTreeMap<u64, u64> = links.iter().map(|link| (link.from, link.to)).collect();
-    let mut members: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
-    for (element, entry) in a.layer.elements.iter().enumerate() {
-        if let Some(group) = entry.group {
-            members.entry(group).or_default().push(element as u64);
-        }
-    }
-    let ordered = a
-        .layer
-        .groups
-        .iter()
-        .enumerate()
-        .filter(|(group, entry)| {
-            let Some(container) = entry
-                .element
-                .filter(|element| *element != 0 && carried.contains(element))
-            else {
-                return false;
-            };
-            let _ = container;
-            let starts: Vec<u64> = members
-                .get(&(*group as u64))
-                .into_iter()
-                .flatten()
-                .filter_map(|member| to_of.get(member))
-                .filter_map(|to| b.position(*to as usize))
-                .collect();
-            starts.windows(2).all(|pair| pair[0] <= pair[1])
-        })
-        .count() as u64;
-    let lexeme_spans = |side: &Side<'_>, target: bool| {
-        union(
-            leaves
-                .iter()
-                .filter(|link| has(link, "lexeme"))
-                .filter_map(|link| side.span(if target { link.to } else { link.from } as usize))
-                .collect(),
-        )
+    // A ReqIF side that is a fragment of a tool's model says how many of its references name nothing it holds: the
+    // source's count, or where the source states none, the target's (a written fragment holds the source's references).
+    #[cfg(feature = "reqif")]
+    let unresolved: usize = [
+        (frame.source.host(), a.bytes),
+        (frame.target.as_ref().and_then(PairSide::host), b.bytes),
+    ]
+    .into_iter()
+    .filter(|(profile, _)| *profile == Some(crate::Profile::Reqif))
+    .map(|(_, bytes)| crate::reqif::unresolved_references(bytes, limits, cancel).unwrap_or(0))
+    .find(|count| *count > 0)
+    .unwrap_or(0);
+    #[cfg(not(feature = "reqif"))]
+    let unresolved = 0usize;
+    let stats = Stats {
+        unresolved,
+        typed_total,
+        exact: exactly_once(&lexical),
+        ended: stats.ended + ended.len() as u64,
+        source_bytes: union(source_spans),
+        output_bytes: union(output_spans),
+        unchecked,
+        lost,
+        kinds,
+        universes,
+        started,
+        recorded,
+        reconciled,
+        kind_pairs,
+        links,
+        ends,
+        fired,
+        implementation,
+        evidence,
+        undeclared,
+        extra,
+        misfits,
+        claimed,
+        records,
+        syntax: a
+            .units
+            .values()
+            .filter(|unit| unit.universe == "syntax")
+            .count() as u64,
+        host_typed: a
+            .units
+            .values()
+            .filter(|unit| unit.universe == "typed_values")
+            .count() as u64,
+        ..stats
     };
-    // Kind pairs, in the order the source presents them.
-    let mut kind_pairs: Vec<Part> = Vec::new();
-    for link in &links {
-        let (from, to) = (link.from as usize, link.to as usize);
-        let key = clip(&format!("{} → {}", a.kind(from), b.kind(to)), 96);
-        if let Some(part) = kind_pairs.iter_mut().find(|part| part.key == key) {
-            *part.value.get_or_insert(0) += 1;
-            continue;
-        }
-        let merged = table.is_some_and(|table| table::sources_of(table, &b.paths[to]).len() > 1);
-        let note = if a.class(from) != b.class(to) {
-            "class_changed"
-        } else if merged {
-            "collapsed"
-        } else if a.paths[from].last() == b.paths[to].last() {
-            "same"
-        } else {
-            "refined"
-        };
-        kind_pairs.push(
-            Part::count(key, 1)
-                .with_rule(((link.rule as usize) < rule_count).then_some(link.rule as usize))
-                .with_note(note),
-        );
-    }
+    finish(frame, a, b, run, produced, stats)
+}
+
+#[derive(Default)]
+struct Stats {
+    unresolved: usize,
+    carried: u64,
+    scalars: u64,
+    scalar_total: u64,
+    names: u64,
+    name_total: u64,
+    holders: u64,
+    holder_total: u64,
+    typed_total: u64,
+    exact: u64,
+    ended: u64,
+    values: u64,
+    leaves: u64,
+    scalar_values: u64,
+    scalar_links: u64,
+    name_values: u64,
+    name_links: u64,
+    classes: u64,
+    addresses: u64,
+    link_count: u64,
+    ordered: u64,
+    lexemes: u64,
+    source_bytes: u64,
+    output_bytes: u64,
+    unchecked: u64,
+    lost: Vec<Lost>,
+    kinds: Vec<KindRow>,
+    universes: Vec<(String, u64)>,
+    started: BTreeMap<String, u64>,
+    recorded: BTreeMap<&'static str, u64>,
+    reconciled: BTreeMap<&'static str, u64>,
+    kind_pairs: Vec<Part>,
+    links: Vec<Link>,
+    ends: Vec<Terminal>,
+    fired: Vec<u64>,
+    implementation: Option<Implementation>,
+    evidence: Vec<Evidence>,
+    undeclared: BTreeMap<(String, String), u64>,
+    extra: Vec<((String, String), u64)>,
+    misfits: Vec<String>,
+    claimed: BTreeMap<usize, usize>,
+    records: u64,
+    host_typed: u64,
+    syntax: u64,
+    bundles: Option<Vec<trace::Bundle>>,
+}
+
+#[expect(
+    clippy::too_many_lines,
+    clippy::similar_names,
+    reason = "J-INTERFACE: assemble the metric and trace contracts together from shared counts, retaining their distinct rule, start and end vocabulary"
+)]
+fn finish(
+    frame: &Frame<'_>,
+    a: &Side<'_>,
+    b: &Side<'_>,
+    run: Option<&Run<'_>>,
+    produced: bool,
+    stats: Stats,
+) -> Result<Measured> {
+    let Stats {
+        mut lost,
+        kinds,
+        universes,
+        started,
+        recorded,
+        reconciled,
+        kind_pairs,
+        links,
+        mut ends,
+        fired,
+        implementation,
+        mut evidence,
+        undeclared,
+        extra,
+        misfits,
+        claimed,
+        records,
+        unchecked,
+        ..
+    } = stats;
+    let target = frame
+        .target
+        .as_ref()
+        .ok_or_else(|| Error::missing("measured output"))?;
+    let table = frame.table;
+    let step_id = frame.id;
+    let own = frame.pair.is_some_and(|pair| pair.table.is_some());
+    let claims = frame.pair.and_then(|pair| pair.claims);
     let (source, output) = (&frame.source, target);
-    let by = if run.is_some() { "producer" } else { "host" };
-    let seen: &[&str] = if run.is_some() {
+    let by = if produced { "producer" } else { "host" };
+    let seen: &[&str] = if produced {
         &["dispositions"]
     } else {
         &["source_bytes", "output_bytes"]
@@ -1146,45 +1568,46 @@ fn measure(
     let mut metrics = vec![
         Metric::share(
             "coverage.typed_values",
-            carried.len() as u64,
-            typed_total,
+            stats.carried,
+            stats.typed_total,
             "typed values",
         )
         .by(by)
         .from(seen),
         Metric::share(
             "coverage.scalars",
-            carried_of(&scalars),
-            total_of(&["string", "number", "boolean", "null", "datetime"]),
+            stats.scalars,
+            stats.scalar_total,
             "scalar values",
         )
         .by(by)
         .from(seen),
         Metric::share(
             "coverage.names",
-            carried_of(&names),
-            total_of(&["name"]),
+            stats.names,
+            stats.name_total,
             "member names",
         )
         .by(by)
         .from(seen),
         Metric::share(
             "coverage.containers",
-            carried_of(&holders),
-            total_of(&["map", "sequence"]),
+            stats.holders,
+            stats.holder_total,
             "containers",
         )
         .by(by)
         .from(seen),
     ];
-    if run.is_some() {
+    if produced {
         // Every source byte lies inside exactly one recorded lexical leaf.
-        let exact = exactly_once(&lexical);
+        let exact = stats.exact;
         let host_count = |universe: &str| {
-            a.units
-                .values()
-                .filter(|unit| unit.universe == universe)
-                .count() as u64
+            if universe == "syntax" {
+                stats.syntax
+            } else {
+                stats.host_typed
+            }
         };
         let part = |universe: &'static str, key: &str| {
             let (value, of) = (
@@ -1223,9 +1646,12 @@ fn measure(
                 .sum::<u64>()
         };
         let rule_of = |universe: &str| {
-            lost.iter()
-                .find(|entry| entry.universe == universe)
-                .and_then(|entry| entry.rule)
+            let mut rules = lost
+                .iter()
+                .filter(|entry| entry.universe == universe)
+                .map(|entry| entry.rule);
+            let first = rules.next()??;
+            rules.all(|rule| rule == Some(first)).then_some(first)
         };
         let other: u64 = lost
             .iter()
@@ -1240,7 +1666,7 @@ fn measure(
                 .with_rule(rule_of("lexical_trivia")),
             Part::count("spelling: source bytes", spelling("source_bytes"))
                 .with_rule(rule_of("source_bytes")),
-            Part::count("typed values", ended.len() as u64),
+            Part::count("typed values", stats.ended),
         ];
         if other > 0 {
             parts.push(Part::count("other units", other));
@@ -1248,7 +1674,7 @@ fn measure(
         metrics.push(
             Metric::count(
                 "loss.units",
-                lost.iter().map(|entry| entry.count).sum::<u64>() + ended.len() as u64,
+                lost.iter().map(|entry| entry.count).sum::<u64>() + stats.ended,
                 "units",
             )
             .by("producer")
@@ -1299,11 +1725,17 @@ fn measure(
             let mut runs = checked.unlisted.clone();
             runs.sort_by_key(|(start, end)| (std::cmp::Reverse(end - start), *start));
             for (start, end) in runs.into_iter().take(6) {
-                let text: String =
-                    String::from_utf8_lossy(&side.bytes[start as usize..end as usize])
-                        .chars()
-                        .map(|c| if c.is_control() { ' ' } else { c })
-                        .collect();
+                let range = usize::try_from(start)
+                    .map_err(|_overflow| Error::limit("unlisted start"))?
+                    ..usize::try_from(end).map_err(|_overflow| Error::limit("unlisted end"))?;
+                let text: String = String::from_utf8_lossy(
+                    side.bytes
+                        .get(range)
+                        .ok_or_else(|| Error::missing("unlisted span"))?,
+                )
+                .chars()
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .collect();
                 parts.push(Part::count(
                     format!("{name} list: unlisted at byte {start}: {text}"),
                     end - start,
@@ -1324,12 +1756,12 @@ fn measure(
         );
     }
     let both = ["source_bytes", "output_bytes"];
-    let native =
-        matches!((&a.index, &b.index), (Some(left), Some(right)) if left.comparable(right));
+    let native = (produced && a.index.is_none())
+        || matches!((&a.index, &b.index), (Some(left), Some(right)) if left.comparable(right));
     let mut value = Metric::share(
         "fidelity.value",
-        count(&leaves, "value"),
-        leaves.len() as u64,
+        stats.values,
+        stats.leaves,
         "names and scalars",
     )
     .from(&both)
@@ -1339,29 +1771,25 @@ fn measure(
         CANON_RELATION
     })
     .parts([
-        Part::share(
-            "scalar values",
-            count(&scalars, "value"),
-            scalars.len() as u64,
-        ),
-        Part::share("member names", count(&names, "value"), names.len() as u64),
+        Part::share("scalar values", stats.scalar_values, stats.scalar_links),
+        Part::share("member names", stats.name_values, stats.name_links),
     ]);
     if unchecked > 0 {
         value = value.state("unknown").reason(&format!(
             "{unchecked} carried values have no comparison between these two profiles in this build"
         ));
     }
-    let typed_from: &[&str] = if run.is_some() {
+    let typed_from: &[&str] = if produced {
         &["dispositions", "format_model"]
     } else {
         &["source_bytes", "output_bytes", "format_model"]
     };
-    let placed_from: &[&str] = if run.is_some() {
+    let placed_from: &[&str] = if produced {
         &["dispositions", "source_bytes", "output_bytes"]
     } else {
         &both
     };
-    let order_from: &[&str] = if run.is_some() {
+    let order_from: &[&str] = if produced {
         &["dispositions", "output_bytes"]
     } else {
         &both
@@ -1370,49 +1798,44 @@ fn measure(
         value,
         Metric::share(
             "fidelity.type",
-            count(&all, "class"),
-            links.len() as u64,
+            stats.classes,
+            stats.link_count,
             "typed values",
         )
         .from(typed_from)
         .parts(kind_pairs),
         Metric::share(
             "fidelity.structure",
-            count(&all, "address"),
-            links.len() as u64,
+            stats.addresses,
+            stats.link_count,
             "typed values",
         )
         .from(placed_from),
-        Metric::share(
-            "fidelity.order",
-            ordered,
-            carried_of(&holders),
-            "containers",
-        )
-        .from(order_from),
+        Metric::share("fidelity.order", stats.ordered, stats.holders, "containers")
+            .from(order_from),
         Metric::share(
             "fidelity.lexeme",
-            count(&leaves, "lexeme"),
-            leaves.len() as u64,
+            stats.lexemes,
+            stats.leaves,
             "names and scalars",
         )
         .from(&both),
         Metric::share(
             "bytes.source_carried",
-            lexeme_spans(a, false),
+            stats.source_bytes,
             source.bytes.len() as u64,
             "bytes",
         )
         .from(&both),
         Metric::share(
             "bytes.target_from_source",
-            lexeme_spans(b, true),
+            stats.output_bytes,
             output.bytes.len() as u64,
             "bytes",
         )
         .from(&both),
     ]);
-    let ruled: &[&str] = if run.is_some() {
+    let ruled: &[&str] = if produced {
         &["dispositions", "rule_table"]
     } else {
         &["source_bytes", "output_bytes", "rule_table"]
@@ -1426,24 +1849,15 @@ fn measure(
         metrics.extend(declared);
         table_caveats = undeclared;
     }
-    match table {
-        Some(table) => {
-            let unseen =
-                Metric::count("exercise.undeclared", undeclared.len() as u64, "kind pairs")
-                    .from(ruled)
-                    .parts(undeclared.iter().map(|(from, to)| {
-                        Part::count(
-                            format!("{from} → {to}"),
-                            links
-                                .iter()
-                                .filter(|link| {
-                                    a.kind(link.from as usize) == *from
-                                        && b.kind(link.to as usize) == *to
-                                })
-                                .count() as u64,
-                        )
-                    }));
-            let exercised = match (own, claims) {
+    if let Some(table) = table {
+        let unseen = Metric::count("exercise.undeclared", undeclared.len() as u64, "kind pairs")
+            .from(ruled)
+            .parts(
+                undeclared
+                    .iter()
+                    .map(|((from, to), count)| Part::count(format!("{from} → {to}"), *count)),
+            );
+        let exercised = match (own, claims) {
                 (false, _) => table::exercise(table, &fired, "input", ruled),
                 // The candidate says which rule each element followed; the host counted only the claims that fit what it sees.
                 (true, Some(_)) => {
@@ -1457,15 +1871,13 @@ fn measure(
                 }
                 (true, None) => Metric::unsupported("exercise.rules", "the candidate supplied no rule trace: which rule each element followed is not recorded, and the host does not guess it").from(&["rule_table"]),
             };
-            metrics.extend([exercised.step(step_id).adapter(&table.id), unseen]);
-        }
-        None => {
-            let reason = frame.no_table();
-            metrics.extend([
-                Metric::unsupported("exercise.rules", &reason).from(&["rule_table"]),
-                Metric::unsupported("exercise.undeclared", &reason).from(&["rule_table"]),
-            ]);
-        }
+        metrics.extend([exercised.step(step_id).adapter(&table.id), unseen]);
+    } else {
+        let reason = frame.no_table();
+        metrics.extend([
+            Metric::unsupported("exercise.rules", &reason).from(&["rule_table"]),
+            Metric::unsupported("exercise.undeclared", &reason).from(&["rule_table"]),
+        ]);
     }
     metrics.extend([
         Metric::count("size.source_bytes", source.bytes.len() as u64, "bytes")
@@ -1491,6 +1903,8 @@ fn measure(
                     .map(|entry| Part::count(entry.role.clone(), entry.bytes)),
             ),
         );
+    }
+    if produced {
         metrics.push(
             Metric::count("size.units", records, "units")
                 .by("producer")
@@ -1529,15 +1943,7 @@ fn measure(
         .collect();
     // The trace step: table rules in table order, then what this run did outside any rule.
     let mut rules = table.map_or_else(Vec::new, |table| table::trace_rules(table, &fired));
-    for (from, to) in &extra {
-        let count = links
-            .iter()
-            .filter(|link| {
-                link.rule as usize >= rule_count
-                    && a.kind(link.from as usize) == *from
-                    && b.kind(link.to as usize) == *to
-            })
-            .count() as u64;
+    for ((from, to), count) in &extra {
         rules.push(trace::Rule {
             label: clip(&format!("{from} → {to}"), 48),
             effect: "mapped".to_owned(),
@@ -1545,7 +1951,7 @@ fn measure(
             source_kind: Some(from.clone()),
             target_kind: Some(to.clone()),
             general: Some(clip(
-                if undeclared.contains(&(from.clone(), to.clone())) {
+                if undeclared.contains_key(&(from.clone(), to.clone())) {
                     "undeclared: no rule of the table covers this pair"
                 } else if table.is_some() {
                     "observed: no claim of the rule trace covers it"
@@ -1554,7 +1960,7 @@ fn measure(
                 },
                 48,
             )),
-            count,
+            count: *count,
             ..trace::Rule::default()
         });
     }
@@ -1581,7 +1987,7 @@ fn measure(
         state: entry.state.to_owned(),
         rule: entry.rule.map(|rule| rule as u64),
         count: entry.count,
-        bytes: if entry.universe == "source_bytes" && run.is_some() {
+        bytes: if entry.universe == "source_bytes" && produced {
             Some(source.bytes.len() as u64)
         } else {
             entry.bytes
@@ -1591,8 +1997,8 @@ fn measure(
         ..Terminal::default()
     }));
     let starts: Vec<Terminal> = started.iter().map(|(universe, count)| Terminal { units: Some(Units { universe: universe.clone(), label: match universe.as_str() { "syntax" => "syntax".to_owned(), "lexical_trivia" => "lexical units".to_owned(), "source_bytes" => "target bytes".to_owned(), other => clip(&universe_words(other), 48) } }),
-        state: if run.is_some() { "normalized" } else { "generated" }.to_owned(), rule: None, count: *count,
-        reason: Some(if run.is_some() { "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element." } else { "Units of the target outside its typed values, counted by the host; pair mode has no provenance record." }.to_owned()), ..Terminal::default() }).collect();
+        state: if produced { "normalized" } else { "generated" }.to_owned(), rule: None, count: *count,
+        reason: Some(if produced { "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element." } else { "Units of the target outside its typed values, counted by the host; pair mode has no provenance record." }.to_owned()), ..Terminal::default() }).collect();
     let listed = a.supplied.as_ref().map(|who| clip(&format!("The source elements are a list supplied by {who}; no parser of this build read the artifact."), 200));
     let step = trace::Step {
         id: step_id.to_owned(),
@@ -1603,19 +2009,19 @@ fn measure(
         adapter: frame.adapter().to_owned(),
         scope: trace::Scope {
             universe: "typed_values".to_owned(),
-            measured: carried.len() as u64 + ended.len() as u64,
-            outside: a.layer.elements.len() as u64 - carried.len() as u64 - ended.len() as u64,
+            measured: stats.carried + stats.ended,
+            outside: a.layer.totals.elements - stats.carried - stats.ended,
             reason: listed,
         },
         totals: trace::StepTotals {
-            links: links.len() as u64,
-            carried: carried.len() as u64,
+            links: stats.link_count,
+            carried: stats.carried,
             ended: ends.iter().map(|end| end.count).sum(),
             started: starts.iter().map(|start| start.count).sum(),
         },
         rules,
         links,
-        bundles: None,
+        bundles: stats.bundles,
         ends,
         starts,
         evidence: evidence
@@ -1626,16 +2032,16 @@ fn measure(
     };
     // A host reading uses this build's parser, which what produced the pair may share; a list is the caller's own.
     let mut caveats = vec!["single_input"];
-    if run.is_some() || claims.is_some() {
+    if produced || claims.is_some() {
         caveats.push("producer_asserted_mapping");
     }
-    if a.index.is_some() || b.index.is_some() {
+    if produced || a.index.is_some() || b.index.is_some() {
         caveats.push("correlated_parser");
     }
     caveats.push("no_independent_oracle");
     // Without the conversion's own records a link is the element at the same address: a value its conversion moved to
     // another address reads as ended there and another as carried in its place.
-    if run.is_none()
+    if !produced
         && [frame.source.host(), target.host()]
             .into_iter()
             .flatten()
@@ -1655,17 +2061,7 @@ fn measure(
     {
         caveats.push("opaque_not_validated");
     }
-    // A ReqIF side that is a fragment of a tool's model says how many of its references name nothing it holds: the
-    // source's count, or where the source states none, the target's (a written fragment holds the source's references).
-    #[cfg(feature = "reqif")]
-    let unresolved: usize = [(frame.source.host(), a.bytes), (target.host(), b.bytes)]
-        .into_iter()
-        .filter(|(profile, _)| *profile == Some(crate::Profile::Reqif))
-        .map(|(_, bytes)| crate::reqif::unresolved_references(bytes, limits, cancel).unwrap_or(0))
-        .find(|count| *count > 0)
-        .unwrap_or(0);
-    #[cfg(not(feature = "reqif"))]
-    let unresolved = 0usize;
+    let unresolved = stats.unresolved;
     let counted = (unresolved > 0).then(|| format!("{UNRESOLVED}{unresolved}"));
     if let Some(counted) = &counted {
         caveats.push(counted.as_str());
@@ -1684,10 +2080,12 @@ fn measure(
         .map(|(_, side)| {
             side.paths
                 .iter()
-                .zip(&side.layer.elements)
-                .filter(|(path, element)| {
+                .enumerate()
+                .filter(|(at, path)| {
                     path.last().is_some_and(|kind| kind == "opaque")
-                        && element.text.as_deref().is_some_and(crate::rst::is_include)
+                        && side.text(*at).is_some_and(|bytes| {
+                            crate::rst::is_include(&clip(&String::from_utf8_lossy(bytes), 48))
+                        })
                 })
                 .count()
         })
@@ -1712,8 +2110,8 @@ fn measure(
         disposition: "completed".to_owned(),
         conversion: frame.conversion.map(str::to_owned),
         implementation,
-        inputs: vec![artifact(source, "source")],
-        output: Some(artifact(output, "output")),
+        inputs: vec![artifact(source, "source", Some(&a.layer.artifact.sha256))],
+        output: Some(artifact(output, "output", Some(&b.layer.artifact.sha256))),
         evidence,
         measured: MeasuredOver {
             universe: "typed_values".to_owned(),
@@ -1745,6 +2143,140 @@ fn measure(
             .and_then(|pair| pair.table)
             .map(|table| table.value.clone()),
     })
+}
+
+/// Measure the ordered, one-to-one mapping of a JSON normalization. The writer
+/// preserves every kind, member, number token and position. Check both readings
+/// together and retain only the requested trace listing, not two address indexes.
+/// The second result says whether the writer sampled links or folded groups.
+/// # Errors
+/// Refuses unreadable or unequal typed values, or a population outside the budget.
+pub fn normalized_json(
+    subject: &Subject<'_>,
+    observation: Option<&Observation>,
+    listing: Option<usize>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<(Measured, bool)> {
+    let target = subject
+        .target
+        .as_ref()
+        .ok_or_else(|| Error::missing("normalized JSON output"))?;
+    if subject.source.profile != crate::Profile::Json
+        || target.profile != crate::Profile::Json
+        || subject.conversion != "same-profile"
+    {
+        return Err(Error::invalid(
+            "measure_subject",
+            "expected JSON normalization",
+        ));
+    }
+    let table = Table::of(&crate::rules::JSON_FORMAT);
+    let frame = Frame {
+        id: subject.id,
+        label: subject.label,
+        operation: subject.operation,
+        conversion: Some(subject.conversion),
+        source: PairSide::of(&subject.source),
+        target: Some(PairSide::of(target)),
+        table: Some(&table),
+        pair: None,
+    };
+    aligned::measure(&frame, &table, listing, observation, limits, cancel)
+}
+mod aligned;
+
+#[test]
+fn folding_without_link_loss_agrees_with_a_full_address_join() -> Result<()> {
+    use crate::{Context, Profile::Json, measure::laws};
+    use regen_core::NeverCancel;
+    let limits = Limits::bounded();
+    let context = Context::default();
+    let arrays = ["[{},{},{},{},{}]"; 200].join(",");
+    let data = format!("[{arrays}]");
+    let input = data.as_bytes();
+    let convert = |trace| {
+        Observation::convert(
+            "same-profile",
+            trace,
+            Json,
+            Json,
+            input,
+            &context,
+            &limits,
+            &NeverCancel,
+        )
+    };
+    let streamed = convert(Some(true))?;
+    let source = Bound {
+        layer: "input",
+        artifact: "input",
+        label: "Input",
+        role: "source",
+        rank: 0,
+        lane: 0,
+        profile: Json,
+        media_type: "application/json",
+        bytes: input,
+    };
+    let subject = Subject {
+        id: "normalize",
+        label: "Normalize",
+        operation: "serialize",
+        conversion: "same-profile",
+        source,
+        target: Some(Bound {
+            layer: "output",
+            artifact: "result.json",
+            label: "Output",
+            role: "target",
+            rank: 1,
+            bytes: &streamed.output,
+            ..source
+        }),
+        target_profile: None,
+    };
+    let (sample, sampled) =
+        normalized_json(&subject, Some(&streamed), Some(2048), &limits, &NeverCancel)?;
+    let full = observed(&subject, &convert(None)?, &context, &limits, &NeverCancel)?;
+    let unlisted = convert(Some(false))?;
+    #[cfg(debug_assertions)]
+    let before = passes();
+    let counts = observed(&subject, &unlisted, &context, &limits, &NeverCancel)?;
+    #[cfg(debug_assertions)]
+    assert_eq!(passes() - before, 1);
+    assert_eq!(counts.record, full.record);
+    assert_eq!(sample.record, full.record);
+    let joined = trace::Trace::assemble(
+        "JSON",
+        "",
+        None,
+        vec![
+            full.source,
+            full.target.ok_or_else(|| Error::missing("target"))?,
+        ],
+        vec![full.step],
+    )?;
+    let reduced = trace::reduce(&joined, 2048, trace::DEFAULT_PER_STRATUM)?;
+    assert!(sampled && reduced.listing.mode == "sampled");
+    assert_eq!(Some(&sample.source), reduced.layers.first());
+    assert_eq!(Some(&sample.step), reduced.steps.first());
+    let layers = ["input", "output"];
+    let from = ["source_bytes", "output_bytes"];
+    assert_eq!(
+        laws::normalization_results(false, true, true, subject.id, layers, &from),
+        laws::normalization(
+            Json,
+            input,
+            &streamed.output,
+            subject.id,
+            layers,
+            &from,
+            &limits,
+            &NeverCancel
+        )?
+    );
+    Ok(())
 }
 
 const NOT_WRITTEN: &str =
@@ -1869,7 +2401,7 @@ fn refuse(
             disposition: refused.disposition.to_owned(),
             conversion: subject.conversion.map(str::to_owned),
             implementation: None,
-            inputs: vec![artifact(&subject.source, "source")],
+            inputs: vec![artifact(&subject.source, "source", None)],
             output: None,
             evidence: retained.clone(),
             measured: MeasuredOver {
@@ -1922,159 +2454,167 @@ fn refuse(
         "bytes",
     )
     .from(&["source_bytes"]);
-    let read = reading(&subject.source, context, grouped, limits, cancel, |a| {
-        let total = a.layer.elements.len();
-        // The innermost value that starts at the refusal's byte offset.
-        // A refusal about a name (an item's key, an attribute's name) is located at that name where no value starts there.
-        let starts = |element: &usize, offset: u64| {
-            a.layer.elements[*element]
-                .span
-                .is_some_and(|span| span.start == offset)
-        };
-        let stopped = refused.offset.and_then(|offset| {
-            (0..total)
-                .rev()
-                .find(|element| {
-                    a.layer.elements[*element].role == "value" && starts(element, offset)
-                })
-                .or_else(|| (0..total).rev().find(|element| starts(element, offset)))
-        });
-        let mut kinds: Vec<KindRow> = Vec::new();
-        for element in 0..total {
-            let kind = a.kind(element);
-            let at = kinds
-                .iter()
-                .position(|row| row.kind == kind)
-                .unwrap_or_else(|| {
-                    kinds.push(KindRow {
-                        kind: kind.clone(),
-                        class: a.class(element).to_owned(),
-                        universe: "typed_values".to_owned(),
-                        ..KindRow::default()
-                    });
-                    kinds.len() - 1
-                });
-            kinds[at].add(if Some(element) == stopped {
-                "failed"
-            } else {
-                "unknown"
-            });
-        }
-        let ends: Vec<Terminal> = stopped
-            .iter()
-            .map(|element| Terminal {
-                element: Some(*element as u64),
-                state: if unsupported { "refused" } else { "failed" }.to_owned(),
-                rule: rule.map(|rule| rule as u64),
-                count: 1,
-                reason: Some(clip(refused.message, 200)),
-                code: Some(refused.code.to_owned()),
-                ..Terminal::default()
-            })
-            .chain(
+    let read = reading(
+        &subject.source,
+        context,
+        grouped,
+        true,
+        limits,
+        cancel,
+        |a| {
+            let total = a.layer.elements.len();
+            // The innermost value that starts at the refusal's byte offset.
+            // A refusal about a name (an item's key, an attribute's name) is located at that name where no value starts there.
+            let starts = |element: &usize, offset: u64| {
+                a.layer.elements[*element]
+                    .span
+                    .is_some_and(|span| span.start == offset)
+            };
+            let stopped = refused.offset.and_then(|offset| {
                 (0..total)
-                    .filter(|element| Some(*element) != stopped)
-                    .map(|element| Terminal {
-                        element: Some(element as u64),
-                        state: "not_written".to_owned(),
-                        rule: None,
-                        count: 1,
-                        reason: Some(NOT_WRITTEN.to_owned()),
-                        ..Terminal::default()
-                    }),
-            )
-            .collect();
-        let mut metrics = vec![
-            Metric::share("coverage.typed_values", 0, total as u64, "typed values").from(seen),
-        ];
-        if unsupported {
-            metrics.extend([
-                Metric::share(
-                    "refusal.declared",
-                    u64::from(rule.is_some()),
-                    1,
-                    "refusal codes",
-                )
-                .from(&with("rule_table")),
-                Metric::share("refusal.no_output", 1, 1, "refused runs").from(&["refusal"]),
-                Metric::share(
-                    "refusal.located",
-                    u64::from(stopped.is_some()),
-                    1,
-                    "refusals",
-                )
-                .from(seen),
-                Metric::count(
-                    "refusal.unwritten",
-                    total as u64 - u64::from(stopped.is_some()),
-                    "typed values",
-                )
-                .from(seen),
-            ]);
-            match (&table, rule) {
-                (Some(table), Some(rule)) => metrics.push(
-                    Metric::share("exercise.rules", 1, table.rules.len() as u64, "rules")
-                        .from(&with("rule_table"))
-                        .step(subject.id)
-                        .adapter(&table.id)
-                        .rule(rule),
-                ),
-                (Some(table), None) => metrics.extend([
-                    Metric::share("exercise.rules", 0, table.rules.len() as u64, "rules")
-                        .from(&with("rule_table"))
-                        .step(subject.id)
-                        .adapter(&table.id),
-                    Metric::count("exercise.undeclared", 1, "refusal codes")
-                        .from(&with("rule_table"))
-                        .parts([Part::count(format!("refused: {}", refused.code), 1)]),
-                ]),
-                (None, _) => metrics.push(
-                    Metric::unsupported("exercise.rules", &subject.no_table())
-                        .from(&["rule_table"]),
-                ),
-            }
-        }
-        metrics.push(size.clone());
-        let mut rules = table
-            .as_ref()
-            .map_or_else(Vec::new, |table| table::trace_rules(table, &fired));
-        if rules.is_empty() {
-            rules.push(trace::Rule {
-                label: clip(&format!("stopped: {}", refused.code), 48),
-                effect: "refused".to_owned(),
-                basis: "run".to_owned(),
-                code: Some(refused.code.to_owned()),
-                ..trace::Rule::default()
+                    .rev()
+                    .find(|element| {
+                        a.layer.elements[*element].role == "value" && starts(element, offset)
+                    })
+                    .or_else(|| (0..total).rev().find(|element| starts(element, offset)))
             });
-        }
-        let step = trace::Step {
-            id: subject.id.to_owned(),
-            label: clip(subject.label, 14),
-            disposition: refused.disposition.to_owned(),
-            sources: vec![subject.source.layer.to_owned()],
-            target: None,
-            adapter: subject.adapter().to_owned(),
-            scope: trace::Scope {
-                universe: "typed_values".to_owned(),
-                measured: total as u64,
-                outside: 0,
-                reason: None,
-            },
-            rules,
-            links: Vec::new(),
-            bundles: None,
-            totals: trace::StepTotals {
-                links: 0,
-                carried: 0,
-                ended: ends.len() as u64,
-                started: 0,
-            },
-            ends,
-            starts: Vec::new(),
-            evidence: evidence.clone(),
-        };
-        Ok((metrics, kinds, step, a.layer.clone()))
-    });
+            let mut kinds: Vec<KindRow> = Vec::new();
+            for element in 0..total {
+                let kind = a.kind(element);
+                let at = kinds
+                    .iter()
+                    .position(|row| row.kind == kind)
+                    .unwrap_or_else(|| {
+                        kinds.push(KindRow {
+                            kind: kind.clone(),
+                            class: a.class(element).to_owned(),
+                            universe: "typed_values".to_owned(),
+                            ..KindRow::default()
+                        });
+                        kinds.len() - 1
+                    });
+                kinds[at].add(if Some(element) == stopped {
+                    "failed"
+                } else {
+                    "unknown"
+                });
+            }
+            let ends: Vec<Terminal> = stopped
+                .iter()
+                .map(|element| Terminal {
+                    element: Some(*element as u64),
+                    state: if unsupported { "refused" } else { "failed" }.to_owned(),
+                    rule: rule.map(|rule| rule as u64),
+                    count: 1,
+                    reason: Some(clip(refused.message, 200)),
+                    code: Some(refused.code.to_owned()),
+                    ..Terminal::default()
+                })
+                .chain(
+                    (0..total)
+                        .filter(|element| Some(*element) != stopped)
+                        .map(|element| Terminal {
+                            element: Some(element as u64),
+                            state: "not_written".to_owned(),
+                            rule: None,
+                            count: 1,
+                            reason: Some(NOT_WRITTEN.to_owned()),
+                            ..Terminal::default()
+                        }),
+                )
+                .collect();
+            let mut metrics = vec![
+                Metric::share("coverage.typed_values", 0, total as u64, "typed values").from(seen),
+            ];
+            if unsupported {
+                metrics.extend([
+                    Metric::share(
+                        "refusal.declared",
+                        u64::from(rule.is_some()),
+                        1,
+                        "refusal codes",
+                    )
+                    .from(&with("rule_table")),
+                    Metric::share("refusal.no_output", 1, 1, "refused runs").from(&["refusal"]),
+                    Metric::share(
+                        "refusal.located",
+                        u64::from(stopped.is_some()),
+                        1,
+                        "refusals",
+                    )
+                    .from(seen),
+                    Metric::count(
+                        "refusal.unwritten",
+                        total as u64 - u64::from(stopped.is_some()),
+                        "typed values",
+                    )
+                    .from(seen),
+                ]);
+                match (&table, rule) {
+                    (Some(table), Some(rule)) => metrics.push(
+                        Metric::share("exercise.rules", 1, table.rules.len() as u64, "rules")
+                            .from(&with("rule_table"))
+                            .step(subject.id)
+                            .adapter(&table.id)
+                            .rule(rule),
+                    ),
+                    (Some(table), None) => metrics.extend([
+                        Metric::share("exercise.rules", 0, table.rules.len() as u64, "rules")
+                            .from(&with("rule_table"))
+                            .step(subject.id)
+                            .adapter(&table.id),
+                        Metric::count("exercise.undeclared", 1, "refusal codes")
+                            .from(&with("rule_table"))
+                            .parts([Part::count(format!("refused: {}", refused.code), 1)]),
+                    ]),
+                    (None, _) => metrics.push(
+                        Metric::unsupported("exercise.rules", &subject.no_table())
+                            .from(&["rule_table"]),
+                    ),
+                }
+            }
+            metrics.push(size.clone());
+            let mut rules = table
+                .as_ref()
+                .map_or_else(Vec::new, |table| table::trace_rules(table, &fired));
+            if rules.is_empty() {
+                rules.push(trace::Rule {
+                    label: clip(&format!("stopped: {}", refused.code), 48),
+                    effect: "refused".to_owned(),
+                    basis: "run".to_owned(),
+                    code: Some(refused.code.to_owned()),
+                    ..trace::Rule::default()
+                });
+            }
+            let step = trace::Step {
+                id: subject.id.to_owned(),
+                label: clip(subject.label, 14),
+                disposition: refused.disposition.to_owned(),
+                sources: vec![subject.source.layer.to_owned()],
+                target: None,
+                adapter: subject.adapter().to_owned(),
+                scope: trace::Scope {
+                    universe: "typed_values".to_owned(),
+                    measured: total as u64,
+                    outside: 0,
+                    reason: None,
+                },
+                rules,
+                links: Vec::new(),
+                bundles: None,
+                totals: trace::StepTotals {
+                    links: 0,
+                    carried: 0,
+                    ended: ends.len() as u64,
+                    started: 0,
+                },
+                ends,
+                starts: Vec::new(),
+                evidence: evidence.clone(),
+            };
+            Ok((metrics, kinds, step, a.layer.clone()))
+        },
+    );
     match read {
         Ok((metrics, kinds, step, layer)) => Ok(Measured {
             record: base(
@@ -2093,10 +2633,12 @@ fn refuse(
             fired,
             table: own,
         }),
-        // Input its own format rejects has no elements to count: the record states the outcome and the size.
+        // An unreadable or over-budget source has no elements to count.
         Err(error)
             if error.disposition == Disposition::InvalidInput
-                || error.disposition == Disposition::Unsupported =>
+                || error.disposition == Disposition::Unsupported
+                || error.disposition == Disposition::LimitExceeded
+                    && refused.disposition == "limit_exceeded" =>
         {
             let layer = trace::Layer {
                 id: subject.source.layer.to_owned(),

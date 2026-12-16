@@ -415,6 +415,29 @@ fn validate_svg(
         },
     )?;
     let root = root.ok_or_else(|| invalid("scene requires an SVG root"))?;
+    let canvas = if derived {
+        // Embedded icons have no scene coordinates or authored canvas contract.
+        [0.0; 4]
+    } else {
+        scene_canvas(root, svg)?
+    };
+    for reference in references {
+        if !ids.contains_key(reference) {
+            return Err(invalid("unresolved local scene reference"));
+        }
+    }
+    expanded(
+        document.tree(),
+        &ids,
+        0,
+        &mut 0,
+        limits.expansion_nodes.min(16384),
+        cancel,
+    )?;
+    Ok(canvas)
+}
+
+fn scene_canvas(root: &DomNode, svg: &str) -> Result<[f64; 4]> {
     let mut coordinates = attribute(root, "viewBox")
         .ok_or_else(|| invalid("scene requires its original viewBox"))?
         .split(|c: char| c.is_ascii_whitespace() || c == ',')
@@ -433,70 +456,93 @@ fn validate_svg(
         || canvas[3] <= 0.0
         || canvas[2] > 10000.0
         || canvas[3] > 10000.0
+        || coordinates.next().is_some()
     {
-        return Err(invalid("invalid scene viewBox"));
-    }
-    if coordinates.next().is_some() {
         return Err(invalid("invalid scene viewBox"));
     }
     if !svg.trim_start().starts_with("<svg") || !svg.trim_end().ends_with("</svg>") {
         return Err(invalid("scene must be a standalone SVG"));
     }
-    for reference in references {
-        if !ids.contains_key(reference) {
-            return Err(invalid("unresolved local scene reference"));
-        }
-    }
-    expanded(
-        document.tree(),
-        &ids,
-        0,
-        &mut 0,
-        limits.expansion_nodes.min(16384),
-        cancel,
-    )?;
     Ok(canvas)
 }
 
-/// Re-admit embedded image bytes at the static-site resource boundary. Merely
-/// carrying a component marker never makes a caller's URI trusted.
 #[cfg(any(feature = "site", test))]
 pub(crate) fn image_uri(uri: &str, limits: &Limits, cancel: &dyn Cancellation) -> Result<()> {
-    let encoded = uri
-        .strip_prefix("data:image/svg+xml,")
-        .ok_or_else(|| invalid("unsupported embedded image encoding"))?;
-    if encoded.len() > (524288 + 1024) * 3 {
-        return Err(Error::limit("embedded static SVG encoding"));
+    let (header, data) = uri
+        .split_once(',')
+        .ok_or_else(|| invalid("missing image data"))?;
+    let svg = matches!(header, "data:image/svg+xml" | "data:image/svg+xml;base64");
+    if !svg
+        && !matches!(
+            header,
+            "data:image/png;base64" | "data:image/jpeg;base64" | "data:image/webp;base64"
+        )
+    {
+        return Err(invalid(
+            "use a static SVG or base64 PNG, JPEG or WebP image",
+        ));
     }
-    let mut bytes = Vec::with_capacity(encoded.len().min(524288 + 1024));
-    let mut input = encoded.bytes();
-    while let Some(byte) = input.next() {
-        crate::check(cancel)?;
-        let byte = if byte == b'%' {
-            let hex = |b: u8| (b as char).to_digit(16).map(|v| v as u8);
-            let high = input
-                .next()
-                .and_then(hex)
-                .ok_or_else(|| invalid("malformed embedded SVG encoding"))?;
-            let low = input
-                .next()
-                .and_then(hex)
-                .ok_or_else(|| invalid("malformed embedded SVG encoding"))?;
-            high * 16 + low
-        } else if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            byte
-        } else {
-            return Err(invalid("embedded SVG requires closed percent encoding"));
-        };
-        if bytes.len() >= 524288 + 1024
-            || bytes.len() as u64 >= limits.input_resource_bytes.min(limits.memory_bytes / 32)
-        {
-            return Err(Error::limit("embedded static SVG bytes"));
+    if data.is_empty()
+        || data.len() as u64 > limits.input_resource_bytes.min(limits.memory_bytes / 32)
+    {
+        return Err(Error::limit("embedded image bytes"));
+    }
+    let mut bytes = Vec::with_capacity(if svg { data.len() } else { 0 });
+    if header.ends_with(";base64") {
+        let fail = || invalid("malformed base64 image");
+        let body = data.trim_end_matches('=');
+        if !data.len().is_multiple_of(4) || data.len() - body.len() > 2 {
+            return Err(fail());
         }
-        bytes.push(byte);
+        let (mut bits, mut count) = (0u16, 0);
+        for c in body.bytes() {
+            crate::check(cancel)?;
+            let n = match c {
+                b'A'..=b'Z' => c - b'A',
+                b'a'..=b'z' => c - b'a' + 26,
+                b'0'..=b'9' => c - b'0' + 52,
+                b'+' => 62,
+                b'/' => 63,
+                _ => return Err(fail()),
+            };
+            bits = bits << 6 | u16::from(n);
+            count += 6;
+            if count >= 8 {
+                count -= 8;
+                if svg {
+                    bytes.push((bits >> count).to_le_bytes()[0]);
+                }
+                bits &= (1 << count) - 1;
+            }
+        }
+        if bits != 0 {
+            return Err(fail());
+        }
+    } else {
+        let mut input = data.bytes();
+        while let Some(byte) = input.next() {
+            crate::check(cancel)?;
+            if byte == b'%' {
+                let mut digit = || {
+                    input
+                        .next()
+                        .and_then(|c| char::from(c).to_digit(16))
+                        .ok_or_else(|| invalid("malformed SVG encoding"))
+                };
+                bytes.push((digit()? * 16 + digit()?).to_le_bytes()[0]);
+            } else if byte.is_ascii_graphic() && !matches!(byte, b'<' | b'>' | b'#' | b'\\') {
+                bytes.push(byte);
+            } else {
+                return Err(invalid("percent-encode SVG markup"));
+            }
+        }
     }
-    let svg = std::str::from_utf8(&bytes).map_err(|_| invalid("embedded SVG is not UTF-8"))?;
-    validate_svg(svg, limits, cancel, true)?;
+    if svg {
+        let svg = std::str::from_utf8(&bytes).map_err(|_| invalid("embedded SVG is not UTF-8"))?;
+        let mut available = *limits;
+        available.memory_bytes -= bytes.capacity() as u64;
+        validate_svg(svg, &available, cancel, true)?;
+    }
     Ok(())
 }
 

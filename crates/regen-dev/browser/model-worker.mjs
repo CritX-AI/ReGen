@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Dedicated single-flight transport. No model semantics, credentials, or write replay.
-import { DEFAULT_CAPACITY, capacityProfile as selectCapacity } from '../../regen-state/browser/bundle.mjs';
-const CONTROL = 1048576;
-const fields = ['model', 'state_schema', 'command_schema', 'projection_schema', 'snapshot_schema',
-  'source', 'toolchain', 'native_provider', 'wasm_module', 'numeric_policy', 'dependency_inventory'];
+import { DEFAULT_CAPACITY, capacityProfile as selectCapacity, admitModel } from '../../regen-state/browser/bundle.mjs';
+const DEADLINE_MS = 5000;
 function assert(ok, message) { if (!ok) throw new Error(message); }
 function closed(value, keys) {
   assert(value && typeof value === 'object' && !Array.isArray(value)
@@ -23,46 +21,26 @@ function moduleURL(value) {
   return url.href;
 }
 function error(code) { const e = new Error(`model worker ${code}`); e.code = code; return e; }
-function admission(identityBytes, identityArtifact, observations, copy, profile) {
-  bytes(identityBytes, CONTROL);
-  assert(observations instanceof Map && observations.size === fields.length, 'complete worker observations');
-  const identity = identityArtifact;
-  // Bound and close metadata before allocating its transport snapshot.
-  closed(identity, ['id', 'role', 'media_type', 'profile', 'bytes', 'sha256', 'display_name']);
-  closed(identity.profile, ['id', 'version', 'sha256']);
-  const string = (value, max) => assert(typeof value === 'string' && value.length <= max, 'worker metadata bound');
-  string(identity.id, 128); string(identity.role, 128); string(identity.media_type, 128);
-  string(identity.sha256, 64); string(identity.profile.id, 128); string(identity.profile.version, 64); string(identity.profile.sha256, 64);
-  assert(identity.display_name === null || typeof identity.display_name === 'string' && identity.display_name.length <= 512, 'worker display name');
-  counter(identity.bytes); assert(identity.bytes === identityBytes.length, 'worker identity length');
-  let total = identityBytes.length; const observed = new Map();
-  for (const field of fields) {
-    const item = observations.get(field); closed(item, ['binding', 'bytes']); bytes(item.bytes, profile.id === DEFAULT_CAPACITY ? profile.observations_bytes : profile.resource_bytes);
-    total += item.bytes.length; assert(total <= profile.observations_bytes, 'worker aggregate observation bound');
-    const binding = item.binding;
-    if (['source', 'wasm_module', 'dependency_inventory'].includes(field)) {
-      closed(binding, ['sha256', 'bytes']); counter(binding.bytes); assert(binding.bytes === item.bytes.length, 'worker observed length');
-    } else { closed(binding, ['id', 'version', 'sha256']); string(binding.id, 128); string(binding.version, 64); }
-    string(binding.sha256, 64);
-    observed.set(field, { binding: structuredClone(binding), bytes: copy ? item.bytes.slice() : item.bytes });
-  }
-  return { identityBytes: copy ? identityBytes.slice() : identityBytes, identityArtifact: structuredClone(identity), observations: observed };
-}
 export class ModelWorker {
   #worker; #pending; #capacity; #next = 0; #ready = false; #closed = false; #eligible = false;
   get actionEligible() { return this.#ready && this.#eligible && !this.#closed; }
-  static async openObserved(identityBytes, identityArtifact, observations, { workerURL, hostURL, signal, capacityProfile = DEFAULT_CAPACITY } = {}) {
+  static async open(identity, observations, { workerURL, hostURL, signal, capacityProfile = DEFAULT_CAPACITY } = {}) {
     const profile = selectCapacity(capacityProfile);
     assert(!signal?.aborted, 'worker opening cancelled');
     const locator = moduleURL(workerURL), host = moduleURL(hostURL);
-    const payload = admission(identityBytes, identityArtifact, observations, true, profile);
+    admitModel(identity, observations, profile);
+    const snapshot = new Map(), transfer = [];
+    for (const [key, item] of observations) {
+      const bytes = new Uint8Array(item.bytes);
+      snapshot.set(key, { binding: item.binding, bytes });
+      transfer.push(bytes.buffer);
+    }
     const client = new ModelWorker(); client.#capacity = profile;
     client.#worker = new Worker(locator, { type: 'module', name: 'regen-model' });
     client.#worker.onmessage = event => client.#receive(event.data);
     client.#worker.onerror = event => { event.preventDefault(); client.#stop('worker_failure'); };
     client.#worker.onmessageerror = () => client.#stop('message_failure');
-    const transfer = [payload.identityBytes.buffer, ...[...payload.observations.values()].map(o => o.bytes.buffer)];
-    await client.#request({ kind: 'open', hostURL: host, capacityProfile: profile.id, ...payload }, transfer, signal, 0);
+    await client.#request({ kind: 'open', hostURL: host, capacityProfile: profile.id, identity, observations: snapshot }, transfer, signal, 0);
     client.#ready = true; client.#eligible = true; return client;
   }
   call(operation, bundle, { capacity = this.#capacity.bundle_bytes, editGeneration = 0, signal } = {}) {
@@ -81,7 +59,7 @@ export class ModelWorker {
     return new Promise((resolve, reject) => {
       const started = performance.now();
       const abort = () => this.#stop('cancelled');
-      const timer = setTimeout(() => this.#stop('deadline'), this.#capacity.deadline_ms);
+      const timer = setTimeout(() => this.#stop('deadline'), DEADLINE_MS);
       this.#pending = { ticket, editGeneration, capacity: payload.capacity, resolve, reject, timer, signal, abort, started };
       signal?.addEventListener('abort', abort, { once: true });
       try { this.#worker.postMessage({ ...payload, ticket, editGeneration }, transfer); }
@@ -93,7 +71,7 @@ export class ModelWorker {
     if (this.#closed) return; // A terminated worker's queued response cannot restore eligibility.
     try {
       assert(pending, 'unsolicited worker response');
-      if (performance.now() - pending.started >= this.#capacity.deadline_ms) { this.#stop('deadline'); return; }
+      if (performance.now() - pending.started >= DEADLINE_MS) { this.#stop('deadline'); return; }
       closed(message, message?.kind === 'opened' ? ['kind', 'ticket', 'editGeneration']
         : message?.kind === 'result' ? ['kind', 'ticket', 'editGeneration', 'result', 'eligible']
           : ['kind', 'ticket', 'editGeneration', 'code']);
@@ -141,11 +119,10 @@ if (typeof DedicatedWorkerGlobalScope !== 'undefined' && globalThis instanceof D
       assert(m.kind === (opened ? 'call' : 'open'), 'worker phase');
       busy = true;
       if (m.kind === 'open') {
-        closed(m, ['kind', 'ticket', 'editGeneration', 'hostURL', 'capacityProfile', 'identityBytes', 'identityArtifact', 'observations']);
+        closed(m, ['kind', 'ticket', 'editGeneration', 'hostURL', 'capacityProfile', 'identity', 'observations']);
         profile = selectCapacity(m.capacityProfile);
-        const payload = admission(m.identityBytes, m.identityArtifact, m.observations, false, profile);
         const { ModelHost } = await import(moduleURL(m.hostURL));
-        host = await ModelHost.openObserved(payload.identityBytes, payload.identityArtifact, payload.observations, { capacityProfile: profile.id });
+        host = await ModelHost.open(m.identity, m.observations, { capacityProfile: profile.id });
         opened = true; globalThis.postMessage({ kind: 'opened', ticket, editGeneration });
       } else {
         closed(m, ['kind', 'ticket', 'editGeneration', 'operation', 'bundle', 'capacity']);

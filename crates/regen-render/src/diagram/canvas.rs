@@ -11,6 +11,18 @@ use serde_json::{Value, json};
 pub fn invalid(message: impl Into<String>) -> Error {
     Error::invalid("diagram_render", message)
 }
+
+impl Background {
+    pub(super) fn write_svg(self, out: &mut Text, paper: &'static str) -> Result<()> {
+        if self == Self::Paper {
+            out.raw("<rect width=\"100%\" height=\"100%\" fill=\"")?;
+            out.raw(paper)?;
+            out.raw("\"/>")?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Rect {
     pub x: f64,
@@ -224,7 +236,7 @@ pub struct Canvas<'a> {
     identity: String,
     markers: [bool; 5],
 }
-const MARKERS: [(&str, &str, bool); 5] = [
+pub(super) const MARKERS: [(&str, &str, bool); 5] = [
     ("arrow", "M0 0 L8 4 L0 8 Z", true),
     ("open", "M0 0 L8 4 L0 8", false),
     ("triangle", "M0 0 L8 4 L0 8 Z", false),
@@ -270,20 +282,15 @@ impl<'a> Canvas<'a> {
         } else {
             format!("{prefix}-a{}", mode.arrangement)
         };
-        let mut canvas = Self {
+        let mut canvas = Self::surface(
             view,
-            mode,
             prefix,
-            width,
-            height,
-            out: Text::new(limits.output_bytes.min(limits.memory_bytes / 64)),
+            (width, height),
+            Text::new(limits.output_bytes.min(limits.memory_bytes / 64)),
             cancel,
-            nodes: Vec::new(),
-            paths: Vec::new(),
-            delta: None,
-            identity,
-            markers: [false; 5],
-        };
+            mode,
+        );
+        canvas.identity = identity;
         // An image may not contain controls: the interactive drawing is a labelled group.
         canvas.raw(if mode.preview { "<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" class=\"rgd-svg\" aria-labelledby=\"" }
             else { "<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"group\" class=\"rgd-svg\" aria-labelledby=\"" })?;
@@ -319,6 +326,56 @@ impl<'a> Canvas<'a> {
         canvas.raw("-geometry\">")?;
         Ok(canvas)
     }
+    fn surface(
+        view: &'a View,
+        prefix: &'a str,
+        (width, height): (u32, u32),
+        out: Text,
+        cancel: &'a dyn Cancellation,
+        mode: DrawMode<'a>,
+    ) -> Self {
+        Self {
+            view,
+            mode,
+            prefix,
+            width,
+            height,
+            out,
+            cancel,
+            nodes: Vec::new(),
+            paths: Vec::new(),
+            delta: None,
+            identity: String::new(),
+            markers: [false; 5],
+        }
+    }
+
+    /// The map translates each symbol in the outer SVG. Its own coordinates
+    /// stay local. The link can point to a different view from the paint.
+    pub(super) fn case_symbol(
+        out: Text,
+        view: &'a View,
+        prefix: &'a str,
+        colors: &'a super::palette::ViewColors,
+        node: &Node,
+        bounds: Rect,
+        cancel: &'a dyn Cancellation,
+    ) -> Result<Text> {
+        let frame = colors
+            .frames
+            .first()
+            .ok_or_else(|| invalid("missing case paint"))?;
+        let mode = DrawMode {
+            preview: false,
+            colors: Some((colors, frame)),
+            arrangement: 0,
+            fitted: false,
+        };
+        let mut canvas = Self::surface(view, prefix, (8192, 8192), out, cancel, mode);
+        super::assurance::draw(&mut canvas, node, bounds, &node.id)?;
+        Ok(canvas.out)
+    }
+
     /// Name a marker for a connector and remember to define it.
     pub(super) fn marker_reference(&mut self, marker: Marker) -> Result<()> {
         let Some(index) = MARKERS
@@ -459,10 +516,12 @@ impl<'a> Canvas<'a> {
     pub fn node_open(&mut self, node: &Node, suffix: &str) -> Result<()> {
         self.node_open_named(node, suffix, None)
     }
-    pub(super) fn challenge_mark(&self, node: &Node, defeated: bool) -> Option<&'static str> {
+    pub(super) fn node_challenge(&self, node: &Node, defeated: bool) -> Option<&'static str> {
+        Self::challenge_mark(self.view, node, defeated)
+    }
+    pub(super) fn challenge_mark(view: &View, node: &Node, defeated: bool) -> Option<&'static str> {
         let mut mark = None;
-        for edge in self
-            .view
+        for edge in view
             .edges
             .iter()
             .filter(|e| e.from == node.id && e.relation == Relation::Challenges)
@@ -470,13 +529,8 @@ impl<'a> Canvas<'a> {
             if defeated || edge.defeated {
                 mark = Some("Defeated challenge");
             } else {
-                let answered = self
-                    .view
-                    .edges
-                    .iter()
-                    .any(|e| e.id == edge.to && e.defeated)
-                    || self
-                        .view
+                let answered = view.edges.iter().any(|e| e.id == edge.to && e.defeated)
+                    || view
                         .nodes
                         .iter()
                         .any(|n| n.id == edge.to && n.data.case().is_some_and(|c| c.defeated));
@@ -916,6 +970,10 @@ impl<'a> Canvas<'a> {
             || bounds.bottom() > self.height as f64 + 0.001
         {
             return Err(invalid("node geometry exceeds the declared canvas"));
+        }
+        // Only a named drawing contributes to the focused geometry receipt.
+        if self.identity.is_empty() {
+            return Ok(());
         }
         // The native control schema admits exact integers, not floating-point types.
         // Hundredth-pixel units match the shared SVG writer's two-decimal precision.

@@ -179,8 +179,36 @@ pub fn unit_id<'a>(
     UnitId(buffer)
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    static UNIT_REFERENCES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+/// Count one unit reference built on this thread. Every place a crate of the workspace builds a `UnitRef`
+/// calls it; it counts in builds with debug assertions only, for the tests that show a run building none.
+#[doc(hidden)]
+pub fn referenced() {
+    #[cfg(debug_assertions)]
+    UNIT_REFERENCES.set(UNIT_REFERENCES.get() + 1);
+}
+/// Test support, not an interface, and absent from release builds: the unit references this thread has built
+/// so far, wherever they were built.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+#[must_use]
+pub fn unit_references() -> u64 {
+    UNIT_REFERENCES.get()
+}
 #[cfg(test)]
 mod tests {
+    /// Each call counts one unit reference, on this thread.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_built_unit_reference_is_counted_once() {
+        let before = unit_references();
+        referenced();
+        referenced();
+        assert_eq!(unit_references() - before, 2);
+    }
     use super::*;
     use serde::Deserialize;
     use serde::de::value::{Error, StrDeserializer};

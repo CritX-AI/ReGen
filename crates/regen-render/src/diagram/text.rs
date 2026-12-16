@@ -2,16 +2,21 @@
 use regen_core::{BoundedBytes, Error, Result};
 use std::io::Write;
 
+pub(super) const MAX_COORDINATE: f64 = 16_384.0;
+
 /// A bounded UTF-8 writer shared by SVG and its semantic HTML counterpart.
-pub(super) struct Text(BoundedBytes);
+pub(super) struct Text(BoundedBytes, &'static str);
 impl Text {
     pub fn new(maximum: u64) -> Self {
-        Self(BoundedBytes::new(maximum))
+        Self::bounded(maximum, "diagram markup bytes")
+    }
+    pub fn bounded(maximum: u64, description: &'static str) -> Self {
+        Self(BoundedBytes::new(maximum), description)
     }
     pub fn raw(&mut self, value: &str) -> Result<()> {
         self.0
             .write_all(value.as_bytes())
-            .map_err(|_| Error::limit("diagram markup bytes"))
+            .map_err(|e| Error::limit(format!("{}: {e}", self.1)))
     }
     pub fn escaped(&mut self, value: &str) -> Result<()> {
         for part in value.split_inclusive(['&', '<', '>', '\"', '\'']) {
@@ -29,7 +34,7 @@ impl Text {
         Ok(())
     }
     pub fn number(&mut self, value: f64) -> Result<()> {
-        if !value.is_finite() || value.abs() > 16384.0 {
+        if !value.is_finite() || value.abs() > MAX_COORDINATE {
             return Err(super::canvas::invalid(
                 "diagram coordinate exceeds finite geometry bounds",
             ));

@@ -1,1 +1,1 @@
-{"id":"text","role":"primary","media_type":"text/plain","profile":{"id":"asset-inventory-and-opaque-copy","version":"1.0.0","sha256":"64bf6137bb749ea8e5d2aad267b6bf2b2eed160b84b0d6210eef3f2db5af614c"},"kind":"primary_required","maximum_bytes":1048576}
+{"id":"text","role":"primary","media_type":"text/plain","profile":{"id":"asset-inventory-and-opaque-copy","version":"1.0.0","sha256":"fe32712ee3658fa80e33e1cd3568a787f57cb28d25c51737773f7e281fc14fe7"},"kind":"primary_required","maximum_bytes":1048576}

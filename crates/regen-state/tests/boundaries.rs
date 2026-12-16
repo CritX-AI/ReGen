@@ -27,18 +27,20 @@ impl Host {
                 example::PROJECTION_SCHEMA,
             ),
             snapshot_schema: binding("urn:regen:example:snapshots:1", example::SNAPSHOT_SCHEMA),
-            source: wire::BytesIdentity::capture(include_bytes!("boundaries.rs")),
-            toolchain: binding(
+            source: Some(wire::BytesIdentity::capture(include_bytes!(
+                "boundaries.rs"
+            ))),
+            toolchain: Some(binding(
                 "regen.boundary.toolchain-config",
                 include_bytes!("../../../rust-toolchain.toml"),
-            ),
-            native_provider: binding("regen.boundary.test-provider", &native),
+            )),
+            native_provider: Some(binding("regen.boundary.test-provider", &native)),
             wasm_module: None,
             abi: "regen.model.linear-memory/1".into(),
             numeric_policy: binding("regen.example.integer-policy", example::NUMERIC),
-            dependency_inventory: wire::BytesIdentity::capture(include_bytes!(
+            dependency_inventory: Some(wire::BytesIdentity::capture(include_bytes!(
                 "../../../Cargo.lock"
-            )),
+            ))),
         };
         Self { identity, native }
     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Authored macOS ARM64 backend; native qualification is separately required.
 //! Seatbelt is installed before exec. No unsupported-policy downgrade.
+use super::{RuntimeKind, RuntimeMember};
 use regen_core::{
     Error, Result,
     contracts::{Disposition, Limits},
@@ -28,6 +29,16 @@ unsafe extern "C" {
     fn poll(fds: *mut PollFd, count: u32, timeout: i32) -> i32;
     fn arc4random_buf(buffer: *mut u8, length: usize);
 }
+// XNU's ml_get_vm_reserved_regions installs two permanent, inaccessible
+// mappings in every ARM64 process: GPU [64, 448) GiB and commpage nesting
+// [63, 64) GiB. vm_map_set_size_limit counts both, even before exec.
+// Do not credit the inherited host's footprint or the dyld shared region.
+const KERNEL_RESERVED_BYTES: u64 = (384 + 1) << 30;
+const RLIMIT_CPU: i32 = 0;
+const RLIMIT_FSIZE: i32 = 1;
+const RLIMIT_CORE: i32 = 4;
+const RLIMIT_AS: i32 = 5;
+
 #[repr(C)]
 struct Rlimit {
     current: u64,
@@ -89,11 +100,15 @@ pub(super) fn launch(
     executable: &str,
     argv: &[String],
     files: &[File],
+    members: &[RuntimeMember],
     limits: &Limits,
     address_space_bytes: Option<u64>,
 ) -> Result<Child> {
     let address_space = address_space_bytes
-        .filter(|bytes| *bytes > 0 && *bytes >= limits.memory_bytes && *bytes <= 8_589_934_592)
+        .filter(|bytes| {
+            *bytes > 0 && *bytes >= limits.memory_bytes && *bytes <= super::MACOS_MAX_ADDRESS_SPACE
+        })
+        .map(|bytes| KERNEL_RESERVED_BYTES + bytes)
         .ok_or_else(|| {
             Error::invalid(
                 "native_memory_envelope",
@@ -105,7 +120,26 @@ pub(super) fn launch(
     let mut profile = String::from(
         "(version 1)(deny default)(allow file-read-metadata)(allow sysctl-read)(allow signal (target self))(allow process-info* (target self))",
     );
-    for file in files {
+    // libignition opens / as the base for openat. A literal directory rule
+    // exposes entry names but does not permit reading any child file.
+    profile.push_str(r#"(allow file-read-data (literal "/"))"#);
+    // The kernel loads dyld before the helper can speak the protocol. Grant
+    // mapping rights separately from exec, never to the entire system volume.
+    for root in [
+        "",
+        "/System/Volumes/Preboot/Cryptexes/OS",
+        "/private/preboot/Cryptexes/OS",
+        "/System/Cryptexes/OS",
+    ] {
+        profile.push_str(&format!(
+            r#"(allow file-read-data file-map-executable
+                (literal "{root}/usr/lib/dyld")
+                (literal "{root}/usr/lib/libSystem.B.dylib")
+                (subpath "{root}/System/Library/dyld"))"#
+        ));
+    }
+    // open_runtime_members records one observation per held file, in order.
+    for (file, member) in files.iter().zip(members) {
         let mut path = [0u8; 1024];
         #[expect(unsafe_code, reason = "J-PLATFORM: resolve an opened file")]
         // SAFETY: F_GETPATH writes at most MAXPATHLEN (1024) bytes to this live buffer.
@@ -118,10 +152,14 @@ pub(super) fn launch(
             .ok_or_else(|| Error::invalid("runtime_path", "unterminated F_GETPATH"))?;
         let path = std::str::from_utf8(&path[..end])
             .map_err(|_| Error::invalid("runtime_path", "non-UTF8 runtime path"))?;
-        let literal = quote(path)?;
-        profile.push_str(&format!(
-            "(allow file-read-data (literal {literal}))(allow process-exec (literal {literal}))"
-        ));
+        let access = match member.kind {
+            RuntimeKind::Executable | RuntimeKind::Interpreter => {
+                "file-read-data file-map-executable process-exec"
+            }
+            RuntimeKind::Runtime => "file-read-data file-map-executable",
+            RuntimeKind::Asset | RuntimeKind::Import | RuntimeKind::Script => "file-read-data",
+        };
+        profile.push_str(&format!("(allow {access} (literal {}))", quote(path)?));
         let parent = std::path::Path::new(path)
             .parent()
             .and_then(|p| p.to_str())
@@ -135,8 +173,13 @@ pub(super) fn launch(
     // creation is refused rather than advertised as an unenforced job sandbox.
     let profile =
         CString::new(profile).map_err(|_| Error::invalid("sandbox_profile", "invalid path"))?;
-    let cpu = limits.cpu_ms.div_ceil(1000);
-    let spool = limits.spool_bytes;
+    // RLIMIT_CPU counts process CPU seconds, not seconds per host core.
+    let resources = [
+        (RLIMIT_CPU, limits.cpu_ms.div_ceil(1000), "RLIMIT_CPU"),
+        (RLIMIT_AS, address_space, "RLIMIT_AS"),
+        (RLIMIT_FSIZE, limits.spool_bytes, "RLIMIT_FSIZE"),
+        (RLIMIT_CORE, 0, "RLIMIT_CORE"),
+    ];
     let mut command = Command::new(executable);
     command
         .args(argv)
@@ -153,13 +196,21 @@ pub(super) fn launch(
             if setpgid(0, 0) != 0 {
                 return Err(io::Error::last_os_error());
             }
-            for (resource, value) in [(0, cpu), (5, address_space), (1, spool), (4, 0)] {
+            for (index, (resource, value, _)) in resources.into_iter().enumerate() {
                 let limit = Rlimit {
                     current: value,
                     maximum: value,
                 };
                 if setrlimit(resource, &limit) != 0 {
-                    return Err(io::Error::last_os_error());
+                    // pre_exec transports only an OS error number. Darwin errno
+                    // values are positive and fit in one byte. Use the negative
+                    // space privately to carry the failing limit back with it.
+                    let errno = io::Error::last_os_error()
+                        .raw_os_error()
+                        .unwrap_or_default();
+                    return Err(io::Error::from_raw_os_error(
+                        -((index as i32 + 1) * 256 + errno),
+                    ));
                 }
             }
             let mut error = std::ptr::null_mut();
@@ -167,17 +218,27 @@ pub(super) fn launch(
                 if !error.is_null() {
                     sandbox_free_error(error);
                 }
-                return Err(io::Error::from_raw_os_error(1));
+                return Err(io::Error::from_raw_os_error(-1));
             }
             Ok(())
         });
     }
     command.spawn().map_err(|e| {
-        Error::new(
-            Disposition::Unsupported,
-            "macos_confined_launch",
-            e.to_string(),
-        )
+        let detail = match e.raw_os_error() {
+            Some(-1) => "Seatbelt rejected the runtime profile; check the registered paths".into(),
+            Some(code) if code <= -256 => {
+                let tag = code.unsigned_abs();
+                let (resource, value, name) = resources[(tag / 256 - 1) as usize];
+                let cause = io::Error::from_raw_os_error((tag % 256) as i32);
+                if resource == RLIMIT_AS {
+                    format!("setrlimit({name}, {value} bytes): {cause}; the inherited map must fit before exec. Include dyld and allocator reservations in address_space_bytes")
+                } else {
+                    format!("setrlimit({name}, {value}): {cause}; check the inherited hard limit")
+                }
+            }
+            _ => format!("could not start the confined process: {e}; check the executable and its registered runtime files"),
+        };
+        Error::new(Disposition::Unsupported, "macos_confined_launch", detail)
     })
 }
 pub(super) fn random_nonce() -> Result<String> {

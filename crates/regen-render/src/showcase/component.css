@@ -24,10 +24,10 @@
 /* End shared frame control */
 /* Outcome colors are reserved for check outcomes. Hosts may override them, and
  * --rgs-unchecked or any --rgs-*-tint, on :root or on .regen-showcase. Every
- * other color resolves through the --rgd-* set. */
-:root{--rgs-held:#2e8b62;--rgs-refused:#365fba;--rgs-failed:#9b1c3f}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-rgd-appearance="light"]){--rgs-held:#67cfa7;--rgs-refused:#739ff5;--rgs-failed:#e57389}}
-:root[data-theme="dark"],:root[data-rgd-appearance="dark"]{--rgs-held:#67cfa7;--rgs-refused:#739ff5;--rgs-failed:#e57389}
+ * other color resolves through the --rgd-* set except the metric key's Oxide. */
+:root{--rgs-held:#2e8b62;--rgs-refused:#365fba;--rgs-failed:#9b1c3f;--rgs-caution:#a9513a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-rgd-appearance="light"]){--rgs-held:#67cfa7;--rgs-refused:#739ff5;--rgs-failed:#e57389;--rgs-caution:#e78f78}}
+:root[data-theme="dark"],:root[data-rgd-appearance="dark"]{--rgs-held:#67cfa7;--rgs-refused:#739ff5;--rgs-failed:#e57389;--rgs-caution:#e78f78}
 .regen-showcase{--rgs-ink:var(--rgd-ink,currentColor);--rgs-muted:var(--rgd-muted,currentColor);--rgs-rule:var(--rgd-rule,#c1bcc9);--rgs-line:var(--rgd-rule-solid,#7f748b);--rgs-paper:var(--rgd-paper,transparent);--rgs-plane:var(--rgd-surface,var(--rgd-paper-2,transparent));--rgs-focus:var(--rgd-accent,currentColor);--rgs-tone:var(--rgs-unchecked,var(--rgd-soft,#60576f));--rgs-tone-tint:transparent;container:rgs / inline-size;margin-block:2.5rem;min-width:0;max-width:100%;color:inherit}
 .regen-showcase [data-rgs-outcome="held"]{--rgs-tone:var(--rgs-held);--rgs-tone-tint:var(--rgs-held-tint,color-mix(in srgb,var(--rgs-held) 12%,var(--rgs-plane)))}
 .regen-showcase [data-rgs-outcome="refused"]{--rgs-tone:var(--rgs-refused);--rgs-tone-tint:var(--rgs-refused-tint,color-mix(in srgb,var(--rgs-refused) 12%,var(--rgs-plane)))}
@@ -35,6 +35,7 @@
 .regen-showcase [data-rgs-outcome="unchecked"]{--rgs-tone:var(--rgs-unchecked,var(--rgd-soft,#60576f));--rgs-tone-tint:var(--rgs-unchecked-tint,transparent)}
 .rgs-layout{--rgs-layout:stack;display:grid;grid-template-columns:minmax(0,1fr);align-items:start;row-gap:1rem;overflow-anchor:none}
 .rgs-layout>[hidden],.rgs-layout>.rgs-levels:empty{display:none}
+.rgs-intro,.rgs-result-slot{display:contents}
 .rgs-layout [data-rgs-part="header"] h2{font-size:clamp(1.3rem,2vw,1.8rem);line-height:1.35;text-wrap:balance;margin:0;padding:0;border:0}
 .rgs-layout [data-rgs-part="header"] p{margin-block:.5rem 0}
 @container rgs (min-width:46rem){.rgs-layout{--rgs-layout:var(--rgs-wide-layout,band)}}
@@ -315,16 +316,39 @@
 .rgx-wide td:first-child{white-space:nowrap}
 .rgx-tables code{font-size:.75rem;color:var(--rgs-muted)}
 .rgx-tables details{border-block-start:1px solid var(--rgs-rule)}
-.rgs-scripted .rgx-tables{display:none}
+.rgs-scripted:has([data-rgx-entry]:not([hidden])) .rgx-tables{display:none}
+/* The guide loads the explorer sheet on demand. The key must also work without script. */
+[data-rgx-sign]{flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;color:var(--rgs-ink)}
+[data-rgx-sign=observation],[data-rgx-sign=table],[data-rgx-sign=specification]{color:var(--rgd-accent,currentColor)}
+[data-rgx-sign=producer],[data-rgx-sign=declared]{color:var(--oxide,var(--rgs-caution))}
+.rgx-metric-key,.rgx-metric-tip{font-size:.8125rem;line-height:1.4;overflow-wrap:anywhere}
+.rgx-metric-key>summary{cursor:pointer;font-weight:600;padding-block:.4rem}
+.rgx-metric-key>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem;padding-block:.375rem .75rem}
+.rgx-metric-key>div>div>div,.rgx-metric-tip>div{display:flex;align-items:flex-start;gap:.5rem;padding-block:.18rem}
+.rgx-metric-key b,.rgx-metric-tip b{font-weight:600}
+.rgx-metrics>table{width:100%}
+.rgx-metrics :is(th,td){overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.rgx-metrics td:first-child{white-space:normal}
+.rgx-metrics code{display:block;white-space:normal;overflow-wrap:anywhere}
+.rgx-metrics :is(th,td):last-child{width:1%;text-align:center;padding-inline-end:0}
+.regen-showcase .rgx-evidence,.regen-showcase button.rgx-evidence,.regen-showcase .rgx-dialog button.rgx-evidence{display:inline-grid;grid-template-columns:repeat(3,1.5rem);place-items:center;vertical-align:middle;min-height:2rem;padding:0;border:1px solid transparent;border-radius:3px}
+.rgx-evidence>span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 @media (forced-colors:active){
  .regen-showcase [data-rgs-outcome]{--rgs-tone:CanvasText;--rgs-tone-tint:Canvas}
+ .regen-showcase [data-rgx-sign]{stroke:CanvasText}
  .rgs-over{border:2px solid CanvasText;box-shadow:none;background:Canvas;color:CanvasText}.rgs-over-bar{background:Canvas}
  .rgs-chip rect,.rgs-model>rect,.rgs-row,.rgs-pill{fill:Canvas;stroke:CanvasText}.rgs-run{stroke:CanvasText}.rgs-tip{fill:CanvasText;stroke:CanvasText}.rgs-map text,.rgs-svg text,.rgs-icon,.rgs-glyph,.rgs-kind{fill:CanvasText}.rgs-verb>rect:first-child{fill:Canvas}
  .rgs-chip[aria-current] rect,.rgs-edge[aria-current] .rgs-verb>rect:first-child,.rgs-rule:is(:hover,:focus-visible,[aria-current]) .rgs-pill{stroke:Highlight}
 }
 @media print{
- .rgs-scripted .rgx-tables{display:block}.rgx-wide{overflow:visible}.rgx-wide>table{width:100%}.rgx-wide :is(th,td){max-width:none;overflow-wrap:anywhere}.rgx-wide td:first-child{white-space:normal}
+ .regen-showcase .rgx-tables{display:block!important}.rgx-wide{overflow:visible}.rgx-wide>table{width:100%}.rgx-wide :is(th,td){max-width:none;overflow-wrap:anywhere}.rgx-wide td:first-child{white-space:normal}
+ .rgx-metrics tr,.rgx-metric-key{break-inside:avoid}
+ .rgx-metrics :is(th,td):last-child{width:30%;text-align:start}
+ .rgx-metrics .rgx-evidence,.rgx-metrics button.rgx-evidence{display:inline;border:0;font:inherit}
+ .rgx-evidence>svg,.rgx-metric-tip{display:none!important}
+ .rgx-evidence>span{position:static;clip-path:none}
  .rgx-tables details::details-content{display:block;content-visibility:visible}.rgx-tables details>:not(summary){display:revert!important}
+ .rgx-tables details.rgx-metric-key>div{display:grid!important}
  /* Heading, figure, legend, results, levels and retained records. Bodies stay with the downloads. */
  .rgs-sheet,.rgs-over,.rgs-switch,.rgs-notes,.rgs-records>[data-rgs-record^="artifact:"],.rgs-browse [download]{display:none!important}
  .regen-showcase .rgs-records[hidden]{display:block!important}

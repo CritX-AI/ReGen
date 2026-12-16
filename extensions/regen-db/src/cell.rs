@@ -48,9 +48,17 @@ pub fn validate_row(
     }
     let mut losses = Losses::default();
     for (value, column) in cells.iter().zip(columns) {
-        losses.merge(validate_cell(value, column, profile, budget, true)?);
+        losses.merge(canonical_cell(value, column, profile, budget)?);
     }
     Ok(losses)
+}
+pub(crate) fn canonical_cell(
+    value: &Json,
+    column: &Json,
+    profile: &str,
+    budget: &Budget<'_>,
+) -> Result<Losses> {
+    validate_cell(value, column, profile, budget, true)
 }
 fn integer(s: &str, max: u64) -> Result<()> {
     if !minimal_integer(s) {
@@ -343,6 +351,15 @@ fn bounded_text(s: &str, budget: &Budget<'_>) -> Result<()> {
     }
     Ok(())
 }
+/// The exact byte length that canonical padded base64 decodes to.
+pub(crate) fn base64_decoded_len(s: &str) -> u64 {
+    let pad = if s.ends_with("==") {
+        2
+    } else {
+        u64::from(s.ends_with('='))
+    };
+    (s.len() as u64 / 4 * 3).saturating_sub(pad)
+}
 fn base64(s: &str, budget: &Budget<'_>) -> Result<()> {
     let b = s.as_bytes();
     if !b.len().is_multiple_of(4) {
@@ -355,11 +372,10 @@ fn base64(s: &str, budget: &Budget<'_>) -> Result<()> {
     } else {
         0
     };
-    let decoded = (b.len() / 4)
-        .checked_mul(3)
-        .and_then(|n| n.checked_sub(pad))
-        .ok_or_else(limit)?;
-    if decoded as u64 > budget.limits.decoded_cell_bytes {
+    if b.len() < pad {
+        return Err(limit());
+    }
+    if base64_decoded_len(s) > budget.limits.decoded_cell_bytes {
         return Err(limit());
     }
     fn digit(b: u8) -> Option<u8> {

@@ -19,12 +19,19 @@ async function observed(wasm = boundaryModule()) {
   identity.source = identity.dependency_inventory = { sha256: hash, bytes: content.length };
   identity.wasm_module = { sha256: await digest(wasm), bytes: wasm.length };
   identity.abi = 'regen.model.linear-memory/1';
-  const identityBytes = metadata(identity);
-  const identityArtifact = { id: 'identity', role: 'model-identity', media_type: 'application/json', profile, bytes: identityBytes.length, sha256: await digest(identityBytes), display_name: null };
   const observations = new Map(Object.entries(identity).filter(([f]) => f !== 'abi').map(([f, b]) => [f, { binding: b, bytes: f === 'wasm_module' ? wasm : content }]));
-  return { identity, identityBytes, identityArtifact, observations };
+  return { identity, observations };
 }
-const open = o => ModelHost.openObserved(o.identityBytes, o.identityArtifact, o.observations);
+const open = o => ModelHost.open(o.identity, o.observations);
+test('only runtime artifacts are needed for compact and full manifests', async () => {
+  const o = await observed();
+  const optional = ['source', 'native_provider', 'dependency_inventory', 'toolchain'];
+  for (const key of optional) o.observations.delete(key);
+  (await open(o)).close();
+  for (const key of optional) delete o.identity[key];
+  const host = await open(o);
+  await assert.rejects(host.call(1, packCall(metadata({ model: o.identity }), []), 64), WebAssembly.RuntimeError);
+});
 test('finite corpus admission binds original raw bytes and exact independent count', async () => {
   const cases = [
     { name: 'meaningful-left', operation: 2, status: 0, input: 'left.in', expected: 'left.expected' },
@@ -106,13 +113,12 @@ test('pack/decode retains exact metadata/content and rejects incomplete frames',
 test('observed identity rejects changed bytes, missing/mixed bindings and unknown identity fields', async () => {
   for (const mode of ['identity', 'content', 'missing', 'mixed', 'extra', 'nullable']) {
     const o = await observed();
-    if (mode === 'identity') o.identityBytes[0] ^= 1;
+    if (mode === 'identity') o.identity.abi = 'foreign';
     if (mode === 'content') o.observations.get('source').bytes = encode('changed');
     if (mode === 'missing') o.observations.delete('numeric_policy');
     if (mode === 'mixed') o.observations.set('model', { binding: { ...o.identity.model, id: 'foreign' }, bytes: o.observations.get('model').bytes });
     if (mode === 'extra' || mode === 'nullable') {
       if (mode === 'extra') o.identity.unknown = true; else delete o.identity.wasm_module;
-      o.identityBytes = metadata(o.identity); o.identityArtifact.bytes = o.identityBytes.length; o.identityArtifact.sha256 = await digest(o.identityBytes);
     }
     await assert.rejects(open(o), undefined, mode);
   }

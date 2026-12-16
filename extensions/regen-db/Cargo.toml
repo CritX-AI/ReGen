@@ -6,16 +6,19 @@ rust-version = "1.98.1"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://regen.critx.ai/guide/regen-db/"
 readme = "README.md"
 include = ["src", "contracts", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 keywords = ["database", "schema", "snapshot", "comparison"]
 categories = ["database", "data-structures"]
-description = "Bounded typed relational codecs, isolated format validation and independent comparison"
+description = "ReGen's library for typed database snapshots and comparison; install `regen-cli` for the program"
 
 [features]
 default = []
 common-relational = []
 source-extraction = ["dep:regen-formats"]
+sql-sqlite = []
+sql-pg = []
 
 [dependencies]
 regen-core.workspace = true

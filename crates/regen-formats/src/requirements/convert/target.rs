@@ -350,14 +350,14 @@ pub(super) fn schemas(
     };
     let document = crate::toml::Document::parse_with_cancel(bytes, limits, cancel)?;
     let Some(fields) = document
-        .root()
+        .root_item()
         .get("needs")
         .and_then(|needs| needs.get("fields"))
         .and_then(|fields| fields.as_table_like())
     else {
         return Ok(Vec::new());
     };
-    let number = |item: &toml_edit::Item| {
+    let number = |item: &crate::toml::Node<'_>| {
         item.as_integer()
             .map(|value| value.to_string())
             .or_else(|| {
@@ -366,7 +366,7 @@ pub(super) fn schemas(
                     .map(|value| value.to_string())
             })
     };
-    let strings = |item: &toml_edit::Item| {
+    let strings = |item: &crate::toml::Node<'_>| {
         item.as_array().and_then(|values| {
             values
                 .iter()

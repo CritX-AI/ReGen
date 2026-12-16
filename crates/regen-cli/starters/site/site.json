@@ -1,7 +1,7 @@
 {
   "format": "regen.site-config/1",
   "site_id": "my-local-site",
-  "site": {"title": "Field notes", "base_url": "https://example.invalid/", "default_language": "en"},
+  "site": {"title": "Publishing guide", "base_url": "https://example.invalid/", "default_language": "en"},
   "languages": [{"code": "en", "name": "English", "direction": "ltr", "data": "language.json"}],
   "pages": [
     {"translation_id": "home", "language": "en", "slug": "", "template": "page.html", "data": "home.json"},

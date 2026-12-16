@@ -6,6 +6,7 @@
 //! Python's `str.splitlines` also ends a line at a lone carriage return, at U+001C to U+001E, U+0085,
 //! U+2028 and U+2029. A file that holds one of these, or a NUL (which Docutils uses to mark an escape), is
 //! refused: the profile reads LF and CRLF line ends.
+use crate::source::Budget;
 use regen_core::{Error, Result};
 
 pub(crate) fn unsupported(message: impl Into<String>, offset: usize) -> Error {
@@ -43,12 +44,54 @@ impl Line {
         }
     }
 }
+
+/// Admit the new buffer while the old one may still be live during growth.
+pub(crate) fn push<T>(
+    budget: &mut Budget<'_>,
+    values: &mut Vec<T>,
+    value: T,
+    what: &'static str,
+) -> Result<()> {
+    let old = values.capacity();
+    if values.len() == old {
+        let wanted = old.saturating_mul(2).max(4);
+        budget.charge_named(wanted.saturating_mul(size_of::<T>()), what)?;
+        values
+            .try_reserve_exact(wanted - old)
+            .map_err(|error| Error::limit(format!("{what}: {error}")))?;
+        budget.release(old * size_of::<T>());
+    }
+    values.push(value);
+    Ok(())
+}
+
+pub(crate) fn drop_vec<T>(budget: &mut Budget<'_>, values: Vec<T>) {
+    let bytes = values.capacity() * size_of::<T>();
+    drop(values);
+    budget.release(bytes);
+}
+
+pub(crate) fn drop_string(budget: &mut Budget<'_>, text: String) {
+    let bytes = text.capacity();
+    drop(text);
+    budget.release(bytes);
+}
+fn expanded_bytes(raw: &str) -> usize {
+    let (mut length, mut column) = (0, 0);
+    for c in raw.chars() {
+        let width = if c == '\t' { 8 - column % 8 } else { 1 };
+        length += if c == '\t' { width } else { c.len_utf8() };
+        column += width;
+    }
+    length
+}
 /// Split a document into lines. `base` is the byte where `source` starts in the artifact (after a byte order mark).
-pub(crate) fn split(source: &str, base: usize) -> Result<Vec<Line>> {
+/// Each line is charged to `budget` before it is kept.
+pub(crate) fn split(source: &str, base: usize, budget: &mut Budget<'_>) -> Result<Vec<Line>> {
     let mut lines = Vec::new();
     let mut start = 0;
     let bytes = source.as_bytes();
-    while start <= source.len() {
+    while start < source.len() {
         let end = bytes[start..]
             .iter()
             .position(|byte| *byte == b'\n')
@@ -58,17 +101,33 @@ pub(crate) fn split(source: &str, base: usize) -> Result<Vec<Line>> {
         } else {
             end
         }];
-        let (mut text, mut map, mut column) =
-            (String::with_capacity(raw.len()), None::<Vec<u32>>, 0usize);
+        budget.scalar(raw.len(), "reStructuredText line")?;
+        let raw =
+            raw.trim_end_matches(|c| matches!(c, ' ' | '\t' | '\x0b' | '\x0c') || unicode_space(c));
+        let tabs = raw.as_bytes().contains(&b'\t');
+        let expanded = if tabs { expanded_bytes(raw) } else { raw.len() };
+        let offsets = if tabs {
+            (expanded + 1).saturating_mul(size_of::<u32>())
+        } else {
+            0
+        };
+        budget.charge_named(
+            expanded.saturating_add(offsets),
+            "reStructuredText line storage",
+        )?;
+        let (mut text, mut map, mut column) = (
+            String::with_capacity(expanded),
+            tabs.then(|| Vec::with_capacity(expanded + 1)),
+            0usize,
+        );
         for (at, c) in raw.char_indices() {
             match c {
                 '\t' => {
-                    let map = map.get_or_insert_with(|| (0..text.len() as u32).collect());
                     let width = 8 - column % 8;
-                    for _ in 0..width {
-                        text.push(' ');
-                        map.push(at as u32);
+                    if let Some(map) = &mut map {
+                        map.extend(std::iter::repeat_n(at as u32, width));
                     }
+                    text.extend(std::iter::repeat_n(' ', width));
                     column += width;
                     continue;
                 }
@@ -91,11 +150,6 @@ pub(crate) fn split(source: &str, base: usize) -> Result<Vec<Line>> {
             }
             column += 1;
         }
-        // `str.rstrip` drops every white space character at the end, so a line of U+2009 alone is a blank line.
-        let kept = text
-            .trim_end_matches(|c: char| c == ' ' || unicode_space(c))
-            .len();
-        text.truncate(kept);
         if let Some(c) = text.chars().next().filter(|c| unicode_space(*c)) {
             // Python counts it as indentation (`str.lstrip`); the profile measures indentation in spaces and does not guess.
             return Err(unsupported(
@@ -107,23 +161,23 @@ pub(crate) fn split(source: &str, base: usize) -> Result<Vec<Line>> {
             ));
         }
         let map = map.map(|mut map| {
-            map.truncate(kept);
-            map.push(map.last().map_or(0, |last| *last + 1).min(raw.len() as u32));
+            map.push(raw.len() as u32);
             map.into_boxed_slice()
         });
-        lines.push(Line {
-            text,
-            start: base + start,
-            map,
-        });
+        push(
+            budget,
+            &mut lines,
+            Line {
+                text,
+                start: base + start,
+                map,
+            },
+            "reStructuredText line storage",
+        )?;
         if end == source.len() {
             break;
         }
         start = end + 1;
-    }
-    // A final line end does not open another line.
-    if source.ends_with('\n') || source.is_empty() {
-        lines.pop();
     }
     Ok(lines)
 }

@@ -3,7 +3,8 @@
 use super::*;
 
 pub(super) struct Landing {
-    pub site: site::Site,
+    pub products: Vec<site::Product>,
+    /// The landing's exact inputs, kept only with the guide's records.
     pub inputs: Vec<(String, Vec<u8>)>,
 }
 
@@ -65,14 +66,18 @@ pub(super) fn assembly_links(stage: &Path) -> Result<Vec<(&'static str, &'static
 pub(super) fn render(
     template: &[u8],
     case: &documentation_showcase::Case,
+    format_matrix: &str,
     pages: &[Page],
-    guide: &site::Site,
+    guide: &[site::Product],
+    evidence: Records,
     stage: &Path,
     diagram_studio: bool,
     public_url: Option<&str>,
-    limits: &Limits,
+    selection: &site::Generation,
+    live: bool,
     cancellation: &dyn Cancellation,
 ) -> Result<Landing> {
+    let limits = &selection.limits;
     let model = case.presentation("index.html", "guide/assets/showcase/document-engine")?;
     let fragment = regen_render::showcase::render_fragment(
         &encode(&model)?,
@@ -120,13 +125,31 @@ pub(super) fn render(
         );
         external.push(studio.to_owned());
     }
-    let mut entries = Vec::with_capacity(guide.products.len());
-    let mut mounts = Vec::with_capacity(guide.products.len());
-    for product in &guide.products {
+    let mut entries = Vec::with_capacity(guide.len());
+    let mut mounts = Vec::with_capacity(guide.len());
+    let mut exchange = BTreeMap::new();
+    for product in guide {
+        // Show the exact source available for download, never a second transcription.
+        if let Some(name) = product
+            .destination
+            .strip_prefix("assets/source/examples/documentation/exchange/")
+        {
+            let key = match name {
+                "review.mmd.txt" => Some("mermaid"),
+                "review.puml.txt" => Some("plantuml"),
+                "review.json" => Some("regen"),
+                _ => None,
+            };
+            if let Some(key) = key {
+                let text = std::str::from_utf8(&product.bytes)
+                    .map_err(|error| Error::invalid("docs_landing", format!("{name}: {error}")))?;
+                exchange.insert(key, text);
+            }
+        }
         let (destination, artifact) = mount_guide_product(product)?;
         let fragments = if matches!(
             product.destination.as_str(),
-            "map/index.html" | "verify/index.html"
+            "map/index.html" | "verify/index.html" | "convert/index.html" | "diagrams/index.html"
         ) {
             regen_render::html::fragment_identifiers(
                 &product.bytes,
@@ -144,9 +167,9 @@ pub(super) fn render(
             "mounted":{"destination":destination,"artifact":artifact}}));
         entries.push(json!({"destination":destination,"artifact":artifact,"fragments":fragments}));
     }
-    let mounts_path = "native-inputs/landing/guide-mounts.json";
-    external.push(mounts_path.to_owned());
-    links.push(json!({"href":mounts_path,"title":"Original and mounted guide product bindings"}));
+    // The mount bindings are kept with the landing's inputs, beside the
+    // guide's records; the page itself links content only.
+    external.push("native-inputs/landing/guide-mounts.json".to_owned());
     let mut closure = Closure {
         blobs: Vec::new(),
         total: 0,
@@ -158,8 +181,8 @@ pub(super) fn render(
         template.to_vec(),
         limits,
     )?;
-    closure.add("landing.json", ResourceKind::Data, "application/json", encode(&json!({"title":"ReGen 2.0: document transformation engine",
-        "description":"Reproducible transformations between arbitrary formats, with baked-in traceability, coverage, and reversibility assessment.","data":{"showcase":fragment,"guides":guides,"assembly_links":links}}))?, limits)?;
+    closure.add("landing.json", ResourceKind::Data, "application/json", encode(&json!({"title":"ReGen: document transformation engine",
+        "description":"Reproducible transformations between supported formats, with baked-in traceability, coverage, and reversibility assessment.","data":{"showcase":fragment,"format_matrix":format_matrix,"exchange":exchange,"guides":guides,"assembly_links":links,"records":evidence == Records::Complete && !live}}))?, limits)?;
     closure.add(
         "language.json",
         ResourceKind::Data,
@@ -197,7 +220,7 @@ pub(super) fn render(
         .collect::<Vec<_>>();
     let config = encode(
         &json!({"format":"regen.site-config/1","site_id":"regen-documentation-landing",
-        "site":{"title":"ReGen 2.0","base_url":public_url.unwrap_or("https://example.invalid/regen-documentation/"),"default_language":"en"},
+        "site":{"title":"ReGen","base_url":public_url.unwrap_or("https://example.invalid/regen-documentation/"),"default_language":"en"},
         "languages":[{"code":"en","name":"English","direction":"ltr","data":"language.json"}],
         "pages":[{"translation_id":"home","language":"en","slug":"","template":"landing.html","data":"landing.json"}],
         "shared":"shared.json","assets":[],"mode":"deployed","external_navigation":external,
@@ -210,21 +233,33 @@ pub(super) fn render(
         BindingStorage::new(site::CONFIG_ID, "1.0.0", sha256(site::CONFIG_SCHEMA))?,
         &config,
     )?;
-    // The entry page is generated in the mode of the guide it introduces.
-    let site = site::render_with(
-        Resource {
-            name: "landing-site.json",
-            kind: ResourceKind::Data,
-            artifact: &artifact,
-            bytes: &config,
-        },
-        &closure.resources(),
-        &site::Generation {
-            limits: *limits,
-            mode: guide.report.generation.mode,
-        },
-        cancellation,
-    )?;
+    // The entry page keeps records exactly when the guide it introduces does.
+    let configuration = Resource {
+        name: "landing-site.json",
+        kind: ResourceKind::Data,
+        artifact: &artifact,
+        bytes: &config,
+    };
+    let products = match evidence {
+        Records::Complete => {
+            site::inspect(configuration, &closure.resources(), selection, cancellation)?.products
+        }
+        Records::None => {
+            site::render_with(
+                configuration,
+                &closure.resources(),
+                &site::Generation::site(limits, false),
+                cancellation,
+            )?
+            .products
+        }
+    };
+    if evidence == Records::None {
+        return Ok(Landing {
+            products,
+            inputs: Vec::new(),
+        });
+    }
     let mut inputs = closure
         .blobs
         .into_iter()
@@ -244,7 +279,7 @@ pub(super) fn render(
         })
         .collect::<Vec<_>>();
     inputs.push((format!("{INPUT_PREFIX}site.json"), config));
-    Ok(Landing { site, inputs })
+    Ok(Landing { products, inputs })
 }
 
 #[cfg(test)]
@@ -313,7 +348,11 @@ mod tests {
                     &limits,
                 )
                 .unwrap();
-            let result = site::plan_outputs(&config, &closure.resources(), &limits);
+            let result = site::plan_outputs_with(
+                &config,
+                &closure.resources(),
+                &site::Generation::full(&limits),
+            );
             if should_succeed {
                 assert!(result.is_ok());
             } else {

@@ -1,8 +1,10 @@
+ReGen is published as several crates; this is the library for YAML parsing (a granit-parser fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+
 # granit-parser
 
 > ReGen fork of granit-parser 2.0.0 (MIT OR Apache-2.0). At EOF, literal and
 > folded scalars no longer gain a line break the input did not contain.
-> See `source-provenance/eof-block-scalar.patch` in regen-formats 2.0.0.
+> See `source-provenance/eof-block-scalar.patch` in regen-formats 2.1.0.
 
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)](https://github.com/rust-secure-code/safety-dance/)
 [![panic-free](https://img.shields.io/badge/panic--free-%E2%9C%94%EF%B8%8F-brightgreen)](https://effective-rust.com/panic.html)

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+use crate::source::{Quantity, Refusal};
 use regen_core::{Error, Result};
 use std::{cell::Cell, ops::Deref};
 pub(super) struct Memory {
     remaining: Cell<u64>,
+    allowed: u64,
 }
 impl Memory {
-    pub fn new(remaining: u64) -> Self {
+    pub fn new(allowed: u64, held: u64) -> Self {
         Self {
-            remaining: Cell::new(remaining),
+            remaining: Cell::new(allowed.saturating_sub(held)),
+            allowed,
         }
     }
     pub fn remaining(&self) -> u64 {
@@ -18,7 +21,17 @@ impl Memory {
             self.remaining
                 .get()
                 .checked_sub(bytes as u64)
-                .ok_or_else(|| Error::limit("CommonMark serializer aggregate scratch"))?,
+                .ok_or_else(|| {
+                    Refusal {
+                        limit: "memory_bytes",
+                        what: "CommonMark serializer aggregate scratch",
+                        observed: (self.allowed - self.remaining()).saturating_add(bytes as u64),
+                        allowed: self.allowed,
+                        quantity: Quantity::Bytes,
+                        exact: false,
+                    }
+                    .record()
+                })?,
         );
         Ok(())
     }
@@ -86,38 +99,34 @@ impl Deref for Output<'_> {
     }
 }
 pub(super) fn append(out: &mut Output<'_>, bytes: &[u8], maximum: u64) -> Result<()> {
-    let len = out
-        .bytes
-        .len()
-        .checked_add(bytes.len())
-        .filter(|n| *n as u64 <= maximum)
-        .ok_or_else(|| Error::limit("CommonMark serialized bytes"))?;
+    let len = out.len().saturating_add(bytes.len());
+    if len as u64 > maximum {
+        return Err(Refusal {
+            limit: "output_bytes",
+            what: "CommonMark serialized bytes",
+            observed: len as u64,
+            allowed: maximum,
+            quantity: Quantity::Bytes,
+            exact: false,
+        }
+        .record());
+    }
     if len > out.bytes.capacity() {
-        let available = out
-            .bytes
-            .capacity()
-            .saturating_add(usize::try_from(out.memory.remaining()).unwrap_or(usize::MAX));
+        // Both allocations are live while the buffer moves.
         let capacity = out
             .bytes
             .capacity()
             .saturating_mul(2)
-            .max(len)
-            .min(available)
-            .min(usize::try_from(maximum).unwrap_or(usize::MAX));
-        let delta = capacity
-            .checked_sub(out.bytes.capacity())
-            .filter(|_| capacity >= len)
-            .ok_or_else(|| Error::limit("CommonMark serializer scratch admission"))?;
-        out.memory.charge(delta)?;
-        out.charged += delta;
+            .min(usize::try_from(maximum.min(out.memory.remaining())).unwrap_or(usize::MAX))
+            .max(len);
+        out.memory.charge(capacity)?;
         out.bytes
             .try_reserve_exact(capacity - out.bytes.len())
-            .map_err(|_| Error::limit("CommonMark serializer allocation"))?;
-        if out.bytes.capacity() > out.charged {
-            let extra = out.bytes.capacity() - out.charged;
-            out.memory.charge(extra)?;
-            out.charged += extra;
-        }
+            .map_err(|error| Error::limit(format!("CommonMark serializer allocation: {error}")))?;
+        out.memory.release(out.charged);
+        out.memory
+            .charge(out.bytes.capacity().saturating_sub(capacity))?;
+        out.charged = out.bytes.capacity();
     }
     out.bytes.extend_from_slice(bytes);
     if !bytes.is_empty() {

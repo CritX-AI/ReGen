@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A case view of the XML profile's elements, attributes and merged character data.
 //! Offsets in a serialization of the XML exchange tree would not address the report.
-use super::{Eval, Fields, Node, fault, limit, region::selected};
+use super::{Eval, Fields, Node, Row, fault, limit, region::selected};
 use crate::xml::{Child, Document, Element};
 use regen_core::{MapLimit, Result};
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Implicit {
+    Passed,
+    AmbiguousAt(usize),
+}
 #[derive(Clone, Copy)]
 pub(super) struct Case<'a> {
     suite: &'a Element<'a>,
     element: &'a Element<'a>,
     outcome: Option<&'a Element<'a>>,
+    implicit: Option<Implicit>,
     doc: &'a Document<'a>,
 }
 #[derive(Clone, Copy)]
@@ -90,6 +96,7 @@ pub(super) fn cases<'a>(
     doc: &'a Document<'a>,
     eval: &mut Eval<'_>,
     ignored: &mut BTreeMap<String, usize>,
+    implicit_pass: bool,
     line: usize,
 ) -> Result<Vec<Case<'a>>> {
     let root = doc.element(doc.root());
@@ -122,7 +129,7 @@ pub(super) fn cases<'a>(
                     "place each testcase directly inside its testsuite",
                 )
             })?;
-        let mut add = |outcome| {
+        let mut add = |outcome, implicit| {
             if rows.len() >= max_rows {
                 return Err(limit(line, Some(case.span.start), MapLimit::Rows));
             }
@@ -130,22 +137,25 @@ pub(super) fn cases<'a>(
                 suite,
                 element: case,
                 outcome,
+                implicit,
                 doc,
             });
             Ok(())
         };
         let mut explicit = false;
+        let mut unknown_child = None;
         for child in &case.children {
             eval.visit(line, view)?;
             let Child::Element(i) = child else { continue };
             let child = doc.element(*i);
             match (child.namespace, child.name) {
                 (0, "failure" | "error" | "skipped") => {
-                    add(Some(child))?;
+                    add(Some(child), None)?;
                     explicit = true;
                 }
                 (0, "system-out" | "system-err" | "properties") => (),
                 (_, name) => {
+                    unknown_child.get_or_insert(child.tag.start);
                     if let Some(count) = ignored.get_mut(name) {
                         *count += 1;
                     } else {
@@ -156,13 +166,49 @@ pub(super) fn cases<'a>(
             }
         }
         if !explicit {
-            add(None)?;
+            let implicit = if implicit_pass {
+                let mut ambiguous = unknown_child;
+                for attr in &case.attributes {
+                    eval.visit(line, view)?;
+                    if match attr.name {
+                        "status" => attr.value != "run",
+                        "result" => attr.value != "completed",
+                        _ => false,
+                    } {
+                        ambiguous = Some(attr.span.start);
+                        break;
+                    }
+                }
+                Some(ambiguous.map_or(Implicit::Passed, Implicit::AmbiguousAt))
+            } else {
+                None
+            };
+            add(None, implicit)?;
         }
     }
     Ok(rows)
 }
 impl Eval<'_> {
-    pub(super) fn junit_site(
+    pub(super) fn junit_row(
+        &mut self,
+        mut row: Row,
+        node: Node<'_>,
+        line_base: Option<(usize, usize)>,
+    ) -> Result<Row> {
+        if let Node::Junit(view) = node {
+            if let View::Case(case) = view {
+                row.implicit = case.implicit;
+            }
+            if let Some(site) = self.junit_site(node, line_base)? {
+                row.locations.push(site);
+            } else {
+                row.non_file_locations = 1;
+            }
+        }
+        Ok(row)
+    }
+
+    fn junit_site(
         &mut self,
         node: Node<'_>,
         line_base: Option<(usize, usize)>,

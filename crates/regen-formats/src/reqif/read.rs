@@ -40,13 +40,13 @@
 use super::schema::{self, Class, Kind, lexical, refuse};
 use super::{Options, xhtml};
 use crate::requirements::view::{
-    Attribute, Content, Document as Specification, Item, Link, Member, Node as Outline, Residue,
-    Spanned, Text, TextNode, Title, Value, View,
+    Attribute, Content, Document as Specification, Footprint, Item, Link, Member, Node as Outline,
+    Residue, Spanned, Text, TextNode, Title, Value, View,
 };
-use crate::source::check_cancel;
+use crate::source::{Budget, check_cancel};
 use crate::xml::{self, Child, Document, Element};
 use regen_core::{Cancellation, Error, Result};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 
 /// What an identifier names.
@@ -327,7 +327,7 @@ struct Reader<'d, 'a> {
     cancel: &'d dyn Cancellation,
     /// What the opaque units may hold together.
     carried: u64,
-    targets: BTreeMap<&'d str, Target>,
+    targets: HashMap<&'d str, Target>,
     /// Each identifier a `LOCAL-REF` names and the document does not hold: the reference element, and where it first stands.
     unresolved: BTreeMap<&'d str, (&'a str, Range<usize>)>,
     /// How many references name such identifiers.
@@ -335,8 +335,19 @@ struct Reader<'d, 'a> {
     datatypes: Vec<Datatype<'d>>,
     definitions: Vec<Definition>,
     types: Vec<SpecType>,
+    /// What the view keeps, charged as each item, link and document is read.
+    budget: Option<std::cell::RefCell<Budget<'d>>>,
 }
 impl<'d, 'a> Reader<'d, 'a> {
+    /// Charge what one part of the view keeps.
+    fn keep<T: Footprint>(&self, part: &T) -> Result<()> {
+        match &self.budget {
+            Some(budget) => budget
+                .borrow_mut()
+                .charge_named(size_of::<T>() + part.footprint(), "ReqIF view storage"),
+            None => Ok(()),
+        }
+    }
     fn element(&self, index: usize) -> &'d Element<'a> {
         self.document.element(index)
     }
@@ -626,11 +637,20 @@ impl<'d, 'a> Reader<'d, 'a> {
     /// and of a relation group are `GLOBAL-REF`s, which may name an element of another document, and are not counted.
     fn unresolved(&mut self, content: usize) -> Result<()> {
         let mut pending = vec![content];
+        let document = self.document;
         while let Some(index) = pending.pop() {
             check_cancel(self.cancel)?;
-            let holder = self.element(index).local;
-            for child in self.children(index).collect::<Vec<_>>() {
-                let element = self.element(child);
+            let holder = document.element(index).local;
+            for child in document
+                .element(index)
+                .children
+                .iter()
+                .filter_map(|child| match child {
+                    Child::Element(child) => Some(*child),
+                    Child::Text(_) => None,
+                })
+            {
+                let element = document.element(child);
                 // XHTML is of its own namespace, and so is the content of a tool extension.
                 if element.namespace != self.reqif {
                     continue;
@@ -1241,6 +1261,7 @@ impl<'d, 'a> Reader<'d, 'a> {
             if !beside.is_empty() {
                 item.residue.push(fixed("xhtml", Residue::Map(beside)));
             }
+            self.keep(&item)?;
             items.push(item);
         }
         Ok(items)
@@ -1271,13 +1292,15 @@ impl<'d, 'a> Reader<'d, 'a> {
             }
             let mut residue = self.common(element, true, true)?;
             self.values_residue(element, owner, &mut residue)?;
-            links.push(Link {
+            let link = Link {
                 kind,
                 source,
                 target,
                 condition: None,
                 residue,
-            });
+            };
+            self.keep(&link)?;
+            links.push(link);
         }
         Ok(links)
     }
@@ -1349,13 +1372,15 @@ impl<'d, 'a> Reader<'d, 'a> {
             let (owner, kind) = self.spec_type(element, Class::Specification)?;
             let mut residue = self.common(element, false, false)?;
             self.values_residue(element, owner, &mut residue)?;
-            documents.push(Specification {
+            let document = Specification {
                 id: Some(self.lexeme(element, "IDENTIFIER")?),
                 title: self.exact(element, "LONG-NAME"),
                 kind: Some(kind),
                 outline: self.outline(self.wrapped(element, "CHILDREN"), 0)?,
                 residue,
-            });
+            };
+            self.keep(&document)?;
+            documents.push(document);
         }
         Ok(documents)
     }
@@ -1423,12 +1448,14 @@ impl<'d, 'a> Reader<'d, 'a> {
         Ok(units)
     }
 }
-/// The view of a well-formed document; the document is held to the schema first.
-pub(crate) fn view(
-    document: &Document<'_>,
-    options: &Options,
+/// The view of a well-formed document; the document is held to the schema first. `budget` is charged for what the
+/// view keeps, as it is read.
+pub(crate) fn view<'d>(
+    document: &'d Document<'_>,
+    options: &'d Options,
     carried: u64,
-    cancel: &dyn Cancellation,
+    budget: Budget<'d>,
+    cancel: &'d dyn Cancellation,
 ) -> Result<View> {
     schema::validate(document, cancel)?;
     let root = document.root();
@@ -1439,12 +1466,13 @@ pub(crate) fn view(
         options,
         cancel,
         carried,
-        targets: BTreeMap::new(),
+        targets: HashMap::new(),
         unresolved: BTreeMap::new(),
         occurrences: 0,
         datatypes: Vec::new(),
         definitions: Vec::new(),
         types: Vec::new(),
+        budget: Some(std::cell::RefCell::new(budget)),
     };
     let content = reader
         .child(root, "CORE-CONTENT")
@@ -1459,6 +1487,7 @@ pub(crate) fn view(
     reader.collect(content)?;
     let reader = reader;
     let mut residue = vec![fixed("header", reader.header()?)];
+    reader.keep(&residue)?;
     for attribute in &document.element(root).attributes {
         let name = match (
             document.namespace_name(attribute.namespace),
@@ -1482,6 +1511,7 @@ pub(crate) fn view(
         ("datatypes", reader.datatypes()?),
         ("types", reader.types()?),
     ] {
+        reader.keep(&members)?;
         if !members.is_empty() {
             residue.push(fixed(name, Residue::Map(members)));
         }
@@ -1492,10 +1522,12 @@ pub(crate) fn view(
         reader.documents(content)?,
     );
     let groups = reader.groups(content)?;
+    reader.keep(&groups)?;
     if !groups.is_empty() {
         residue.push(fixed("relation-groups", Residue::Map(groups)));
     }
     let extensions = reader.extensions()?;
+    reader.keep(&extensions)?;
     if !extensions.is_empty() {
         residue.push(fixed("tool-extensions", Residue::List(extensions)));
     }
@@ -1531,12 +1563,13 @@ pub(crate) fn unresolved_references(
         options,
         cancel,
         carried: 0,
-        targets: BTreeMap::new(),
+        targets: HashMap::new(),
         unresolved: BTreeMap::new(),
         occurrences: 0,
         datatypes: Vec::new(),
         definitions: Vec::new(),
         types: Vec::new(),
+        budget: None,
     };
     let Some(content) = reader
         .child(document.root(), "CORE-CONTENT")

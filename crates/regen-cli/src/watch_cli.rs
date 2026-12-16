@@ -48,6 +48,12 @@ fn protect_paths(args: &Args, root: Option<&Path>) -> Result<()> {
 pub(crate) mod enabled {
     use super::*;
     use crate::render_cli::enabled::{self as render, Renderer};
+    use crate::site_cli::enabled::{
+        SiteControl, asset_media,
+        copying::{Copier, Options},
+        delivery::private_path,
+        evaluate_copied, watch_sources,
+    };
     use regen_core::Cancellation;
     use regen_dev::{
         Mode, Outcome, Route, View,
@@ -68,12 +74,32 @@ pub(crate) mod enabled {
         time::{Duration, SystemTime, UNIX_EPOCH},
     };
 
+    #[derive(Default)]
+    struct Additional {
+        previous: components::Bindings,
+        changed: bool,
+    }
+    impl Additional {
+        fn observe(&mut self, current: components::Bindings) {
+            self.changed = self.previous != current;
+            self.previous = current;
+        }
+    }
     struct DocumentBuilder<'a> {
+        additional: Additional,
         args: &'a Args,
         renderer: Renderer,
         limits: Limits,
     }
     impl Builder for DocumentBuilder<'_> {
+        fn sources(&mut self, _: &HostRoot, current: &Sources) -> Result<Sources> {
+            self.additional
+                .observe(components::Plan::document(self.args, &self.limits, true)?.bindings);
+            Ok(current.clone())
+        }
+        fn additional_inputs_changed(&self) -> bool {
+            self.additional.changed
+        }
         fn build(
             &mut self,
             sources: &[CapturedSource],
@@ -101,18 +127,71 @@ pub(crate) mod enabled {
             })
         }
     }
+    /// A site preview builds and installs as `regen run` does: parsed sources
+    /// are captured, assets and exact files go through the host's copy path
+    /// and are installed by identity, never held in memory.
     struct SiteBuilder<'a> {
+        additional: Additional,
         args: &'a Args,
+        /// The same selection, installing into the preview's own slot.
+        install_args: Args,
+        host: &'a HostRoot,
         limits: Limits,
         routes: Vec<Route>,
         renderer: crate::site_cli::enabled::Renderer,
+        copied_sources: Vec<String>,
+        copier: Option<Copier<'a>>,
+        copies: Vec<regen_dev::Copied>,
+        verify_copies: bool,
+        cleaned: bool,
+        skip_compaction: bool,
+        notice_shown: bool,
+    }
+    /// The same arguments, installing into `output`.
+    fn installing_into(args: &Args, output: String) -> Args {
+        let mut values = args.values.clone();
+        values.insert("--output".into(), output);
+        Args {
+            rendering: args.rendering.clone(),
+            command: args.command.clone(),
+            values,
+            selected: args.selected.clone(),
+            sources: args.sources.clone(),
+            registrations: args.registrations.clone(),
+            adapter_descriptors: args.adapter_descriptors.clone(),
+            json: args.json,
+        }
     }
     impl Builder for SiteBuilder<'_> {
+        fn skips_compaction(&self) -> bool {
+            self.skip_compaction
+        }
+        fn disk_pages(&self) -> bool {
+            true
+        }
         fn sources(&mut self, host: &HostRoot, current: &Sources) -> Result<Sources> {
+            let (paths, copied, bindings) = watch_sources(self.args, host, &self.limits)?;
+            self.additional.observe(bindings);
+            self.copied_sources = copied;
             Ok(Sources {
-                paths: crate::site_cli::enabled::paths(self.args, host, &self.limits)?,
+                paths,
                 maximum_bytes: current.maximum_bytes,
             })
+        }
+        fn additional_inputs_changed(&self) -> bool {
+            self.additional.changed
+        }
+        fn copied_sources(&self) -> Vec<String> {
+            self.copied_sources.clone()
+        }
+        fn copies(&self) -> Vec<regen_dev::Copied> {
+            self.copies.clone()
+        }
+        fn installed_clean(&self) -> bool {
+            self.cleaned
+        }
+        fn verify_copies(&mut self) {
+            self.verify_copies = true;
         }
         fn routes(&self) -> Option<Vec<Route>> {
             Some(self.routes.clone())
@@ -128,37 +207,140 @@ pub(crate) mod enabled {
                     Error::new(Disposition::Cancelled, "watch_cancelled", "cancelled").into(),
                 );
             }
-            crate::site_cli::enabled::evaluate(
-                &self.renderer,
-                self.args,
+            let by_path: BTreeMap<_, _> = sources.iter().map(|s| (s.path.as_str(), s)).collect();
+            let read = |path: &str, maximum| {
+                let source = by_path
+                    .get(path)
+                    .ok_or_else(|| Error::missing(format!("selected site source {path:?}")))?;
+                if source.bytes.len() as u64 > maximum {
+                    return Err(Error::limit(format!(
+                        "site watch source {path:?}: observed {} bytes, allowed {maximum} bytes; reduce the source size or split the site",
+                        source.bytes.len(),
+                    )));
+                }
+                Ok(Cow::Borrowed(source.bytes.as_ref()))
+            };
+            let config = read(
+                self.args.get("--config")?,
+                regen_core::site_accounting::configuration_bytes(&self.limits),
+            )?;
+            let mut config =
+                regen_render::site::Config::decode(&config, &self.limits, cancellation)?;
+            let components =
+                components::Plan::site(self.args, self.host, &mut config, &self.limits, false)?;
+            self.skip_compaction = !config.minify.disabled();
+            if self.skip_compaction && !self.notice_shown {
+                notice!(
+                    "regen: warning: Preview does not compact HTML, CSS or JavaScript. Use regen run to check the compacted files."
+                );
+                self.notice_shown = true;
+            }
+            config.minify = Default::default();
+            // Staged as `regen run` stages them, for the preview's own slot.
+            self.copier = None;
+            let mut copier = Copier::stage(
+                self.host,
+                &self.install_args,
+                &config,
                 &self.limits,
+                Options {
+                    components: &components,
+                    verify: std::mem::take(&mut self.verify_copies),
+                    complete: false,
+                    package: self.renderer.package_sha256(),
+                },
                 cancellation,
-                |path, maximum| {
-                    let source = sources
-                        .iter()
-                        .find(|s| s.path == path)
-                        .ok_or_else(|| Error::missing(format!("selected site source {path:?}")))?;
-                    if source.bytes.len() as u64 > maximum {
-                        return Err(Error::limit("site watch capture"));
-                    }
-                    Ok(Cow::Borrowed(source.bytes.as_ref()))
-                },
-                |evaluation, _| {
-                    self.routes = evaluation
-                        .destinations
-                        .iter()
-                        .map(|(id, path)| Route {
-                            artifact_id: id.clone(),
-                            path: path.clone(),
-                            destination: path.clone(),
+            )?;
+            let sitemap = std::cell::RefCell::new(None);
+            let keep_sitemap = |product| {
+                sitemap.replace(Some(product));
+                Ok(())
+            };
+            let built = {
+                let limits = copier.remaining_limits();
+                let pages = copier.page_store(&limits)?;
+                let copy_data = copier.take_copy_data();
+                let markup = copier.reader();
+                let copies = copy_data.with_markup(&markup);
+                evaluate_copied(
+                    &self.renderer,
+                    &self.install_args,
+                    &limits,
+                    cancellation,
+                    regen_core::evidence::Level::resolve(Some("none"), None, None)?,
+                    Some(&copies),
+                    pages,
+                    SiteControl {
+                        components: &components,
+                        capacity: regen_core::capacity::SiteCapacity::of(&self.limits),
+                        sitemap: &keep_sitemap,
+                    },
+                    true,
+                    read,
+                    |evaluation, _, _, _, _, _| {
+                        self.routes = evaluation
+                            .destinations
+                            .iter()
+                            .map(|(id, path)| Route {
+                                artifact_id: id.clone(),
+                                path: path.clone(),
+                                destination: path.clone(),
+                            })
+                            .collect();
+                        Ok(Built {
+                            generation: evaluation.generation,
+                            provider_diagnostics: evaluation.provider_diagnostics,
                         })
-                        .collect();
-                    Ok(Built {
-                        generation: evaluation.generation,
-                        provider_diagnostics: evaluation.provider_diagnostics,
-                    })
-                },
-            )
+                    },
+                )?
+            };
+            let sitemap = sitemap
+                .into_inner()
+                .ok_or_else(|| Error::missing("preview sitemap"))?;
+            copier.stage_sitemap(&sitemap, cancellation)?;
+            self.copies = copier
+                .bindings()
+                .iter()
+                .map(|binding| regen_dev::Copied {
+                    path: binding.destination.clone(),
+                    destination: binding.destination.clone(),
+                    media_type: asset_media(&binding.destination).into(),
+                    bytes: binding.length,
+                    sha256: binding.sha256.clone(),
+                })
+                .collect();
+            self.copier = Some(copier);
+            Ok(built)
+        }
+        fn install(
+            &mut self,
+            _: &HostRoot,
+            generation: &build::AcceptedGeneration,
+            destinations: &[(String, String)],
+            output: &str,
+            _: &Limits,
+        ) -> Result<build::host::InstallObservation> {
+            self.cleaned = false;
+            let copier = self
+                .copier
+                .take()
+                .ok_or_else(|| Error::missing("staged site"))?;
+            if output != self.install_args.get("--output")? {
+                return Err(Error::invalid(
+                    "watch_output",
+                    "copies were staged for another output",
+                ));
+            }
+            // The run command's installation: copies adopted by identity, cleaned
+            // up under the stage's lock.
+            let (observation, trust) = copier.install(generation, destinations);
+            let observation = observation?;
+            // What this build trusted and copied, as `regen run` states it.
+            self.cleaned = observation.synchronized && observation.recovery.is_none();
+            if !self.args.json && self.cleaned && observation.outcome.holds_accepted() {
+                notice!("regen: preview installed. {}", trust.line());
+            }
+            Ok(observation)
         }
     }
 
@@ -168,6 +350,12 @@ pub(crate) mod enabled {
     }
 
     impl Builder for GuardedBuilder<'_> {
+        fn skips_compaction(&self) -> bool {
+            self.inner.skips_compaction()
+        }
+        fn disk_pages(&self) -> bool {
+            self.inner.disk_pages()
+        }
         fn sources(&mut self, host: &HostRoot, current: &Sources) -> Result<Sources> {
             let mut selected = self.inner.sources(host, current)?;
             if let Some(project) = self.project
@@ -180,6 +368,37 @@ pub(crate) mod enabled {
 
         fn routes(&self) -> Option<Vec<Route>> {
             self.inner.routes()
+        }
+
+        fn additional_inputs_changed(&self) -> bool {
+            self.inner.additional_inputs_changed()
+        }
+        fn copied_sources(&self) -> Vec<String> {
+            self.inner.copied_sources()
+        }
+
+        fn verify_copies(&mut self) {
+            self.inner.verify_copies();
+        }
+
+        fn copies(&self) -> Vec<regen_dev::Copied> {
+            self.inner.copies()
+        }
+
+        fn installed_clean(&self) -> bool {
+            self.inner.installed_clean()
+        }
+
+        fn install(
+            &mut self,
+            host: &HostRoot,
+            generation: &build::AcceptedGeneration,
+            destinations: &[(String, String)],
+            output: &str,
+            limits: &Limits,
+        ) -> Result<build::host::InstallObservation> {
+            self.inner
+                .install(host, generation, destinations, output, limits)
         }
 
         fn build(
@@ -266,12 +485,7 @@ pub(crate) mod enabled {
         if args.json {
             output(&value)
         } else {
-            let mut stdout = io::stdout().lock();
-            writeln!(stdout, "{human}")
-                .and_then(|_| stdout.flush())
-                .map_err(|error| {
-                    Error::new(Disposition::ProviderError, "stdout", error.to_string())
-                })
+            print_line(human)
         }
     }
 
@@ -285,8 +499,9 @@ pub(crate) mod enabled {
             render::validate_sources(args)?;
         }
         let ticks = decimal(args, "--ticks", 1, 86400)?;
+        // This is a poll interval, not a deadline for delivery.
         let interval =
-            Duration::from_millis(decimal(args, "--interval-ms", 25, 60000)?.unwrap_or(250));
+            Duration::from_millis(decimal(args, "--interval-ms", 25, 60000)?.unwrap_or(50));
         let mode = match args
             .values
             .get("--refresh")
@@ -337,7 +552,15 @@ pub(crate) mod enabled {
         let physical_root = fs::canonicalize(root_path)
             .map_err(|error| Error::invalid("watch_root", error.to_string()))?;
         let host = Arc::new(HostRoot::authorize(&physical_root)?);
+        // The site builder's own handle on the root, which outlives it.
+        let builder_host = Arc::clone(&host);
         let output_name = args.get("--output")?;
+        if site && private_path(output_name) {
+            return Err(Error::invalid(
+                "site_output",
+                "choose an output outside .regen",
+            ));
+        }
         let output_path = directory_path(&physical_root, output_name, false)?;
         let export_path = args
             .values
@@ -345,10 +568,11 @@ pub(crate) mod enabled {
             .map(|relative| directory_path(&physical_root, relative, true))
             .transpose()?;
         protect_paths(args, Some(&physical_root))?;
+        let mut copied_sources = Vec::new();
         let mut paths: BTreeSet<_> = if site {
-            crate::site_cli::enabled::paths(args, &host, limits)?
-                .into_iter()
-                .collect()
+            let (parsed, copied, _) = watch_sources(args, &host, limits)?;
+            copied_sources = copied;
+            parsed.into_iter().collect()
         } else {
             [args.get("--input")?, args.get("--template")?]
                 .into_iter()
@@ -359,25 +583,34 @@ pub(crate) mod enabled {
         if let Some(project) = project {
             paths.insert(project.path.clone());
         }
+        // The capture admits what the same build admits under `regen run`.
         let sources = Sources {
             paths: paths.into_iter().collect(),
-            maximum_bytes: limits
-                .input_resource_bytes
-                .min(limits.memory_bytes / 8)
-                .min(16 * 1024 * 1024),
+            maximum_bytes: limits.input_resource_bytes.min(limits.memory_bytes / 8),
         };
         let mut site_builder;
         let mut document_builder;
         let inner: &mut dyn Builder = if site {
             site_builder = SiteBuilder {
+                additional: Default::default(),
                 args,
+                install_args: installing_into(args, format!("{output_name}/current")),
+                host: &builder_host,
                 limits: *limits,
                 routes: Vec::new(),
                 renderer: crate::site_cli::enabled::Renderer::new(limits)?,
+                copied_sources,
+                copier: None,
+                copies: Vec::new(),
+                verify_copies: false,
+                cleaned: false,
+                skip_compaction: false,
+                notice_shown: false,
             };
             &mut site_builder
         } else {
             document_builder = DocumentBuilder {
+                additional: Default::default(),
                 args,
                 renderer: Renderer::new(limits)?,
                 limits: *limits,
@@ -521,21 +754,25 @@ pub(crate) mod enabled {
                         break;
                     }
                     Err(failure) => {
-                        let (mut value, failure_code) = provider_failure_result(
-                            failure.error,
-                            &failure.provider_diagnostics,
-                            limits.report_bytes.min(limits.memory_bytes / 8),
-                            true,
-                        )?;
+                        let failure_code = if args.json {
+                            let (mut value, failure_code) = provider_failure_result(
+                                failure.error,
+                                &failure.provider_diagnostics,
+                                limits.report_bytes.min(limits.memory_bytes / 8),
+                                true,
+                            )?;
+                            value["event"] = json!("watch_failure");
+                            output(&value)?;
+                            failure_code
+                        } else {
+                            provider_notices(&failure.provider_diagnostics, "build failed: ");
+                            print_failure("build failed: ", failure.error)
+                        };
                         code = if matches!(status.latest_attempt, Outcome::Uncertain) {
                             8
                         } else {
                             failure_code
                         };
-                        value["event"] = json!("watch_failure");
-                        if args.json {
-                            output(&value)?;
-                        }
                         // A publication/install uncertainty is not an invitation
                         // to retry. Reconcile that session explicitly.
                         if matches!(status.latest_attempt, Outcome::Uncertain) {
@@ -561,8 +798,12 @@ pub(crate) mod enabled {
                         }
                     } else if status.last_installed.is_some() {
                         format!(
-                            "View is stale: {}. Keeping the last good document.",
-                            status.diagnostic
+                            "View is stale: {}. Keeping the last good {}{}; save a fix to replace it.",
+                            status.diagnostic,
+                            if site { "site" } else { "document" },
+                            address
+                                .map(|address| format!(" at http://{address}/"))
+                                .unwrap_or_default()
                         )
                     } else {
                         format!(
@@ -590,7 +831,9 @@ pub(crate) mod enabled {
                 && let Err(failure) = watch.tick(&mut builder, publisher, &cancel)
                 && failure.error.disposition != Disposition::Cancelled
             {
-                print_provider_diagnostics(&failure.provider_diagnostics);
+                if !args.json {
+                    print_provider_diagnostics(&failure.provider_diagnostics);
+                }
                 return Err(failure.error);
             }
             let status = view.status()?;

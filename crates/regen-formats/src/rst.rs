@@ -361,69 +361,125 @@ fn comparable(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
-    let mut view = view.clone();
-    {
-        let mut stack: Vec<&mut TextNode> = Vec::new();
-        let mut outline: Vec<&mut Node> = view
-            .documents
-            .iter_mut()
-            .flat_map(|document| document.outline.iter_mut())
-            .collect();
-        while let Some(node) = outline.pop() {
-            if let Content::Body(text) = &mut node.content {
-                stack.extend(text.iter_mut());
-            }
-            outline.extend(node.outline.iter_mut());
+    json::write(
+        &comparable_view(view, ordered),
+        RstNeeds::RESIDUE,
+        limits,
+        cancel,
+    )
+}
+/// Whether two views are equal as [`comparable`] compares them, with the same refusals.
+fn same(
+    left: &View,
+    right: &View,
+    ordered: bool,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<bool> {
+    json::same(
+        || comparable_view(left, ordered),
+        || comparable_view(right, ordered),
+        RstNeeds::RESIDUE,
+        limits,
+        cancel,
+    )
+}
+fn sort_text_attributes(view: &mut View) {
+    let mut stack: Vec<&mut TextNode> = Vec::new();
+    let mut outline: Vec<&mut Node> = view
+        .documents
+        .iter_mut()
+        .flat_map(|document| document.outline.iter_mut())
+        .collect();
+    while let Some(node) = outline.pop() {
+        if let Content::Body(text) = &mut node.content {
+            stack.extend(text.iter_mut());
         }
-        for item in &mut view.items {
-            if let Some(text) = &mut item.text {
-                stack.extend(text.iter_mut());
-            }
-            for attribute in &mut item.attributes {
-                if let Value::Text(text) = &mut attribute.value {
-                    stack.extend(text.iter_mut());
-                }
-            }
+        outline.extend(node.outline.iter_mut());
+    }
+    for item in &mut view.items {
+        if let Some(text) = &mut item.text {
+            stack.extend(text.iter_mut());
         }
-        while let Some(node) = stack.pop() {
-            if let TextNode::Element {
-                attributes,
-                children,
-                ..
-            } = node
-            {
-                attributes.sort_by(|left, right| left.0.value.cmp(&right.0.value));
-                stack.extend(children.iter_mut());
+        for attribute in &mut item.attributes {
+            if let Value::Text(text) = &mut attribute.value {
+                stack.extend(text.iter_mut());
             }
         }
     }
+    while let Some(node) = stack.pop() {
+        if let TextNode::Element {
+            attributes,
+            children,
+            ..
+        } = node
+        {
+            attributes.sort_by(|left, right| left.0.value.cmp(&right.0.value));
+            stack.extend(children.iter_mut());
+        }
+    }
+}
+/// The view [`comparable`] writes.
+fn comparable_view(view: &View, ordered: bool) -> View {
+    let mut view = view.clone();
+    sort_text_attributes(&mut view);
     if !ordered {
         // A nested need without a marker stands after its parent's text: the same view as one whose marker says so.
-        let mut nested: Vec<(String, String)> = Vec::new();
+        let mut nested = std::collections::HashMap::<&str, Vec<&str>>::new();
         let mut outline: Vec<&Node> = view
             .documents
             .iter()
             .flat_map(|document| document.outline.iter())
             .collect();
         while let Some(node) = outline.pop() {
-            if let Content::Item(parent) = &node.content {
-                nested.extend(
-                    node.outline
-                        .iter()
-                        .filter_map(|child| match &child.content {
-                            Content::Item(id) => Some((parent.value.clone(), id.value.clone())),
-                            _ => None,
-                        }),
-                );
+            if !node.outline.is_empty()
+                && let Content::Item(parent) = &node.content
+            {
+                nested
+                    .entry(&parent.value)
+                    .or_default()
+                    .extend(
+                        node.outline
+                            .iter()
+                            .filter_map(|child| match &child.content {
+                                Content::Item(id) => Some(id.value.as_str()),
+                                _ => None,
+                            }),
+                    );
             }
             outline.extend(node.outline.iter().rev());
         }
-        for (parent, child) in nested {
-            let Some(item) = view.items.iter_mut().find(|item| item.id.value == parent) else {
+        // Removing the group visits only the first item of a repeated identifier.
+        for item in &mut view.items {
+            let Some(children) = nested
+                .remove(item.id.value.as_str())
+                .filter(|ids| !ids.is_empty())
+            else {
                 continue;
             };
             let text = item.text.get_or_insert_with(Vec::new);
-            if !text.iter().any(|node| matches!(node, TextNode::Element { tag, attributes, .. } if tag.value == "need" && attributes.iter().any(|(name, value)| name.value == "id" && value.value == child))) { text.push(element("need", vec![("id", child)], Vec::new(), 0..0)); }
+            let mut missing: std::collections::HashSet<_> = children.iter().copied().collect();
+            for node in &*text {
+                if let TextNode::Element {
+                    tag, attributes, ..
+                } = node
+                    && tag.value == "need"
+                {
+                    for (_, id) in attributes.iter().filter(|(name, _)| name.value == "id") {
+                        missing.remove(id.value.as_str());
+                    }
+                }
+            }
+            for child in children {
+                if missing.remove(child) {
+                    text.push(element(
+                        "need",
+                        vec![("id", child.to_owned())],
+                        Vec::new(),
+                        0..0,
+                    ));
+                }
+            }
         }
         view.items
             .sort_by(|left, right| left.id.value.cmp(&right.id.value));
@@ -435,7 +491,7 @@ fn comparable(
             ))
         });
     }
-    json::write(&view, RstNeeds::RESIDUE, limits, cancel)
+    view
 }
 /// Write a view and hold the output to it: the reader reads the canonical spelling back, and a view that
 /// would return as another is refused with [`TEXT`], nothing written. `ordered` also holds the order of
@@ -462,16 +518,14 @@ pub fn from_view_checked(
         }
         Err(error) => return Err(error),
     };
-    if comparable(view, false, limits, cancel)? != comparable(&back, false, limits, cancel)? {
+    if !same(view, &back, false, limits, cancel)? {
         return Err(unsupported(
             TEXT,
             "the view has no reStructuredText spelling that reads back as the same view: it holds text, a value or a structure that reStructuredText cannot spell",
             0,
         ));
     }
-    if ordered
-        && comparable(view, true, limits, cancel)? != comparable(&back, true, limits, cancel)?
-    {
+    if ordered && !same(view, &back, true, limits, cancel)? {
         return Err(unsupported(
             SHAPE,
             "the items and links of the view are not in the order of the outline, which is the order reStructuredText states them in, or a nested need has no marker in its parent's text",
@@ -489,6 +543,18 @@ fn recode(error: Error, codes: &[(&str, &'static str)]) -> Error {
         None => error,
     }
 }
+/// The view of an artifact: the one the input check of this run read, or read now.
+fn validated_view(
+    bytes: &[u8],
+    context: &Context<'_>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<View> {
+    match crate::requirements::validated(Profile::RstNeeds, bytes, context, limits) {
+        Some(view) => Ok(view),
+        None => Ok(read(bytes, context, limits, cancel)?.view),
+    }
+}
 /// `rst-needs-to-json-checked`, also for profile `rst`.
 pub fn to_json_checked(
     bytes: &[u8],
@@ -497,7 +563,7 @@ pub fn to_json_checked(
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
     json::write(
-        &read(bytes, context, limits, cancel)?.view,
+        &validated_view(bytes, context, limits, cancel)?,
         RstNeeds::RESIDUE,
         limits,
         cancel,
@@ -605,7 +671,7 @@ impl Format for RstNeeds {
         limits: &Limits,
         cancel: &dyn Cancellation,
     ) -> Result<View> {
-        Ok(read(bytes, context, limits, cancel)?.view)
+        validated_view(bytes, context, limits, cancel)
     }
     /// The canonical RST of a view. Items and links may stand in any order; a refusal names its class ([`TYPE`], [`FIELD`], [`TEXT`], ...), which a conversion maps to the code of its own table.
     fn from_view(
@@ -629,7 +695,10 @@ impl Format for RstNeeds {
         cancel: &dyn Cancellation,
     ) -> Result<Vec<u8>> {
         let configuration = configuration(context, limits, cancel)?;
-        let view = read::read(bytes, &configuration, limits, cancel)?.view;
+        let view = match crate::requirements::validated(Profile::RstNeeds, bytes, context, limits) {
+            Some(view) => view,
+            None => read::read(bytes, &configuration, limits, cancel)?.view,
+        };
         from_view_checked(&view, &configuration, true, limits, cancel).map_err(|error| {
             if error.disposition == Disposition::Unsupported {
                 error.with_code(CANONICAL_FORM)

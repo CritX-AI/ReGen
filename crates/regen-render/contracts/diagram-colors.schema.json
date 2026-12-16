@@ -148,7 +148,7 @@
     "views": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 32,
+      "maxItems": 128,
       "items": {
         "type": "object",
         "additionalProperties": false,

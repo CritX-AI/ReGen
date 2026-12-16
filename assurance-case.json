@@ -1,0 +1,486 @@
+{
+  "format": "critx.assurance-case/2",
+  "case": {
+    "id": "regen",
+    "title": "ReGen 2.1 conversion and delivery assurance case",
+    "subject": "ReGen 2.1: conversion, rendering, record selection and installation for the selected fixtures and profiles",
+    "root_goal": "G1",
+    "revision": {"number": 22, "predecessor_sha256": "sha256:fa7e5682d97b42697c7f53f554def547f8ce33c9aef50911b720575172f97202"},
+    "modules": []
+  },
+  "nodes": [
+    {
+      "id": "G1", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "For the selected fixtures, ReGen 2.1 installs a complete artifact with the values, links or behavior the profile specifies. A refusal before installation leaves the previous output intact.",
+      "status": "in_progress", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "C1", "kind": "context",
+      "statement": "Start at argument-G1 in docs/qualification.md. Test sources specify checks; results apply only to the builds they identify. Compare Sn3 with the JSON fixture and Sn8 with the ReqIF input, mapping, loss policy, SysML v2 model and measurement packet.",
+      "cites": [
+        {"path": "examples/transformations/inputs/toml-compatible.json", "sha256": "sha256:d39b0fcede4bbfcb3c72fc8e396c7a172a879749474c31075da6e0b907347de3"},
+        {"path": "examples/transformations/inputs/requirements/projects/medical/delivery.reqif", "sha256": "sha256:4761c726e6715fe15caea0474b7ee65fe7a7acb55047deb9755057862472256b"},
+        {"path": "examples/transformations/inputs/requirements/projects/medical/mapping.json", "sha256": "sha256:b20aa5569dd9c09bd5873a8a8794146c4f100c6e3e1b22720aea52d01232a168"},
+        {"path": "examples/transformations/inputs/requirements/projects/medical/loss.json", "sha256": "sha256:8bb7eb2c0495c18215cac7e2067768a53c535b8582cddffb4a274574deba31a2"},
+        {"path": "examples/transformations/inputs/requirements/projects/medical/acquisition-gate.sysml", "sha256": "sha256:ab88970278d043f96f9a46ee5443c98980804b5bfc626a6c8dbcd445e14de273"},
+        {"path": "examples/transformations/measurement-files.tar.xz", "sha256": "sha256:f6e61479422ad4f9187e3a808d49b361781666a0f564d099799fc7c54187b82c"}
+      ],
+      "status": "supported", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "A1", "kind": "assumption",
+      "statement": "The operator controls the host and selects the profiles, mappings, loss rules, templates, providers and adapters. Input data remain subject to limits and cannot authorize code execution. Another reader may interpret the file differently (tested-environments, A3 and A4).",
+      "status": "supported", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "S1", "kind": "strategy",
+      "statement": "Compare converted values and declared losses with the forward relation. Open rendered files in their readers. For the same build, inputs and settings, check the installed bytes, interface agreement, refusals and recovery.",
+      "status": "challenged", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "CG6", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "A correct measurement and a successful installation can refer to different bytes. Compare the ZIP's forward output with the file installed by convert for the same executable, input, mapping and loss policy.",
+      "status": "planned", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "GScope", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "The detailed case separates configured jobs (G28), pre-2.0.0 development runs (Sn23), hosted results at the 2.0.0 tag (Sn24) and a measurement from a 2.1 development build (G14). G25 and G26 still require 2.1 release results.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "SnBook", "kind": "solution",
+      "statement": "The detailed assurance case links each branch to its checks and distinguishes challenges to claims from challenges to support links.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "docs/qualification.md",
+        "sha256": "sha256:cfd3c60b04a1538cba4b119b84e2bd9149f7091d2c27e1ea84a3a18c56f7f256",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "GExamples", "kind": "goal", "claim_kind": "observed",
+      "statement": "The 2.0 development records report 108 Linux examples passed at 7c68fd0 and seven native suites per system at 279a6cb.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn23", "kind": "solution",
+      "statement": "Before the 2.0.0 tag, 108 of 108 examples passed on Linux. Seven native suites passed on each of Linux x86_64, Windows 11 x64 and macOS arm64. These are suite counts, not individual test counts. The 22 measurements from the 2.1 development build identified by SnBuild supersede the incomplete 2.0.0 measurement set.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "docs/evidence/2.0.0-commands.json",
+        "sha256": "sha256:5b5fa7e0177a50c76f7202c1fddd0d2f299f740f22d978463f013a606d4d46e5",
+        "kind": "observed", "dimension": "observed_execution", "class": "technical_check",
+        "property": "The 2.0 development records report 108 Linux examples passed at 7c68fd0 and seven native suites per system at 279a6cb."
+      }
+    },
+    {
+      "id": "GHosted", "kind": "goal", "claim_kind": "observed",
+      "statement": "At the 2.0.0 tag (647888c), hosted run 46276564561 reports three successful test jobs and one successful build-only job.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn24", "kind": "solution",
+      "statement": "At 2.0.0, the Linux default selection passed 1,204 tests and skipped 20. The summary omits individual nextest skip names. Firefox passed 63 of 63 tests on Linux only. The workflow did not run Chromium.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "docs/evidence/2.0.0-hosted.json",
+        "sha256": "sha256:c248ed44f5ba405daf39eb7a21f1fd0f95f8077474feccf67189a21acefcf934",
+        "kind": "observed", "dimension": "observed_execution", "class": "technical_check",
+        "property": "At the 2.0.0 tag (647888c), hosted run 46276564561 reports three successful test jobs and one successful build-only job."
+      }
+    },
+    {
+      "id": "G2", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "The installed target preserves the values and positions selected by the forward relation. Check any inverse separately (argument-G2, G7–G9 and G13).",
+      "status": "in_progress", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn3", "kind": "solution",
+      "statement": "The JSON-to-TOML fixture expects 8 of 8 typed values, 6 of 6 value comparisons and 51 of 59 source bytes carried.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "examples/transformations/expected/measure-json-to-toml.json",
+        "sha256": "sha256:b631ea94520b377b220bc0a040e249820acad48d0d2688324b9bb21bd6852387",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "CG4", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "Sn3 gives expectations, not a run. Swapping the values of number and name can keep every key and reverse cleanly, yet only four of six names and values match. Compare the installed TOML by key, type and value before inversion.",
+      "status": "planned", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "GForward", "kind": "goal", "claim_kind": "observed",
+      "statement": "At the 2.1 release commit, read the installed TOML independently. The JSON fixture requires the integer 9007199254740993 at number, false at enabled and the string Delta at name. Compare the file with the measured forward output.",
+      "status": "not_run", "undeveloped": true, "uninstantiated": false
+    },
+    {
+      "id": "G10", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "For each supported format, check the full grammar beyond the fixtures in argument-G2. Grammar-wide qualification remains open.",
+      "status": "planned", "undeveloped": true, "uninstantiated": false
+    },
+    {
+      "id": "G3", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "Under the selected mapping, the installed model preserves requirement IDs, text, scope and status. Each verification targets the requirement specified in the source. Check the mapping separately from the format profiles (argument-G3, G11 and G12).",
+      "status": "challenged", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "CG5", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "In the Sn8 fixture, a model with all 13 verification links could still assign two of them to the wrong requirements. Compare each verification ID and its target with the original ReqIF pair.",
+      "status": "planned", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn5", "kind": "solution",
+      "statement": "The ReqIF tests specify canonical spelling, JSON values and refusal codes for invalid requirements.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/tests/reqif.rs",
+        "sha256": "sha256:3dcd7e570cf9359750deb462956c125a13109203e7fdd3a0fab4ba661e24885d",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn6", "kind": "solution",
+      "statement": "The SysML v2 tests compare textual requirements and JSON against authored fixtures. The reader and writer can share a mistake.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/tests/sysml.rs",
+        "sha256": "sha256:e3fbb22fa86fe0c6cc126e335b83e7025abf7996b803a202866e5288219c13f0",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "GMeasure", "kind": "goal", "claim_kind": "observed",
+      "statement": "At the 2.1 release commit, repeat the measurement with the same input, mapping and loss policy as Sn8. Record the producer, typed-value coverage and canonical-text agreement. Independently compare the installed model's selected fields and verification targets with the ReqIF file and mapping.",
+      "status": "not_run", "undeveloped": true, "uninstantiated": false
+    },
+    {
+      "id": "G14", "kind": "goal", "claim_kind": "observed",
+      "statement": "For one ReqIF-to-SysML v2 fixture, the 2.1 development build mapped 447 of 1,285 typed values. The host reports canonical-text matches for 266 of the 305 mapped names and scalars: 195 of 195 names and 71 of 110 scalars.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn8", "kind": "solution",
+      "statement": "The metrics bind input and output digests. Of 848 units not carried, 838 were typed values. The mapping excludes one run and its four passed links. Rules 6 and 41 account for 26 rewritten type references and 13 rewritten text tags. The check shares parser code with the conversion and has no independent oracle.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "examples/transformations/inputs/requirements/projects/medical/measure/model/regen-metrics.json",
+        "sha256": "sha256:8a3aab786b93f5a8452d248da2e5d121af64f39b877e1c5bde9a7765989b8fef",
+        "kind": "observed", "dimension": "observed_execution", "class": "technical_check",
+        "property": "For one ReqIF-to-SysML v2 fixture, the 2.1 development build mapped 447 of 1,285 typed values. The host reports canonical-text matches for 266 of the 305 mapped names and scalars: 195 of 195 names and 71 of 110 scalars."
+      }
+    },
+    {
+      "id": "GBuild", "kind": "goal", "claim_kind": "observed",
+      "statement": "The development build on Linux x86_64 at 1b5c706 on 2026-12-15 reported version 2.1.0.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "SnBuild", "kind": "solution",
+      "statement": "The build record lists the source commit, system, Rust version, features and executable digest. In C1's packet, the companion ZIP for Sn8 contains the metrics and model. Its manifest binds the input, mapping and loss policy. The producer digest and version identify the development build, not a release result.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "examples/transformations/measurement-build.json",
+        "sha256": "sha256:0f29f692107e8e20e9c6dc47827e45f63596534c439efc908fb0f494619887ce",
+        "kind": "observed", "dimension": "observed_execution", "class": "technical_check",
+        "property": "The development build on Linux x86_64 at 1b5c706 on 2026-12-15 reported version 2.1.0."
+      }
+    },
+    {
+      "id": "G4", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "Pages, assets and figures meet their delivery contracts (argument-G4, G15–G17 and argument-G30). Check the finished output rather than reconstructing the source.",
+      "status": "in_progress", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn30", "kind": "solution",
+      "statement": "Site tests compare exact copies byte for byte, reject a route collision and require a new content address when the delivered stylesheet bytes change.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-cli/tests/site_copies.rs",
+        "sha256": "sha256:c776904962976bb92fd204eab13e5a1765a2f4892e8763077f72e97973aeb1ea",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "CG7", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "Sn30 checks the initial link and the renamed stylesheet. The rebuilt page could still link to the old address. Follow its link after the delivered CSS changes and check the bytes it loads.",
+      "status": "planned", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "GReader", "kind": "goal", "claim_kind": "observed",
+      "statement": "On the 2.1 release build, follow the installed pages' links and downloads, compare selected assets with their expected bytes and check labels and connections in the rendered TikZ and CeTZ previews (argument-G30).",
+      "status": "not_run", "undeveloped": true, "uninstantiated": false
+    },
+    {
+      "id": "G17", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "An incremental build reuses a node only when its declared inputs are unchanged and writes the same bytes as a cold build (argument-G17).",
+      "status": "challenged", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn11", "kind": "solution",
+      "statement": "The build-plan tests compare reused outputs byte for byte with builds without a memo and with a fresh store. They check which nodes a changed input invalidates.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-build/tests/memo.rs",
+        "sha256": "sha256:82ec495db91189d5bf06f8c8994736e892d781f152f8ea079ce8cf7104c9e2b7",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn12", "kind": "solution",
+      "statement": "The CLI tests compare incremental and cold builds of the guide and landing page and check reuse after an unchanged build.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-cli/tests/incremental.rs",
+        "sha256": "sha256:b42c5670334aae6ce6ce125e9044ac8c4e99c1ce34f72c80f62676198b04bf27",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "A2", "kind": "assumption",
+      "statement": "For each compiled provider whose output can be reused, the host declares every input the provider reads.",
+      "status": "challenged", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "CSn1", "kind": "solution",
+      "statement": "A missing declaration prevents reuse. An incomplete one can leave stale output in use: the evaluator cannot check what a compiled provider reads. Sn11 includes the omitted-input case.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "docs/agents/operations.md",
+        "sha256": "sha256:b39bdf7bde6874f55ed82671276734a0107754aa489f834b6dd290da82742db5",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "CG1", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "A node outside the reuse tests can miss a change. Vary one input at a time for each reusable kind and compare its output with a cold build.",
+      "status": "planned", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "G27", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "The documentation build's API cache reuses a rustdoc tree only for unchanged declared inputs and produces the same files as a cold build (argument-G27).",
+      "status": "challenged", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn20", "kind": "solution",
+      "statement": "The tests use a stand-in for Cargo to check verified copies, equality with a fresh build and invalidation on changes to declared input classes.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "scripts/test_documentation_cache.py",
+        "sha256": "sha256:e90fa6929c54849c6a0f7fdb619f91f0b841830ca3ae98ea5accfed67560146f",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "CSn2", "kind": "solution",
+      "statement": "An uncached build in another directory can change generated source links and the search index. The directory is keyed. Compare cold and reused trees at the same path before attributing a difference to reuse.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "docs/agents/documentation.md",
+        "sha256": "sha256:7d7503f30c4b67043dfe00e2a48018c6ce4f30c2cc9f6b1b3753fd3b40024df5",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "CSn3", "kind": "solution",
+      "statement": "The key covers selected environment variables and a format version. A change to an unlisted variable the build reads or to the producing procedure can leave the key unchanged.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "scripts/documentation_cache.py",
+        "sha256": "sha256:6da267ba6e74fecb743812d472c7bba4f7577adca1d74647007c6d8873a34d81",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "CSn5", "kind": "solution",
+      "statement": "The documentation tests exercise API helpers without checking how the cached assembly and the separate real-Cargo comparison call them. Compare the finished trees through both paths.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "scripts/test_documentation.py",
+        "sha256": "sha256:22a71d382eb7c133265666e1344228270d168ee65154d2880b72c5cd8e0a09f3",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "CG3", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "One matching pair can miss a dependency on intermediate files or job order. Repeat the comparison for each API scope with an empty build directory at the same path and vary job order where the producer permits it.",
+      "status": "planned", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "G5", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "GSN diagrams preserve notation and route the example relations within six bends (argument-G5, G18 and G19).",
+      "status": "in_progress", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn14", "kind": "solution",
+      "statement": "The test shipped_views_keep_relations_short_of_bends limits every path to six bends in every arrangement of its corpus, including the complete GSN example. This answers the exemption objection CG2 (CCSn1).",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-render/src/diagram/graph_layout.rs",
+        "sha256": "sha256:5c886dc5bc83cd8f0b330cca0cd8dab09e4d23c3a2ed9e404381f12ff90b4362",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "G18", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "The renderer draws each core GSN element, Away Goal, Module, relationship and decorator with its identifier in the standard notation (argument-G5).",
+      "status": "challenged", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn13", "kind": "solution",
+      "statement": "The diagram tests check admission of GSN elements and the rendering of challenges, arrowheads and defeat marks.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-render/src/diagram/tests.rs",
+        "sha256": "sha256:d824e284cfa120f29fdacb07c9696536c75978ad3adc1732ea0b29d72165ec6f",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "CSn6", "kind": "solution",
+      "statement": "The renderer places the defeat cross 14 px past the midpoint of the longest segment. Its center lies beyond the end when that segment is shorter than 28 px.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-render/src/diagram/routing.rs",
+        "sha256": "sha256:043966d3c70f9d3ba90d7fbe1aebbbc14bfe466697522c1de96606f8a557d67d",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "CSn7", "kind": "solution",
+      "statement": "On a 10 px segment the placement test checks separation from the midpoint, so it accepts a cross beyond the segment.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-render/src/diagram/tests.rs",
+        "sha256": "sha256:d824e284cfa120f29fdacb07c9696536c75978ad3adc1732ea0b29d72165ec6f",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "G6", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "CLI and MCP agree on records and refusals for the selected operations, inputs and views (argument-G6, G20). In the CSV and JSON Lines fixtures, a bad last row installs no prefix (argument-G31).",
+      "status": "in_progress", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn15", "kind": "solution",
+      "statement": "Parity tests compare command and tool record bytes and require the MCP error flag for command exit codes of 2 or higher.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-cli/tests/mcp_parity.rs",
+        "sha256": "sha256:865c9ef1633b831518fffe8e0e4dd4b7795f049f6ac0daf21bc6ebdd116eef4a",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn36", "kind": "solution",
+      "statement": "At evidence level none, the CSV and JSON Lines tests append a bad row after 32,768 valid rows. They require no output at a fresh destination and unchanged bytes at an occupied one.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-cli/tests/plain_stream.rs",
+        "sha256": "sha256:77c19e3fd019489ed535d3d71caef2e140aa5126f655959f99575cbff3c96330",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "GInterface", "kind": "goal", "claim_kind": "observed",
+      "statement": "At the 2.1 release commit, run the CLI/MCP parity tests (Sn15) and late refusal tests (Sn36). Check each interface independently against the JSON fixture: TOML must keep the integer 9007199254740993 at number. A bad final CSV or JSON Lines row must leave a fresh destination absent and an existing one unchanged.",
+      "status": "not_run", "undeveloped": true, "uninstantiated": false
+    },
+    {
+      "id": "G22", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "The installed product is identical across supported record levels. Refusal before installation preserves the old tree. The interrupted rename fixture requires an uncertain outcome and explicit recovery (argument-G22, G29 and argument-G32).",
+      "status": "in_progress", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "Sn22", "kind": "solution",
+      "statement": "The tests check file hashes and detect altered bytes. After the old tree moves, the destination can be absent and the outcome uncertain. The tests require synchronized recovery by finishing the new installation or restoring the old one.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-build/tests/baseline.rs",
+        "sha256": "sha256:b58ab41217904998b1dd4220c838ff2f430e1533d5bd1a66c8fd8d30ade8608b",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn40", "kind": "solution",
+      "statement": "Conversion tests compare installed bytes at none, summary and complete. Summary binds the output digest; complete also retains individual dispositions and origins.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-cli/tests/evidence_levels.rs",
+        "sha256": "sha256:f34d3f66103576d3621453ed3e8926b4115c527c6f1a184cb53d332fbf8ff7c3",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "G25", "kind": "goal", "claim_kind": "observed",
+      "statement": "Every documented example and verification command needs a recorded pass at the 2.1 release commit (argument-G22, G25).",
+      "status": "not_run", "undeveloped": true, "uninstantiated": false
+    },
+    {
+      "id": "G26", "kind": "goal", "claim_kind": "observed",
+      "statement": "At the 2.1 release commit, each feature selection must pass its hosted jobs and native runs on Linux x86_64, Windows 11 x64 and macOS on Apple silicon. Name each skipped test and its reason. Windows Server does not cover Windows 11.",
+      "status": "not_run", "undeveloped": true, "uninstantiated": false
+    }
+  ],
+  "links": [
+    {"id": "L-G1-C1", "kind": "in_context_of", "from": "G1", "to": "C1"},
+    {"id": "L-G1-A1", "kind": "in_context_of", "from": "G1", "to": "A1"},
+    {"id": "L-G1-S1", "kind": "supported_by", "from": "G1", "to": "S1"},
+    {"id": "L-CG6-S1", "kind": "challenges", "from": "CG6", "to": "S1"},
+    {"id": "L-G1-GScope", "kind": "supported_by", "from": "G1", "to": "GScope"},
+    {"id": "L-GScope-SnBook", "kind": "supported_by", "from": "GScope", "to": "SnBook"},
+    {"id": "L-GScope-GExamples", "kind": "supported_by", "from": "GScope", "to": "GExamples"},
+    {"id": "L-GExamples-Sn23", "kind": "supported_by", "from": "GExamples", "to": "Sn23"},
+    {"id": "L-GScope-GHosted", "kind": "supported_by", "from": "GScope", "to": "GHosted"},
+    {"id": "L-GHosted-Sn24", "kind": "supported_by", "from": "GHosted", "to": "Sn24"},
+    {"id": "L-GScope-G14", "kind": "supported_by", "from": "GScope", "to": "G14"},
+    {"id": "L-G14-Sn8", "kind": "supported_by", "from": "G14", "to": "Sn8"},
+    {"id": "L-G14-GBuild", "kind": "supported_by", "from": "G14", "to": "GBuild"},
+    {"id": "L-GBuild-SnBuild", "kind": "supported_by", "from": "GBuild", "to": "SnBuild"},
+    {"id": "L-S1-G2", "kind": "supported_by", "from": "S1", "to": "G2"},
+    {"id": "L-G2-Sn3", "kind": "supported_by", "from": "G2", "to": "Sn3"},
+    {"id": "L-CG4-G2-Sn3", "kind": "challenges", "from": "CG4", "to": "L-G2-Sn3"},
+    {"id": "L-G2-GForward", "kind": "supported_by", "from": "G2", "to": "GForward"},
+    {"id": "L-G2-G10", "kind": "supported_by", "from": "G2", "to": "G10"},
+    {"id": "L-S1-G3", "kind": "supported_by", "from": "S1", "to": "G3"},
+    {"id": "L-G3-Sn5", "kind": "supported_by", "from": "G3", "to": "Sn5"},
+    {"id": "L-G3-Sn6", "kind": "supported_by", "from": "G3", "to": "Sn6"},
+    {"id": "L-G3-GMeasure", "kind": "supported_by", "from": "G3", "to": "GMeasure"},
+    {"id": "L-CG5-G3", "kind": "challenges", "from": "CG5", "to": "G3"},
+    {"id": "L-S1-G4", "kind": "supported_by", "from": "S1", "to": "G4"},
+    {"id": "L-G4-Sn30", "kind": "supported_by", "from": "G4", "to": "Sn30"},
+    {"id": "L-CG7-G4-Sn30", "kind": "challenges", "from": "CG7", "to": "L-G4-Sn30"},
+    {"id": "L-G4-GReader", "kind": "supported_by", "from": "G4", "to": "GReader"},
+    {"id": "L-G4-G17", "kind": "supported_by", "from": "G4", "to": "G17"},
+    {"id": "L-G17-Sn11", "kind": "supported_by", "from": "G17", "to": "Sn11"},
+    {"id": "L-G17-Sn12", "kind": "supported_by", "from": "G17", "to": "Sn12"},
+    {"id": "L-G17-G27", "kind": "supported_by", "from": "G17", "to": "G27"},
+    {"id": "L-G17-A2", "kind": "in_context_of", "from": "G17", "to": "A2"},
+    {"id": "L-CSn1-A2", "kind": "challenges", "from": "CSn1", "to": "A2"},
+    {"id": "L-CG1-G17", "kind": "challenges", "from": "CG1", "to": "G17"},
+    {"id": "L-G27-Sn20", "kind": "supported_by", "from": "G27", "to": "Sn20"},
+    {"id": "L-CSn2-G27", "kind": "challenges", "from": "CSn2", "to": "G27"},
+    {"id": "L-CSn3-G27", "kind": "challenges", "from": "CSn3", "to": "G27"},
+    {"id": "L-CSn5-G27", "kind": "challenges", "from": "CSn5", "to": "G27"},
+    {"id": "L-CG3-G27", "kind": "challenges", "from": "CG3", "to": "G27"},
+    {"id": "L-S1-G5", "kind": "supported_by", "from": "S1", "to": "G5"},
+    {"id": "L-G5-Sn14", "kind": "supported_by", "from": "G5", "to": "Sn14"},
+    {"id": "L-G5-G18", "kind": "supported_by", "from": "G5", "to": "G18"},
+    {"id": "L-G18-Sn13", "kind": "supported_by", "from": "G18", "to": "Sn13"},
+    {"id": "L-CSn6-G18", "kind": "challenges", "from": "CSn6", "to": "G18"},
+    {"id": "L-CSn7-G18-Sn13", "kind": "challenges", "from": "CSn7", "to": "L-G18-Sn13"},
+    {"id": "L-S1-G6", "kind": "supported_by", "from": "S1", "to": "G6"},
+    {"id": "L-G6-Sn15", "kind": "supported_by", "from": "G6", "to": "Sn15"},
+    {"id": "L-G6-Sn36", "kind": "supported_by", "from": "G6", "to": "Sn36"},
+    {"id": "L-G6-GInterface", "kind": "supported_by", "from": "G6", "to": "GInterface"},
+    {"id": "L-S1-G22", "kind": "supported_by", "from": "S1", "to": "G22"},
+    {"id": "L-G22-Sn22", "kind": "supported_by", "from": "G22", "to": "Sn22"},
+    {"id": "L-G22-Sn40", "kind": "supported_by", "from": "G22", "to": "Sn40"},
+    {"id": "L-G22-G25", "kind": "supported_by", "from": "G22", "to": "G25"},
+    {"id": "L-G22-G26", "kind": "supported_by", "from": "G22", "to": "G26"}
+  ],
+  "authority_boundary": {
+    "domain_acceptance": false,
+    "external_authority": false
+  }
+}

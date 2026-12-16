@@ -1,0 +1,18 @@
+{
+  "format": "critx.assurance-case/2",
+  "case": {
+    "id": "sensor", "title": "Sensor calibration", "subject": "Sensor at the center of the cabinet",
+    "root_goal": "G1", "revision": {"number": 1, "predecessor_sha256": null}, "modules": []
+  },
+  "nodes": [
+    {"id":"G1","kind":"goal","claim_kind":"design_goal","statement":"The sensor measures the stored sample within the stated tolerance.","status":"challenged","undeveloped":false,"uninstantiated":false},
+    {"id":"Sn1","kind":"solution","statement":"The calibration plan specifies two reference temperatures.","status":"supported","undeveloped":false,"uninstantiated":false,"evidence":{"path":"plan.txt","sha256":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","kind":"design","class":"design_record","dimension":"evidence_linked"},"claim_point":{"id":"CP1","confidence":"G2"}},
+    {"id":"G2","kind":"goal","claim_kind":"observed","statement":"The two calibration readings agree with the reference instrument.","status":"not_run","undeveloped":true,"uninstantiated":false},
+    {"id":"G3","kind":"goal","claim_kind":"hypothesis","statement":"A door opening can shift the reading before the next sample.","status":"unknown","undeveloped":false,"uninstantiated":false}
+  ],
+  "links": [
+    {"id":"L1","kind":"supported_by","from":"G1","to":"Sn1"},
+    {"id":"L2","kind":"challenges","from":"G3","to":"L1"}
+  ],
+  "authority_boundary": {"domain_acceptance":false,"external_authority":false}
+}

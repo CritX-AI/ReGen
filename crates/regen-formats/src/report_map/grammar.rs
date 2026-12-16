@@ -8,6 +8,7 @@ use serde::Deserialize;
 struct Mapping {
     source: Spanned<String>,
     junit_line_base: Option<Field>,
+    junit_implicit_pass: Option<Spanned<String>>,
     dialect: Spanned<String>,
     rows: Spanned<String>,
     fields: BTreeMap<String, Field>,
@@ -73,6 +74,8 @@ pub(super) struct Plan {
     pub source: String,
     pub source_line: usize,
     pub junit_line_base: Option<(usize, usize)>,
+    #[cfg(feature = "xml")]
+    pub junit_implicit_pass: bool,
     pub dialect: String,
     pub rows: Path,
     pub fields: BTreeMap<String, Slot>,
@@ -280,8 +283,20 @@ pub(super) fn compile(
             "use sarif@2.1.0 or junit",
         ));
     }
+    if let Some(pass) = &m.junit_implicit_pass
+        && (m.source.get_ref() != "junit"
+            || m.dialect.get_ref() != "junit"
+            || pass.get_ref() != "passed")
+    {
+        return Err(fault(
+            "mapping_grammar",
+            c.line(pass.span().start),
+            None,
+            "use junit_implicit_pass = 'passed' only with JUnit source and dialect",
+        ));
+    }
     let rows = c.path(m.rows.get_ref(), c.line(m.rows.span().start), true)?;
-    let fields = m
+    let fields: BTreeMap<_, _> = m
         .fields
         .into_iter()
         .map(|(k, f)| {
@@ -317,6 +332,18 @@ pub(super) fn compile(
             Ok((k, slot))
         })
         .collect::<Result<_>>()?;
+    if let Some(pass) = &m.junit_implicit_pass
+        && !fields.get("outcome").is_some_and(|s| {
+            s.kind == "string" && matches!(s.path.steps.as_slice(), [Step::Key(k)] if k == "kind")
+        })
+    {
+        return Err(fault(
+            "mapping_grammar",
+            c.line(pass.span().start),
+            None,
+            "junit_implicit_pass needs an outcome slot selecting kind:string in [fields]",
+        ));
+    }
     if m.source.get_ref() == "junit" && (m.locations.is_some() || m.regions.is_some()) {
         return Err(fault(
             "mapping_grammar",
@@ -404,6 +431,8 @@ pub(super) fn compile(
         source: m.source.into_inner(),
         source_line,
         junit_line_base,
+        #[cfg(feature = "xml")]
+        junit_implicit_pass: m.junit_implicit_pass.is_some(),
         dialect: m.dialect.into_inner(),
         rows,
         fields,

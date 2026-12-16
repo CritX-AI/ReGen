@@ -20,7 +20,7 @@ impl Exported {
     fn matches(&self, generation: &Generation) -> bool {
         // The descriptor binds the complete inventory, routes and MIME metadata;
         // the sealed resource bytes were verified before this comparison.
-        self.files.len() == generation.resources.len() + 1
+        self.files.len() == generation.resources.len() + generation.files.len() + 1
             && self
                 .files
                 .get("descriptor.json")
@@ -28,14 +28,39 @@ impl Exported {
                     *length == generation.descriptor.len() as u64
                         && digest == &generation.descriptor_sha256
                 })
-            && generation.resources.iter().all(|resource| {
+            && entries(generation).all(|(path, length, digest, _)| {
                 self.files
-                    .get(&resource.path)
-                    .is_some_and(|(length, digest)| {
-                        *length == resource.bytes && digest == &resource.sha256
-                    })
+                    .get(path)
+                    .is_some_and(|(n, d)| *n == length && d == digest)
             })
     }
+}
+enum Source<'a> {
+    Bytes(&'a [u8]),
+    File(&'a crate::ServedFile),
+}
+fn entries(g: &Generation) -> impl Iterator<Item = (&str, u64, &str, Source<'_>)> {
+    g.resources
+        .iter()
+        .map(|r| {
+            (
+                r.path.as_str(),
+                r.bytes,
+                r.sha256.as_str(),
+                match &r.body {
+                    crate::inventory::Content::Memory(bytes) => Source::Bytes(bytes),
+                    crate::inventory::Content::Disk(file) => Source::File(file),
+                },
+            )
+        })
+        .chain(g.files.iter().map(|r| {
+            (
+                r.copied.path.as_str(),
+                r.copied.bytes,
+                r.copied.sha256.as_str(),
+                Source::File(&r.file),
+            )
+        }))
 }
 pub struct DirectoryPublisher {
     root: PathBuf,
@@ -69,6 +94,9 @@ impl DirectoryPublisher {
         })
     }
     fn regular_write(path: &Path, bytes: &[u8], mutated: &mut bool) -> Result<()> {
+        Self::write_source(path, &Source::Bytes(bytes), mutated)
+    }
+    fn write_source(path: &Path, source: &Source<'_>, mutated: &mut bool) -> Result<()> {
         let previous = *mutated;
         *mutated = true;
         let mut file = match OpenOptions::new().write(true).create_new(true).open(path) {
@@ -82,7 +110,22 @@ impl DirectoryPublisher {
                 return Err(io_error(error));
             }
         };
-        file.write_all(bytes).map_err(io_error)?;
+        match source {
+            Source::Bytes(bytes) => file.write_all(bytes).map_err(io_error)?,
+            Source::File(source) => {
+                let mut buffer = [0; 16 * 1024];
+                let mut offset = 0;
+                while offset < source.total {
+                    let n = usize::try_from(source.total - offset)
+                        .unwrap_or(usize::MAX)
+                        .min(buffer.len());
+                    let bytes = buffer.split_at_mut(n).0;
+                    source.read_exact_at(offset, bytes).map_err(io_error)?;
+                    file.write_all(bytes).map_err(io_error)?;
+                    offset += n as u64;
+                }
+            }
+        }
         file.sync_all().map_err(io_error)
     }
     fn retire(&mut self, mutated: &mut bool) -> Result<()> {
@@ -213,11 +256,9 @@ impl DirectoryPublisher {
         if let Some(g) = generation
             && !self.generations.contains_key(&g.build_id)
         {
-            let count = g
-                .resources
-                .iter()
-                .try_fold(g.descriptor().len() as u64, |n, r| {
-                    n.checked_add(r.bytes)
+            let count =
+                entries(g).try_fold(g.descriptor().len() as u64, |n, (_, length, _, _)| {
+                    n.checked_add(length)
                         .ok_or_else(|| Error::limit("external bytes"))
                 })?;
             let retained = self
@@ -227,10 +268,8 @@ impl DirectoryPublisher {
             if retained > self.maximum_bytes {
                 return Err(Error::limit("external live-generation bytes"));
             }
-            let mut files: BTreeMap<_, _> = g
-                .resources
-                .iter()
-                .map(|r| (r.path.clone(), (r.bytes, r.sha256.clone())))
+            let mut files: BTreeMap<_, _> = entries(g)
+                .map(|(path, length, digest, _)| (path.to_owned(), (length, digest.to_owned())))
                 .collect();
             files.insert(
                 "descriptor.json".into(),
@@ -251,12 +290,12 @@ impl DirectoryPublisher {
             // Charge only once creation succeeded. Any subsequent failure
             // holds the publisher, including partially written staging.
             self.retained = retained;
-            for r in &g.resources {
-                let path = dir.join(&r.path);
+            for (relative, _, _, source) in entries(g) {
+                let path = dir.join(relative);
                 if let Some(parent) = path.parent() {
                     fs::create_dir_all(parent).map_err(io_error)?;
                 }
-                Self::regular_write(&path, &r.body, mutated)?;
+                Self::write_source(&path, &source, mutated)?;
             }
             Self::regular_write(&dir.join("descriptor.json"), g.descriptor(), mutated)?;
             fs::rename(&dir, self.root.join("g").join(&g.build_id)).map_err(io_error)?;

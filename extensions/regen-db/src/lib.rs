@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
-//! Pure DB02 codecs and separately selected DB03 typed comparison.
-//! No SQL, capture, import, Git, source handles, discovery or SDK.
+//! Read typed snapshots or compare two database exports without connecting to a running database.
+//!
+//! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
+//! with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
 pub mod cell;
 pub mod codec;
 #[cfg(feature = "common-relational")]
 pub mod common;
 pub mod compare;
+#[cfg(any(feature = "sql-sqlite", feature = "sql-pg"))]
+pub mod dump;
 pub mod json;
 mod output;
 pub mod provider;
@@ -182,21 +186,115 @@ impl Limits {
         Ok(r)
     }
     pub fn validate(&self) -> Result<()> {
-        let cap = Self::default();
+        self.within(&Self::default())
+    }
+    fn within(&self, cap: &Self) -> Result<()> {
         macro_rules! validate {($($f:ident),*)=>{$(if self.$f==0||self.$f>cap.$f{return Err(limit());})*};}
         fields!(validate);
         Ok(())
     }
+    /// The budget of an offline SQL dump conversion under a host capacity. Such a conversion
+    /// connects to no database, so the capture ceiling of [`Limits::validate`] does not bind
+    /// it. Rows stream, so their number is not limited; retained inputs and outputs, one cell,
+    /// one row and the sort runs held in memory are fixed shares of the host's accounted
+    /// memory (`--capacity bounded` 256 MiB, `--capacity large` 1 GiB). The other limits are
+    /// the capture defaults, and the largest named capacity is the ceiling.
+    ///
+    /// # Errors
+    /// Refuses a host memory above the largest named capacity or below 64 MiB.
+    pub fn offline_dump(host: &regen_core::contracts::Limits) -> Result<Self> {
+        // Site v2 adds memory for site inventories. Offline formats use
+        // the named capacity's ordinary working memory, not that extra space.
+        let memory = regen_core::capacity::SiteCapacity::of(host).map_or(
+            host.memory_bytes,
+            regen_core::capacity::SiteCapacity::evidence_memory_bytes,
+        );
+        if !(64 << 20..=OFFLINE_MEMORY).contains(&memory) {
+            return Err(limit());
+        }
+        let d = Self::default();
+        let r = Self {
+            rss_bytes: memory,
+            sort_run_bytes: memory / 8,
+            // The host holds its inputs, the mapping included, in an eighth of its memory:
+            // a file of a sixteenth leaves room for a mapping of the largest schema.
+            input_resource_bytes: (memory / 16).min(host.input_resource_bytes),
+            output_bytes: (memory / 16).min(host.output_bytes),
+            decoded_cell_bytes: memory / 64,
+            encoded_row_bytes: memory / 32,
+            // Rows stream, so their number is not a limit of a dump conversion.
+            rows: OFFLINE_ROWS,
+            // PostgreSQL numeric: 131072 digits before the point and 16383 after it.
+            coefficient_digits: 147_455,
+            exponent_abs: 16_383,
+            control_bytes: d.control_bytes.min(host.control_bytes),
+            frame_bytes: d.frame_bytes.min(host.frame_bytes),
+            spool_bytes: d.spool_bytes.min(host.spool_bytes),
+            evidence_bytes: d.evidence_bytes.min(host.report_bytes),
+            artifacts: d.artifacts.min(host.artifacts),
+            diagnostics: d.diagnostics.min(host.diagnostics),
+            depth: d.depth.min(host.depth),
+            invocation_ms: d.invocation_ms.min(host.wall_ms).min(host.cpu_ms),
+            cancel_grace_ms: d.cancel_grace_ms.min(host.cancel_grace_ms),
+            ..d
+        };
+        r.validate_offline()?;
+        Ok(r)
+    }
+    /// [`Limits::validate`] for an offline dump budget: the ceiling is the budget of the
+    /// largest named capacity, not the capture contract's.
+    ///
+    /// # Errors
+    /// Refuses a zero limit or one above that ceiling.
+    pub fn validate_offline(&self) -> Result<()> {
+        let cap = Self {
+            rss_bytes: OFFLINE_MEMORY,
+            sort_run_bytes: OFFLINE_MEMORY / 8,
+            input_resource_bytes: OFFLINE_MEMORY / 16,
+            output_bytes: OFFLINE_MEMORY / 16,
+            decoded_cell_bytes: OFFLINE_MEMORY / 64,
+            encoded_row_bytes: OFFLINE_MEMORY / 32,
+            rows: OFFLINE_ROWS,
+            coefficient_digits: 147_455,
+            exponent_abs: 16_383,
+            ..Self::default()
+        };
+        self.within(&cap)
+    }
 }
+/// The accounted memory of the largest named host capacity (`--capacity large`).
+pub const OFFLINE_MEMORY: u64 = 1 << 30;
+const OFFLINE_ROWS: u64 = 1 << 48;
 pub struct Budget<'a> {
     pub limits: Limits,
     pub cancellation: &'a dyn Cancellation,
     start: Instant,
     reserved: u64,
 }
+impl std::fmt::Debug for Budget<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Budget")
+            .field("limits", &self.limits)
+            .field("reserved", &self.reserved)
+            .finish_non_exhaustive()
+    }
+}
 impl<'a> Budget<'a> {
     pub fn new(limits: Limits, cancellation: &'a dyn Cancellation) -> Result<Self> {
         limits.validate()?;
+        Ok(Self {
+            limits,
+            cancellation,
+            start: Instant::now(),
+            reserved: 0,
+        })
+    }
+    /// A budget for an offline dump conversion, validated by [`Limits::validate_offline`].
+    ///
+    /// # Errors
+    /// Refuses limits outside the offline ceiling.
+    pub fn offline(limits: Limits, cancellation: &'a dyn Cancellation) -> Result<Self> {
+        limits.validate_offline()?;
         Ok(Self {
             limits,
             cancellation,
@@ -280,4 +378,21 @@ pub(crate) fn semantic_profile(profile: &str) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn offline_budget_scales_with_the_capacity_up_to_the_largest() -> Result<()> {
+        use regen_core::capacity::SiteCapacity;
+        let bounded = Limits::offline_dump(&SiteCapacity::BoundedV1.limits())?;
+        let large = Limits::offline_dump(&SiteCapacity::LargeV1.limits())?;
+        assert_eq!(large.rss_bytes, OFFLINE_MEMORY);
+        assert_eq!(bounded.rss_bytes * 4, large.rss_bytes);
+        assert_eq!(bounded.input_resource_bytes * 4, large.input_resource_bytes);
+        // The capture ceiling still refuses the offline budget; the offline ceiling admits it.
+        assert!(large.validate().is_err());
+        large.validate_offline()
+    }
 }

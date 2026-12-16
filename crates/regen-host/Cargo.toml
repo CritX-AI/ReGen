@@ -6,11 +6,12 @@ rust-version = "1.98.1"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://regen.critx.ai/guide/regen-host/"
 readme = "README.md"
 include = ["src", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 keywords = ["state", "storage", "transactions"]
 categories = ["database", "filesystem"]
-description = "Bounded native current-state transactions and explicit authentication observations"
+description = "ReGen's library for current-state storage and transactions; install `regen-cli` for the program"
 
 [features]
 default = []

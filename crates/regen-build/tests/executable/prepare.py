@@ -12,12 +12,13 @@ import os
 import pathlib
 import shutil
 import signal
+import resource
 import socket
 import struct
 import sys
 import time
 
-MODES = ["identity", "values", "major", "feature", "nonce", "minimum", "missing-output", "nonzero", "duplicate-offset", "overlength", "oversize", "duplicate-key", "banner", "zero-credit", "blocked-output", "noncooperating-child", "escape", "undeclared", "environment", "environment-cleared", "network", "unicode-span", "unicode-split", "unicode-digest", "early-output", "trailing", "no-eof", "reject"]
+MODES = ["identity", "values", "major", "feature", "nonce", "minimum", "missing-output", "early-exit", "nonzero", "duplicate-offset", "overlength", "oversize", "duplicate-key", "banner", "zero-credit", "blocked-output", "noncooperating-child", "escape", "undeclared", "environment", "environment-cleared", "network", "unicode-span", "unicode-split", "unicode-digest", "early-output", "trailing", "no-eof", "reject"]
 MODES.append("provider-minima")
 MODES.append("cli-json")
 MODES += ["inherited-fd", "config-invalid", "config-malformed", "config-unsupported",
@@ -34,6 +35,8 @@ MODES.append("index-evidence-budget")
 MODES += ["oversize-metadata", "oversize-data", "reserved-kind", "gap-offset", "observation-reuse"]
 MODES.append("parser-diagnostic")
 MODES.append("raw-feature")
+MODES += ["streaming-copy", "streaming-abort", "nonstreaming-output"]
+MODES += ["common-v1", "common-v2"]
 LIMITS = dict(control_bytes=1048576, frame_bytes=1048576, stream_bytes=1073741824,
     input_resource_bytes=1073741824, output_bytes=1073741824, report_bytes=16777216,
     stderr_bytes=65536, spool_bytes=2147483648, memory_bytes=268435456, artifacts=1024,
@@ -123,7 +126,7 @@ for mode in MODES:
     media = {"media_type":"text/plain" if mode.startswith("unicode-") else "application/octet-stream","profile":profile}
     operation = {"operation":"transform","inputs":[media],"outputs":[media],"config_schema":config,
         "result_schema":config,"determinism":"pure_deterministic","inverse_relations":[],
-        "limits":LIMITS,"required_capabilities":[],"streaming":True}
+        "limits":LIMITS,"required_capabilities":[],"streaming":mode != "nonstreaming-output"}
     if mode.startswith("provenance-"):
         common = source.parents[2] / "regen-core" / "contracts" / "common.schema.json"
         operation["result_schema"] = {"id":"urn:regen:contract:common:1","version":"1.0.0","sha256":digest(common.read_bytes())}
@@ -152,8 +155,10 @@ for mode in MODES:
             result_schema={"id":"urn:regen:fixture:mapping-results:1","version":"1.0.0","sha256":digest(INDEX_RESULTS)})
     if mode == "provider-minima":
         operation["limits"] = dict(LIMITS, frame_bytes=4096, credit_bytes=8192)
+    if mode == "common-v2":
+        operation["limits"] = dict(LIMITS, resources=2048, artifacts=2048, outputs=2048, streams=4096)
     descriptor = {"format":"regen.adapter/1","id":"fixture-identity","version":"1.0.0",
-        "package_sha256":package,"contract_major":1,"minor_min":0,"minor_max":0,
+        "package_sha256":package,"contract_major":2 if mode == "common-v2" else 1,"minor_min":0,"minor_max":0,
         "operations":[operation],"license_expression":"Apache-2.0","notices":[],
         "dependencies":[],"targets":["linux-x86_64"]}
     descriptor_path = out / (mode + ".descriptor.json")

@@ -7,6 +7,7 @@ mod descriptor;
 mod diagnostic;
 mod mapping;
 mod measurement;
+pub(crate) use measurement::TRANSPORT_OBSERVATION_V2_SCHEMA_BYTES;
 pub use measurement::{
     FrameRejection, FrameRejectionCheck, FrameRejectionStage, TRANSPORT_OBSERVATION_SCHEMA_BYTES,
     TransportObservation,
@@ -50,7 +51,7 @@ pub const ISOLATION: &str = "linux-landlock-seccomp/2";
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 pub const TARGET: &str = "macos-arm64";
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-pub const ISOLATION: &str = "macos-seatbelt/2";
+pub const ISOLATION: &str = "macos-seatbelt/5";
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const TARGET: &str = "windows-x86_64";
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
@@ -74,7 +75,7 @@ pub const ISOLATION_ENFORCED: bool = cfg!(any(
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub const NATIVE_MEMORY_CONTROL: &str = "linux-rlimit-as-and-private-data/1";
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-pub const NATIVE_MEMORY_CONTROL: &str = "macos-rlimit-as/1";
+pub const NATIVE_MEMORY_CONTROL: &str = "macos-rlimit-as/2";
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const NATIVE_MEMORY_CONTROL: &str = "windows-job-committed/1";
 #[cfg(not(any(
@@ -97,7 +98,11 @@ mod transport;
 use crate::control::parse;
 pub use descriptor::DescriptorStorage;
 use regen_core::{
-    Error, InvocationContext, OperationProvider, OutputSink, Result, StreamHasher, contracts::*,
+    CommonContract, Error, InvocationContext, OperationProvider, OutputSink, Result, StreamHasher,
+    contracts::{
+        AdapterDescriptor, Disposition, ExpectedOutput, Invocation, InvocationContractMajor,
+        Limits, Operation, OperationDescriptor,
+    },
     sha256,
 };
 use serde::{Deserialize, Serialize};
@@ -127,6 +132,10 @@ pub enum RuntimeKind {
     Import,
     Asset,
 }
+// The macOS 27 arm64 launcher mapped 466.14 GiB, including 385 GiB
+// of kernel reservations. The registration bounds all other mappings.
+const MACOS_MAX_ADDRESS_SPACE: u64 = 84 << 30;
+
 /// Local authorization record. Runtime identity serializes fixed launch fields
 /// and ordered members. Package identity is the actual executable bytes, so a
 /// descriptor asset can belong to the closure without a circular package hash.
@@ -140,7 +149,8 @@ pub struct Registration {
     pub descriptor_sha256: String,
     pub target: String,
     pub isolation: String,
-    /// Explicit reservation bound on Linux/macOS; explicitly null on Windows.
+    /// Address-space budget; excludes only the 385 GiB of fixed kernel
+    /// reservations on macOS ARM64. Explicitly null on Windows.
     #[serde(deserialize_with = "required_address_space")]
     pub address_space_bytes: Option<u64>,
     pub members: Vec<RuntimeMember>,
@@ -154,13 +164,41 @@ fn required_address_space<'de, D: serde::Deserializer<'de>>(
 }
 impl Registration {
     pub fn from_json(bytes: &[u8], limits: &Limits) -> Result<Self> {
+        let registration = Self::decode(bytes, limits)?;
+        registration.validate_memory(limits)?;
+        Ok(registration)
+    }
+
+    fn decode(bytes: &[u8], limits: &Limits) -> Result<Self> {
         parse(bytes, limits)?;
         let r: Self = serde_json::from_slice(bytes)
             .map_err(|e| Error::invalid("registration", e.to_string()))?;
-        r.validate(limits)?;
+        r.validate_closure(limits)?;
         Ok(r)
     }
     fn validate(&self, limits: &Limits) -> Result<()> {
+        self.validate_closure(limits)?;
+        self.validate_memory(limits)
+    }
+
+    fn validate_memory(&self, limits: &Limits) -> Result<()> {
+        if self
+            .address_space_bytes
+            .is_some_and(|bytes| bytes < limits.memory_bytes)
+        {
+            return Err(Self::invalid_memory_envelope());
+        }
+        Ok(())
+    }
+
+    fn invalid_memory_envelope() -> Error {
+        Error::invalid(
+            "native_memory_envelope",
+            "set address_space_bytes to cover selected memory, up to 8 GiB on Linux or 84 GiB on macOS ARM64; Windows requires null",
+        )
+    }
+
+    fn validate_closure(&self, limits: &Limits) -> Result<()> {
         limits.validate()?;
         let r = self;
         if r.format != "regen.local-executable/2"
@@ -187,16 +225,13 @@ impl Registration {
                 "selected native target/isolation profile is unavailable; no downgrade",
             ));
         }
-        match (r.target.as_str(), r.address_space_bytes) {
-            ("linux-x86_64" | "macos-arm64", Some(bytes))
-                if bytes > 0 && bytes >= limits.memory_bytes && bytes <= 8_589_934_592 => {}
-            ("windows-x86_64", None) => {}
-            _ => {
-                return Err(Error::invalid(
-                    "native_memory_envelope",
-                    "explicit address-space bound must cover selected memory and fit 8 GiB on Linux/macOS; Windows requires null",
-                ));
-            }
+        if !matches!(
+            (r.target.as_str(), r.address_space_bytes),
+            ("linux-x86_64", Some(1..=8_589_934_592))
+                | ("macos-arm64", Some(1..=MACOS_MAX_ADDRESS_SPACE))
+                | ("windows-x86_64", None)
+        ) {
+            return Err(Self::invalid_memory_envelope());
         }
         let mut paths = BTreeSet::new();
         for m in &r.members {
@@ -431,7 +466,7 @@ pub struct ProcessObservation {
     pub isolation: &'static str,
     pub limitations: &'static str,
 }
-pub const LOAD_LIMITATION: &str = "Registered members are rehashed from opened regular files before launch; registered versus opened identities are separate observations, not proof of complete actual loaded bytes. Concurrent in-place writes and pre-exec/path/load replacement races remain; no hostile writer may access the runtime closure. Runtime directory names/stat metadata can be visible. Linux Landlock constrains file data/exec and grants read-only kernel-generated mapping metadata for the launched root process only, for native stack discovery; this dynamic metadata is not a hashed artifact input. Other process maps, process memory and general proc access are not granted. Seccomp denies network/group/namespace escape; clone3 stays denied with ENOSYS while legacy clone rejects namespace flags. Linux uses the exact registered per-process RLIMIT_AS and selected Limits.memory_bytes as RLIMIT_DATA, a private writable data limit, not a total/shared/file-mapping/aggregate RSS bound. macOS uses the exact registered per-process RLIMIT_AS, without a separate private-data cap; Seatbelt requests exact file reads/exec and denies network/fork. Kernel enforcement and dynamic-loader compatibility require actual native qualification. Windows requires null address space and retains Job committed-memory/user-CPU limits and descendant containment, but the trusted profile does NOT restrict ambient filesystem/network/import search and cannot qualify enforced pinned-load/input isolation. Selected memory metadata is not memory usage, RSS proof or proof of installation after a launch failure. Per-process CPU limits are not aggregate CPU. No clock/random determinism, semantic purity or whole-release qualification is inferred.";
+pub const LOAD_LIMITATION: &str = "Registered members are rehashed from opened regular files before launch; registered versus opened identities are separate observations, not proof of complete actual loaded bytes. Concurrent in-place writes and pre-exec/path/load replacement races remain; no hostile writer may access the runtime closure. Runtime directory names/stat metadata can be visible. Linux Landlock constrains file data/exec and grants read-only kernel-generated mapping metadata for the launched root process only, for native stack discovery; this dynamic metadata is not a hashed artifact input. Other process maps, process memory and general proc access are not granted. Seccomp denies network/group/namespace escape; clone3 stays denied with ENOSYS while legacy clone rejects namespace flags. Linux uses the exact registered per-process RLIMIT_AS and selected Limits.memory_bytes as RLIMIT_DATA, a private writable data limit, not a total/shared/file-mapping/aggregate RSS bound. macOS ARM64 sets per-process RLIMIT_AS to address_space_bytes plus 385 GiB of fixed GPU and commpage reservations. The dyld shared region and allocator reservations count against the registered budget; no separate private-data cap. Seatbelt executes only registered executables and interpreters, maps those and runtime libraries as code, and permits reads of other registered members. The system loader and shared cache are trusted OS inputs outside the inventory. The loader can open the root directory itself, exposing its entry names, not recursive file access. It denies network access and fork. Kernel enforcement and dynamic-loader compatibility require actual native qualification. Windows requires null address space and retains Job committed-memory/user-CPU limits and descendant containment, but the trusted profile does NOT restrict ambient filesystem/network/import search and cannot qualify enforced pinned-load/input isolation. Selected memory metadata is not memory usage, RSS proof or proof of installation after a launch failure. Per-process CPU limits are not aggregate CPU. No clock/random determinism, semantic purity or whole-release qualification is inferred.";
 
 pub struct ExecutableProvider<'a> {
     descriptor: &'a AdapterDescriptor<'a>,
@@ -450,8 +485,9 @@ impl<'a> ExecutableProvider<'a> {
         descriptor_bytes: &'a [u8],
         limits: &Limits,
     ) -> Result<Self> {
-        limits.validate()?;
-        let registration = Registration::from_json(registration_bytes, limits)?;
+        // The build's memory is not the child's memory. The transport checks
+        // coverage against the selected operation's actual limits before launch.
+        let registration = Registration::decode(registration_bytes, limits)?;
         let closure = registration.closure_bytes(limits)?;
         if !descriptor
             .targets
@@ -524,6 +560,153 @@ impl<'a> ExecutableProvider<'a> {
     pub fn registration(&self) -> &Registration {
         &self.registration
     }
+    /// Common contract declared by the registered executable, not the host.
+    pub fn contract(&self) -> CommonContract {
+        self.descriptor.contract_major.contract()
+    }
+
+    fn operation(&self, operation: Operation) -> Result<&OperationDescriptor<'_>> {
+        self.descriptor
+            .operations
+            .iter()
+            .copied()
+            .find(|o| *o.operation == operation)
+            .ok_or_else(|| {
+                Error::new(
+                    Disposition::Unsupported,
+                    "operation",
+                    "unregistered executable operation",
+                )
+            })
+    }
+
+    /// The count and byte envelope to use when partitioning work for this executable.
+    ///
+    /// # Errors
+    /// Refuses unregistered operations and invalid effective limits.
+    pub fn wire_limits(&self, operation: Operation, selected: &Limits) -> Result<Limits> {
+        let limits = self.contract().clamp_limits(&crate::selected_limits(
+            selected,
+            self.operation(operation)?.limits,
+        ));
+        limits.validate()?;
+        Ok(limits)
+    }
+
+    pub(crate) fn admit_count(
+        &self,
+        what: &str,
+        observed: u64,
+        allowed: u64,
+        contract_maximum: u64,
+    ) -> Result<()> {
+        if observed <= allowed {
+            return Ok(());
+        }
+        let contract = self.contract();
+        let remedy = if contract == CommonContract::V1 && observed > contract_maximum {
+            "reduce the invocation count or rebuild the executable against urn:regen:contract:common:2"
+        } else {
+            "reduce the invocation count to the admitted limit"
+        };
+        Err(Error::new(
+            Disposition::LimitExceeded,
+            "executable_wire_count",
+            format!(
+                "{} declares {}; {what}: observed {observed}, admitted {allowed}; {remedy}",
+                self.descriptor.id.0,
+                contract.id()
+            ),
+        ))
+    }
+
+    pub(crate) fn admit_invocation_counts(
+        &self,
+        inputs: usize,
+        resources: usize,
+        expected_outputs: &[&ExpectedOutput<'_>],
+        limits: &Limits,
+    ) -> Result<u64> {
+        let maximum = self.contract().max_limits();
+        self.admit_count(
+            "invocation inputs",
+            inputs as u64,
+            limits.artifacts,
+            maximum.artifacts,
+        )?;
+        self.admit_count(
+            "invocation resources",
+            resources as u64,
+            limits.resources,
+            maximum.resources,
+        )?;
+        self.admit_count(
+            "expected output roles",
+            expected_outputs.len() as u64,
+            limits.outputs,
+            maximum.outputs,
+        )?;
+        let mut required = 0u64;
+        for expected in expected_outputs {
+            self.admit_count(
+                "maximum outputs declared for one role",
+                expected.maximum,
+                maximum.outputs,
+                maximum.outputs,
+            )?;
+            required = required.saturating_add(expected.minimum);
+        }
+        self.admit_count(
+            "required outputs",
+            required,
+            limits.outputs,
+            maximum.outputs,
+        )?;
+        Ok(required)
+    }
+
+    pub(crate) fn wire_invocation(
+        &self,
+        invocation: &Invocation<'_>,
+        limits: &Limits,
+    ) -> Result<serde_json::Value> {
+        let projected = Invocation {
+            contract_major: InvocationContractMajor::new(self.contract()),
+            limits,
+            ..*invocation
+        };
+        crate::control::invocation_value(&projected)
+    }
+
+    /// Run one invocation, preserving the admission or transport error for the host.
+    ///
+    /// # Errors
+    /// Refuses invalid admission metadata or failure to exchange or admit the provider frames.
+    pub fn invoke_checked(
+        &self,
+        context: &InvocationContext<'_>,
+        sink: &mut dyn OutputSink,
+    ) -> Result<Disposition> {
+        // An attempt refused before launch cannot expose prior native custody.
+        self.clear_observations();
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64"),
+            all(target_os = "windows", target_arch = "x86_64")
+        ))]
+        {
+            transport::invoke(self, context, sink)
+        }
+        #[cfg(not(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64"),
+            all(target_os = "windows", target_arch = "x86_64")
+        )))]
+        {
+            let _ = (context, sink);
+            Ok(Disposition::Unsupported)
+        }
+    }
     pub fn observation(&self) -> std::cell::Ref<'_, Option<ProcessObservation>> {
         self.observation.borrow()
     }
@@ -542,29 +725,8 @@ impl OperationProvider for ExecutableProvider<'_> {
         self.descriptor
     }
     fn invoke(&self, context: &InvocationContext<'_>, sink: &mut dyn OutputSink) -> Disposition {
-        // Clear before every dispatch, including unsupported targets and errors
-        // before launch; failed attempts must never expose prior custody.
-        self.clear_observations();
-        #[cfg(any(
-            all(target_os = "linux", target_arch = "x86_64"),
-            all(target_os = "macos", target_arch = "aarch64"),
-            all(target_os = "windows", target_arch = "x86_64")
-        ))]
-        {
-            match transport::invoke(self, context, sink) {
-                Ok(d) => d,
-                Err(e) => e.disposition,
-            }
-        }
-        #[cfg(not(any(
-            all(target_os = "linux", target_arch = "x86_64"),
-            all(target_os = "macos", target_arch = "aarch64"),
-            all(target_os = "windows", target_arch = "x86_64")
-        )))]
-        {
-            let _ = (context, sink);
-            Disposition::Unsupported
-        }
+        self.invoke_checked(context, sink)
+            .unwrap_or_else(|error| error.disposition)
     }
 }
 

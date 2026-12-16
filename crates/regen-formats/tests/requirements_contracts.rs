@@ -51,6 +51,8 @@ fn model_of(name: &str) -> BTreeMap<String, String> {
     };
     match name {
         "json-rfc8259-unique-utf8" => declared(Profile::Json).unwrap(),
+        "csv-rfc4180-header-utf8" => declared(Profile::Csv).unwrap_or_default(),
+        "jsonl-utf8-any-value" => declared(Profile::Jsonl).unwrap_or_default(),
         // Without the feature the TOML side is not held; the table is still parsed and checked for conflicts.
         "toml11" => declared(Profile::Toml).unwrap_or_default(),
         // A table and a model name a format by its profile id; the model files keep the command names.
@@ -143,7 +145,11 @@ fn models_are_closed_data_and_equal_the_compiled_kinds() {
         existing
             + registered.len()
             + if cfg!(feature = "csv") { 4 } else { 0 }
-            + 2 * usize::from(cfg!(feature = "html-convert"))
+            + 14 * usize::from(cfg!(feature = "sql"))
+            + regen_formats::MARKUP_CONVERSIONS
+                .iter()
+                .filter(|(_, from, to)| from.available() && to.available())
+                .count()
             + 3 * (usize::from(cfg!(feature = "xml")) + usize::from(cfg!(feature = "xhtml")))
     );
     for table in &registered {
@@ -165,6 +171,21 @@ fn models_are_closed_data_and_equal_the_compiled_kinds() {
             table.id
         );
     }
+}
+
+fn mapping_excludes_cell_kind(table: &Table, kind: &str) -> bool {
+    // Number and Boolean cells in JSON tables are handled by column role, not by kind.
+    matches!(kind, "json/boolean" | "json/number")
+        && matches!(
+            table.id.as_str(),
+            "json-table-to-requirements" | "jsonl-table-to-requirements"
+        )
+        && table.rules.iter().any(|rule| {
+            rule.universe == "typed_values"
+                && rule.source.is_none()
+                && rule.when == "member the mapping excludes"
+                && matches!(rule.effect, TableEffect::Excluded)
+        })
 }
 
 #[test]
@@ -240,7 +261,7 @@ fn rule_tables_are_accepted_and_name_only_kinds_of_their_models() {
         assert_eq!(
             source
                 .keys()
-                .filter(|kind| !named.contains(*kind))
+                .filter(|kind| !named.contains(*kind) && !mapping_excludes_cell_kind(&table, kind))
                 .collect::<Vec<_>>(),
             Vec::<&String>::new(),
             "{}: unaddressed kinds",
@@ -268,7 +289,7 @@ fn rule_tables_are_accepted_and_name_only_kinds_of_their_models() {
         );
         tables += 1;
     }
-    assert_eq!(tables, 25);
+    assert_eq!(tables, modes.len() - 1); // same-profile uses each format's own table.
 }
 
 #[test]
@@ -296,6 +317,7 @@ fn the_synthetic_examples_are_within_the_models() {
         "requirements-mapping.schema.json",
         "requirements-loss.schema.json",
         "records-mapping.schema.json",
+        "table-mapping.schema.json",
         "sphinx-needs-config-keys.json",
     ] {
         json(&contracts().join(name));

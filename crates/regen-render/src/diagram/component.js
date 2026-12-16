@@ -9,17 +9,331 @@
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const key = selection => selection ? `${selection.kind}:${selection.id}` : '';
   const text = (tag, value, className) => { const element = document.createElement(tag); element.textContent = value; if (className) element.className = className; return element; };
-  function icon(control, name, path) {
-    control.setAttribute('aria-label', name); control.title = name;
-    control.innerHTML = `<svg class="rgd-control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+  // Unchanged Carbon Design System bodies (Apache-2.0), the same strings as
+  // regen_render::icons; icons.provenance.json records their source and digests.
+  const GLYPHS = Object.freeze({
+    'arrow--left': '<path d="M14 26 15.41 24.59 7.83 17 28 17 28 15 7.83 15 15.41 7.41 14 6 4 16 14 26z"/>',
+    'arrow--right': '<path d="M18 6 16.57 7.393 24.15 15 4 15 4 17 24.15 17 16.57 24.573 18 26 28 16 18 6z"/>',
+    'table-of-contents': '<path d="M4 6H22V8H4z"/><path d="M4 12H22V14H4z"/><path d="M4 18H22V20H4z"/><path d="M4 24H22V26H4z"/><path d="M26 6H28V8H26z"/><path d="M26 12H28V14H26z"/><path d="M26 18H28V20H26z"/><path d="M26 24H28V26H26z"/>',
+    'list--checked': '<path d="M16 22H30V24H16z"/><path d="M14 19.4 12.6 18 6 24.6 3.4 22 2 23.4 6 27.4z"/><path d="M16 8H30V10H16z"/><path d="M14 5.4 12.6 4 6 10.6 3.4 8 2 9.4 6 13.4z"/>',
+    'flow--data': '<path d="M20,23H11.86a4.17,4.17,0,0,0-.43-1L22,11.43A3.86,3.86,0,0,0,24,12a4,4,0,1,0-3.86-5H11.86a4,4,0,1,0,0,2h8.28a4.17,4.17,0,0,0,.43,1L10,20.57A3.86,3.86,0,0,0,8,20a4,4,0,1,0,3.86,5H20v3h8V20H20ZM8,10a2,2,0,1,1,2-2A2,2,0,0,1,8,10ZM24,6a2,2,0,1,1-2,2A2,2,0,0,1,24,6ZM8,26a2,2,0,1,1,2-2A2,2,0,0,1,8,26Zm14-4h4v4H22Z"/>',
+    'information': '<path d="M17 22 17 14 13 14 13 16 15 16 15 22 12 22 12 24 20 24 20 22 17 22z"/><path d="M16,8a1.5,1.5,0,1,0,1.5,1.5A1.5,1.5,0,0,0,16,8Z"/><path d="M16,30A14,14,0,1,1,30,16,14,14,0,0,1,16,30ZM16,4A12,12,0,1,0,28,16,12,12,0,0,0,16,4Z"/>',
+    'maximize': '<path d="M20 2 20 4 26.586 4 18 12.582 19.414 14 28 5.414 28 12 30 12 30 2 20 2z"/><path d="M14 19.416 12.592 18 4 26.586 4 20 2 20 2 30 12 30 12 28 5.414 28 14 19.416z"/>',
+    'minimize': '<path d="M4 18 4 20 10.586 20 2 28.582 3.414 30 12 21.414 12 28 14 28 14 18 4 18z"/><path d="M30 3.416 28.592 2 20 10.586 20 4 18 4 18 14 28 14 28 12 21.414 12 30 3.416z"/>',
+    'zoom--out': '<path d="M8 12H18V14H8z"/><path d="M21.4479,20A10.856,10.856,0,0,0,24,13,11,11,0,1,0,13,24a10.856,10.856,0,0,0,7-2.5521L27.5859,29,29,27.5859ZM13,22a9,9,0,1,1,9-9A9.01,9.01,0,0,1,13,22Z"/>',
+    'zoom--in': '<path d="M18 12 14 12 14 8 12 8 12 12 8 12 8 14 12 14 12 18 14 18 14 14 18 14 18 12z"/><path d="M21.4479,20A10.856,10.856,0,0,0,24,13,11,11,0,1,0,13,24a10.856,10.856,0,0,0,7-2.5521L27.5859,29,29,27.5859ZM13,22a9,9,0,1,1,9-9A9.01,9.01,0,0,1,13,22Z"/>',
+    'fit-to-screen': '<path d="M22 16 24 16 24 8 16 8 16 10 22 10 22 16z"/><path d="M8 24 16 24 16 22 10 22 10 16 8 16 8 24z"/><path d="M26,28H6a2.0023,2.0023,0,0,1-2-2V6A2.0023,2.0023,0,0,1,6,4H26a2.0023,2.0023,0,0,1,2,2V26A2.0023,2.0023,0,0,1,26,28ZM6,6V26H26.0012L26,6Z"/>',
+    'reset': '<path d="M18,28A12,12,0,1,0,6,16v6.2L2.4,18.6,1,20l6,6,6-6-1.4-1.4L8,22.2V16H8A10,10,0,1,1,18,26Z"/>',
+    'document': '<path d="M25.7,9.3l-7-7C18.5,2.1,18.3,2,18,2H8C6.9,2,6,2.9,6,4v24c0,1.1,0.9,2,2,2h16c1.1,0,2-0.9,2-2V10C26,9.7,25.9,9.5,25.7,9.3&#9;z M18,4.4l5.6,5.6H18V4.4z M24,28H8V4h8v6c0,1.1,0.9,2,2,2h6V28z"/><path d="M10 22H22V24H10z"/><path d="M10 16H22V18H10z"/>',
+    'close': '<path d="M17.4141 16 24 9.4141 22.5859 8 16 14.5859 9.4143 8 8 9.4141 14.5859 16 8 22.5859 9.4143 24 16 17.4141 22.5859 24 24 22.5859 17.4141 16z"/>',
+  });
+  const glyph = (name, size = 20) => {
+    const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    for (const [attribute, value] of Object.entries({class:'rgd-glyph', 'data-carbon':name, viewBox:'0 0 32 32', width:size, height:size, fill:'currentColor', 'aria-hidden':'true', focusable:'false'})) mark.setAttribute(attribute, value);
+    mark.innerHTML = GLYPHS[name]; return mark;
+  };
+  // An icon-only control: its name is its accessible name; the frame's tooltip shows it.
+  function icon(control, name, carbon) {
+    control.setAttribute('aria-label', name); control.removeAttribute('title');
+    control.replaceChildren(glyph(carbon));
   }
   // A view may carry several drawings of itself; the page's width picks one.
   const drawings = view => [...view.querySelectorAll('svg.rgd-svg')];
-  const shown = view => { const all = drawings(view); return all.find(drawing => getComputedStyle(drawing).display !== 'none') || all[0]; };
+  const shown = view => {
+    const all = drawings(view);
+    return all.length === 1 || view.hidden ? all[0] : all.find(drawing => getComputedStyle(drawing).display !== 'none') || all[0];
+  };
   const live = (view, objects) => { const drawing = shown(view); return (objects || []).filter(object => drawing.contains(object)); };
   // Window and document listeners end with their book: a page that redraws a book in place
   // unmounts the old one, so no listener outlives the drawing it serves.
   const lifetimes = new WeakMap();
+  // The standalone map owns no layout or case model. Its anchors identify
+  // native records; navigation, search and the camera use those same records.
+  function mountMap(map, options, signal, navigate, save, rows) {
+    const host = map.querySelector('.rgd-map-scroll'), surface = host.querySelector('svg');
+    const bar = map.querySelector('.rgd-map-bar'), summary = bar.querySelector('span');
+    const boxes = [...surface.querySelectorAll('[data-map-box]')], links = [...surface.querySelectorAll('[data-map-link]')];
+    const entries = [...boxes,...links], world = surface.getAttribute('viewBox');
+    let visible = entries, root = boxes[0], scope = '', parents = [], last;
+    const anchor = item => item.querySelector('a') || item;
+    const record = item => document.getElementById(anchor(item).getAttribute('href').slice(1));
+    const auxiliary = item => ['join','confidence'].includes(item.dataset.mapLink);
+    const detail = item => auxiliary(item) ? record(record(item)) : record(item);
+    const id = item => anchor(item).dataset.node || detail(item).dataset.detailEdge;
+    const names = new Map(boxes.map(item => [id(item),anchor(item)]));
+    const outlineRows = new Map(rows.map(row => [row.dataset.caseNode,row]));
+    const box = item => {
+      if (item.dataset.mapBox) return item.dataset.mapBox.split(' ').map(Number);
+      const path = item.querySelector('path'), tip = path.getPointAtLength(path.getTotalLength());
+      return [tip.x-12,tip.y-12,24,24];
+    };
+    const byId = new Map(entries.map(item => [item.id,item]));
+    const statement = item => detail(item).querySelector('[data-rgd-statement]')?.textContent || anchor(item).getAttribute('aria-label');
+    const searchable = entries.filter(item => !auxiliary(item)).map(item => ({item,id:id(item).toLowerCase(),body:statement(item).toLowerCase()}));
+    const input = document.createElement('input'); input.type = 'search'; input.placeholder = 'Find ID or statement';
+    input.setAttribute('aria-label',input.placeholder);
+    const result = text('span',''); result.setAttribute('role','status');
+    const find = text('div','','rgd-map-find'); find.setAttribute('role','search'); bar.append(find);
+    const button = (label, action, carbon) => {
+      const control = text('button',label); control.type = 'button';
+      if (carbon) { icon(control,label,carbon); control.title = label; }
+      control.addEventListener('click',action,{signal}); return control;
+    };
+    const previous = button('Previous match',() => search(-1),'arrow--left');
+    const next = button('Next match',() => search(1),'arrow--right');
+    find.append(input,result,previous,next);
+    const cases = new Map([...surface.querySelectorAll('[data-map-case]')].map(zone => [zone.dataset.mapCase,zone]));
+    const title = bar.querySelector('strong'), bookTitle = title.textContent, totals = summary.textContent;
+    const picker = document.createElement('select'), headings = text('nav','','rgd-map-headings');
+    const up = button('Up',goUp); up.prepend(glyph('arrow--left')); up.className = 'rgd-map-up'; up.hidden = true;
+    if (cases.size > 1) {
+      bar.prepend(up);
+      headings.setAttribute('aria-label','Open a case'); bar.append(headings);
+      for (const [product] of cases) {
+        const heading = button(product,() => openCase(product));
+        heading.dataset.openCase = product;
+        heading.append(glyph('arrow--right',16)); headings.append(heading);
+      }
+      picker.setAttribute('aria-label','Locate a case');
+      picker.append(new Option(`${cases.size} cases`,''));
+      for (const [product,zone] of cases) picker.append(new Option(product,zone.dataset.mapRoot));
+      picker.addEventListener('change',() => {
+        if (picker.value) choose(byId.get(`argument-map-node-${picker.value}`),true,true);
+        picker.value = '';
+      },{signal});
+      find.before(picker);
+    }
+    const readout = text('div','','rgd-map-readout'), caption = text('div',''), name = text('strong',''), words = text('p','');
+    caption.append(name,words); caption.setAttribute('aria-live','polite');
+    let current, matches = [], match = -1;
+    const locate = button('Locate',() => choose(current,true,true));
+    const inspect = button('Inspect',() => navigate('diagram'));
+    readout.append(caption,locate,inspect); map.append(readout);
+    host.setAttribute('data-rgv-direct','');
+    // Keep the short IDs until the 12-unit node labels reach 10 screen pixels.
+    const scale = () => surface.toggleAttribute('data-overview',camera.scale() < (scope ? 10 / 12 : .5));
+    let presentation = {surface,world:world.split(' ').map(Number)};
+    const camera = window.RegenViewport.mount(host, {
+      ...presentation,
+      options:{...options,inspector:false,minimap:true,labels:'full',relations:true},
+      controls:{glyph}, fullScreen:false, reading:{scale:0,present:() => presentation,
+        landmarks:() => boxes.filter(item => !item.hasAttribute('hidden')).map(box)},
+      onReset:before => {
+        save(location.href,true,before); parents = []; present('','');
+        show(root,false,false); camera.reset(); scale(); save(`#${root.id}`);
+      }, onCamera:scale
+    });
+    const tools = map.querySelector('.rgv-tools');
+    tools.querySelector('.rgv-options').remove(); tools.querySelector('output').hidden = false;
+    tools.append(text('span','Drag to pan. Wheel or pinch to zoom.','rgd-map-hint'));
+    const resize = new ResizeObserver(scale); resize.observe(host);
+    signal.addEventListener('abort',() => { resize.disconnect(); camera.destroy(); },{once:true});
+    for (const item of entries) anchor(item).setAttribute('tabindex','-1');
+    // Exchange native coordinates, never infer a layout or ancestry from IDs.
+    function swap(item) {
+      if (item.dataset.mapBox) {
+        const {mapBox,localBox} = item.dataset;
+        item.dataset.localBox = mapBox; item.dataset.mapBox = localBox;
+        item.setAttribute('transform',`translate(${localBox.split(' ',2).join(' ')})`);
+      } else for (const path of item.querySelectorAll('[data-local-d]')) {
+        const d = path.getAttribute('d');
+        path.setAttribute('d',path.dataset.localD); path.dataset.localD = d;
+      }
+    }
+    function draw(previous,product) {
+      const zone = cases.get(product);
+      for (const item of entries) {
+        const owner = item.dataset.mapOwner;
+        if (owner && (owner === previous || owner === product)) swap(item);
+        item.toggleAttribute('hidden',!!zone && owner !== product);
+        if (item.dataset.mapBox) {
+          const row = outlineRows.get(id(item));
+          anchor(item).toggleAttribute('data-case-match',!item.hasAttribute('hidden') && row.hasAttribute('data-case-match'));
+        }
+      }
+      const frame = zone?.dataset.mapWorld || world;
+      surface.setAttribute('viewBox',frame);
+      surface.toggleAttribute('data-isolated',!!zone);
+      for (const element of surface.querySelectorAll('[data-map-case],[data-map-heading]')) element.toggleAttribute('hidden',!!zone);
+      return frame;
+    }
+    function present(product,query) {
+      const zone = cases.get(product);
+      if (scope !== product) {
+        const frame = draw(scope,product);
+        scope = product;
+        visible = zone ? entries.filter(item => item.dataset.mapOwner === product) : entries;
+        root = zone ? byId.get(`argument-map-node-${zone.dataset.mapRoot}`) : boxes[0];
+        presentation = {surface,world:frame.split(' ').map(Number),key:scope};
+        title.textContent = scope || bookTitle;
+        host.setAttribute('aria-label',scope || 'Whole argument');
+        picker.hidden = !!zone;
+        const nodes = visible.filter(item => item.dataset.mapBox).length;
+        const relations = visible.length - nodes - visible.filter(auxiliary).length;
+        summary.textContent = zone ? `${nodes} ${nodes===1?'node':'nodes'}, ${relations} ${relations===1?'relation':'relations'}` : totals;
+      }
+      up.hidden = !zone;
+      up.title = `Up to ${parents.at(-1)?.scope || 'all cases'}`;
+      up.setAttribute('aria-label',up.title);
+      const children = zone?.dataset.mapChildren.split(' ').filter(Boolean);
+      headings.hidden = children?.length === 0;
+      for (const heading of headings.children) heading.hidden = !!children && !children.includes(heading.dataset.openCase);
+      input.value = query; filter();
+    }
+    function position(held) {
+      return {scope,address:current?.id,query:input.value,camera:held ?? (map.hidden ? last : (last = camera.snapshot()))};
+    }
+    function openCase(product) {
+      save(location.href,true);
+      parents.push(position());
+      present(product,''); camera.refresh();
+      show(root,false,false); camera.reset(); scale(); up.focus({preventScroll:true});
+      save(`#argument-map-case-${scope}`);
+    }
+    function goUp() {
+      save(location.href,true);
+      const child = scope, prior = parents.pop();
+      present(prior.scope,prior.query); camera.refresh();
+      show(byId.get(prior.address),!prior.camera.home,false,prior.camera); scale();
+      const heading = headings.querySelector(`[data-open-case="${CSS.escape(child)}"]`);
+      heading.focus({preventScroll:true}); heading.scrollIntoView({block:'nearest',inline:'nearest'});
+      save(`#${current.id}`);
+    }
+    function setCurrent(item) {
+      if (current) {
+        anchor(current).removeAttribute('data-selected'); anchor(current).setAttribute('tabindex','-1');
+      }
+      current = item;
+    }
+    function show(item, zoom, focus, held) {
+      setCurrent(item);
+      const link = anchor(item), source = detail(item);
+      link.setAttribute('tabindex','0');
+      link.toggleAttribute('data-selected',!!scope || item !== root || zoom);
+      for (const neighbor of surface.querySelectorAll('[data-near-focus],[data-relation-focus]')) {
+        neighbor.removeAttribute('data-near-focus'); neighbor.removeAttribute('data-relation-focus');
+      }
+      if (item !== root || zoom) {
+        const selected = auxiliary(item) ? item.dataset.to : id(item);
+        for (const edge of links) {
+          if (edge.hasAttribute('hidden')) continue;
+          const {from,to} = edge.dataset;
+          if (item !== edge && selected !== from && selected !== to) continue;
+          edge.dataset.relationFocus = '';
+          for (const end of [from,to]) names.get(end)?.setAttribute('data-near-focus','');
+        }
+      }
+      const label = source.dataset.detailNode || source.dataset.detailEdge;
+      name.textContent = item.dataset.mapLink ? link.getAttribute('aria-label') : `${label}  /  ${source.dataset.rgdType}`;
+      words.textContent = item.dataset.mapLink ? (source.dataset.detailNode ? statement(item) : `${label}. ${source.querySelector('[data-rgd-case-marks]')?.textContent || ''}`) : statement(item);
+      caption.scrollTop = 0;
+      const target = box(item);
+      camera.selection(!scope && item === root && !zoom ? [] : [target],{reframe:false});
+      if (held) {
+        // The restored statement can change the space left for the drawing.
+        camera.refresh(); camera.restore(held);
+      } else if (zoom) camera.focus([target],{nativeScale:true,fitBounds:true});
+      if (focus) link.focus({preventScroll:true});
+    }
+    function choose(item,zoom,focus) {
+      save(location.href,true); show(item,zoom,focus);
+      save(`#${item.id}`);
+    }
+    function search(direction) {
+      if (!matches.length) return;
+      match = (match + direction + matches.length) % matches.length;
+      result.textContent = `${match+1} / ${matches.length}`;
+      choose(matches[match],true,false);
+    }
+    function filter() {
+      const term = input.value.trim().toLowerCase();
+      matches = term ? searchable.filter(entry => !entry.item.hasAttribute('hidden') &&
+        (entry.id.includes(term) || entry.body.includes(term))).map(entry => entry.item) : [];
+      match = Math.max(0,matches.findIndex(item => id(item).toLowerCase() === term)) - 1;
+      previous.disabled = next.disabled = !matches.length;
+      result.textContent = !term ? '' : matches.length ? `${matches.length} found` : 'No matches';
+      summary.hidden = !!term;
+    }
+    input.addEventListener('input',filter,{signal}); filter();
+    input.addEventListener('keydown',event => {
+      if (event.key === 'Enter') { event.preventDefault(); search(event.shiftKey ? -1 : 1); }
+    },{signal});
+    function pick(event) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const heading = event.target.closest('[data-map-heading]');
+      if (heading) { event.preventDefault(); openCase(heading.dataset.mapHeading); return; }
+      const item = event.target.closest('[data-map-box],[data-map-link]');
+      if (!item) return;
+      event.preventDefault(); choose(item,true,true);
+    }
+    function step(event) {
+      if (event.target === host || event.altKey || event.ctrlKey || event.metaKey) return;
+      const heading = event.target.closest('[data-map-heading]');
+      if (heading) {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault(); openCase(heading.dataset.mapHeading);
+        }
+        return;
+      }
+      if (['+','=','-','0'].includes(event.key)) {
+        const index = event.key === '-' ? 0 : event.key === '0' ? 2 : 1;
+        tools.querySelectorAll('.rgv-zoom button')[index].click();
+      } else if (event.key === 'Enter') navigate('diagram');
+      else if (event.key === 'Home') choose(root,true,true);
+      else if (event.key.startsWith('Arrow')) {
+        const step = ['ArrowUp','ArrowLeft'].includes(event.key) ? -1 : 1;
+        show(visible[(visible.indexOf(current)+step+visible.length)%visible.length],true,true);
+        save(`#${current.id}`,true);
+      } else return;
+      event.preventDefault(); event.stopPropagation();
+    }
+    // Keep an unmoved middle click on a case link out of the viewport's
+    // pan handler. A drag transfers pointer capture to the host instead.
+    function keepCaseLink(event) {
+      if (event.button === 1 && event.target.closest('[data-map-heading]')) event.stopPropagation();
+    }
+    surface.addEventListener('auxclick',keepCaseLink,{signal});
+    host.addEventListener('click',pick,{signal});
+    host.addEventListener('keydown',step,{signal});
+    return {
+      get current() { return current; },
+      get detail() { return detail(current); },
+      snapshot:held => ({...position(held),parents}),
+      // Print the whole drawing without navigating or changing the viewport's
+      // presentation, search cursor or traversal path.
+      print() {
+        const product = scope;
+        if (product) draw(product,'');
+        const marks = [];
+        for (const attr of ['data-selected','data-near-focus','data-relation-focus','data-case-match']) {
+          for (const element of surface.querySelectorAll(`[${attr}]`)) {
+            marks.push([element,attr]); element.removeAttribute(attr);
+          }
+        }
+        return () => {
+          for (const [element,attr] of marks) element.setAttribute(attr,'');
+          if (product) draw('',product);
+        };
+      },
+      restore(saved,address) {
+        const heading = document.getElementById(address)?.dataset.mapHeading;
+        parents = saved?.parents || [];
+        if (heading && !parents.length) parents.push({scope:'',address:boxes[0].id,query:'',camera:{home:true,zoom:1,center:[0,0]}});
+        present(heading || saved?.scope || '',saved?.query || '');
+        setCurrent(byId.get(saved?.address) || root);
+        last = saved?.camera;
+      },
+      enter(address, focus, held = null) {
+        const item = byId.get(address) || root;
+        if (item.hasAttribute('hidden')) { parents = []; present('',''); held = null; }
+        camera.refresh();
+        show(item,held ? !held.home : item !== root,focus,held);
+        if (!held && item === root) camera.reset();
+        scale();
+      },
+      resume(address) { this.enter(address,true,address === current.id ? last : null); }
+    };
+  }
   function mount(book) {
     if (book.hasAttribute('data-rgd-mounted')) return;
     const views = [...book.querySelectorAll(':scope > .rgd-view')];
@@ -29,9 +343,75 @@
     const cameras = new Map();
     signal.addEventListener('abort', () => { for (const camera of cameras.values()) camera.destroy(); }, {once:true});
     const status = book.querySelector('.rgd-status');
-    let picker, locationName, up, path;
+    let picker, locationName, titleText, up, path, pathSection, keyButton, keyPanel, openKey = () => {};
+    // One open panel per book: the views menu, a Key, Text and settings or a disclosure of the inspector.
+    // Opening one closes the other. A press outside the open panel and its opener, another control that
+    // opens a panel, or focus leaving the book closes it and leaves focus where the person put it. Escape
+    // closes it and returns focus to its opener while that is shown, otherwise to the shown drawing's canvas.
+    // In full screen the first Escape closes the panel and the next one leaves full screen.
+    let openPanel = null;
+    const tipHiders = new Set();
+    const shownControl = control => !!control?.isConnected && control.checkVisibility({visibilityProperty:true}) && !control.closest('[inert]');
+    const panels = {
+      opened(panel) { if (openPanel && openPanel !== panel) { const was = openPanel; openPanel = null; was.close(); } openPanel = panel; },
+      closed(panel) { if (openPanel === panel) openPanel = null; },
+      dismiss(how) {
+        const panel = openPanel; if (!panel) return false;
+        openPanel = null; panel.close(); for (const hide of tipHiders) hide();
+        if (how === 'escape') {
+          const canvas = [...book.querySelectorAll('.rgd-view:not([hidden]) .rgv-viewport')].find(shownControl);
+          (shownControl(panel.opener) ? panel.opener : canvas)?.focus({preventScroll:true});
+        }
+        return true;
+      },
+      escape(event) { if (openPanel && !openPanel.parts()[0]?.isConnected) openPanel = null;
+        if (event.key !== 'Escape' || !openPanel || event.target?.closest?.('.rgd-source-records[open]')) return; event.preventDefault(); event.stopPropagation(); panels.dismiss('escape'); },
+    };
+    // Native reveal and host edits bypass our openers. Observe only panel state,
+    // at the microtask checkpoint before paint (toggle is a later task).
+    const panelChanges = new WeakMap();
+    const opened = new MutationObserver(changes => {
+      if (printState) return;
+      for (const {target} of changes) {
+        if (target.isConnected) panelChanges.get(target)();
+      }
+    });
+    const watchPanel = (el, attribute, sync) => {
+      panelChanges.set(el, sync); opened.observe(el, {attributeFilter:[attribute]});
+    };
+    const watchKey = (panel, opener, open) => watchPanel(panel, 'hidden', () => {
+      if (opener.getAttribute('aria-expanded') !== String(!panel.hidden)) open(!panel.hidden, false);
+    });
+    signal.addEventListener('abort', () => opened.disconnect(), {once:true});
+    const pressOutside = event => { if (openPanel && !openPanel.parts().some(part => part?.contains(event.target))) panels.dismiss('outside'); };
+    document.addEventListener('pointerdown', pressOutside, {signal, capture:true});
+    book.addEventListener('focusout', event => {
+      const next = event.relatedTarget;
+      if (openPanel && next instanceof Node && !book.contains(next) && !openPanel.parts().some(part => part?.contains(next))) panels.dismiss('outside');
+    }, {signal});
+    book.addEventListener('keydown', panels.escape, {signal, capture:true});
+    // Open the disclosures around an element of a view; Text and settings opens through its owner.
+    const openAround = (view, node) => {
+      for (let parent = node; parent && parent !== book; parent = parent.parentElement) {
+        if (parent.tagName !== 'DETAILS') continue;
+        if (view && parent === cues.get(view)?.more) cues.get(view).openMore(); else parent.open = true;
+      }
+    };
+    // Full screen asks first: an open panel takes the Escape that would leave it. A browser that keeps
+    // Escape to itself in full screen (Firefox) leaves at once; the open panel closes with it.
+    book.addEventListener('rg-full-escape', event => {
+      if (!openPanel && !(!active.hidden && selections.has(active))) return;
+      event.preventDefault();
+      // Focus on the page (after a press on the bar's plain text) keeps the key from the book: close here.
+      if (book.contains(document.activeElement)) return;
+      if (openPanel) panels.dismiss('escape'); else active.querySelector('[data-rgd-action="clear"]')?.click();
+    }, {signal, capture:true});
+    book.addEventListener('rg-full-resize', event => { if (openPanel && !event.target.hasAttribute('data-rg-full')) panels.dismiss('outside'); }, {signal, capture:true});
+    // A book with several views, or an assurance case, reads in one frame with a top bar.
+    const barred = !!book.querySelector(':scope > .rgd-index');
+    const lineKeys = new Map();
     const template = book.querySelector(':scope > template[data-rgd-colors]');
-    if (!template || template.content.textContent.length > 1048576) throw new Error('Missing or oversized native color table.');
+    if (!template || template.content.textContent.length > 4194304) throw new Error('Missing or oversized native color table.');
     const colors = JSON.parse(template.content.textContent);
     if (colors.format !== 'regen.diagram-colors/1' || !Array.isArray(colors.styles) || !colors.styles.length || colors.styles.length > 2048
       || !Array.isArray(colors.views) || colors.views.length !== views.length) throw new Error('Invalid native color table.');
@@ -76,7 +456,8 @@
     const outline = book.querySelector(':scope > .rgd-case-outline'), caseKey = book.querySelector(':scope > .rgd-case-key');
     const aliases = new Map(), rows = outline ? [...outline.querySelectorAll('[data-case-node]')] : [];
     for (const row of rows) for (const alias of row.dataset.caseAliases.split(' ')) aliases.set(alias, row);
-    let caseMode = outline ? 'outline' : 'diagram';
+    const map = book.querySelector(':scope > .rgd-map');
+    let reader, caseMode = map ? 'map' : outline ? 'outline' : 'diagram';
     const caseRow = (view, id) => aliases.get(`${view.id}-node-${id}`);
     const rowHead = row => row.querySelector('.rgd-case-row');
     function markRow(current) {
@@ -95,7 +476,12 @@
     let trail = [active], animation = null, printState;
     const selections = new Map(), cues = new Map(), colorRows = new Map();
     let cameraSave = null;
-    const announce = message => { if (status) status.textContent = message; };
+    // A host listener can start another action synchronously. Its status takes
+    // precedence over any message still to be published by the enclosing action.
+    let revision = 0;
+    const announce = (message, since = revision) => {
+      if (status && since === revision) { ++revision; status.textContent = message; }
+    };
     const viewHeading = view => view.querySelector(`#${CSS.escape(view.getAttribute('aria-labelledby'))}`);
     const title = view => viewHeading(view)?.textContent || view.dataset.rgdView;
     function emitSelection(view) {
@@ -123,12 +509,13 @@
       animation.onfinish = () => { animation = null; book.dataset.rgdMotion = 'settled'; };
     }
     function settle() { animation?.finish(); animation = null; book.dataset.rgdMotion = 'static'; }
-    function saveNavigation(url, replace = false) {
+    function saveNavigation(url, replace = false, mapCamera) {
       const previous = history.state; let next = previous;
       if (previous === null || record(previous)) {
         const paths = record(previous?.regenDiagramTrails) ? previous.regenDiagramTrails : {};
         const focus = record(previous?.regenDiagramFocus) ? previous.regenDiagramFocus : {};
-        next = { ...previous, regenDiagramTrails: { ...paths, [book.id]: trail.map(view => view.id) },
+        next = { ...previous, ...(reader ? {regenCaseMode:caseMode,regenMap:reader.snapshot(mapCamera)} : {}),
+          regenDiagramTrails: { ...paths, [book.id]: trail.map(view => view.id) },
           regenDiagramCameras: { ...(record(previous?.regenDiagramCameras) ? previous.regenDiagramCameras : {}), [book.id]: views.map(view => ({ view: view.id, camera: cameras.get(view)?.snapshot() })) },
           regenDiagramFocus: { ...focus, [book.id]: [...selections].map(([view, selected]) => ({ view: view.id, selection: selected })) } };
       }
@@ -136,28 +523,33 @@
     }
     function savedTrail(view) {
       const ids = history.state?.regenDiagramTrails?.[book.id];
-      if (!Array.isArray(ids) || !ids.length || ids.length > 6) return undefined;
+      if (!Array.isArray(ids) || !ids.length || ids.length > views.length) return undefined;
       const candidates = ids.map(id => byId.get(id));
       if (candidates.at(-1) !== view || candidates.some(candidate => !candidate)) return undefined;
       return candidates.every((candidate, index) => index === 0 || [...candidates[index - 1].querySelectorAll('[data-rgd-child]')]
         .some(link => link.getAttribute('href') === `#${candidate.id}`)) ? candidates : undefined;
     }
+    // The arrow to the parent view keeps its slot at the first view, hidden, unnamed and out of the tab order, so the title never moves.
+    function idleUp(idle) {
+      if (!up) return;
+      up.toggleAttribute('data-rgd-idle', idle); up.tabIndex = idle ? -1 : 0;
+      if (idle) up.setAttribute('aria-hidden', 'true'); else up.removeAttribute('aria-hidden');
+    }
     function crumbs() {
+      if (!titleText) return;
+      titleText.textContent = title(active);
       if (!picker) return;
-      locationName.textContent = title(active);
-      locationName.setAttribute('aria-label', `${title(active)}: exploration path and views`);
-      up.hidden = trail.length < 2;
-      if (!up.hidden) {
-        up.href = `#${trail.at(-2).id}`; up.dataset.rgdTrailIndex = String(trail.length - 2);
-        up.setAttribute('aria-label', `Up to ${title(trail.at(-2))}`);
-      }
+      idleUp(trail.length < 2 || caseMode === 'outline');
+      if (trail.length > 1) up.setAttribute('aria-label', `Up to ${title(trail.at(-2))}`); else up.removeAttribute('aria-label');
+      // The path repeats the views list until it has more than two steps.
+      pathSection.hidden = trail.length < 3;
       path.replaceChildren();
       trail.forEach((view, index) => {
         const current = index === trail.length - 1, item = document.createElement('li');
         const label = text(current ? 'span' : 'a', title(view));
         if (current) label.setAttribute('aria-current', 'location');
         else { label.href = `#${view.id}`; label.dataset.rgdTrailIndex = String(index); }
-        item.append(label); path.append(item);
+        item.append(label); if (!current) item.append(glyph('arrow--right', 14)); path.append(item);
       });
     }
     function paint(view, selection) {
@@ -176,19 +568,28 @@
     }
     const roleKeys = book.closest('.rgd-slot').querySelectorAll(':scope > .rgd-key-shelf > [data-rgd-key-view]');
     function show(view, focus = false, direction = 'jump') {
+      const since = revision;
       active = view;
-      views.forEach(candidate => { candidate.hidden = caseMode === 'outline' || candidate !== view; candidate.inert = candidate.hidden; });
+      views.forEach(candidate => { candidate.hidden = caseMode !== 'diagram' || candidate !== view; candidate.inert = candidate.hidden; });
       for (const list of roleKeys) list.toggleAttribute('data-current', list.dataset.rgdKeyView === view.dataset.rgdView);
       book.querySelectorAll('[data-rgd-view-link]').forEach(anchor => {
         if (anchor.getAttribute('href') === `#${view.id}`) anchor.setAttribute('aria-current', 'location'); else anchor.removeAttribute('aria-current');
       });
       crumbs(); paint(view, selections.get(view) || null);
       cameras.get(view)?.refresh();
-      const selection = selections.get(view); if (selection) cameras.get(view)?.selection(boxes(view, bindings.get(view).objects.get(key(selection))), {reframe:false});
+      refreshSelection(view);
       book.dispatchEvent(new CustomEvent('regen:diagram-view', { bubbles: true, detail: { view: view.dataset.rgdView } }));
       emitSelection(view);
-      if (focus) { (locationName || viewHeading(view))?.focus({ preventScroll: true }); transition(view, direction); }
-      announce(`${title(view)}. ${bindings.get(view).palette.elements.length} components and relationships.`);
+      syncKey(view);
+      if (!focus) return;
+      // Going up returns to the box the reader entered through; any other step to the title.
+      const through = direction === 'back' && selections.get(view)?.kind === 'node' && graphAnchor(view, bindings.get(view).objects.get(key(selections.get(view))));
+      if (through && caseMode === 'diagram') { rove(view, through); through.focus({ preventScroll: true }); }
+      else (locationName || viewHeading(view))?.focus({ preventScroll: true });
+      transition(view, direction);
+      const count = nodeIds(view).length;
+      announce(direction === 'forward' ? `${title(view)}. Level ${trail.length} of the path, ${count} ${count === 1 ? 'box' : 'boxes'}.`
+        : direction === 'back' ? `${title(view)}. Back at level ${trail.length}.` : `${title(view)}.`, since);
     }
     function elementLink(view, selection, label) {
       const detail = bindings.get(view).details.get(key(selection)), anchor = text('a', label);
@@ -244,15 +645,39 @@
       }
       // A GSN relation carries no label; its kind reads beside the neighbour instead.
       const relation = edge.label || ({ supported_by: 'supported by', in_context_of: 'in context of', challenges: 'challenges' })[edge.relation];
-      if (relation) link.append(text('span', relation, 'rgd-focus-relation'));
       row.append(link);
+      if (edge.label && !outline && selections.get(view)?.kind === 'node') {
+        const arrow = elementLink(view, {kind:'edge', id:edge.id}, edge.label);
+        arrow.className = 'rgd-focus-relation';
+        arrow.setAttribute('aria-label', `Inspect arrow: ${edge.label}, ${label}`);
+        row.append(arrow);
+      } else if (relation) link.append(text('span', relation, 'rgd-focus-relation'));
       return row;
+    }
+    // Structured and spatial layouts read from their top left corner.
+    const fromCorner = new Set(['kanban', 'deployment', 'uml_class', 'database_schema', 'architecture_delta', 'loop', 'exploded_axonometric']);
+    function corner(view) {
+      const offered = contentFrame(view), content = Array.isArray(offered[0]) ? offered.at(-1) : offered;
+      return [content[0], content[1], 1, 1];
+    }
+    // A line sample of 40 px beside each meaning, painted like the drawn connector.
+    function lineSample(path) {
+      const ns = 'http://www.w3.org/2000/svg', sample = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'line');
+      for (const [name, value] of Object.entries({class:'rgd-line-sample', viewBox:'0 0 40 12', width:40, height:12, 'aria-hidden':'true', focusable:'false'})) sample.setAttribute(name, value);
+      const css = getComputedStyle(path);
+      for (const [name, value] of Object.entries({x1:1, y1:6, x2:39, y2:6, stroke:css.stroke, 'stroke-width':Math.max(1.5, parseFloat(css.strokeWidth) || 1.5), 'stroke-dasharray':css.strokeDasharray === 'none' ? '' : css.strokeDasharray})) if (value !== '') line.setAttribute(name, value);
+      sample.append(line); return sample;
+    }
+    function keyList(view, styles) {
+      const list = text('ul', '', 'rgd-about-key'); list.dataset.rgdKeyFor = view.id; list.setAttribute('aria-label', 'Line styles');
+      for (const [label, path] of styles) { const row = text('li', ''); row.append(lineSample(path), text('span', label)); list.append(row); }
+      return list;
     }
     function makeTools(view) {
       let beforeMore = null;
       const binding = bindings.get(view), sub = `h${Math.min(6, Number(viewHeading(view)?.tagName.slice(1) || 3) + 1)}`;
       // Each detail panel is a landmark named after its own view, so names stay unique on a page.
-      // It holds the name and kind, the short description, the neighbours by name and the one authored link.
+      // It holds the name and kind, the short description, the one authored link, then the neighbours by name.
       const cue = document.createElement('section'); cue.className = 'rgd-focus-cue'; cue.setAttribute('aria-label', `${title(view)} inspector`);
       const heading = document.createElement('div'); heading.className = 'rgd-focus-heading';
       const name = text('strong', ''); name.tabIndex = -1; const actions = document.createElement('div'); actions.className = 'rgd-focus-actions';
@@ -269,17 +694,44 @@
       const explore = text('p', '', 'rgd-focus-next');
       // Text, source and settings remain available independently of the line key.
       const more = document.createElement('details'); more.className = 'rgd-more';
-      const summary = text('summary', ''); icon(summary, 'Diagram text and settings', 'M4 5h16M4 10h16M4 15h10M4 20h10');
+      const summary = text('summary', ''); icon(summary, 'Text and settings', 'document');
       more.append(summary);
       // Keep the full notation descriptions available in the text alternative.
       const lines = view.querySelector(':scope > .rgd-line-key'); if (lines) more.append(lines);
       heading.append(name, meta, actions);
+      // The name, the description and the way into a detail view stay in place; the neighbours scroll below them.
       const bodyText=text('div','','rgd-focus-copy'), related=text('div','','rgd-focus-links'), columns=text('div','','rgd-focus-columns');
       bodyText.append(statement,description,explore); related.append(evidence,relations); columns.append(bodyText,related);
       cue.append(heading, columns); view.querySelector('figure').after(more);
+      // The room below the heading and the Open action's height (a long title wraps), measured, so Open and
+      // one neighbour row are set aside first. A row dock may not shrink below the heading, Open and that row.
+      const openHeight = () => explore.hidden || !explore.firstChild ? 0 : explore.offsetHeight + parseFloat(getComputedStyle(explore).marginTop || '0');
+      const firstRow = () => {
+        const row = relations.querySelector('section:not([hidden]) li');
+        if (!row) return 0;
+        // Only a second action can stack. Don't reserve the evidence panel
+        // above a single-link row as part of the row's minimum height.
+        if (!row.querySelector('a.rgd-focus-relation')) return 84;
+        // The heading margin can collapse through the relations group. Count
+        // from the scroll area's content origin, independent of its position.
+        return Math.max(84, Math.ceil(row.getBoundingClientRect().bottom - related.getBoundingClientRect().top + related.scrollTop));
+      };
+      const minimum = () => Math.ceil(cue.offsetHeight - columns.clientHeight + openHeight() + firstRow());
+      const syncRoom = () => {
+        const height = columns.clientHeight, action = openHeight(), row = firstRow();
+        columns.style.setProperty('--rgd-focus-room', `${height}px`);
+        columns.style.setProperty('--rgd-focus-open', `${action}px`);
+        columns.style.setProperty('--rgd-focus-row', `${row}px`);
+      };
+      const room = new ResizeObserver(syncRoom);
+      room.observe(columns); room.observe(explore); room.observe(relations); signal.addEventListener('abort', () => room.disconnect(), {once:true});
+      // A neighbour reached by Tab is brought whole into the list and the panel, in every engine.
+      related.addEventListener('focusin', event => event.target.scrollIntoView?.({block:'nearest', inline:'nearest'}), {signal});
       cue.hidden = true;
       cues.set(view, { cue, name, meta, statement, description, evidence, relations, lists, explore, more });
       // Every drawing of the view gets its own anchor identities; the first keeps the plain ones.
+      const childTitle = id => { const link = binding.details.get(`node:${id}`)?.querySelector('[data-rgd-child]'); const target = link && byId.get(link.getAttribute('href').slice(1)); return target ? title(target) : ''; };
+      const nodeName = id => binding.labels.get(`node:${id}`) || binding.labels.get(`edge:${id}`) || id;
       drawings(view).forEach((drawing, index) => {
         const stem = index ? `${view.id}-a${index}` : view.id; drawing.id = `${stem}-world`;
         for (const title of drawing.querySelectorAll('a > title,g > title:not([id])')) {
@@ -288,17 +740,28 @@
         for (const [identity, objects] of binding.objects) {
           const anchor = objects.find(object => drawing.contains(object))?.closest('a'); if (anchor) anchor.id = `${stem}-select-${identity.replace(':', '-')}`;
         }
+        // Names say what a link does and to what: an arrow by its ends, a box by where it leads.
+        for (const anchor of drawing.querySelectorAll('a[data-rgd-select-kind="edge"]')) {
+          const edge = binding.edges.get(anchor.dataset.rgdSelectId); if (!edge) continue;
+          const [from, to] = pairs(edge)[0];
+          anchor.setAttribute('aria-label', `Arrow from ${nodeName(from)} to ${nodeName(to)}${edge.label ? `: ${edge.label}` : ''}`);
+        }
+        for (const anchor of drawing.querySelectorAll('a.rgd-node[data-node]')) {
+          const child = childTitle(anchor.dataset.node), named = anchor.getAttribute('aria-label') || nodeName(anchor.dataset.node);
+          if (child && !named.endsWith(`, opens ${child}`)) anchor.setAttribute('aria-label', `${named}, opens ${child}`);
+        }
       });
       for (const anchor of view.querySelectorAll('svg.rgd-svg a.rgd-node')) anchor.setAttribute('aria-keyshortcuts', 'ArrowRight ArrowLeft ArrowDown ArrowUp Enter Shift+Enter');
       rove(view, entry(view));
       const world = shown(view), box = drawing => drawing.getAttribute('viewBox').split(/\s+/).map(Number);
       const fitted = () => shown(view).hasAttribute('data-rgd-fitted');
       const options = JSON.parse(view.dataset.rgvOptions || '{}');
-      cameras.set(view, window.RegenViewport.mount(view.querySelector('.rgd-scroll'), {
-        surface: world, world: box(world), options,
+      const scroll = view.querySelector('.rgd-scroll'); scroll.setAttribute('aria-label', `${title(view)}, drawing`);
+      cameras.set(view, window.RegenViewport.mount(scroll, {
+        surface: world, world: box(world), options, controls: {glyph},
         reading: {
           frame: () => contentFrame(view),
-          anchor: () => outline ? caseAnchor(view) : nodeBoxes(view, entries(view)[0])[0] || null,
+          anchor: () => outline ? caseAnchor(view) : fromCorner.has(world.dataset.diagram) ? corner(view) : nodeBoxes(view, entries(view)[0])[0] || null,
           landmarks: () => nodeIds(view).flatMap(id => nodeBoxes(view, id)),
           // A fitted drawing carries its own margin and reads at its native size:
           // names at 12px and labels at 11px, enlarged by up to a third in a wide column.
@@ -309,13 +772,13 @@
         onPresent: () => {
           const focused = view.contains(document.activeElement) && document.activeElement.closest('svg.rgd-svg');
           rove(view, entry(view)); if (focused) entry(view)?.focus({ preventScroll: true });
-          const selection = selections.get(view);
-          requestAnimationFrame(() => { if (selection) cameras.get(view)?.selection(boxes(view, binding.objects.get(key(selection))), {reframe:false}); });
+          requestAnimationFrame(() => refreshSelection(view));
         },
         onOptions: options => { cue.hidden = !options.inspector || !selections.has(view); },
         onReset: () => {
-          if (!selections.has(view)) { announce('Opening view restored.'); return; }
-          clear(view, { reframe: false }); saveNavigation(`#${view.id}`); announce('Selection cleared; opening view restored.');
+          const since = revision;
+          if (!selections.has(view)) { announce('Opening view.'); return; }
+          clear(view, { reframe: false }); saveNavigation(`#${view.id}`); announce('Opening view.', since);
         },
         onPick: ([x,y]) => {
           for (const objects of binding.objects.values()) {
@@ -334,77 +797,87 @@
       }));
       // Every drawing joins the camera's stage, in its authored order: widest first.
       const stage = world.parentElement; for (const drawing of drawings(view)) stage.append(drawing);
-      const tip=text('span','','rgd-tool-tip'); tip.hidden=true; tip.setAttribute('role','tooltip'); cameras.get(view).overlay(tip);
-      const labelTool = event => {
-        const owner=event.target.closest('button[aria-label],summary[aria-label]');
-        const focused=(event.type==='focusin'?event.target:document.activeElement)?.closest('[data-node]');
-        const node=event.target.closest('[data-node]') || (controls.contains(focused)?focused:null);
-        const mark=node?.querySelector('[data-rgd-state]');
-        tip.textContent=owner?.getAttribute('aria-label') || mark?.dataset.rgdState || ''; tip.hidden=!tip.textContent;
-        if(mark){
-          const pane=tip.parentElement.getBoundingClientRect(), rect=mark.getBoundingClientRect();
-          tip.style.inset=`${Math.max(4,Math.min(rect.top-pane.top-tip.offsetHeight-3,pane.height-tip.offsetHeight-4))}px auto auto ${Math.max(4,Math.min(rect.left-pane.left,pane.width-tip.offsetWidth-4))}px`;
-        }else tip.style.removeProperty('inset');
-      };
-      const controls=view.querySelector('.rgv-canvas');
-      for(const type of ['focusin','pointerover']) controls.addEventListener(type,labelTool,{signal});
-      controls.addEventListener('focusout',()=>{tip.hidden=true;},{signal});
-      controls.addEventListener('pointerleave',()=>{if(!controls.contains(document.activeElement)) tip.hidden=true;},{signal});
-      const labels = new Set();
+      const workspace = view.querySelector('.rgv-workspace');
+      const styles = new Map();
       const layout = world.dataset.diagram;
       // Families with a key on the canvas need no second one. Fitted views
       // use the actual connector stroke and the native relationship record.
       if (world.hasAttribute('data-rgd-fitted')) for (const path of world.querySelectorAll('path.rgd-connector')) {
         const edge = binding.edges.get(path.dataset.edge), dashed = path.hasAttribute('stroke-dasharray');
         const label = {in_context_of:'Hollow arrow: context', challenges:'Open dashed arrow: challenge',
-          read:'Light dashed line: read', reference:'Light dashed line: reference', trigger:'Dashed line: trigger'}[edge?.relation];
-        if (label) labels.add(label);
-        else if (dashed) labels.add(path.classList.contains('rgd-accent') ? 'Dashed return: cycle' : 'Dashed line: optional');
-        else if (layout === 'data_flow' && path.classList.contains('rgd-link')) labels.add('Coloured line: handover');
+          read:'Light dashed line: read', reference:'Light dashed line: reference', trigger:'Dashed line: trigger'}[edge?.relation]
+          || (dashed ? path.classList.contains('rgd-accent') ? 'Dashed return: cycle' : 'Dashed line: optional'
+          : layout === 'data_flow' && path.classList.contains('rgd-link') ? 'Colored line: handover' : '');
+        if (label && !styles.has(label)) styles.set(label, path);
       }
-      if (labels.size) {
-        const about = text('button','', 'rgd-about'); about.type='button';
-        icon(about, 'About this diagram', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-10v6m0-10v1');
-        const panel = text('ul','','rgd-about-key'); panel.id=`${view.id}-line-styles`; panel.hidden=true;
-        panel.setAttribute('aria-label','Line styles'); about.setAttribute('aria-controls',panel.id);
-        for (const label of labels) panel.append(text('li',label));
-        const open = value => {panel.hidden=!value; about.setAttribute('aria-expanded',String(value));};
-        open(false); about.addEventListener('click',()=>open(panel.hidden),{signal});
-        document.addEventListener('pointerdown',event=>{if(!panel.hidden && !panel.contains(event.target) && !about.contains(event.target)) open(false);},{signal});
-        view.addEventListener('keydown',event=>{if(event.key==='Escape' && !panel.hidden){event.preventDefault();event.stopPropagation();open(false);about.focus({preventScroll:true});}},{signal});
+      lineKeys.set(view, styles);
+      // A book with a top bar has one Key there; a figure without one keeps it in its bottom bar.
+      if (styles.size && !barred) {
+        const about = text('button','', 'rgd-about'); about.type='button'; icon(about, 'Key', 'information');
+        // The Key panel has a heading that takes focus when it opens, as the top bar's Key does.
+        const panel = text('div', '', 'rgd-about-panel'), keyHeading = text('div', 'Key', 'rgd-menu-label rgd-panel-heading');
+        keyHeading.setAttribute('role', 'heading'); keyHeading.setAttribute('aria-level', sub.slice(1)); keyHeading.tabIndex = -1;
+        const list = keyList(view, styles); panel.append(keyHeading, list);
+        panel.id=`${view.id}-line-styles`; panel.hidden=true; panel.setAttribute('role', 'group'); panel.setAttribute('aria-label', 'Key');
+        about.setAttribute('aria-controls',panel.id);
+        const owned = {opener:about, parts:() => [panel, about], close:() => open(false)};
+        const open = value => {
+          if (value) { list.replaceChildren(...keyList(view, styles).childNodes); panels.opened(owned); } else panels.closed(owned);
+          panel.hidden=!value; about.setAttribute('aria-expanded',String(value));
+        };
+        open(false); about.addEventListener('click',()=>{ const value = panel.hidden; open(value); if (value) keyHeading.focus({preventScroll:true}); },{signal});
+        watchKey(panel, about, open);
         view.querySelector('.rgv-tools').append(about); cameras.get(view).overlay(panel);
       }
-      cameras.get(view).inspect(cue, clearButton); idle(view);
-      view.querySelector('.rgv-canvas').append(more);
-      more.append(view.querySelector('.rgv-options'));
+      cameras.get(view).inspect(cue, clearButton, null, minimum); idle(view); icon(clearButton, 'Close details', 'close');
+      // The text alternative follows the bottom bar's controls, last in reading order.
+      workspace.append(more);
       const records = document.createElement('details'); records.className = 'rgd-source-records';
       records.append(text('summary', 'Complete component and relationship source'));
       const returnButton = text('button', 'Return to canvas'); returnButton.type = 'button'; returnButton.dataset.rgdAction = 'return'; records.append(returnButton);
       for (const source of view.querySelectorAll(':scope > .rgd-details,:scope > .rgd-relations')) records.append(source);
       const colorKey = view.querySelector(':scope > .rgd-color-key'), rows = new Map();
       if (!colorKey) throw new Error('Native color key is absent.');
-      more.append(colorKey, records);
+      more.append(colorKey, view.querySelector('.rgv-options'), records);
       const boundary = book.querySelector(':scope > .rgd-boundary-note'); if (boundary) { more.append(text('p', boundary.textContent, 'rgd-boundary-note')); boundary.hidden = true; }
-      const body = document.createElement('div'); body.className = 'rgd-more-body';
-      body.append(...[...more.children].slice(1)); more.append(body);
+      const body = document.createElement('div'); body.className = 'rgd-more-body'; body.setAttribute('role', 'region'); body.setAttribute('aria-label', 'Text and settings');
+      // Opening the panel puts focus on its first heading.
+      const bodyHeading = text('div', 'Text and settings', 'rgd-menu-label rgd-panel-heading'); bodyHeading.setAttribute('role', 'heading'); bodyHeading.setAttribute('aria-level', sub.slice(1)); bodyHeading.tabIndex = -1;
+      body.append(bodyHeading, ...[...more.children].slice(1)); more.append(body);
       window.RegenContainScroll(body,signal);
       const camera = cameras.get(view);
+      const ownedMore = {opener:summary, parts:() => [more], close:() => closeMore()};
       const closeMore = () => {
+        panels.closed(ownedMore);
         more.open = records.open = false;
         camera.refresh();
         if (beforeMore) camera.restore(beforeMore);
         beforeMore = null;
       };
-      cues.get(view).closeMore = closeMore;
-      const toggleMore = event => {
-        event.preventDefault();
-        if (more.open) { closeMore(); summary.focus({preventScroll:true}); return; }
+      // Every way into Text and settings (its summary, the complete source of a selected element, a link into
+      // it) opens it here, through the one owner of the open panel.
+      const openMore = () => {
+        panels.opened(ownedMore);
+        if (more.open) return;
         const before = camera.snapshot(), selected = selections.get(view);
         more.open = true; camera.refresh();
         camera.focus(selected ? boxes(view, binding.objects.get(key(selected))) : [[...before.center,0,0]]);
         beforeMore = before;
-        const heading = viewHeading(view);
-        body.scrollTop = 0; (body.contains(heading) ? heading : records.querySelector('summary'))?.focus({preventScroll:true});
+      };
+      Object.assign(cues.get(view), {closeMore, openMore, syncRoom});
+      // An outline has no drawing disclosure, even if fragment reveal opens one.
+      const moreToggled = () => {
+        if (more.open && outline && caseMode === 'outline') { closeMore(); return; }
+        if (!more.open) { panels.closed(ownedMore); return; }
+        if (beforeMore === null) { beforeMore = camera.snapshot(); camera.refresh(); }
+        panels.opened(ownedMore);
+      };
+      watchPanel(more, 'open', moreToggled);
+      const toggleMore = event => {
+        event.preventDefault();
+        if (more.open) { closeMore(); summary.focus({preventScroll:true}); return; }
+        openMore();
+        body.scrollTop = 0; bodyHeading.focus({preventScroll:true});
       };
       summary.addEventListener('click', toggleMore, {signal});
       const toggleSource = event => {
@@ -458,11 +931,18 @@
         return [x,y,Math.max(...points.map(p=>p.x))-x,Math.max(...points.map(p=>p.y))-y];
       }).filter(box => box[2] || box[3]);
     }
+    function refreshSelection(view) {
+      const current = selections.get(view);
+      if (!current) return;
+      const around = boxes(view,[...shown(view).querySelectorAll('[data-near-focus]:not([data-selected])')]);
+      cameras.get(view)?.selection(boxes(view,bindings.get(view).objects.get(key(current))), {reframe:false,around});
+    }
     function graphAnchor(view, objects) {
       for (const object of live(view, objects)) { const anchor = object.closest('a'); if (anchor) return anchor; }
       return null;
     }
-    function select(view, selection, { details = false, animate = true, reframe = true, inspect } = {}) {
+    function select(view, selection, { details = false, animate = true, reframe = true, inspect, silent = false } = {}) {
+      const since = revision;
       const binding = bindings.get(view), identity = key(selection), detail = binding.details.get(identity);
       if (!detail) return;
       selections.set(view, selection);
@@ -522,37 +1002,45 @@
         const digest=cue.evidence.querySelector('dd:nth-of-type(2) code'), disclosure=document.createElement('details');
         disclosure.className='rgd-digest'; disclosure.append(text('summary',digest.textContent.slice(0,12)+'…'));
         digest.replaceWith(disclosure); disclosure.append(digest);
+        const ownedDigest = {opener:disclosure.firstChild, parts:() => [disclosure], close:() => { disclosure.open = false; }};
+        watchPanel(disclosure, 'open', () => disclosure.open ? panels.opened(ownedDigest) : panels.closed(ownedDigest));
       }
       const description = detail.querySelector(':scope > [data-rgd-description]')?.textContent || '';
       cue.description.textContent = description; cue.description.hidden = !description || (!!outline && description === said);
       if (description) window.RegenTerms?.annotate?.(cue.description);
       // The one authored link is the panel's call to action.
       cue.explore.replaceChildren(); const child = detail.querySelector('[data-rgd-child]');
-      cue.explore.hidden = !child; if (child) cue.explore.append(child.cloneNode(true));
+      const opens = child && byId.get(child.getAttribute('href').slice(1));
+      cue.explore.hidden = !child;
+      if (child) {
+        const link = child.cloneNode(false); link.append(text('span', `Open ${opens ? title(opens) : child.textContent}`), glyph('arrow--right', 16));
+        cue.explore.append(link);
+      }
       for (const { group, list } of Object.values(cue.lists)) group.hidden = !list.children.length;
       cue.relations.hidden = !related.size;
       view.querySelectorAll('[data-rgd-action="clear"]').forEach(button => { button.disabled = false; button.hidden = false; });
       if (selection.kind === 'node') rove(view, graphAnchor(view, binding.objects.get(identity)));
       const near = [...related].filter(item => item.startsWith('node:')).flatMap(item => boxes(view, binding.objects.get(item)));
       cameras.get(view).context(true);
+      // A new selection reads from its top: the panel, its text and its neighbour list (once laid out).
+      for (const pane of [cue.cue, cue.description, cue.statement, cue.relations.parentElement]) pane.scrollTop = 0;
       cameras.get(view).selection(boxes(view, binding.objects.get(identity)), {reframe, around: near});
+      cue.syncRoom();
       emitSelection(view);
-      if (opening) {
-        const object = graphAnchor(view,binding.objects.get(identity)), host = view.querySelector('.rgd-scroll');
-        if (object) host.scrollTop += Math.max(0, object.getBoundingClientRect().bottom + 8 - cue.cue.getBoundingClientRect().top);
-        cue.name.focus({preventScroll:true});
-      }
+      if (revision !== since) return;
+      // The inspector takes the edge of the drawing that leaves the box in view; the drawing does not move.
+      if (opening) cue.name.focus({preventScroll:true});
       if (details) {
         const request = new CustomEvent('regen:diagram-detail', {bubbles:true, cancelable:true,
           detail:{view:view.dataset.rgdView,node:selection.kind==='node'?selection.id:null,edge:selection.kind==='edge'?selection.id:null}});
         if (!book.dispatchEvent(request)) return;
-        for (let parent = detail; parent && parent !== book; parent = parent.parentElement) if (parent.tagName === 'DETAILS') parent.open = true;
+        openAround(view, detail);
         const summary = detail.querySelector('summary') || detail; summary.focus({ preventScroll: true });
         const drawer = summary.closest('.rgd-more-body');
         drawer.scrollTop += summary.getBoundingClientRect().top - drawer.getBoundingClientRect().top;
       }
       if (animate) transition(details ? detail : cue.cue, details ? 'record' : 'focus');
-      announce(`${binding.labels.get(identity)} selected. Leads to ${cue.lists.to.list.children.length}, comes from ${cue.lists.from.list.children.length}.`);
+      if (!silent) announce(`${binding.labels.get(identity)} selected. Leads to ${cue.lists.to.list.children.length}, comes from ${cue.lists.from.list.children.length}.${opens ? ` Opens ${title(opens)}.` : ''}`, since);
     }
     function reset(view) { cameras.get(view)?.reset(); }
     function clear(view, {reframe = true} = {}) {
@@ -595,20 +1083,35 @@
     }
     function restoreFocus() {
       const saved = history.state?.regenDiagramFocus?.[book.id];
-      if (!Array.isArray(saved) || saved.length > 32) return;
+      if (!Array.isArray(saved) || saved.length > views.length) return;
       const expected = new Map(saved.filter(item => record(item) && byId.has(item.view) && bindings.get(byId.get(item.view)).frames.has(key(item.selection))).map(item => [item.view, item.selection]));
-      for (const view of views) { const selected = expected.get(view.id); if (selected) select(view, selected, { animate: false, reframe:false }); else clear(view, {reframe:false}); }
+      for (const view of views) {
+        const selected = expected.get(view.id);
+        if (selected) select(view, selected, { animate: false, reframe:false });
+        else if (selections.has(view)) clear(view, {reframe:false});
+      }
     }
     function restoreCameras() {
       const restored = new Set(), positions = history.state?.regenDiagramCameras?.[book.id];
-      if (Array.isArray(positions) && positions.length <= 32) for (const item of positions) if (record(item) && byId.has(item.view)) {
+      if (Array.isArray(positions) && positions.length <= views.length) for (const item of positions) if (record(item) && byId.has(item.view)) {
         const view = byId.get(item.view); if (cameras.get(view)?.restore(item.camera)) restored.add(view);
       }
       return restored;
     }
     function routeHash(focus = false) {
-      restoreFocus(); const restoredCameras = restoreCameras();
       let id; try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
+      if (reader) {
+        const target = document.getElementById(id), saved = history.state?.regenMap;
+        reader.restore(saved,id);
+        if (!id || !target || map.contains(target)) {
+          changeCaseMode('map',false); show(active);
+          reader.enter(id,focus,saved?.camera); return;
+        }
+        if (!outline.contains(target) && !target.closest('.rgd-view')) return;
+        const mode = outline.contains(target) || history.state?.regenCaseMode === 'outline' ? 'outline' : 'diagram';
+        changeCaseMode(mode,false);
+      }
+      restoreFocus(); const restoredCameras = restoreCameras();
       if (!id) {
         const saved = history.state?.regenDiagramTrails?.[book.id];
         const initial = views.find(view=>view.dataset.rgdView===book.dataset.rgdInitial) || views[0];
@@ -617,13 +1120,13 @@
       }
       const target = document.getElementById(id); if (!target || !book.contains(target)) return;
       if (outline && outline.contains(target)) {
-        const row = target.closest('[data-case-node]'); if (row) chooseRow(row,true);
+        const row = target.closest('[data-case-node]'); if (row) chooseRow(row,true,false);
         return;
       }
       const view = target.closest('.rgd-view'); if (!view || !bindings.has(view)) return;
       const previousDepth = trail.length, restored = savedTrail(view);
       if (restored) trail = restored; else if (active !== view) trail = [view];
-      if (active !== view) show(view, focus, trail.length < previousDepth ? 'back' : 'forward'); else crumbs();
+      if (active !== view || reader) show(view, focus, trail.length < previousDepth ? 'back' : 'forward'); else crumbs();
       const detail = target.closest('[data-detail-node],[data-detail-edge]'), canvas = graphSelection(target);
       let selection = canvas?.selection || (detail ? detail.dataset.detailNode ? { kind: 'node', id: detail.dataset.detailNode } : { kind: 'edge', id: detail.dataset.detailEdge } : null);
       if (caseMode === 'outline') {
@@ -632,43 +1135,190 @@
           // A host may open every disclosure above a fragment. The source
           // record belongs to the drawing, not to the outline reading path.
           cues.get(view).closeMore();
+          if (detail?.matches('details')) detail.open = false;
           selection ||= {kind:'node',id:nodeIds(view)[0]};
           const row = caseRow(view,selection.id);
           if (!detail && !canvas && row) { const branch = rowHead(row).closest('details'); if (branch && row.contains(branch)) branch.open=true; }
+          select(view, selection, {animate:false, reframe:false});
           revealRow(row,true);
+          return;
         }
       }
-      if (selection && outline && caseMode === 'diagram') openCaseDrawing(view, selection);
-      else if (selection) select(view, selection, { animate: focus, reframe:!restoredCameras.has(view) });
-      else for (let parent = target.parentElement; parent && parent !== book; parent = parent.parentElement) if (parent.tagName === 'DETAILS') parent.open = true;
+      if (selection && outline && (!detail || canvas)) openCaseDrawing(view, selection);
+      // A record's address opens the record (the complete source) through the owner, a drawing's address selects.
+      else if (selection) select(view, selection, { animate: focus, reframe:!restoredCameras.has(view), details: !!detail && !canvas });
+      else openAround(target.closest('.rgd-view'), target.parentElement);
     }
+    // Hide the focused canvases in one write phase before
+    // mounting cameras; show() refreshes the selected one when it becomes visible.
+    if (outline) for (const view of views) view.hidden = true;
     for (const view of views) { makeTools(view); paint(view, null); }
     const index = book.querySelector(':scope > .rgd-index');
     const viewText = [];
-    const description = book.querySelector(':scope > .rgd-description');
+    // Full screen shows maximize, and minimize while it fills the window.
+    function fullGlyphs(control, frame) {
+      if (!control) return;
+      const sync = () => { icon(control, control.getAttribute('aria-label'), frame.hasAttribute('data-rg-full') ? 'minimize' : 'maximize'); };
+      sync(); frame.addEventListener('rg-full-resize', sync, {signal});
+    }
+    // One book-level key in the top bar: the shown view's line styles, and an assurance case's key.
+    function syncKey(view) {
+      if (!keyPanel) return;
+      for (const section of keyPanel.querySelectorAll('[data-rgd-key-for]')) section.hidden = section.dataset.rgdKeyFor !== (caseMode === 'map' ? map.id : view.id);
+      const idle = !caseKey && !lineKeys.get(view)?.size;
+      if (idle) openKey(false, false);
+      keyButton.toggleAttribute('data-rgd-idle', idle); keyButton.tabIndex = idle ? -1 : 0;
+      if (idle) keyButton.setAttribute('aria-hidden', 'true'); else keyButton.removeAttribute('aria-hidden');
+    }
+    function makeKey(bar, frame) {
+      const shown = views.filter(view => lineKeys.get(view)?.size);
+      if (!shown.length && !caseKey) return;
+      keyButton = text('button', '', 'rgd-key'); keyButton.type = 'button'; icon(keyButton, caseKey ? 'Case key' : 'Key', 'information');
+      keyPanel = text('div', '', 'rgd-key-panel'); keyPanel.id = `${book.id}-key`; keyPanel.hidden = true; keyPanel.tabIndex = -1;
+      keyPanel.setAttribute('role', 'group'); keyPanel.setAttribute('aria-label', keyButton.getAttribute('aria-label'));
+      keyButton.setAttribute('aria-controls', keyPanel.id); keyButton.setAttribute('aria-expanded', 'false');
+      for (const view of shown) {
+        const section = text('section', '', 'rgd-key-lines'); section.dataset.rgdKeyFor = view.id;
+        const label = text('div', 'Line styles', 'rgd-menu-label'); label.tabIndex = -1;
+        // Defer reading computed paint for the whole argument's hidden views.
+        const list = map ? text('ul','','rgd-about-key') : keyList(view,lineKeys.get(view));
+        section.append(label, list); keyPanel.append(section);
+      }
+      if (map) {
+        const lines = text('section','','rgd-key-lines'); lines.dataset.rgdKeyFor = map.id;
+        lines.append(text('div','Map','rgd-menu-label'),text('p','Filled arrows show support, hollow arrows give context. Dashed arrows challenge a node or relation. Heavy lines join cases; dotted lines lead to confidence arguments.'));
+        keyPanel.append(lines);
+      }
+      if (caseKey) {
+        const label = text('div', 'Case key', 'rgd-menu-label'); label.tabIndex = -1;
+        caseKey.open = true; caseKey.querySelector(':scope > summary').tabIndex = -1; keyPanel.append(label, caseKey);
+      }
+      const ownedKey = {opener:keyButton, parts:() => [keyPanel, keyButton], close:() => openKey(false, false)};
+      openKey = (value, focus = true) => {
+        if (value) {
+          panels.opened(ownedKey);
+          // Paint each sample like its connector in the current appearance.
+          if (caseMode !== 'map' && lineKeys.get(active)?.size) {
+            keyPanel.querySelector(`[data-rgd-key-for="${CSS.escape(active.id)}"] ul`).replaceWith(keyList(active,lineKeys.get(active)));
+          }
+        }
+        else panels.closed(ownedKey);
+        keyPanel.hidden = !value; keyButton.setAttribute('aria-expanded', String(value));
+        if (value && focus) ([...keyPanel.querySelectorAll('.rgd-menu-label')].find(item => item.checkVisibility()) || keyPanel).focus({preventScroll:true});
+      };
+      keyButton.addEventListener('click', () => openKey(keyPanel.hidden), {signal});
+      watchKey(keyPanel, keyButton, openKey);
+      bar.append(keyButton); frame.append(keyPanel);
+    }
+    // Icon-only controls name themselves beside the control: below the top bar, above the bottom bar.
+    function tooltips(container) {
+      const tip = text('span', '', 'rgd-tool-tip'); tip.setAttribute('role', 'tooltip'); tip.hidden = true; container.append(tip);
+      let timer = 0, quiet = null;
+      const controls = '.rgd-location>button,.rgd-location summary,.rgd-case-modes>button,.rgv-tools button,.rgv-tools .rgv-minimap,.rgv-workspace>.rg-full-control,.rgd-more>summary,.rgd-focus-actions>button';
+      const owner = event => event.target instanceof Element ? event.target.closest(controls) : null;
+      const hide = () => { clearTimeout(timer); tip.hidden = true; };
+      // A press anywhere outside the frame cancels its tooltip, as it closes an open panel.
+      tipHiders.add(hide); signal.addEventListener('abort', () => tipHiders.delete(hide), {once:true});
+      document.addEventListener('pointerdown', event => { if (!container.contains(event.target)) hide(); }, {signal, capture:true});
+      const show = control => {
+        if (!control.checkVisibility({visibilityProperty:true}) || control.matches('[aria-expanded="true"],[open]>summary')) return;
+        tip.textContent = control.matches('.rgd-view-picker>summary') ? titleText.textContent : control.getAttribute('aria-label') || '';
+        if (!tip.textContent) return hide();
+        tip.hidden = false;
+        const area = container.getBoundingClientRect(), place = control.getBoundingClientRect(), below = !!control.closest('.rgd-location');
+        let left = Math.max(4, Math.min(place.left - area.left + place.width / 2 - tip.offsetWidth / 2, area.width - tip.offsetWidth - 4));
+        // Close details names itself just above an inspector below the drawing, or beside the control,
+        // over the drawing, for an inspector in a column, so the name is never cut by the frame.
+        const own = control.closest('.rgv-context-row'), column = own && own.closest('.rgv-workspace')?.dataset.rgvNarrow === 'false';
+        let top = own ? own.getBoundingClientRect().top - area.top - tip.offsetHeight - 4 : below ? place.bottom - area.top + 4 : place.top - area.top - tip.offsetHeight - 4;
+        if (own) left = Math.max(4, Math.min(place.right - area.left - tip.offsetWidth, area.width - tip.offsetWidth - 4));
+        if (column) { top = place.top - area.top + (place.height - tip.offsetHeight) / 2; left = Math.max(4, own.getBoundingClientRect().left - area.left - tip.offsetWidth - 4); }
+        // An inspector at the frame's top (one that covers the drawing) has no room above it: the name goes
+        // beside the control, inside the inspector's heading row.
+        else if (own && top < 0) { top = place.top - area.top + (place.height - tip.offsetHeight) / 2; left = Math.max(4, place.left - area.left - tip.offsetWidth - 4); }
+        // Never over an inspector or text panel beside the drawing; one below the drawing sits right above
+        // the bottom bar, where a bottom-bar control's name may cover its lower edge.
+        for (const dock of own ? [] : container.querySelectorAll('.rgv-context-row,.rgd-more[open] .rgd-more-body')) {
+          const d = dock.getBoundingClientRect();
+          // The panel lies over the drawing's left or right edge: the name moves to the drawing's side of it.
+          if (d.width && d.height && left + area.left + tip.offsetWidth > d.left && left + area.left < d.right && top + area.top < d.bottom && top + area.top + tip.offsetHeight > d.top)
+            left = d.left - area.left > area.right - d.right ? Math.max(4, d.left - area.left - tip.offsetWidth - 4) : Math.min(area.width - tip.offsetWidth - 4, d.right - area.left + 4);
+        }
+        tip.style.inset = `${top}px auto auto ${left}px`;
+      };
+      const hover = event => {
+        const control = owner(event); if (!control || control === quiet || event.pointerType === 'touch') return;
+        clearTimeout(timer); timer = setTimeout(() => show(control), 500);
+      };
+      const leave = event => {
+        const control = owner(event); if (!control || control.contains(event.relatedTarget)) return;
+        hide(); if (control === quiet) quiet = null;
+      };
+      container.addEventListener('pointerover', hover, {signal}); container.addEventListener('pointerout', leave, {signal});
+      container.addEventListener('focusin', event => { const control = owner(event); if (control?.matches(':focus-visible')) show(control); else hide(); }, {signal});
+      container.addEventListener('focusout', hide, {signal});
+      container.addEventListener('pointerdown', event => { quiet = owner(event); hide(); }, {signal, capture:true});
+      container.addEventListener('click', hide, {signal, capture:true});
+      container.addEventListener('keydown', event => { if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') hide(); }, {signal, capture:true});
+    }
+    let syncBranches = () => {};
     if (index) {
       const frame = text('figure', '', 'rgd-frame'), bar = text('div', '', 'rgd-location');
-      picker = text('details', '', 'rgd-view-picker'); locationName = text('summary', '');
-      up = text('a', 'Up'); const menu = text('div', '', 'rgd-view-menu');
-      const nav = text('nav', '', 'rgd-breadcrumbs'); nav.setAttribute('aria-label', 'Exploration path');
-      path = document.createElement('ol'); nav.append(path);
-      menu.append(text('p', description.textContent));
-      index.before(frame); menu.append(nav, index); picker.append(locationName, menu);
-      bar.append(up, picker); frame.append(bar);
-      if (outline) {
-        frame.classList.add('rgd-case-frame'); frame.append(outline);
-        const icons = {
-          Outline:'M8 5h12M8 12h12M8 19h12M3 5h1M3 12h1M3 19h1',
-          Diagram:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4H6v4m6-4h6v4',
-          'Open all':'m6 4 6 5 6-5M6 14l6 5 6-5',
-          'Close all':'m6 10 6-5 6 5m-12 10 6-5 6 5'
+      index.before(frame); frame.append(bar);
+      if (views.length > 1) {
+        up = text('button', '', 'rgd-up'); up.type = 'button'; up.append(glyph('arrow--left'));
+        up.addEventListener('click', () => { if (trail.length > 1 && caseMode === 'diagram') enterView(trail.at(-2), 'back', trail.length - 2); }, {signal});
+        picker = text('details', '', 'rgd-view-picker'); locationName = text('summary', '');
+        titleText = text('span', '', 'rgd-title-text'); locationName.append(titleText, glyph('table-of-contents', 16));
+        const hint = text('span', 'Views and path'); hint.id = `${book.id}-views-hint`; hint.hidden = true;
+        locationName.setAttribute('aria-describedby', hint.id);
+        const menu = text('div', '', 'rgd-view-menu');
+        const nav = text('nav', '', 'rgd-breadcrumbs'); nav.setAttribute('aria-label', 'Exploration path');
+        path = document.createElement('ol'); nav.append(path);
+        pathSection = text('section', '', 'rgd-menu-section'); pathSection.append(text('div', 'Path', 'rgd-menu-label'), nav);
+        const all = text('section', '', 'rgd-menu-section'); all.append(text('div', 'All views', 'rgd-menu-label'), index);
+        menu.append(pathSection, all); picker.append(locationName, menu);
+        bar.append(up, picker, hint);
+        // Opening the menu puts focus on the current view; arrow keys move in the list.
+        const ownedMenu = {opener:locationName, parts:() => [picker], close:() => { picker.open = false; }};
+        watchPanel(picker, 'open', () => {
+          if (!picker.open) return panels.closed(ownedMenu);
+          panels.opened(ownedMenu);
+          index.querySelector('[aria-current="location"]')?.focus({preventScroll:true});
+        });
+        const moveInMenu = event => {
+          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+          const items = [...menu.querySelectorAll('a,[aria-current="location"]')].filter(item => item.checkVisibility());
+          const at = items.indexOf(document.activeElement), last = items.length - 1;
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? last : event.key === 'ArrowDown' ? Math.min(last, at + 1) : Math.max(0, at - 1);
+          event.preventDefault(); items[next]?.focus({preventScroll:true});
         };
+        menu.addEventListener('keydown', moveInMenu, {signal});
+      } else {
+        // One view: its title is plain text in the same place, not a menu.
+        const plain = text('div', '', 'rgd-title'); titleText = text('span', '', 'rgd-title-text'); plain.append(titleText); bar.append(plain);
+        index.hidden = true;
+      }
+      if (outline) {
+        frame.classList.add('rgd-case-frame');
         const modes=text('div','','rgd-case-modes');
         modes.setAttribute('role','group'); modes.setAttribute('aria-label','Case presentation'); bar.append(modes);
-        for (const [name,path] of Object.entries(icons)) {
-          const button=document.createElement('button'); button.type='button'; icon(button,name,path);
-          button.dataset.caseControl=name; (name==='Outline' || name==='Diagram' ? modes : bar).append(button);
+        if (map) {
+          const button = text('button','Map'); button.type = 'button'; button.dataset.caseControl = 'Map';
+          button.setAttribute('aria-label','Map'); modes.append(button);
+          frame.append(map);
+          reader = mountMap(map,JSON.parse(active.dataset.rgvOptions),signal,navigateCase,saveNavigation,rows);
         }
+        frame.append(outline);
+        for (const [name,carbon] of [['Outline','list--checked'],['Diagram','flow--data']]) {
+          const button=document.createElement('button'); button.type='button'; icon(button,name,carbon);
+          button.dataset.caseControl=name; modes.append(button);
+        }
+        // Opening or closing every branch is the outline's first row, not a bar control.
+        const branches = text('div', '', 'rgd-case-branches'), toggle = text('button', 'Open all'); toggle.type = 'button';
+        branches.append(toggle); outline.prepend(branches);
+        syncBranches = () => { toggle.textContent = toggle.dataset.caseControl = [...outline.querySelectorAll('details')].some(d => !d.open) ? 'Open all' : 'Close all'; };
+        outline.addEventListener('toggle', () => syncBranches(), {capture:true, signal}); syncBranches();
         for (const entry of caseKey.querySelectorAll('[data-case-key]')) {
           const button=document.createElement('button'); button.type='button';
           Object.assign(button.dataset,entry.dataset); button.setAttribute('aria-pressed','false');
@@ -677,11 +1327,10 @@
         for (const head of outline.querySelectorAll('div.rgd-case-row')) {
           head.tabIndex=0; head.setAttribute('role','button');
         }
-        bar.prepend(caseKey); changeCaseMode('outline',false);
         const pressControl = event => {
           const control=event.target.closest('[data-case-control]')?.dataset.caseControl;
-          if (control==='Outline' || control==='Diagram') { changeCaseMode(control.toLowerCase()); return; }
-          if (control) { for (const d of outline.querySelectorAll('details')) d.open=control==='Open all'; return; }
+          if (control==='Outline' || control==='Diagram' || control==='Map') { navigateCase(control.toLowerCase()); return; }
+          if (control) { for (const d of outline.querySelectorAll('details')) d.open=control==='Open all'; syncBranches(); return; }
           const keyButton=event.target.closest('[data-case-key]');
           if (keyButton) { highlight(keyButton); return; }
           const ref=event.target.closest('[data-case-ref]'), head=event.target.closest('.rgd-case-row');
@@ -694,19 +1343,36 @@
         };
         outline.addEventListener('keydown',pressRow,{signal});
       }
-      window.RegenFullScreen(frame, bar, signal);
+      makeKey(bar, frame);
+      fullGlyphs(window.RegenFullScreen(frame, bar, signal).button, frame);
+      if (outline) changeCaseMode(caseMode,false);
       for (const view of views) {
         const drawing = view.querySelector('figure'), about = view.querySelector('.rgd-more-body');
-        const lead = [...view.querySelectorAll(':scope > [id$="-heading"],:scope > p')];
+        // The bar names the view; the text panel repeats neither the title nor the other ways in.
+        const parents = [...view.querySelectorAll(':scope > .rgd-parents')]; for (const item of parents) item.hidden = true;
+        const lead = [...view.querySelectorAll(':scope > p:not(.rgd-parents)')];
         const tail = [...view.querySelectorAll(':scope > .rgd-notes,:scope > .rgd-change-ledger')];
-        viewText.push({about, lead, tail, workspace:view.querySelector('.rgv-workspace')});
-        about.prepend(...lead, ...tail);
+        viewText.push({about, lead, tail, parents, workspace:view.querySelector('.rgv-workspace')});
+        about.querySelector(':scope > .rgd-panel-heading').after(...lead, ...tail);
         drawing.replaceWith(...drawing.childNodes); frame.append(view);
       }
+      tooltips(frame);
+      // The live region sits inside what full screen keeps live (the rest of the page becomes inert there).
+      if (status) frame.append(status);
+      // An assurance case read as its outline shows no drawing frame to take a width class from: the frame
+      // takes it from its own width, so the top bar keeps the same sizes in Outline and in Diagram.
+      const widthClass = new ResizeObserver(() => { const width = frame.clientWidth; frame.toggleAttribute('data-rgd-compact', width < 392); frame.toggleAttribute('data-rgd-mapless', width < 328); });
+      widthClass.observe(frame); signal.addEventListener('abort', () => widthClass.disconnect(), {once:true});
     } else {
-      views[0].querySelector('.rgd-more-body').prepend(text('p', description.textContent));
+      // A one-view figure keeps its heading, description and notes around the frame: moving
+      // them into Text and settings would resize the frame within its reserved slot.
+      const view = views[0], workspace = view.querySelector('.rgv-workspace');
+      view.querySelector('.rgd-more-body > .rgd-panel-heading').after(text('p', book.querySelector(':scope > .rgd-description').textContent));
+      fullGlyphs(cameras.get(view).fullScreen, workspace);
+      tooltips(workspace);
+      if (status) workspace.append(status);
     }
-    function chooseRow(row,focus) {
+    function chooseRow(row,focus,save=true) {
       const aliases=row.dataset.caseAliases.split(' '), id=row.dataset.caseNode;
       const activeAlias=`${active.id}-node-${id}`;
       const destination=aliases.find(alias=>document.getElementById(alias).closest('.rgd-view').querySelector('[data-detail-node]')?.dataset.detailNode===id);
@@ -715,27 +1381,52 @@
       const selected = {kind:'node',id};
       if (caseMode === 'diagram') openCaseDrawing(view,selected);
       else { select(view,selected,{animate:false,reframe:false}); revealRow(row,focus); }
-      saveNavigation(`#${detail.id}`);
+      if (save) saveNavigation(`#${detail.id}`);
     }
-    function openCaseDrawing(view, selected) {
+    function openCaseDrawing(view, selected, silent = false) {
       cues.get(view).closeMore();
-      if (selected) select(view,selected,{animate:false,reframe:false,inspect:!uprightCase(view)});
+      if (selected) select(view,selected,{animate:false,reframe:false,inspect:!uprightCase(view),silent});
       const area = caseAnchor(view);
       if (area) cameras.get(view).focus([area], {nativeScale:true,fitBounds:true});
       const anchor = selected && graphAnchor(view,bindings.get(view).objects.get(key(selected)));
       (anchor || entry(view) || view.querySelector('.rgd-scroll'))?.focus({preventScroll:true});
     }
+    function navigateCase(mode) {
+      if (!reader) return changeCaseMode(mode);
+      saveNavigation(location.href,true);
+      if (mode === caseMode) return;
+      if (mode === 'map') {
+        const selected = selections.get(active);
+        const address = selected ? `argument-map-${selected.kind}-${selected.id}` : reader.current.id;
+        changeCaseMode(mode,false); show(active);
+        reader.resume(address); saveNavigation(`#${address}`); return;
+      }
+      if (caseMode === 'map') {
+        const detail = reader.detail, view = detail.closest('.rgd-view');
+        trail = [view]; active = view;
+        const edge = detail.dataset.detailEdge;
+        const choice = edge && mode === 'diagram' ? {kind:'edge',id:edge} :
+          {kind:'node',id:edge ? bindings.get(view).edges.get(edge).from : detail.dataset.detailNode};
+        selections.set(view,choice);
+      }
+      changeCaseMode(mode);
+      const selected = selections.get(active);
+      saveNavigation(selected ? selectionHref(active,selected) : `#${active.id}`);
+    }
     function changeCaseMode(mode, focus=true) {
       caseMode=mode; const list=mode==='outline', frame=outline.parentElement;
-      frame.dataset.caseMode=mode; outline.hidden=!list; picker.hidden=list || views.length===1; up.hidden=list || trail.length<2;
-      frame.querySelectorAll('[data-case-control]').forEach(b=>{
-        const name=b.dataset.caseControl.toLowerCase();
-        if (['outline','diagram'].includes(name)) b.setAttribute('aria-pressed',String(name===mode)); else b.hidden=!list;
-      });
+      frame.dataset.caseMode=mode; outline.hidden=!list; idleUp(mode!=='diagram' || trail.length<2);
+      if (map) map.hidden=mode!=='map';
+      frame.querySelectorAll('.rgd-case-modes>[data-case-control]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.caseControl.toLowerCase()===mode)));
       if (!focus) return;
-      show(active); const selected=selections.get(active);
-      if (list) revealRow(caseRow(active,selected?.id || nodeIds(active)[0]),true);
-      else openCaseDrawing(active,selected);
+      const since = revision, selected = selections.get(active);
+      show(active);
+      if (list) {
+        const node = selected?.kind === 'edge' ? bindings.get(active).edges.get(selected.id).from : selected?.id;
+        const row = caseRow(active,node || nodeIds(active)[0]);
+        markRow(row); revealRow(row,true);
+      } else openCaseDrawing(active,selected,true);
+      announce(list ? 'Outline.' : 'Diagram.', since);
     }
     function highlight(button) {
       const value=button.getAttribute('aria-pressed')==='true'?null:button.dataset.caseKey;
@@ -743,25 +1434,51 @@
       let first=null;
       for (const row of rows) {
         const match=row.dataset.caseType===value || row.dataset.caseStates.split('|').includes(value);
-        row.toggleAttribute('data-case-match',match); if (match) {first ||= row; if (caseMode==='outline') revealRow(row,false);}
+        const box = map && document.getElementById(`argument-map-node-${row.dataset.caseNode}`);
+        const visible = !box?.hasAttribute('hidden');
+        row.toggleAttribute('data-case-match',match);
+        if (match && (caseMode !== 'map' || visible)) {first ||= row; if (caseMode==='outline') revealRow(row,false);}
+        if (box) box.querySelector('a').toggleAttribute('data-case-match',match && visible);
         for (const alias of row.dataset.caseAliases.split(' ')) {
           const view=document.getElementById(alias).closest('.rgd-view');
           for (const node of bindings.get(view).objects.get(`node:${row.dataset.caseNode}`)) node.toggleAttribute('data-case-match',match);
         }
       }
-      caseKey.open=false;
+      openKey(false,false);
       if (first && caseMode==='outline') rowHead(first).scrollIntoView({block:'nearest'});
+      if (first && caseMode==='map') {
+        const address = `argument-map-node-${first.dataset.caseNode}`;
+        saveNavigation(location.href,true);
+        reader.enter(address,false);
+        saveNavigation(`#${address}`);
+      }
       if (first && caseMode==='diagram' && !active.querySelector('[data-case-match]')) chooseRow(first,false);
-      caseKey.querySelector('summary').focus({preventScroll:true});
+      keyButton.focus({preventScroll:true});
     }
-    let lastClick = null, deepAt = -Infinity, touch = null, lastTap = null, suppressTap = null;
+    let firstClick = null, touch = null, lastTap = null, suppressTap = null;
+    // Use the browser's count, not a second timer or the dblclick target. The
+    // inspector can move the drawing between clicks, even out from under the pointer.
+    const countClick = event => {
+      if (suppressTap && event.timeStamp - suppressTap.time < 400 &&
+          ((event.pointerType === 'touch' && event.pointerId === suppressTap.id) ||
+           (event.detail > 0 && !event.button && Math.hypot(event.clientX-suppressTap.x,event.clientY-suppressTap.y) <= 8))) {
+        suppressTap = null; event.preventDefault(); event.stopImmediatePropagation(); return;
+      }
+      if (event.pointerType === 'touch') return;
+      const first = firstClick; firstClick = null;
+      if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (event.detail === 1 && book.contains(event.target)) {
+        const hit = graphSelection(event.target);
+        if (hit) firstClick = {...hit,x:event.clientX,y:event.clientY};
+      } else if (event.detail === 2 && first?.view === active && Math.hypot(event.clientX-first.x,event.clientY-first.y) < 24) {
+        event.preventDefault(); event.stopPropagation(); deepDetail(first);
+      }
+    };
+    document.addEventListener('click', countClick, {signal, capture:true});
     book.addEventListener('click', event => {
       const target = event.target instanceof Element ? event.target : null; if (!target) return;
       if (event.defaultPrevented) return;
-      if (event.detail > 1 && lastClick && performance.now() - lastClick.time < 600
-        && target.closest('.rgd-view') === lastClick.view
-        && Math.hypot(event.clientX-lastClick.x,event.clientY-lastClick.y) < 24) { event.preventDefault(); return; }
-      const anchor = target.closest('a');
+      const direct = target.closest('a'), anchor = direct || boxOf(target);
       if (anchor && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
         const href = anchor.getAttribute('href');
         if (href?.startsWith('#')) {
@@ -769,6 +1486,7 @@
           if (destination) {
             event.preventDefault();
             const direction = anchor.hasAttribute('data-rgd-trail-index') ? 'back' : anchor.hasAttribute('data-rgd-child') ? 'forward' : 'jump';
+            if (outline && caseMode === 'outline') changeCaseMode('diagram', false);
             enterView(destination, direction, Number(anchor.dataset.rgdTrailIndex)); return;
           }
           const node = anchor.closest('svg [data-node]'), edge = anchor.closest('svg [data-edge],svg [data-edge-label]');
@@ -776,21 +1494,24 @@
             : node ? { kind: 'node', id: node.dataset.node } : edge ? { kind: 'edge', id: edge.dataset.edge || edge.dataset.edgeLabel } : null;
           if (selection) {
             event.preventDefault(); const view = anchor.closest('.rgd-view');
-            if (anchor.closest('svg')) lastClick = {view,selection,time:performance.now(),x:event.clientX,y:event.clientY};
             // Selecting rebuilds the inspector lists, so note where the link was first.
             const inspecting = !!anchor.closest('.rgd-focus-cue');
             if (anchor.closest('.rgd-more')) cues.get(view).closeMore();
-            select(view, selection);
+            // A press on the drawing keeps the drawing where it is: the box stays under the pointer.
+            select(view, selection, {reframe: !anchor.closest('svg')});
             // Following a relationship keeps reading in the panel; other links return to the canvas.
             if (inspecting) cues.get(view).name.focus({ preventScroll: true });
+            else if (!direct) anchor.focus({ preventScroll: true });
             else if (!anchor.closest('svg')) graphAnchor(view, bindings.get(view).objects.get(key(selection)))?.focus({ preventScroll: true });
-            saveNavigation(selectionHref(view, selection)); return;
+            if (selections.get(view) === selection) saveNavigation(selectionHref(view, selection));
+            return;
           }
         }
       }
       const button = target.closest('button[data-rgd-action]'); if (!button || button.disabled) return;
       const view = button.closest('.rgd-view'), svg = view && shown(view); if (!view || !svg) return;
       const action = button.dataset.rgdAction;
+      const since = revision;
       if (action === 'return') {
         cues.get(view).closeMore();
         if (button.hasAttribute('data-from-more')) {
@@ -801,15 +1522,17 @@
         cameras.get(view).reveal(boxes(view, objects)); (graphAnchor(view, objects) || view.querySelector('.rgd-scroll'))?.focus({ preventScroll: true });
         saveNavigation(selected ? selectionHref(view, selected) : `#${view.id}`); return;
       }
-      if (action === 'reset') { reset(view); transition(svg.parentElement, 'overview'); announce('Opening view restored.'); return; }
+      if (action === 'reset') { reset(view); transition(svg.parentElement, 'overview'); announce('Opening view.', since); return; }
       if (action === 'clear') {
         const selected = selections.get(view), anchor = selected && graphAnchor(view, bindings.get(view).objects.get(key(selected)));
         if (uprightCase(view)) cameras.get(view).showInspector(false);
-        clear(view, {reframe:!uprightCase(view)}); transition(svg.parentElement, 'overview'); saveNavigation(`#${view.id}`);
-        (anchor || view.querySelector('.rgd-scroll'))?.focus({ preventScroll: true }); announce('Selection cleared; opening view restored.'); return;
+        // Closing the details leaves the drawing where the reader left it.
+        clear(view, {reframe:false}); transition(svg.parentElement, 'overview'); saveNavigation(`#${view.id}`);
+        (anchor || view.querySelector('.rgd-scroll'))?.focus({ preventScroll: true }); if (selected) announce('Selection cleared.', since); return;
       }
     }, {signal});
     function graphSelection(target) {
+      if (map && map.contains(target)) return null;
       const object = target instanceof Element ? target.closest('svg.rgd-svg [data-node],svg.rgd-svg [data-edge],svg.rgd-svg [data-edge-label],svg.rgd-svg a[data-rgd-select-kind][data-rgd-select-id]') : null;
       if (!object) return null;
       const selection = object.dataset.rgdSelectKind ? {kind:object.dataset.rgdSelectKind,id:object.dataset.rgdSelectId}
@@ -821,25 +1544,21 @@
       const detail = bindings.get(selected.view).details.get(key(selected.selection));
       const child = detail.querySelector('[data-rgd-child]');
       if (child) {
-        select(selected.view, selected.selection, {animate:false, reframe:false});
+        if (key(selections.get(selected.view)) !== key(selected.selection)) {
+          const since = revision;
+          select(selected.view, selected.selection, {animate:false, reframe:false, silent:true});
+          if (revision !== since) return false;
+        }
         enterView(byId.get(child.getAttribute('href').slice(1)), 'forward');
       } else {
         select(selected.view, selected.selection, {details:true, reframe:false});
         saveNavigation(`#${detail.id}`);
       }
-      deepAt = performance.now(); lastClick = null; lastTap = null;
       return true;
     }
-    book.addEventListener('dblclick', event => {
-      if (performance.now() - deepAt < 600 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      const target = event.target instanceof Element ? event.target : null;
-      const prior = lastClick && performance.now()-lastClick.time < 600 && target?.closest('.rgd-view') === lastClick.view
-        && Math.hypot(event.clientX-lastClick.x,event.clientY-lastClick.y) < 24 ? lastClick : null;
-      if (deepDetail(prior || graphSelection(target))) event.preventDefault();
-    }, {signal});
     book.addEventListener('focusin', event => {
       const anchor = event.target instanceof Element ? event.target.closest('svg.rgd-svg a') : null;
-      if (anchor) rove(anchor.closest('.rgd-view'), anchor);
+      if (anchor && !map?.contains(anchor)) rove(anchor.closest('.rgd-view'), anchor);
     }, {signal});
     book.addEventListener('keydown', event => {
       const selected = graphSelection(event.target);
@@ -856,42 +1575,86 @@
       } else if (event.key === 'Escape') {
         const records = event.target.closest('.rgd-source-records[open]'), view = event.target.closest('.rgd-view');
         if (records) { event.preventDefault(); records.querySelector('[data-rgd-action="return"]').click(); }
-        else if (view && cues.get(view).more.open) { event.preventDefault(); cues.get(view).more.querySelector('summary').click(); }
-        else if (view && selections.has(view) && event.target.closest('.rgv-workspace')) { event.preventDefault(); view.querySelector('[data-rgd-action="clear"]')?.click(); }
-        else if (picker?.open) { event.preventDefault(); picker.open = false; locationName.focus({preventScroll:true}); }
-        else if (trail.length > 1) { event.preventDefault(); enterView(trail.at(-2), 'back', trail.length - 2); }
+        else if (caseMode === 'diagram' && selections.has(view || active) && (event.target.closest('.rgv-workspace') || event.target.closest('[data-rg-full]'))) {
+          event.preventDefault(); (view || active).querySelector('[data-rgd-action="clear"]')?.click();
+        }
+        else if (trail.length > 1 && caseMode === 'diagram') { event.preventDefault(); enterView(trail.at(-2), 'back', trail.length - 2); }
       }
     }, {signal});
-    book.addEventListener('pointerdown', event => {
+    // Both taps must start and end on the same link within 8 px per contact, with no other contact down
+    // anywhere on the page meanwhile. The second must start within 400 ms of the first's end.
+    // Contacts are counted by pointer and by touch events: a finger the browser took for scrolling gets a
+    // pointercancel but stays on the screen, and its touch events still count it.
+    const contacts = new Set(); let fingers = 0;
+    const crowded = () => contacts.size > 1 || fingers > 1;
+    // Captions paint above the paths. Both ends of a tap and the resulting
+    // click must resolve to the same link, even if the second tap hits the line.
+    function boxOf(target) {
+      if (!(target instanceof Element)) return null;
+      const link = target.closest('svg.rgd-svg a');
+      if (link || !target.closest('svg.rgd-svg [data-edge-label]')) return link;
+      const hit = graphSelection(target);
+      return hit && bindings.has(hit.view) ? graphAnchor(hit.view, bindings.get(hit.view).objects.get(key(hit.selection))) : null;
+    }
+    const cancelTap = () => { touch = null; lastTap = null; };
+    const contactDown = event => {
+      const previous = lastTap; cancelTap(); suppressTap = null;
       if (event.pointerType !== 'touch') return;
-      if (touch) { touch = null; lastTap = null; return; }
-      const view = event.target.closest('.rgd-view');
-      touch = view ? {id:event.pointerId,view,selection:graphSelection(event.target)?.selection,x:event.clientX,y:event.clientY} : null;
-    }, {signal});
+      contacts.add(event.pointerId);
+      if (!event.isPrimary || crowded() || !book.contains(event.target)) return;
+      const object = boxOf(event.target), hit = graphSelection(object);
+      if (hit) touch = {...hit, object, id:event.pointerId, x:event.clientX, y:event.clientY,
+        second:previous?.object === object && event.timeStamp - previous.time < 400};
+      // A compatibility mousedown after pointerup would blur the record
+      // opened by the second tap before the suppressed click arrives.
+      if (touch?.second) event.preventDefault();
+    };
+    const contactUp = event => { contacts.delete(event.pointerId); };
+    const fingersNow = event => { fingers = event.touches.length; if (crowded()) { touch = null; lastTap = null; } };
+    document.addEventListener('pointerdown', contactDown, {signal, capture:true});
+    for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, contactUp, {signal, capture:true});
+    for (const type of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(type, fingersNow, {signal, capture:true, passive:true});
+    // Opening the inspector can scroll the drawing, so cancel on input, not on scroll events.
+    for (const type of ['keydown', 'wheel']) window.addEventListener(type, cancelTap, {signal, capture:true, passive:true});
     book.addEventListener('pointermove', event => {
       if (touch && touch.id === event.pointerId && Math.hypot(event.clientX-touch.x,event.clientY-touch.y)>8) { touch = null; lastTap = null; }
     }, {signal});
     book.addEventListener('pointerup', event => {
       if (!touch || touch.id !== event.pointerId) return;
       const tap = touch; touch = null;
-      if (lastTap && lastTap.view === tap.view && performance.now()-lastTap.time < 400
-        && Math.hypot(tap.x-lastTap.x,tap.y-lastTap.y)<24) {
-        suppressTap = {x:tap.x,y:tap.y,time:performance.now()};
-        deepDetail(lastTap);
-      } else lastTap = tap.selection ? {...tap,time:performance.now()} : null;
+      // The tap ends where it began (capture keeps the event's target, so the point decides).
+      const ended = boxOf(document.elementFromPoint(event.clientX, event.clientY));
+      if (!tap.object || !tap.selection || ended !== tap.object || Math.hypot(event.clientX-tap.x,event.clientY-tap.y) > 8) { lastTap = null; return; }
+      if (tap.second) {
+        // Some browsers deliver the ensuing click without the touch pointer's identity.
+        suppressTap = {id:event.pointerId,x:event.clientX,y:event.clientY,time:event.timeStamp};
+        deepDetail(tap);
+      } else lastTap = {object:tap.object,time:event.timeStamp};
     }, {signal});
-    const cancelTap = () => { touch = null; lastTap = null; };
-    for (const type of ['pointercancel','lostpointercapture']) book.addEventListener(type,cancelTap,{signal});
+    book.addEventListener('pointercancel',cancelTap,{signal});
+    // A capture lost during a contact cancels it; Firefox also reports the touch's implicit capture lost after
+    // its pointerup, which must not forget the finished tap that may start a double tap.
+    book.addEventListener('lostpointercapture', event => { if (touch && touch.id === event.pointerId) cancelTap(); }, {signal});
     document.addEventListener('visibilitychange', cancelTap, { signal });
-    book.addEventListener('click', event => {
-      if (suppressTap && performance.now()-suppressTap.time < 600 && Math.hypot(event.clientX-suppressTap.x,event.clientY-suppressTap.y)<24) {
-        suppressTap = null; event.preventDefault(); event.stopImmediatePropagation();
-      }
-    },{capture:true,signal});
     const owner = book.querySelector(':scope > .rgd-frame') || book;
     const removal = new MutationObserver(()=>{if(!owner.isConnected)unmount(book);});
     for(let ancestor=owner.parentNode;ancestor;ancestor=ancestor.parentNode)removal.observe(ancestor,{childList:true});
     signal.addEventListener('abort',()=>removal.disconnect(),{once:true});
+    // A guide search can land inside a different view. Open it through the
+    // same controls as fragment navigation without replacing the search URL.
+    book.addEventListener('regen:reveal-passage', event => {
+      const target = event.target, view = target.closest('.rgd-view');
+      if (view && bindings.has(view)) {
+        if (outline && caseMode !== 'diagram') changeCaseMode('diagram', false);
+        if (active !== view) trail = [view];
+        if (active !== view || view.hidden) show(view);
+        if (titleText && target === viewHeading(view)) event.detail.target = titleText;
+      } else if (outline?.contains(target) && caseMode !== 'outline') {
+        changeCaseMode('outline', false);
+        show(active);
+      }
+      openAround(view, target.closest('summary')?.parentElement?.parentElement ?? target.parentElement);
+    }, {signal});
     book.dataset.rgdMounted = ''; show(active); routeHash(); saveNavigation(location.href, true);
     // Initial fragment navigation can move focus after DOMContentLoaded.
     if (outline && location.hash && document.readyState !== 'complete') {
@@ -904,8 +1667,10 @@
     }
     // A history step between layers restores the view, not the fragment's page position.
     function keepLayerInPlace(event) {
-      if (event.navigationType === 'traverse' && event.canIntercept && event.destination.sameDocument &&
-          byId.has(location.hash.slice(1)) && byId.has(new URL(event.destination.url).hash.slice(1)))
+      if (event.navigationType !== 'traverse' || !event.canIntercept || !event.destination.sameDocument) return;
+      const destination = new URL(event.destination.url).hash.slice(1);
+      if ((byId.has(location.hash.slice(1)) && byId.has(destination)) ||
+          (map && map.contains(document.getElementById(destination))))
         event.intercept({scroll:'manual', focusReset:'manual'});
     }
     window.navigation?.addEventListener('navigate', keepLayerInPlace, {signal});
@@ -915,22 +1680,28 @@
       if (printState) return;
       const focused = document.activeElement;
       const focus = viewText.some(({lead, tail}) => [...lead, ...tail].some(node => node.contains(focused))) ? focused : null;
-      for (const {workspace, lead, tail} of viewText) { workspace.before(...lead); workspace.after(...tail); }
-      settle(); printState = { focus, details: [...book.querySelectorAll('details')].map(detail => [detail, detail.open]), views: views.map(view => [view, selections.get(view) || null]) };
+      for (const {workspace, lead, tail, parents} of viewText) { workspace.before(...lead); workspace.after(...tail); for (const item of parents) item.hidden = false; }
+      settle(); printState = { focus, restoreMap:reader?.print(), details: [...book.querySelectorAll('details')].map(detail => [detail, detail.open]), views: views.map(view => [view, selections.get(view) || null]) };
       printState.details.forEach(([detail]) => { detail.open = true; }); views.forEach(view => { paint(view, null); view.inert = false; });
     };
     const afterPrint = () => {
       if (!printState) return;
-      for (const {about, lead, tail} of viewText) about.prepend(...lead, ...tail);
+      for (const {about, lead, tail, parents} of viewText) { about.querySelector(':scope > .rgd-panel-heading').after(...lead, ...tail); for (const item of parents) item.hidden = true; }
       printState.details.forEach(([detail, open]) => { detail.open = open; });
       printState.views.forEach(([view, selection]) => { paint(view, selection); view.inert = view.hidden; });
+      printState.restoreMap?.();
       printState.focus?.focus({preventScroll:true}); printState = undefined;
     };
     addEventListener('beforeprint', beforePrint, { signal }); addEventListener('afterprint', afterPrint, { signal });
+    if (reader) matchMedia('print').addEventListener('change', event => event.matches ? beforePrint() : afterPrint(), { signal });
   }
   function guarded(book) {
     try { mount(book); }
-    catch (error) { const message = text('p', `Interactive controls unavailable: ${error.message} The complete static diagrams remain below.`, 'rgd-error'); message.setAttribute('role', 'status'); book.prepend(message); }
+    catch (error) {
+      for (const view of book.querySelectorAll('.rgd-view[hidden]')) { view.hidden = false; view.inert = false; }
+      const message = text('p', `Interactive controls unavailable: ${error.message} The complete static diagrams remain below.`, 'rgd-error');
+      message.setAttribute('role', 'status'); book.prepend(message);
+    }
   }
   function start() { document.querySelectorAll('[data-rgd]').forEach(guarded); }
   // A live page inserts a newly rendered book and mounts it; it unmounts the book it replaces.

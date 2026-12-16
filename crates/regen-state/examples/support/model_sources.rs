@@ -91,6 +91,10 @@ const SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("../../../../crates/regen-core/contracts/common.schema.json"),
     ),
     (
+        "crates/regen-core/contracts/common-v2.schema.json",
+        include_bytes!("../../../../crates/regen-core/contracts/common-v2.schema.json"),
+    ),
+    (
         "crates/regen-core/contracts/compact-dispositions.schema.json",
         include_bytes!("../../../../crates/regen-core/contracts/compact-dispositions.schema.json"),
     ),
@@ -105,6 +109,26 @@ const SOURCES: &[(&str, &[u8])] = &[
     (
         "crates/regen-core/contracts/profiles.json",
         include_bytes!("../../../../crates/regen-core/contracts/profiles.json"),
+    ),
+    (
+        "crates/regen-core/src/capacity.rs",
+        include_bytes!("../../../../crates/regen-core/src/capacity.rs"),
+    ),
+    (
+        "crates/regen-core/src/capacity/site-bounded-v1.json",
+        include_bytes!("../../../../crates/regen-core/src/capacity/site-bounded-v1.json"),
+    ),
+    (
+        "crates/regen-core/src/capacity/site-bounded-v2.json",
+        include_bytes!("../../../../crates/regen-core/src/capacity/site-bounded-v2.json"),
+    ),
+    (
+        "crates/regen-core/src/capacity/site-large-v1.json",
+        include_bytes!("../../../../crates/regen-core/src/capacity/site-large-v1.json"),
+    ),
+    (
+        "crates/regen-core/src/capacity/site-large-v2.json",
+        include_bytes!("../../../../crates/regen-core/src/capacity/site-large-v2.json"),
     ),
     (
         "crates/regen-core/src/contracts.rs",
@@ -125,6 +149,10 @@ const SOURCES: &[(&str, &[u8])] = &[
     (
         "crates/regen-core/src/lib.rs",
         include_bytes!("../../../../crates/regen-core/src/lib.rs"),
+    ),
+    (
+        "crates/regen-core/src/site_accounting.rs",
+        include_bytes!("../../../../crates/regen-core/src/site_accounting.rs"),
     ),
     (
         "crates/regen-core/src/unit_identity.rs",
@@ -345,8 +373,16 @@ const SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("../../../../crates/regen-render/contracts/results.schema.json"),
     ),
     (
+        "crates/regen-render/contracts/site-processing.schema.json",
+        include_bytes!("../../../../crates/regen-render/contracts/site-processing.schema.json"),
+    ),
+    (
         "crates/regen-render/contracts/site-results.schema.json",
         include_bytes!("../../../../crates/regen-render/contracts/site-results.schema.json"),
+    ),
+    (
+        "crates/regen-render/contracts/site-results-v2.schema.json",
+        include_bytes!("../../../../crates/regen-render/contracts/site-results-v2.schema.json"),
     ),
     (
         "crates/regen-render/contracts/site-static-inventory.schema.json",
@@ -357,6 +393,10 @@ const SOURCES: &[(&str, &[u8])] = &[
     (
         "crates/regen-render/contracts/site.schema.json",
         include_bytes!("../../../../crates/regen-render/contracts/site.schema.json"),
+    ),
+    (
+        "crates/regen-render/contracts/site-v2.schema.json",
+        include_bytes!("../../../../crates/regen-render/contracts/site-v2.schema.json"),
     ),
     (
         "crates/regen-render/src/diagram.rs",
@@ -589,6 +629,14 @@ const SOURCES: &[(&str, &[u8])] = &[
     (
         "crates/regen-render/src/site/page_report.rs",
         include_bytes!("../../../../crates/regen-render/src/site/page_report.rs"),
+    ),
+    (
+        "crates/regen-render/src/site/page_stage.rs",
+        include_bytes!("../../../../crates/regen-render/src/site/page_stage.rs"),
+    ),
+    (
+        "crates/regen-render/src/site/processing.rs",
+        include_bytes!("../../../../crates/regen-render/src/site/processing.rs"),
     ),
     (
         "crates/regen-render/src/site/provider.rs",

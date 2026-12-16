@@ -66,12 +66,39 @@ pub(crate) struct Head {
     pub short: Option<usize>,
     pub name: Option<usize>,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Literal {
-    String(String),
-    Integer(String),
-    Real(String),
+    String,
+    Integer,
+    Real,
     Boolean(bool),
+}
+/// A validated, nonempty list of references, still in the token table.
+#[derive(Clone, Debug)]
+pub(crate) struct References {
+    body: Tokens,
+    pub len: usize,
+    derivation: bool,
+}
+impl References {
+    pub fn iter(&self, lexed: &Lexed<'_>) -> impl Iterator<Item = (usize, Tokens)> {
+        let (mut at, close) = self.body;
+        std::iter::from_fn(move || {
+            while at < close {
+                let (keyword, from) = if self.derivation {
+                    (at + 2, at + 4)
+                } else {
+                    (at, at + 1)
+                };
+                let to = qualified(lexed, from, close)?;
+                at = to + 1;
+                if !self.derivation || lexed.text(keyword) == "derive" {
+                    return Some((keyword, (from, to)));
+                }
+            }
+            None
+        })
+    }
 }
 #[derive(Clone, Debug)]
 pub(crate) enum Class {
@@ -103,11 +130,11 @@ pub(crate) enum Class {
         by: Option<Tokens>,
     },
     Objective {
-        verifies: Vec<(usize, Tokens)>,
+        verifies: References,
     },
     Derivation {
         original: Tokens,
-        derived: Vec<(usize, Tokens)>,
+        derived: References,
     },
     Dependency {
         refinement: bool,
@@ -196,7 +223,6 @@ fn identification(lexed: &Lexed<'_>, at: &mut usize, limit: usize, head: &mut He
     }
     Ok(())
 }
-use crate::requirements::json::json_number;
 /// A literal value (KerML 8.2.5.8.4), with an optional `-` before a number: the tokens `from..to`.
 /// A number is read only where its lexeme is also a JSON number, so that no conversion respells one:
 /// `.5` and `007` are valid SysML and stay value expressions this profile carries opaque.
@@ -204,19 +230,13 @@ fn literal(lexed: &Lexed<'_>, from: usize, to: usize) -> Option<Literal> {
     let kind = |index: usize| lexed.tokens[index].kind;
     if to == from + 1 {
         match kind(from) {
-            Kind::String => {
-                let text = lexed.text(from);
-                return Some(Literal::String(super::lex::unescape(
-                    &text[1..text.len() - 1],
-                )));
-            }
+            Kind::String => return Some(Literal::String),
             Kind::Keyword if lexed.text(from) == "true" => return Some(Literal::Boolean(true)),
             Kind::Keyword if lexed.text(from) == "false" => return Some(Literal::Boolean(false)),
             _ => {}
         }
     }
     let start = from + usize::from(from < to && lexed.symbol(from, "-"));
-    let lexeme: String = (from..to).map(|index| lexed.text(index)).collect();
     let shape = match to.checked_sub(start)? {
         1 if kind(start) == Kind::Decimal => 1,
         1 if kind(start) == Kind::Exponential => 2,
@@ -228,13 +248,15 @@ fn literal(lexed: &Lexed<'_>, from: usize, to: usize) -> Option<Literal> {
         }
         _ => return None,
     };
-    if !json_number(&lexeme) {
+    // The lexer already checked the digits and exponent; JSON also forbids a leading zero.
+    let whole = lexed.text(start).as_bytes();
+    if matches!(whole, [b'0', second, ..] if second.is_ascii_digit()) {
         return None;
     }
     Some(if shape == 1 {
-        Literal::Integer(lexeme)
+        Literal::Integer
     } else {
-        Literal::Real(lexeme)
+        Literal::Real
     })
 }
 /// The member that starts at token `from` of a body that ends before token `limit`.
@@ -468,7 +490,7 @@ pub(crate) fn member(
                 {
                     return None;
                 }
-                let (mut next, mut verifies) = (start, Vec::new());
+                let (mut next, mut len) = (start, 0);
                 while next < close {
                     if !lexed.keyword(next, "verify") {
                         return None;
@@ -477,10 +499,16 @@ pub(crate) fn member(
                     if !(reference.1 < close && lexed.symbol(reference.1, ";")) {
                         return None;
                     }
-                    verifies.push((next, reference));
+                    len += 1;
                     next = reference.1 + 1;
                 }
-                (!verifies.is_empty()).then_some(Class::Objective { verifies })
+                (len != 0).then_some(Class::Objective {
+                    verifies: References {
+                        body: (start, close),
+                        len,
+                        derivation: false,
+                    },
+                })
             })();
             return match read {
                 Some(class) => Ok((end, class)),
@@ -557,7 +585,7 @@ fn dependency(
 /// `{ ( end #original ::> QualifiedName ; | end #derive ::> QualifiedName ; )* }` with one original
 /// requirement and at least one derived requirement (SysML 9.6.2.2.1).
 fn derivation(lexed: &Lexed<'_>, (start, close): Tokens) -> Option<Class> {
-    let (mut at, mut original, mut derived) = (start, None, Vec::new());
+    let (mut at, mut original, mut len) = (start, None, 0);
     while at < close {
         if !(at + 3 < close
             && lexed.keyword(at, "end")
@@ -575,13 +603,17 @@ fn derivation(lexed: &Lexed<'_>, (start, close): Tokens) -> Option<Class> {
         }
         match lexed.text(at + 2) {
             "original" if original.is_none() => original = Some(reference),
-            "derive" => derived.push((at + 2, reference)),
+            "derive" => len += 1,
             _ => return None,
         }
         at = reference.1 + 1;
     }
-    (!derived.is_empty()).then_some(Class::Derivation {
+    (len != 0).then_some(Class::Derivation {
         original: original?,
-        derived,
+        derived: References {
+            body: (start, close),
+            len,
+            derivation: true,
+        },
     })
 }

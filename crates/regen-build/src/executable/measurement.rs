@@ -6,6 +6,8 @@ use serde::Serialize;
 /// Closed host-only companion; the existing ProcessObservation wire shape is unchanged.
 pub const TRANSPORT_OBSERVATION_SCHEMA_BYTES: &[u8] =
     include_bytes!("transport-observation.schema.json");
+pub(crate) const TRANSPORT_OBSERVATION_V2_SCHEMA_BYTES: &[u8] =
+    include_bytes!("transport-observation-v2.schema.json");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

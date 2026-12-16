@@ -3,63 +3,50 @@
 //! search text, climb a DOM ancestor, or assign an anchor's label to its image.
 use super::{Element, GenerationMode, Origin, Resource, ResourceKind};
 use crate::html::{self, DomNode, NodeValue};
+use crate::template::Observation;
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::Write;
+use std::ops::Range;
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct Target {
     pub path: Vec<usize>,
     pub tag: String,
+    /// Byte offset of this native start tag inside a verbatim, trusted string
+    /// emission in a preview. Only meaningful with a single content owner.
+    /// The private adapter join is not part of the site report.
+    #[serde(skip)]
+    pub fragment_start: Option<usize>,
     pub content: Vec<String>,
     /// Direct text emits only; start-tag attributes are never copy authority.
     pub text: Vec<String>,
     pub template: Vec<String>,
 }
 
-pub fn project(
+#[derive(Clone, Copy)]
+pub(super) enum Projection<'a> {
+    Compacted {
+        original: &'a [u8],
+        offsets: &'a super::page_stage::OffsetMap,
+    },
+    Preview(&'a [Observation]),
+}
+
+pub(super) fn project(
     document: &html::HtmlDocument<'_>,
     elements: &mut Vec<Element>,
     resources: &[Resource<'_>],
     page: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
+    projection: Option<Projection<'_>>,
 ) -> Result<Vec<Target>> {
-    let bytes = document.serialize();
+    #[cfg(test)]
+    super::collection_tests::COUNTS.with_borrow_mut(|n| n.projections += 1);
     let mut starts = BTreeMap::new();
     let mut targets = Vec::new();
-    fn walk(
-        node: &DomNode,
-        path: &mut Vec<usize>,
-        starts: &mut BTreeMap<usize, usize>,
-        targets: &mut Vec<Target>,
-        limits: &Limits,
-    ) -> Result<()> {
-        if path.len() as u64 > limits.depth || targets.len() as u64 >= limits.units {
-            return Err(Error::limit("site DOM navigation population"));
-        }
-        if let NodeValue::Element { local, .. } = &node.value
-            && node.origin == "source_start_tag"
-            && let Some(span) = &node.source
-        {
-            starts.insert(span.start, targets.len());
-            targets.push(Target {
-                path: path.clone(),
-                tag: local.clone(),
-                content: Vec::new(),
-                text: Vec::new(),
-                template: Vec::new(),
-            });
-        }
-        // Template contents are inert, not live document children.
-        for (index, child) in node.children.iter().enumerate() {
-            path.push(index);
-            walk(child, path, starts, targets, limits)?;
-            path.pop();
-        }
-        Ok(())
-    }
     walk(
         document.tree(),
         &mut Vec::new(),
@@ -67,7 +54,128 @@ pub fn project(
         &mut targets,
         limits,
     )?;
-    let mut owned: Vec<Vec<std::ops::Range<usize>>> =
+    let owned = owned_ranges(document, &starts, &targets, cancel)?;
+    let mut edges = 0u64;
+    // Only native DOM selectors become editor navigation entries. Ancestor
+    // emissions remain in the complete rendering trace, not duplicated here
+    // and once again for every locale.
+    if elements.len() as u64 > limits.memory_bytes {
+        return Err(Error::limit("site navigation selection storage"));
+    }
+    let mut selected = Vec::new();
+    selected
+        .try_reserve_exact(elements.len())
+        .map_err(|_| Error::limit("site navigation selection storage"))?;
+    selected.resize(elements.len(), false);
+    let (original, offsets) = match projection {
+        Some(Projection::Compacted { original, offsets }) => (original, Some(offsets)),
+        _ => (document.serialize(), None),
+    };
+    let templates = TemplateOrigins {
+        elements,
+        resources,
+        page,
+        limits,
+        cancel,
+        original,
+        offsets,
+    };
+    if let Some(Projection::Preview(events)) = projection {
+        templates.fragments(
+            events,
+            &starts,
+            &owned,
+            &mut targets,
+            &mut selected,
+            &mut edges,
+        )?;
+    }
+    let mut precise = Vec::new();
+    for (target, ranges) in targets.iter_mut().zip(&owned) {
+        crate::check(cancel)?;
+        if let Some(tag) = ranges.first() {
+            templates.add_tag(target, tag, &mut precise)?;
+        }
+        select_content(
+            target,
+            ranges,
+            elements,
+            &mut selected,
+            &mut edges,
+            limits,
+            templates.offsets,
+        )?;
+    }
+    let mut index = 0;
+    elements.retain_mut(|element| {
+        let keep = selected[index];
+        index += 1;
+        if keep && let Some(offsets) = offsets {
+            element.output_start = offsets.output(element.output_start);
+            element.output_end = offsets.output(element.output_end);
+        }
+        keep
+    });
+    regen_core::site_accounting::admit_count(
+        "site precise template entries",
+        (elements.len() + precise.len()) as u64,
+        limits,
+        |l| l.units,
+    )?;
+    elements.extend(precise);
+    Ok(targets)
+}
+
+fn walk(
+    node: &DomNode,
+    path: &mut Vec<usize>,
+    starts: &mut BTreeMap<usize, usize>,
+    targets: &mut Vec<Target>,
+    limits: &Limits,
+) -> Result<()> {
+    regen_core::site_accounting::admit_count(
+        "site DOM navigation path depth",
+        path.len() as u64,
+        limits,
+        |l| l.depth,
+    )?;
+    if let NodeValue::Element { local, .. } = &node.value
+        && node.origin == "source_start_tag"
+        && let Some(span) = &node.source
+    {
+        regen_core::site_accounting::admit_count(
+            "site DOM navigation targets",
+            targets.len() as u64 + 1,
+            limits,
+            |l| l.units,
+        )?;
+        starts.insert(span.start, targets.len());
+        targets.push(Target {
+            path: path.clone(),
+            tag: local.clone(),
+            fragment_start: None,
+            content: Vec::new(),
+            text: Vec::new(),
+            template: Vec::new(),
+        });
+    }
+    // Template contents are inert, not live document children.
+    for (index, child) in node.children.iter().enumerate() {
+        path.push(index);
+        walk(child, path, starts, targets, limits)?;
+        path.pop();
+    }
+    Ok(())
+}
+
+fn owned_ranges(
+    document: &html::HtmlDocument<'_>,
+    starts: &BTreeMap<usize, usize>,
+    targets: &[Target],
+    cancel: &dyn Cancellation,
+) -> Result<Vec<Vec<Range<usize>>>> {
+    let bytes = document.serialize();
+    let mut ranges_by_target: Vec<Vec<Range<usize>>> =
         (0..targets.len()).map(|_| Vec::new()).collect();
     let mut stack: Vec<(&str, Option<usize>)> = Vec::new();
     let mut previous = 0;
@@ -76,8 +184,9 @@ pub fn project(
         if let Some((_, Some(owner))) = stack.last()
             && !document.recovered_input
             && previous < token.span.start
+            && let Some(ranges) = ranges_by_target.get_mut(*owner)
         {
-            owned[*owner].push(previous..token.span.start);
+            ranges.push(previous..token.span.start);
         }
         match token.kind {
             "start_tag" => {
@@ -85,16 +194,16 @@ pub fn project(
                 let owner = starts.get(&token.span.start).copied();
                 // HTML may implicitly close/reparent nodes. Do not resume a
                 // lexical ancestor which is not this native DOM parent.
-                if let (Some(owner), Some((_, Some(parent)))) = (owner, stack.last()) {
-                    let path = &targets[owner].path;
-                    if path.get(..path.len().saturating_sub(1))
-                        != Some(targets[*parent].path.as_slice())
-                    {
-                        stack.clear();
-                    }
+                if let (Some(owner), Some((_, Some(parent)))) = (owner, stack.last())
+                    && let Some(target) = targets.get(owner)
+                    && let Some(parent) = targets.get(*parent)
+                    && target.path.get(..target.path.len().saturating_sub(1))
+                        != Some(parent.path.as_slice())
+                {
+                    stack.clear();
                 }
-                if let Some(owner) = owner {
-                    owned[owner].push(token.span.start..token.span.end);
+                if let Some(ranges) = owner.and_then(|owner| ranges_by_target.get_mut(owner)) {
+                    ranges.push(token.span.start..token.span.end);
                 }
                 let void = matches!(
                     name,
@@ -133,138 +242,387 @@ pub fn project(
         }
         previous = token.span.end;
     }
-    let mut edges = 0u64;
-    let original_elements = elements.len();
-    // Only native DOM selectors become editor navigation entries. Ancestor
-    // emissions remain in the complete rendering trace, not duplicated here
-    // and once again for every locale.
-    if original_elements as u64 > limits.memory_bytes {
-        return Err(Error::limit("site navigation selection storage"));
+    Ok(ranges_by_target)
+}
+
+struct TemplateOrigins<'a, 'r> {
+    elements: &'a [Element],
+    resources: &'a [Resource<'r>],
+    page: &'a str,
+    limits: &'a Limits,
+    cancel: &'a dyn Cancellation,
+    original: &'a [u8],
+    offsets: Option<&'a super::page_stage::OffsetMap>,
+}
+
+type SpanKey<'a> = (&'a str, &'a str, usize, usize);
+
+fn span_key(span: &crate::SourceSpan) -> SpanKey<'_> {
+    (&span.artifact_id, &span.sha256, span.start, span.end)
+}
+
+impl TemplateOrigins<'_, '_> {
+    // A guide inserts a normalized HTML string as a single trusted emission.
+    // Bind only complete native start tags inside that verbatim emission. Its
+    // scalar and interpolation own the markup, not an exact text-copy span.
+    fn fragments(
+        &self,
+        events: &[Observation],
+        starts: &BTreeMap<usize, usize>,
+        owned: &[Vec<Range<usize>>],
+        targets: &mut [Target],
+        selected: &mut [bool],
+        edges: &mut u64,
+    ) -> Result<()> {
+        let mut trusted = HashSet::new();
+        for event in events {
+            crate::check(self.cancel)?;
+            if let Observation::Safe {
+                trusted: true,
+                consumer: Some(index),
+            } = event
+                && let Some(Observation::Enter {
+                    kind: "interpolation",
+                    span,
+                    ..
+                }) = events.get(*index)
+            {
+                trusted.insert(span_key(span));
+            }
+        }
+        if trusted.is_empty() {
+            return Ok(());
+        }
+        let mut base = 0;
+        for group in self
+            .elements
+            .chunk_by(|a, b| (a.output_start, a.output_end) == (b.output_start, b.output_end))
+        {
+            crate::check(self.cancel)?;
+            let at = base;
+            base += group.len();
+            let Some((value, template)) = self.fragment(group, &trusted) else {
+                continue;
+            };
+            let mut used = false;
+            for (start, index) in starts.range(value.output_start..value.output_end) {
+                crate::check(self.cancel)?;
+                let Some(tag) = owned.get(*index).and_then(|ranges| ranges.first()) else {
+                    continue;
+                };
+                if tag.start != *start || tag.end > value.output_end {
+                    continue;
+                }
+                *edges += 2;
+                regen_core::site_accounting::admit_count(
+                    "site DOM navigation edges",
+                    *edges,
+                    self.limits,
+                    |l| l.units.min(l.memory_bytes / 512),
+                )?;
+                let target = targets
+                    .get_mut(*index)
+                    .ok_or_else(|| super::invalid("missing DOM target"))?;
+                target.fragment_start = Some(tag.start - value.output_start);
+                // A single tag covering the entire emit is already a direct
+                // content contributor in select_content.
+                if (tag.start, tag.end) != (value.output_start, value.output_end) {
+                    target.content.push(value.id.clone());
+                }
+                target.template.push(template.id.clone());
+                used = true;
+            }
+            if used {
+                for (element, keep) in group.iter().zip(selected.iter_mut().skip(at)) {
+                    *keep = element.id == value.id || element.id == template.id;
+                }
+            }
+        }
+        Ok(())
     }
-    let mut selected = Vec::new();
-    selected
-        .try_reserve_exact(original_elements)
-        .map_err(|_| Error::limit("site navigation selection storage"))?;
-    selected.resize(original_elements, false);
-    let mut precise = Vec::new();
-    for (target, ranges) in targets.iter_mut().zip(&owned) {
-        crate::check(cancel)?;
+
+    fn fragment<'a>(
+        &self,
+        group: &'a [Element],
+        trusted: &HashSet<SpanKey<'_>>,
+    ) -> Option<(&'a Element, &'a Element)> {
+        let mut values = group.iter().filter(|e| e.origin.value_kind != "template");
+        let value = values.next()?;
+        let emitted = self.original.get(value.output_start..value.output_end)?;
+        if values.next().is_some()
+            || value.origin.basis != "native_json"
+            || value.origin.value_kind != "string"
+            || !emitted.contains(&b'<')
+        {
+            return None;
+        }
+        let mut owners = group.iter().filter(|element| {
+            element.origin.value_kind == "template"
+                && trusted.contains(&span_key(&element.origin.span))
+        });
+        let owner = owners.next()?;
+        if owners.next().is_some() {
+            return None;
+        }
+        let span = &value.origin.span;
+        let source = self
+            .resources
+            .iter()
+            .find(|r| r.kind == ResourceKind::Data && r.artifact.id() == span.artifact_id)?;
+        let scalar =
+            serde_json::from_slice::<String>(source.bytes.get(span.start..span.end)?).ok()?;
+        (scalar.as_bytes() == emitted).then_some((value, owner))
+    }
+
+    fn add_tag(
+        &self,
+        target: &mut Target,
+        tag: &Range<usize>,
+        precise: &mut Vec<Element>,
+    ) -> Result<()> {
         // A literal emitted byte-for-byte has an affine original mapping. Cut
         // only the source start tag out of it; do not present a whole macro or
         // root-template span as exact element navigation.
-        if let Some(tag) = ranges.first() {
-            for element in &elements[..original_elements] {
-                if element.origin.value_kind != "template"
-                    || element.output_start > tag.start
-                    || element.output_end < tag.start + 1 + target.tag.len()
-                {
-                    continue;
-                }
-                let Some(source) = resources.iter().find(|r| {
-                    r.kind == ResourceKind::Template
-                        && r.artifact.id() == element.origin.span.artifact_id
-                }) else {
-                    continue;
-                };
-                let span = &element.origin.span;
-                if source.bytes.get(span.start..span.end)
-                    != bytes.get(element.output_start..element.output_end)
-                {
-                    continue;
-                }
-                let start = span.start + tag.start - element.output_start;
-                let end = start + tag.end.min(element.output_end) - tag.start;
-                let structure = format!(
-                    "template-tag:{}:{start}:{end}:dom:{:?}",
-                    source.name, target.path
-                );
-                let id = format!(
-                    "element-{}",
-                    regen_core::sha256(format!("{page}\0{structure}").as_bytes())
-                );
-                if !target.template.contains(&id) {
-                    if original_elements.saturating_add(precise.len() + 1) as u64 > limits.units
-                        || precise.len() as u64 > limits.memory_bytes / 4096
-                    {
-                        return Err(Error::limit("site precise template population"));
-                    }
-                    target.template.push(id.clone());
-                    precise.push(Element {
-                        id,
-                        structure,
-                        output_start: tag.start,
-                        output_end: tag.end.min(element.output_end),
-                        origin: Origin {
-                            span: crate::SourceSpan {
-                                artifact_id: span.artifact_id.clone(),
-                                sha256: span.sha256.clone(),
-                                start,
-                                end,
-                            },
-                            ..element.origin.clone()
-                        },
-                        counterparts: Vec::new(),
-                    });
-                }
-            }
-        }
-        let mut exact_text = None;
-        let mut ambiguous_text = false;
-        for (index, element) in elements[..original_elements].iter().enumerate() {
-            if element.output_start == element.output_end {
+        let token = self
+            .offsets
+            .map_or_else(|| tag.clone(), |offsets| offsets.token_input(tag));
+        for element in self.elements {
+            if element.origin.value_kind != "template"
+                || element.output_start > token.start
+                || element.output_end < token.start + 1 + target.tag.len()
+            {
                 continue;
             }
-            // A content emit must be wholly owned by this element: containing
-            // macro/root output does not establish an exact child contribution.
-            let content = element.origin.value_kind != "template";
-            let owns = content
-                && ranges
-                    .iter()
-                    .any(|r| r.start <= element.output_start && element.output_end <= r.end);
-            if owns {
-                selected[index] = true;
-                let direct_text = ranges
-                    .iter()
-                    .skip(1)
-                    .any(|r| r.start <= element.output_start && element.output_end <= r.end);
-                edges += 1;
-                if edges > limits.units || edges > limits.memory_bytes / 512 {
-                    return Err(Error::limit("site DOM navigation edges"));
-                }
-                target.content.push(element.id.clone());
-                if direct_text {
-                    if matches!(
-                        element.origin.value_kind,
-                        "string" | "number" | "boolean" | "null"
-                    ) {
-                        if exact_text.replace(element.id.as_str()).is_some() {
-                            ambiguous_text = true;
-                        }
-                    } else {
+            let span = &element.origin.span;
+            let Some(source) = self
+                .resources
+                .iter()
+                .find(|r| r.kind == ResourceKind::Template && r.artifact.id() == span.artifact_id)
+            else {
+                continue;
+            };
+            if source.bytes.get(span.start..span.end)
+                != self.original.get(element.output_start..element.output_end)
+            {
+                continue;
+            }
+            let start = span.start + token.start - element.output_start;
+            let end = start + token.end.min(element.output_end) - token.start;
+            let structure = format!(
+                "template-tag:{}:{start}:{end}:dom:{:?}",
+                source.name, target.path
+            );
+            let id = format!(
+                "element-{}",
+                regen_core::sha256(format!("{}\0{structure}", self.page).as_bytes())
+            );
+            if !target.template.contains(&id) {
+                regen_core::site_accounting::admit_count(
+                    "site precise template entries",
+                    (self.elements.len() + precise.len() + 1) as u64,
+                    self.limits,
+                    |l| l.units,
+                )?;
+                regen_core::site_accounting::admit_count(
+                    "site precise native template entries",
+                    precise.len() as u64 + 1,
+                    self.limits,
+                    |l| l.memory_bytes / 4096,
+                )?;
+                target.template.push(id.clone());
+                precise.push(Element {
+                    id,
+                    structure,
+                    output_start: tag.start,
+                    output_end: self.offsets.map_or_else(
+                        || tag.end.min(element.output_end),
+                        |offsets| offsets.output(token.end.min(element.output_end)),
+                    ),
+                    origin: Origin {
+                        span: crate::SourceSpan {
+                            artifact_id: span.artifact_id.clone(),
+                            sha256: span.sha256.clone(),
+                            start,
+                            end,
+                        },
+                        ..element.origin.clone()
+                    },
+                    counterparts: Vec::new(),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn preview_can_cancel_during_one_trusted_fragment() -> Result<()> {
+    use crate::SourceSpan;
+    use regen_core::{ArtifactStorage, NeverCancel, contracts::Disposition};
+    use std::cell::Cell;
+
+    struct Countdown(Cell<usize>);
+    impl Cancellation for Countdown {
+        fn is_cancelled(&self) -> bool {
+            let left = self.0.get();
+            self.0.set(left.saturating_sub(1));
+            left == 0
+        }
+    }
+
+    let html = "<p>text</p>".repeat(32);
+    let bytes = serde_json::to_vec(&html).map_err(|e| super::invalid(e.to_string()))?;
+    let profile = super::json_profile()?;
+    let artifact = ArtifactStorage::capture(
+        "data",
+        "source",
+        "application/json",
+        profile.clone(),
+        &bytes,
+    )?;
+    let template = b"{{ body | safe }}";
+    let span = SourceSpan::bind("page", template, 0..template.len())?;
+    let events = [
+        Observation::Enter {
+            span: span.clone(),
+            kind: "interpolation",
+            parent: None,
+        },
+        Observation::Safe {
+            trusted: true,
+            consumer: Some(0),
+        },
+    ];
+    let element = |kind: &'static str, span| Element {
+        id: kind.into(),
+        structure: kind.into(),
+        output_start: 0,
+        output_end: html.len(),
+        origin: Origin {
+            span,
+            profile: profile.clone(),
+            pointer: None,
+            basis: "native_json",
+            adapter: None,
+            value_kind: kind,
+        },
+        counterparts: Vec::new(),
+    };
+    let origins = TemplateOrigins {
+        elements: &[
+            element("template", span),
+            element("string", SourceSpan::bind("data", &bytes, 0..bytes.len())?),
+        ],
+        resources: &[Resource {
+            name: "body.json",
+            kind: ResourceKind::Data,
+            artifact: &artifact,
+            bytes: &bytes,
+        }],
+        page: "page",
+        limits: &Limits::bounded(),
+        cancel: &Countdown(Cell::new(12)),
+        original: html.as_bytes(),
+        offsets: None,
+    };
+    let document = html::parse(
+        html.as_bytes(),
+        "page",
+        &html::ParsePolicy::document_recovery(),
+        origins.limits,
+        &NeverCancel,
+    )?;
+    let mut starts = BTreeMap::new();
+    let mut targets = Vec::new();
+    walk(
+        document.tree(),
+        &mut Vec::new(),
+        &mut starts,
+        &mut targets,
+        origins.limits,
+    )?;
+    let owned = owned_ranges(&document, &starts, &targets, &NeverCancel)?;
+    let mut edges = 0;
+    let result = origins.fragments(
+        &events,
+        &starts,
+        &owned,
+        &mut targets,
+        &mut [false; 2],
+        &mut edges,
+    );
+    assert_eq!(
+        result.err().map(|e| e.disposition),
+        Some(Disposition::Cancelled)
+    );
+    assert!(edges > 0 && edges < 2 * targets.len() as u64);
+    Ok(())
+}
+
+fn select_content(
+    target: &mut Target,
+    ranges: &[Range<usize>],
+    elements: &[Element],
+    selected: &mut [bool],
+    edges: &mut u64,
+    limits: &Limits,
+    offsets: Option<&super::page_stage::OffsetMap>,
+) -> Result<()> {
+    let mut exact_text = None;
+    let mut ambiguous_text = false;
+    for (element, selected) in elements.iter().zip(selected) {
+        let (start, end) = offsets.map_or((element.output_start, element.output_end), |offsets| {
+            (
+                offsets.output(element.output_start),
+                offsets.output(element.output_end),
+            )
+        });
+        if start == end {
+            continue;
+        }
+        // A content emit must be wholly owned by this element: containing
+        // macro/root output does not establish an exact child contribution.
+        let content = element.origin.value_kind != "template";
+        let owns = content && ranges.iter().any(|r| r.start <= start && end <= r.end);
+        if owns {
+            *selected = true;
+            let direct_text = ranges
+                .iter()
+                .skip(1)
+                .any(|r| r.start <= start && end <= r.end);
+            *edges += 1;
+            regen_core::site_accounting::admit_count(
+                "site DOM navigation edges",
+                *edges,
+                limits,
+                |l| l.units.min(l.memory_bytes / 512),
+            )?;
+            target.content.push(element.id.clone());
+            if direct_text {
+                if matches!(
+                    element.origin.value_kind,
+                    "string" | "number" | "boolean" | "null"
+                ) {
+                    if exact_text.replace(element.id.as_str()).is_some() {
                         ambiguous_text = true;
                     }
+                } else {
+                    ambiguous_text = true;
                 }
             }
         }
-        if !ambiguous_text && let Some(id) = exact_text {
-            edges += 1;
-            if edges > limits.units || edges > limits.memory_bytes / 512 {
-                return Err(Error::limit("site DOM text navigation edges"));
-            }
-            target.text.push(id.to_owned());
-        }
     }
-    let mut index = 0;
-    elements.retain(|_| {
-        let keep = selected[index];
-        index += 1;
-        keep
-    });
-    if elements.len().saturating_add(precise.len()) as u64 > limits.units {
-        return Err(Error::limit("site precise template population"));
+    if !ambiguous_text && let Some(id) = exact_text {
+        *edges += 1;
+        regen_core::site_accounting::admit_count(
+            "site DOM navigation edges",
+            *edges,
+            limits,
+            |l| l.units.min(l.memory_bytes / 512),
+        )?;
+        target.text.push(id.to_owned());
     }
-    elements.extend(precise);
-    Ok(targets)
+    Ok(())
 }
 
 struct Digest {

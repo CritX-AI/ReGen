@@ -1,5 +1,5 @@
 {
-  "format": "regen.project/1",
+  "format": "regen.project/2",
   "kind": "document",
   "config": null,
   "input": "report.json",
@@ -9,7 +9,9 @@
     "fonts.css.html": "fonts.css.html",
     "presentation.js.html": "presentation.js.html",
     "brand.html": "brand.html",
-    "licenses.html": "licenses.html"
+    "licenses.html": "licenses.html",
+    "components.html": "components.html",
+    "reader.js": "reader.js"
   },
   "output": "public"
 }

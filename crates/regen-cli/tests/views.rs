@@ -95,7 +95,7 @@ fn measure_prints_the_view_of_the_record_it_installs() {
         (
             full.as_slice(),
             &json!("regen.view/1"),
-            &json!({"format":"regen.transformation-metrics/1","sha256":regen_core::sha256(&installed),"bytes":installed.len()})
+            &json!({"format":"regen.transformation-metrics/2","sha256":regen_core::sha256(&installed),"bytes":installed.len()})
         )
     );
     let record = value(&full);

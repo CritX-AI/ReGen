@@ -1,0 +1,7 @@
+{
+  "format": "regen-skill-calls/1",
+  "calls": [
+    {"id": "operations", "tool": "regen_capabilities", "server": "supplied", "arguments": {"select": ["operations"]}, "equals": "operations"}
+  ],
+  "not_called": {}
+}

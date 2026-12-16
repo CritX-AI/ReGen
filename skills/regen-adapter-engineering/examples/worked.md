@@ -46,4 +46,4 @@ regen measure --from ini --to json --cases cases.json --rules inputs/ini/ini-to-
 
 ## Through a rooted server
 
-`regen mcp --root ABS` on a copy of `examples/transformations/` answers `regen_measure` with `{"from": "ini", "to": "json", "source": {"file": "inputs/ini/service.ini"}, "candidate": {"file": "inputs/ini/service.json"}, …}` with the same bytes the command installed, and `regen_measure_set` with the cases stated as artifacts with the record of `--cases`.
+Start `regen mcp --root ABS` on the disposable copy of `examples/transformations/`. Use the artifact bindings in [calls.json](calls.json), including the INI element list. For a full comparison, use `detail: "full"` with a result budget large enough for the record. Compare `regen_measure` with `regen-metrics.json` and `regen_measure_set` with the set and each measured member in case order. The default response is a summary.

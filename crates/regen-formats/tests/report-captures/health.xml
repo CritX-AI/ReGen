@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="11" failures="0" disabled="0" errors="0" time="0.304" timestamp="2026-12-08T15:31:55.611" name="AllTests">
+  <testsuite name="Test" tests="11" failures="0" disabled="0" skipped="0" errors="0" time="0.303" timestamp="2026-12-08T15:31:55.611">
+    <testcase name="NominalTlm" file="Svc/Health/test/ut/HealthTestMain.cpp" line="7" status="run" result="completed" time="0.029" timestamp="2026-12-08T15:31:55.611" classname="Test" />
+    <testcase name="WarningTlm" file="Svc/Health/test/ut/HealthTestMain.cpp" line="12" status="run" result="completed" time="0.026" timestamp="2026-12-08T15:31:55.641" classname="Test" />
+    <testcase name="FaultTlm" file="Svc/Health/test/ut/HealthTestMain.cpp" line="17" status="run" result="completed" time="0.027" timestamp="2026-12-08T15:31:55.667" classname="Test" />
+    <testcase name="EqualWarnFatalCycles" file="Svc/Health/test/ut/HealthTestMain.cpp" line="22" status="run" result="completed" time="0.027" timestamp="2026-12-08T15:31:55.695" classname="Test" />
+    <testcase name="DisableAllMonitoring" file="Svc/Health/test/ut/HealthTestMain.cpp" line="27" status="run" result="completed" time="0.027" timestamp="2026-12-08T15:31:55.722" classname="Test" />
+    <testcase name="DisableOneMonitoring" file="Svc/Health/test/ut/HealthTestMain.cpp" line="32" status="run" result="completed" time="0.03" timestamp="2026-12-08T15:31:55.750" classname="Test" />
+    <testcase name="UpdatePingTimeout" file="Svc/Health/test/ut/HealthTestMain.cpp" line="37" status="run" result="completed" time="0.024" timestamp="2026-12-08T15:31:55.780" classname="Test" />
+    <testcase name="WatchdogCheck" file="Svc/Health/test/ut/HealthTestMain.cpp" line="42" status="run" result="completed" time="0.025" timestamp="2026-12-08T15:31:55.805" classname="Test" />
+    <testcase name="NominalCmd" file="Svc/Health/test/ut/HealthTestMain.cpp" line="47" status="run" result="completed" time="0.026" timestamp="2026-12-08T15:31:55.831" classname="Test" />
+    <testcase name="Nominal2CmdsDuringTlm" file="Svc/Health/test/ut/HealthTestMain.cpp" line="52" status="run" result="completed" time="0.026" timestamp="2026-12-08T15:31:55.857" classname="Test" />
+    <testcase name="Miscellaneous" file="Svc/Health/test/ut/HealthTestMain.cpp" line="57" status="run" result="completed" time="0.031" timestamp="2026-12-08T15:31:55.884" classname="Test" />
+  </testsuite>
+</testsuites>

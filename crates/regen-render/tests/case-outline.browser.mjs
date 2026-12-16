@@ -8,8 +8,9 @@ export async function caseLabels(page, url) {
     const result = await page.evaluate(async () => {
       const frame = document.querySelector('.rgd-case-frame');
       for (let n=frame;n;n=n.parentElement) if (n.matches('details')) n.open=true;
-      const control = name => frame.querySelector(`[data-case-control="${name}"]`).click();
-      control('Outline'); control('Open all'); frame.querySelector('.rgd-case-key').open=true;
+      const control = name => frame.querySelector(`[data-case-control="${name}"]`)?.click();
+      // The case key reads in the Key panel; one outline button opens every branch.
+      control('Outline'); control('Open all'); if (frame.querySelector('.rgd-key-panel').hidden) frame.querySelector('.rgd-location > .rgd-key').click();
       await document.fonts.ready;
       const mismatches=[];
       function compare(pair) {
@@ -30,6 +31,7 @@ export async function caseLabels(page, url) {
         const view=frame.querySelector('.rgd-view:not([hidden])');
         const node=[...view.querySelectorAll(`[data-node="${row.dataset.caseNode}"]`)].find(n=>n.getBoundingClientRect().width);
         node.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+        view.querySelector('.rgv-show-details:not([hidden])')?.click();
         const pairs=view.querySelectorAll('.rgd-focus-heading :is(.rgd-case-kind,.rgd-case-state)');
         if (!pairs.length) mismatches.push(row.dataset.caseNode+' missing heading');
         pairs.forEach(compare);
@@ -65,29 +67,39 @@ export async function readCase(page,url,width,theme){
   const top=await node('G1').evaluate(geometry);
   const offset=await track.evaluate(n=>n.scrollTop);
   assert(top.inside && top.font>=12 && offset===0,`opening goal starts at the top at reading size: ${JSON.stringify({...top,offset})}`);
-  const about=view.locator('button[aria-label="About this diagram"]'), key=view.locator('.rgd-about-key');
+  // The one Key in the top bar shows the shown view's line styles beside the case key.
+  const about=page.locator('.rgd-case-frame .rgd-location > .rgd-key'), key=page.locator('.rgd-case-frame .rgd-key-panel');
   await about.scrollIntoViewIfNeeded();
   const box=()=>track.boundingBox(); const atRest=await box();
-  await about.press('Enter'); assert(await key.evaluate(n=>!n.hidden && n.querySelectorAll('li').length && !n.querySelector('button,a')));
+  await about.press('Enter'); assert(await key.evaluate(n=>!n.hidden && n.querySelector('[data-rgd-key-for]:not([hidden]) .rgd-about-key li') && !n.querySelector('.rgd-about-key :is(button,a)')));
   assert.deepEqual(await box(),atRest); await about.press('Escape');assert(await key.evaluate(n=>n.hidden));
   await click(about);await track.scrollIntoViewIfNeeded(); const bg=await box();await page.mouse.move(bg.x+3,bg.y+3);await page.mouse.down();await page.mouse.up();assert(await key.evaluate(n=>n.hidden));
   assert(await node('G1').evaluate(n=>!n.querySelector('.rgd-technical') && n.querySelector('.rgd-label').textContent==='G1' && n.querySelector('.rgd-status-mark').getBoundingClientRect().height>=14));
-  await node('G1').locator('[data-rgd-state]').hover();assert(await node('G1').evaluate(n=>{const tip=n.closest('.rgv-pane').querySelector('.rgd-tool-tip');return !tip.hidden && tip.textContent===n.querySelector('[data-rgd-state]').dataset.rgdState}));
-  await track.press('Tab'); const focusTip=await node('G1').evaluate(n=>{const tip=n.closest('.rgv-pane').querySelector('.rgd-tool-tip');return [n===document.activeElement,tip.hidden,tip.textContent,n.querySelector('[data-rgd-state]').dataset.rgdState];});
-  assert.deepEqual(focusTip,[true,false,focusTip[3],focusTip[3]]);
+  // A status mark names itself in the inspector heading, never in a box over the drawing.
+  await node('G1').locator('[data-rgd-state]').hover();assert(await node('G1').evaluate(()=>[...document.querySelectorAll('[role="tooltip"]')].every(t=>!t.checkVisibility())));
+  await track.press('Tab'); assert(await node('G1').evaluate(n=>n===document.activeElement && [...document.querySelectorAll('[role="tooltip"]')].every(t=>!t.checkVisibility())));
   await node('G1').press('Enter');
+  assert(await node('G1').evaluate(n=>n.closest('.rgd-view').querySelector('.rgd-focus-meta').textContent.includes(n.querySelector('[data-rgd-state]').dataset.rgdState)));
   const split=view.locator('.rgv-separator'),frame=view.locator('.rgv-workspace');const framed=await frame.boundingBox();
   assert.equal(await view.locator('[data-rgd-action="clear"]').getAttribute('aria-label'),'Close details');
   const size=async()=>Number(await split.getAttribute('aria-valuenow'));const def=await size();
   await split.press('End');assert.equal(await size(),Number(await split.getAttribute('aria-valuemax')));
   await split.press('Enter');assert(Math.abs(await size()-def)<=1);await split.press('End');
   if(await split.evaluate(()=>matchMedia('(pointer:coarse)').matches)){const box=await split.boundingBox();assert(Math.min(box.width,box.height)>=24);}
-  const side=(await split.getAttribute('aria-orientation'))==='vertical';
-  await split.press(side?'ArrowRight':'ArrowDown');const prior=await size();
+  // The dock lies over the drawing's edge that leaves the selection in view: the arrow and the drag
+  // pointing out of the drawing shrink it.
+  const side=(await split.getAttribute('aria-orientation'))==='vertical',edge=await frame.getAttribute('data-rgv-dock-side');
+  const away=side?(edge==='left'?-1:1):(edge==='top'?-1:1),shrink=side?(away>0?'ArrowRight':'ArrowLeft'):(away>0?'ArrowDown':'ArrowUp');
+  await split.press(shrink);const prior=await size();
   const handle=await split.boundingBox(),sx=handle.x+handle.width/2,sy=handle.y+handle.height/2;
-  await page.mouse.move(sx,sy); await page.mouse.down(); await page.mouse.move(sx+(side?24:0),sy+(side?0:24));await page.mouse.up();
+  await page.mouse.move(sx,sy); await page.mouse.down(); await page.mouse.move(sx+(side?24*away:0),sy+(side?0:24*away));await page.mouse.up();
   assert(Math.abs(await size()-(prior-24))<=1);assert.deepEqual(await frame.boundingBox(),framed);
-  await split.click();await split.click();const restored=await size();assert(Math.abs(restored-def)<=1,`restored ${restored}, default ${def}`);await split.press('Home');
+  await split.click();await split.click();const restored=await size();assert(Math.abs(restored-def)<=1,`restored ${restored}, default ${def}`);
+  // Home sets the smallest open size, which the separator reports as its minimum; the next step down closes.
+  await split.press('Home');assert(Math.abs(await size()-Number(await split.getAttribute('aria-valuemin')))<=1);assert(await node('G1').evaluate(n=>n.hasAttribute('data-selected')));
+  // Restoring the default size chooses the panel's place again: read its edge before the last step.
+  const column=(await split.getAttribute('aria-orientation'))==='vertical',last=await frame.getAttribute('data-rgv-dock-side');
+  await split.press(column?(last==='left'?'ArrowLeft':'ArrowRight'):(last==='top'?'ArrowUp':'ArrowDown'));
   assert(await node('G1').evaluate(n=>!n.hasAttribute('data-selected')));assert.deepEqual(await frame.boundingBox(),framed);
   await click(control('Outline'));
   assert(await visible('G1')&&await visible('S1')&&!await visible('Sn3'));
@@ -99,21 +111,28 @@ export async function readCase(page,url,width,theme){
   await page.waitForFunction(()=>document.activeElement?.closest('[data-case-node]')?.dataset.caseNode==='Sn3');
   assert(await visible('Sn3'));
   assert.equal(await page.locator('.rgd-case-row[aria-current="true"]').getAttribute('id'), 'doc-diagram-1-view-argument-G2-node-Sn3-row');
-  await click(page.locator('.rgd-case-key>summary'));
+  await click(page.locator('.rgd-case-frame .rgd-location > .rgd-key'));
   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.rgd-case-key>div')].slice(0,2).map(group=>
     [group.querySelector('strong').textContent,...[...group.querySelectorAll('button')].map(b=>b.dataset.caseKey)])),
-    [['Status','Supported','In progress','Planned','Challenged'],['Challenges','Open challenge','Defeated challenge']]);
+    [['Status','Supported','In progress','Planned','Challenged','Not run'],['Challenges','Open challenge','Defeated challenge']]);
+  const members=state=>page.evaluate(state=>[...document.querySelectorAll('[data-case-node]')]
+    .filter(row=>row.dataset.caseStates.split('|').includes(state)).map(row=>row.dataset.caseNode).sort(),state);
+  const matches=()=>page.evaluate(()=>[...document.querySelectorAll('[data-case-node][data-case-match]')].map(row=>row.dataset.caseNode).sort());
   const challenged=page.locator('[data-case-key="Challenged"]');
   await click(challenged);
-  assert.equal(await page.evaluate(()=>document.querySelectorAll('[data-case-node][data-case-match]').length),5);
-  await click(page.locator('.rgd-case-key>summary'));
+  const disputed=await members('Challenged');
+  assert(disputed.length>0);
+  assert.deepEqual(await matches(),disputed);
+  await click(page.locator('.rgd-case-frame .rgd-location > .rgd-key'));
   const open=page.locator('[data-case-key="Open challenge"]');
   const mark=button=>button.evaluate(n=>n.querySelector('path').getAttribute('d'));
   assert.notEqual(await mark(open),await mark(challenged));
   await open.scrollIntoViewIfNeeded();
   assert(await open.evaluate(n=>{const k=n.closest('details'), b=n.getBoundingClientRect();return b.top>=k.getBoundingClientRect().top && b.bottom<=k.getBoundingClientRect().bottom;}));
   await click(open);
-  assert.equal(await page.evaluate(()=>document.querySelectorAll('[data-case-node][data-case-match]').length),8);
+  const objections=await members('Open challenge');
+  assert(objections.length>0);
+  assert.deepEqual(await matches(),objections);
   await click(control('Diagram'));
   assert.equal(await view.locator('.rgd-about').count(),0,'plain support arrows need no line key');
   const selected=node('Sn3'), solution=await selected.evaluate(geometry);
@@ -137,29 +156,34 @@ export async function readCase(page,url,width,theme){
     assert(await track.evaluate(n=>{
       const f=n.closest('.rgd-case-frame'), bar=f.querySelector('.rgd-location');
       const css=getComputedStyle(bar), row=bar.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
-      return row===bar.querySelector('.rgd-case-modes').offsetHeight && n.clientHeight>=.55*f.clientHeight;
+      // One row: the mode buttons (40px in a frame below 392px) sit in the bar's single 44px row.
+      const modes=bar.querySelector('.rgd-case-modes').offsetHeight;
+      return modes<=row && row<2*modes && n.clientHeight>=.55*f.clientHeight;
     }),'one toolbar row; the track takes most of the frame');
     for(const keyboard of [false,true]){
       const height=await track.evaluate(n=>n.clientHeight);
       if(keyboard)await selected.press('Enter');else await click(selected);
       assert(await panel.evaluate(n=>n.checkVisibility() && n.contains(document.activeElement)));
-      assert(await track.evaluate((n,h)=>n.clientHeight<h && n.clientHeight>.5*h,height), 'details take the smaller share of the track');
-      assert(await selected.evaluate(n=>n.getBoundingClientRect().bottom<=n.closest('.rgd-view').querySelector('.rgd-focus-cue').getBoundingClientRect().top),'open details leave the selected solution in sight');
+      // The details lie over an edge of the track, which keeps its size, and leave the selected solution in sight.
+      assert(await track.evaluate((n,h)=>n.clientHeight===h,height), 'details keep the track\'s size');
+      assert(await selected.evaluate(n=>{const r=n.getBoundingClientRect(),d=n.closest('.rgd-view').querySelector('.rgv-context-row').getBoundingClientRect();return r.bottom<=d.top+.5 || r.top>=d.bottom-.5;}),'open details leave the selected solution in sight');
       if(keyboard)await close.press('Enter');else await click(close);
       assert(!await panel.evaluate(n=>n.checkVisibility()));
       assert(await selected.evaluate(n=>!n.hasAttribute('data-selected') && n===document.activeElement));
     }
   }
   for(const id of ['S2','Sn3']){
-    await page.evaluate(id=>{location.hash=`doc-diagram-1-view-argument-G2-node-${id}`;},id);
+    // The drawing address lands on the canvas. A record address opens its source.
+    await node(id).evaluate(anchor=>{location.hash=anchor.id;});
     await page.waitForFunction(id=>document.activeElement?.closest('svg [data-selected]')?.dataset.node===id,id);
     const box=await node(id).evaluate(geometry);assert(box.inside && box.font>=12);
+    if (width!==390) await view.evaluate(v=>v.querySelector('.rgv-show-details:not([hidden])')?.click());
     assert.equal(await panel.evaluate(n=>n.checkVisibility()),width!==390);
     if(id==='S2')assert((await node('G2').evaluate(geometry)).visible,'the supported goal appears when within reach');
   }
-  assert.equal(await page.evaluate(()=>new Set([...document.querySelectorAll('svg [data-node][data-case-match]')].map(n=>n.dataset.node)).size),8);
+  assert.deepEqual(await page.evaluate(()=>[...new Set([...document.querySelectorAll('svg [data-node][data-case-match]')].map(n=>n.dataset.node))].sort()),objections);
   await click(control('Outline'));assert(await visible('Sn3'));
   assert.equal(await page.evaluate(()=>document.activeElement.closest('[data-case-node]')?.dataset.caseNode),'Sn3');
-  await click(page.locator('.rgd-case-key>summary'));await click(page.locator('[data-case-key="Open challenge"]'));
+  await click(page.locator('.rgd-case-frame .rgd-location > .rgd-key'));await click(page.locator('[data-case-key="Open challenge"]'));
   assert.equal(await page.evaluate(()=>document.querySelectorAll('[data-case-match]').length),0);
 }

@@ -6,6 +6,8 @@
 // license <LICENSE-MIT or http://opensource.org/licenses/MIT>, at your
 // option. All files in the project carrying such notice may not be copied,
 // modified, or distributed except according to those terms.
+//! [ReGen](https://regen.critx.ai/) is published as several crates; this is the library for PEG grammar parsing (a pest_meta fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+//!
 //! # pest meta
 //!
 //! This crate parses, validates, optimizes, and converts pest's own grammars to ASTs.

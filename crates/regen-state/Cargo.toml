@@ -6,11 +6,12 @@ rust-version = "1.98.1"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://regen.critx.ai/guide/regen-state/"
 readme = "README.md"
 include = ["browser/*.mjs", "src", "contracts", "build.rs", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 keywords = ["state", "wasm", "model"]
 categories = ["data-structures", "wasm"]
-description = "Pure byte-bound native and WebAssembly state models"
+description = "ReGen's library for native and WebAssembly state models; install `regen-cli` for the program"
 
 [lib]
 crate-type = ["rlib", "cdylib"]

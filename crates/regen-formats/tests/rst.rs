@@ -541,6 +541,81 @@ fn units_partition_the_bytes_and_limits_stop_the_reader() {
     );
 }
 #[test]
+fn expanded_inline_storage_must_fit_beside_the_lines() {
+    let source = format!("x{}y", "\t".repeat(300));
+    let limits = Limits {
+        memory_bytes: 82 * 1024,
+        ..limits()
+    };
+    let result = RstNeeds::to_view(source.as_bytes(), &plain(), &limits, &NeverCancel);
+    assert_eq!(
+        result.as_ref().err().map(|e| e.message.as_str()),
+        Some("reStructuredText text block")
+    );
+}
+
+#[test]
+fn list_storage_is_admitted_as_items_are_kept() -> Result<()> {
+    use regen_formats::requirements::view::{Content, TextNode};
+
+    let source = "- entry\n".repeat(24);
+    let read = |memory_bytes| {
+        RstNeeds::to_view(
+            source.as_bytes(),
+            &plain(),
+            &Limits {
+                memory_bytes,
+                ..limits()
+            },
+            &NeverCancel,
+        )
+    };
+    // The lines and existing items fit, but the next list allocation does not.
+    let constrained = (122 * size_of::<TextNode>() + 320 * size_of::<usize>()) as u64;
+    assert_eq!(
+        read(constrained)
+            .err()
+            .map(|error| (error.disposition, error.message)),
+        Some((
+            Disposition::LimitExceeded,
+            "reStructuredText list storage".to_owned()
+        ))
+    );
+
+    let view = read(constrained * 2)?;
+    let body = view
+        .documents
+        .first()
+        .and_then(|document| document.outline.first());
+    assert!(matches!(body.map(|node| &node.content),
+        Some(Content::Body(text))
+        if matches!(text.as_slice(), [TextNode::Element { tag, children, .. }]
+            if tag.value == "ul" && children.len() == 24 && children.iter().all(|node| {
+                matches!(node, TextNode::Element { tag, children, .. }
+                    if tag.value == "li" && matches!(children.as_slice(),
+                        [TextNode::Element { tag, children, .. }]
+                        if tag.value == "p" && matches!(children.as_slice(),
+                            [TextNode::Run(run)] if run.value == "entry")))
+            }))
+    ));
+    Ok(())
+}
+
+#[test]
+fn tab_offsets_must_fit_before_allocating_the_expanded_line() {
+    let source = format!("x{}y", "\t".repeat(300));
+    let limits = Limits {
+        memory_bytes: 8192,
+        ..limits()
+    };
+    let result = RstNeeds::to_view(source.as_bytes(), &plain(), &limits, &NeverCancel);
+    assert_eq!(
+        result.as_ref().err().map(|e| e.message.as_str()),
+        Some("reStructuredText line storage")
+    );
+}
+
+#[test]
 fn the_reader_is_total_on_generated_input() {
     // Fragments of markup in pseudo-random order: the reader answers with a view or a coded refusal, never a panic, and what it
     // reads it writes in a form that reads back as the same view and is written unchanged.

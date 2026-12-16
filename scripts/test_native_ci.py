@@ -30,7 +30,7 @@ class PublicEvidence(unittest.TestCase):
         self.addCleanup(db.close)
         db.create_function("startsWith", 2, str.startswith)
         systems = ("linux", "macos", "windows")
-        for job, system in (("library-msrv", "linux"), *((s, s) for s in systems)):
+        for job, system in (("library-msrv", "linux"), ("web", "linux"), *((s, s) for s in systems)):
             lines = workflow.split(f"\n  {job}:\n", 1)[1].split("    if: >-\n", 1)[1].splitlines()
             condition = " ".join(itertools.takewhile(lambda line: line.startswith("      "), lines))
             for name in ("github.event_name", "github.ref_name", "github.ref", "inputs.targets"):

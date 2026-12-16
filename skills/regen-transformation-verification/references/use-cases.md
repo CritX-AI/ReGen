@@ -1,6 +1,6 @@
 # Curated use cases
 
-Step 4 of the skill in full.
+Choose a group that exercises the selected reader, writer or consumer. Keep each group’s actual intermediate products.
 
 ## Exercise curated real use cases first
 

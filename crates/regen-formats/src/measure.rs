@@ -26,9 +26,12 @@ pub use elements::{ElementList, RuleTrace};
 pub use record::{AdapterEntry, Artifact, Evidence, Metric, Part, Record, Reference, Set, Timing};
 use regen_core::{Error, Result};
 pub use set::{Expectation, Frozen, MemberInput, MissingCase, SetInput, manifest_sha256, set};
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub use step::passes;
 pub use step::{
-    conversion, conversion_in, conversion_with, pair, pair_in, pair_refusal, pair_refusal_in,
-    refusal, refusal_in,
+    Observation, conversion, conversion_in, conversion_with, normalized_json, observed, pair,
+    pair_in, pair_refusal, pair_refusal_in, refusal, refusal_in,
 };
 pub use table::{TableReport, adapter_entry, table_metrics, table_report};
 
@@ -248,6 +251,7 @@ pub fn layer_of_in(
         bound,
         context,
         crate::is_requirements(bound.profile),
+        true,
         limits,
         cancel,
         |side| Ok(side.layer.clone()),

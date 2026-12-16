@@ -75,6 +75,73 @@ fn transform_args() -> Vec<&'static str> {
     ]
 }
 #[test]
+#[cfg(target_os = "linux")]
+fn output_failure_never_reports_success_or_appends_a_second_result() -> std::io::Result<()> {
+    for args in [
+        &["--help"][..],
+        &["--version"],
+        &["--help-expert"],
+        &["convert", "--help"],
+        &["capabilities"],
+        &["unknown", "--json"],
+        &["normalize", "--json"],
+        &["evidence", "list", "absent", "--json"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_regen"))
+            .args(args)
+            .stdout(fs::File::options().write(true).open("/dev/full")?)
+            .output()?;
+        assert_eq!(out.status.code(), Some(7), "{args:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.starts_with("regen: stdout:"), "{args:?}: {stderr}");
+        assert_eq!(stderr.lines().count(), 1, "{args:?}: {stderr}");
+    }
+    Ok(())
+}
+
+#[test]
+#[cfg(unix)]
+fn closed_pipe_is_an_output_error_not_a_panic() -> std::io::Result<()> {
+    let (reader, writer) = std::io::pipe()?;
+    drop(reader);
+    let out = Command::new(env!("CARGO_BIN_EXE_regen"))
+        .arg("--version")
+        .stdout(writer)
+        .output()?;
+    assert_eq!(out.status.code(), Some(7));
+    assert!(out.stderr.starts_with(b"regen: stdout:"));
+    Ok(())
+}
+
+#[test]
+#[cfg(all(unix, feature = "mcp"))]
+fn mcp_eof_and_closed_output_have_distinct_statuses() -> std::io::Result<()> {
+    use std::{io::Write, process::Stdio};
+    let eof = Command::new(env!("CARGO_BIN_EXE_regen"))
+        .arg("mcp")
+        .stdin(Stdio::null())
+        .output()?;
+    assert!(eof.status.success() && eof.stdout.is_empty() && eof.stderr.is_empty());
+    let (reader, writer) = std::io::pipe()?;
+    drop(reader);
+    let mut server = Command::new(env!("CARGO_BIN_EXE_regen"))
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(writer)
+        .stderr(Stdio::piped())
+        .spawn()?;
+    server
+        .stdin
+        .take()
+        .ok_or_else(|| std::io::Error::other("missing input"))?
+        .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n")?;
+    let out = server.wait_with_output()?;
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stderr.is_empty());
+    Ok(())
+}
+
+#[test]
 fn help_and_version_are_normal_executable_interfaces() {
     let output = Command::new(env!("CARGO_BIN_EXE_regen"))
         .arg("--help")
@@ -91,7 +158,10 @@ fn help_and_version_are_normal_executable_interfaces() {
         .output()
         .unwrap();
     assert!(output.status.success());
-    assert_eq!(output.stdout, b"regen 2.0.0\n");
+    assert_eq!(
+        output.stdout,
+        format!("regen {}\n", env!("CARGO_PKG_VERSION")).as_bytes()
+    );
 }
 #[cfg(all(windows, target_arch = "x86_64", feature = "executable"))]
 fn windows_executable_identity_fixture(
@@ -313,7 +383,7 @@ fn invalid_json_unknown_profile_and_nonstring_never_replace_previous_output() {
     let report = result(&output);
     assert_eq!(report["diagnostics"][0]["code"], "duplicate_key");
     assert_eq!(report["transformation"], "not_accepted");
-    assert!(!output.stderr.is_empty());
+    assert!(output.stderr.is_empty());
     assert!(!directory.0.join(".regen-recovery-out.json").exists());
     directory.fixture(false);
     let mut declaration: Value =
@@ -354,7 +424,7 @@ fn invalid_json_unknown_profile_and_nonstring_never_replace_previous_output() {
             .unwrap()
             .contains("string")
     );
-    assert!(String::from_utf8_lossy(&output.stderr).contains("string"));
+    assert!(output.stderr.is_empty());
     assert_eq!(
         fs::read(directory.0.join("out/previous.txt")).unwrap(),
         b"last good generation"
@@ -447,7 +517,7 @@ fn invalid_native_argument_bytes_are_typed_usage_errors_not_panics() {
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(result(&output)["diagnostics"][0]["code"], "usage");
-    assert!(!output.stderr.is_empty());
+    assert!(output.stderr.is_empty());
 }
 
 #[test]
@@ -564,7 +634,7 @@ fn ordinary_build_cli_exposes_native_parser_cause_and_keeps_previous_generation(
     assert_eq!(record["operation"]["operation"], "parse");
     assert_eq!(record["disposition"], "invalid_input");
     assert_eq!(record["diagnostics"][0]["code"], "duplicate_key");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("duplicate_key"));
+    assert!(output.stderr.is_empty());
     assert_eq!(
         fs::read(directory.0.join("out/result.json")).unwrap(),
         b"[9007199254740993,false]"

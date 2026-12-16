@@ -157,62 +157,9 @@ fn verified_page(
         limits,
         &NeverCancel,
     )?;
-    let Some(regen_render::html::DomNode {
-        value: regen_render::html::NodeValue::Comment { text },
-        ..
-    }) = document.tree().children.last()
-    else {
-        return Err(Error::invalid(
-            "site_consumer_marker",
-            "native trailing generation marker missing",
-        ));
-    };
-    let mut parts = text.split(' ');
-    require(
-        parts.next() == Some("regen-source-binding/1"),
-        "unknown page marker",
-    )?;
-    let hash = parts
-        .next()
-        .ok_or_else(|| Error::missing("source-generation binding"))?;
-    require(
-        hash.len() == 64
-            && hash
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
-        "invalid source-generation binding",
-    )?;
-    let locator = parts
-        .next()
-        .and_then(|part| part.strip_suffix("regen-site.json"))
-        .ok_or_else(|| Error::missing("public report locator"))?;
-    let parents = path.bytes().filter(|byte| *byte == b'/').count();
-    require(
-        parts.next().is_none()
-            && locator.len() == parents * 3
-            && locator
-                .as_bytes()
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .all(|part| part == b"../"),
-        "marker does not name the exact route-owned report",
-    )?;
-    let start = bytes
-        .len()
-        .checked_sub(text.len() + 7)
-        .ok_or_else(|| Error::missing("final marker bytes"))?;
-    require(
-        bytes[start..].starts_with(b"<!--")
-            && bytes.ends_with(b"-->")
-            && &bytes[start + 4..bytes.len() - 3] == text.as_bytes(),
-        "native marker does not own exact final suffix bytes",
-    )?;
-    // Compare display semantics only after independently binding each complete
-    // page (including its marker) to its own accepted report.
-    let mut detached = document.into_tree();
-    detached.children.pop();
-    Ok(detached)
+    // The independently selected native index binds this destination to the
+    // complete page bytes. No generation metadata is embedded in the page.
+    Ok(document.into_tree())
 }
 fn same_dom(left: &regen_render::html::DomNode, right: &regen_render::html::DomNode) -> bool {
     left.value == right.value

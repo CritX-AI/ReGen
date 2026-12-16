@@ -1,0 +1,122 @@
+{
+  "$schema": "https:\/\/docs.oasis-open.org\/sarif\/sarif\/v2.1.0\/errata01\/os\/schemas\/sarif-schema-2.1.0.json",
+  "runs": [
+    {
+      "results": [
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "count.c"
+                },
+                "region": {
+                  "endColumn": 15,
+                  "endLine": 5,
+                  "startColumn": 15,
+                  "startLine": 5
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Variable 'extra' is assigned a value that is never used."
+          },
+          "ruleId": "unreadVariable"
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "count.c"
+                },
+                "region": {
+                  "endColumn": 9,
+                  "endLine": 4,
+                  "startColumn": 9,
+                  "startLine": 4
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Unused variable: unused"
+          },
+          "ruleId": "unusedVariable"
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "count.c"
+                },
+                "region": {
+                  "endColumn": 9,
+                  "endLine": 5,
+                  "startColumn": 9,
+                  "startLine": 5
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Variable 'extra' is assigned a value that is never used."
+          },
+          "ruleId": "unreadVariable"
+        }
+      ],
+      "tool": {
+        "driver": {
+          "informationUri": "https:\/\/cppcheck.sourceforge.io",
+          "name": "Cppcheck",
+          "rules": [
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "fullDescription": {
+                "text": "Variable 'extra' is assigned a value that is never used."
+              },
+              "help": {
+                "text": "Variable 'extra' is assigned a value that is never used."
+              },
+              "id": "unreadVariable",
+              "properties": {
+                "precision": "high"
+              },
+              "shortDescription": {
+                "text": "Variable 'extra' is assigned a value that is never used."
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "fullDescription": {
+                "text": "Unused variable: unused"
+              },
+              "help": {
+                "text": "Unused variable: unused"
+              },
+              "id": "unusedVariable",
+              "properties": {
+                "precision": "high"
+              },
+              "shortDescription": {
+                "text": "Unused variable: unused"
+              }
+            }
+          ],
+          "semanticVersion": "2.18.0"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}
+

@@ -729,8 +729,11 @@ mod corpus {
             let frame = bundle::decode_with_profile(&input, PROFILE)?;
             let mut call: wire::Call = wire::decode(frame.metadata)?;
             if configure == 0 {
-                call.model.native_provider =
-                    BindingStorage::new("forged-native", "1.0.0", "0".repeat(64))?;
+                call.model.native_provider = Some(BindingStorage::new(
+                    "forged-native",
+                    "1.0.0",
+                    "0".repeat(64),
+                )?);
             }
             if configure == 1 {
                 call.limits.report_bytes = 1;
@@ -976,7 +979,7 @@ mod corpus {
                 }
                 5 => {
                     forged.model.native_provider =
-                        BindingStorage::new("forged", "1.0.0", "0".repeat(64))?;
+                        Some(BindingStorage::new("forged", "1.0.0", "0".repeat(64))?);
                 }
                 _ => {
                     forged.snapshots[0].authored_revision = 1;

@@ -56,7 +56,7 @@ pub struct ContextInput<'a> {
     pub bytes: &'a [u8],
     pub artifact: &'a str,
 }
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Dependency {
     pub template: String,
     pub from: SourceSpan,
@@ -153,6 +153,10 @@ pub enum Observation {
 pub struct Rendered {
     #[serde(skip)]
     pub bytes: Vec<u8>,
+    /// Strictly parsed final tree, consumed immediately by the site's link check.
+    #[cfg(feature = "site")]
+    #[serde(skip)]
+    pub(crate) checked_tree: Option<crate::html::DomNode>,
     pub implementation: &'static str,
     pub dependencies: Vec<Dependency>,
     pub observations: Vec<Observation>,
@@ -251,6 +255,187 @@ pub fn validate_source(bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation)
         .map(|_| ())
 }
 
+#[cfg(feature = "site")]
+mod checked;
+
+/// An HTML parser used by the renderer's insertion check. The host still
+/// invokes the registered format operation on the staged product.
+#[cfg(feature = "site")]
+pub trait PageParser: Sync {
+    /// The parse of these bytes under this identity and admission.
+    /// # Errors
+    /// The parse's own refusals, as [`crate::html::page_parse`] gives them.
+    fn html<'a>(
+        &self,
+        bytes: &'a [u8],
+        artifact: &str,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<crate::html::HtmlDocument<'a>>;
+
+    /// Strictly parse candidate bytes and publish their verdict only if `accept`
+    /// confirms the relation. A refusal leaves the original verdict in place.
+    ///
+    /// # Errors
+    /// Refuses a candidate the strict parser cannot accept.
+    fn compacted<'a>(
+        &self,
+        bytes: &'a [u8],
+        artifact: &str,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        accept: &mut dyn FnMut(&crate::html::HtmlDocument<'_>) -> bool,
+    ) -> Result<crate::html::HtmlDocument<'a>> {
+        let document = parse_compacted(bytes, artifact, limits, cancel)?;
+        accept(&document);
+        Ok(document)
+    }
+}
+
+#[cfg(feature = "site")]
+pub(crate) fn parse_compacted<'a>(
+    bytes: &'a [u8],
+    artifact: &str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<crate::html::HtmlDocument<'a>> {
+    let mut policy = crate::html::ParsePolicy::document_recovery();
+    policy.recovery = crate::html::Recovery::Strict;
+    crate::html::parse_ranges(bytes, artifact, &policy, limits, cancel)
+}
+
+#[cfg(feature = "site")]
+pub(crate) type PageFinish<'a> =
+    dyn FnMut(crate::html::HtmlDocument<'_>, &mut [Observation]) -> Result<PageOutput> + 'a;
+
+#[cfg(feature = "site")]
+pub(crate) struct PageOutput {
+    pub(crate) replacement: Option<Vec<u8>>,
+    pub(crate) tree: Option<crate::html::DomNode>,
+}
+
+#[cfg(feature = "site")]
+pub(crate) struct PageCheck<'a> {
+    pub(crate) site: bool,
+    pub(crate) artifact: &'a str,
+    pub(crate) parser: Option<&'a dyn PageParser>,
+    pub(crate) finish: Option<&'a mut PageFinish<'a>>,
+}
+
+#[cfg(feature = "site")]
+impl PageCheck<'_> {
+    fn parse<'a>(
+        &self,
+        bytes: &'a [u8],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<crate::html::HtmlDocument<'a>> {
+        match self.parser {
+            Some(parser) => parser.html(bytes, self.artifact, limits, cancel),
+            None => crate::html::page_parse(bytes, self.artifact, limits, cancel),
+        }
+    }
+
+    fn finish(
+        self,
+        document: crate::html::HtmlDocument<'_>,
+        observations: &mut [Observation],
+    ) -> Result<PageOutput> {
+        if let Some(first) = document.diagnostics.first() {
+            return Err(Error::invalid(
+                "html_parse",
+                "Rendered HTML contains parse errors under strict selected policy",
+            )
+            .at(first.observed_interval.start));
+        }
+        match self.finish {
+            Some(finish) => finish(document, observations),
+            None => Ok(PageOutput {
+                replacement: None,
+                tree: Some(document.into_tree()),
+            }),
+        }
+    }
+}
+
+#[cfg(feature = "html")]
+struct InsertionChecks {
+    forbidden: Vec<std::ops::Range<usize>>,
+    raw: Vec<std::ops::Range<usize>>,
+    attributes: Vec<std::ops::Range<usize>>,
+}
+#[cfg(feature = "html")]
+impl InsertionChecks {
+    fn new(
+        html: &crate::html::HtmlDocument<'_>,
+        policy: &Policy,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        scripts: Option<&Value>,
+    ) -> Self {
+        Self {
+            forbidden: html.insertion_forbidden_ranges(),
+            raw: html.raw_insertion_forbidden_ranges(),
+            attributes: if policy.attributes == AttributePolicy::SafeQuotedSite {
+                html.safe_site_attribute_ranges(policy.trusted_safe, limits, cancel, scripts)
+            } else {
+                Vec::new()
+            },
+        }
+    }
+
+    fn forbidden(
+        &self,
+        html: &crate::html::HtmlDocument<'_>,
+        bytes: std::ops::Range<usize>,
+        direct: bool,
+        enclosing: Option<std::ops::Range<usize>>,
+        safe: bool,
+    ) -> bool {
+        if !direct
+            && !enclosing.is_some_and(|outer| {
+                !html.self_contained_expansion(bytes.clone(), outer, &self.raw)
+            })
+        {
+            return false;
+        }
+        if safe {
+            return !html.self_contained_expansion(bytes.clone(), bytes, &self.raw);
+        }
+        let candidate = self
+            .attributes
+            .partition_point(|range| range.start <= bytes.start);
+        if candidate
+            .checked_sub(1)
+            .and_then(|i| self.attributes.get(i))
+            .is_some_and(|range| bytes.end <= range.end)
+        {
+            return false;
+        }
+        self.forbidden
+            .iter()
+            .any(|range| bytes.start < range.end && range.start < bytes.end)
+    }
+}
+
+/// Render a site product without constructing a trace. HTML output is checked
+/// under the strict site parsing policy; text retains its supplied context.
+/// # Errors
+/// Refuses invalid templates, contexts, unsafe insertions and exhausted execution budgets.
+#[cfg(feature = "site")]
+pub fn render_product(
+    resources: &[Resource<'_>],
+    entry: &str,
+    context: ContextInput<'_>,
+    policy: &Policy,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    compile(resources, policy, limits, cancel)?
+        .render(entry, context, None, cancel, false, None)
+        .map(|p| p.bytes)
+}
+
 pub fn render(
     resources: &[Resource<'_>],
     entry: &str,
@@ -260,10 +445,38 @@ pub fn render(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Rendered> {
-    let ContextInput {
-        bytes: context_bytes,
-        artifact: context_artifact,
-    } = context;
+    let engine = compile(resources, policy, limits, cancel)?;
+    engine.render(
+        entry,
+        context,
+        policy_source,
+        cancel,
+        true,
+        #[cfg(feature = "site")]
+        None,
+    )
+}
+
+/// One admitted template closure with its immutable escaping and environment policy.
+pub(crate) struct Environment<'a> {
+    tera: Tera,
+    sources: BTreeMap<&'a str, Original<'a>>,
+    dependencies: Vec<Dependency>,
+    policy: &'a Policy,
+    limits: &'a Limits,
+    template_bytes: u64,
+    values_bytes: u64,
+    values_memory: u64,
+}
+
+pub(crate) fn compile<'a>(
+    resources: &[Resource<'a>],
+    policy: &'a Policy,
+    limits: &'a Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Environment<'a>> {
+    #[cfg(all(test, feature = "site"))]
+    crate::site::collection_tests::COUNTS.with_borrow_mut(|n| n.compilations += 1);
     limits.validate()?;
     check(cancel)?;
     if resources.len() as u64 > limits.resources {
@@ -280,7 +493,7 @@ pub fn render(
         return Err(Error::limit("environment population"));
     }
     let environment_storage = (policy.environment.len() as u64)
-        .checked_mul(std::mem::size_of::<(String, String)>() as u64)
+        .checked_mul(size_of::<(String, String)>() as u64)
         .ok_or_else(|| Error::limit("environment storage"))?;
     let mut environment_bytes = 0u64;
     for (key, value) in &policy.environment {
@@ -293,24 +506,7 @@ pub fn render(
     let environment_memory = environment_storage
         .checked_add(environment_bytes)
         .ok_or_else(|| Error::limit("environment storage"))?;
-    let policy_bytes = policy_source
-        .as_ref()
-        .map_or(0, |resource| resource.bytes.len() as u64);
-    let mut total = context_bytes.len() as u64;
-    total = total
-        .checked_add(policy_bytes)
-        .ok_or_else(|| Error::limit("policy bytes"))?;
-    if total
-        .checked_add(environment_bytes)
-        .is_none_or(|bytes| bytes > limits.input_resource_bytes)
-        || total
-            .checked_add(environment_memory)
-            .is_none_or(|bytes| bytes > limits.memory_bytes)
-    {
-        return Err(Error::limit(
-            "template context/policy/environment admission",
-        ));
-    }
+    let mut total = 0u64;
     let mut sources = BTreeMap::new();
     let mut templates = Vec::new();
     let mut template_memory = 0u64;
@@ -346,8 +542,8 @@ pub fn render(
             resource.name,
             None,
             text,
-            limits.units.min(limits.memory_bytes / 512) as usize,
-            limits.depth.saturating_mul(16) as usize,
+            usize::try_from(limits.units.min(limits.memory_bytes / 512)).unwrap_or(usize::MAX),
+            usize::try_from(limits.depth.saturating_mul(16)).unwrap_or(usize::MAX),
             Some(&guard),
             Some(&guard),
         ))?;
@@ -356,14 +552,36 @@ pub fn render(
             .ok_or_else(|| Error::limit("template retained AST storage"))?;
         templates.push(template);
     }
-    if !sources.contains_key(entry) {
-        return Err(Error::missing("entry template is outside declared closure"));
-    }
     let mut dependencies = Vec::new();
     for template in &templates {
-        collect_dependencies(&template.ast, &sources, &mut dependencies, limits)?;
+        collect_dependencies(&template.ast, &sources, &mut dependencies, false, limits)?;
     }
     reject_cycles(&dependencies, limits)?;
+    if environment_memory > limits.memory_bytes || environment_bytes > limits.input_resource_bytes {
+        return Err(Error::limit(
+            "template context/policy/environment admission",
+        ));
+    }
+    let tera = link_templates(templates, template_memory, policy, limits, cancel)?;
+    Ok(Environment {
+        tera,
+        sources,
+        dependencies,
+        policy,
+        limits,
+        template_bytes: total,
+        values_bytes: environment_bytes,
+        values_memory: environment_memory,
+    })
+}
+
+fn link_templates(
+    templates: Vec<tera::Template>,
+    template_memory: u64,
+    policy: &Policy,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Tera> {
     // Preserve the actual ancestor population/dependency boundary. Allocation
     // and block-definition cloning are admitted inside the sole native builder.
     let by_name: BTreeMap<_, _> = templates.iter().map(|t| (t.name.as_str(), t)).collect();
@@ -399,79 +617,13 @@ pub fn render(
     } else {
         vec![]
     });
-    // All enabled expanding builtins pass the invocation-local observer's
-    // checked admission before allocation, including range and join.
-    let mut context_limits = *limits;
-    context_limits.memory_bytes = limits.memory_bytes / 64;
-    let document = Document::parse_with_cancel(context_bytes, &context_limits, cancel)?;
-    if document
-        .storage_bytes()
-        .checked_mul(8)
-        .and_then(|n| n.checked_add(environment_memory))
-        .is_none_or(|n| n > limits.memory_bytes / 8)
-    {
-        return Err(Error::limit("template context shape storage"));
-    }
-    let root = document.root();
-    root.object()?;
-    let value = to_tera(root, cancel)?;
-    let context = Context::from_value(value).map_err(tera_error)?;
-    let mut origins = BTreeMap::new();
-    let original_context = Original::new(context_artifact, context_bytes)?;
-    for member in root.object()? {
-        let value = context.get(&member.key).ok_or_else(|| {
-            Error::invalid("context_binding", "converted context member vanished")
-        })?;
-        bind_origins(
-            value,
-            &member.value,
-            &format!("/{}", escape_pointer(&member.key)),
-            &original_context,
-            &mut origins,
-        )?;
-    }
-    let mut environment_origins = BTreeMap::new();
-    if let Some(resource) = policy_source {
-        let document = Document::parse_with_cancel(resource.bytes, limits, cancel)?;
-        let original = Original::new(resource.artifact, resource.bytes)?;
-        let environment = document.root().field("environment")?.object()?;
-        if environment.len() != policy.environment.len() {
-            return Err(Error::invalid(
-                "environment_binding",
-                "policy source environment population differs",
-            ));
-        }
-        for member in environment {
-            if policy
-                .environment
-                .get(member.key.as_ref())
-                .map(String::as_str)
-                != Some(member.value.string()?)
-            {
-                return Err(Error::invalid(
-                    "environment_binding",
-                    "policy source is not the selected environment",
-                ));
-            }
-            environment_origins.insert(
-                member.key.to_string(),
-                ValueOrigin {
-                    pointer: navigation_pointer(format!(
-                        "/environment/{}",
-                        escape_pointer(&member.key)
-                    )),
-                    span: original.span(member.value.span.clone())?,
-                },
-            );
-        }
-    }
     // Exact-capacity sorted vector: count * tuple storage plus actual key/value
     // bytes was admitted above, before any clone or function registration. No
     // BTree node-capacity estimate or source-dependent accounting is involved.
     let mut environment = Vec::new();
     environment
         .try_reserve_exact(policy.environment.len())
-        .map_err(|_| Error::limit("environment allocation"))?;
+        .map_err(|error| Error::limit(format!("environment allocation: {error}")))?;
     for (key, value) in &policy.environment {
         check(cancel)?;
         environment.push((key.clone(), value.clone()));
@@ -482,10 +634,11 @@ pub fn render(
             .get("name")
             .and_then(Value::as_str)
             .ok_or_else(|| tera::Error::msg("get_env requires a string name"))?;
-        if let Ok(index) = environment.binary_search_by(|(key, _)| key.as_str().cmp(name)) {
-            let value = &environment[index].1;
+        if let Ok(index) = environment.binary_search_by(|(key, _)| key.as_str().cmp(name))
+            && let Some((_, value)) = environment.get(index)
+        {
             if (value.len() as u64)
-                .checked_add(std::mem::size_of::<Value>() as u64)
+                .checked_add(size_of::<Value>() as u64)
                 .is_none_or(|bytes| bytes > temporary_limit)
             {
                 return Err(tera::Error::resource_limit(
@@ -498,56 +651,352 @@ pub fn render(
             .cloned()
             .ok_or_else(|| tera::Error::msg("environment resource not declared"))
     });
-    total = total
-        .checked_add(environment_memory)
-        .ok_or_else(|| Error::limit("environment retention"))?;
-    let recorder = Recorder {
-        state: RefCell::new(State {
-            events: Vec::new(),
-            active: Vec::new(),
-            frames: vec![0],
-            macro_frames: BTreeSet::new(),
-            bindings: BTreeMap::new(),
-            error: None,
-            memory: total,
-            next_frame: 1,
-            arguments: Vec::new(),
-            loops: BTreeMap::new(),
-        }),
-        sources,
-        origins,
-        environment_origins,
-        policy,
-        limits,
-        cancel,
-    };
-    let mut output = Output {
-        bytes: Vec::new(),
-        recorder: &recorder,
-    };
-    let selected = tera.get_template(entry).map_err(tera_error)?;
-    let result =
-        tera::Renderer::new(selected, &tera, &context).render_observed(&recorder, &mut output);
-    recorder.check_core()?;
-    result.map_err(tera_error)?;
-    #[cfg(feature = "html")]
-    if policy.context == OutputContext::HtmlText {
-        // Insertion safety reads tokens and attributes, not the transition ledger.
-        let html = crate::html::parse_lexical(
-            &output.bytes,
-            "rendered",
-            &crate::html::ParsePolicy::document_recovery(),
+    Ok(tera)
+}
+
+impl Environment<'_> {
+    pub(crate) fn render(
+        &self,
+        entry: &str,
+        context: ContextInput<'_>,
+        policy_source: Option<Resource<'_>>,
+        cancel: &dyn Cancellation,
+        record: bool,
+        #[cfg(feature = "site")] page: Option<PageCheck<'_>>,
+    ) -> Result<Rendered> {
+        let ContextInput {
+            bytes: context_bytes,
+            artifact: context_artifact,
+        } = context;
+        let sources = &self.sources;
+        let limits = self.limits;
+        let environment_memory = self.values_memory;
+        check(cancel)?;
+        if !regen_core::valid_id(context_artifact) {
+            return Err(Error::invalid(
+                "source_identity",
+                "original artifact identity is invalid",
+            ));
+        }
+        if !sources.contains_key(entry) {
+            return Err(Error::missing("entry template is outside declared closure"));
+        }
+        let mut total = self
+            .template_bytes
+            .checked_add(context_bytes.len() as u64)
+            .and_then(|n| n.checked_add(policy_source.as_ref().map_or(0, |r| r.bytes.len() as u64)))
+            .ok_or_else(|| Error::limit("template context/policy/environment admission"))?;
+        if total
+            .checked_add(self.values_bytes)
+            .is_none_or(|n| n > limits.input_resource_bytes)
+            || total
+                .checked_add(environment_memory)
+                .is_none_or(|n| n > limits.memory_bytes / 8)
+        {
+            return Err(Error::limit("template closure memory admission"));
+        }
+        // All enabled expanding builtins pass the invocation-local observer's
+        // checked admission before allocation, including range and join.
+        let mut context_limits = *limits;
+        // The parser limits one scalar to a quarter of its budget, matching
+        // the retained context limit (before accounting for the environment).
+        context_limits.memory_bytes = limits.memory_bytes / 16;
+        let document = Document::parse_with_cancel(context_bytes, &context_limits, cancel)?;
+        if document
+            .storage_bytes()
+            .checked_mul(8)
+            .and_then(|n| n.checked_add(environment_memory))
+            .is_none_or(|n| n > limits.memory_bytes / 8)
+        {
+            return Err(Error::limit("template context shape storage"));
+        }
+        let root = document.root();
+        root.object()?;
+        let value = to_tera(root, cancel)?;
+        let context = Context::from_value(value).map_err(tera_error)?;
+        #[cfg(feature = "site")]
+        if !record {
+            let (bytes, checked_tree) = checked::render(
+                self,
+                entry,
+                &context,
+                cancel,
+                PageCheck {
+                    site: false,
+                    artifact: "rendered",
+                    parser: None,
+                    finish: None,
+                },
+            )?;
+            return Ok(Rendered {
+                bytes,
+                checked_tree,
+                implementation: IMPLEMENTATION,
+                dependencies: Vec::new(),
+                observations: Vec::new(),
+                static_branches_are_runtime_coverage: false,
+            });
+        }
+        #[cfg(not(feature = "site"))]
+        debug_assert!(record);
+        let mut origins = BTreeMap::new();
+        let original_context = Original::new(context_artifact, context_bytes)?;
+        for member in root.object()? {
+            let value = context.get(&member.key).ok_or_else(|| {
+                Error::invalid("context_binding", "converted context member vanished")
+            })?;
+            bind_origins(
+                value,
+                &member.value,
+                &format!("/{}", escape_pointer(&member.key)),
+                &original_context,
+                &mut origins,
+            )?;
+        }
+        total = total
+            .checked_add(environment_memory)
+            .ok_or_else(|| Error::limit("environment retention"))?;
+        let environment_origins = self.environment_origins(policy_source, cancel)?;
+        self.record(
+            entry,
+            &context,
+            (origins, environment_origins),
+            total,
+            cancel,
+            #[cfg(feature = "site")]
+            page,
+        )
+    }
+
+    /// The invocation bounds context expansion; a worker also has to fit it
+    /// and the environment in its own reservation.
+    #[cfg(feature = "site")]
+    pub(crate) fn context_storage_limit(&self, selected: &Limits) -> u64 {
+        (selected.memory_bytes / 8)
+            .min(self.limits.memory_bytes)
+            .saturating_sub(self.values_memory)
+            / 8
+    }
+
+    /// Render an artifact-only page from a context the caller assembled as
+    /// values, after admission under `context_storage_limit`.
+    #[cfg(feature = "site")]
+    pub(crate) fn render_values(
+        &self,
+        entry: &str,
+        context: &Context,
+        context_bytes: u64,
+        cancel: &dyn Cancellation,
+        page: PageCheck<'_>,
+    ) -> Result<Rendered> {
+        let limits = self.limits;
+        check(cancel)?;
+        if !self.sources.contains_key(entry) {
+            return Err(Error::missing("entry template is outside declared closure"));
+        }
+        let total = self
+            .template_bytes
+            .checked_add(context_bytes)
+            .ok_or_else(|| Error::limit("template context/policy/environment admission"))?;
+        if total
+            .checked_add(self.values_bytes)
+            .is_none_or(|n| n > limits.input_resource_bytes)
+            || total
+                .checked_add(self.values_memory)
+                .is_none_or(|n| n > limits.memory_bytes / 8)
+        {
+            return Err(Error::limit("template closure memory admission"));
+        }
+        let (bytes, checked_tree) = checked::render(self, entry, context, cancel, page)?;
+        Ok(Rendered {
+            bytes,
+            checked_tree,
+            implementation: IMPLEMENTATION,
+            dependencies: Vec::new(),
+            observations: Vec::new(),
+            static_branches_are_runtime_coverage: false,
+        })
+    }
+
+    fn environment_origins(
+        &self,
+        policy_source: Option<Resource<'_>>,
+        cancel: &dyn Cancellation,
+    ) -> Result<BTreeMap<String, ValueOrigin>> {
+        let (policy, limits) = (self.policy, self.limits);
+        let mut environment_origins = BTreeMap::new();
+        if let Some(resource) = policy_source {
+            let document = Document::parse_with_cancel(resource.bytes, limits, cancel)?;
+            let original = Original::new(resource.artifact, resource.bytes)?;
+            let environment = document.root().field("environment")?.object()?;
+            if environment.len() != policy.environment.len() {
+                return Err(Error::invalid(
+                    "environment_binding",
+                    "policy source environment population differs",
+                ));
+            }
+            for member in environment {
+                if policy
+                    .environment
+                    .get(member.key.as_ref())
+                    .map(String::as_str)
+                    != Some(member.value.string()?)
+                {
+                    return Err(Error::invalid(
+                        "environment_binding",
+                        "policy source is not the selected environment",
+                    ));
+                }
+                environment_origins.insert(
+                    member.key.to_string(),
+                    ValueOrigin {
+                        pointer: navigation_pointer(format!(
+                            "/environment/{}",
+                            escape_pointer(&member.key)
+                        )),
+                        span: original.span(member.value.span.clone())?,
+                    },
+                );
+            }
+        }
+        Ok(environment_origins)
+    }
+
+    fn record(
+        &self,
+        entry: &str,
+        context: &Context,
+        (origins, environment_origins): (
+            BTreeMap<usize, ValueOrigin>,
+            BTreeMap<String, ValueOrigin>,
+        ),
+        total: u64,
+        cancel: &dyn Cancellation,
+        #[cfg(feature = "site")] page: Option<PageCheck<'_>>,
+    ) -> Result<Rendered> {
+        let (tera, sources, policy, limits) = (&self.tera, &self.sources, self.policy, self.limits);
+        #[cfg(all(test, feature = "site"))]
+        crate::site::collection_tests::COUNTS.with_borrow_mut(|n| n.recorders += 1);
+        let recorder = Recorder {
+            state: RefCell::new(State {
+                events: Vec::new(),
+                active: Vec::new(),
+                frames: vec![0],
+                macro_frames: BTreeSet::new(),
+                bindings: BTreeMap::new(),
+                error: None,
+                memory: total,
+                next_frame: 1,
+                arguments: Vec::new(),
+                loops: BTreeMap::new(),
+            }),
+            sources,
+            origins,
+            environment_origins,
+            policy,
             limits,
             cancel,
-        )?;
-        let unsafe_ranges = html.insertion_forbidden_ranges();
-        let raw_ranges = html.raw_insertion_forbidden_ranges();
-        let attributes = if policy.attributes == AttributePolicy::SafeQuotedSite {
-            html.safe_site_attribute_ranges(policy.trusted_safe)
-        } else {
-            Vec::new()
         };
-        let state = recorder.state.borrow();
+        let mut output = Output {
+            bytes: Vec::new(),
+            recorder: &recorder,
+        };
+        let selected = tera.get_template(entry).map_err(tera_error)?;
+        let result =
+            tera::Renderer::new(selected, tera, context).render_observed(&recorder, &mut output);
+        recorder.check_core()?;
+        result.map_err(|native| {
+            let mut error = tera_error(native);
+            if let Some(span) = recorder
+                .state
+                .borrow()
+                .events
+                .iter()
+                .rev()
+                .find_map(|event| match event {
+                    Observation::Enter { span, .. } => Some(span),
+                    _ => None,
+                })
+                && let Some((name, _)) = sources
+                    .iter()
+                    .find(|(_, src)| src.artifact == span.artifact_id)
+            {
+                error.message = format!(
+                    "{} (last evaluated {name}, bytes {}..{})",
+                    error.message, span.start, span.end
+                );
+            }
+            error
+        })?;
+        #[cfg(feature = "site")]
+        let replacement = if policy.context == OutputContext::HtmlText {
+            let document = match &page {
+                Some(page) => page.parse(&output.bytes, limits, cancel)?,
+                None => crate::html::page_parse(&output.bytes, "rendered", limits, cancel)?,
+            };
+            recorder.check_insertions(
+                &document,
+                page.as_ref()
+                    .filter(|p| p.site)
+                    .and_then(|_| context.get("library_scripts")),
+            )?;
+            match page {
+                Some(page) => {
+                    page.finish(document, &mut recorder.state.borrow_mut().events)?
+                        .replacement
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
+        #[cfg(all(feature = "html", not(feature = "site")))]
+        if policy.context == OutputContext::HtmlText {
+            let document = crate::html::parse_ranges(
+                &output.bytes,
+                "rendered",
+                &crate::html::ParsePolicy::document_recovery(),
+                limits,
+                cancel,
+            )?;
+            recorder.check_insertions(&document, None)?;
+        }
+        let bytes = output.bytes;
+        #[cfg(feature = "site")]
+        let bytes = replacement.unwrap_or(bytes);
+        let events = recorder.state.into_inner().events;
+        Ok(Rendered {
+            bytes,
+            #[cfg(feature = "site")]
+            checked_tree: None,
+            implementation: IMPLEMENTATION,
+            dependencies: self.dependencies.clone(),
+            observations: events,
+            static_branches_are_runtime_coverage: false,
+        })
+    }
+}
+
+#[cfg(feature = "html")]
+impl Recorder<'_> {
+    fn check_insertions(
+        &self,
+        html: &crate::html::HtmlDocument<'_>,
+        scripts: Option<&Value>,
+    ) -> Result<()> {
+        let checks = InsertionChecks::new(html, self.policy, self.limits, self.cancel, scripts);
+        let state = self.state.borrow();
+        let safe_consumers: BTreeSet<_> = state
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                Observation::Safe {
+                    trusted: true,
+                    consumer,
+                } => *consumer,
+                _ => None,
+            })
+            .collect();
         let mut expansions = BTreeMap::<usize, (usize, usize)>::new();
         for observation in &state.events {
             if let Observation::Emit {
@@ -593,33 +1042,13 @@ pub fn render(
                         })
                     )
                 });
-                let macro_context = !interpolation
-                    && occurrences
-                        .iter()
-                        .rev()
-                        .find_map(|id| expansions.get(id))
-                        .is_some_and(|range| {
-                            !html.self_contained_expansion(
-                                *start..*end,
-                                range.0..range.1,
-                                &raw_ranges,
-                            )
-                        });
-                let trusted_safe = state.events.iter().any(|event| matches!(event, Observation::Safe { trusted: true, consumer: Some(id) } if occurrences.contains(id)));
-                let candidate = attributes.partition_point(|range| range.start <= *start);
-                let attribute = !trusted_safe
-                    && candidate
-                        .checked_sub(1)
-                        .is_some_and(|index| *end <= attributes[index].end);
-                let forbidden_context = if trusted_safe {
-                    !html.self_contained_expansion(*start..*end, *start..*end, &raw_ranges)
-                } else {
-                    !attribute
-                        && unsafe_ranges
-                            .iter()
-                            .any(|range| *start < range.end && range.start < *end)
-                };
-                if (interpolation || macro_context) && forbidden_context {
+                let enclosing = occurrences
+                    .iter()
+                    .rev()
+                    .find_map(|id| expansions.get(id))
+                    .map(|r| r.0..r.1);
+                let trusted_safe = occurrences.iter().any(|id| safe_consumers.contains(id));
+                if checks.forbidden(html, *start..*end, interpolation, enclosing, trusted_safe) {
                     let origin =
                         occurrences
                             .iter()
@@ -637,24 +1066,23 @@ pub fn render(
                 }
             }
         }
+        Ok(())
     }
-    let bytes = output.bytes;
-    let events = recorder.state.into_inner().events;
-    Ok(Rendered {
-        bytes,
-        implementation: IMPLEMENTATION,
-        dependencies,
-        observations: events,
-        static_branches_are_runtime_coverage: false,
-    })
 }
 fn tera_error(error: tera::Error) -> Error {
     let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(&error);
     let mut io_failure = false;
+    let mut limit = false;
+    let mut message = String::new();
     while let Some(current) = cause {
+        use std::fmt::Write as _;
+        if !message.is_empty() {
+            message.push_str(": ");
+        }
+        let _ = write!(message, "{current}");
         if let Some(native) = current.downcast_ref::<tera::Error>() {
             match &native.kind {
-                tera::ErrorKind::ResourceLimit(reason) => return Error::limit(*reason),
+                tera::ErrorKind::ResourceLimit(_) => limit = true,
                 tera::ErrorKind::Io(_) => {
                     // Keep traversing: a nested native resource failure may be
                     // wrapped in an I/O error by an admission writer.
@@ -665,14 +1093,16 @@ fn tera_error(error: tera::Error) -> Error {
         }
         cause = current.source();
     }
-    if io_failure {
+    if limit {
+        Error::limit(message)
+    } else if io_failure {
         Error::new(
             regen_core::contracts::Disposition::ProviderError,
             "render_sink",
-            error.to_string(),
+            message,
         )
     } else {
-        Error::invalid("tera", error.to_string())
+        Error::invalid("tera", message)
     }
 }
 fn escape_pointer(value: &str) -> String {
@@ -685,7 +1115,7 @@ fn navigation_pointer(value: String) -> Option<String> {
         Some(value)
     }
 }
-fn to_tera(node: &Node<'_>, cancel: &dyn Cancellation) -> Result<Value> {
+pub(crate) fn to_tera(node: &Node<'_>, cancel: &dyn Cancellation) -> Result<Value> {
     check(cancel)?;
     Ok(match &node.kind {
         Kind::Null => Value::Null,
@@ -778,6 +1208,8 @@ fn bind_origins(
     original: &Original<'_>,
     out: &mut BTreeMap<usize, ValueOrigin>,
 ) -> Result<()> {
+    #[cfg(all(test, feature = "site"))]
+    crate::site::collection_tests::COUNTS.with_borrow_mut(|n| n.origins += 1);
     out.insert(
         value as *const Value as usize,
         ValueOrigin {
@@ -806,10 +1238,37 @@ fn bind_origins(
     }
     Ok(())
 }
+/// Static template imports, includes and parents, before linking the selected closure.
+///
+/// # Errors
+/// Refuses malformed templates or exhausted parse and edge budgets.
+pub fn dependencies(
+    name: &str,
+    bytes: &[u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<String>> {
+    let text = admit(bytes, limits, cancel)?;
+    let guard = ParseBudget::new(bytes.len(), limits, cancel);
+    let template = guard.finish(tera::Template::new_bounded(
+        name,
+        None,
+        text,
+        usize::try_from(limits.units.min(limits.memory_bytes / 512)).unwrap_or(usize::MAX),
+        usize::try_from(limits.depth.saturating_mul(16)).unwrap_or(usize::MAX),
+        Some(&guard),
+        Some(&guard),
+    ))?;
+    let sources = BTreeMap::from([(name, Original::new(name, bytes)?)]);
+    let mut edges = Vec::new();
+    collect_dependencies(&template.ast, &sources, &mut edges, true, limits)?;
+    Ok(edges.into_iter().map(|edge| edge.target).collect())
+}
 fn collect_dependencies(
     nodes: &[ast::Node],
     sources: &BTreeMap<&str, Original<'_>>,
     out: &mut Vec<Dependency>,
+    discovering: bool,
     limits: &Limits,
 ) -> Result<()> {
     for node in nodes {
@@ -842,13 +1301,15 @@ fn collect_dependencies(
                     for (candidate, target) in targets.iter().enumerate() {
                         edge(target, "include", candidate, *ignore_missing)?;
                     }
-                    if !*ignore_missing
+                    if !discovering
+                        && !*ignore_missing
                         && !targets
                             .iter()
                             .any(|target| sources.contains_key(target.as_str()))
                     {
                         return Err(Error::missing(format!(
-                            "required static include has no declared candidate: {targets:?}"
+                            "{} bytes {}..{}: required static include has no declared candidate: {targets:?}",
+                            location.source, location.start, location.end
                         )));
                     }
                 }
@@ -859,9 +1320,10 @@ fn collect_dependencies(
                         "import"
                     };
                     edge(target, kind, 0, false)?;
-                    if !sources.contains_key(target.as_str()) {
+                    if !discovering && !sources.contains_key(target.as_str()) {
                         return Err(Error::missing(format!(
-                            "required static {kind} template {target:?} is outside the declared closure"
+                            "{} bytes {}..{}: required static {kind} template {target:?} is outside the declared closure",
+                            location.source, location.start, location.end
                         )));
                     }
                 }
@@ -871,26 +1333,26 @@ fn collect_dependencies(
         match node.semantic() {
             ast::Node::If(value, _) => {
                 for (_, _, body) in &value.conditions {
-                    collect_dependencies(body, sources, out, limits)?;
+                    collect_dependencies(body, sources, out, discovering, limits)?;
                 }
                 if let Some((_, body)) = &value.otherwise {
-                    collect_dependencies(body, sources, out, limits)?;
+                    collect_dependencies(body, sources, out, discovering, limits)?;
                 }
             }
             ast::Node::Forloop(_, value, _) => {
-                collect_dependencies(&value.body, sources, out, limits)?;
+                collect_dependencies(&value.body, sources, out, discovering, limits)?;
                 if let Some(body) = &value.empty_body {
-                    collect_dependencies(body, sources, out, limits)?;
+                    collect_dependencies(body, sources, out, discovering, limits)?;
                 }
             }
             ast::Node::MacroDefinition(_, value, _) => {
-                collect_dependencies(&value.body, sources, out, limits)?
+                collect_dependencies(&value.body, sources, out, discovering, limits)?;
             }
             ast::Node::Block(_, value, _) => {
-                collect_dependencies(&value.body, sources, out, limits)?
+                collect_dependencies(&value.body, sources, out, discovering, limits)?;
             }
             ast::Node::FilterSection(_, value, _) => {
-                collect_dependencies(&value.body, sources, out, limits)?
+                collect_dependencies(&value.body, sources, out, discovering, limits)?;
             }
             _ => {}
         }
@@ -964,7 +1426,7 @@ struct Arguments {
 }
 struct Recorder<'a> {
     state: RefCell<State>,
-    sources: BTreeMap<&'a str, Original<'a>>,
+    sources: &'a BTreeMap<&'a str, Original<'a>>,
     origins: BTreeMap<usize, ValueOrigin>,
     environment_origins: BTreeMap<String, ValueOrigin>,
     policy: &'a Policy,

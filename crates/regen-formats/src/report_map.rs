@@ -51,6 +51,8 @@ pub type Fields = BTreeMap<String, Selected>;
 #[derive(Debug)]
 pub struct Row {
     sarif: bool,
+    #[cfg(feature = "xml")]
+    implicit: Option<junit::Implicit>,
     pub run_index: Option<usize>,
     pub non_file_locations: usize,
     pub bytes: Range<usize>,
@@ -68,6 +70,8 @@ pub struct Report {
     pub newline_rules: Vec<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub junit_line_base: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub junit_implicit_pass: Option<&'static str>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub ignored_case_children: BTreeMap<String, usize>,
     pub format: &'static str,
@@ -401,6 +405,7 @@ impl Eval<'_> {
             column_units: Vec::new(),
             newline_rules: Vec::new(),
             junit_line_base: None,
+            junit_implicit_pass: None,
             ignored_case_children: BTreeMap::new(),
             dialect,
             rows: Vec::new(),
@@ -507,22 +512,19 @@ impl Eval<'_> {
                         }
                     }
                 }
-                #[cfg(feature = "xml")]
-                if plan.source == "junit" {
-                    if let Some(site) = self.junit_site(n, plan.junit_line_base)? {
-                        locations.push(site);
-                    } else {
-                        non_file_locations = 1;
-                    }
-                }
-                report.rows.push(Row {
+                let row = Row {
                     sarif: report.dialect == "sarif@2.1.0",
+                    #[cfg(feature = "xml")]
+                    implicit: None,
                     run_index: (plan.source == "sarif@2.1.0").then_some(index),
                     non_file_locations,
                     bytes,
                     fields,
                     locations,
-                });
+                };
+                #[cfg(feature = "xml")]
+                let row = self.junit_row(row, n, plan.junit_line_base)?;
+                report.rows.push(row);
             }
         }
         if plan.source == "sarif@2.1.0" && !self.used.is_empty() {
@@ -627,14 +629,17 @@ impl Compiled {
                 )
                 .map_err(error)?;
                 let mut ignored = BTreeMap::new();
-                let cases = junit::cases(&d, &mut eval, &mut ignored, line)
-                    .map_err(|e| e.in_phase(DiagnosticPhase::Input))?;
+                let cases =
+                    junit::cases(&d, &mut eval, &mut ignored, plan.junit_implicit_pass, line)
+                        .map_err(|e| e.in_phase(DiagnosticPhase::Input))?;
                 let base = plan
                     .junit_line_base
                     .map_or_else(|| Value::from("none"), |(base, _)| base.into());
+                let implicit_pass = plan.junit_implicit_pass.then_some("passed");
                 eval.apply(plan, Node::Junit(junit::View::Rows(&cases, raw.len())))
                     .map(|mut report| {
                         report.junit_line_base = Some(base);
+                        report.junit_implicit_pass = implicit_pass;
                         report.ignored_case_children = ignored;
                         report
                     })
@@ -711,9 +716,8 @@ mod tests {
     use super::*;
     #[test]
     fn refuses_unlocated_toml_row() -> std::result::Result<(), Box<dyn std::error::Error>> {
-        // The pinned parser locates implicit tables too. Use its span-less owned tree
-        // to exercise the same row selection without depending on a parser version.
-        let doc: toml_edit::DocumentMut = "[[a]]\nx=1".parse().unwrap();
+        // Select a row without supplying its source bytes.
+        let doc = crate::toml::Document::parse(b"[[a]]\nx=1", &Limits::bounded())?;
         let limits = MapLimits::default();
         let cancel = &regen_core::NeverCancel;
         let plan = grammar::compile(
@@ -733,7 +737,7 @@ mod tests {
             bases: BTreeMap::new(),
             lines: BTreeMap::new(),
         }
-        .apply(plan, Node::Toml(doc.as_item(), ""))
+        .apply(plan, Node::Toml(doc.root_item(), ""))
         .err()
         .ok_or("accepted a row without source bytes")?;
         assert_eq!(

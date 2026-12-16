@@ -104,6 +104,36 @@ fn disjoint_schema(schema: &Value) -> bool {
             .all(|key| schema.get(*key).is_none())
 }
 
+fn admit_object_fields(
+    schema: &Value,
+    fields: &Fields<'_>,
+    properties: Option<&serde_json::Map<String, Value>>,
+) -> Result<()> {
+    if schema
+        .get("required")
+        .and_then(Value::as_array)
+        .is_some_and(|names| {
+            names
+                .iter()
+                .any(|name| name.as_str().is_none_or(|name| !fields.contains_key(name)))
+        })
+        || fields
+            .keys()
+            .any(|key| !properties.is_some_and(|properties| properties.contains_key(key)))
+        || schema
+            .get("minProperties")
+            .and_then(Value::as_u64)
+            .is_some_and(|n| (fields.len() as u64) < n)
+        || schema
+            .get("maxProperties")
+            .and_then(Value::as_u64)
+            .is_some_and(|n| fields.len() as u64 > n)
+    {
+        return Err(protocol("schema object fields/count"));
+    }
+    Ok(())
+}
+
 impl Schemas {
     fn report_schema<'a>(
         &'a self,
@@ -204,7 +234,7 @@ impl Schemas {
                 retained,
                 cancel,
             ) {
-                Ok(()) => matches += 1,
+                Ok(_) => matches += 1,
                 Err(error) if error.disposition == Disposition::ProtocolError => (),
                 Err(error) => return Err(error),
             }
@@ -216,6 +246,37 @@ impl Schemas {
         Ok(true)
     }
 
+    /// Decode small leaves normally. A plan node or resource set can contain
+    /// the entire site's inventory; frame its closed object before visiting
+    /// the child arrays rather than materializing all their rows at once.
+    fn report_field(
+        &self,
+        selected: (&Value, &Value, u64),
+        bytes: &[u8],
+        references: &[NamedSchema],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<u64> {
+        let (root, schema, depth) = selected;
+        if bytes.len() > 65_536 && bytes.first() == Some(&b'{') {
+            let selected = self.report_schema(root, schema, references, depth)?;
+            if object_schema(selected.1) {
+                // Raw values borrow the enclosing wire. Charge this frame's
+                // owned keys and map in addition to the still-live parent.
+                let keys = bytes.len() as u64;
+                let available = (limits.memory_bytes / 2)
+                    .checked_sub(keys)
+                    .ok_or_else(|| Error::limit("nested object report storage"))?;
+                let fields = fields(bytes, (available / FIELD_STORAGE).min(limits.units))?;
+                let retained = keys + fields.len() as u64 * FIELD_STORAGE;
+                return self.report_object(selected, &fields, references, limits, retained, cancel);
+            }
+        }
+        let (value, _, count) = parse_accounted(bytes, limits)?;
+        self.validate(root, schema, &value, depth, references)?;
+        Ok(count)
+    }
+
     fn report_object(
         &self,
         selected: (&Value, &Value, u64),
@@ -224,31 +285,10 @@ impl Schemas {
         limits: &Limits,
         retained: u64,
         cancel: &dyn Cancellation,
-    ) -> Result<()> {
+    ) -> Result<u64> {
         let (root, schema, depth) = selected;
         let properties = schema.get("properties").and_then(Value::as_object);
-        if schema
-            .get("required")
-            .and_then(Value::as_array)
-            .is_some_and(|names| {
-                names
-                    .iter()
-                    .any(|name| !fields.contains_key(name.as_str().expect("schema form admitted")))
-            })
-            || fields
-                .keys()
-                .any(|key| !properties.is_some_and(|properties| properties.contains_key(key)))
-            || schema
-                .get("minProperties")
-                .and_then(Value::as_u64)
-                .is_some_and(|n| (fields.len() as u64) < n)
-            || schema
-                .get("maxProperties")
-                .and_then(Value::as_u64)
-                .is_some_and(|n| fields.len() as u64 > n)
-        {
-            return Err(protocol("schema object fields/count"));
-        }
+        admit_object_fields(schema, fields, properties)?;
         let remaining = (limits.memory_bytes / 2)
             .checked_sub(retained)
             .ok_or_else(|| Error::limit("object report retained storage"))?;
@@ -256,7 +296,7 @@ impl Schemas {
         selected.memory_bytes = remaining.saturating_mul(2);
         let mut units = 1u64;
         if units > limits.units {
-            return Err(protocol("metadata count/depth"));
+            return Err(count_depth("metadata count/depth"));
         }
         for (key, raw) in fields {
             crate::check_cancel(cancel)?;
@@ -269,11 +309,11 @@ impl Schemas {
             selected.units = limits
                 .units
                 .checked_sub(units)
-                .ok_or_else(|| protocol("metadata count/depth"))?;
+                .ok_or_else(|| count_depth("metadata count/depth"))?;
             selected.depth = limits
                 .depth
                 .checked_sub(1)
-                .ok_or_else(|| protocol("metadata count/depth"))?;
+                .ok_or_else(|| count_depth("metadata count/depth"))?;
             let count = if rowwise_array(property) && raw.get().as_bytes().first() == Some(&b'[') {
                 let rows = ArrayRows::new(raw.get().as_bytes(), &selected)?;
                 self.array_head(base, property, rows.len(), references)?;
@@ -285,44 +325,55 @@ impl Schemas {
                     .saturating_mul(2);
                 let mut count = 1u64;
                 if count > selected.units {
-                    return Err(protocol("metadata count/depth"));
+                    return Err(count_depth("metadata count/depth"));
                 }
-                for index in 0..rows.len() {
+                for (index, bytes) in rows.iter().enumerate() {
                     crate::check_cancel(cancel)?;
                     row_limits.depth = selected
                         .depth
                         .checked_sub(1)
-                        .ok_or_else(|| protocol("metadata count/depth"))?;
+                        .ok_or_else(|| count_depth("metadata count/depth"))?;
                     row_limits.units = selected
                         .units
                         .checked_sub(count)
-                        .ok_or_else(|| protocol("metadata count/depth"))?;
-                    let (value, _, nodes) =
-                        parse_accounted(rows.get(index).expect("framed row"), &row_limits)?;
+                        .ok_or_else(|| count_depth("metadata count/depth"))?;
                     let item = property
                         .get("prefixItems")
                         .and_then(Value::as_array)
                         .and_then(|items| items.get(index))
                         .or_else(|| property.get("items"));
-                    if let Some(item) = item {
-                        self.validate(base, item, &value, property_depth + 1, references)?;
-                    }
+                    let nodes = if let Some(item) = item {
+                        self.report_field(
+                            (base, item, property_depth + 1),
+                            bytes,
+                            references,
+                            &row_limits,
+                            cancel,
+                        )?
+                    } else {
+                        parse_accounted(bytes, &row_limits)?.2
+                    };
                     count = count
                         .checked_add(nodes)
-                        .ok_or_else(|| protocol("metadata count/depth"))?;
+                        .ok_or_else(|| count_depth("metadata count/depth"))?;
                 }
                 count
             } else {
-                let (value, _, count) = parse_accounted(raw.get().as_bytes(), &selected)?;
-                self.validate(base, property, &value, property_depth, references)?;
-                count
+                self.report_field(
+                    (base, property, property_depth),
+                    raw.get().as_bytes(),
+                    references,
+                    &selected,
+                    cancel,
+                )?
             };
             units = units
                 .checked_add(count)
                 .filter(|count| *count <= limits.units)
-                .ok_or_else(|| protocol("metadata count/depth"))?;
+                .ok_or_else(|| count_depth("metadata count/depth"))?;
         }
-        crate::check_cancel(cancel)
+        crate::check_cancel(cancel)?;
+        Ok(units)
     }
 }
 

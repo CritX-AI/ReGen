@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Crates and interfaces
 
-> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Install ReGen and convert a file](../start.md).
+> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-**Use this page to:** find the crate that owns an interface, what it exposes and needs, and which crates the `regen` executable links.
-
-Read from each crate's `Cargo.toml` and `src/lib.rs`. Ownership rules and integration order: [Architecture and integration](architecture.md). Features and builds: [Feature sets and builds](features.md). The same crates seen from a task: [Architecture: crates and data flow](../architecture.md); purpose, quickstart and use of each: [Crates](../crates.md).
+Choose a crate by the interface your application calls. For example, `regen-state` evaluates a model, while `regen-host` commits a change to a store. If you only need the `regen` program, install `regen-cli` with `cargo install --locked regen-cli` or choose a [prebuilt executable](../start.md#install).
 
 ## The workspace
+
+Follow the arrows from a caller to its dependencies. Dashed arrows require a feature. Open a crate to see its interfaces; the [dependency table](#dependencies-between-crates) includes direct edges omitted from the overview. For a task-oriented example, see [Architecture: crates and data flow](../architecture.md).
 
 ```regen-diagram
 {
@@ -19,18 +19,18 @@ Read from each crate's `Cargo.toml` and `src/lib.rs`. Ownership rules and integr
   "views": [
     {
       "id": "workspace",
-      "title": "Ten crates in three sets",
-      "description": "An arrow reads depends on. Dashed: only with a feature. An arrow is drawn where no longer path already implies it.",
+      "title": "Ten registry crates in three sets",
+      "description": "An arrow reads depends on. Dashed: only with a feature. The overview omits some transitive paths.",
       "layout": {"kind":"architecture","direction":"down","groups":[
         {"id":"linked","label":"Linked into regen","description":"The crates the regen executable is built from."},
-        {"id":"embed","label":"Libraries you embed","description":"Never linked into regen."},
+        {"id":"embed","label":"State and storage","description":"The site feature selects regen-state. Applications can add regen-host for storage."},
         {"id":"ext","label":"Extensions","description":"Leaf crates under extensions/."}
       ]},
       "size": "fit",
       "nodes": [
         {"id":"cli","label":"regen-cli","technical":"the regen executable","group":"linked","focal":true,"child":"cli","description":"Parses the command line, selects features and composes the crates below. It adds commands and no library semantics."},
         {"id":"dev","label":"regen-dev","technical":"watch and preview","group":"linked","child":"dev","description":"Watches named sources, admits complete generations and serves them read-only on a loopback address."},
-        {"id":"render","label":"regen-render","technical":"templates, sites, diagrams","group":"linked","child":"render","description":"Tera templates, HTML, site composition, diagrams, graphs and the coverage explorer, each behind a feature. Linked when regen is built with site, graph, diagram or documentation."},
+        {"id":"render","label":"regen-render","technical":"templates, sites, diagrams","group":"linked","child":"render","description":"Tera templates, HTML, site composition, diagrams, graphs and the coverage explorer, each behind a feature. Used by site rendering, graph and diagram output, HTML conversion, highlighting and fonts."},
         {"id":"build","label":"regen-build","technical":"evaluate and install","group":"linked","child":"build","description":"The provider registry and evaluator, staged installation and recovery, assurance experiments, executable adapters."},
         {"id":"formats","label":"regen-formats","technical":"parsers, writers, metrics","group":"linked","child":"formats","description":"Source-bound JSON, JSON Lines, YAML, TOML, front matter, CSV, CommonMark and HTML, XML and XHTML, and requirements formats, the checked conversions, rule tables, format models and transformation metrics."},
         {"id":"core","label":"regen-core","technical":"identities and contracts","group":"linked","child":"core","description":"Byte identities, frozen borrowed contracts, limits, the provider trait and the embedded schemas. Every crate depends on it."},
@@ -40,8 +40,9 @@ Read from each crate's `Cargo.toml` and `src/lib.rs`. Ownership rules and integr
       ],
       "edges": [
         {"id":"cli-dev","from":"cli","to":"dev","relation":"dependency"},
-        {"id":"cli-render","from":"cli","to":"render","relation":"dependency","optional":true,"description":"With site, graph, diagram or documentation."},
-        {"id":"cli-formats","from":"cli","to":"formats","relation":"dependency"},
+        {"id":"cli-render","from":"cli","to":"render","relation":"dependency","optional":true,"description":"With site, graph, diagram, html-convert, highlight or fonts."},
+        {"id":"cli-state","from":"cli","to":"state","relation":"dependency","optional":true,"description":"With site, including the default build."},
+        {"id":"cli-db","from":"cli","to":"extensions","relation":"dependency","optional":true,"description":"The sql feature selects regen-db only."},
         {"id":"dev-build","from":"dev","to":"build","relation":"dependency"},
         {"id":"build-core","from":"build","to":"core","relation":"dependency"},
         {"id":"build-formats","from":"build","to":"formats","relation":"dependency","optional":true,"description":"With the json feature, which regen-cli always selects."},
@@ -55,7 +56,7 @@ Read from each crate's `Cargo.toml` and `src/lib.rs`. Ownership rules and integr
     {
       "id": "extensions",
       "title": "The two extension crates",
-      "description": "Each also depends on regen-core. None is linked into regen.",
+      "description": "Both depend on regen-core. The sql feature links regen-db into regen.",
       "layout": {"kind":"architecture","direction":"down","groups":[
         {"id":"ext","label":"Extensions"},
         {"id":"base","label":"Workspace crates they use"}
@@ -169,7 +170,7 @@ Read from each crate's `Cargo.toml` and `src/lib.rs`. Ownership rules and integr
         {"id":"template","label":"Tera, observed","technical":"template::render","group":"profiles","description":"Profile Tera, feature tera. The vendored Tera reports which expression read which value at its own parser and call stack."},
         {"id":"html","label":"Parse and compare HTML","technical":"html::parse","group":"profiles","description":"Profile Html, feature html. The vendored html5ever tokenizer and tree builder with a ledger of original source positions; compare and minify work on its tree. html::validate gives the same verdict without the ledger, for format validators."},
         {"id":"site","label":"Compose a site","technical":"site::render","group":"composed","focal":true,"description":"Feature site, which selects html and tera. plan_outputs declares every page, then render writes them: routes, languages, navigation and copied files."},
-        {"id":"diagram","label":"Draw diagrams","technical":"diagram::render","group":"composed","description":"Feature diagram. decode and validate admit a book; render gives the standalone products and render_fragment a figure for a page."},
+        {"id":"diagram","label":"Draw diagrams","technical":"diagram::render","group":"composed","description":"With the diagram feature, decode and validate check the diagram. Use render for standalone output or render_fragment for a figure on a page."},
         {"id":"showcase","label":"Showcase and explorer","technical":"showcase, explorer","group":"composed","description":"Feature diagram. showcase::render_fragment shows computed artifacts; explorer::from_records fills the coverage scene from a trace and metrics."},
         {"id":"graph","label":"Present a graph","technical":"graph::render","group":"composed","description":"Feature graph. HTML and SVG for supplied regen.graph/1 data."},
         {"id":"exploration","label":"Stories and scenes","technical":"exploration","group":"composed","description":"Feature exploration. exploration::render_fragment gives a read-only guided story for a documentation page."}
@@ -322,7 +323,9 @@ Read from each crate's `Cargo.toml` and `src/lib.rs`. Ownership rules and integr
 }
 ```
 
-## Linked into regen, or embedded by you
+### Linked into regen, or embedded by you
+
+Use [Feature sets and builds](features.md) to identify the features your command needs. A standalone helper can participate in a build without becoming a dependency of the executable.
 
 | Crate | In the `regen` executable | Target |
 | --- | --- | --- |
@@ -330,68 +333,69 @@ Read from each crate's `Cargo.toml` and `src/lib.rs`. Ownership rules and integr
 | `regen-formats` | Always, with `json`; each further format by feature | Library |
 | `regen-build` | Always, with `json`; `executable` by feature | Library |
 | `regen-dev` | Always, with `editor`; `refresh`, `http` and `inspection` by feature | Library |
-| `regen-render` | With `site`, `graph`, `diagram` or `documentation`: in the default build | Library |
+| `regen-render` | With `site` (default), `graph`, `diagram`, `html-convert`, `highlight` or `fonts` | Library |
 | `regen-cli` | Is the executable | Binary `regen` |
-| `regen-state` | Never | Library, also built as a WebAssembly module (`rlib`, `cdylib`) |
+| `regen-state` | With `site` (default) | Library, also built as a WebAssembly module (`rlib`, `cdylib`) |
 | `regen-host` | Never | Library |
 | `regen-assets` | Never | Library |
-| `regen-db` | Never | Library |
+| `regen-db` | With `sql` | Library |
+| `regen-site-images` | Never | Standalone helper binary and library, built from a checkout |
 
 `cargo tree --offline --locked -e normal -p regen-cli` lists the closure of a build; add `--no-default-features` or `--features NAMES` for another one.
 
-## Vendored forks
+### Vendored forks
 
-These packages sit outside the workspace and are published with its ten product crates.
+These forks sit outside the workspace. The ten publishable crates use the versions listed below.
 
 | Package | Version | Selected by |
 | --- | --- | --- |
-| `regen-vendor-granit-parser` | `2.0.0-regen.2` | `regen-formats/yaml` |
-| `regen-vendor-serde-saphyr` | `2.0.0-regen.1` | `regen-formats/yaml` |
-| `regen-vendor-html5ever` | `0.40.1-regen.1` | `regen-render/html` via html5ever |
-| `regen-vendor-markup5ever` | `0.40.0-regen.1` | `regen-render/html` via html5ever |
-| `regen-vendor-pest` | `2.9.4-regen.1` | `regen-render/tera` via Tera |
-| `regen-vendor-pest-derive` | `2.9.4-regen.1` | `regen-render/tera` via Tera |
-| `regen-vendor-pest-generator` | `2.9.4-regen.1` | `regen-render/tera` via Tera |
-| `regen-vendor-pest-meta` | `2.9.4-regen.1` | `regen-render/tera` via Tera |
-| `regen-vendor-tera` | `1.20.1-regen.2` | `regen-render/tera` via Tera |
+| `regen-vendor-granit-parser` | `2.0.0-regen.3` | `regen-formats/yaml` |
+| `regen-vendor-serde-saphyr` | `2.0.0-regen.2` | `regen-formats/yaml` |
+| `regen-vendor-html5ever` | `0.40.1-regen.2` | `regen-render/html` via html5ever |
+| `regen-vendor-markup5ever` | `0.40.0-regen.2` | `regen-render/html` via html5ever |
+| `regen-vendor-pest` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
+| `regen-vendor-pest-derive` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
+| `regen-vendor-pest-generator` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
+| `regen-vendor-pest-meta` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
+| `regen-vendor-tera` | `1.20.1-regen.3` | `regen-render/tera` via Tera |
 
-`extensions/regen-browser` is a Node browser-observation adapter, not a Rust crate. See the [release notes](../release.md).
+`regen-site-images` and its two forks, `regen-vendor-image` and `regen-vendor-zune-jpeg`, are built from the checkout only. See the [site image helper](../../providers/site-images/README.md).
+
+The [browser observation adapter](../../extensions/regen-browser/README.md) runs on Node, not as a Rust crate. It is separate from the [browser inspector for VSCodium](../edit-from-browser.md).
 
 ## Dependencies between crates
 
-Direct dependencies from the manifests; development dependencies are left out. The diagram draws the reduced form of this table.
+Each row lists the direct dependencies in a crate's manifest, excluding development dependencies. Read **Used by** to find callers affected by a change. Workspace dependents take every crate with `default-features = false`.
 
 | Crate | Always depends on | With a feature | Used by |
 | --- | --- | --- | --- |
 | `regen-core` | No ReGen crate | None | Every crate |
 | `regen-formats` | core | None | build (`json`), render, dev (`editor`, `inspection`, `ordinary`), cli, state, host, assets, db (`source-extraction`) |
 | `regen-build` | core | formats (`json`) | dev, cli, assets (`native`) |
-| `regen-render` | core, formats | None | cli (`site`, `graph`, `diagram`), state (`four-part`, `diagram-palette`) |
+| `regen-render` | core, formats | None | cli (`site`, `graph`, `diagram`, `html-convert`, `highlight`, `fonts`), state (`four-part`, `diagram-palette`) |
 | `regen-dev` | core, build | formats (`editor`, `inspection`, `ordinary`) | cli |
-| `regen-cli` | core, formats, build, dev | render | Nothing |
-| `regen-state` | core, formats | render (`four-part`, `diagram-palette`) | host |
+| `regen-cli` | core, formats, build, dev | render, state (`site`), db (`sql`) | Nothing |
+| `regen-state` | core, formats | render (`four-part`, `diagram-palette`) | host, cli (`site`) |
 | `regen-host` | core, state, formats | None | None |
 | `regen-assets` | core, formats | build (`native`) | None |
-| `regen-db` | core | formats (`source-extraction`) | Nothing |
-
-Workspace dependents take every crate with `default-features = false`.
+| `regen-db` | core | formats (`source-extraction`) | cli (`sql`) |
 
 ## Crate by crate
 
-Each table names what another crate or an integrator calls. The linked page is the crate's own guide and is not repeated here.
+The tables pair the entry points in each crate's `src/lib.rs` or executable with the features in its `Cargo.toml`, the contracts it owns and the tests that exercise them. See [Crates](../crates.md) for quickstarts and [Architecture and integration](architecture.md) for ownership and integration order.
 
-### regen-core
+### `regen-core`
 
 | | |
 | --- | --- |
 | Role | Byte identities and the frozen contracts every crate shares |
 | Call | `sha256`, `StreamHasher`; `ArtifactStorage::{capture, verify}`, `BindingStorage`; traits `OperationProvider`, `ArtifactReader`, `OutputSink`, `Cancellation`; `InvocationContext`, `BorrowedReader`, `BoundedBytes`, `ByteLedger`; `Limits::{bounded, validate}`; `coordinates`; modules `contracts`, `graph`, `capacity`, `unit_identity` |
-| Owns | `crates/regen-core/contracts/`: `common.schema.json`, `profiles.json`, `empty-inventories.schema.json`, the two compact carrier schemas, and the schemas `transformation-metrics.schema.json` and `element-trace.schema.json`, each compiled in as `*_BYTES` |
+| Owns | `crates/regen-core/contracts/`: `common.schema.json` (`common:1`) and `common-v2.schema.json` (`common:2`), `profiles.json`, `empty-inventories.schema.json`, the compact carrier schemas, `transformation-metrics.schema.json` and `element-trace.schema.json` |
 | Features | None |
 | Tests | `crates/regen-core/tests/`: `graph.rs`, `limits.rs`, `measure_contracts.rs` |
-| Page | [regen-core](../../crates/regen-core/README.md) |
+| Page | [`regen-core`](../../crates/regen-core/README.md) |
 
-### regen-formats
+### `regen-formats`
 
 | | |
 | --- | --- |
@@ -400,9 +404,9 @@ Each table names what another crate or an integrator calls. The linked page is t
 | Owns | `crates/regen-formats/contracts/`: `config`, `results`, `conversion` and `loss` schemas, `commonmark-html-policy.json`, `csv-profile.json` (`csv-rfc4180-header-utf8`), `html-profile.json` (`whatwg-html-body-fragment-utf8-noscript`), `xml-profiles.json` (`xml10-ns10-utf8` and `xhtml10-entities-utf8`), `requirements/sysml-api-profile.json` (`sysml20-api-20250201-elements`), and the measuring inputs `adapter-rules`, `format-model`, `measure-cases`, `element-list`, `rule-trace`; `requirements/` holds the requirements contracts |
 | Features | One per format: [format features](features.md#regen-formats) |
 | Tests | `crates/regen-formats/tests/`: per-format regressions, `profiles.rs`, `measure.rs`, `measure_pairs.rs`, `upstream.rs` against the pinned suites, `upstream_pins.rs`; unit tests beside `rules.rs` and `model.rs` hold tables and models to the code |
-| Page | [regen-formats](../../crates/regen-formats/README.md); profiles and conversions: [Format profiles and providers](formats.md) |
+| Page | [`regen-formats`](../../crates/regen-formats/README.md); profiles and conversions: [Format profiles and providers](formats.md) |
 
-### regen-build
+### `regen-build`
 
 | | |
 | --- | --- |
@@ -411,9 +415,9 @@ Each table names what another crate or an integrator calls. The linked page is t
 | Owns | No schema directory: plans, declarations and reports use the `regen-core` common schema. Defined in code: the installation journal `regen.installation/2`, the registration `regen.local-executable/2` |
 | Features | `json`, `executable`: [features](features.md#regen-build) |
 | Tests | `crates/regen-build/tests/`: `dag.rs`, `baseline.rs`, `compiled.rs`, `assurance*.rs`, `executable.rs` with its Python fixtures, `verification.rs`, `native_memory.rs` |
-| Page | [regen-build](../../crates/regen-build/README.md); [Operations](operations.md), [Installation and recovery](installation.md), [Assurance experiments](assurance.md), [Executable adapters](adapters.md) |
+| Page | [`regen-build`](../../crates/regen-build/README.md); [Operations](operations.md), [Installation and recovery](installation.md), [Assurance experiments](assurance.md), [Executable adapters](adapters.md) |
 
-### regen-render
+### `regen-render`
 
 | | |
 | --- | --- |
@@ -422,9 +426,9 @@ Each table names what another crate or an integrator calls. The linked page is t
 | Owns | `crates/regen-render/contracts/`: `config`, `results`, `escaping`, `domain` and the HTML policy schemas; `site*.schema.json`; `diagram*.schema.json` with the palette contracts; `graph*.schema.json`; `exploration.schema.json`; `glossary.schema.json`; `viewport-context`, `static-showcase` and `coverage-scene` schemas |
 | Features | `html`, `tera`, `site`, `graph`, `diagram`, `exploration`, `terms`, `review`: [features](features.md#regen-render) |
 | Tests | `crates/regen-render/tests/`: HTML, template, site and graph regressions, the upstream html5lib, Tera and CommonMark suites, and browser checks in `*.browser.mjs`; unit tests in `src/diagram/tests.rs` |
-| Page | [regen-render](../../crates/regen-render/README.md); [Diagram contract](diagrams.md), [Exploration contract](exploration.md), [Glossaries and term help](glossary.md) |
+| Page | [`regen-render`](../../crates/regen-render/README.md); [Diagram contract](diagrams.md), [Exploration contract](exploration.md), [Glossaries and term help](glossary.md) |
 
-### regen-dev
+### `regen-dev`
 
 | | |
 | --- | --- |
@@ -433,20 +437,20 @@ Each table names what another crate or an integrator calls. The linked page is t
 | Owns | The status document at `/__regen/status.json` |
 | Features | `refresh`, `http`, `inspection`, `editor`, `ordinary`: [features](features.md#regen-dev). The watch loop that drives `OrdinaryBuilder` is an executable example (`--features ordinary --example ordinary`), not a library function. |
 | Tests | `crates/regen-dev/tests/`: `behavior.rs`, `ordinary.rs`, `client.test.cjs`; unit tests in `src/*_tests.rs` |
-| Page | [regen-dev](../../crates/regen-dev/README.md) |
+| Page | [`regen-dev`](../../crates/regen-dev/README.md) |
 
-### regen-cli
+### `regen-cli`
 
 | | |
 | --- | --- |
 | Role | The executable `regen`: feature selection and composition of the crates above. No library target |
 | Call | The commands in the [CLI contract](cli.md); `regen mcp`, in the default build: [Commands, MCP tools and skills](interfaces.md) |
 | Owns | `crates/regen-cli/contracts/mcp/`: the ten closed tool input schemas; `crates/regen-cli/starters/`: the site and report starter projects that `regen init` writes |
-| Features | The product features: [the regen executable](features.md#the-regen-executable) |
+| Features | The product features: [the `regen` executable](features.md#the-regen-executable) |
 | Tests | `crates/regen-cli/tests/`: `simple.rs`, `formats.rs`, `measure.rs`, `measure_candidate.rs`, `compact_records.rs`, `capabilities.rs`, `views.rs`, `trace_chain.rs`, `mcp.rs`, `mcp_parity.rs`, `skills.rs`, `site.rs`, `projects.rs`, `graph.rs`, `offline.rs`; unit tests in `src/*_tests.rs` |
-| Page | [regen-cli](../../crates/regen-cli/README.md) |
+| Page | [`regen-cli`](../../crates/regen-cli/README.md) |
 
-### regen-state
+### `regen-state`
 
 | | |
 | --- | --- |
@@ -455,9 +459,9 @@ Each table names what another crate or an integrator calls. The linked page is t
 | Owns | `crates/regen-state/contracts/`: `state`, `command`, `projection`, `snapshot` and `model-capacity` schemas, `model.json`, `numeric.json`, and one set each under `logo/`, `four-part/` and `diagram-palette/` |
 | Features | `builtin-model-wasm` (default), `model-capacity-large`, `browser-host`, `four-part`, `diagram-palette`: [features](features.md#regen-state) |
 | Tests | `crates/regen-state/tests/`: `model.rs`, `boundaries.rs`, `logo.rs`, `four_part*.rs`, `diagram_palette.rs`, and the browser runners `browser.test.mjs`, `capacity_profiles.mjs` |
-| Page | [regen-state](../../crates/regen-state/README.md) |
+| Page | [`regen-state`](../../crates/regen-state/README.md) |
 
-### regen-host
+### `regen-host`
 
 | | |
 | --- | --- |
@@ -466,9 +470,9 @@ Each table names what another crate or an integrator calls. The linked page is t
 | Owns | No schema directory: it stores the frozen `regen-state` wire inside a closed storage envelope (`storage::Stored`) |
 | Features | `yaml`, `sqlite`: [features](features.md#regen-host) |
 | Tests | `crates/regen-host/tests/`: `current_state.rs`, `engine.rs` |
-| Page | [regen-host](../../crates/regen-host/README.md) |
+| Page | [`regen-host`](../../crates/regen-host/README.md) |
 
-### regen-assets
+### `regen-assets`
 
 | | |
 | --- | --- |
@@ -477,9 +481,9 @@ Each table names what another crate or an integrator calls. The linked page is t
 | Owns | `extensions/regen-assets/contracts/`: `config.schema.json`, `result.schema.json`, `source-loss.json` |
 | Features | `native`: [features](features.md#extensions) |
 | Tests | `extensions/regen-assets/tests/`: `inventory.rs`, `provider.rs`, `ordinary_host.rs`, `native.rs`, `upstream_native.rs`, `upstream_pins.rs`; `conformance/` holds the grammar seeds |
-| Page | [regen-assets](../../extensions/regen-assets/README.md) |
+| Page | [`regen-assets`](../../extensions/regen-assets/README.md) |
 
-### regen-db
+### `regen-db`
 
 | | |
 | --- | --- |
@@ -488,10 +492,10 @@ Each table names what another crate or an integrator calls. The linked page is t
 | Owns | `extensions/regen-db/contracts/`: `config`, `result` and `validator-config` schemas, `profiles.json`, `codec-spec.md`. The wire shapes are the `Db*` definitions of the `regen-core` common schema |
 | Features | `common-relational`, `source-extraction`: [features](features.md#extensions) |
 | Tests | `extensions/regen-db/tests/`: `codec.rs`, `policy.rs`, `provider.rs` |
-| Page | [regen-db](../../extensions/regen-db/README.md) |
+| Page | [`regen-db`](../../extensions/regen-db/README.md) |
 
 ## Add a crate or a format
 
-- A new format is a feature and a module of `regen-formats`, a variant of `Profile`, a row in [format features](features.md#regen-formats) and a row in [profiles](formats.md#profiles). Its provider registers in the existing `ProviderRegistry`.
-- A new capability with its own dependencies is a leaf crate that depends on `regen-core` and takes part through `OperationProvider`. The executable links it only behind a feature of `regen-cli`.
-- No crate adds a second registry, evaluator or installer: [integration order](architecture.md#integration-order).
+For a new format, add a feature and module to `regen-formats` and a variant to `Profile`. Document the selection in [format features](features.md#regen-formats) and the contract in [profiles](formats.md#profiles). Register the provider in the existing `ProviderRegistry`.
+
+For a capability with its own dependencies, add a leaf crate that depends on `regen-core` and implements `OperationProvider`. Link it into the executable only through a `regen-cli` feature. Follow the [integration order](architecture.md#integration-order) to reuse the registry, evaluator and installer.

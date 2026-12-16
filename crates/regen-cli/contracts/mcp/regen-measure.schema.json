@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:regen:cli:mcp:regen-measure:2",
+  "$id": "urn:regen:cli:mcp:regen-measure:3",
   "title": "Measure one transformation",
   "description": "Count coverage, fidelity, loss, rules fired, round trip and agreement by denominator, basis, scope and checker. Run the conversion or measure a supplied candidate. Unreadable formats need declared element lists. On refusal, metrics holds the stopped record.",
   "type": "object",
@@ -81,6 +81,13 @@
     "loss": {
       "$ref": "#/$defs/artifact"
     },
+    "evidence": {
+      "enum": [
+        "none",
+        "summary",
+        "complete"
+      ]
+    },
     "capacity": {
       "enum": [
         "bounded",
@@ -88,10 +95,8 @@
       ]
     },
     "records": {
-      "enum": [
-        "auto",
-        "compact"
-      ]
+      "type": "string",
+      "maxLength": 32
     },
     "conversion": {
       "type": "string",

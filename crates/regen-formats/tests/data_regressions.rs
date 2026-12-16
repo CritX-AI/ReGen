@@ -2,11 +2,56 @@
 //! Original consumer regressions; no retained corpus or generated oracle.
 #![cfg(feature = "json")]
 mod common;
-#[cfg(any(feature = "yaml", feature = "toml"))]
 use regen_core::NeverCancel;
 use regen_core::contracts::*;
 #[cfg(any(feature = "yaml", feature = "toml"))]
 use regen_formats::{Profile, compare, serialize};
+
+#[test]
+fn cancellation_interrupts_a_long_number_before_its_trailing_syntax_error() {
+    struct CancelAfter(std::cell::Cell<u64>);
+    impl regen_core::Cancellation for CancelAfter {
+        fn is_cancelled(&self) -> bool {
+            self.0.set(self.0.get() + 1);
+            self.0.get() > 32
+        }
+    }
+    let number = format!("{}e", "1".repeat(200_000));
+    let result = regen_formats::json::check(
+        number.as_bytes(),
+        &Limits::bounded(),
+        &CancelAfter(0.into()),
+    );
+    assert!(matches!(result, Err(e) if e.disposition == Disposition::Cancelled));
+}
+
+/// Grammar parity does not imply identical admission for a retained tree and a streaming writer.
+#[test]
+fn json_normalization_shares_storage_with_decoded_text() -> regen_core::Result<()> {
+    use regen_formats::json::Document;
+    let limits = Limits {
+        memory_bytes: 12_500,
+        ..Limits::bounded()
+    };
+    let escaped = format!("\"{}\"", "\\u0061".repeat(1_000));
+    let normalize = |text: &[u8], limits: &Limits| {
+        regen_formats::json_support::serialize(text, limits, &NeverCancel)
+    };
+    assert!(normalize(escaped.as_bytes(), &limits).is_err());
+    let small = Limits {
+        memory_bytes: 512,
+        ..limits
+    };
+    assert_eq!(normalize(b"[0]", &small)?, b"[0]");
+    assert!(Document::parse(b"[0]", &small).is_err());
+    for text in [format!("\"{}\"", "x".repeat(129)), "1".repeat(129)] {
+        assert!(matches!(normalize(text.as_bytes(), &small), Err(e) if e.message == "JSON scalar"));
+        assert!(
+            matches!(Document::parse(text.as_bytes(), &small), Err(e) if e.message == "JSON scalar")
+        );
+    }
+    Ok(())
+}
 
 #[cfg(feature = "yaml")]
 #[test]

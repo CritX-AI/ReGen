@@ -4,8 +4,26 @@ from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
 import subprocess
 
+LIBRARY = Path(__file__).resolve().parents[3]
+REPLACE = 'Use examples/transformations/measurements.py to replace the retained records and packet together.'
+
+
+def outside_library(path):
+    path = path.resolve()
+    if path == LIBRARY or LIBRARY in path.parents:
+        raise ValueError(f'Choose a directory outside {LIBRARY}. {REPLACE}')
+    return path
+
+
+def output_directory(path):
+    path = outside_library(path)
+    if path.exists() and (not path.is_dir() or any(path.iterdir())):
+        raise ValueError(f'Choose a new or empty output directory, not {path}. {REPLACE}')
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 # The reconstructed export is byte-identical to the supplier export. The next step names
 # that input explicitly, so the trace command refuses a chain that does not join there.
@@ -87,8 +105,8 @@ def documents(directory, binary, scratch, *, replay=False):
         lost = metrics['loss.units']['value']
         if (record['inputs'][0]['sha256'] != trace['layers'][i]['artifact']['sha256'] or
             record['output']['sha256'] != trace['layers'][i+1]['artifact']['sha256'] or
-            next(e['sha256'] for e in step['evidence'] if e['role'] == 'dispositions') !=
-            next(e['sha256'] for e in record['evidence'] if e['role'] == 'dispositions') or
+            # A 2.1 trace (regen.element-trace/2) leaves the records it read to the run's record.
+            backing(step) not in (None, backing(record)) or
             lost != step['totals']['ended'] or lost != sum(end['count'] for end in step['ends']) or
             carried != share['value'] or carried + lost != units):
             raise ValueError(f'{path}: the measurement and the trace disagree')
@@ -136,24 +154,53 @@ def documents(directory, binary, scratch, *, replay=False):
                           source=trace['layers'][i]['label'], target=caption, unit='units', rules=rules))
     def encode(value):
         return (json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n').encode()
+    trace_bytes = None
     if replay:
-        # The provenance sidecars bind the executable. Compare all their other fields
-        # across builds, and compare the manifest with the digest of the retained trace.
-        retained = json.loads((directory / 'showcase-trace.json').read_bytes())
-        for actual, kept in matching_rows(trace['steps'], retained['steps']):
-            for a, b in matching_rows(actual['evidence'], kept['evidence']):
-                if a['role'] == b['role'] == 'provenance':
-                    a['sha256'] = b['sha256']
-    trace_bytes = encode(trace)
+        retained_bytes = (directory / 'showcase-trace.json').read_bytes()
+        retained = json.loads(retained_bytes)
+        if retained['format'] == 'regen.element-trace/1' and trace['format'] == 'regen.element-trace/2':
+            # A 2.1 trace is the retained 2.0 trace without the format records its steps were read from,
+            # which the run's record keeps instead: compare it with that form, and keep the retained file.
+            expected = dict(retained, format='regen.element-trace/2', steps=[
+                dict(step, evidence=[e for e in step['evidence'] if e['role'] not in ('dispositions', 'provenance', 'inventory')])
+                for step in retained['steps']])
+            if trace != expected:
+                raise ValueError(f'{directory.name}: the trace differs from the retained one')
+            trace_bytes = retained_bytes
+        else:
+            # The provenance sidecars bind the executable. Compare all their other fields
+            # across builds, and compare the manifest with the digest of the retained trace.
+            for actual, kept in matching_rows(trace['steps'], retained['steps']):
+                for a, b in matching_rows(actual['evidence'], kept['evidence']):
+                    if a['role'] == b['role'] == 'provenance':
+                        a['sha256'] = b['sha256']
+    trace_bytes = trace_bytes or encode(trace)
     artifact('element-trace', 'Element trace', 'showcase-trace.json', 'trace', 'application/json', trace_bytes)
     manifest = dict(format='regen.static-showcase/1', title=title, summary=trace['summary'], artifacts=artifacts,
                     relations=relations, views=views, explore={'trace':'element-trace'}, notes=[])
     return {'showcase-trace.json': trace_bytes, 'showcase.json': encode(manifest)}
 
 
-def format_chain(library, project, binary, scratch, *, write=False):
+def retain_record(source, destination):
+    record = source / 'regen-metrics.json'
+    destination.mkdir(parents=True, exist_ok=True)
+    if json.loads(record.read_bytes()).get('format') == 'regen.transformation-metrics/2':
+        # A 2.1 record names no format record beside it: its complete record keeps them, and is kept instead.
+        shutil.copyfile(source / 'regen-evidence.zip', destination / 'regen-evidence.zip')
+        shutil.copyfile(record, destination / record.name)
+        return
+    for item in json.loads(record.read_bytes())['evidence']:
+        name = item['id']
+        if Path(name).name != name or name in ('', '.', '..'):
+            raise ValueError(f'{record}: expected a sibling file, got {name!r}')
+        shutil.copyfile(source / name, destination / name)
+    shutil.copyfile(record, destination / record.name)
+
+
+def format_chain(library, project, binary, scratch, *, output=None):
     """Measure both directions. On replay, compare the output files, measurements and drawn chain."""
-    directory = library / 'showcases' / project
+    write = output is not None
+    directory = (output if write else library) / 'showcases' / project
     _, source, _, steps = CHAINS[project]
     scratch.mkdir()
 
@@ -171,9 +218,12 @@ def format_chain(library, project, binary, scratch, *, write=False):
         # HTML to CommonMark can run as the return step but declares no inverse of its own.
         inverse = [] if file_format(source) == 'html' else ['--inverse']
         subprocess.run([str(binary), 'measure', '--from', file_format(source), '--to', file_format(target),
-                        '--input', source, '--output', measured, '--destination', target, *inverse, '--trace'],
+                        '--input', source, '--output', measured, '--destination', target, *inverse, '--trace',
+                        '--evidence', 'complete'],
                        cwd=scratch, check=True, timeout=60)
-        data = (scratch / measured / target).read_bytes()
+        # A measurement installs its records; its complete record keeps the converted file.
+        data = subprocess.run([str(binary), 'evidence', 'read', f'{measured}/regen-evidence.zip', f'forward/{target}'],
+                              cwd=scratch, check=True, timeout=60, capture_output=True).stdout
         if measured == 'forward' and data != (library / 'expected' / target).read_bytes():
             raise ValueError(f'{project}: forward conversion differs from the example')
         if project == 'xml' and measured == 'return' and data != (library / 'expected/note.xml').read_bytes():
@@ -181,7 +231,7 @@ def format_chain(library, project, binary, scratch, *, write=False):
         keep(target, data)
         path = Path(measured) / 'regen-metrics.json'
         if write:
-            keep(path, (scratch / path).read_bytes())
+            retain_record(scratch / measured, directory / measured)
         else:
             actual, retained = (json.loads((root / path).read_bytes()) for root in (scratch, directory))
             if not same_measurement(actual, retained):
@@ -191,7 +241,26 @@ def format_chain(library, project, binary, scratch, *, write=False):
         keep(name, data)
 
 
+def product(record):
+    """A retained 2.0 record (regen.transformation-metrics/1) in the form 2.1 delivers (/2): the same transformation
+    without the executable, the evidence of the format records the numbers were read from and their retained size."""
+    if record.get('format') != 'regen.transformation-metrics/1':
+        return record
+    record = dict(record, format='regen.transformation-metrics/2')
+    record.pop('implementation', None)
+    record['evidence'] = [item for item in record['evidence'] if item['role'] not in ('dispositions', 'provenance', 'inventory')]
+    record['metrics'] = [metric for metric in record['metrics'] if metric['id'] != 'size.record_bytes']
+    return record
+
+
+def backing(document):
+    """The digest of the dispositions record a 2.0 record or trace step names, None where it names none."""
+    return next((e['sha256'] for e in document.get('evidence', []) if e['role'] == 'dispositions'), None)
+
+
 def same_measurement(actual, retained):
+    if actual.get('format') == 'regen.transformation-metrics/2':
+        return actual == product(retained)
     # An executable binds its own bytes, directly and through the provenance and inventory.
     if actual['implementation']['package_sha256'] != retained['implementation']['package_sha256']:
         for record in (actual, retained):
@@ -205,10 +274,14 @@ def same_measurement(actual, retained):
 if __name__ == '__main__':
     import argparse
     from tempfile import TemporaryDirectory
-    parser = argparse.ArgumentParser(description='Regenerate the CSV, XML and Markdown guide figures.')
+    parser = argparse.ArgumentParser(description='Write the CSV, XML and Markdown guide figures to a separate directory. ' + REPLACE)
     parser.add_argument('--binary', required=True, type=Path)
+    parser.add_argument('--output', required=True, type=Path, help='new or empty output directory; ' + REPLACE)
     args = parser.parse_args()
+    try:
+        output = output_directory(args.output)
+    except ValueError as error:
+        parser.error(str(error))
     with TemporaryDirectory() as tmp:
         for project in ('csv', 'xml', 'html'):
-            format_chain(Path(__file__).resolve().parents[3], project, args.binary.resolve(strict=True),
-                         Path(tmp) / project, write=True)
+            format_chain(LIBRARY, project, args.binary.resolve(strict=True), Path(tmp) / project, output=output)

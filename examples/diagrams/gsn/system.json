@@ -1,0 +1,18 @@
+{
+  "format": "critx.assurance-case/2",
+  "case": {
+    "id": "system", "title": "Temperature log", "subject": "Cold-storage temperature log",
+    "root_goal": "G1", "revision": {"number": 1, "predecessor_sha256": null},
+    "modules": [{"id": "sensor", "title": "Sensor calibration"}]
+  },
+  "nodes": [
+    {"id":"G1","kind":"goal","claim_kind":"design_goal","statement":"The temperature log identifies readings outside the storage range.","status":"supported","undeveloped":false,"uninstantiated":false},
+    {"id":"AG1","kind":"away_goal","away":{"module":"sensor","goal":"G1"},"statement":"The sensor measures the stored sample within the stated tolerance.","status":"supported","undeveloped":false,"uninstantiated":false},
+    {"id":"C1","kind":"context","statement":"The range applies to a closed cabinet.","status":"supported","undeveloped":false,"uninstantiated":false,"cites":[{"path":"../spec/range.txt","sha256":"sha256:cb8379ac2098aa165029e3938a51da0bcecfc008fd6795f401178647f96c5b34"}]}
+  ],
+  "links": [
+    {"id":"L1","kind":"supported_by","from":"G1","to":"AG1"},
+    {"id":"L2","kind":"in_context_of","from":"G1","to":"C1"}
+  ],
+  "authority_boundary": {"domain_acceptance":false,"external_authority":false}
+}

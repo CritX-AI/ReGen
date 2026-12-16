@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Plain CommonMark with every extension disabled. Frontmatter is a separately
 //! selected composition; content never selects the profile.
-use crate::source::append as append_bytes;
 use crate::source::*;
 use pulldown_cmark::{Event, Options, Parser, Tag};
 use regen_core::{Cancellation, Error, Result, contracts::*};
+use std::cell::Cell;
 use std::ops::Range;
 pub(crate) mod framing;
 mod output;
 mod references;
 mod writer;
-#[cfg(any(feature = "yaml", feature = "toml"))]
-use output::append;
-use output::{Memory, Output};
+use output::{Memory, Output, append};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Frontmatter {
@@ -50,12 +48,67 @@ pub struct Document<'a> {
     pub metadata: Option<Metadata<'a>>,
     pub events: Vec<Occurrence<'a>>,
     pub definitions: Vec<Definition>,
+    /// The bytes the parse charged and the document holds: its input, events and definitions. A writer
+    /// charges what it builds against what remains of the memory budget.
+    held: u64,
+}
+impl std::fmt::Debug for Document<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Document")
+            .field("body", &self.body)
+            .field("events", &self.events.len())
+            .field("definitions", &self.definitions.len())
+            .field("held", &self.held)
+            .finish_non_exhaustive()
+    }
 }
 impl<'a> Document<'a> {
     pub fn parse(bytes: &'a [u8], mode: Frontmatter, limits: &Limits) -> Result<Self> {
         Self::parse_with_cancel(bytes, mode, limits, &regen_core::NeverCancel)
     }
     pub fn parse_with_cancel(
+        bytes: &'a [u8],
+        mode: Frontmatter,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<Self> {
+        Self::read(bytes, mode, limits, cancel, true)
+    }
+    /// Read the document as [`Document::parse_with_cancel`] does, keeping its events where `keep` is set.
+    /// Without them it accepts and refuses the same documents for the same reasons (frontmatter, metadata,
+    /// UTF-8, nesting), holding only what the parser itself builds: what a check of the format needs.
+    fn read(
+        bytes: &'a [u8],
+        mode: Frontmatter,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        keep: bool,
+    ) -> Result<Self> {
+        let mut document = Self::header(bytes, mode, limits, cancel)?;
+        let mut budget = Budget::new(limits, cancel, document.held)?;
+        let tree = parser_tree_bytes(document.body_source);
+        budget.charge_named(tree, "CommonMark parser tree")?;
+        (document.definitions, document.events) = read_events(
+            document.body_source,
+            document.body.start,
+            keep,
+            &mut budget,
+            cancel,
+        )?;
+        budget.release(tree);
+        if keep {
+            references::collect(
+                document.body_source,
+                document.body.start,
+                &document.events,
+                &mut document.definitions,
+                &mut budget,
+            )?;
+        }
+        document.held = budget.charged();
+        Ok(document)
+    }
+    fn header(
         bytes: &'a [u8],
         mode: Frontmatter,
         limits: &Limits,
@@ -77,94 +130,26 @@ impl<'a> Document<'a> {
                 0,
             ));
         }
-        admit_input(bytes, limits, 384, cancel)?;
+        // The input is held, and nothing is reserved for it beyond its own length: each structure below is
+        // charged where it is built.
+        let budget = Budget::new(limits, cancel, bytes.len() as u64)?;
+        if let Some(ceiling) = Holding::Tree.ceilings(RunPath::Plain, limits).input {
+            ceiling.admit(bytes.len() as u64, "CommonMark input bytes")?;
+        }
         let delimiters = partition(bytes, mode)?;
         let body = delimiters
             .as_ref()
             .map_or(0..bytes.len(), |d| d.closing.end..bytes.len());
         #[cfg(any(feature = "yaml", feature = "toml"))]
-        let metadata = if let Some(delimiters) = &delimiters {
-            let data = &bytes[delimiters.metadata.clone()];
-            let result: Result<Metadata<'a>> = match mode {
-                Frontmatter::None => unreachable!(),
-                #[cfg(feature = "yaml")]
-                Frontmatter::Yaml => crate::yaml::Document::parse_with_cancel(data, limits, cancel)
-                    .map(Metadata::Yaml),
-                #[cfg(not(feature = "yaml"))]
-                Frontmatter::Yaml => Err(unsupported(
-                    "yaml_feature",
-                    "YAML frontmatter is not installed",
-                    delimiters.metadata.start,
-                )),
-                #[cfg(feature = "toml")]
-                Frontmatter::Toml => crate::toml::Document::parse_with_cancel(data, limits, cancel)
-                    .map(|document| Metadata::Toml(Box::new(document))),
-                #[cfg(not(feature = "toml"))]
-                Frontmatter::Toml => Err(unsupported(
-                    "toml_feature",
-                    "TOML frontmatter is not installed",
-                    delimiters.metadata.start,
-                )),
-            };
-            Some(result.map_err(|mut e| {
-                e.offset = e.offset.map(|n| n + delimiters.metadata.start as u64);
-                e
-            })?)
-        } else {
-            None
-        };
-        let body_source = std::str::from_utf8(&bytes[body.clone()]).map_err(|error| {
-            Error::invalid("utf8", "malformed UTF-8 in CommonMark body")
-                .at(body.start + error.valid_up_to())
-        })?;
-        let parser = Parser::new_ext(body_source, Options::empty());
-        let mut budget = Budget::new(limits, cancel, bytes.len() as u64 * 256 + 4096)?;
-        let mut definitions = Vec::new();
-        for (_, definition) in parser.reference_definitions().iter() {
-            budget.unit()?;
-            budget.push(
-                &mut definitions,
-                Definition {
-                    span: body.start + definition.span.start..body.start + definition.span.end,
-                },
-            )?;
-        }
-        // Upstream map iteration is randomized; source occurrence order is not.
-        definitions.sort_unstable_by_key(|definition| (definition.span.start, definition.span.end));
-        let mut events = Vec::new();
-        let mut depth = 0u64;
-        for (event, span) in parser.into_offset_iter() {
-            check_cancel(cancel)?;
-            match event {
-                Event::Start(_) => {
-                    depth += 1;
-                    if depth > limits.depth {
-                        return Err(Error::limit("CommonMark nesting").at(body.start + span.start));
-                    }
-                }
-                Event::End(_) => {
-                    depth = depth.checked_sub(1).ok_or_else(|| {
-                        Error::invalid("markdown_balance", "unbalanced parser event")
-                    })?
-                }
-                _ => (),
-            }
-            budget.unit()?;
-            budget.push(
-                &mut events,
-                Occurrence {
-                    event,
-                    span: body.start + span.start..body.start + span.end,
-                },
-            )?;
-        }
-        references::collect(
-            body_source,
-            body.start,
-            &events,
-            &mut definitions,
-            &mut budget,
-        )?;
+        let metadata = delimiters
+            .as_ref()
+            .map(|delimiters| read_metadata(bytes, delimiters, mode, limits, cancel))
+            .transpose()?;
+        let body_source = std::str::from_utf8(bytes.get(body.clone()).unwrap_or_default())
+            .map_err(|error| {
+                Error::invalid("utf8", "malformed UTF-8 in CommonMark body")
+                    .at(body.start + error.valid_up_to())
+            })?;
         Ok(Self {
             source: bytes,
             body_source,
@@ -172,8 +157,9 @@ impl<'a> Document<'a> {
             delimiters,
             #[cfg(any(feature = "yaml", feature = "toml"))]
             metadata,
-            events,
-            definitions,
+            events: Vec::new(),
+            definitions: Vec::new(),
+            held: budget.charged(),
         })
     }
     /// Original bytes, including independently encoded metadata. All spans address this view.
@@ -297,91 +283,42 @@ impl<'a> Document<'a> {
         cancel: &dyn Cancellation,
         mut observe: impl FnMut(&Occurrence<'_>, Range<usize>),
     ) -> Result<Vec<u8>> {
-        struct Writer<'a>(
-            &'a mut Vec<u8>,
-            u64,
-            &'a dyn Cancellation,
-            &'a std::cell::Cell<bool>,
-            &'a std::cell::Cell<usize>,
-        );
-        impl std::io::Write for Writer<'_> {
-            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                check_cancel(self.2).map_err(std::io::Error::other)?;
-                append_bytes(self.0, bytes, self.1).map_err(std::io::Error::other)?;
-                self.4.set(self.0.len());
-                if let Some(last) = bytes.last() {
-                    self.3.set(*last == b'\n');
-                }
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let mut output = Vec::new();
-        let line_end = std::cell::Cell::new(true);
-        let written = std::cell::Cell::new(0);
-        let remaining = limits
-            .memory_bytes
-            .saturating_sub(self.source.len() as u64 * 256 + 4096);
-        // The pinned renderer treats HtmlBlock as a no-op. Supply the missing
-        // block boundary from actual emitted-byte state (not a fixture ID or
-        // raw-source rewrite), including a raw block beginning a tight item.
+        let written = Cell::new(0);
         let mut events = self.events.iter();
-        let mut pending = None;
-        let mut previous: Option<(&Occurrence<'_>, usize)> = None;
-        let rendered = std::iter::from_fn(|| {
-            if let Some(event) = pending.take() {
-                return Some(event);
-            }
+        let mut previous = None;
+        let observed = std::iter::from_fn(|| {
             if let Some((occurrence, start)) = previous.take() {
                 observe(occurrence, start..written.get());
             }
             let occurrence = events.next()?;
             previous = Some((occurrence, written.get()));
-            let event = occurrence.event.clone();
-            if matches!(event, Event::Start(Tag::HtmlBlock)) && !line_end.get() {
-                pending = Some(event);
-                Some(Event::SoftBreak)
-            } else {
-                Some(event)
-            }
+            Some(Ok(occurrence.event.clone()))
         });
-        pulldown_cmark::html::write_html_io(
-            Writer(
-                &mut output,
-                limits.output_bytes.min(remaining),
-                cancel,
-                &line_end,
-                &written,
-            ),
-            rendered,
-        )
-        .map_err(|e| {
-            if cancel.is_cancelled() {
-                Error::new(
-                    Disposition::Cancelled,
-                    "cancelled",
-                    "CommonMark rendering cancelled",
-                )
-            } else {
-                Error::limit(e.to_string())
-            }
-        })?;
-        Ok(output)
+        render(observed, &written, limits, cancel, self.held)
     }
     /// Canonical CommonMark writer over parsed typed events, not source echo.
     /// References become inline links; unused definitions/trivia are declared
     /// lexical losses. Fences, code, list ordinals, HTML and Unicode remain data.
     pub fn serialize(&self, limits: &Limits, cancel: &dyn Cancellation) -> Result<Vec<u8>> {
-        let memory = Memory::new(
-            limits
-                .memory_bytes
-                .saturating_sub(self.source.len() as u64 * 256 + 4096),
-        );
+        let mut budget = Budget::new(limits, cancel, self.held)?;
+        let hints = writer::hints(self.events.iter(), &mut budget)?;
+        let memory = Memory::new(limits.memory_bytes, budget.charged());
         let mut output = Output::new(&memory);
+        self.write_header(&mut output, limits, cancel)?;
+        writer::write(self.events.iter(), &hints, &mut output, limits, cancel)?;
+        Ok(output.into_bytes())
+    }
+    fn write_header(
+        &self,
+        output: &mut Output<'_>,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<()> {
+        #[cfg(not(any(feature = "yaml", feature = "toml")))]
+        let _ = (output, limits, cancel);
         #[cfg(any(feature = "yaml", feature = "toml"))]
         if let Some(metadata) = &self.metadata {
+            let memory = output.memory;
             let mut metadata_limits = *limits;
             metadata_limits.memory_bytes = memory.remaining();
             metadata_limits.output_bytes = metadata_limits.output_bytes.min(memory.remaining() / 2);
@@ -397,20 +334,206 @@ impl<'a> Document<'a> {
                     document.serialize(&metadata_limits, cancel)?,
                 ),
             };
-            let data = Output::from_vec(data, &memory)?;
-            append(&mut output, delimiter, limits.output_bytes)?;
-            append(&mut output, b"\n", limits.output_bytes)?;
-            append(&mut output, &data, limits.output_bytes)?;
+            let data = Output::from_vec(data, memory)?;
+            append(output, delimiter, limits.output_bytes)?;
+            append(output, b"\n", limits.output_bytes)?;
+            append(output, &data, limits.output_bytes)?;
             if !data.ends_with(b"\n") {
-                append(&mut output, b"\n", limits.output_bytes)?;
+                append(output, b"\n", limits.output_bytes)?;
             }
-            append(&mut output, delimiter, limits.output_bytes)?;
-            append(&mut output, b"\n", limits.output_bytes)?;
+            append(output, delimiter, limits.output_bytes)?;
+            append(output, b"\n", limits.output_bytes)?;
         }
-        writer::write(&self.events, &mut output, limits, cancel)?;
-        Ok(output.into_bytes())
+        Ok(())
     }
 }
+fn parser(text: &str) -> Parser<'_> {
+    #[cfg(any(test, debug_assertions))]
+    PARSER_CONSTRUCTIONS.set(PARSER_CONSTRUCTIONS.get() + 1);
+    Parser::new_ext(text, Options::empty())
+}
+
+fn check_scalar(event: &Event<'_>, budget: &Budget<'_>) -> Result<()> {
+    let len = match event {
+        Event::Text(text)
+        | Event::Code(text)
+        | Event::Html(text)
+        | Event::InlineHtml(text)
+        | Event::Start(Tag::CodeBlock(pulldown_cmark::CodeBlockKind::Fenced(text))) => text.len(),
+        Event::Start(
+            Tag::Link {
+                dest_url,
+                title,
+                id,
+                ..
+            }
+            | Tag::Image {
+                dest_url,
+                title,
+                id,
+                ..
+            },
+        ) => dest_url.len().max(title.len()).max(id.len()),
+        _ => return Ok(()),
+    };
+    budget.scalar(len, "CommonMark scalar")
+}
+
+pub(crate) fn serialize(
+    bytes: &[u8],
+    mode: Frontmatter,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    let document = Document::header(bytes, mode, limits, cancel)?;
+    let mut budget = Budget::new(limits, cancel, document.held)?;
+    let text = document.body_source;
+    let start = document.body.start;
+    let tree = parser_tree_bytes(text);
+    budget.charge_named(tree, "CommonMark parser tree")?;
+    // The parser resolves references itself. Only inspection needs to recover
+    // unused and duplicate definitions. Replay the same immutable input after
+    // collecting layout decisions; the two parser trees never overlap.
+    let events = || {
+        parser(text)
+            .into_offset_iter()
+            .map(|(event, span)| Occurrence {
+                event,
+                span: start + span.start..start + span.end,
+            })
+    };
+    let hints = writer::hints(events(), &mut budget)?;
+    let memory = Memory::new(limits.memory_bytes, budget.charged());
+    let mut output = Output::new(&memory);
+    document.write_header(&mut output, limits, cancel)?;
+    writer::write(events(), &hints, &mut output, limits, cancel)?;
+    Ok(output.into_bytes())
+}
+
+pub(crate) fn render_html(
+    bytes: &[u8],
+    mode: Frontmatter,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    render_html_in(bytes, mode, bytes.len() as u64, limits, cancel)
+}
+
+/// Render with the caller's live allocations, including the input, in `held`.
+///
+/// # Errors
+/// Invalid input, cancellation or exhausted parser and output budgets.
+pub fn render_html_in(
+    bytes: &[u8],
+    mode: Frontmatter,
+    held: u64,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    let document = Document::header(bytes, mode, limits, cancel)?;
+    let start = document.body.start;
+    let text = document.body_source;
+    let mut budget = Budget::new(limits, cancel, held.max(document.held))?;
+    budget.charge_named(parser_tree_bytes(text), "CommonMark parser tree")?;
+    let held = budget.charged();
+    let mut depth = 0;
+    let events = parser(text).into_offset_iter().map(|(event, span)| {
+        if limits.unit_ceiling().is_some() {
+            budget.unit()?;
+        } else {
+            budget.cancelled()?;
+        }
+        match event {
+            Event::Start(_) => {
+                depth += 1;
+                budget
+                    .depth(depth, "CommonMark nesting")
+                    .map_err(|e| e.at(start + span.start))?;
+            }
+            Event::End(_) => depth -= 1,
+            _ => (),
+        }
+        check_scalar(&event, &budget).map_err(|e| e.at(start + span.start))?;
+        Ok(event)
+    });
+    render(events, &Cell::new(0), limits, cancel, held)
+}
+
+fn render<'a>(
+    mut events: impl Iterator<Item = Result<Event<'a>>>,
+    written: &Cell<usize>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+    held: u64,
+) -> Result<Vec<u8>> {
+    struct Writer<'a, 'b> {
+        output: &'a mut Output<'b>,
+        written: &'a Cell<usize>,
+        line_end: &'a Cell<bool>,
+        maximum: u64,
+        cancel: &'a dyn Cancellation,
+    }
+    impl std::io::Write for Writer<'_, '_> {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            check_cancel(self.cancel).map_err(std::io::Error::other)?;
+            append(self.output, bytes, self.maximum).map_err(std::io::Error::other)?;
+            self.written.set(self.output.len());
+            if let Some(last) = bytes.last() {
+                self.line_end.set(*last == b'\n');
+            }
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let memory = Memory::new(limits.memory_bytes, held);
+    let mut output = Output::new(&memory);
+    let line_end = Cell::new(true);
+    let mut failure = None;
+    let mut pending = None;
+    // The pinned renderer treats HtmlBlock as a no-op, even in a tight item.
+    let rendered = std::iter::from_fn(|| {
+        if let Some(event) = pending.take() {
+            return Some(event);
+        }
+        if failure.is_some() {
+            return None;
+        }
+        let event = match events.next()? {
+            Ok(event) => event,
+            Err(error) => {
+                failure = Some(error);
+                return None;
+            }
+        };
+        if matches!(event, Event::Start(Tag::HtmlBlock)) && !line_end.get() {
+            pending = Some(event);
+            Some(Event::SoftBreak)
+        } else {
+            Some(event)
+        }
+    });
+    pulldown_cmark::html::write_html_io(
+        Writer {
+            output: &mut output,
+            written,
+            line_end: &line_end,
+            maximum: limits.output_bytes,
+            cancel,
+        },
+        rendered,
+    )
+    .map_err(|e| {
+        e.downcast::<Error>()
+            .unwrap_or_else(|io| Error::limit(io.to_string()))
+    })?;
+    if let Some(error) = failure {
+        return Err(error);
+    }
+    Ok(output.into_bytes())
+}
+
 /// Write balanced `CommonMark` events with the same delimiter and escaping
 /// rules as the native serializer. Event spans locate malformed containers.
 ///
@@ -423,35 +546,25 @@ pub fn write_events(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
-    let mut open = Vec::new();
-    let mut budget = Budget::new(limits, cancel, 0)?;
-    for occurrence in events {
-        budget.unit()?;
-        match &occurrence.event {
-            Event::Start(tag) => {
-                if open.len() as u64 >= limits.depth {
-                    return Err(Error::limit("CommonMark nesting").at(occurrence.span.start));
-                }
-                budget.push(&mut open, tag.to_end())?;
-            }
-            Event::End(end) if open.pop() != Some(*end) => {
-                return Err(
-                    Error::invalid("markdown_balance", "mismatched closing event")
-                        .at(occurrence.span.start),
-                );
-            }
-            _ => (),
-        }
-    }
-    if !open.is_empty() {
-        return Err(Error::invalid(
-            "markdown_balance",
-            "unclosed CommonMark container",
-        ));
-    }
-    let memory = Memory::new(limits.memory_bytes);
+    write_events_in(events, limits, cancel, 0)
+}
+
+/// Write events while `held` bytes of the caller's document remain live.
+///
+/// # Errors
+/// As for [`write_events`].
+#[cfg(feature = "html-convert")]
+pub fn write_events_in(
+    events: &[Occurrence<'_>],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+    held: u64,
+) -> Result<Vec<u8>> {
+    let mut budget = Budget::new(limits, cancel, held)?;
+    let hints = writer::hints(events.iter(), &mut budget)?;
+    let memory = Memory::new(limits.memory_bytes, budget.charged());
     let mut output = Output::new(&memory);
-    writer::write(events, &mut output, limits, cancel)?;
+    writer::write(events.iter(), &hints, &mut output, limits, cancel)?;
     output.trim_gap(1);
     Ok(output.into_bytes())
 }
@@ -521,6 +634,300 @@ pub(crate) fn source_inventory<F: FnMut(&UnitRef<'_>) -> Result<()>>(
             Err(error)
         }
     }
+}
+
+/// The metadata between the frontmatter delimiters, read by the selected profile's reader.
+#[cfg(any(feature = "yaml", feature = "toml"))]
+fn read_metadata<'a>(
+    bytes: &'a [u8],
+    delimiters: &Delimiters,
+    mode: Frontmatter,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Metadata<'a>> {
+    let data = bytes.get(delimiters.metadata.clone()).unwrap_or_default();
+    let result: Result<Metadata<'a>> = match mode {
+        Frontmatter::None => unreachable!(),
+        #[cfg(feature = "yaml")]
+        Frontmatter::Yaml => {
+            crate::yaml::Document::parse_with_cancel(data, limits, cancel).map(Metadata::Yaml)
+        }
+        #[cfg(not(feature = "yaml"))]
+        Frontmatter::Yaml => Err(unsupported(
+            "yaml_feature",
+            "YAML frontmatter is not installed",
+            delimiters.metadata.start,
+        )),
+        #[cfg(feature = "toml")]
+        Frontmatter::Toml => crate::toml::Document::parse_with_cancel(data, limits, cancel)
+            .map(|document| Metadata::Toml(Box::new(document))),
+        #[cfg(not(feature = "toml"))]
+        Frontmatter::Toml => Err(unsupported(
+            "toml_feature",
+            "TOML frontmatter is not installed",
+            delimiters.metadata.start,
+        )),
+    };
+    result.map_err(|mut e| {
+        e.offset = e.offset.map(|n| n + delimiters.metadata.start as u64);
+        e
+    })
+}
+#[cfg(any(test, debug_assertions))]
+thread_local! {
+    static PARSER_CONSTRUCTIONS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Test support: parsers constructed on this thread.
+#[cfg(any(test, debug_assertions))]
+#[doc(hidden)]
+#[must_use]
+pub fn parser_constructions() -> usize {
+    PARSER_CONSTRUCTIONS.get()
+}
+
+#[cfg(test)]
+#[test]
+fn rendered_bytes_must_fit_beside_the_live_source_tree() -> Result<()> {
+    let limits = Limits::bounded().without_unit_ceiling();
+    let source = "calibration";
+    let render = |held| {
+        render_html_in(
+            source.as_bytes(),
+            Frontmatter::None,
+            held,
+            &limits,
+            &regen_core::NeverCancel,
+        )
+    };
+    let available = limits.memory_bytes - parser_tree_bytes(source) as u64;
+    assert_eq!(render(available - 64)?, b"<p>calibration</p>\n");
+    let result = render(available - 12);
+    assert!(matches!((result, take_refusal()), (Err(e), Some(r))
+        if e.code == "limit_exceeded" && e.message == r.what
+            && r.limit == "memory_bytes" && r.allowed == limits.memory_bytes
+            && r.observed > r.allowed));
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn reference_storage_is_admitted_before_constructing_the_parser() -> Result<()> {
+    let text = "[manual]: /help?lang=en&amp;section=start \"Operator's guide\"\n".repeat(40);
+    let limits = Limits {
+        memory_bytes: 60 * 1024,
+        ..Limits::bounded()
+    };
+    PARSER_CONSTRUCTIONS.set(0);
+    let refused = check(
+        text.as_bytes(),
+        Frontmatter::None,
+        &limits,
+        &regen_core::NeverCancel,
+    );
+    assert_eq!(parser_constructions(), 0);
+    assert_eq!(
+        refused.as_ref().err().map(|e| e.message.as_str()),
+        Some("CommonMark parser tree")
+    );
+    check(
+        text.as_bytes(),
+        Frontmatter::None,
+        &Limits::bounded(),
+        &regen_core::NeverCancel,
+    )?;
+    assert_eq!(parser_constructions(), 1);
+    Ok(())
+}
+
+/// Read the body's events, refusing nesting beyond the limit; where `keep` is set, keep the events and the
+/// reference definitions, each charged as it is kept.
+fn read_events<'a>(
+    body_source: &'a str,
+    start: usize,
+    keep: bool,
+    budget: &mut Budget<'_>,
+    cancel: &dyn Cancellation,
+) -> Result<(Vec<Definition>, Vec<Occurrence<'a>>)> {
+    let parser = parser(body_source);
+    let mut definitions = Vec::new();
+    if keep {
+        for (_, definition) in parser.reference_definitions().iter() {
+            budget.unit()?;
+            keep_value(
+                budget,
+                &mut definitions,
+                Definition {
+                    span: start + definition.span.start..start + definition.span.end,
+                },
+            )?;
+        }
+    }
+    // Upstream map iteration is randomized; source occurrence order is not.
+    definitions.sort_unstable_by_key(|definition| (definition.span.start, definition.span.end));
+    let mut events = Vec::new();
+    let mut depth = 0u64;
+    for (event, span) in parser.into_offset_iter() {
+        check_scalar(&event, budget).map_err(|error| error.at(start + span.start))?;
+        match event {
+            Event::Start(_) => {
+                depth += 1;
+                budget
+                    .depth(depth, "CommonMark nesting")
+                    .map_err(|error| error.at(start + span.start))?;
+            }
+            Event::End(_) => {
+                check_cancel(cancel)?;
+                depth = depth
+                    .checked_sub(1)
+                    .ok_or_else(|| Error::invalid("markdown_balance", "unbalanced parser event"))?;
+            }
+            _ => check_cancel(cancel)?,
+        }
+        budget.unit()?;
+        if keep {
+            budget.charge_named(owned_bytes(&event), "CommonMark event text")?;
+            keep_value(
+                budget,
+                &mut events,
+                Occurrence {
+                    event,
+                    span: start + span.start..start + span.end,
+                },
+            )?;
+        }
+    }
+    Ok((definitions, events))
+}
+/// Check that `bytes` is a document of the profile `mode` selects, as [`Document::parse_with_cancel`] reads it,
+/// without keeping its events: the same documents are accepted and refused, for the same reasons.
+///
+/// # Errors
+/// As [`Document::parse_with_cancel`].
+pub(crate) fn check(
+    bytes: &[u8],
+    mode: Frontmatter,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<()> {
+    Document::read(bytes, mode, limits, cancel, false).map(drop)
+}
+
+/// A bound on the bytes of the tree the parser builds for `text` before its first event, charged before it
+/// is built. A node opens only at a byte the parser treats as markup, so the bound counts those bytes, each
+/// at the most the tree was measured to hold for it (its node, the text node it ends and the unused slots
+/// of the tree's growing vector; worst measured shapes in parentheses): an inline delimiter or list
+/// marker (`*`, `_`, `&`, `\`, `[`, `]`, `<`, `!`, backtick, `-`, `+`, and `.` or `)` after a digit) 128
+/// bytes (107 for nested list markers, 92 for alternating emphasis), a line end 112 (92 for one-letter
+/// lines), and another block marker (`>`, `#`, `=`, `~`) 72 (54 for nested quotes).
+fn parser_tree_bytes(text: &str) -> usize {
+    type Text<'a> = pulldown_cmark::CowStr<'a>;
+    // pulldown-cmark's first pass reserves max(128, len/32) nodes and
+    // Allocations::new reserves 128 links, even when no event will use them.
+    // Each node has two indices, two offsets and a tagged item body (at
+    // most a u64, two flags and a discriminant, rounded up for alignment).
+    let node = 4 * size_of::<usize>() + 2 * size_of::<u64>();
+    let mut bytes = (text.len() / 32)
+        .max(128)
+        .saturating_mul(node)
+        .saturating_add(128 * size_of::<(pulldown_cmark::LinkType, Text<'_>, Text<'_>, Text<'_>)>())
+        .saturating_add(1024);
+    let mut digit = false;
+    // Reference definitions, fence info, code spans and inline HTML can own
+    // strings. Bound their content through the end of the paragraph.
+    let mut owns_text = false;
+    let mut after_lf = false;
+    for byte in text.bytes() {
+        if byte == b'\n' && after_lf {
+            owns_text = false;
+        }
+        after_lf = byte == b'\n';
+        owns_text |= matches!(byte, b'[' | b'`' | b'~' | b'<');
+        if byte == b'[' {
+            // Hash table bucket (key, definition, control byte), including
+            // vacant buckets and the old table during a doubling.
+            let bucket =
+                size_of::<(Text<'_>, Text<'_>, Option<Text<'_>>, Range<usize>, usize)>() + 1;
+            bytes = bytes.saturating_add(4 * bucket);
+        }
+        if owns_text {
+            // Each decoded byte comes from this run. Allow both input and
+            // output strings at doubled capacity plus their replacements.
+            bytes = bytes.saturating_add(6);
+        }
+        bytes = bytes.saturating_add(match byte {
+            b'*' | b'_' | b'&' | b'\\' | b'[' | b']' | b'<' | b'!' | b'`' | b'-' | b'+' => 128,
+            b'.' | b')' if digit => 128,
+            b'\n' | b'\r' => 112,
+            b'>' | b'#' | b'=' | b'~' => 72,
+            _ => 0,
+        });
+        digit = byte.is_ascii_digit();
+    }
+    bytes
+}
+
+#[cfg(test)]
+#[test]
+fn inline_html_content_counts_toward_parser_storage() {
+    assert!(
+        parser_tree_bytes("see <span title='guide'>") > parser_tree_bytes("see <span title=''>")
+    );
+}
+
+/// Bytes an event owns beyond its own slot: text the parser decoded into a string of its own.
+fn owned_bytes(event: &Event<'_>) -> usize {
+    use pulldown_cmark::CowStr;
+    let owned = |text: &CowStr<'_>| match text {
+        CowStr::Boxed(text) => text.len(),
+        _ => 0,
+    };
+    match event {
+        Event::Text(text)
+        | Event::Code(text)
+        | Event::Html(text)
+        | Event::InlineHtml(text)
+        | Event::InlineMath(text)
+        | Event::DisplayMath(text)
+        | Event::FootnoteReference(text) => owned(text),
+        Event::Start(
+            Tag::Link {
+                dest_url,
+                title,
+                id,
+                ..
+            }
+            | Tag::Image {
+                dest_url,
+                title,
+                id,
+                ..
+            },
+        ) => owned(dest_url) + owned(title) + owned(id),
+        Event::Start(Tag::CodeBlock(pulldown_cmark::CodeBlockKind::Fenced(info))) => owned(info),
+        _ => 0,
+    }
+}
+/// Keep `value` in `values`, charging a larger buffer before it is allocated and releasing the one it
+/// replaces, so that the charge follows the storage the vector holds (both while it moves).
+fn keep_value<T>(budget: &mut Budget<'_>, values: &mut Vec<T>, value: T) -> Result<()> {
+    if values.len() == values.capacity() {
+        let size = size_of::<T>();
+        let old = values.capacity();
+        // Grown by half, so that the unused slots stay at most a third of the vector.
+        let new = old.saturating_add(old / 2).max(16);
+        budget.charge_named(
+            new.checked_mul(size)
+                .ok_or_else(|| Error::limit("CommonMark event storage"))?,
+            "CommonMark event storage",
+        )?;
+        values
+            .try_reserve_exact(new - values.len())
+            .map_err(|error| Error::limit(format!("CommonMark event storage: {error}")))?;
+        budget.release(old * size);
+    }
+    values.push(value);
+    Ok(())
 }
 
 /// Partition exact raw delimiter lines before decoding either child region.

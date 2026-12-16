@@ -1,12 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Glossary example
 
-A three-page guide with a `regen.glossary/1` glossary: a home page, a page under `docs/case/` where one word has another sense, and the glossary page generated from [`docs/glossary.json`](docs/glossary.json) after its authored introduction. It shows recognised terms with plurals and abbreviations, assumptions of use numbered as exact identifiers (`AoU-1`), a protected phrase, page contexts, explicit references and an explicit-only entry.
-
-Preview it, with term help selectable under **Reading options**:
+Compare the definition of a term under `docs/case/` with its definition elsewhere in this three-page guide. Start the preview and enable term help under **Reading options**:
 
 ```sh
-regen docs-dev --source-root examples/glossary --output /tmp/glossary-preview --session glossary
+regen docs-dev --source-root examples/glossary --resource-root . --output /tmp/glossary-preview --session glossary
 ```
 
-`docs/guide-pages.json` names the glossary and its page; `regen documentation` takes the same as `--glossary docs/glossary.json --glossary-page p03-glossary`. The format, the matching rules and the component: [Glossaries and term help](../../docs/agents/glossary.md).
+Compare automatic matches with explicit references and an explicit-only entry. The guide uses the `regen.glossary/1` file [`docs/glossary.json`](docs/glossary.json) to match plurals, abbreviations, protected phrases and exact identifiers such as `AoU-1`.
+
+`docs/guide-pages.json` names the glossary and its page. For `regen documentation`, pass `--glossary docs/glossary.json --glossary-page p03-glossary`. See [Glossaries and term help](../../docs/agents/glossary.md) for the format, matching rules and component.

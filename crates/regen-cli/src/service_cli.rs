@@ -12,6 +12,7 @@ pub fn run(args: &Args) -> Result<()> {
                 "--source-routing",
                 "--http",
                 "--capacity",
+                "--evidence",
                 "--mode",
                 "--glossary",
                 "--glossary-page",
@@ -74,9 +75,9 @@ pub fn run(args: &Args) -> Result<()> {
         if let Some(file) = inventory.files.iter().find(|file| {
             file.path.rsplit('/').next() == Some(regen_core::capacity::TAILORED_MARKER)
         }) {
-            eprintln!(
-                "regen: {} marks a tailored build: not a complete build; do not verify, assemble or publish it",
-                file.path
+            notice!(
+                "regen: warning: {} marks a tailored build: not a complete build; do not verify, assemble or publish it",
+                bounded_message(&file.path)
             );
         }
         let cancel = regen_dev::watch::Cancel::default();

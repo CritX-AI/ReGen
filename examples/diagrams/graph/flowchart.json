@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "regen-author-review",
   "title": "Review an authored diagram",
-  "description": "An illustrative authoring decision process, not an executed validation trace.",
+  "description": "When a diagram is hard to read, use the decision points to choose the next edit before sharing it.",
   "root": "review",
   "views": [{
     "id": "review",

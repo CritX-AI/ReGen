@@ -505,13 +505,15 @@ fn identity() -> wire::Identity {
         command_schema: binding("urn:regen:four-part:command:1", COMMAND_SCHEMA),
         projection_schema: binding("urn:regen:four-part:projection:1", PROJECTION_SCHEMA),
         snapshot_schema: binding("urn:regen:four-part:snapshots:1", SNAPSHOT_SCHEMA),
-        source: wire::BytesIdentity::capture(b"synthetic source observation, not qualification"),
-        toolchain: binding("synthetic-toolchain", b"fixture"),
-        native_provider: binding("synthetic-native", b"fixture"),
+        source: Some(wire::BytesIdentity::capture(
+            b"synthetic source observation, not qualification",
+        )),
+        toolchain: Some(binding("synthetic-toolchain", b"fixture")),
+        native_provider: Some(binding("synthetic-native", b"fixture")),
         wasm_module: None,
         abi: "regen.model.linear-memory/1".into(),
         numeric_policy: binding("regen.four-part.integer-palette-policy", NUMERIC),
-        dependency_inventory: wire::BytesIdentity::capture(b"synthetic dependencies"),
+        dependency_inventory: Some(wire::BytesIdentity::capture(b"synthetic dependencies")),
     }
 }
 #[test]
@@ -574,7 +576,7 @@ fn exact_snapshot_dependency_domains_and_view_tokens() {
         export
     );
     let mut other = id.clone();
-    other.native_provider = binding("another-provider", b"another");
+    other.native_provider = Some(binding("another-provider", b"another"));
     assert_ne!(
         dependency_digest(&s, &other, Context::Artwork, &limits).unwrap(),
         art
@@ -852,7 +854,7 @@ mod operations {
                         svgs[0].text.push_str("<script/>");
                     }
                 }
-                5 => forged.model.native_provider = binding("different-native", b"different"),
+                5 => forged.model.native_provider = Some(binding("different-native", b"different")),
                 6 => forged.snapshots[0].authored_revision = 1,
                 7 => forged.snapshots[0].basis.state.mapping.swap(0, 1),
                 8 => forged.snapshots[0].basis.context = Context::Export,

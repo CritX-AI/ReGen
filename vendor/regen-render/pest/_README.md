@@ -1,6 +1,8 @@
+ReGen is published as several crates; this is the library for bounded PEG parsing (a pest fork), not the program. Install the program with `cargo install --locked regen-cli`; see the [installation guide](https://regen.critx.ai/guide/start/#install).
+
 > ReGen fork of pest 2.9.4 (MIT OR Apache-2.0): a per-parse guard bounds
 > queue growth and diagnostics and can stop parsing at native rule checkpoints.
-> See `source-provenance/instrumentation.patch` in regen-render 2.0.0.
+> See `source-provenance/instrumentation.patch` in regen-render 2.1.0.
 
 <p align="center">
   <img src="https://raw.github.com/pest-parser/pest/master/pest-logo.svg?sanitize=true" width="80%"/>

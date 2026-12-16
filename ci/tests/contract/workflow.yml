@@ -1,0 +1,7 @@
+name: Fixture
+on: workflow_dispatch
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo fixture

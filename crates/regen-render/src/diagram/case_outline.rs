@@ -62,7 +62,7 @@ struct Row<'a> {
     paint: usize,
     open_challenge: bool,
     defeated_challenge: bool,
-    source: Option<&'a str>,
+    source: Option<(&'a str, &'a str)>,
 }
 impl Row<'_> {
     fn statuses(&self) -> impl Iterator<Item = &'static str> {
@@ -87,32 +87,70 @@ impl<'a> Row<'a> {
 }
 type Positions<'a> = BTreeMap<(&'a str, &'a str), usize>;
 
+/// Projected link IDs are unique across the set. Native edges have no
+/// child field, so the outline connects each point to its exact view/node.
+pub(super) type Confidence = BTreeMap<String, (String, String)>;
+
 /// A whole Markdown link note can name a local retained copy of a cited file.
-pub(super) fn source_note(note: &str) -> Option<(&str, &str)> {
-    let (file, url) = note
+pub(super) fn source_note(note: &str) -> Option<(&str, &str, &str)> {
+    let (label, url) = note
         .strip_prefix('[')?
         .strip_suffix(')')?
         .split_once("](")?;
     let copy = url.strip_prefix("../assets/source/")?;
-    (regen_core::portable_path(file) && (copy == file || copy.strip_suffix(".txt") == Some(file)))
-        .then_some((file, url))
+    if !regen_core::portable_path(copy) {
+        return None;
+    }
+    let file = if copy == label || copy.strip_suffix(".txt") == Some(label) {
+        label
+    } else {
+        let (_, name) = label.strip_suffix(')')?.rsplit_once(" (")?;
+        let path = if copy.rsplit('/').next()? == name {
+            copy
+        } else {
+            copy.strip_suffix(".txt")?
+        };
+        if path.rsplit('/').next()? != name {
+            return None;
+        }
+        path
+    };
+    Some((file, label, url))
+}
+
+pub(super) type Sources<'a> = BTreeMap<&'a str, (&'a str, &'a str)>;
+
+pub(super) fn sources(book: &Book) -> Sources<'_> {
+    book.views
+        .iter()
+        .flat_map(|v| &v.notes)
+        .filter_map(|n| source_note(n))
+        .map(|(path, label, url)| (path, (label, url)))
+        .collect()
+}
+
+pub(super) fn citation(out: &mut Text, path: &str, source: Option<(&str, &str)>) -> Result<()> {
+    if let Some((label, url)) = source {
+        out.raw("<a href=\"")?;
+        out.escaped(url)?;
+        out.raw("\"><code>")?;
+        out.escaped(label)?;
+        out.raw("</code></a>")
+    } else {
+        out.raw("<code>")?;
+        out.escaped(path)?;
+        out.raw("</code>")
+    }
 }
 
 fn elements<'a>(
     book: &'a Book,
     scope: &str,
     colors: &palette::CompiledPalette,
-    embedded: bool,
+    sources: &Sources<'a>,
 ) -> Result<(Vec<Row<'a>>, Positions<'a>)> {
     let mut rows: Vec<Row<'a>> = Vec::new();
     let mut positions = Positions::new();
-    let sources: BTreeMap<_, _> = book
-        .views
-        .iter()
-        .filter(|_| embedded)
-        .flat_map(|v| &v.notes)
-        .filter_map(|n| source_note(n))
-        .collect();
     for (view, paints) in book.views.iter().zip(&colors.views) {
         for (i, node) in view.nodes.iter().enumerate() {
             let data = node
@@ -158,6 +196,7 @@ fn connect<'a>(
     book: &'a Book,
     rows: &mut [Row<'a>],
     positions: &Positions<'a>,
+    confidence: Option<&Confidence>,
 ) -> Result<BTreeMap<&'a str, Vec<usize>>> {
     let mut roots = BTreeMap::new();
     for view in &book.views {
@@ -220,6 +259,18 @@ fn connect<'a>(
                 defeated: edge.defeated,
                 point: edge.claim_point.as_deref(),
             });
+            if let Some((view, goal)) = confidence.and_then(|m| m.get(&edge.id)) {
+                let to = *positions
+                    .get(&(view.as_str(), goal.as_str()))
+                    .ok_or_else(closure)?;
+                rows.get_mut(from).ok_or_else(closure)?.attach(Branch {
+                    to,
+                    relation: "Confidence for",
+                    target: &edge.id,
+                    defeated: false,
+                    point: edge.claim_point.as_deref(),
+                });
+            }
         }
         roots.insert(
             view.id.as_str(),
@@ -230,6 +281,16 @@ fn connect<'a>(
                 .collect::<Vec<_>>(),
         );
     }
+    connect_children(book, rows, positions, &roots)?;
+    Ok(roots)
+}
+
+fn connect_children<'a>(
+    book: &'a Book,
+    rows: &mut [Row<'a>],
+    positions: &Positions<'a>,
+    roots: &BTreeMap<&str, Vec<usize>>,
+) -> Result<()> {
     for view in &book.views {
         for node in &view.nodes {
             if let Some(child) = node.child.as_deref() {
@@ -250,7 +311,7 @@ fn connect<'a>(
             }
         }
     }
-    Ok(roots)
+    Ok(())
 }
 
 pub(super) fn render(
@@ -258,10 +319,11 @@ pub(super) fn render(
     book: &Book,
     scope: &str,
     colors: &palette::CompiledPalette,
-    embedded: bool,
+    sources: &Sources<'_>,
+    confidence: Option<&Confidence>,
 ) -> Result<()> {
-    let (mut rows, positions) = elements(book, scope, colors, embedded)?;
-    let roots = connect(book, &mut rows, &positions)?;
+    let (mut rows, positions) = elements(book, scope, colors, sources)?;
+    let roots = connect(book, &mut rows, &positions, confidence)?;
     out.raw(
         "<div class=\"rgd-case-outline\" role=\"region\" aria-label=\"Argument outline\"><ul>",
     )?;
@@ -274,7 +336,7 @@ pub(super) fn render(
         .chain(0..rows.len())
     {
         if !seen.contains(&i) {
-            row(out, &rows, i, &mut seen, true, None)?;
+            row(out, &rows, i, &mut seen, true, None, 0)?;
         }
     }
     out.raw("</ul></div><details class=\"rgd-case-key\"><summary>Case key</summary>")?;
@@ -365,11 +427,14 @@ fn row(
     seen: &mut BTreeSet<usize>,
     root: bool,
     via: Option<&Branch<'_>>,
+    depth: usize,
 ) -> Result<()> {
     let r = rows.get(at).ok_or_else(closure)?;
     let id = &r.node.id;
     let anchor = r.aliases.first().ok_or_else(closure)?;
-    if !seen.insert(at) {
+    // A chain can cross view boundaries through repeated records. Continue
+    // deep branches as linked top-level rows rather than nesting indefinitely.
+    if depth >= 32 || !seen.insert(at) {
         out.raw("<li>")?;
         attachment(out, via)?;
         return out.raw(&format!(
@@ -426,17 +491,7 @@ fn row(
     })?;
     if let Some(e) = r.data.evidence {
         out.raw("<div class=\"rgd-case-evidence\">")?;
-        if let Some(source) = r.source {
-            out.raw("<a href=\"")?;
-            out.escaped(source)?;
-            out.raw("\">")?;
-        }
-        out.raw("<code>")?;
-        out.escaped(&e.path)?;
-        out.raw("</code>")?;
-        if r.source.is_some() {
-            out.raw("</a>")?;
-        }
+        citation(out, &e.path, r.source)?;
         out.raw(", ")?;
         out.escaped(&e.kind.replace('_', " "))?;
         out.raw(&format!(
@@ -452,7 +507,15 @@ fn row(
                 && rows
                     .get(edge.to)
                     .is_some_and(|child| child.data.kind == CaseKind::Strategy);
-            row(out, rows, edge.to, seen, first_strategy, Some(edge))?;
+            row(
+                out,
+                rows,
+                edge.to,
+                seen,
+                first_strategy,
+                Some(edge),
+                depth + 1,
+            )?;
         }
         out.raw("</ul></details>")?;
     }

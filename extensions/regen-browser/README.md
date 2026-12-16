@@ -1,46 +1,49 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Separately installed browser observation adapter
 
-This original Apache-2.0 package is an **environment-bound observation adapter**,
-not the deterministic model-to-SVG renderer, browser extension UI, SDK, semantic
-oracle, independent round-trip experiment or completeness qualification. It has
-no npm dependencies, installer, downloader, browser relay, TCP debugger, shell,
-PDF/archive/workflow feature or dependency on private geometry. Do not add it to
-the minimal host's runtime closure by implication. No Cargo workspace member or
-host recompilation is needed to register changed adapter/runtime/resource bytes.
+> [!NOTE]
+> This package is the browser observation provider in the ReGen suite. For the `regen` command, install [`regen-cli`](../../crates/regen-cli/README.md) with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
+
+Use this adapter to sample a page's computed styles in a pinned Chromium environment and retain the browser and runtime versions with the result. Compare observations only under the recorded conditions. The Apache-2.0 adapter runs on Node without npm dependencies.
+
+**The current host refuses the browser descriptor on every target.** You can inspect the adapter and run the protocol and configuration tests without a browser. To run the observer, the host must admit environment-bound observations and provide a writable browser profile under the controls below.
 
 ## Native prerequisites and host limits
 
-Select an already installed Node **22 or later**, a Chromium supporting the exact
-CDP commands below, an already built `regen` with its `executable` facade, exact
-browser version pins, and a complete explicit runtime/data/library inventory.
-No script here installs, resolves or searches for any of these. Browser/runtime
-rights and native evidence remain separate from this source license.
-The facade **refuses the descriptor on every
-target**: its executable descriptor decoder/view and provider registry accept or
-hardcode only `pure_deterministic`. The integrating host must preserve and admit the
-already frozen `environment_bound` enum through a separately selected observation
-policy. Without that policy, `executable-identity` rejects this
-descriptor; preparation stops there rather than relabel the browser pure. Native
-scratch support below is a second independent prerequisite, not that gate's fix.
+Select an installed Node **22 or later**, Chromium with the exact CDP commands
+below, a built `regen` with its `executable` facade, exact browser version pins
+and a complete runtime, data and library inventory. The scripts do not install,
+resolve or search for these inputs. Browser and runtime rights and native
+evidence remain separate from the source license.
 
+The facade's executable descriptor decoder, view and provider registry support
+only `pure_deterministic`. The host must preserve the frozen `environment_bound`
+value and admit it through a separately selected observation policy. Without
+that policy, `executable-identity` rejects the descriptor and preparation stops.
+A writable profile cannot resolve that rejection.
 
-The existing frozen executable registration is `regen.local-executable/2`; its
-schema and native profiles belong to the host. **Current Linux
-`linux-landlock-seccomp/2` and macOS `macos-seatbelt/2` cannot run the observer:**
-they intentionally prohibit the profile/cache writes Chromium needs; macOS also
-prohibits its child fork. The adapter rejects these profiles as
-`native_writable_profile_unavailable` before creating a browser profile. Preparation
-and inert identity checks may still be used to inspect their exact closures. A
-Node startup/address reservation failure can precede even that rejection. Do not
-weaken those profiles or add `--no-sandbox`, relax frozen generic limits, silently
-switch to a trusted policy, or interpret a bound JSON asset as a new native grant.
+### Check the native profile
 
-Windows `windows-job-trusted/1` is the only existing selectable execution path in
-this source. It is **trusted**, not filesystem/network isolation. Its Job controls
-and native descendants/pipe behavior require actual target qualification. Supplying
-CDP request interception or host-resolver flags is not an OS sandbox. Its actual
-Node/Chromium committed-memory feasibility under the effective budget is unknown.
+The host owns the `regen.local-executable/2` registration schema and native
+profiles. Even after descriptor admission, the target determines whether
+Chromium can start:
+
+- Linux `linux-landlock-seccomp/2` and macOS `macos-seatbelt/5` prohibit the
+  profile and cache writes Chromium needs. macOS also prohibits its child fork.
+  The adapter rejects both profiles as `native_writable_profile_unavailable`
+  before creating a profile. Node startup or address reservation can fail
+  earlier. Preparation and inert identity checks allow inspection of the
+  selected closures without launching Chromium.
+- Windows `windows-job-trusted/1` is the only execution path selectable in this
+  adapter. It trusts the runtime and provides no filesystem or network isolation.
+  Qualify Job controls, descendants and pipes on the target. Whether Node and
+  Chromium fit the effective committed-memory budget is unknown.
+
+CDP request interception and host-resolver flags do not provide an OS sandbox.
+Do not weaken the profiles or generic limits, add `--no-sandbox`, silently
+switch to a trusted policy or treat a bound JSON asset as native authority.
+
+### Provide scratch space and enforce quotas
 
 **A hard browser-profile spool limit additionally requires an externally enforced
 quota on the exact caller-authorized work root.** Chromium disk-cache flags alone
@@ -51,7 +54,7 @@ The work root must be initially empty, owned by the caller, private to this
 invocation and unavailable to concurrent writers (private ACL on Windows).
 Source files and installed runtime members must be protected from mutation.
 
-Required host integration capability, not a new schema implemented here:
+A host integration that provides these controls needs:
 
 1. One explicit scratch-capable native selector, preserving the existing deny-write
    selectors, with a canonical initially-empty owned root bound in native authority.
@@ -60,16 +63,16 @@ Required host integration capability, not a new schema implemented here:
 3. Enforced work-root disk quota no greater than negotiated spool bounds; owned
    descendant-tree termination on cancellation/failure/deadline and retained EOF.
 4. Separate explicit virtual-reservation ceilings and measured/enforced private
-   resident/committed process-tree budgets. The host's existing 8 GiB AS ceiling
-   is not proof Node/Chromium can start, and changing it is not an RSS bound.
+   resident/committed process-tree budgets. The host's address-space ceilings do
+   not establish that Node or Chromium can start or bound their resident memory.
 5. Exact executable/argv/environment/library/data/font custody, target-native fault
    evidence, and runtime license inventories. Held-file hashes are not immutable
    loaded-image proof.
 
-Those native controls, not additional browser flags, close the stronger Linux/macOS
-and hard-spool/RSS cells. A new reviewed native selector must be integrated into
-this leaf's `checkPolicy`, preparation and closed report schema as part of the same
-host cutover. This source does not invent its ID, registration fields or approval.
+Linux and macOS execution and hard spool and RSS bounds require these native
+controls. Integrate any new reviewed selector into the host and the adapter's
+`checkPolicy`, preparation and closed report schema together. The adapter
+defines no new selector ID, registration fields or approval.
 
 ## Exact source inventory and entry points
 
@@ -113,20 +116,25 @@ inline script, Node eval, host command or source write is accepted. Inspector
 observation functions are fixed registered package code in an isolated browser
 world. Their execution is observation machinery, not caller script authorization.
 
-Config selects viewport/device scale (1 or 2), color scheme, reduced motion,
-locale/timezone, exact browser product/revision/protocol/JS and Node version,
-unique semantic target IDs with exact-one CSS selectors, bounded selected computed
-properties, explicit animation names and sample time, readiness and output roles.
-There is no readiness JavaScript callback. The selected condition waits for the
-new document, document fonts and declared images, then pauses and seeks every
-admitted CSS animation. An undeclared/ambiguous animation or target rejects.
-Arbitrary JavaScript clocks/randomness are not frozen or declared deterministic.
+### Select targets, sample time and fonts
+
+Set the viewport, device scale (1 or 2), color scheme, reduced motion, locale
+and timezone. Pin browser product, revision, protocol, JS and Node versions.
+Give each target a unique semantic ID and a CSS selector that matches exactly
+one element. Select the computed properties, animation names, sample time,
+readiness condition and output roles.
+
+The driver waits for the new document, document fonts and declared images,
+then pauses and seeks every admitted CSS animation. Undeclared or ambiguous
+animations or targets cause rejection. There is no JavaScript readiness
+callback, and the driver does not freeze JavaScript clocks or randomness.
 
 Actual fonts are obtained from `CSS.getPlatformFontsForNode` for selected targets
 and their bounded descendants, not inferred from CSS family names. `supplied_only`
 rejects system fallback with rendered glyphs, and requires actually requested
 supplied font bytes for a custom-font claim. `report_fallback` explicitly retains
 fallback observations.
+
 For supplied-only sampling, the driver first disables ambient `local()` font
 resolution with Chromium's explicit
 [`CSS.setLocalFontsEnabled`](https://chromedevtools.github.io/devtools-protocol/tot/CSS/#method-setLocalFontsEnabled)
@@ -137,15 +145,20 @@ not an assertion that the entire machine/browser is font-independent. Individual
 custom-font-to-file attribution is unknown; no overall font-determinism claim is
 made. Unsupported shadow/pseudo-content populations are not pinned-font evidence.
 
-Declared outputs are: required `styles` JSON, required closed `environment` Report,
-and optional raw selected-target PNG / browser-derived SVG. Role names are caller
-selected, each with an exact host `output-declaration` resource and cardinality.
-PNG is an in-viewport crop with conservative worst-case allocation admission.
-SVG requires a selected SVG root, rejects active/external SVG constructs, removes
-class/event/href links and inlines **only selected properties** at the paused time.
-It is a browser/style snapshot, not an independently equivalent standalone SVG.
-Layout outside the crop can affect any observed pixels. Source locations remain
-`generated_unknown_source_locations`: browser DOM is not source-line provenance.
+### Interpret the observations
+
+Declare `styles` JSON and a closed `environment` Report. You can also request
+a raw PNG or browser-derived SVG of the selected target. Choose role names and
+supply an exact host `output-declaration` resource and cardinality for each.
+
+- PNG captures an in-viewport crop. The driver admits the worst-case allocation
+  before capture. Layout outside the crop can affect its pixels.
+- SVG requires an SVG root. The driver rejects active or external constructs,
+  removes class, event and href links, and inlines **only selected properties**
+  at the paused time. The snapshot does not establish standalone equivalence.
+
+The browser DOM does not identify source lines. Source locations remain
+`generated_unknown_source_locations`.
 
 The environment Report records actual Browser.getVersion fields, actual Node
 version/platform/architecture, exact browser/runtime member byte identities without
@@ -154,8 +167,16 @@ locale/timezone/media/sample/readiness, observed fonts, native selector, raw/CDP
 bounds and limitations. It never calls browser output pure or verified semantics.
 Its exact schema dependencies are supplied resources, never downloaded by `$id`.
 
-Required installed CDP command closure (unsupported commands reject, with no
-lower-claim fallback): `Animation.enable`; `Audits.enable`; Browser
+The finite-octet parser accepts raw observational payloads. The host's
+`format_validity` label covers only that grammar, not PNG, SVG or JSON validity,
+semantics, round trips or coverage. The host checks the closed environment
+Report against its schema separately. For independent PNG or SVG validation,
+register and bind a checker through the facade.
+
+### Check Chromium protocol support
+
+The installed browser must support the following CDP commands. An unsupported
+command causes rejection without fallback: `Animation.enable`; `Audits.enable`; Browser
 `getVersion`, `setDownloadBehavior`, `close`; CSS `enable`,
 `setLocalFontsEnabled`, `getPlatformFontsForNode`; DOM `enable`, `getDocument`,
 `querySelector`, `querySelectorAll`, `describeNode`; Emulation
@@ -167,15 +188,6 @@ lower-claim fallback): `Animation.enable`; `Audits.enable`; Browser
 `setAutoAttach`. The actual document's Intl locale/timezone, navigator language,
 viewport/device scale and media-query color/motion state must match selection;
 accepting a setter command alone is insufficient.
-
-
-The finite-octet parser is intentionally **not** PNG/SVG/JSON grammar validation.
-It allows ordinary host acceptance of raw observational payloads without inventing
-a semantic checker. The closed environment Report is separately schema admitted.
-The host's `format_validity` label therefore means the declared finite-octet grammar
-only; do not promote it to file-format, semantic, round-trip or coverage evidence.
-Applications needing an independent PNG/SVG checker must explicitly register and
-bind that real checker through the existing facade.
 
 ## Bounds and failure lifecycle
 
@@ -211,9 +223,10 @@ No automatic retry, partial install, hidden fallback or child-chosen destination
 
 ## Install, register and run
 
-Run only in an explicitly authorized disposable local environment. The variables
-below are caller-selected **absolute canonical paths**, not executable names to
-resolve through PATH. `$OUT` and `$TEST_ROOT` must not already exist; `$WORK_ROOT`
+Use this recipe only after the [host and native prerequisites](#native-prerequisites-and-host-limits)
+hold, in an explicitly authorized disposable local environment. Supply **absolute
+canonical paths** rather than executable names to resolve through PATH.
+`$OUT` and `$TEST_ROOT` must not already exist; `$WORK_ROOT`
 is an existing private empty root on the selected externally quota-controlled
 volume. Do not use an existing user browser profile or ambient temporary root.
 On Windows use the ordinary spelling that Node's native realpath returns
@@ -238,8 +251,11 @@ Prepare these closed local inputs (outside the source package):
   (absolute installed executable), `browser_version` (the four-field object above),
   `runtime_inventory` (absolute inventory file), `browser_environment` (explicit
   key/value closure, usually `{}`), `work_root`, `native_policy`,
-  `address_space_bytes` (explicit `null` on Windows, registered positive ceiling
-  on Linux/macOS), `profile_spool_bytes` (positive, at most 16777216, leaving room
+  `address_space_bytes` (explicit `null` on Windows, positive budget up to
+  8 GiB on Linux or 84 GiB on macOS ARM64). The macOS budget includes dyld
+  and allocator reservations. Only the 385 GiB of fixed GPU and commpage
+  reservations are added to the budget for `RLIMIT_AS`. Also supply
+  `profile_spool_bytes` (positive, at most 16777216, leaving room
   for all declared output maxima; the generic recipe reserves 622592 output bytes).
   An 8 MiB quota-controlled profile selection fits that declared spool reservation;
   actual browser disk feasibility still requires native execution.
@@ -247,12 +263,14 @@ Prepare these closed local inputs (outside the source package):
   LC_ALL, TZ, FONTCONFIG_FILE and FONTCONFIG_PATH. Bind files named by these values
   in the inventory. Clearing parent environment does not grant missing assets.
 
-No hash placeholders are used: preparation streams actual installed/member bytes
-and writes their exact SHA-256/lengths. It copies only this source package, not a
-browser/runtime, then uses the **existing** compiled facade's inert metadata and
-identity commands. The selected Node executable itself is the native registration
-root/package identity; all imported modules, descriptor, fixed launch policy,
-browser executable and supplied runtime members are separately registered.
+### Bind the installed runtime
+
+Preparation streams the installed bytes and records each member's SHA-256 and
+length. It copies only this source package, not the browser or runtime, then
+uses the compiled facade's inert metadata and identity commands. The selected
+Node executable is the native registration root and package identity. Register
+the imported modules, descriptor, fixed launch policy, browser executable and
+supplied runtime members separately.
 
 ```sh
 "$NODE" extensions/regen-browser/tools/prepare.mjs "$SELECTION" "$OUT" "$REGEN"
@@ -264,7 +282,7 @@ browser executable and supplied runtime members are separately registered.
 
 `browser.registration.json` binds fixed Node argv (`--no-addons`,
 `--disable-proto=throw`, 64 MiB old-space), canonical script, descriptor and launch
-policy. Changing ANY installed member, argv, descriptor, runtime, environment or
+policy. Changing any installed member, argv, descriptor, runtime, environment or
 launch policy requires explicit renewed registration/identity and matching plan
 bindings. The launch policy is not a resource a page/config can choose. Browser
 flags are fixed package code; no `--no-sandbox` or caller flag pass-through exists.
@@ -276,21 +294,22 @@ Preparation emits `browser.descriptor.json`, `browser.launch.json`,
 all three schemas plus their common dependency, octet profile, parser configuration,
 policy, validators, each output declaration, and exact document/CSS bytes. Resource
 closure is the existing sorted compact encoding, not a new host protocol.
-After required host admission/policy integration, adding or renewing this
-separately registered extension requires no host recompilation. The JSON argv
-uses `executable-build`; `run.mjs` validates its fixed command/root, executes once
-without a shell, and retains
-`host-result.json`, `host-stderr.txt`, `host-exit.json`, including real failures.
-Successful installed outputs are `observation-output/{styles.json,environment.json,
-preview-png.png,snapshot-svg.svg}`. On success `run.mjs` also writes
-`observation-inventory.json` and invokes the ordinary `verify-inventory` against
-those exact installed files, retaining `inventory-verification.json`, stderr and
-exit status. This is host byte-inventory checking only, not semantic/browser
-qualification; the host remains the acceptance owner, not this script.
 
-The compiled-facade recipe deliberately binds the disclosed octet parser for raw
-outputs and the exact Report schema. This is **not** independent grammar/semantic
-qualification. A downstream stronger validator is selected, not assumed.
+### Inspect the result and installed bytes
+
+Once the host supports the required policies, registering or renewing this
+extension requires no host recompilation. The JSON argv uses `executable-build`.
+`run.mjs` validates the fixed command and root, executes once without a shell
+and retains `host-result.json`, `host-stderr.txt` and `host-exit.json` even on
+failure.
+
+On success the host installs `observation-output/{styles.json,environment.json,
+preview-png.png,snapshot-svg.svg}`. `run.mjs` writes `observation-inventory.json`,
+runs `verify-inventory` against those files and retains
+`inventory-verification.json`, stderr and exit status. The host checks the
+installed bytes and applies the declared octet parser and Report schema.
+Neither the inventory check nor the script qualifies browser behavior or
+semantics. The host decides whether to accept the result.
 
 ### Check it
 
@@ -303,16 +322,16 @@ REGEN_BROWSER_TEST_ROOT="$TEST_ROOT" \
   "$NODE" --test extensions/regen-browser/test/browser.native.test.mjs
 ```
 
-Use the equivalent explicit environment map on Windows. Missing opt-in variables
-skip the browser cell; a selected-but-broken native environment fails, never counts
-as a browser pass. The automated Node suite runs config and protocol tests without
-a browser, including a real provider child's raw lifecycle/cancellation/EOF and an
-in-memory CDP concurrency test. It does not run the Windows observer. The opt-in
-native test exercises real CSS palette,
-250 ms paused animation, PNG/SVG/report output, undeclared import denial, PNG cap,
-noncooperating browser-script timeout, environment mismatch and actual system/
-`local()` font fallback. Retained authored tests or prepared registrations are
-not observed execution evidence.
+The first command runs configuration and protocol tests without a browser.
+It exercises a provider child's lifecycle, cancellation and EOF, plus CDP
+concurrency in memory. It does not run the Windows observer.
+
+Use an equivalent explicit environment map on Windows for the opt-in native
+test. Missing variables skip the browser case; a selected but broken environment
+fails. The test exercises a CSS palette, animation paused at 250 ms, PNG, SVG
+and report output, undeclared import denial, a PNG cap, noncooperating script
+timeout, environment mismatch and system and `local()` font fallback. Neither
+the test source nor a prepared registration records an execution.
 
 Integration qualification additionally requires the ordinary host cancellation
 token **after browser launch**, withheld output credit, descendant-held pipes, actual

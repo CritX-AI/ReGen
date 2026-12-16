@@ -14,7 +14,7 @@ include = ["src", "LICENSE*", "Cargo.toml", "_README.md"]
 edition = "2021"
 rust-version = "1.98.1"
 name = "regen-vendor-pest-meta"
-version = "2.9.4-regen.1"
+version = "2.9.4-regen.2"
 authors = ["Dragoș Tiselice <dragostiselice@gmail.com>"]
 build = false
 autolib = false
@@ -22,7 +22,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "ReGen dependency-bound fork of the pest meta language parser"
+description = "ReGen's fork of pest_meta for PEG grammar parsing; install `regen-cli` for the program"
 homepage = "https://pest.rs/"
 documentation = "https://docs.rs/regen-vendor-pest-meta"
 readme = "_README.md"
@@ -46,7 +46,7 @@ path = "src/lib.rs"
 
 [dependencies.pest]
 package = "regen-vendor-pest"
-version = "=2.9.4-regen.1"
+version = "=2.9.4-regen.2"
 path = "../pest"
 
 [workspace]

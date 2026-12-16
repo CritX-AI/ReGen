@@ -10,7 +10,7 @@ pub(super) enum Node<'a> {
     Json(&'a json::Node<'a>, usize),
     Lines(&'a [jsonl::Record<'a>], usize),
     Yaml(&'a yaml::Document<'a>, &'a yaml::Node<'a>),
-    Toml(&'a toml_edit::Item, &'a str),
+    Toml(&'a crate::toml::Node<'a>, &'a str),
     #[cfg(feature = "xml")]
     Junit(super::junit::View<'a>),
 }
@@ -36,7 +36,7 @@ impl<'a> Node<'a> {
             Self::Junit(n) => matches!(n, super::junit::View::Case(..)),
             Self::Json(n, _) => matches!(n.kind, json::Kind::Object(_)),
             Self::Yaml(_, n) => matches!(n.kind, yaml::Kind::Mapping(_)),
-            Self::Toml(i, _) => i.is_table_like(),
+            Self::Toml(i, _) => i.as_table_like().is_some(),
             Self::Lines(..) => false,
         }
     }
@@ -47,7 +47,7 @@ impl<'a> Node<'a> {
             Self::Json(n, base) => Some(base + n.span.start..base + n.span.end),
             Self::Lines(_, end) => Some(0..end),
             Self::Yaml(_, n) => Some(n.span.clone()),
-            Self::Toml(i, _) => i.span(),
+            Self::Toml(i, src) => src.get(i.range()).map(|_| i.range()),
         }
     }
     pub fn start(self) -> Option<usize> {
@@ -114,10 +114,7 @@ impl<'a> Node<'a> {
                     None
                 }
             }
-            Self::Toml(i, _) => i
-                .as_array()
-                .map(toml_edit::Array::len)
-                .or_else(|| i.as_array_of_tables().map(toml_edit::ArrayOfTables::len)),
+            Self::Toml(i, _) => i.sequence().map(<[_]>::len),
         }
     }
     pub fn at(self, index: usize) -> Option<Self> {
@@ -141,7 +138,7 @@ impl<'a> Node<'a> {
                     None
                 }
             }
-            Self::Toml(i, src) => i.get(index).map(|v| Self::Toml(v, src)),
+            Self::Toml(i, src) => i.sequence()?.get(index).map(|v| Self::Toml(v, src)),
         }
     }
     pub fn matches(self, expected: &super::grammar::Literal, line: usize) -> Result<bool> {
@@ -175,8 +172,8 @@ impl<'a> Node<'a> {
                 b == want
             }
             (Self::Toml(i, src), Literal::Number(want))
-                if (i.is_integer() || i.as_float().is_some_and(f64::is_finite))
-                    && let Some(raw) = i.span().and_then(|r| src.get(r)) =>
+                if (i.as_integer().is_some() || i.as_float().is_some_and(f64::is_finite))
+                    && let Some(raw) = src.get(i.range()) =>
             {
                 raw == want
             }

@@ -12,6 +12,16 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 fn file(path: &str) -> Vec<u8> {
     std::fs::read(format!("{ROOT}/{path}")).unwrap_or_else(|error| panic!("{path}: {error}"))
 }
+/// The fixture as this package's run states it: `implementation.version` and `implementation.package_sha256`
+/// identify the producer, so the fixture keeps its retained producer's and the run names this package's version.
+/// Every other field is compared as the fixture holds it; `package_sha256` is not compared.
+fn as_this_package(fixture: &Value) -> Value {
+    let mut fixture = fixture.clone();
+    if let Some(version) = fixture.pointer_mut("/implementation/version") {
+        *version = json!(env!("CARGO_PKG_VERSION"));
+    }
+    fixture
+}
 fn fixture(name: &str) -> Value {
     serde_json::from_slice(&file(&format!(
         "crates/regen-core/contracts/fixtures/measure/{name}"
@@ -52,15 +62,109 @@ fn pruned(mut value: Value) -> Value {
     value
 }
 
+/// Compare the streaming sample against a separate decode of the retained
+/// dispositions. Respelled names, escaped pointers and folded groups must
+/// keep their original byte intervals and group ancestry.
+#[test]
+fn streamed_json_sample_matches_the_retained_decisions() -> Result<()> {
+    let limits = Limits::bounded();
+    let input = format!(
+        "[{}]\r\n",
+        (0..100)
+            .map(|i| format!(r#"{{ "k\u002f~": [{i},true,"\\","\u00e9",null] }}"#))
+            .collect::<Vec<_>>()
+            .join(",\n")
+    );
+    let input = input.as_bytes();
+    let context = regen_formats::Context::default();
+    let producer = MeasureProducer::new(&limits)?;
+    let args = Args::parse(vec!["measure".into()])?;
+    let stage = producer
+        .transform(&args, input, Profile::Json, Profile::Json, &limits)
+        .map_err(|failure| failure.error)?;
+    let observed = measure::Observation::convert(
+        "same-profile",
+        Some(true),
+        Profile::Json,
+        Profile::Json,
+        input,
+        &context,
+        &limits,
+        &NeverCancel,
+    )?;
+    assert_eq!(observed.output, stage.result);
+    let source = Bound {
+        layer: "input",
+        artifact: "input",
+        label: "Input",
+        role: "source",
+        rank: 0,
+        lane: 0,
+        profile: Profile::Json,
+        media_type: "application/json",
+        bytes: input,
+    };
+    let subject = Subject {
+        id: "normalize",
+        label: "Normalize",
+        operation: "serialize",
+        conversion: "same-profile",
+        source,
+        target: Some(Bound {
+            layer: "output",
+            artifact: "result.json",
+            label: "Output",
+            role: "target",
+            rank: 1,
+            bytes: &observed.output,
+            ..source
+        }),
+        target_profile: None,
+    };
+    let retained =
+        Conversion::Retained(Box::new(stage)).measure(&subject, &context, &limits, &NeverCancel)?;
+    let (live, sampled) =
+        measure::normalized_json(&subject, Some(&observed), Some(80), &limits, &NeverCancel)?;
+    assert!(sampled);
+    assert_eq!(
+        product::metrics(&live.record)?,
+        product::metrics(&retained.record)?
+    );
+    let expected = Trace::assemble(
+        "JSON",
+        "",
+        None,
+        vec![
+            retained.source,
+            retained.target.ok_or_else(|| Error::missing("target"))?,
+        ],
+        vec![retained.step],
+    )?;
+    let reduced = trace::reduce(&expected, 80, trace::DEFAULT_PER_STRATUM)?;
+    assert_eq!(Some(&live.source), reduced.layers.first());
+    assert_eq!(live.target.as_ref(), reduced.layers.get(1));
+    let step = reduced
+        .steps
+        .first()
+        .ok_or_else(|| Error::missing("trace step"))?;
+    assert_eq!(live.step.links, step.links);
+    assert_eq!(live.step.bundles, step.bundles);
+    Ok(())
+}
+
 #[test]
 fn the_landing_chain_equals_the_fixture_set_and_trace() {
     use Profile::{Json, Toml};
     let (limits, cancel) = (Limits::bounded(), NeverCancel);
     let args = Args::parse(vec!["measure".into()]).unwrap();
     let producer = MeasureProducer::new(&limits).unwrap();
+    // The fixtures name the per-unit records of the landing generation: this library-level comparison reads that
+    // form of each evaluation (the `carried` tests hold the two forms of one evaluation equal).
     let run = |bytes: &[u8], from, to| {
+        format_cli::PER_UNIT.set(true);
         producer
             .transform(&args, bytes, from, to, &limits)
+            .inspect(|_| format_cli::PER_UNIT.set(false))
             .unwrap_or_else(|failure| panic!("{}", failure.error))
     };
     let (input, null) = (
@@ -133,10 +237,10 @@ fn the_landing_chain_equals_the_fixture_set_and_trace() {
                 id: ids[1],
                 bytes: &stage.provenance,
             },
-            inventory: Some(Retained {
-                id: ids[2],
-                bytes: &stage.inventory,
-            }),
+            inventory: stage
+                .inventory
+                .as_ref()
+                .map(|bytes| Retained { id: ids[2], bytes }),
         }
     }
     let measured = |index: usize,
@@ -682,6 +786,7 @@ pub(crate) fn landing_equals_fixtures(
                 .all(|caveat| record["caveats"].as_array().unwrap().contains(caveat)),
             "{id}"
         );
+        let wanted = &as_this_package(wanted);
         assert_eq!(
             (
                 &record["implementation"]["adapter_id"],
@@ -877,18 +982,18 @@ mod carried {
         let limits = limits();
         let producer = MeasureProducer::new(&limits).unwrap();
         let stage = |compact: bool| {
-            let args = Args::parse(if compact {
-                vec!["measure".into(), "--records".into(), "compact".into()]
-            } else {
-                vec!["measure".into()]
-            })
-            .unwrap();
+            // A constant argument list, which parses.
+            let args =
+                Args::parse(vec!["measure".into()]).unwrap_or_else(|error| unreachable!("{error}"));
+            // A measurement reads compact rows; the per-unit form of the same evaluation is reached in tests alone.
+            format_cli::PER_UNIT.set(!compact);
             regen_formats::with_supplied(table, moves, || {
-                producer.transform_as(&args, input, from, to, mode, bound, &limits)
+                producer.transform_as(&args, input, from, to, mode, bound, &limits, false, None)
             })
             .unwrap_or_else(|failure| panic!("{}", failure.error))
         };
         let (per_unit, compact) = (stage(false), stage(true));
+        format_cli::PER_UNIT.set(false);
         let (source, output) = compact
             .units
             .as_ref()

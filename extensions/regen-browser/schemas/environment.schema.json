@@ -19,7 +19,7 @@
     "local_fonts_enabled": {"type": "boolean"},
     "fonts": {"type": "array", "maxItems": 16, "items": {"type": "object", "additionalProperties": false, "required": ["target", "fonts"], "properties": {"target": {"type": "string", "maxLength": 64}, "fonts": {"type": "array", "maxItems": 32, "items": {"type": "object", "additionalProperties": false, "required": ["family", "postscript", "custom", "glyphs"], "properties": {"family": {"type": "string", "maxLength": 256}, "postscript": {"type": "string", "maxLength": 256}, "custom": {"type": "boolean"}, "glyphs": {"type": "integer", "minimum": 0, "maximum": 1000000}}}}}}},
     "font_status": {"enum": ["no_observed_glyphs", "supplied_custom_only", "fallback_reported"]},
-    "native_policy": {"enum": ["linux-landlock-seccomp/2", "macos-seatbelt/2", "windows-job-trusted/1"]},
+    "native_policy": {"enum": ["linux-landlock-seccomp/2", "macos-seatbelt/5", "windows-job-trusted/1"]},
     "source_binding": {"const": "generated_unknown_source_locations"},
     "limits": {"type": "object", "additionalProperties": false, "required": ["raw_transport", "cdp_message_bytes", "profile_spool_bytes"], "properties": {"raw_transport": {"$ref": "urn:regen:contract:common:1#/$defs/Limits"}, "cdp_message_bytes": {"type": "integer", "minimum": 0, "maximum": 16777216}, "profile_spool_bytes": {"type": "integer", "minimum": 1, "maximum": 16777216}}},
     "limitations": {"type": "array", "minItems": 8, "maxItems": 16, "items": {"type": "string", "maxLength": 512}}

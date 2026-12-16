@@ -6,12 +6,14 @@
   --rgv-line:var(--rgd-rule,var(--rge-rule,#c1bcc9));
   --rgv-chrome:var(--rgd-surface,var(--rgd-paper-2,var(--rge-paper,transparent)));
   --rgv-mark:color-mix(in srgb,var(--rgd-ink,var(--rge-ink,currentColor)) 32%,var(--rgd-paper,var(--rge-paper,transparent)));
-  display:grid;grid-template-columns:minmax(0,1fr) minmax(17rem,30%);min-width:0;overflow:hidden;overflow-anchor:none;
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;overflow:hidden;overflow-anchor:none;
   border:1px solid var(--rgv-line);border-radius:8px;background:var(--rgd-paper,var(--rge-paper,transparent));color:var(--rgd-ink,var(--rge-ink,inherit))
 }
 .rgv-workspace[data-rgv-expanded="true"] {--rgv-max-height:max(22rem,78vh)}
 .rgv-workspace[data-rgv-narrow="true"],.rgv-workspace[data-rgv-context="false"] {grid-template-columns:minmax(0,1fr)}
 .rgv-canvas {display:flex;flex-direction:column;min-width:0}
+/* The drawing and its context share one cell: the context lies over the drawing's edge. */
+.rgv-workspace>.rgv-canvas {grid-area:1/1}
 .rgv-pane {position:relative;min-width:0}
 .rgv-workspace[data-rgv-reading="true"] .rgv-tools {border-block:1px solid var(--rgv-line);border-block-end:0}
 .rgv-probe {position:absolute;inset-block-start:0;inset-inline-start:0;inline-size:0;block-size:var(--rgv-max-height);visibility:hidden;pointer-events:none}
@@ -47,17 +49,24 @@
 .rgv-tools :focus-visible,.rgv-minimap:focus-visible,.rgv-viewport:focus-visible {outline:2px solid var(--rgd-accent,var(--rge-focus,currentColor));outline-offset:-2px}
 [data-rgv-labels="compact"] .rgd-svg .rgd-technical,[data-rgv-labels="compact"] .rgd-svg .rgd-prose,[data-rgv-labels="compact"] .rge-anchor-name {visibility:hidden}
 [data-rgv-relations="false"] .rgd-svg [data-relation-focus],[data-rgv-relations="false"] .rgd-svg [data-relation-focus] path {stroke-width:1.5}
-/* Beside the canvas the context takes its height and scrolls inside it. */
-.rgv-context-row {display:flex;flex-direction:column;align-items:stretch;min-width:0;contain:size;overflow:hidden;border-inline-start:1px solid var(--rgv-line);background:var(--rgv-chrome)}
+/* The context (an inspector) lies over the drawing's pane and never divides it, so the drawing keeps its
+ * size and place when it opens, closes or is resized. Before it is placed it takes the right edge from 880px
+ * and the bottom edge below; placed, it is a card over one corner (rules at the end of this file). It
+ * scrolls inside and stays below the frame's own panels (views menu, Key) and tooltips. --rgv-dock-cap is the
+ * room the selection leaves, --rgv-pane-inset the host's own bar beside the pane. Lying over the drawing, it
+ * is opaque also where a host sets no frame colours (Canvas). */
+.rgv-context-row {grid-area:1/1;z-index:1;justify-self:end;align-self:stretch;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;width:min(var(--rgv-dock-cap,100%),var(--rgv-dock-size,max(17rem,30%)));min-width:0;max-width:100%;min-height:0;margin:var(--rgv-pane-inset,0);contain:size;overflow:hidden;border-inline-start:1px solid var(--rgv-line);background:var(--rgd-surface,var(--rgd-paper-2,var(--rge-paper,Canvas)));box-shadow:-10px 0 24px -16px rgb(0 0 0 / .45)}
 .rgv-context-row>* {min-width:0}
+.rgv-workspace[data-rgv-dock-side="left"]>.rgv-context-row {justify-self:start;border-inline-width:0 1px;border-inline-style:solid;border-inline-color:var(--rgv-line);box-shadow:10px 0 24px -16px rgb(0 0 0 / .45)}
 .rgv-workspace[data-rgv-context="false"] .rgv-context-row {display:none}
-.rgv-workspace[data-rgv-narrow="true"] .rgv-context-row {contain:none;overflow:visible;border-inline-start:0;border-block-start:1px solid var(--rgv-line)}
+.rgv-workspace[data-rgv-narrow="true"] .rgv-context-row {--rgv-dock-share:45%;justify-self:stretch;align-self:end;width:auto;height:auto;min-height:min(var(--rgv-dock-floor,0px),100%);max-height:min(var(--rgv-dock-cap,100%),var(--rgv-dock-room,100%),max(var(--rgv-dock-share),var(--rgv-dock-floor,0px)));contain:none;overflow:visible;border-inline-start:0;border-block-start:1px solid var(--rgv-line);box-shadow:0 -10px 24px -16px rgb(0 0 0 / .45)}
+.rgv-workspace[data-rgv-narrow="true"][data-rgv-dock-side="top"]>.rgv-context-row {align-self:start;border-block-width:0 1px;border-block-style:solid;border-block-color:var(--rgv-line);box-shadow:0 10px 24px -16px rgb(0 0 0 / .45)}
 .rgv-context-row .rgd-focus-cue,.rgv-context-row .rge-context,.rgv-context-row .studio-viewport-context {flex:1;min-height:0;overflow:auto;margin:0;padding:16px;border:0;overscroll-behavior-x:contain}
 .rgv-context-row .studio-viewport-context {overscroll-behavior:contain}
 .rgv-workspace[data-rgv-narrow="true"] .rgv-context-row>* {overflow:visible}
 .rgv-context-row .rgd-focus-description,.rgv-context-row .rge-context>div {max-height:none;overflow:visible}
 /* Embedded readers reserve one box before enhancement. Its drawing and its
- * controls are separate tracks; opening detail divides that box, not the page. */
+ * controls are separate tracks; details share the drawing's track. */
 .rgd-budget {display:none}
 @media screen and (scripting: enabled) {
  .rgd-slot {container:rgd-slot / inline-size}
@@ -97,7 +106,7 @@
  .rgd-location :focus-visible {outline-offset:-2px}
  .rgd-view-menu {position:absolute;z-index:2;inset:44px 0 auto;max-height:calc(100% - 44px);overflow:auto;padding:.5rem .75rem;background:var(--rgd-paper-2);border-bottom:1px solid var(--rgd-rule-solid)}
  .rgd-view-menu .rgd-index {margin:0;border-bottom:0}
- .rgd-frame .rgd-more-body :is(.rgd-notes,.rgd-change-ledger) {max-height:none}
+ .rgd-frame .rgd-more-body :is(.rgd-notes,.rgd-change-ledger),.rgd-book[data-rgd-mounted] .rgd-more-body :is(.rgd-notes,.rgd-change-ledger) {max-height:none;overflow:visible}
  .rgd-book[data-rgd-mounted] .rgd-view>p {margin:.25rem 0}
  @container rgd-slot (max-width:35rem) {
    .rgd-book:not([data-rgd-preview]) {block-size:auto;overflow:visible}
@@ -108,9 +117,13 @@
    .rgd-view>.rgd-notes {grid-row:4}
    .rgd-view>.rgd-parents {grid-row:5}
    .rgd-view>.rgd-change-ledger {grid-row:6}
-   .rgd-book:not([data-rgd-preview]) :is(.rgd-view>figure,.rgd-frame) {flex:none;block-size:min(calc(var(--rgd-frame) * .75 + 5.5rem),75svh)}
-   .rgd-book:has(.rgd-index) :is(.rgd-view>figure,.rgd-frame) {block-size:calc(min(var(--rgd-frame) * .75 + 5.5rem,75svh) + 45px)}
-   .rgd-view [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"] {grid-template-rows:minmax(min(12rem,50%),1fr) fit-content(55%)}
+   /* Reserve the 53px toolbar and both borders outside the drawing's 75svh
+    * budget. The whole frame, including the optional path, still fits on screen. */
+   .rgd-book:has(.rgd-index) {--rgd-path-height:45px}
+   .rgd-book:not([data-rgd-preview]) :is(.rgd-view>figure,.rgd-frame) {
+     flex:none;block-size:min(min(var(--rgd-frame) * .75 + 5.5rem,75svh + 55px) + var(--rgd-path-height,0px),88svh)
+   }
+   .rgd-view [data-rgv-embedded]:not([data-rgv-frame])[data-rgv-narrow="true"][data-rgv-context="true"] {grid-template-rows:minmax(0,1fr)}
    .rgd-book[data-rgd-mounted] :is(.rgd-notes,.rgd-change-ledger) {max-height:none;overflow:visible}
  }
  .rgv-workspace[data-rgv-embedded] {box-sizing:border-box;height:100%;grid-template-rows:minmax(0,1fr)}
@@ -148,7 +161,7 @@
  [data-rgv-map-shelf] .rgv-canvas>.rg-full-control {align-self:end;margin-block-end:4px}
  [data-rgv-embedded] .rgv-probe {display:none}
  [data-rgv-embedded] .rgv-context-row>* {min-height:0;overflow:auto!important}
- [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"] {grid-template-rows:minmax(0,1fr) minmax(0,32%)}
+ [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"] {grid-template-rows:minmax(0,1fr)}
  [data-rgv-embedded] .rgv-context-row {overflow:hidden!important}
  /* The local covers hide each scroll shadow when its end is reached, including on touch. */
  [data-rgv-embedded] :is(.rgd-focus-cue,.rge-context,.rge-scene-options,.rgd-more-body) {
@@ -186,24 +199,49 @@
  .rge-context :is(.rge-state-title,p,dl) {margin:.3rem 0}
  .rge-context dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:.25rem .75rem}
  .rge-context :is(dt,dd) {margin:0}
- .rge-scene [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"] {grid-template-rows:minmax(0,1fr) fit-content(65%)}
- .rge-scene [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"]:has(>.rge-scene-options) {grid-template-rows:minmax(0,1fr) fit-content(65%) auto}
- .rge-scene [data-rgv-context="true"]>.rge-scene-options[open] {max-height:5rem}
- /* The full record describes one anchor, not the whole scene. Keep both in view. */
- .rge-scene [data-rgv-narrow="true"][data-rgv-context="true"]:has(.rge-context [data-rge-inspector][open]) {grid-template-rows:minmax(0,1fr) min(36%,14rem) auto}
+ .rge-scene [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"] {grid-template-rows:minmax(0,1fr)}
+ .rge-scene [data-rgv-embedded][data-rgv-narrow="true"][data-rgv-context="true"]:has(>.rge-scene-options) {grid-template-rows:minmax(0,1fr) auto}
+ /* A scene's row dock may take up to 75% of the canvas: its record reads whole above a strip of the scene. */
+ .rge-scene [data-rgv-narrow="true"]>.rgv-context-row {--rgv-dock-share:75%;max-height:min(var(--rgv-dock-cap,100%),max(var(--rgv-dock-share),var(--rgv-dock-floor,0px)))}
  .rge-exploration[data-rge-mode="story"] .rge-story {display:grid}
  .rge-exploration[data-rge-mode="story"] .rge-story>article {grid-area:1/1}
  .rge-exploration[data-rge-mode="story"] .rge-story>article[hidden] {display:block!important;visibility:hidden}
+ /* The drawing and details share one grid cell. The 53px toolbar track never moves. */
+ .rgv-workspace[data-rgv-frame] {position:relative;grid-template:"pane" minmax(0,1fr) "bar" 53px / minmax(0,1fr)}
+ .rgv-workspace[data-rgv-frame][data-rgv-embedded]:has(.rgd-source-records[open]) {grid-template:"dock" minmax(0,1fr) / minmax(0,1fr)}
+ .rgv-workspace[data-rgv-frame]>.rgv-canvas {display:contents}
+ .rgv-workspace[data-rgv-frame] .rgv-pane {grid-area:pane;min-height:0}
+ .rgv-workspace[data-rgv-frame]>.rgv-context-row {grid-area:pane}
+ .rgv-workspace[data-rgv-frame]:has(>.rgd-more[open])>.rgv-context-row {display:none}
+ .rgv-workspace[data-rgv-frame]>.rgd-more {display:contents}
+ /* Text and settings lies over the drawing's edge like the inspector; the drawing does not move. */
+ .rgv-workspace[data-rgv-frame]>.rgd-more::details-content {grid-area:pane;z-index:1;justify-self:end;box-sizing:border-box;width:max(17rem,30%);min-height:0;min-width:0;overflow:hidden;border:0;border-inline-start:1px solid var(--rgv-line);background:var(--rgd-surface,var(--rgd-paper-2,var(--rge-paper,Canvas)));box-shadow:-10px 0 24px -16px rgb(0 0 0 / .45)}
+ .rgv-workspace[data-rgv-frame][data-rgv-narrow="true"]>.rgd-more::details-content {justify-self:stretch;align-self:end;width:auto;max-height:45%;border-inline-start:0;border-block-start:1px solid var(--rgv-line);box-shadow:0 -10px 24px -16px rgb(0 0 0 / .45)}
+ .rgv-workspace[data-rgv-frame][data-rgv-narrow="true"]>.rgd-more .rgd-more-body {height:auto;max-height:100%}
+ .rgv-workspace[data-rgv-frame][data-rgv-embedded]:has(.rgd-source-records[open])>.rgd-more::details-content {grid-area:dock;justify-self:stretch;align-self:stretch;width:auto;max-height:none;border:0;box-shadow:none}
+ .rgv-workspace[data-rgv-frame][data-rgv-embedded]>.rgv-tools {grid-area:bar;display:flex;flex-wrap:nowrap;align-items:center;gap:0;box-sizing:border-box;block-size:53px;max-height:none;margin:0;padding:0 48px 0 4px;overflow:hidden;border:0;border-block-start:1px solid var(--rgv-line);background:var(--rgv-chrome)}
+ .rgv-workspace[data-rgv-frame][data-rgv-embedded]:has(>.rg-full-control)>.rgv-tools {padding-inline-end:92px}
+ .rgv-workspace[data-rgv-frame] .rgv-zoom {gap:0}
+ .rgv-workspace[data-rgv-frame] .rgv-zoom button:nth-of-type(3) {margin:0}
+ .rgv-workspace[data-rgv-frame] .rgv-tools :is(.rgv-icon,.rgd-about) {display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--rgd-ink)}
+ .rgv-workspace[data-rgv-frame] .rgv-tools :is(.rgv-icon,.rgd-about):hover:not([aria-disabled="true"]) {background:var(--rgd-accent-tint);border-color:var(--rgd-rule-solid)}
+ .rgv-workspace[data-rgv-frame] .rgv-tools [aria-disabled="true"] {opacity:.45;cursor:default}
+ .rgv-workspace[data-rgv-frame] .rgv-tools>.rgv-minimap {flex:none;width:64px;min-width:64px;height:32px;margin-inline-start:8px}
+ .rgv-workspace[data-rgv-frame] .rgv-tools>.rgv-minimap[data-rgv-idle] {visibility:hidden}
+ .rgv-workspace[data-rgv-frame][data-rgv-mapless] .rgv-tools>.rgv-minimap {display:none}
+ .rgv-workspace[data-rgv-frame]>.rgd-more>summary,.rgv-workspace[data-rgv-frame]>.rg-full-control {grid-area:bar;align-self:end;justify-self:end;z-index:1;margin-block-end:4px!important}
+ .rgv-workspace[data-rgv-frame]>.rg-full-control {margin-inline-end:48px}
+ .rgv-workspace[data-rgv-frame][data-rgv-embedded]:has(.rgd-source-records[open]) :is(.rgv-pane,.rgv-tools,.rgd-more>summary,.rg-full-control,.rgd-more-body>:not(.rgd-source-records)) {display:none}
 }
 .rgv-close {float:inline-end;display:inline-grid;place-items:center;box-sizing:border-box;width:44px;height:44px;border:1px solid transparent;border-radius:4px;padding:0;background:transparent;color:inherit;cursor:pointer}
 .rgv-close:is(:hover,:focus-visible) {border-color:currentColor}
-.rgv-close:focus-visible {position:relative}
-.rgv-close:focus-visible::after {content:attr(aria-label);position:absolute;z-index:2;inset:100% 0 auto auto;white-space:nowrap;padding:.2rem .5rem;border:1px solid currentColor;border-radius:4px;background:var(--rgv-chrome);font:500 .8125rem/1.4 sans-serif;pointer-events:none}
+/* A reader's frame names Close details with its shared tooltip; other hosts draw the name here. */
+.rgv-workspace:not([data-rgv-frame]) .rgv-close:focus-visible {position:relative}
+.rgv-workspace:not([data-rgv-frame]) .rgv-close:focus-visible::after {content:attr(aria-label);position:absolute;z-index:2;inset:100% 0 auto auto;white-space:nowrap;padding:.2rem .5rem;border:1px solid currentColor;border-radius:4px;background:var(--rgv-chrome);font:500 .8125rem/1.4 sans-serif;pointer-events:none}
 .rgv-close svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round}
 /* A collapsed Studio pane leaves its separator available to reopen it. */
-.rgv-workspace[data-rgv-collapsible][data-rgv-context="false"]:has(.rgv-context-row[data-rgv-inspector="true"]) {grid-template-columns:minmax(0,1fr) auto}
-.rgv-workspace[data-rgv-collapsible][data-rgv-context="false"][data-rgv-narrow="true"]:has(.rgv-context-row[data-rgv-inspector="true"]) {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
-.rgv-workspace[data-rgv-collapsible][data-rgv-context="false"]>.rgv-context-row[data-rgv-inspector="true"] {display:flex;contain:none}
+/* A collapsed Studio dock keeps only its grip, over the drawing's edge. */
+.rgv-workspace[data-rgv-collapsible][data-rgv-context="false"]>.rgv-context-row[data-rgv-inspector="true"] {display:flex;contain:none;width:auto;height:auto;min-height:0;max-height:none;border:0;box-shadow:none;background:transparent}
 .rgv-workspace[data-rgv-collapsible][data-rgv-context="false"]>.rgv-context-row>:not(.rgv-separator) {display:none}
 .rgv-workspace[data-rgv-collapsible][data-rgv-context="false"]>.rgv-context-row>.rgv-separator {position:relative;flex:1 0 auto}
 /* The separator sits inside the dock, never in the drawing's hit area. */
@@ -212,19 +250,38 @@
 .rgv-separator::after {content:"";position:absolute;inset:calc(50% - 16px) auto auto 2px;width:3px;height:32px;border-radius:2px;background:var(--rgd-rule-solid,var(--rge-rule,currentColor))}
 .rgv-separator:is(:hover,:focus-visible)::after {background:currentColor}
 .rgv-separator:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
-[data-rgv-narrow="true"]>.rgv-context-row>.rgv-separator {inset:0 0 auto;width:auto;height:10px;cursor:row-resize}
-[data-rgv-narrow="true"] .rgv-separator::after {inset:2px auto auto calc(50% - 16px);width:32px;height:3px}
+:is([data-rgv-narrow="true"]:not([data-rgv-dock-shape]),[data-rgv-dock-shape="row"])>.rgv-context-row>.rgv-separator {inset:0 0 auto;width:auto;height:10px;cursor:row-resize}
+:is([data-rgv-narrow="true"]:not([data-rgv-dock-shape]),[data-rgv-dock-shape="row"]) .rgv-separator::after {inset:2px auto auto calc(50% - 16px);width:32px;height:3px}
+/* A dock at the left or top edge has its grip on the edge that faces the drawing. */
+[data-rgv-dock-side="left"]>.rgv-context-row>.rgv-separator {inset:0 0 0 auto}
+[data-rgv-dock-side="left"] .rgv-separator::after {inset:calc(50% - 16px) 2px auto auto}
+.rgv-workspace[data-rgv-dock-side="top"]>.rgv-context-row>.rgv-separator {inset:auto 0 0}
+.rgv-workspace[data-rgv-dock-side="top"]>.rgv-context-row>.rgv-separator::after {inset:auto auto 2px calc(50% - 16px)}
 @media (pointer:coarse) {
  .rgv-context-row>.rgv-separator {width:24px}
- [data-rgv-narrow="true"]>.rgv-context-row>.rgv-separator {height:24px}
+ :is([data-rgv-narrow="true"]:not([data-rgv-dock-shape]),[data-rgv-dock-shape="row"])>.rgv-context-row>.rgv-separator {height:24px}
 }
-.rgv-workspace[data-rgv-context="true"][data-rgv-narrow="false"][data-rgv-sized] {grid-template-columns:minmax(0,1fr) var(--rgv-dock-size)}
-.rgd-case-frame .rgd-view .rgv-workspace[data-rgv-embedded][data-rgv-context="true"][data-rgv-narrow="true"],.rgd-view .rgv-workspace[data-rgv-sized][data-rgv-context="true"][data-rgv-narrow="true"],.rgv-workspace[data-rgv-sized][data-rgv-context="true"][data-rgv-narrow="true"] {grid-template-rows:minmax(0,1fr) var(--rgv-dock-size,32%)}
-.rge-scene .rgv-workspace[data-rgv-sized][data-rgv-context="true"][data-rgv-narrow="true"]:has(>.rge-scene-options) {grid-template-rows:minmax(0,1fr) var(--rgv-dock-size) auto}
-.rgv-workspace:not([data-rgv-embedded])[data-rgv-sized][data-rgv-narrow="true"]:has(.rgv-separator) {height:calc(var(--rgv-height,var(--rgv-max-height)) + 3.3rem)}
-.rgv-workspace:not([data-rgv-embedded])[data-rgv-sized][data-rgv-context="true"][data-rgv-narrow="true"]:has(.rgv-separator) {grid-template-rows:minmax(0,1fr) var(--rgv-dock-size,32%)}
-.rgv-workspace:not([data-rgv-embedded])[data-rgv-sized][data-rgv-narrow="true"]:has(.rgv-separator) .rgv-pane {flex:1;min-height:0}
-.rgv-workspace:not([data-rgv-embedded])[data-rgv-sized][data-rgv-narrow="true"]:has(.rgv-separator) .rgv-viewport {height:100%}
+/* A placed panel (data-rgv-dock-x and -y, its corner; data-rgv-dock-shape, column or row) is a card over that
+ * corner of the drawing: as wide as --rgv-dock-w, as tall as its content up to --rgv-dock-hmax (or --rgv-dock-h,
+ * a height the reader chose), scrolling inside beyond that. Its borders and its rounded corner face the drawing. */
+.rgv-workspace[data-rgv-dock-x]>.rgv-context-row {width:var(--rgv-dock-w);height:var(--rgv-dock-h,auto);min-height:0;max-height:min(100%,var(--rgv-dock-hmax,100%));contain:none;overflow:hidden;border:1px solid var(--rgv-line);box-shadow:0 8px 24px -14px rgb(0 0 0 / .5)}
+.rgv-workspace[data-rgv-offer="edge"]>.rgv-context-row {transform:translateY(var(--rgv-offer-top))}
+.rgv-workspace[data-rgv-offer="edge"]>.rgv-context-row>:not(.rgv-show-details),
+.rgv-workspace[data-rgv-offer="options"]>.rgv-context-row,.rgv-show-details[hidden] {display:none!important}
+.rgv-show-details {flex:none;align-self:start;width:max-content;white-space:nowrap;padding:.25em .6em;font:inherit;color:inherit;background:var(--rgv-chrome);border:0;cursor:pointer}
+.rgv-context-row>button.rgv-show-details,.rgv-workspace[data-rgv-dock-x]>.rgv-context-row>button.rgv-show-details {min-height:44px}
+.rgv-show-details:focus-visible {outline:2px solid currentColor;outline-offset:-3px}
+.rgv-workspace[data-rgv-dock-x]>.rgv-context-row>:not(.rgv-separator) {min-height:0;overflow:auto}
+.rgv-workspace[data-rgv-dock-x="left"]>.rgv-context-row {justify-self:start;border-left-width:0}
+.rgv-workspace[data-rgv-dock-x="right"]>.rgv-context-row {justify-self:end;border-right-width:0}
+.rgv-workspace[data-rgv-dock-full]>.rgv-context-row {border-inline-width:0}
+.rgv-workspace[data-rgv-dock-y="top"]>.rgv-context-row {align-self:start;border-top-width:0}
+.rgv-workspace[data-rgv-dock-y="bottom"]>.rgv-context-row {align-self:end;border-bottom-width:0}
+.rgv-workspace[data-rgv-dock-x="right"][data-rgv-dock-y="top"]>.rgv-context-row {border-bottom-left-radius:8px}
+.rgv-workspace[data-rgv-dock-x="left"][data-rgv-dock-y="top"]>.rgv-context-row {border-bottom-right-radius:8px}
+.rgv-workspace[data-rgv-dock-x="right"][data-rgv-dock-y="bottom"]>.rgv-context-row {border-top-left-radius:8px}
+.rgv-workspace[data-rgv-dock-x="left"][data-rgv-dock-y="bottom"]>.rgv-context-row {border-top-right-radius:8px}
+.rgv-workspace[data-rgv-dock-full]>.rgv-context-row {border-radius:0}
 /* Query the row left after the text view and any open dock take their tracks.
  * With the map and key, allow 210px of zoom buttons, 64px of map, a 46px
  * key and two gaps. A row without the key needs one fewer target and gap. */
@@ -270,6 +327,15 @@
  [data-rgv-labels="compact"] .rgd-svg .rgd-technical,[data-rgv-labels="compact"] .rgd-svg .rgd-prose {visibility:visible}
 }
 @media (prefers-reduced-motion:reduce) {.rgv-viewport,.rgv-tools,.rgv-minimap {scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+/* A camera bar that carries its own Display options (Diagram Studio's preview) takes the frame's
+ * width classes by its own width: 40px targets and a 40px map below 392px; below 328px no minimap
+ * and 36px targets. The bar still wraps rather than clip. */
+.rgv-workspace:not([data-rgv-frame],[data-rgv-embedded])[data-rgv-compact] .rgv-tools :is(button,summary) {min-width:40px;min-height:40px}
+.rgv-workspace:not([data-rgv-frame],[data-rgv-embedded])[data-rgv-compact] .rgv-tools>.rgv-options:not([open])>summary {width:40px}
+.rgv-workspace:not([data-rgv-frame],[data-rgv-embedded])[data-rgv-compact] .rgv-tools>.rgv-minimap {flex:none;width:40px;min-width:40px;height:40px}
+.rgv-workspace:not([data-rgv-frame],[data-rgv-embedded])[data-rgv-mapless] .rgv-tools :is(button,summary) {min-width:36px;min-height:36px}
+.rgv-workspace:not([data-rgv-frame],[data-rgv-embedded])[data-rgv-mapless] .rgv-tools>.rgv-options:not([open])>summary {width:36px}
+.rgv-workspace:not([data-rgv-frame],[data-rgv-embedded])[data-rgv-mapless] .rgv-tools>.rgv-minimap {display:none!important}
 /* Shared frame control */
 @media screen {
  .rg-input-view {touch-action:pan-y pinch-zoom;overflow:hidden!important;overscroll-behavior:auto!important}

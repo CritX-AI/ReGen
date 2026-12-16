@@ -16,7 +16,7 @@ Redistributions of this Work must include all inherited and new license notices,
 
 Modifications by Jan Toennemann <jt@critx.ai>:
 
-The `regen-yaml-eof.2` source variant (regen-vendor-granit-parser 2.0.0-regen.2)
+The `regen-yaml-eof.2` source variant (regen-vendor-granit-parser 2.0.0-regen.3)
 changes block-scalar EOF chomping, indentation-only scalars at EOF and
 quoted-scalar character admission, with matching regression assertions. These changes are
 licensed under MIT OR Apache-2.0, like the upstream package. All inherited

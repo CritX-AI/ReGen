@@ -460,6 +460,7 @@ impl<'a> AssetProvider<'a> {
                 .chain(config.resources.iter().flat_map(|r| &r.dependencies))
                 .map(|d| d.request.as_str())
                 .collect();
+            let mut generated = std::collections::BTreeSet::new();
             for request in all_imports
                 .clone()
                 .filter(|i| i.artifact.as_deref() == Some("@output") && !intrinsic_css_url(i))
@@ -474,6 +475,7 @@ impl<'a> AssetProvider<'a> {
                         "generated request outside exact declared closure",
                     ));
                 }
+                generated.insert(request.request.as_str());
             }
             for (file, result) in config.files.iter().zip(&results) {
                 validate_imports(
@@ -482,23 +484,27 @@ impl<'a> AssetProvider<'a> {
                         .iter()
                         .filter(|i| i.artifact.as_deref() == Some(file.path.as_str())),
                     &file.dependencies,
-                    all_imports.clone(),
+                    &generated,
                 )?;
             }
             for (plan, parsed) in config.resources.iter().zip(&resource_results) {
                 if let Some(parsed) = parsed {
-                    validate_imports(
-                        parsed.imports.iter(),
-                        &plan.dependencies,
-                        parsed.imports.iter(),
-                    )?;
+                    let local = parsed
+                        .imports
+                        .iter()
+                        .filter(|i| {
+                            i.artifact.as_deref() == Some("@output") && !intrinsic_css_url(i)
+                        })
+                        .map(|i| i.request.as_str())
+                        .collect();
+                    validate_imports(&parsed.imports, &plan.dependencies, &local)?;
                 } else {
                     validate_imports(
                         all_imports
                             .clone()
                             .filter(|i| i.artifact.as_deref() == Some(plan.logical_id.as_str())),
                         &plan.dependencies,
-                        all_imports.clone(),
+                        &generated,
                     )?;
                 }
             }
@@ -1608,10 +1614,10 @@ fn event_for(event: &Event, path: &str, language: Language) -> bool {
     let _ = language;
     event.artifact.as_deref() == Some(path)
 }
-fn validate_imports<'a, 'b>(
+fn validate_imports<'a>(
     imports: impl IntoIterator<Item = &'a Import>,
     expected: &[Dependency],
-    closure: impl IntoIterator<Item = &'b Import>,
+    generated: &std::collections::BTreeSet<&str>,
 ) -> Result<()> {
     let declared: std::collections::BTreeMap<_, _> = expected
         .iter()
@@ -1619,11 +1625,6 @@ fn validate_imports<'a, 'b>(
         .collect();
     let targets: std::collections::BTreeSet<_> =
         expected.iter().map(|d| d.target.as_str()).collect();
-    let generated: std::collections::BTreeSet<_> = closure
-        .into_iter()
-        .filter(|i| i.artifact.as_deref() == Some("@output") && !intrinsic_css_url(i))
-        .map(|i| i.request.as_str())
-        .collect();
     let mut covered = std::collections::BTreeSet::new();
     for request in imports {
         if intrinsic_css_url(request) {

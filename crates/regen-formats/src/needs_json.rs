@@ -31,8 +31,8 @@ use crate::requirements::loss;
 use crate::requirements::{
     kinds,
     view::{
-        Attribute, Content, Context, Document as Outline, Format, Item, Link, Member, Node,
-        Residue, Spanned, TextNode, Title, Value, View,
+        Attribute, Content, Context, Document as Outline, Footprint, Format, Item, Link, Member,
+        Node, Residue, Spanned, TextNode, Title, Value, View,
     },
 };
 use crate::rst::{self, Loss, concat, refused};
@@ -485,11 +485,26 @@ fn python_number(lexeme: &str) -> Option<String> {
     })
 }
 /// Any JSON value as residue.
-fn residue(node: &Json<'_>, stated: bool, depth: u64) -> Result<Residue> {
+fn residue(
+    node: &Json<'_>,
+    stated: bool,
+    depth: u64,
+    budget: &mut crate::source::Budget<'_>,
+) -> Result<Residue> {
     if depth > 64 {
         return Err(Error::limit("needs exchange file nesting depth"));
     }
     let span = stated.then(|| node.span.clone());
+    let bytes = match &node.kind {
+        Kind::String(text) => text.len(),
+        Kind::Number(text) => text.len(),
+        Kind::Array(values) => values.len() * size_of::<Residue>(),
+        Kind::Object(fields) => {
+            fields.len() * size_of::<Member>() + fields.iter().map(|m| m.key.len()).sum::<usize>()
+        }
+        Kind::Bool(_) | Kind::Null => 0,
+    };
+    budget.charge_named(bytes, "needs JSON residue storage")?;
     Ok(match &node.kind {
         Kind::Null => Residue::Null(span),
         Kind::Bool(value) => Residue::Boolean(Spanned {
@@ -513,26 +528,26 @@ fn residue(node: &Json<'_>, stated: bool, depth: u64) -> Result<Residue> {
             value: text.to_string(),
             span,
         }),
-        Kind::Array(values) => Residue::List(
-            values
-                .iter()
-                .map(|value| residue(value, stated, depth + 1))
-                .collect::<Result<_>>()?,
-        ),
-        Kind::Object(members) => Residue::Map(
-            members
-                .iter()
-                .map(|member| {
-                    Ok(Member {
-                        name: Spanned {
-                            value: member.key.to_string(),
-                            span: stated.then(|| member.key_span.clone()),
-                        },
-                        value: residue(&member.value, stated, depth + 1)?,
-                    })
-                })
-                .collect::<Result<_>>()?,
-        ),
+        Kind::Array(values) => {
+            let mut list = Vec::with_capacity(values.len());
+            for value in values {
+                list.push(residue(value, stated, depth + 1, budget)?);
+            }
+            Residue::List(list)
+        }
+        Kind::Object(members) => {
+            let mut map = Vec::with_capacity(members.len());
+            for member in members {
+                map.push(Member {
+                    name: Spanned {
+                        value: member.key.to_string(),
+                        span: stated.then(|| member.key_span.clone()),
+                    },
+                    value: residue(&member.value, stated, depth + 1, budget)?,
+                });
+            }
+            Residue::Map(map)
+        }
     })
 }
 /// What Python treats as false (§6.3).
@@ -608,7 +623,15 @@ pub fn read_version(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<View> {
+    if asked.is_none()
+        && let Some(view) =
+            crate::requirements::validated(Profile::NeedsJson, bytes, context, limits)
+    {
+        return Ok(view);
+    }
     let document = Document::parse_with_cancel(bytes, limits, cancel)?;
+    // Document storage already includes its borrowed input.
+    let mut budget = crate::source::Budget::new(limits, cancel, document.storage_bytes())?;
     let root = document.root();
     let Kind::Object(envelope) = &root.kind else {
         return Err(refuse(
@@ -737,6 +760,8 @@ pub fn read_version(
         }
     }
     let mut view = View::default();
+    budget.charge_named(needs.len() * size_of::<Item>(), "needs JSON view storage")?;
+    view.items.reserve_exact(needs.len());
     for record in needs {
         crate::source::check_cancel(cancel)?;
         let key = record.key.as_ref();
@@ -758,16 +783,18 @@ pub fn read_version(
             ));
         }
         // §7.2: a default fills a field the record does not have. §6.3: then a `description` is the `content` where that is absent or false.
-        let mut fields: Vec<(&str, Option<std::ops::Range<usize>>, &Json<'_>)> = stated
-            .iter()
-            .map(|member| {
-                (
-                    member.key.as_ref(),
-                    Some(member.key_span.clone()),
-                    &member.value,
-                )
-            })
-            .collect();
+        let slots = stated.len().saturating_add(defaults.len());
+        let scratch =
+            slots.saturating_mul(size_of::<(&str, Option<std::ops::Range<usize>>, &Json<'_>)>());
+        budget.charge_named(scratch, "needs JSON field storage")?;
+        let mut fields = Vec::with_capacity(slots);
+        fields.extend(stated.iter().map(|member| {
+            (
+                member.key.as_ref(),
+                Some(member.key_span.clone()),
+                &member.value,
+            )
+        }));
         for (name, default) in &defaults {
             if !fields.iter().any(|(key, ..)| key == name) {
                 fields.push((name, None, default));
@@ -786,6 +813,7 @@ pub fn read_version(
                 }
             }
         }
+        budget.charge_named(key.len(), "needs JSON view storage")?;
         let mut item = Item {
             id: Spanned::new(key.to_owned(), record.key_span.clone()),
             kind: None,
@@ -797,6 +825,7 @@ pub fn read_version(
         let (mut doctype, mut body) = (None, None);
         for (name, name_span, value) in fields {
             let stated = name_span.is_some();
+            budget.charge_named(name.len(), "needs JSON field name")?;
             let label = Spanned {
                 value: name.to_owned(),
                 span: name_span,
@@ -810,8 +839,12 @@ pub fn read_version(
             };
             match (name, &value.kind) {
                 ("id", _) => {}
-                ("type", Kind::String(kind)) => item.kind = Some(spanned(kind, value, stated)),
+                ("type", Kind::String(kind)) => {
+                    budget.charge_named(kind.len(), "needs JSON view storage")?;
+                    item.kind = Some(spanned(kind, value, stated));
+                }
                 ("title", Kind::String(title)) => {
+                    budget.charge_named(title.len(), "needs JSON view storage")?;
                     item.title = Some(Title::Plain(spanned(title, value, stated)))
                 }
                 ("content", Kind::String(text)) => body = Some((text, value)),
@@ -820,19 +853,15 @@ pub fn read_version(
                 }
                 ("doctype", Kind::String(kind)) => {
                     doctype = Some(kind.as_ref());
-                    item.residue.push(Member {
-                        name: label,
-                        value: residue(value, stated, 0)?,
-                    });
+                    let value = residue(value, stated, 0, &mut budget)?;
+                    budget.push(&mut item.residue, Member { name: label, value })?;
                 }
                 // A link list that holds nothing states no link, and is still a member of the record: empty is not absent.
                 (name, Kind::Array(targets))
                     if targets.is_empty() && link_types.iter().any(|kind| kind == name) =>
                 {
-                    item.residue.push(Member {
-                        name: label,
-                        value: residue(value, stated, 0)?,
-                    })
+                    let value = residue(value, stated, 0, &mut budget)?;
+                    budget.push(&mut item.residue, Member { name: label, value })?;
                 }
                 (name, Kind::Array(targets))
                     if link_types.iter().any(|kind| kind == name) && name != "parent_needs" =>
@@ -859,13 +888,21 @@ pub fn read_version(
                                 "a link is stated twice, or with two conditions",
                             ));
                         }
-                        view.links.push(Link {
-                            kind: label.clone(),
-                            source: item.id.clone(),
-                            target: spanned(address, target, stated),
-                            condition: condition.map(|condition| spanned(condition, target, false)),
-                            residue: Vec::new(),
-                        });
+                        budget.charge_named(
+                            name.len() + key.len() + address.len() + condition.map_or(0, str::len),
+                            "needs JSON view storage",
+                        )?;
+                        budget.push(
+                            &mut view.links,
+                            Link {
+                                kind: label.clone(),
+                                source: item.id.clone(),
+                                target: spanned(address, target, stated),
+                                condition: condition
+                                    .map(|condition| spanned(condition, target, false)),
+                                residue: Vec::new(),
+                            },
+                        )?;
                     }
                 }
                 (name, _)
@@ -874,16 +911,21 @@ pub fn read_version(
                         || matches!(name, "parent_needs" | "parent_needs_back")
                         || COMPUTED_FIELDS.contains(&name) =>
                 {
-                    item.residue.push(Member {
-                        name: label,
-                        value: residue(value, stated, 0)?,
-                    })
+                    let value = residue(value, stated, 0, &mut budget)?;
+                    budget.push(&mut item.residue, Member { name: label, value })?;
                 }
-                (_, Kind::String(text)) => item.attributes.push(Attribute {
-                    name: label,
-                    value: Value::String(spanned(text, value, stated)),
-                }),
+                (_, Kind::String(text)) => {
+                    budget.charge_named(text.len(), "needs JSON attribute storage")?;
+                    budget.push(
+                        &mut item.attributes,
+                        Attribute {
+                            name: label,
+                            value: Value::String(spanned(text, value, stated)),
+                        },
+                    )?;
+                }
                 (_, Kind::Number(lexeme)) => {
+                    budget.charge_named(lexeme.len(), "needs JSON attribute storage")?;
                     if python_number(lexeme).is_none() {
                         return Err(refuse(
                             "needs_json_number",
@@ -891,47 +933,67 @@ pub fn read_version(
                             value.span.start,
                         ));
                     }
-                    item.attributes.push(Attribute {
-                        name: label,
-                        value: if lexeme.contains(['.', 'e', 'E']) {
-                            Value::Real(spanned(lexeme, value, stated))
-                        } else {
-                            Value::Integer(spanned(lexeme, value, stated))
+                    budget.push(
+                        &mut item.attributes,
+                        Attribute {
+                            name: label,
+                            value: if lexeme.contains(['.', 'e', 'E']) {
+                                Value::Real(spanned(lexeme, value, stated))
+                            } else {
+                                Value::Integer(spanned(lexeme, value, stated))
+                            },
                         },
-                    });
+                    )?;
                 }
-                (_, Kind::Bool(flag)) => item.attributes.push(Attribute {
-                    name: label,
-                    value: Value::Boolean(Spanned {
-                        value: *flag,
-                        span: stated.then(|| value.span.clone()),
-                    }),
-                }),
-                (_, Kind::Null) => item.attributes.push(Attribute {
-                    name: label,
-                    value: Value::Null(stated.then(|| value.span.clone())),
-                }),
+                (_, Kind::Bool(flag)) => budget.push(
+                    &mut item.attributes,
+                    Attribute {
+                        name: label,
+                        value: Value::Boolean(Spanned {
+                            value: *flag,
+                            span: stated.then(|| value.span.clone()),
+                        }),
+                    },
+                )?,
+                (_, Kind::Null) => budget.push(
+                    &mut item.attributes,
+                    Attribute {
+                        name: label,
+                        value: Value::Null(stated.then(|| value.span.clone())),
+                    },
+                )?,
                 (_, Kind::Array(members))
                     if members
                         .iter()
                         .all(|member| matches!(member.kind, Kind::String(_))) =>
                 {
-                    item.attributes.push(Attribute {
-                        name: label,
-                        value: Value::List(
-                            members
+                    budget.charge_named(
+                        members.len() * size_of::<Spanned<String>>()
+                            + members
                                 .iter()
-                                .map(|member| {
-                                    spanned(member.string().unwrap_or_default(), member, stated)
-                                })
-                                .collect(),
-                        ),
-                    })
+                                .map(|m| m.string().map_or(0, str::len))
+                                .sum::<usize>(),
+                        "needs JSON attribute storage",
+                    )?;
+                    budget.push(
+                        &mut item.attributes,
+                        Attribute {
+                            name: label,
+                            value: Value::List(
+                                members
+                                    .iter()
+                                    .map(|member| {
+                                        spanned(member.string().unwrap_or_default(), member, stated)
+                                    })
+                                    .collect(),
+                            ),
+                        },
+                    )?;
                 }
-                _ => item.residue.push(Member {
-                    name: label,
-                    value: residue(value, stated, 0)?,
-                }),
+                _ => {
+                    let value = residue(value, stated, 0, &mut budget)?;
+                    budget.push(&mut item.residue, Member { name: label, value })?;
+                }
             }
         }
         if item.kind.is_none() || item.title.is_none() {
@@ -941,6 +1003,7 @@ pub fn read_version(
                 record.value.span.start,
             ));
         }
+        budget.release(scratch);
         if let Some((text, node)) = body.filter(|(text, _)| !text.is_empty()) {
             if doctype.is_some_and(|doctype| doctype != ".rst") {
                 return Err(refuse(
@@ -953,8 +1016,8 @@ pub fn read_version(
                 ));
             }
             // The content is the record's own text: an error inside it is located at the string that holds it.
-            let nodes =
-                rst::read::content(text, &content, limits, cancel).map_err(|mut error| {
+            let nodes = rst::read::content(text, &content, budget.charged(), limits, cancel)
+                .map_err(|mut error| {
                     if error.disposition == Disposition::InvalidInput {
                         error.message = format!("the content of {key}: {}", error.message);
                         error.at(node.span.start)
@@ -962,49 +1025,70 @@ pub fn read_version(
                         error
                     }
                 })?;
+            budget.charge_named(nodes.footprint(), "needs JSON view storage")?;
             item.text = (!nodes.is_empty()).then_some(nodes);
         }
         view.items.push(item);
     }
     // The residue of the file: the envelope as it stands, without the records that are the items.
     for member in envelope {
+        budget.charge_named(member.key.len(), "needs JSON envelope storage")?;
         let value = if member.key == "versions" {
+            budget.charge_named(
+                4 * size_of::<Member>() * versions.len(),
+                "needs JSON envelope storage",
+            )?;
             Residue::Map(
                 versions
                     .iter()
                     .map(|other| {
+                        budget.charge_named(other.key.len(), "needs JSON envelope storage")?;
                         Ok(Member {
                             name: Spanned::new(other.key.to_string(), other.key_span.clone()),
                             value: if std::ptr::eq(other, selected) {
+                                budget.charge_named(
+                                    4 * size_of::<Member>() * version.len(),
+                                    "needs JSON envelope storage",
+                                )?;
                                 Residue::Map(
                                     version
                                         .iter()
                                         .filter(|member| member.key != "needs")
                                         .map(|member| {
+                                            budget.charge_named(
+                                                member.key.len(),
+                                                "needs JSON envelope storage",
+                                            )?;
                                             Ok(Member {
                                                 name: Spanned::new(
                                                     member.key.to_string(),
                                                     member.key_span.clone(),
                                                 ),
-                                                value: residue(&member.value, true, 2)?,
+                                                value: residue(
+                                                    &member.value,
+                                                    true,
+                                                    2,
+                                                    &mut budget,
+                                                )?,
                                             })
                                         })
                                         .collect::<Result<_>>()?,
                                 )
                             } else {
-                                residue(&other.value, true, 1)?
+                                residue(&other.value, true, 1, &mut budget)?
                             },
                         })
                     })
                     .collect::<Result<_>>()?,
             )
         } else {
-            residue(&member.value, true, 0)?
+            residue(&member.value, true, 0, &mut budget)?
         };
-        view.residue.push(Member {
+        let member = Member {
             name: Spanned::new(member.key.to_string(), member.key_span.clone()),
             value,
-        });
+        };
+        budget.push(&mut view.residue, member)?;
     }
     Ok(view)
 }
@@ -1242,6 +1326,10 @@ fn write(
     }
     let mut needs = Vec::new();
     let mut link_types: Vec<&str> = Vec::new();
+    // Keep source-local order (including the first offending span) without rescanning
+    // every edge for every need. Only the references are sorted.
+    let mut by_source: Vec<&Link> = view.links.iter().collect();
+    by_source.sort_by_key(|link| link.source.value.as_str());
     for item in &view.items {
         crate::source::check_cancel(cancel)?;
         let identifier = item.id.value.as_str();
@@ -1280,7 +1368,27 @@ fn write(
                         }
                     })?;
                 // The reader reads the canonical spelling back: content that would return as other text is refused, never written.
-                let back = rst::read::content(&spelled, content, limits, cancel).map_err(|error| if error.disposition == Disposition::InvalidInput { unsupported(rst::CANONICAL_FORM, format!("the content of {identifier} has no spelling that reads back: {}", error.message), at) } else { error })?;
+                let back = rst::read::content(
+                    &spelled,
+                    content,
+                    spelled.len() as u64,
+                    limits,
+                    cancel,
+                )
+                .map_err(|error| {
+                    if error.disposition == Disposition::InvalidInput {
+                        unsupported(
+                            rst::CANONICAL_FORM,
+                            format!(
+                                "the content of {identifier} has no spelling that reads back: {}",
+                                error.message
+                            ),
+                            at,
+                        )
+                    } else {
+                        error
+                    }
+                })?;
                 if !same_text(text, &back) {
                     return Err(unsupported(
                         rst::CANONICAL_FORM,
@@ -1335,13 +1443,12 @@ fn write(
                 },
             ));
         }
-        let links: Vec<&Link> = view
-            .links
-            .iter()
-            .filter(|link| link.source.value == identifier)
-            .collect();
+        let start = by_source.partition_point(|link| link.source.value.as_str() < identifier);
+        let (_, links) = by_source.split_at(start);
+        let (links, _) =
+            links.split_at(links.partition_point(|link| link.source.value == identifier));
         let mut types: Vec<&str> = Vec::new();
-        for link in &links {
+        for link in links {
             if !types.contains(&link.kind.value.as_str()) {
                 types.push(&link.kind.value);
             }

@@ -128,7 +128,7 @@ fn exercise<B: Store>(store: &B, root: &TestRoot, armed: &AtomicBool) {
         source.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
         source.extend_from_slice(bytes);
     }
-    prepared.identity.source = wire::BytesIdentity::capture(&source);
+    prepared.identity.source = Some(wire::BytesIdentity::capture(&source));
     let native = support::read_observation(&std::env::current_exe().unwrap(), 268_435_456).unwrap();
     let observations = Observations {
         model: example::MODEL,

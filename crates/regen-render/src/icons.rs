@@ -105,8 +105,68 @@ pub const LIST_CHECKED: Icon = Icon {
     body: r#"<path d="M16 22H30V24H16z"/><path d="M14 19.4 12.6 18 6 24.6 3.4 22 2 23.4 6 27.4z"/><path d="M16 8H30V10H16z"/><path d="M14 5.4 12.6 4 6 10.6 3.4 8 2 9.4 6 13.4z"/>"#,
 };
 
+/// `arrow--left`. Back to the parent view.
+pub const ARROW_LEFT: Icon = Icon {
+    name: "arrow--left",
+    body: r#"<path d="M14 26 15.41 24.59 7.83 17 28 17 28 15 7.83 15 15.41 7.41 14 6 4 16 14 26z"/>"#,
+};
+
+/// `table-of-contents`. The views of a book.
+pub const TABLE_OF_CONTENTS: Icon = Icon {
+    name: "table-of-contents",
+    body: r#"<path d="M4 6H22V8H4z"/><path d="M4 12H22V14H4z"/><path d="M4 18H22V20H4z"/><path d="M4 24H22V26H4z"/><path d="M26 6H28V8H26z"/><path d="M26 12H28V14H26z"/><path d="M26 18H28V20H26z"/><path d="M26 24H28V26H26z"/>"#,
+};
+
+/// `flow--data`. A drawing of a case.
+pub const FLOW_DATA: Icon = Icon {
+    name: "flow--data",
+    body: r#"<path d="M20,23H11.86a4.17,4.17,0,0,0-.43-1L22,11.43A3.86,3.86,0,0,0,24,12a4,4,0,1,0-3.86-5H11.86a4,4,0,1,0,0,2h8.28a4.17,4.17,0,0,0,.43,1L10,20.57A3.86,3.86,0,0,0,8,20a4,4,0,1,0,3.86,5H20v3h8V20H20ZM8,10a2,2,0,1,1,2-2A2,2,0,0,1,8,10ZM24,6a2,2,0,1,1-2,2A2,2,0,0,1,24,6ZM8,26a2,2,0,1,1,2-2A2,2,0,0,1,8,26Zm14-4h4v4H22Z"/>"#,
+};
+
+/// `information`. A key to what the drawing shows.
+pub const INFORMATION: Icon = Icon {
+    name: "information",
+    body: r#"<path d="M17 22 17 14 13 14 13 16 15 16 15 22 12 22 12 24 20 24 20 22 17 22z"/><path d="M16,8a1.5,1.5,0,1,0,1.5,1.5A1.5,1.5,0,0,0,16,8Z"/><path d="M16,30A14,14,0,1,1,30,16,14,14,0,0,1,16,30ZM16,4A12,12,0,1,0,28,16,12,12,0,0,0,16,4Z"/>"#,
+};
+
+/// `reset`. Back to the opening view.
+pub const RESET: Icon = Icon {
+    name: "reset",
+    body: r#"<path d="M18,28A12,12,0,1,0,6,16v6.2L2.4,18.6,1,20l6,6,6-6-1.4-1.4L8,22.2V16H8A10,10,0,1,1,18,26Z"/>"#,
+};
+
+/// `maximize`. Enter full screen.
+pub const MAXIMIZE: Icon = Icon {
+    name: "maximize",
+    body: r#"<path d="M20 2 20 4 26.586 4 18 12.582 19.414 14 28 5.414 28 12 30 12 30 2 20 2z"/><path d="M14 19.416 12.592 18 4 26.586 4 20 2 20 2 30 12 30 12 28 5.414 28 14 19.416z"/>"#,
+};
+
+/// `minimize`. Exit full screen.
+pub const MINIMIZE: Icon = Icon {
+    name: "minimize",
+    body: r#"<path d="M4 18 4 20 10.586 20 2 28.582 3.414 30 12 21.414 12 28 14 28 14 18 4 18z"/><path d="M30 3.416 28.592 2 20 10.586 20 4 18 4 18 14 28 14 28 12 21.414 12 30 3.416z"/>"#,
+};
+
+/// `zoom--in`. Zoom in.
+pub const ZOOM_IN: Icon = Icon {
+    name: "zoom--in",
+    body: r#"<path d="M18 12 14 12 14 8 12 8 12 12 8 12 8 14 12 14 12 18 14 18 14 14 18 14 18 12z"/><path d="M21.4479,20A10.856,10.856,0,0,0,24,13,11,11,0,1,0,13,24a10.856,10.856,0,0,0,7-2.5521L27.5859,29,29,27.5859ZM13,22a9,9,0,1,1,9-9A9.01,9.01,0,0,1,13,22Z"/>"#,
+};
+
+/// `zoom--out`. Zoom out.
+pub const ZOOM_OUT: Icon = Icon {
+    name: "zoom--out",
+    body: r#"<path d="M8 12H18V14H8z"/><path d="M21.4479,20A10.856,10.856,0,0,0,24,13,11,11,0,1,0,13,24a10.856,10.856,0,0,0,7-2.5521L27.5859,29,29,27.5859ZM13,22a9,9,0,1,1,9-9A9.01,9.01,0,0,1,13,22Z"/>"#,
+};
+
+/// `fit-to-screen`. Fit the whole drawing.
+pub const FIT_TO_SCREEN: Icon = Icon {
+    name: "fit-to-screen",
+    body: r#"<path d="M22 16 24 16 24 8 16 8 16 10 22 10 22 16z"/><path d="M8 24 16 24 16 22 10 22 10 16 8 16 8 24z"/><path d="M26,28H6a2.0023,2.0023,0,0,1-2-2V6A2.0023,2.0023,0,0,1,6,4H26a2.0023,2.0023,0,0,1,2,2V26A2.0023,2.0023,0,0,1,26,28ZM6,6V26H26.0012L26,6Z"/>"#,
+};
+
 /// Every icon in this module, in declaration order.
-pub const ALL: [Icon; 11] = [
+pub const ALL: [Icon; 21] = [
     CHECKMARK,
     CLOSE,
     ERROR_OUTLINE,
@@ -118,6 +178,16 @@ pub const ALL: [Icon; 11] = [
     DOCUMENT,
     TEMPLATE,
     LIST_CHECKED,
+    ARROW_LEFT,
+    TABLE_OF_CONTENTS,
+    FLOW_DATA,
+    INFORMATION,
+    RESET,
+    MAXIMIZE,
+    MINIMIZE,
+    ZOOM_IN,
+    ZOOM_OUT,
+    FIT_TO_SCREEN,
 ];
 
 #[cfg(test)]
@@ -153,6 +223,31 @@ mod tests {
                     .all(|risk| !icon.body.contains(risk)),
                 "{}",
                 icon.name
+            );
+        }
+    }
+    /// The diagram reader draws its controls in script; each glyph there is the
+    /// same unchanged body as here, so one provenance record covers both.
+    #[cfg(feature = "diagram")]
+    #[test]
+    fn the_diagram_reader_uses_these_bodies() {
+        let table = crate::diagram::COMPONENT_JS
+            .split_once("const GLYPHS = Object.freeze({\n")
+            .and_then(|(_, rest)| rest.split_once("\n  });"))
+            .map_or("", |(table, _)| table);
+        let entries: Vec<(&str, &str)> = table
+            .lines()
+            .filter_map(|line| {
+                let (name, body) = line.trim().split_once("': '")?;
+                Some((name.trim_start_matches('\''), body.strip_suffix("',")?))
+            })
+            .collect();
+        assert_eq!(entries.len(), 14);
+        for (name, body) in entries {
+            assert!(
+                ALL.iter()
+                    .any(|icon| icon.name == name && icon.body == body),
+                "{name}"
             );
         }
     }

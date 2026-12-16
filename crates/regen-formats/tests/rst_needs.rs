@@ -85,6 +85,70 @@ fn ok(result: Result<Vec<u8>>) -> String {
 const FIXTURES: [&str; 2] = ["rst/brake", "rst/trace"];
 
 #[test]
+fn checked_writers_report_the_same_invalid_marker_before_checking_order() -> Result<()> {
+    use regen_formats::requirements::view::{Spanned, TextNode};
+    let mut view = view(".. req:: Parent\n   :id: Z1\n\n   .. spec:: Child\n      :id: A-S1\n")?;
+    let Some(TextNode::Element { attributes, .. }) = view
+        .items
+        .first_mut()
+        .and_then(|item| item.text.as_mut()?.first_mut())
+    else {
+        return Err(regen_core::Error::missing("nested need marker"));
+    };
+    for value in ["one", "two"] {
+        attributes.push((
+            Spanned::derived("extra".into()),
+            Spanned::derived(value.into()),
+        ));
+    }
+    let config = rst::configuration(&context(), &limits(), &NeverCancel)?;
+    let error = |ordered| {
+        rst::from_view_checked(&view, &config, ordered, &limits(), &NeverCancel)
+            .err()
+            .ok_or_else(|| regen_core::Error::missing("invalid marker refusal"))
+    };
+    let unordered = error(false)?;
+    let ordered = error(true)?;
+    assert_eq!(unordered.code, "duplicate_key");
+    assert_eq!(
+        (ordered.code, ordered.offset),
+        (unordered.code, unordered.offset)
+    );
+    Ok(())
+}
+
+#[test]
+fn distinct_link_targets_keep_their_order_and_the_first_repeated_target_is_located() -> Result<()> {
+    let targets: Vec<_> = (0..256).rev().map(|n| format!("R{n}")).collect();
+    let source = format!(".. req:: T\n   :id: A1\n   :links: {}", targets.join(";"));
+    let parsed = view(&source)?;
+    assert!(
+        parsed
+            .links
+            .iter()
+            .map(|link| &link.target.value)
+            .eq(targets.iter())
+    );
+    let normalized = normal(source.as_bytes())?;
+    assert!(
+        view(&text(normalized))?
+            .links
+            .iter()
+            .map(|link| &link.target.value)
+            .eq(targets.iter())
+    );
+    let duplicate = format!("{source};R5");
+    let err = view(&duplicate)
+        .err()
+        .ok_or_else(|| regen_core::Error::missing("duplicate target refusal"))?;
+    assert_eq!(
+        (err.code, err.offset),
+        ("sphinx_needs_value", Some(source.len() as u64 + 1))
+    );
+    Ok(())
+}
+
+#[test]
 fn fixtures_convert_as_authored() {
     for name in FIXTURES {
         let source = fixture(&format!("{name}.rst"));

@@ -1,4 +1,4 @@
-Carbon Design System — curated SVG symbols for the ReGen 2.0 documentation shell
+Carbon Design System — curated SVG symbols for the ReGen documentation shell
 
 Upstream repository: https://github.com/carbon-design-system/carbon
 Release: v11.119.0

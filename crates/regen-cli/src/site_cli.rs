@@ -3,6 +3,46 @@
 use super::*;
 
 pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8)> {
+    let level = resolve(args, None)?;
+    run_resolved(args, limits, level, None)
+}
+
+pub(super) fn resolve(args: &Args, project: Option<&str>) -> Result<regen_core::evidence::Level> {
+    refuse_mode(args)?;
+    regen_core::evidence::Level::resolve(
+        args.values.get("--evidence").map(String::as_str),
+        std::env::var_os(regen_core::evidence::ENVIRONMENT).as_deref(),
+        project,
+    )
+}
+
+pub(super) fn refuse_mode(args: &Args) -> Result<()> {
+    if let Some(name) = args.values.get("--mode") {
+        if args.command == "preview" {
+            return Err(Error::invalid(
+                "removed_option",
+                "remove --mode from preview; preview does not produce a record",
+            ));
+        }
+        let replacement = if name == "quick" {
+            "--evidence none"
+        } else {
+            "--evidence complete"
+        };
+        return Err(Error::invalid(
+            "removed_option",
+            format!("--mode {name} was removed; use {replacement}"),
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn run_resolved(
+    args: &Args,
+    limits: &Limits,
+    level: regen_core::evidence::Level,
+    project: Option<&project_cli::ProjectBinding>,
+) -> Result<(serde_json::Value, u8)> {
     args.allowed(
         &[
             "--root",
@@ -10,11 +50,11 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
             "--output",
             "--request",
             "--capacity",
-            "--mode",
+            "--evidence",
+            "--verify",
         ],
         true,
     )?;
-    generation_mode(args)?;
     let output = args.get("--output")?;
     args.get("--config")?;
     if args
@@ -27,7 +67,7 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
     args.protect_inputs(output, Some(args.root_path()))?;
     #[cfg(not(feature = "site"))]
     {
-        let _ = limits;
+        let _ = (limits, level, project);
         Err(Error::new(
             Disposition::Unsupported,
             "site_unavailable",
@@ -35,17 +75,9 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
         ))
     }
     #[cfg(feature = "site")]
-    enabled::run(args, limits)
+    enabled::delivery::run(args, limits, level, project)
 }
 
-/// `--mode full|dev|quick`; absent selects the complete default build.
-pub(crate) fn generation_mode(args: &Args) -> Result<regen_core::capacity::GenerationMode> {
-    args.values
-        .get("--mode")
-        .map_or(Ok(Default::default()), |name| {
-            regen_core::capacity::GenerationMode::from_name(name)
-        })
-}
 /// `--capacity bounded|large`; absent selects the command's own default:
 /// bounded for site commands, large for documentation source catalogs.
 pub(crate) fn capacity_limits(
@@ -60,13 +92,14 @@ pub(crate) fn capacity_limits(
         })?
         .limits())
 }
-pub(crate) const TAILORED_NOTICE: &str =
-    "not a complete build; do not verify, assemble or publish it (default: --mode full)";
 
 #[cfg(feature = "site")]
 pub(crate) mod enabled {
     use super::*;
-    use regen_core::{ArtifactStorage, BindingStorage, BorrowedReader, BoundedBytes};
+    use regen_core::{
+        ArtifactStorage, BindingStorage, BorrowedReader, BoundedBytes, CommonContract,
+        site_accounting,
+    };
     use regen_render::{
         provider,
         site::{self, Config, Resource, ResourceKind, provider::SiteProvider},
@@ -76,9 +109,15 @@ pub(crate) mod enabled {
 
     pub(crate) const INTERNAL: &str = "regen-cli-controls/";
     pub(crate) fn encode(value: &Value, limits: &Limits) -> Result<Vec<u8>> {
-        let mut bytes = BoundedBytes::new(limits.control_bytes.min(limits.memory_bytes / 8));
-        serde_json::to_writer(&mut bytes, value)
-            .map_err(|_| Error::limit("site CLI control bytes"))?;
+        encode_within(value, limits.control_bytes.min(limits.memory_bytes / 8))
+    }
+    fn encode_within(value: &impl serde::Serialize, maximum: u64) -> Result<Vec<u8>> {
+        let mut bytes = BoundedBytes::new(maximum);
+        serde_json::to_writer(&mut bytes, value).map_err(|e| {
+            Error::limit(format!(
+                "site control or plan exceeds {maximum} bytes: {e}; shorten or split the site"
+            ))
+        })?;
         Ok(bytes.into_bytes())
     }
     pub(crate) fn admit_report(value: &Value, limits: &Limits) -> Result<()> {
@@ -88,11 +127,10 @@ pub(crate) mod enabled {
         }
         impl io::Write for Counter {
             fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-                self.bytes = self
-                    .bytes
-                    .checked_add(bytes.len() as u64)
-                    .filter(|n| *n <= self.maximum)
-                    .ok_or_else(|| io::Error::other("site CLI report bytes"))?;
+                self.bytes = self.bytes.saturating_add(bytes.len() as u64);
+                if self.bytes > self.maximum {
+                    return Err(io::Error::other("site CLI report bytes"));
+                }
                 Ok(bytes.len())
             }
             fn flush(&mut self) -> io::Result<()> {
@@ -101,16 +139,22 @@ pub(crate) mod enabled {
         }
         let mut counter = Counter {
             bytes: 0,
-            maximum: limits.report_bytes.min(limits.memory_bytes / 8),
+            maximum: limits
+                .report_bytes
+                .min(regen_core::capacity::product_bytes(limits)),
         };
-        serde_json::to_writer(&mut counter, value)
-            .map_err(|_| Error::limit("site CLI report bytes"))
+        serde_json::to_writer(&mut counter, value).map_err(|error| {
+            Error::limit(format!(
+                "report_bytes: observed {} bytes; allowed {} bytes ({error}); reduce the report size",
+                counter.bytes, counter.maximum,
+            ))
+        })
     }
     pub(crate) fn binding(id: &str, bytes: &[u8]) -> Result<BindingStorage> {
         BindingStorage::new(id, "1.0.0", sha256(bytes))
     }
     pub(crate) fn profile(id: &str) -> Result<BindingStorage> {
-        binding(id, regen_core::PROFILES_BYTES)
+        BindingStorage::new(id, "1.0.0", build::PROFILES_SHA256)
     }
     pub(crate) struct Captured<'a> {
         pub(crate) name: String,
@@ -131,9 +175,7 @@ pub(crate) mod enabled {
     }
     impl<'a> Controls<'a> {
         pub(crate) fn maximum(&self, limits: &Limits) -> Result<u64> {
-            limits
-                .input_resource_bytes
-                .min(limits.memory_bytes / 8)
+            site_accounting::captured_source_bytes(limits)
                 .checked_sub(self.total)
                 .ok_or_else(|| Error::limit("site CLI captured closure"))
         }
@@ -145,17 +187,51 @@ pub(crate) mod enabled {
             bytes: impl Into<Cow<'a, [u8]>>,
             limits: &Limits,
         ) -> Result<Value> {
+            let artifact = self.store(name, kind, metadata, bytes, limits)?;
+            serde_json::to_value(artifact)
+                .map_err(|e| Error::invalid("site_controls", e.to_string()))
+        }
+        fn store(
+            &mut self,
+            name: &str,
+            kind: ResourceKind,
+            metadata: CaptureMetadata<'_>,
+            bytes: impl Into<Cow<'a, [u8]>>,
+            limits: &Limits,
+        ) -> Result<&ArtifactStorage> {
             let bytes = bytes.into();
-            // Charge retained bytes plus owned identity/name/vector metadata before capture.
-            let charge = (bytes.len() as u64)
-                .checked_add(2048 + name.len() as u64)
-                .ok_or_else(|| Error::limit("site CLI capture storage"))?;
-            if charge > self.maximum(limits)?
-                || bytes.len() as u64 > limits.stream_bytes
-                || self.blobs.len() as u64 >= limits.resources.min(limits.artifacts)
-            {
-                return Err(Error::limit("site CLI captured closure"));
+            // Count source metadata alongside its bytes, not an assumed page count.
+            let strings = name.len()
+                + metadata.id.len()
+                + metadata.role.len()
+                + metadata.media.len()
+                + metadata.profile.id().len()
+                + metadata.profile.version().len()
+                + metadata.profile.digest().len()
+                + 64;
+            let charge =
+                (bytes.len() as u64).saturating_add(site_accounting::payload_handle_charge(
+                    (size_of::<Captured<'_>>() + 2 * size_of::<usize>()) as u64,
+                    strings as u64,
+                ));
+            let observed = self.total.saturating_add(charge);
+            let maximum = site_accounting::captured_source_bytes(limits);
+            if observed > maximum || bytes.len() as u64 > limits.stream_bytes {
+                return Err(Error::limit(format!(
+                    "site CLI captured sources: {name} has {} bytes (stream_bytes allows {}); capture would retain {observed} bytes, allowed {maximum}; reduce source bytes or split the site; {}",
+                    bytes.len(),
+                    limits.stream_bytes,
+                    regen_core::capacity::admitting(limits, |l| observed
+                        <= site_accounting::captured_source_bytes(l)
+                        && bytes.len() as u64 <= l.stream_bytes),
+                )));
             }
+            site_accounting::admit_count(
+                "captured site sources and controls",
+                self.blobs.len() as u64 + 1,
+                limits,
+                |l| l.resources.min(l.artifacts),
+            )?;
             let artifact = ArtifactStorage::capture(
                 metadata.id,
                 metadata.role,
@@ -163,16 +239,14 @@ pub(crate) mod enabled {
                 metadata.profile,
                 &bytes,
             )?;
-            let value = serde_json::to_value(&artifact)
-                .map_err(|e| Error::invalid("site_controls", e.to_string()))?;
-            self.total += charge;
-            self.blobs.push(Captured {
+            self.total = observed;
+            let captured = self.blobs.push_mut(Captured {
                 name: name.into(),
                 kind,
                 artifact,
                 bytes,
             });
-            Ok(value)
+            Ok(&captured.artifact)
         }
         fn resource_views(&self) -> Vec<Resource<'_>> {
             self.blobs
@@ -242,14 +316,17 @@ pub(crate) mod enabled {
                 ));
             }
         } else {
-            if selected.len() as u64 >= limits.resources {
-                return Err(Error::limit("site CLI selected resources"));
-            }
+            site_accounting::admit_count(
+                "selected site resources",
+                selected.len() as u64 + 1,
+                limits,
+                |l| l.resources,
+            )?;
             selected.insert(name.into(), usage);
         }
         Ok(())
     }
-    fn asset_media(destination: &str) -> &'static str {
+    pub(crate) fn asset_media(destination: &str) -> &'static str {
         if let Some(media) = site::extension_media_type(destination) {
             return media;
         }
@@ -290,77 +367,159 @@ pub(crate) mod enabled {
     ) -> Value {
         json!({"implementation":implementation,"operation":name,"profile":profile,"config":{"artifact":config,"schema":schema}})
     }
-    fn prepare(
-        controls: &mut Controls,
-        config: &Config,
-        config_bytes: Vec<u8>,
-        implementation: &Value,
-        limits: &Limits,
-        mode: site::GenerationMode,
-    ) -> Result<Vec<u8>> {
-        let outputs = site::plan_outputs_with(
-            config,
-            &controls.resource_views(),
-            &site::Generation {
-                limits: *limits,
-                mode,
-            },
+    /// Two common contracts, five auxiliary schemas and profiles; configuration,
+    /// three parser configurations with validators, evidence and policy selections,
+    /// and one output-declaration table.
+    const FIXED_CONTROLS: u64 = 8 + 1 + 3 + 3 + 1 + 1 + 1;
+    pub(crate) fn admit_closure(sources: usize, limits: &Limits) -> Result<()> {
+        let sources = sources as u64;
+        site_accounting::admit_count(
+            "captured site sources",
+            sources,
+            limits,
+            site_accounting::source_count,
         )?;
-        let common = binding(
-            "urn:regen:contract:common:1",
-            regen_core::COMMON_SCHEMA_BYTES,
-        )?;
-        let config_profile = binding(site::CONFIG_ID, site::CONFIG_SCHEMA)?;
-        let parser_profile = binding("urn:regen:render:config:1", provider::CONFIG_SCHEMA)?;
-        let mut resources = Vec::new();
-        for blob in &controls.blobs {
-            let artifact = serde_json::to_value(&blob.artifact)
-                .map_err(|e| Error::invalid("site_controls", e.to_string()))?;
-            resources.push(resource(
-                &blob.name,
-                artifact,
-                if blob.kind == ResourceKind::Template {
-                    "template"
-                } else {
-                    "data"
-                },
+        let allowed = |l: &Limits| l.resources.min(l.artifacts);
+        let required = sources + FIXED_CONTROLS;
+        if required > allowed(limits) {
+            return Err(site_accounting::limit_error(
+                &format!(
+                    "captured site resources ({sources} sources and {FIXED_CONTROLS} controls)"
+                ),
+                required,
+                allowed(limits),
+                limits,
+                |l| required <= allowed(l),
             ));
         }
-        for (index, (id, bytes)) in [
+        Ok(())
+    }
+
+    #[test]
+    fn source_budget_excludes_copies_and_names_the_working_capacity() -> Result<()> {
+        let limits = regen_core::capacity::SiteCapacity::BoundedV2.limits();
+        admit_closure(65_536, &limits)?;
+        let Err(error) = admit_closure(65_537, &limits) else {
+            return Err(Error::invalid(
+                "test",
+                "one captured source over capacity was admitted",
+            ));
+        };
+        for part in [
+            "captured site sources",
+            "observed 65537",
+            "allowed 65536",
+            "--capacity large",
+        ] {
+            assert!(error.message.contains(part), "{error}");
+        }
+        Ok(())
+    }
+    fn configuration(profile: BindingStorage) -> CaptureMetadata<'static> {
+        CaptureMetadata {
+            id: "site-configuration",
+            role: "configuration",
+            media: "application/json",
+            profile,
+        }
+    }
+    fn prepare<'a>(
+        controls: &mut Controls<'a>,
+        config: &Config,
+        config_bytes: Cow<'a, [u8]>,
+        implementation: &Value,
+        generation: &site::Generation,
+        (evidence, preview): (regen_core::evidence::Level, bool),
+        copies: Option<&site::Copies<'_>>,
+    ) -> Result<Vec<u8>> {
+        use regen_core::contracts::ResourceKind as Kind;
+        let limits = &generation.limits;
+        let outputs =
+            site::plan_outputs_copied(config, &controls.resource_views(), generation, copies)?;
+        admit_closure(controls.blobs.len(), limits)?;
+        let common = CommonContract::V2.binding()?;
+        let config_profile = binding(site::CONFIG_ID, site::CONFIG_SCHEMA)?;
+        let parser_profile = binding("urn:regen:render:config:1", provider::CONFIG_SCHEMA)?;
+        // The node's resources in plan order: logical name, captured blob, kind.
+        let mut entries: Vec<(String, usize, Kind)> = controls
+            .blobs
+            .iter()
+            .enumerate()
+            .map(|(index, blob)| {
+                (
+                    blob.name.clone(),
+                    index,
+                    if blob.kind == ResourceKind::Template {
+                        Kind::Template
+                    } else {
+                        Kind::Data
+                    },
+                )
+            })
+            .collect();
+        let control = |controls: &mut Controls<'_>,
+                       entries: &mut Vec<(String, usize, Kind)>,
+                       name: &str,
+                       role: &str,
+                       profile: BindingStorage,
+                       bytes: Vec<u8>,
+                       kind: Kind|
+         -> Result<Value> {
+            let artifact = controls.control(name, role, profile, bytes, limits)?;
+            entries.push((
+                format!("{INTERNAL}{name}.json"),
+                controls.blobs.len() - 1,
+                kind,
+            ));
+            Ok(artifact)
+        };
+        for (index, (id, version, bytes)) in [
             (
-                "urn:regen:contract:common:1",
-                regen_core::COMMON_SCHEMA_BYTES,
+                CommonContract::V2.id(),
+                CommonContract::V2.version(),
+                CommonContract::V2.bytes(),
             ),
-            ("regen.profiles/1", regen_core::PROFILES_BYTES),
-            (site::CONFIG_ID, site::CONFIG_SCHEMA),
-            (site::RESULT_ID, site::RESULT_SCHEMA),
+            (
+                CommonContract::V1.id(),
+                CommonContract::V1.version(),
+                CommonContract::V1.bytes(),
+            ),
+            ("regen.profiles/1", "1.0.0", regen_core::PROFILES_BYTES),
+            (site::CONFIG_ID, "1.0.0", site::CONFIG_SCHEMA),
+            (site::RESULT_ID, "1.0.0", site::RESULT_SCHEMA),
             (
                 "urn:regen:site:static-inventory:1",
+                "1.0.0",
                 site::STATIC_INVENTORY_SCHEMA,
             ),
-            ("urn:regen:render:config:1", provider::CONFIG_SCHEMA),
-            ("urn:regen:render:results:1", provider::RESULT_SCHEMA),
+            (
+                "urn:regen:render:config:1",
+                "1.0.0",
+                provider::CONFIG_SCHEMA,
+            ),
+            (
+                "urn:regen:render:results:1",
+                "1.0.0",
+                provider::RESULT_SCHEMA,
+            ),
         ]
         .into_iter()
         .enumerate()
         {
-            let name = format!("schema-{index}");
-            let artifact = controls.control(&name, "schema", binding(id, bytes)?, bytes, limits)?;
-            resources.push(resource(
-                &format!("{INTERNAL}{name}.json"),
-                artifact,
+            control(
+                controls,
+                &mut entries,
+                &format!("schema-{index}"),
                 "schema",
-            ));
+                BindingStorage::new(id, version, sha256(bytes))?,
+                bytes.to_vec(),
+                Kind::Schema,
+            )?;
         }
         let config_artifact = controls.add(
             "site-configuration.json",
             ResourceKind::Data,
-            CaptureMetadata {
-                id: "site-configuration",
-                role: "configuration",
-                media: "application/json",
-                profile: config_profile.clone(),
-            },
+            configuration(config_profile.clone()),
             config_bytes,
             limits,
         )?;
@@ -373,24 +532,20 @@ pub(crate) mod enabled {
         .into_iter()
         .enumerate()
         {
-            let name = format!("parse-{index}");
             let bytes = encode(
                 &json!({"format":"regen.parse-config/1","profile":profile,"mode":"strict",
                 "frontmatter":"none","unicode":"scalar_exact","lossless_source":"not_requested"}),
                 limits,
             )?;
-            let artifact = controls.control(
-                &name,
+            let artifact = control(
+                controls,
+                &mut entries,
+                &format!("parse-{index}"),
                 "configuration",
                 parser_profile.clone(),
                 bytes,
-                limits,
+                Kind::Data,
             )?;
-            resources.push(resource(
-                &format!("{INTERNAL}{name}.json"),
-                artifact.clone(),
-                "data",
-            ));
             let parser = operation(
                 implementation,
                 "parse",
@@ -398,151 +553,194 @@ pub(crate) mod enabled {
                 &artifact,
                 &parser_profile,
             );
-            let name = format!("validator-{index}");
-            let artifact = controls.control(
-                &name,
+            control(
+                controls,
+                &mut entries,
+                &format!("validator-{index}"),
                 "format-validator",
                 common.clone(),
                 encode(&parser, limits)?,
-                limits,
+                Kind::Data,
             )?;
-            resources.push(resource(
-                &format!("{INTERNAL}{name}.json"),
-                artifact,
-                "data",
-            ));
             parsers.push(parser);
         }
+        control(
+            controls,
+            &mut entries,
+            "evidence",
+            if preview {
+                "site-preview"
+            } else {
+                "site-evidence"
+            },
+            profile("json-rfc8259-unique-utf8")?,
+            encode(&json!(evidence.name), limits)?,
+            Kind::Data,
+        )?;
         let policy = json!({"dimensions":["format_validity"],
-            "equivalence":{"id":{"id":"site-exact-payload","version":"1.0.0","sha256":sha256(regen_core::PROFILES_BYTES)},
+            "equivalence":{"id":{"id":"site-exact-payload","version":"1.0.0","sha256":build::PROFILES_SHA256},
                 "object_order":"significant","number":"exact_spelling","negative_zero":"distinct","nan":"unsupported",
                 "unicode":"scalar_exact","absence":"distinct_from_null","record_order":"significant","multiplicity":"preserved",
                 "trivia":"significant","datetime":"typed_components","allowed_losses":[]},
             "inverse_mode":"primary_output_only","inverse":null,"comparator":null,"extractor":parsers[0],
             "expected_relation":null,"isolation":"trusted_in_process","payload_disclosure_required":false});
-        let artifact = controls.control(
+        control(
+            controls,
+            &mut entries,
             "policy",
             "evaluation-policy",
             common.clone(),
             encode(&policy, limits)?,
-            limits,
+            Kind::Data,
         )?;
-        resources.push(resource(
-            &format!("{INTERNAL}policy.json"),
-            artifact,
-            "data",
-        ));
-        // A tailored mode is an explicit closure-bound control; a full build has none.
-        if let Some(bytes) = site::provider::generation_control(mode) {
-            let artifact = controls.add(
-                &format!("{INTERNAL}generation.json"),
-                ResourceKind::Data,
-                CaptureMetadata {
-                    id: "cli-generation",
-                    role: site::provider::GENERATION_ROLE,
-                    media: "application/json",
-                    profile: profile("json-rfc8259-unique-utf8")?,
-                },
-                bytes,
-                limits,
-            )?;
-            resources.push(resource(
-                &format!("{INTERNAL}generation.json"),
-                artifact,
-                "data",
-            ));
-        }
         let mut expected = Vec::new();
         let mut destinations = Vec::new();
-        for output in outputs {
+        let maximum = limits
+            .output_bytes
+            .min(limits.stream_bytes)
+            .min(regen_core::capacity::product_bytes(limits));
+        // Every output is declared in one table, one declaration per line.
+        let mut table = Vec::new();
+        for output in &outputs {
             let kind = if output.report {
                 "report"
             } else {
                 "primary_required"
             };
-            let maximum = limits
-                .output_bytes
-                .min(limits.stream_bytes)
-                .min(limits.memory_bytes / 8);
             let declaration = json!({"id":output.id,"role":output.id,"media_type":output.media_type,
                 "profile":output.profile,"kind":kind,"maximum_bytes":maximum});
-            let name = format!("declaration-{}", expected.len());
-            let artifact = controls.control(
-                &name,
-                "output-declaration",
-                common.clone(),
-                encode(&declaration, limits)?,
-                limits,
-            )?;
-            resources.push(resource(
-                &format!("{INTERNAL}{name}.json"),
-                artifact,
-                "data",
-            ));
+            serde_json::to_writer(&mut table, &declaration)
+                .map_err(|e| Error::invalid("site_controls", e.to_string()))?;
+            table.push(b'\n');
             expected.push(json!({"role":output.id,"kind":kind,"minimum":1,"maximum":1,
                 "media_profiles":[{"media_type":output.media_type,"profile":output.profile}]}));
             destinations.push(json!({"artifact_id":output.id,"relative_path":output.destination}));
         }
-        let mut plan = json!({"format":"regen.build-plan/1","inputs":[],"nodes":[{"id":"site","kind":"adapter",
-            "operation":operation(implementation,"render",&site::profile()?,&config_artifact,&config_profile),"inputs":[],
-            "resources":{"format":"regen.resources/1","resolution":"portable-relative-exact/1","resources":resources,"closure_sha256":"0".repeat(64)},
-            "outputs":expected,"depends_on":[]}],"destinations":destinations,"limits":limits});
-        let provisional = encode(&plan, limits)?;
-        if provisional.len() as u64 > controls.maximum(limits)? {
-            return Err(Error::limit("site CLI plan capture"));
+        if table.len() as u64 > build::declaration_table_bytes(limits) {
+            return Err(Error::limit(format!(
+                "site output declaration table for {} outputs: observed {} bytes, allowed {} bytes; reduce declarations or split the site",
+                outputs.len(),
+                table.len(),
+                build::declaration_table_bytes(limits),
+            )));
         }
-        let document = Document::parse(&provisional, limits)?;
-        build::wire::with_plan(&document, |typed| {
-            plan["nodes"][0]["resources"]["closure_sha256"] =
-                json!(build::resource_closure_sha256(typed.nodes[0].resources)?);
-            Ok(())
-        })?;
-        encode(&plan, limits)
-    }
-    pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
-        let root = HostRoot::authorize(Path::new(
-            args.values.get("--root").map_or(".", String::as_str),
-        ))?;
-        let renderer = Renderer::new(limits)?;
-        match evaluate(
-            &renderer,
-            args,
+        let name = format!("{INTERNAL}declarations.jsonl");
+        controls.store(
+            &name,
+            ResourceKind::Data,
+            CaptureMetadata {
+                id: "cli-declarations",
+                role: build::OUTPUT_DECLARATION_TABLE_ROLE,
+                media: build::OUTPUT_DECLARATION_TABLE_MEDIA,
+                profile: common.clone(),
+            },
+            table,
             limits,
-            &NeverCancel,
-            |path, maximum| {
-                #[cfg(any(unix, windows))]
-                simple::protect_sources(
-                    Some(args.root_path()),
-                    args.get("--output")?,
-                    std::iter::once(path),
-                )?;
-                root.capture(path, maximum).map(Cow::Owned)
-            },
-            |evaluation, mut report| {
-                let output = args.get("--output")?;
-                let mode = super::generation_mode(args)?;
-                if mode.tailored() {
-                    report["tailored_build"] = json!({"mode":mode,"omitted":mode.omitted(),"notice":super::TAILORED_NOTICE});
-                }
-                let initial = installation(root.install(
-                    &evaluation.generation,
-                    &evaluation.destinations,
-                    output,
-                    limits,
-                ));
-                let code = report_installation(&mut report, &root, output, initial, limits, true);
-                Ok((report, code))
-            },
-        ) {
-            Ok(result) => Ok(result),
-            Err(failure) => provider_failure_result(
-                failure.error,
-                &failure.provider_diagnostics,
-                limits.report_bytes.min(limits.memory_bytes / 8),
-                args.json,
-            ),
+        )?;
+        entries.push((name, controls.blobs.len() - 1, Kind::Data));
+        // The closure digest of the typed resources, as the host recomputes it.
+        let blob = |index: usize| {
+            controls
+                .blobs
+                .get(index)
+                .ok_or_else(|| Error::missing("site plan resource"))
+        };
+        let artifacts = entries
+            .iter()
+            .map(|(_, index, _)| blob(*index).map(|b| &b.artifact))
+            .collect::<Result<Vec<_>>>()?;
+        let closure = regen_core::with_artifact_views(&artifacts, |views| {
+            use regen_core::contracts::{
+                Digest, Path as LogicalPath, Resource as PlanResource, ResourceSet,
+                ResourceSetFormat, ResourceSetResolution,
+            };
+            let paths: Vec<_> = entries
+                .iter()
+                .map(|(name, _, _)| LogicalPath(name))
+                .collect();
+            let records: Vec<_> = views
+                .iter()
+                .zip(&paths)
+                .zip(&entries)
+                .map(|((artifact, logical_id), (_, _, kind))| PlanResource {
+                    logical_id,
+                    artifact,
+                    kind: *kind,
+                    base: None,
+                })
+                .collect();
+            let refs: Vec<_> = records.iter().collect();
+            let unset = "0".repeat(64);
+            build::resource_closure_sha256(&ResourceSet {
+                format: ResourceSetFormat,
+                resolution: ResourceSetResolution,
+                resources: &refs,
+                closure_sha256: &Digest(&unset),
+            })
+        })?;
+        let mut resources = Vec::with_capacity(entries.len());
+        for (name, index, kind) in &entries {
+            let artifact = serde_json::to_value(&blob(*index)?.artifact)
+                .map_err(|e| Error::invalid("site_controls", e.to_string()))?;
+            resources.push(resource(
+                name,
+                artifact,
+                match kind {
+                    Kind::Template => "template",
+                    Kind::Schema => "schema",
+                    _ => "data",
+                },
+            ));
+        }
+        let plan = json!({"format":"regen.build-plan/1","inputs":[],"nodes":[{"id":"site","kind":"adapter",
+            "operation":operation(implementation,"render",&site::profile()?,&config_artifact,&config_profile),"inputs":[],
+            "resources":{"format":"regen.resources/1","resolution":"portable-relative-exact/1","resources":resources,"closure_sha256":closure},
+            "outputs":expected,"depends_on":[]}],"destinations":destinations,"limits":limits});
+        encode_within(&plan, site_accounting::plan_bytes(limits))
+    }
+    #[cfg(test)]
+    mod conformance;
+    #[cfg(test)]
+    mod installation_tests;
+
+    #[cfg(test)]
+    struct ObservedSiteProvider<'a, 'p> {
+        provider: &'p SiteProvider<'a>,
+        capture_error: std::cell::Cell<Option<Error>>,
+    }
+
+    #[cfg(test)]
+    impl regen_core::OperationProvider for ObservedSiteProvider<'_, '_> {
+        fn descriptor(&self) -> &regen_core::contracts::AdapterDescriptor<'_> {
+            regen_core::OperationProvider::descriptor(self.provider)
+        }
+
+        fn invoke(
+            &self,
+            context: &regen_core::InvocationContext<'_>,
+            sink: &mut dyn regen_core::OutputSink,
+        ) -> Disposition {
+            if *context.invocation.operation.operation == regen_core::contracts::Operation::Render
+                && let Err(error) = conformance::invocation(context.invocation)
+            {
+                let disposition = error.disposition;
+                self.capture_error.set(Some(error));
+                return disposition;
+            }
+            if *context.invocation.operation.operation == regen_core::contracts::Operation::Render
+                && conformance::probing_sink_open_streams()
+            {
+                let mut probing = conformance::ProbingSink::new(sink);
+                let disposition =
+                    regen_core::OperationProvider::invoke(self.provider, context, &mut probing);
+                probing.record();
+                return disposition;
+            }
+            regen_core::OperationProvider::invoke(self.provider, context, sink)
         }
     }
+    pub(crate) mod copying;
+    pub(crate) mod delivery;
 
     pub(crate) struct Renderer {
         package: build::PackageIdentity,
@@ -550,8 +748,12 @@ pub(crate) mod enabled {
         runtime: Vec<u8>,
     }
     impl Renderer {
+        pub(crate) fn package_sha256(&self) -> &str {
+            self.package.sha256()
+        }
         pub(crate) fn new(limits: &Limits) -> Result<Self> {
-            let package = build::host::observe_running_package(limits.stream_bytes)?;
+            let package = build::host::observe_running_package(limits.stream_bytes)
+                .map_err(|e| project_cli::hint(e, "stream_bytes"))?;
             let baseline_descriptor = build::json::with_descriptor(&package, |d| {
                 build::descriptor_json(d, limits.control_bytes)
             })?;
@@ -571,7 +773,6 @@ pub(crate) mod enabled {
         config: Config,
         selected: BTreeMap<String, Use>,
         controls: Controls<'a>,
-        source_paths: Vec<Value>,
     }
     fn selection(config: &Config, args: &Args, limits: &Limits) -> Result<BTreeMap<String, Use>> {
         let mut selected = BTreeMap::new();
@@ -597,8 +798,23 @@ pub(crate) mod enabled {
                 limits,
             )?;
         }
+        for file in &config.files {
+            select(
+                &mut selected,
+                &file.resource,
+                Use::Asset(asset_media(&file.destination)),
+                limits,
+            )?;
+        }
         for original in &config.adapted_origins {
             select(&mut selected, &original.source, Use::Original, limits)?;
+        }
+        // Originals go through the copy host, not the template payload store.
+        // Preserve another declared use if this resource is also installed.
+        for name in config.images.iter().flat_map(|recipe| &recipe.originals) {
+            if !selected.contains_key(name) {
+                select(&mut selected, name, Use::Asset(asset_media(name)), limits)?;
+            }
         }
         for name in args.sources.keys() {
             if !selected.contains_key(name) {
@@ -607,7 +823,7 @@ pub(crate) mod enabled {
         }
         Ok(selected)
     }
-    fn source_path(args: &Args, name: &str) -> Result<String> {
+    pub(crate) fn source_path(args: &Args, name: &str) -> Result<String> {
         let parent = args
             .get("--config")?
             .rsplit_once('/')
@@ -620,45 +836,191 @@ pub(crate) mod enabled {
             }
         }))
     }
-    pub(crate) fn paths(args: &Args, host: &HostRoot, limits: &Limits) -> Result<Vec<String>> {
+    /// Classify logical uses before resolving physical aliases: one file may be
+    /// both a parsed input and a download.
+    #[cfg(feature = "watch")]
+    pub(crate) fn watch_sources(
+        args: &Args,
+        host: &HostRoot,
+        limits: &Limits,
+    ) -> Result<(Vec<String>, Vec<String>, components::Bindings)> {
+        use std::collections::BTreeSet;
+
         let config_path = args.get("--config")?;
-        let bytes = host.capture(config_path, limits.control_bytes)?;
-        let config = Config::decode(&bytes, limits, &NeverCancel)?;
-        let mut paths = std::collections::BTreeSet::from([config_path.to_owned()]);
-        for name in selection(&config, args, limits)?.keys() {
-            paths.insert(source_path(args, name)?);
+        let bytes = host.capture(config_path, site_accounting::configuration_bytes(limits))?;
+        let mut config = Config::decode(&bytes, limits, &NeverCancel)?;
+        let components = components::Plan::site(args, host, &mut config, limits, true)?;
+        let mut parsed = BTreeSet::from([config_path.to_owned()]);
+        let mut copied = BTreeSet::new();
+        for (name, usage) in selection(&config, args, limits)? {
+            if components.templates.contains_key(&name)
+                || (components.assets.contains_key(&name) && name.starts_with("libraries/"))
+            {
+                continue;
+            }
+            let paths = if matches!(usage, Use::Asset(_)) {
+                &mut copied
+            } else {
+                &mut parsed
+            };
+            paths.insert(source_path(args, &name)?);
         }
         simple::protect_sources(
             Some(args.root_path()),
             args.get("--output")?,
-            paths.iter().map(String::as_str),
+            parsed.iter().chain(&copied).map(String::as_str),
         )?;
-        Ok(paths.into_iter().collect())
+        Ok((
+            parsed.into_iter().collect(),
+            copied.into_iter().collect(),
+            components.bindings,
+        ))
     }
-    fn capture<'a>(
+    pub(crate) fn preview_paths(
         args: &Args,
+        host: &HostRoot,
+        limits: &Limits,
+    ) -> Result<Vec<String>> {
+        // Assets and exact files are copied by the build, so their bytes are not
+        // read here; their places are planned with stand-in bindings.
+        let bytes = host.capture(
+            args.get("--config")?,
+            site_accounting::configuration_bytes(limits),
+        )?;
+        let mut config = Config::decode(&bytes, limits, &NeverCancel)?;
+        let components = components::Plan::site(args, host, &mut config, limits, false)?;
+        let inputs = capture_copied(
+            args,
+            args.get("--output")?,
+            limits,
+            &NeverCancel,
+            |path, max| host.capture(path, max).map(Cow::Owned),
+            true,
+            &components,
+        )?;
+        let config = &inputs.config;
+        let mounted = |destination: &str| {
+            if config.mount.is_empty() {
+                destination.to_owned()
+            } else {
+                format!("{}/{destination}", config.mount)
+            }
+        };
+        let stand_in = |resource: &str, destination: &str| site::CopiedFile {
+            resource: resource.into(),
+            destination: mounted(destination),
+            media_type: asset_media(destination).into(),
+            length: 0,
+            sha256: sha256(b""),
+        };
+        let markup = |_: &site::CopiedFile, _: u64| -> Result<Vec<u8>> { Ok(Vec::new()) };
+        let digest = (config.asset_addresses == site::AssetAddresses::Content).then(|| {
+            let empty = sha256(b"");
+            let entries = config
+                .assets
+                .iter()
+                .map(|asset| (asset.destination.as_str(), 0, empty.as_str()))
+                .collect::<Vec<_>>();
+            site::asset_group_digest(&entries)
+        });
+        let copies = site::Copies {
+            assets: config
+                .assets
+                .iter()
+                .map(|a| {
+                    stand_in(
+                        &a.resource,
+                        &site::addressed(&a.destination, digest.as_deref()),
+                    )
+                })
+                .collect(),
+            files: config
+                .files
+                .iter()
+                .map(|f| stand_in(&f.resource, &f.destination))
+                .collect(),
+            asset_root: mounted(&site::addressed("assets/", digest.as_deref())),
+            images: BTreeMap::new(),
+            markup: &markup,
+            whitespace_guard: None,
+        };
+        site::plan_outputs_copied(
+            config,
+            &inputs.controls.resource_views(),
+            &site::Generation::site(limits, false).with_hosted_sitemap(),
+            Some(&copies),
+        )?;
+        let mut paths = vec![args.get("--config")?.to_owned()];
+        for name in inputs.selected.keys() {
+            if components.templates.contains_key(name) || components.assets.contains_key(name) {
+                continue;
+            }
+            paths.push(source_path(args, name)?);
+        }
+        Ok(paths)
+    }
+    /// Read a site's configuration and parsed sources; with `copied`, assets and
+    /// exact files are not read: the host copies them through its byte path.
+    fn capture_copied<'a>(
+        args: &Args,
+        output: &str,
         limits: &Limits,
         cancellation: &dyn regen_core::Cancellation,
         mut read: impl FnMut(&str, u64) -> Result<Cow<'a, [u8]>>,
+        copied: bool,
+        components: &'a components::Plan,
     ) -> Result<Inputs<'a>> {
-        let config_bytes = read(args.get("--config")?, limits.control_bytes)?;
+        let mut read = |path: &str, maximum| {
+            if delivery::private_path(path) {
+                return Err(Error::invalid(
+                    "site_resource",
+                    "private .regen state is not a site resource",
+                ));
+            }
+            read(path, maximum)
+        };
+        let config_bytes = if let Some(bytes) = &components.config {
+            Cow::Borrowed(bytes.as_slice())
+        } else {
+            read(
+                args.get("--config")?,
+                site_accounting::configuration_bytes(limits),
+            )?
+        };
         let config = Config::decode(&config_bytes, limits, cancellation)?;
-        let selected = selection(&config, args, limits)?;
+        let mut selected = selection(&config, args, limits)?;
+        for name in components.templates.keys() {
+            select(&mut selected, name, Use::Template, limits)?;
+        }
+        // A copied asset or exact file is not a captured input; pages are
+        // declared in one table, copies nowhere.
+        let captured = selected
+            .values()
+            .filter(|usage| !copied || !matches!(usage, Use::Asset(_)))
+            .count();
+        admit_closure(captured, limits)?;
         let mut controls = Controls::default();
         // Account for config while capturing resources; its exact bytes are
         // installed as a control below.
-        let mut source_paths = Vec::new();
         for (name, usage) in &selected {
+            if copied && matches!(usage, Use::Asset(_)) {
+                continue;
+            }
             let path = source_path(args, name)?;
-            simple::protect_sources(None, args.get("--output")?, std::iter::once(path.as_str()))?;
+            simple::protect_sources(None, output, std::iter::once(path.as_str()))?;
             let maximum = controls
                 .maximum(limits)?
                 .saturating_sub(config_bytes.len() as u64)
                 .min(limits.stream_bytes);
-            let bytes = read(&path, maximum).map_err(|error| Error::new(error.disposition, error.code,
-                format!("site resource {name:?} at {path:?}: {}; supply --source {name}=FILE (FILE is root-relative)", error.message)))?;
-            source_paths
-                .push(json!({"name":name,"file":path,"explicit":args.sources.contains_key(name)}));
+            let bytes = if let Some(template) = components.templates.get(name) {
+                if template.len() as u64 > maximum {
+                    return Err(Error::limit("component template input_resource_bytes"));
+                }
+                Cow::Borrowed(template.as_slice())
+            } else {
+                read(&path, maximum).map_err(|error| Error::new(error.disposition, error.code,
+                format!("site resource {name:?} at {path:?}: {}; supply --source {name}=FILE (FILE is root-relative)", error.message)))?
+            };
             let (kind, role, media, profile) = match usage {
                 // JSON, TOML or YAML: `data_formats`, else the logical name's extension.
                 Use::Data => {
@@ -696,7 +1058,7 @@ pub(crate) mod enabled {
                 ),
             };
             let id = format!("source-{}", sha256(name.as_bytes()));
-            controls.add(
+            controls.store(
                 name,
                 kind,
                 CaptureMetadata {
@@ -714,54 +1076,58 @@ pub(crate) mod enabled {
             config,
             selected,
             controls,
-            source_paths,
         })
     }
-    pub(crate) fn admit_project(
-        args: &Args,
-        host: &HostRoot,
-        limits: &Limits,
-    ) -> Result<Vec<String>> {
-        let inputs = capture(args, limits, &NeverCancel, |path, maximum| {
-            host.capture(path, maximum).map(Cow::Owned)
-        })?;
-        site::plan_outputs_with(
-            &inputs.config,
-            &inputs.controls.resource_views(),
-            &site::Generation {
-                limits: *limits,
-                mode: super::generation_mode(args)?,
-            },
-        )?;
-        let mut paths = vec![args.get("--config")?.to_owned()];
-        for source in inputs.source_paths {
-            paths.push(
-                source["file"]
-                    .as_str()
-                    .ok_or_else(|| Error::invalid("site_sources", "source file absent"))?
-                    .to_owned(),
-            );
-        }
-        Ok(paths)
+
+    pub(crate) struct SiteControl<'a> {
+        pub(crate) components: &'a components::Plan,
+        pub(crate) capacity: Option<regen_core::capacity::SiteCapacity>,
+        pub(crate) sitemap: &'a dyn Fn(site::Product) -> Result<()>,
     }
-    pub(crate) fn evaluate<'a, T>(
+    /// Evaluate a site, with the assets and exact files the host has staged
+    /// (`copies`): they are neither captured nor declared as outputs. With
+    /// `page_store`, accepted products are staged on disk as they are accepted.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "evaluate's arguments and the staged copies"
+    )]
+    pub(crate) fn evaluate_copied<'a, T>(
         renderer: &Renderer,
         args: &Args,
         limits: &Limits,
         cancellation: &dyn regen_core::Cancellation,
+        evidence: regen_core::evidence::Level,
+        copies: Option<&site::Copies<'_>>,
+        page_store: Option<build::PayloadStore>,
+        control: SiteControl<'a>,
+        preview: bool,
         read: impl FnMut(&str, u64) -> Result<Cow<'a, [u8]>>,
-        finish: impl FnOnce(build::Evaluation, Value) -> Result<T>,
+        finish: impl FnOnce(
+            build::Evaluation,
+            &Config,
+            &[Captured<'_>],
+            &ArtifactStorage,
+            &str,
+            site::processing::Processing,
+        ) -> Result<T>,
     ) -> std::result::Result<T, build::EvaluationFailure> {
         let mut diagnostics = build::ProviderDiagnostics::default();
         let result = (|| -> Result<T> {
-            let root_path = args.values.get("--root").map_or(".", String::as_str);
             let Inputs {
                 config_bytes,
                 config,
                 selected,
                 mut controls,
-                source_paths,
-            } = capture(args, limits, cancellation, read)?;
+            } = capture_copied(
+                args,
+                args.get("--output")?,
+                limits,
+                cancellation,
+                read,
+                copies.is_some(),
+                control.components,
+            )?;
+            let source_count = controls.blobs.len();
             let Renderer {
                 package,
                 baseline_descriptor,
@@ -774,20 +1140,19 @@ pub(crate) mod enabled {
                 descriptor: baseline_descriptor,
                 runtime_closure: runtime,
             };
-            let mode = super::generation_mode(args)?;
             // Pages written as opaque text (neither HTML nor JSON) are declared beside the assets.
             let page_media = site::page_output_media(&config)?;
             let asset_media: Vec<_> = selected
                 .values()
                 .filter_map(|usage| {
-                    if let Use::Asset(media) = usage {
+                    if let Use::Asset(media) = usage
+                        && copies.is_none()
+                    {
                         Some(*media)
                     } else {
                         None
                     }
                 })
-                // The reader-visible notice of a tailored build is a plain-text product.
-                .chain(mode.tailored().then_some("text/plain"))
                 .chain(page_media.iter().map(String::as_str))
                 .collect();
             site::provider::with_descriptor_for(
@@ -807,13 +1172,16 @@ pub(crate) mod enabled {
                     let implementation = json!({"adapter_id":identity.adapter_id,"version":identity.version,
                 "package_sha256":package.sha256(),"descriptor_sha256":sha256(&descriptor_bytes),
                 "runtime_closure":{"sha256":sha256(runtime),"bytes":runtime.len()}});
+                    let generation = site::Generation::site(limits, evidence.name == "complete")
+                        .with_hosted_sitemap();
                     let plan_bytes = prepare(
                         &mut controls,
                         &config,
-                        config_bytes.into_owned(),
+                        config_bytes,
                         &implementation,
-                        limits,
-                        mode,
+                        &generation,
+                        (evidence, preview),
+                        copies,
                     )?;
                     let generated_request = format!(
                         "site-{}",
@@ -826,74 +1194,166 @@ pub(crate) mod enabled {
                         .get("--request")
                         .map_or(generated_request.as_str(), String::as_str);
                     let reader = controls.reader()?;
-                    let provider = SiteProvider::new(descriptor)?;
-                    let document = Document::parse(&plan_bytes, limits)?;
+                    let provider = SiteProvider::new(descriptor)?
+                        .with_hosted_sitemap(control.sitemap, control.capacity);
+                    let select = |path: &str, artifact: &ArtifactStorage| {
+                        page_store
+                            .as_ref()
+                            .map_or(Ok(()), |store| store.select_generated(path, artifact))
+                    };
+                    let provider = if page_store
+                        .as_ref()
+                        .is_some_and(build::PayloadStore::is_staging)
+                    {
+                        provider.with_disk_products(&select)
+                    } else {
+                        provider
+                    };
+                    let provider = match copies {
+                        Some(copies) => provider.with_copies(copies),
+                        None => provider,
+                    };
+                    #[cfg(test)]
+                    let registered = ObservedSiteProvider {
+                        provider: &provider,
+                        capture_error: std::cell::Cell::new(None),
+                    };
+                    #[cfg(not(test))]
+                    let registered = &provider;
+                    #[cfg(test)]
+                    let registered = &registered;
+                    let document = Document::parse_with_cancel(&plan_bytes, limits, cancellation)?;
                     build::wire::with_plan(&document, |plan| {
-                        build::json::with_registry(
+                        #[cfg(test)]
+                        conformance::plan(&plan_bytes, plan)?;
+                        build::json::with_registry_store(
                             plan,
                             &baseline_identity,
                             &reader,
                             &[build::json::CompiledRegistration {
                                 node: None,
-                                provider: &provider,
+                                provider: registered,
                                 identity: &identity,
                             }],
+                            page_store.clone(),
                             |registry, _, _| {
-                                let evaluation = match build::evaluate(
+                                let evaluation = match build::evaluate_with_receipt(
                                     plan,
                                     request,
                                     &reader,
                                     registry,
                                     cancellation,
+                                    evidence.name == "complete",
                                 ) {
                                     Ok(evaluation) => evaluation,
                                     Err(mut error) => {
+                                        #[cfg(test)]
+                                        if let Some(error) = registered.capture_error.take() {
+                                            return Err(error);
+                                        }
+                                        if let Some(cause) = provider.take_undelivered_diagnostic()
+                                        {
+                                            error.message = format!("{}: {cause}", error.message);
+                                        }
                                         if error.disposition == Disposition::DependencyIncomplete {
-                                            error.message.push_str("; declare template prerequisites with --source NAME=FILE (logical template name and root-relative file); no include/import files are discovered automatically");
+                                            error.message.push_str("; declare template prerequisites with --source NAME=FILE on site, or add a logical-name-to-file entry in the project's resources on run; no include/import files are discovered automatically");
                                         }
                                         diagnostics = registry.take_provider_diagnostics();
                                         return Err(error);
                                     }
                                 };
-                                // Read/serialize all fallible inspection material before host effects.
-                                let mut report = parse_json(&evaluation.report_json()?)?;
-                                let site_path = if config.mount.is_empty() {
-                                    "regen-site.json".into()
-                                } else {
-                                    format!("{}/regen-site.json", config.mount)
-                                };
-                                let site_report = evaluation
-                                    .generation
-                                    .get(&site::artifact_id(&site_path))
-                                    .ok_or_else(|| Error::missing("accepted site report"))?
-                                    .read_bytes(limits.report_bytes, &NeverCancel)?;
-                                report["site"] = parse_json(&site_report)?;
-                                report["destinations"] = json!(
-                            evaluation
-                                .destinations
-                                .iter()
-                                .map(|(id, path)| json!({"artifact_id":id,"relative_path":path}))
-                                .collect::<Vec<_>>()
-                        );
-                                report["capture_limitations"] =
-                                    json!(build::host::CAPTURE_LIMITATION);
-                                report["convenience"] = json!({"command":args.command,"request_id":request,"configuration":config,
-                        "config_file":args.values.get("--config"),"sources":source_paths,"root":root_path,"output":args.get("--output")?,
-                        "entry":if config.mount.is_empty(){String::from("index.html")}else{format!("{}/index.html",config.mount)},
-                        "generated":{"configuration":false,"resources":[],"request":!args.values.contains_key("--request")},
-                        "generated_defaults_status":"implementation_owned_not_authored_source_or_independent_proof",
-                        "qualification":"not_claimed"});
-                                admit_report(&report, limits)?;
-                                finish(evaluation, report)
+                                #[cfg(test)]
+                                conformance::inventory(&evaluation.generation)?;
+                                let configuration = controls
+                                    .blobs
+                                    .iter()
+                                    .find(|b| b.artifact.id() == "site-configuration")
+                                    .ok_or_else(|| Error::missing("site configuration"))?;
+                                let sources = controls
+                                    .blobs
+                                    .get(..source_count)
+                                    .ok_or_else(|| Error::missing("site sources"))?;
+                                finish(
+                                    evaluation,
+                                    &config,
+                                    sources,
+                                    &configuration.artifact,
+                                    request,
+                                    provider.take_processing(),
+                                )
                             },
                         )
                     })
                 },
             )?
         })();
-        result.map_err(|error| build::EvaluationFailure {
-            error,
-            provider_diagnostics: diagnostics,
+        result.map_err(|mut error| {
+            advise_summary(evidence.name, &mut error, &diagnostics);
+            build::EvaluationFailure {
+                error,
+                provider_diagnostics: diagnostics,
+            }
         })
+    }
+
+    fn advise_summary(level: &str, error: &mut Error, diagnostics: &build::ProviderDiagnostics) {
+        const SUMMARY: &str = "--evidence summary";
+        let evidence_budget = |message: &str| {
+            [
+                "report_bytes",
+                "provenance_bytes",
+                "spool_bytes",
+                "page report table entries",
+                "complete site evidence",
+            ]
+            .iter()
+            .any(|budget| message.contains(budget))
+        };
+        if level == "complete"
+            && error.disposition == Disposition::LimitExceeded
+            && !error.message.contains(SUMMARY)
+            && (evidence_budget(&error.message)
+                || diagnostics.with_records(|records| {
+                    records.iter().any(|record| {
+                        record
+                            .diagnostics
+                            .iter()
+                            .any(|row| evidence_budget(row.get()))
+                    })
+                }))
+        {
+            error.message.push_str("; use ");
+            error.message.push_str(SUMMARY);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn complete_site_evidence_limits_suggest_summary_once() {
+            let diagnostics = build::ProviderDiagnostics::default();
+            for budget in ["product_bytes", "output_bytes", "stream_bytes"] {
+                let mut error = Error::limit(format!("complete site evidence {budget}"));
+                advise_summary("complete", &mut error, &diagnostics);
+                assert_eq!(
+                    error.message,
+                    format!("complete site evidence {budget}; use --evidence summary"),
+                );
+            }
+        }
+
+        #[test]
+        fn complete_archive_limit_keeps_existing_summary_advice() {
+            let message = "complete/run needs at least 2048 bytes; spool_bytes limit 1024 bytes; use --evidence summary or split the run. Previous output unchanged.";
+            let mut error = Error::limit(message);
+            advise_summary(
+                "complete",
+                &mut error,
+                &build::ProviderDiagnostics::default(),
+            );
+            assert_eq!(error.message, message);
+        }
     }
 }

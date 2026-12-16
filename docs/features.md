@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Feature sets: choose a build
 
-A `regen` build contains what its Cargo features select, nothing more. The default build includes sites, reports, guide builds and round trips over declared pairs; a smaller build is one flag away, and anything outside the default is added at build time. Open a build to see its features; select a feature for the commands it adds.
+Use the default build for sites, reports, Markdown guides, SVG diagrams and common data conversions. Add features for specific [format profiles](formats.md) or PNG, or use the [full build](start.md#install-from-an-archive) in the archives and container.
 
-Enable `html-convert` for measured CommonMark and HTML conversions. This feature selects the native Markdown writer and HTML reader; it is not required to render a guide.
+## Compare build options
 
-The [full build](start.md#install-a-prebuilt-executable) in the release archives and container includes every CLI feature.
+For a smaller executable, start with the tasks you need. For example, a conversion-only build can exchange JSON and TOML without the site renderer. A documentation build includes the renderer because it composes the guide as a site.
 
 ```regen-diagram
 {
@@ -22,11 +22,11 @@ The [full build](start.md#install-a-prebuilt-executable) in the release archives
       "layout": {"kind":"architecture","direction":"right","groups":[{"id":"small","label":"Smaller builds"},{"id":"default","label":"Default"},{"id":"large","label":"Additions"}]},
       "size": "fit",
       "nodes": [
-        {"id":"default","label":"Default","technical":"no flags","child":"default","description":"153 packages. Sites, reports, imports, guides and regen mcp: cargo build --locked --release -p regen-cli","group":"default","focal":true},
-        {"id":"minimal","label":"Minimal","technical":"--no-default-features","child":"minimal","description":"29 packages. JSON only, with the reshaping and expert commands.","group":"small"},
-        {"id":"conversion","label":"Conversion only","technical":"--no-default-features --features yaml,toml,jsonl","child":"conversion","description":"54 packages. JSON, YAML and TOML convert in either direction, as do JSON Lines and JSON arrays. Use roundtrip for pairs with a declared inverse.","group":"small"},
-        {"id":"docs","label":"Documentation tools","technical":"--no-default-features --features documentation","child":"docs","description":"137 packages. docs-dev, documentation, inspect and with them site, render, run, preview, watch, diagram and TOML.","group":"small"},
-        {"id":"more","label":"Additions","technical":"--features …","child":"more","description":"Each adds to the default build without a new package.","group":"large"}
+        {"id":"default","label":"Default","technical":"no flags","child":"default","description":"180 packages. Sites, reports, imports, guides and regen mcp: cargo build --locked --release -p regen-cli","group":"default","focal":true},
+        {"id":"minimal","label":"Minimal","technical":"--no-default-features","child":"minimal","description":"32 packages. JSON only, with the reshaping and expert commands.","group":"small"},
+        {"id":"conversion","label":"Conversion only","technical":"--no-default-features --features yaml,toml,jsonl","child":"conversion","description":"57 packages. JSON, YAML and TOML convert in either direction, as do JSON Lines and JSON arrays. Use roundtrip for pairs with a declared inverse.","group":"small"},
+        {"id":"docs","label":"Documentation tools","technical":"--no-default-features --features documentation","child":"docs","description":"140 packages. docs-dev, documentation, inspect and with them site, render, run, preview, watch, diagram and TOML.","group":"small"},
+        {"id":"more","label":"Additions","technical":"--features …","child":"more","description":"Add formats, output targets or commands to the default build.","group":"large"}
       ],
       "edges": [
         {"id":"minimal-conversion","from":"minimal","to":"conversion"},
@@ -38,7 +38,7 @@ The [full build](start.md#install-a-prebuilt-executable) in the release archives
     {
       "id": "default",
       "title": "Default: no flags",
-      "description": "153 packages. Sites, reports, imports, guides and regen mcp: cargo build --locked --release -p regen-cli An arrow reads selects.",
+      "description": "180 packages. Sites, reports, imports, guides and regen mcp: cargo build --locked --release -p regen-cli An arrow reads selects.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"},{"id":"pages","label":"Pages and figures"},{"id":"run","label":"Serve and extend"}]},
       "size": "fit",
       "nodes": [
@@ -46,7 +46,7 @@ The [full build](start.md#install-a-prebuilt-executable) in the release archives
         {"id":"yaml","label":"yaml","technical":"YAML 1.2 core","description":"The yaml format; JSON to and from YAML; with toml, YAML to and from TOML.","group":"formats"},
         {"id":"toml","label":"toml","technical":"TOML 1.1","description":"The toml format; JSON to and from TOML; with yaml, TOML to and from YAML.","group":"formats"},
         {"id":"jsonl","label":"jsonl","technical":"JSON Lines","description":"The jsonl format; JSON Lines to and from a JSON array.","group":"formats"},
-        {"id":"site","label":"site","technical":"render, site, run","description":"Templates, sites and reports: regen render, site, run and init.","group":"pages"},
+        {"id":"site","label":"site, scss","technical":"render, site, run","description":"Templates, sites and reports, including Sass and SCSS compilation for sites and component libraries.","group":"pages"},
         {"id":"watch-http","label":"watch, watch-http","technical":"watch, preview, inspect","description":"regen preview, watch --http and inspect: rebuild on save and serve on loopback. Selects watch and site.","group":"run"},
         {"id":"documentation","label":"documentation","child":"docs","technical":"diagram, highlight, fonts","description":"Markdown guides like this one: regen docs-dev and regen documentation. Selects site, diagram, toml, highlight, fonts and watch-http, with exploration, terms and review rendering.","focal":true,"group":"pages"},
         {"id":"imports","label":"imports, markdown","technical":"requirement-set, map","description":"Imports specifications and tool reports. Selects Markdown, YAML, TOML and JSON Lines; the default build reads both front matter formats.","group":"formats"},
@@ -65,7 +65,7 @@ The [full build](start.md#install-a-prebuilt-executable) in the release archives
     {
       "id": "minimal",
       "title": "Minimal: --no-default-features",
-      "description": "29 packages. JSON only, with the reshaping and expert commands.",
+      "description": "32 packages. JSON only, with the reshaping and expert commands.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"}]},
       "size": "fit",
       "nodes": [
@@ -77,7 +77,7 @@ The [full build](start.md#install-a-prebuilt-executable) in the release archives
     {
       "id": "conversion",
       "title": "--no-default-features --features yaml,toml,jsonl",
-      "description": "54 packages. JSON, YAML and TOML convert in either direction, as do JSON Lines and JSON arrays. Use roundtrip for pairs with a declared inverse. An arrow reads selects.",
+      "description": "57 packages. JSON, YAML and TOML convert in either direction, as do JSON Lines and JSON arrays. Use roundtrip for pairs with a declared inverse. An arrow reads selects.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"}]},
       "size": "fit",
       "nodes": [
@@ -95,7 +95,7 @@ The [full build](start.md#install-a-prebuilt-executable) in the release archives
     {
       "id": "docs",
       "title": "--no-default-features --features documentation",
-      "description": "137 packages. docs-dev, documentation, inspect and with them site, render, run, preview, watch, diagram and TOML. An arrow reads selects.",
+      "description": "140 packages. docs-dev, documentation, inspect and with them site, render, run, preview, watch, diagram and TOML. An arrow reads selects.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"},{"id":"pages","label":"Pages and figures"},{"id":"run","label":"Serve and extend"}]},
       "size": "fit",
       "nodes": [
@@ -120,18 +120,19 @@ The [full build](start.md#install-a-prebuilt-executable) in the release archives
     {
       "id": "more",
       "title": "Additions: --features …",
-      "description": "Each adds to the default build without a new package. An arrow reads selects.",
+      "description": "The diagram-png feature adds 40 packages for raster output. The sql feature adds regen-db. The other options use packages already in the default build.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"},{"id":"pages","label":"Pages and figures"},{"id":"run","label":"Serve and extend"}]},
       "size": "fit",
       "nodes": [
         {"id":"requirements","label":"Requirements formats","technical":"reqif, rst, sysml, sysml-json","group":"formats","child":"requirements","focal":true,"description":"Select a requirements format for its Cargo feature."},
         {"id":"csv","label":"CSV tables","technical":"--features csv","description":"Convert a table of text fields to JSON Lines or a JSON array.","group":"formats"},
-        {"id":"html-convert","label":"html-convert","technical":"CommonMark and HTML","description":"Measure CommonMark to HTML and representable HTML fragments back to Markdown.","group":"formats"},
+        {"id":"sql","label":"SQL dumps","technical":"--features sql","description":"Convert PostgreSQL and SQLite text dumps without a database connection; adds the database extension regen-db.","group":"formats"},
+        {"id":"html-convert","label":"html-convert","technical":"CommonMark and HTML","description":"Convert CommonMark and supported HTML fragments. Add xhtml to exchange fragments with XHTML documents.","group":"formats"},
         {"id":"executable","label":"executable","technical":"executable-*","description":"Register and run your own converter as a local executable: executable-build, executable-identity, executable-assure, catalog.","group":"run"},
         {"id":"graph","label":"graph","technical":"regen graph","description":"A viewer for a supplied lineage graph.","group":"pages"},
+        {"id":"diagram-png","label":"PNG figures","technical":"--features diagram-png","description":"Export a bitmap of each selected view. SVG export is available without this feature.","group":"pages"},
         {"id":"frontmatter","label":"frontmatter","technical":"--features frontmatter","description":"Select Markdown, YAML and TOML together in a smaller build.","group":"formats"},
-        {"id":"xml","label":"xml","technical":"--features xml","description":"Read XML element trees and JUnit reports.","group":"formats"},
-        {"id":"xhtml","label":"xhtml","technical":"--features xhtml","description":"Read XML and XHTML with named character entities.","group":"formats"}
+        {"id":"xml","label":"XML and XHTML","technical":"xml, xhtml","description":"Use xml for XML element trees and JUnit reports. The xhtml feature includes xml and adds XHTML with named character entities.","group":"formats"}
       ],
       "edges": [
       ]
@@ -154,27 +155,27 @@ The [full build](start.md#install-a-prebuilt-executable) in the release archives
 }
 ```
 
+Page badges identify the additions used by the examples: blue for formats, green for pages and figures, and rust for executable adapters. Select a badge to see what the feature enables.
+
+## Select features with Cargo
+
 Install with `cargo install --locked regen-cli`, or build from a checkout with `cargo build --locked --release -p regen-cli`. Both use the dependency versions tested for this release. Add the same flags to either command:
 
 | Build | Flags | Packages |
 | --- | --- | --- |
-| Default | nothing | 153 |
-| Full | `--all-features` | 153 |
-| Minimal | `--no-default-features` | 29 |
-| Conversion only | `--no-default-features --features yaml,toml,jsonl` | 54 |
-| Documentation tools | `--no-default-features --features documentation` | 137 |
-| Default with additions | `--features executable,graph,csv,html-convert,xml,xhtml,reqif,rst,sysml,sysml-json`, any subset | 153 |
+| Default | nothing | 180 |
+| Full | `--all-features` | 221 |
+| Default with PNG | `--features diagram-png` | 220 |
+| Minimal | `--no-default-features` | 32 |
+| Conversion only | `--no-default-features --features yaml,toml,jsonl` | 57 |
+| Documentation tools | `--no-default-features --features documentation` | 140 |
+| Default with additions | `--features executable,graph,csv,html-convert,xml,xhtml,reqif,rst,sysml,sysml-json`, any subset | 180 |
 
-Choose `xml` for XML and its JSON tree; `xhtml` includes `xml` and adds the XHTML character entities. Neither installs a DTD or fetches a schema.
+A missing feature stops the command and tells you what to add. For example, if you see `graph_unavailable`, rebuild with `--features graph`.
 
-A command whose feature is missing stops before it reads a file and names what to add, for example `graph_unavailable`.
+## Choose the processing you need
 
-Page badges identify the additions used by the examples: blue for formats, green for pages and figures, and rust for executable adapters. Select a badge to see what the feature enables.
-
-## Next
-
-[Format profiles: what ReGen reads](formats.md): what each format build reads and which conversions it checks.
-
-Every feature of every crate, and what each selects: [Feature sets and builds](agents/features.md) in the agent track.
-
-The non-default `sysml-json` feature adds the [SysML v2 element array profile](agents/formats.md#sysml-v2-element-arrays) and its textual counterpart.
+- `site` renders templates and supports [component libraries](agents/component-libraries.md), exact `files`, content addresses and `minify`. A `documentation`-only build needs `scss` for Sass shells. The default CLI includes it. Install [`regen-site-images`](../providers/site-images/README.md) separately for responsive JPEG and PNG.
+- `xml` exchanges XML with its JSON tree. `xhtml` includes `xml` and adds named entities. Neither fetches schemas or installs a DTD. Add `html-convert` for CommonMark and HTML or combine it with `xhtml` for [HTML fragment exchange](convert.md#convert-markup-through-xhtml). Guides need neither.
+- `sql` streams SQL dumps. `toml` reads TOML 1.1. `sysml-json` includes textual SysML and [API element arrays](agents/formats.md#sysml-v2-element-arrays).
+- `evidence-zip` adds complete records and their reader. Plain conversion and summaries work without it. See [Tuning size limits](workload-size.md) for budgets and [Feature sets and builds](agents/features.md) for crate dependencies.

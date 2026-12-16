@@ -18,11 +18,12 @@
 //! title underline that is too short, a literal block announced and not found). ReGen has no warning
 //! channel, and a recovery it imitated wrongly would be a misreading. An enumerated list keeps its sequence
 //! (`enumtype`: arabic, letters or roman numerals), its start and its format; `#` is an arabic list, as for Docutils.
-use super::inline::{self, element};
-use super::lines::{Line, unsupported};
-use crate::needs_config::ContentModel;
-use crate::requirements::view::{Spanned, TextNode};
-use regen_core::{Cancellation, Error, Result, contracts::Limits};
+use super::inline;
+use super::lines::{Line, drop_string, drop_vec, push, unsupported};
+use crate::needs_config::{ContentModel, NeedType};
+use crate::requirements::view::{Spanned, Text, TextNode};
+use crate::source::Budget;
+use regen_core::{Error, Result};
 use std::ops::Range;
 
 /// One line of a region: a line of the document from a column on.
@@ -84,35 +85,56 @@ pub(crate) enum Block {
         raw: Spanned<String>,
     },
 }
+const BLOCK_STORAGE: &str = "reStructuredText block storage";
+const NODE_STORAGE: &str = "reStructuredText text node storage";
+const LIST_STORAGE: &str = "reStructuredText list storage";
+const REGION_STORAGE: &str = "reStructuredText region storage";
+
+/// Child buffers and attribute values are already charged; only the new tag and attributes are allocated.
+pub(crate) fn element<const N: usize>(
+    budget: &mut Budget<'_>,
+    tag: &str,
+    attributes: [(&str, Option<Spanned<String>>); N],
+    children: Text,
+    span: Range<usize>,
+) -> Result<TextNode> {
+    let mut count = 0;
+    let mut bytes = tag.len();
+    for (name, value) in &attributes {
+        if value.is_some() {
+            count += 1;
+            bytes += name.len() + size_of::<(Spanned<String>, Spanned<String>)>();
+        }
+    }
+    budget.charge_named(bytes, NODE_STORAGE)?;
+    let mut fields = Vec::with_capacity(count);
+    for (name, value) in attributes {
+        if let Some(value) = value {
+            fields.push((Spanned::derived(name.to_owned()), value));
+        }
+    }
+    Ok(TextNode::Element {
+        tag: Spanned::derived(tag.to_owned()),
+        attributes: fields,
+        children,
+        span: Some(span),
+    })
+}
+/// Bytes for joined text and one source offset per byte; tokens are charged by the inline reader.
+const JOINED_BYTE: usize = 1 + size_of::<usize>();
 pub(crate) struct Reader<'a> {
     pub lines: &'a [Line],
     pub classify: &'a dyn Fn(&str) -> Class,
-    /// Lower-case need type names: a line that reads as one of their directives inside an opaque unit is ambiguous.
-    pub need_types: &'a [String],
-    pub limits: &'a Limits,
-    pub cancel: &'a dyn Cancellation,
+    /// Need types recognized inside otherwise opaque units.
+    pub need_types: &'a [NeedType],
+    /// All live reader storage, including completed subtrees.
+    pub budget: Budget<'a>,
     pub units: u64,
-    /// Syntax units: a span and its kind.
-    pub syntax: Vec<(Range<usize>, &'static str)>,
+    /// Syntax units are only kept when reading an artifact.
+    pub syntax: Option<&'a mut Vec<(Range<usize>, &'static str)>>,
 }
-fn indent_of(text: &str) -> usize {
-    text.len() - text.trim_start_matches(' ').len()
-}
-/// `[-+*•‣⁃]( +|$)`: the column where the item's text starts.
-fn bullet(text: &str) -> Option<usize> {
-    let first = text
-        .chars()
-        .next()
-        .filter(|c| matches!(c, '-' | '+' | '*' | '\u{2022}' | '\u{2023}' | '\u{2043}'))?;
-    let rest = &text[first.len_utf8()..];
-    (rest.is_empty() || rest.starts_with(' ')).then(|| first.len_utf8() + indent_of(rest))
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Format {
-    Period,
-    Paren,
-    Parens,
-}
+use crate::rst_markers::{Format, adornment, bullet, indent_of, option_marker};
+pub(crate) use crate::rst_markers::{field_marker, starts_construct};
 struct Enumerator<'t> {
     text: &'t str,
     format: Format,
@@ -120,30 +142,8 @@ struct Enumerator<'t> {
 }
 /// `(\(ENUM\)|ENUM\)|ENUM\.)( +|$)` with `ENUM` arabic, one letter, roman or `#`.
 fn enumerator(text: &str) -> Option<Enumerator<'_>> {
-    let open = usize::from(text.starts_with('('));
-    let length = text[open..]
-        .bytes()
-        .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'#')
-        .count();
-    let label = &text[open..open + length];
-    let valid = label == "#"
-        || !label.is_empty()
-            && (label.bytes().all(|byte| byte.is_ascii_digit())
-                || label.len() == 1 && label.as_bytes()[0].is_ascii_alphabetic()
-                || label.bytes().all(|byte| b"ivxlcdm".contains(&byte))
-                || label.bytes().all(|byte| b"IVXLCDM".contains(&byte)));
-    let format = match (open, text.as_bytes().get(open + length)) {
-        (1, Some(b')')) => Format::Parens,
-        (0, Some(b')')) => Format::Paren,
-        (0, Some(b'.')) => Format::Period,
-        _ => return None,
-    };
-    let rest = &text[open + length + 1..];
-    (valid && (rest.is_empty() || rest.starts_with(' '))).then(|| Enumerator {
-        text: label,
-        format,
-        end: open + length + 1 + indent_of(rest),
-    })
+    let (text, format, end) = crate::rst_markers::enumerator(text)?;
+    Some(Enumerator { text, format, end })
 }
 /// The sequence of an enumerator (`states.py`, `enum.sequences`): `#` is auto-numbering, an arabic list for Docutils.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -204,7 +204,7 @@ impl Sequence {
             Self::Arabic => text.parse::<u64>().ok().filter(|value| *value < u64::MAX),
             Self::LowerAlpha => Some(u64::from(text.as_bytes()[0] - b'a' + 1)),
             Self::UpperAlpha => Some(u64::from(text.as_bytes()[0] - b'A' + 1)),
-            Self::LowerRoman | Self::UpperRoman => roman(&text.to_ascii_uppercase()),
+            Self::LowerRoman | Self::UpperRoman => roman(text),
         }
     }
     /// `make_enumerator`: the enumerator of an ordinal; none where the sequence has none (beyond `z`, beyond 4999).
@@ -271,10 +271,11 @@ impl Sequence {
 /// `RomanNumeral.from_string` on an upper-case numeral: a well-formed numeral up to 4999, or none.
 fn roman(text: &str) -> Option<u64> {
     let bytes = text.as_bytes();
+    let get = |at| bytes.get(at).map(u8::to_ascii_uppercase);
     let (mut at, mut value) = (0usize, 0u64);
     let take = |unit: u8, most: u64, at: &mut usize| -> u64 {
         let mut count = 0;
-        while count < most && bytes.get(*at) == Some(&unit) {
+        while count < most && get(*at) == Some(unit) {
             *at += 1;
             count += 1;
         }
@@ -289,136 +290,23 @@ fn roman(text: &str) -> Option<u64> {
         if at == bytes.len() {
             break;
         }
-        if bytes.get(at) == Some(&one) && bytes.get(at + 1) == Some(&ten) {
+        if get(at) == Some(one) && get(at + 1) == Some(ten) {
             value += 9 * worth;
             at += 2;
             continue;
         }
-        if bytes.get(at) == Some(&one) && bytes.get(at + 1) == Some(&five) {
+        if get(at) == Some(one) && get(at + 1) == Some(five) {
             value += 4 * worth;
             at += 2;
             continue;
         }
-        if bytes.get(at) == Some(&five) {
+        if get(at) == Some(five) {
             value += 5 * worth;
             at += 1;
         }
         value += worth * take(one, 3, &mut at);
     }
     (at == bytes.len() && value > 0).then_some(value)
-}
-fn enumerated(ordinal: &str, format: Format) -> String {
-    match format {
-        Format::Period => format!("{ordinal}. "),
-        Format::Paren => format!("{ordinal}) "),
-        Format::Parens => format!("({ordinal}) "),
-    }
-}
-/// `` :(?![: ])([^:\\]|\\.|:(?!([ `]|$)))*(?<! ):( +|$) ``: the index of the closing colon and the column after the marker.
-pub(crate) fn field_marker(text: &str) -> Option<(usize, usize)> {
-    let bytes = text.as_bytes();
-    if bytes.first() != Some(&b':') || matches!(bytes.get(1), None | Some(b':' | b' ')) {
-        return None;
-    }
-    let mut at = 1;
-    while at < bytes.len() {
-        match bytes[at] {
-            b'\\' => {
-                if at + 1 >= bytes.len() {
-                    return None;
-                }
-                at += 1 + text[at + 1..].chars().next().map_or(1, char::len_utf8);
-            }
-            b':' => match bytes.get(at + 1) {
-                None | Some(b' ') => {
-                    return (bytes[at - 1] != b' ')
-                        .then(|| (at, at + 1 + indent_of(&text[at + 1..])));
-                }
-                Some(b'`') => return None,
-                Some(_) => at += 1,
-            },
-            _ => at += 1,
-        }
-    }
-    None
-}
-/// `OPTION(, OPTION)*(  +| ?$)`: an option list item's marker.
-fn option_marker(text: &str) -> bool {
-    fn argument(bytes: &[u8], at: usize) -> Option<usize> {
-        match bytes.get(at) {
-            Some(byte) if byte.is_ascii_alphabetic() => Some(
-                at + bytes[at..]
-                    .iter()
-                    .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-                    .count(),
-            ),
-            Some(b'<') => {
-                let close = at
-                    + 1
-                    + bytes[at + 1..]
-                        .iter()
-                        .position(|byte| matches!(byte, b'<' | b'>'))?;
-                (bytes[close] == b'>' && close > at + 1).then_some(close + 1)
-            }
-            _ => None,
-        }
-    }
-    // The ends of one option from `at`: with its argument first, then without.
-    fn option(bytes: &[u8], at: usize) -> Vec<usize> {
-        let mut ends = Vec::new();
-        let (name, separators): (usize, &[u8]) = match bytes.get(at) {
-            Some(b'-') if bytes.get(at + 1) == Some(&b'-') => (at + 2, b" ="),
-            Some(b'/') => (at + 1, b" ="),
-            Some(b'-' | b'+') => {
-                if !bytes.get(at + 1).is_some_and(u8::is_ascii_alphanumeric) {
-                    return ends;
-                }
-                let end = at + 2;
-                ends.extend(argument(
-                    bytes,
-                    end + usize::from(bytes.get(end) == Some(&b' ')),
-                ));
-                if bytes.get(end) != Some(&b' ') { /* `( ?optarg)?` without the space is the same attempt */
-                } else {
-                    ends.extend(argument(bytes, end));
-                }
-                ends.push(end);
-                return ends;
-            }
-            _ => return ends,
-        };
-        if !bytes.get(name).is_some_and(u8::is_ascii_alphanumeric) {
-            return ends;
-        }
-        let end = name
-            + bytes[name..]
-                .iter()
-                .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-                .count();
-        if bytes.get(end).is_some_and(|byte| separators.contains(byte)) {
-            ends.extend(argument(bytes, end + 1));
-        }
-        ends.push(end);
-        ends
-    }
-    fn rest(bytes: &[u8], at: usize, depth: usize) -> bool {
-        if depth > 16 {
-            return false;
-        }
-        option(bytes, at).into_iter().any(|end| {
-            let tail = &bytes[end..];
-            tail.is_empty()
-                || tail == b" "
-                || tail.starts_with(b"  ")
-                || tail.starts_with(b", ") && rest(bytes, end + 2, depth + 1)
-        })
-    }
-    rest(text.as_bytes(), 0, 0)
-}
-/// `(nonalphanum7bit)\1* *$`: a line of one repeated ASCII punctuation character.
-fn adornment(text: &str) -> Option<char> {
-    let first = text.chars().next().filter(char::is_ascii_punctuation)?;
-    text.chars().all(|c| c == first).then_some(first)
 }
 /// The display width Docutils computes for a title (`utils.column_width`): at least and at most. One column wide
 /// and never combining are the characters below U+0300 and the Greek and Cyrillic blocks without the Cyrillic
@@ -449,25 +337,6 @@ fn simple_name(text: &str) -> usize {
             return at;
         }
     }
-}
-/// Whether a line that starts a block is read as something other than a paragraph: the writer escapes its first character.
-pub(crate) fn starts_construct(line: &str) -> bool {
-    line.starts_with(' ')
-        || bullet(line).is_some()
-        || enumerator(line).is_some()
-        || field_marker(line).is_some()
-        || option_marker(line)
-        || adornment(line).is_some()
-        || line == ".."
-        || line.starts_with(".. ")
-        || line == "__"
-        || line.starts_with("__ ")
-        || line == "|"
-        || line.starts_with("| ")
-        || line == ">>>"
-        || line.starts_with(">>> ")
-        || line.starts_with("+-") && line.bytes().all(|byte| matches!(byte, b'+' | b'-'))
-        || line.starts_with('=') && line.bytes().all(|byte| matches!(byte, b'=' | b' '))
 }
 /// Whether a title written with only an underline would be read as another construct: whatever starts one, but an enumerator,
 /// which the underline below it makes text (`is_enumerated_list_item`).
@@ -508,13 +377,16 @@ impl<'a> Reader<'a> {
     fn span(&self, region: &[At]) -> Range<usize> {
         self.offset(region[0], 0)..self.end(region[region.len() - 1])
     }
+    fn line_span(&self, at: At) -> Range<usize> {
+        self.offset(at, 0)..self.end(at)
+    }
     fn refuse(&self, at: At, message: impl Into<String>) -> Error {
         unsupported(message, self.offset(at, 0))
     }
     fn unit(&mut self) -> Result<()> {
-        crate::source::check_cancel(self.cancel)?;
+        crate::source::check_cancel(self.budget.cancel)?;
         self.units += 1;
-        if self.units > self.limits.units {
+        if self.units > self.budget.limits.units {
             return Err(Error::limit("reStructuredText unit population"));
         }
         Ok(())
@@ -536,41 +408,67 @@ impl<'a> Reader<'a> {
         }
         end
     }
-    fn dedent(&self, region: &[At]) -> Vec<At> {
+    fn dedent_into(&self, region: &[At], result: &mut Vec<At>) -> Result<()> {
         let least = region
             .iter()
             .filter(|at| !self.blank(**at))
             .map(|at| indent_of(self.text(*at)))
             .min()
             .unwrap_or(0);
-        region
-            .iter()
-            .map(|at| At {
-                line: at.line,
-                column: at.column + least as u32,
-            })
-            .collect()
+        let least = u32::try_from(least)
+            .map_err(|error| Error::limit(format!("{REGION_STORAGE}: {error}")))?;
+        result.extend(region.iter().map(|at| At {
+            line: at.line,
+            column: at.column + least,
+        }));
+        Ok(())
+    }
+    fn dedent(&mut self, region: &[At]) -> Result<Vec<At>> {
+        self.budget
+            .charge_named(size_of_val(region), REGION_STORAGE)?;
+        let mut result = Vec::with_capacity(region.len());
+        self.dedent_into(region, &mut result)?;
+        Ok(result)
+    }
+    fn shifted(&mut self, lines: &[At], range: Range<usize>, column: usize) -> Result<Vec<At>> {
+        let region = lines
+            .get(range)
+            .ok_or_else(|| Error::missing(REGION_STORAGE))?;
+        let Some((first, rest)) = region.split_first() else {
+            return Ok(Vec::new());
+        };
+        let column = u32::try_from(column)
+            .map_err(|error| Error::limit(format!("{REGION_STORAGE}: {error}")))?;
+        self.budget
+            .charge_named(size_of_val(region), REGION_STORAGE)?;
+        let mut result = Vec::with_capacity(region.len());
+        result.push(At {
+            line: first.line,
+            column: first.column + column,
+        });
+        self.dedent_into(rest, &mut result)?;
+        Ok(result)
     }
     /// A block whose first line starts at a known column and whose other lines share their least indentation
     /// (`get_first_known_indented`): the block without trailing blank lines, and the index after it.
-    fn first_known(&self, region: &[At], at: usize, first: usize) -> (Vec<At>, usize) {
+    fn first_known(&mut self, region: &[At], at: usize, first: usize) -> Result<(Vec<At>, usize)> {
         let next = self.indented_end(region, at + 1);
-        let mut block = vec![At {
-            line: region[at].line,
-            column: region[at].column + first as u32,
-        }];
-        block.extend(self.dedent(&region[at + 1..next]));
+        let mut block = self.shifted(region, at..next, first)?;
         block.truncate(self.trimmed(&block).max(1));
-        (block, next)
+        Ok((block, next))
     }
     /// A block whose every line is indented by a known amount (`get_known_indented`).
-    fn known(&self, region: &[At], at: usize, indent: usize) -> (Vec<At>, usize) {
+    fn known(&mut self, region: &[At], at: usize, indent: usize) -> Result<(Vec<At>, usize)> {
         let mut next = at + 1;
         while next < region.len()
             && (self.blank(region[next]) || indent_of(self.text(region[next])) >= indent)
         {
             next += 1;
         }
+        self.budget.charge_named(
+            (next - at) * size_of::<At>(),
+            "reStructuredText region storage",
+        )?;
         let mut block: Vec<At> = region[at..next]
             .iter()
             .map(|line| At {
@@ -579,7 +477,18 @@ impl<'a> Reader<'a> {
             })
             .collect();
         block.truncate(self.trimmed(&block).max(1));
-        (block, next)
+        Ok((block, next))
+    }
+    fn syntax(&mut self, span: Range<usize>, kind: &'static str) -> Result<()> {
+        if let Some(syntax) = self.syntax.as_deref_mut() {
+            push(
+                &mut self.budget,
+                syntax,
+                (span, kind),
+                "reStructuredText syntax storage",
+            )?;
+        }
+        Ok(())
     }
     /// A block must end at a blank line or at the end; Docutils warns and reads on by recovery.
     fn finished(&self, region: &[At], next: usize, what: &str) -> Result<()> {
@@ -588,8 +497,23 @@ impl<'a> Reader<'a> {
         }
         Ok(())
     }
-    fn joined(&self, lines: &[At]) -> (String, Vec<usize>) {
-        let (mut text, mut offsets) = (String::new(), Vec::new());
+    /// The text of a block's lines with the byte of the artifact behind each of its bytes. Reading its inline markup
+    /// holds the joined text and offsets; the inline reader charges its own tokens.
+    fn joined(&mut self, lines: &[At]) -> Result<(String, Vec<usize>)> {
+        let length = lines
+            .iter()
+            .map(|at| self.text(*at).len() + 1)
+            .sum::<usize>();
+        self.budget.charge_named(
+            length
+                .saturating_mul(JOINED_BYTE)
+                .saturating_add(size_of::<usize>()),
+            "reStructuredText text block",
+        )?;
+        let (mut text, mut offsets) = (
+            String::with_capacity(length),
+            Vec::with_capacity(length + 1),
+        );
         for (index, at) in lines.iter().enumerate() {
             if index > 0 {
                 text.push('\n');
@@ -600,15 +524,26 @@ impl<'a> Reader<'a> {
             text.push_str(line);
         }
         offsets.push(lines.last().map_or(0, |at| self.end(*at)));
-        (text, offsets)
+        Ok((text, offsets))
     }
-    fn raw(&self, region: &[At]) -> Spanned<String> {
-        let text = region
-            .iter()
-            .map(|at| self.text(*at))
-            .collect::<Vec<_>>()
-            .join("\n");
-        Spanned::new(text, self.span(region))
+    fn drop_joined(&mut self, text: String, offsets: Vec<usize>) {
+        let bytes = text.capacity() + offsets.capacity() * size_of::<usize>();
+        drop((text, offsets));
+        self.budget.release(bytes);
+    }
+    fn raw(&mut self, region: &[At]) -> Result<Spanned<String>> {
+        let length = region.iter().map(|at| self.text(*at).len()).sum::<usize>()
+            + region.len().saturating_sub(1);
+        self.budget
+            .charge_named(length, "reStructuredText block text")?;
+        let mut text = String::with_capacity(length);
+        for (i, &at) in region.iter().enumerate() {
+            if i != 0 {
+                text.push('\n');
+            }
+            text.push_str(self.text(at));
+        }
+        Ok(Spanned::new(text, self.span(region)))
     }
     /// Whether a carried unit holds a line that reads as a need directive: the profile cannot know whether the unit parses its content (design 4.2).
     fn ambiguous(&self, region: &[At]) -> Result<()> {
@@ -627,93 +562,107 @@ impl<'a> Reader<'a> {
                 && self
                     .need_types
                     .iter()
-                    .any(|kind| kind.eq_ignore_ascii_case(&rest[..end]))
+                    .any(|kind| kind.directive.eq_ignore_ascii_case(&rest[..end]))
             {
                 return Err(Error::invalid("rst_directive_ambiguous", format!("a carried unit holds a line that reads as the need directive {}: declare the enclosing directive in [regen.rst.directives] as body or literal", &rest[..end])).at(self.offset(*at, 0)));
             }
         }
         Ok(())
     }
-    fn nodes(&self, blocks: Vec<Block>) -> Result<Vec<TextNode>> {
-        nodes(blocks)
+    fn body_nodes(&mut self, region: &[At], depth: u64) -> Result<Text> {
+        let blocks = self.body(region, Place::Inner, depth)?;
+        nodes(blocks, &mut self.budget)
     }
 }
 /// Blocks as text nodes, where every block is text: inside a list item, a quote, a directive body or the content of a need.
-pub(crate) fn nodes(blocks: Vec<Block>) -> Result<Vec<TextNode>> {
-    blocks
-        .into_iter()
-        .map(|block| {
-            Ok(match block {
-                Block::Text(node) => node,
-                Block::Transition(span) => element("hr", Vec::new(), Vec::new(), span),
-                Block::Target { raw, .. } => {
-                    let span = raw.span.clone().unwrap_or(0..0);
-                    element(
-                        "hyperlink-target",
-                        vec![("raw", raw.value)],
-                        Vec::new(),
-                        span,
-                    )
+pub(crate) fn nodes(blocks: Vec<Block>, budget: &mut Budget<'_>) -> Result<Text> {
+    let storage = blocks.capacity() * size_of::<Block>();
+    budget.charge_named(blocks.len() * size_of::<TextNode>(), NODE_STORAGE)?;
+    let mut text = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        text.push(block.into_node(budget)?);
+    }
+    budget.release(storage);
+    Ok(text)
+}
+
+impl Block {
+    pub(crate) fn into_node(self, budget: &mut Budget<'_>) -> Result<TextNode> {
+        match self {
+            Self::Text(node) => Ok(node),
+            Self::Transition(span) => element(budget, "hr", [], Vec::new(), span),
+            Self::Target { label, raw } => {
+                if let Some(label) = label {
+                    let bytes = label.value.capacity();
+                    drop(label);
+                    budget.release(bytes);
                 }
-                Block::Opaque {
+                let span = raw.span.unwrap_or(0..0);
+                element(
+                    budget,
+                    "hyperlink-target",
+                    [("raw", Some(Spanned::derived(raw.value)))],
+                    Vec::new(),
+                    span,
+                )
+            }
+            Self::Opaque {
+                construct,
+                name,
+                raw,
+            } => {
+                let span = raw.span.clone().unwrap_or(0..0);
+                element(
+                    budget,
                     construct,
-                    name,
-                    raw,
-                } => {
-                    let span = raw.span.clone().unwrap_or(0..0);
-                    let mut attributes: Vec<(&str, String)> =
-                        name.into_iter().map(|name| ("name", name.value)).collect();
-                    attributes.push(("raw", raw.value));
-                    // The unit as written stands where it is in the artifact: its value has the unit's span.
-                    let mut node = element(construct, attributes, Vec::new(), span);
-                    if let TextNode::Element { attributes, .. } = &mut node
-                        && let Some((_, value)) =
-                            attributes.iter_mut().find(|(name, _)| name.value == "raw")
-                    {
-                        value.span = raw.span;
-                    }
-                    node
-                }
-                Block::Title { span, .. } => {
-                    return Err(unsupported(
-                        "a section title where none may stand",
-                        span.start,
-                    ));
-                }
-                Block::Need(need) => {
-                    return Err(unsupported(
-                        "a need directive inside a block that has no place in the outline",
-                        need.span.start,
-                    ));
-                }
-            })
-        })
-        .collect()
+                    [
+                        ("name", name.map(|name| Spanned::derived(name.value))),
+                        ("raw", Some(raw)),
+                    ],
+                    Vec::new(),
+                    span,
+                )
+            }
+            Self::Title { span, .. } => Err(unsupported(
+                "a section title where none may stand",
+                span.start,
+            )),
+            Self::Need(need) => Err(unsupported(
+                "a need directive inside a block that has no place in the outline",
+                need.span.start,
+            )),
+        }
+    }
 }
 impl<'a> Reader<'a> {
-    fn paragraph(&self, text: &str, offsets: &[usize]) -> Result<Block> {
+    fn element<const N: usize>(
+        &mut self,
+        tag: &str,
+        attributes: [(&str, Option<Spanned<String>>); N],
+        children: Text,
+        span: Range<usize>,
+    ) -> Result<TextNode> {
+        element(&mut self.budget, tag, attributes, children, span)
+    }
+    fn paragraph(&mut self, text: &str, offsets: &[usize]) -> Result<Block> {
         let span = offsets[0]..offsets[text.len() - 1] + 1;
-        Ok(Block::Text(element(
-            "p",
-            Vec::new(),
-            inline::parse(text, &offsets[..=text.len()])?,
-            span,
-        )))
+        let children = inline::parse(text, offsets, &mut self.budget)?;
+        Ok(Block::Text(self.element("p", [], children, span)?))
     }
     /// Read the body elements of a region.
     pub(crate) fn body(&mut self, region: &[At], place: Place, depth: u64) -> Result<Vec<Block>> {
-        if depth > self.limits.depth {
+        if depth > self.budget.limits.depth {
             return Err(Error::limit("reStructuredText nesting depth"));
         }
         let mut blocks = Vec::new();
         let mut at = 0;
-        while at < region.len() {
-            if self.blank(region[at]) {
+        while let Some(&first) = region.get(at) {
+            if self.blank(first) {
                 at += 1;
                 continue;
             }
             self.unit()?;
-            let text = self.text(region[at]);
+            let text = self.text(first);
             at = if text.starts_with(' ') {
                 let next = self.indented_end(region, at);
                 self.quote(&region[at..next], &mut blocks, depth)?;
@@ -722,7 +671,7 @@ impl<'a> Reader<'a> {
             } else if bullet(text).is_some() {
                 self.bullet_list(region, at, &mut blocks, depth)?
             } else if let Some(found) = enumerator(text) {
-                match self.enumerated_list(region, at, found, &mut blocks, depth)? {
+                match self.enumerated_list(region, at, &found, &mut blocks, depth)? {
                     Some(next) => next,
                     None => self.text_block(region, at, place, &mut blocks, depth)?,
                 }
@@ -734,11 +683,12 @@ impl<'a> Reader<'a> {
                 let next = (at..region.len())
                     .find(|index| self.blank(region[*index]))
                     .unwrap_or(region.len());
-                blocks.push(Block::Opaque {
+                let doctest = Block::Opaque {
                     construct: "doctest",
                     name: None,
-                    raw: self.raw(&region[at..next]),
-                });
+                    raw: self.raw(&region[at..next])?,
+                };
+                push(&mut self.budget, &mut blocks, doctest, BLOCK_STORAGE)?;
                 next
             } else if text == "|" || text.starts_with("| ") {
                 self.line_block(region, at, &mut blocks)?
@@ -756,12 +706,13 @@ impl<'a> Reader<'a> {
             } else if text == ".." || text.starts_with(".. ") {
                 self.explicit(region, at, place, &mut blocks, depth)?
             } else if text == "__" || text.starts_with("__ ") {
-                let (_, next) = self.first_known(region, at, 2);
+                let next = self.indented_end(region, at + 1);
                 let end = at + self.trimmed(&region[at..next]);
-                blocks.push(Block::Target {
+                let target = Block::Target {
                     label: None,
-                    raw: self.raw(&region[at..end]),
-                });
+                    raw: self.raw(&region[at..end])?,
+                };
+                push(&mut self.budget, &mut blocks, target, BLOCK_STORAGE)?;
                 if next < region.len()
                     && !self.blank(region[next - 1])
                     && !explicit_start(self.text(region[next]))
@@ -779,7 +730,7 @@ impl<'a> Reader<'a> {
         Ok(blocks)
     }
     fn quote(&mut self, region: &[At], blocks: &mut Vec<Block>, depth: u64) -> Result<()> {
-        let indented = self.dedent(region);
+        let indented = self.dedent(region)?;
         let mut rest = &indented[..self.trimmed(&indented)];
         while !rest.is_empty() {
             // An attribution (`states.py`, `Body.split_attribution`): after a blank line, a line that starts with `--`, `---` or an em dash; its other lines share one indentation.
@@ -835,9 +786,10 @@ impl<'a> Reader<'a> {
                 ),
                 None => (rest, None, &rest[rest.len()..]),
             };
-            let inner = self.body(quoted, Place::Inner, depth + 1)?;
-            let mut children = self.nodes(inner)?;
+            let mut children = self.body_nodes(quoted, depth + 1)?;
             if let Some((lines, start, indent)) = attribution {
+                self.budget
+                    .charge_named(size_of_val(lines), REGION_STORAGE)?;
                 let lines: Vec<At> = lines
                     .iter()
                     .enumerate()
@@ -846,26 +798,24 @@ impl<'a> Reader<'a> {
                         column: at.column + if index == 0 { start } else { indent } as u32,
                     })
                     .collect();
-                let (text, offsets) = self.joined(&lines);
-                children.push(element(
-                    "attribution",
-                    Vec::new(),
-                    inline::parse(&text, &offsets)?,
-                    self.span(&lines),
-                ));
+                let (text, offsets) = self.joined(&lines)?;
+                let span = self.span(&lines);
+                let inline = inline::parse(&text, &offsets, &mut self.budget)?;
+                self.drop_joined(text, offsets);
+                drop_vec(&mut self.budget, lines);
+                let attribution = element(&mut self.budget, "attribution", [], inline, span)?;
+                push(&mut self.budget, &mut children, attribution, NODE_STORAGE)?;
             }
             let end = rest.len() - remaining.len();
-            blocks.push(Block::Text(element(
-                "blockquote",
-                Vec::new(),
-                children,
-                self.span(&rest[..end]),
-            )));
+            let quote =
+                self.element("blockquote", [], children, self.span(rest.split_at(end).0))?;
+            push(&mut self.budget, blocks, Block::Text(quote), BLOCK_STORAGE)?;
             rest = remaining;
             while rest.first().is_some_and(|at| self.blank(*at)) {
                 rest = &rest[1..];
             }
         }
+        drop_vec(&mut self.budget, indented);
         Ok(())
     }
     fn item(
@@ -877,26 +827,24 @@ impl<'a> Reader<'a> {
     ) -> Result<(TextNode, usize)> {
         // `Body.list_item`: a marker with text beside it fixes the indentation; a bare marker takes that of the lines below.
         let (block, next) = if self.text(region[at]).len() > column {
-            self.known(region, at, column)
+            self.known(region, at, column)?
         } else {
-            self.first_known(region, at, column)
+            self.first_known(region, at, column)?
         };
-        self.syntax.push((
+        self.syntax(
             self.offset(region[at], 0)
                 ..self.offset(region[at], column.min(self.text(region[at]).len())),
             "list-marker",
-        ));
-        let inner = self.body(&block, Place::Inner, depth + 1)?;
-        let children = self.nodes(inner)?;
-        Ok((
-            element(
-                "li",
-                Vec::new(),
-                children,
-                self.offset(region[at], 0)..self.end(block[block.len() - 1]),
-            ),
-            next,
-        ))
+        )?;
+        let children = self.body_nodes(&block, depth + 1)?;
+        let item = self.element(
+            "li",
+            [],
+            children,
+            self.offset(region[at], 0)..self.end(block[block.len() - 1]),
+        )?;
+        drop_vec(&mut self.budget, block);
+        Ok((item, next))
     }
     fn bullet_list(
         &mut self,
@@ -910,7 +858,7 @@ impl<'a> Reader<'a> {
         loop {
             let column = bullet(self.text(region[at])).expect("a bullet");
             let (item, next) = self.item(region, at, column, depth)?;
-            items.push(item);
+            push(&mut self.budget, &mut items, item, LIST_STORAGE)?;
             at = next;
             if at >= region.len()
                 || self.text(region[at]).chars().next() != mark
@@ -921,32 +869,54 @@ impl<'a> Reader<'a> {
             self.unit()?;
         }
         self.finished(region, at, "a bullet list")?;
-        blocks.push(Block::Text(element(
+        let list = self.element(
             "ul",
-            Vec::new(),
+            [],
             items,
             self.offset(region[start], 0)..self.end(region[self.trimmed(&region[..at]) - 1]),
-        )));
+        )?;
+        push(&mut self.budget, blocks, Block::Text(list), BLOCK_STORAGE)?;
         Ok(at)
     }
     /// `Body.is_enumerated_list_item`: the line after is blank, indented, or carries the next enumerator or `#`; where the
     /// sequence has no next enumerator, only a blank or indented line follows.
-    fn follows(&self, region: &[At], at: usize, next: Option<&str>, format: Format) -> bool {
+    fn follows(
+        &mut self,
+        region: &[At],
+        at: usize,
+        sequence: Sequence,
+        ordinal: u64,
+        format: Format,
+    ) -> Result<bool> {
         let Some(line) = region.get(at + 1).map(|at| self.text(*at)) else {
-            return true;
+            return Ok(true);
         };
-        line.is_empty()
-            || line.starts_with(' ')
-            || next.is_some_and(|next| {
-                line.starts_with(&enumerated(next, format))
-                    || line.starts_with(&enumerated("#", format))
-            })
+        if line.is_empty() || line.starts_with(' ') {
+            return Ok(true);
+        }
+        // A decimal ordinal is at most 20 bytes, and the two roman spellings together at most 32.
+        self.budget.charge_named(64, LIST_STORAGE)?;
+        let matches = |ordinal: &str| {
+            let (prefix, suffix) = match format {
+                Format::Period => ("", ". "),
+                Format::Paren => ("", ") "),
+                Format::Parens => ("(", ") "),
+            };
+            line.strip_prefix(prefix)
+                .and_then(|line| line.strip_prefix(ordinal))
+                .is_some_and(|tail| tail.starts_with(suffix))
+        };
+        let result = sequence
+            .spell(ordinal)
+            .is_some_and(|next| matches(&next) || matches("#"));
+        self.budget.release(64);
+        Ok(result)
     }
     fn enumerated_list(
         &mut self,
         region: &[At],
         start: usize,
-        first: Enumerator<'_>,
+        first: &Enumerator<'_>,
         blocks: &mut Vec<Block>,
         depth: u64,
     ) -> Result<Option<usize>> {
@@ -961,12 +931,7 @@ impl<'a> Reader<'a> {
                 Ok(None)
             };
         };
-        if !self.follows(
-            region,
-            start,
-            sequence.spell(ordinal + 1).as_deref(),
-            first.format,
-        ) {
+        if !self.follows(region, start, sequence, ordinal + 1, first.format)? {
             return Ok(None);
         }
         let (enumtype, begin) = (
@@ -981,7 +946,7 @@ impl<'a> Reader<'a> {
         let (mut items, mut at, mut column) = (Vec::new(), start, first.end);
         loop {
             let (item, next) = self.item(region, at, column, depth)?;
-            items.push(item);
+            push(&mut self.budget, &mut items, item, LIST_STORAGE)?;
             at = next;
             // `EnumeratedList.enumerator`: the same format, and `#` or the next number while no item was `#`.
             // `EnumeratedList.enumerator`: the same format, and `#`, or the list's sequence with the next ordinal while no item was `#`.
@@ -999,7 +964,7 @@ impl<'a> Reader<'a> {
             {
                 break;
             }
-            if !self.follows(region, at, next.spell(number + 1).as_deref(), found.format) {
+            if !self.follows(region, at, next, number + 1, found.format)? {
                 break;
             }
             auto |= next == Sequence::Auto;
@@ -1008,24 +973,42 @@ impl<'a> Reader<'a> {
             self.unit()?;
         }
         self.finished(region, at, "an enumerated list")?;
-        let mut attributes = Vec::new();
-        if begin != 1 {
-            attributes.push(("start", begin.to_string()));
-        }
-        if enumtype != Sequence::Arabic {
-            attributes.push(("enumtype", enumtype.name().to_owned()));
-        }
-        match first.format {
-            Format::Period => {}
-            Format::Paren => attributes.push(("format", "rparen".to_owned())),
-            Format::Parens => attributes.push(("format", "parens".to_owned())),
-        }
-        blocks.push(Block::Text(element(
+        let start_attr = if begin == 1 {
+            None
+        } else {
+            // A u64 has at most 20 decimal digits.
+            self.budget.charge_named(32, LIST_STORAGE)?;
+            let value = begin.to_string();
+            self.budget.release(32 - value.capacity());
+            Some(Spanned::derived(value))
+        };
+        let sequence_name = (enumtype != Sequence::Arabic).then_some(enumtype.name());
+        let format = match first.format {
+            Format::Period => None,
+            Format::Paren => Some("rparen"),
+            Format::Parens => Some("parens"),
+        };
+        self.budget.charge_named(
+            sequence_name.map_or(0, str::len) + format.map_or(0, str::len),
+            LIST_STORAGE,
+        )?;
+        let list = self.element(
             "ol",
-            attributes,
+            [
+                ("start", start_attr),
+                (
+                    "enumtype",
+                    sequence_name.map(|value| Spanned::derived(value.to_owned())),
+                ),
+                (
+                    "format",
+                    format.map(|value| Spanned::derived(value.to_owned())),
+                ),
+            ],
             items,
             self.offset(region[start], 0)..self.end(region[self.trimmed(&region[..at]) - 1]),
-        )));
+        )?;
+        push(&mut self.budget, blocks, Block::Text(list), BLOCK_STORAGE)?;
         Ok(Some(at))
     }
     fn field_list(
@@ -1039,19 +1022,22 @@ impl<'a> Reader<'a> {
         loop {
             let line = self.text(region[at]);
             let (colon, column) = field_marker(line).expect("a field marker");
-            let (block, next) = self.first_known(region, at, column);
-            self.syntax.push((
+            let (block, next) = self.first_known(region, at, column)?;
+            self.syntax(
                 self.offset(region[at], 0)..self.offset(region[at], colon + 1),
                 "field-marker",
-            ));
-            let inner = self.body(&block, Place::Inner, depth + 1)?;
-            let children = self.nodes(inner)?;
-            fields.push(element(
+            )?;
+            let children = self.body_nodes(&block, depth + 1)?;
+            let name = &line[1..colon];
+            self.budget.charge_named(name.len(), LIST_STORAGE)?;
+            let field = self.element(
                 "field",
-                vec![("name", line[1..colon].to_owned())],
+                [("name", Some(Spanned::derived(name.to_owned())))],
                 children,
                 self.offset(region[at], 0)..self.end(block[block.len() - 1]),
-            ));
+            )?;
+            drop_vec(&mut self.budget, block);
+            push(&mut self.budget, &mut fields, field, LIST_STORAGE)?;
             at = next;
             if at >= region.len() || field_marker(self.text(region[at])).is_none() {
                 break;
@@ -1059,12 +1045,13 @@ impl<'a> Reader<'a> {
             self.unit()?;
         }
         self.finished(region, at, "a field list")?;
-        blocks.push(Block::Text(element(
+        let list = self.element(
             "fields",
-            Vec::new(),
+            [],
             fields,
             self.offset(region[start], 0)..self.end(region[self.trimmed(&region[..at]) - 1]),
-        )));
+        )?;
+        push(&mut self.budget, blocks, Block::Text(list), BLOCK_STORAGE)?;
         Ok(at)
     }
     fn carried(
@@ -1080,14 +1067,18 @@ impl<'a> Reader<'a> {
         if check {
             self.ambiguous(&region[start + 1..end])?;
         }
-        let raw = self.raw(&region[start..end]);
-        self.syntax
-            .push((raw.span.clone().unwrap_or(0..0), construct));
-        blocks.push(Block::Opaque {
-            construct,
-            name: None,
-            raw,
-        });
+        let raw = self.raw(&region[start..end])?;
+        self.syntax(raw.span.clone().unwrap_or(0..0), construct)?;
+        push(
+            &mut self.budget,
+            blocks,
+            Block::Opaque {
+                construct,
+                name: None,
+                raw,
+            },
+            BLOCK_STORAGE,
+        )?;
         Ok(next)
     }
     fn option_list(
@@ -1264,40 +1255,50 @@ impl<'a> Reader<'a> {
         let rest = &line[column..];
         // "An explicit markup start followed by a blank line and nothing else" is an empty comment and takes no block ("Comments").
         if rest.is_empty() && region.get(start + 1).is_none_or(|next| self.blank(*next)) {
-            blocks.push(Block::Opaque {
+            let comment = Block::Opaque {
                 construct: "comment",
                 name: None,
-                raw: self.raw(&region[start..=start]),
-            });
+                raw: self.raw(&region[start..=start])?,
+            };
+            push(&mut self.budget, blocks, comment, BLOCK_STORAGE)?;
             return Ok(start + 1);
         }
         let next = self.indented_end(region, start + 1);
         let end = start + self.trimmed(&region[start..next]);
         let block = &region[start..end];
-        let raw = self.raw(block);
         match self.explicit_kind(region[start], rest, column)? {
             Explicit::Comment => {
-                self.syntax
-                    .push((raw.span.clone().unwrap_or(0..0), "comment"));
-                blocks.push(Block::Opaque {
-                    construct: "comment",
-                    name: None,
-                    raw,
-                });
+                let raw = self.raw(block)?;
+                self.syntax(raw.span.clone().unwrap_or(0..0), "comment")?;
+                push(
+                    &mut self.budget,
+                    blocks,
+                    Block::Opaque {
+                        construct: "comment",
+                        name: None,
+                        raw,
+                    },
+                    BLOCK_STORAGE,
+                )?;
             }
             kind @ (Explicit::Footnote | Explicit::Citation | Explicit::Substitution) => {
                 self.ambiguous(&block[1..])?;
-                self.syntax
-                    .push((raw.span.clone().unwrap_or(0..0), "explicit-markup"));
-                blocks.push(Block::Opaque {
-                    construct: match kind {
-                        Explicit::Footnote => "footnote",
-                        Explicit::Citation => "citation",
-                        _ => "substitution-definition",
+                let raw = self.raw(block)?;
+                self.syntax(raw.span.clone().unwrap_or(0..0), "explicit-markup")?;
+                push(
+                    &mut self.budget,
+                    blocks,
+                    Block::Opaque {
+                        construct: match kind {
+                            Explicit::Footnote => "footnote",
+                            Explicit::Citation => "citation",
+                            _ => "substitution-definition",
+                        },
+                        name: None,
+                        raw,
                     },
-                    name: None,
-                    raw,
-                });
+                    BLOCK_STORAGE,
+                )?;
             }
             Explicit::Target => {
                 // An internal target: `.. _name:` and nothing after ("Hyperlink Targets"). The name ends at the first colon before a space or the end.
@@ -1322,39 +1323,57 @@ impl<'a> Reader<'a> {
                         if !inner.contains('`') && !inner.starts_with('_') && inner.trim() == inner
                         {
                             let from = self.offset(region[start], column + 1 + shift);
+                            self.budget
+                                .charge_named(inner.len(), "reStructuredText target storage")?;
                             label = Some(Spanned::new(inner.to_owned(), from..from + inner.len()));
                         }
                     }
                 }
-                self.syntax
-                    .push((raw.span.clone().unwrap_or(0..0), "explicit-markup"));
-                blocks.push(Block::Target { label, raw });
+                let raw = self.raw(block)?;
+                self.syntax(raw.span.clone().unwrap_or(0..0), "explicit-markup")?;
+                push(
+                    &mut self.budget,
+                    blocks,
+                    Block::Target { label, raw },
+                    BLOCK_STORAGE,
+                )?;
             }
             Explicit::Directive {
                 name,
                 start: name_column,
                 after,
             } => {
+                self.budget
+                    .charge_named(2 * name.len(), "reStructuredText directive storage")?;
                 let written = Spanned::new(
                     name.to_owned(),
                     self.offset(region[start], name_column)
                         ..self.offset(region[start], name_column + name.len()),
                 );
-                self.syntax.push((
+                self.syntax(
                     self.offset(region[start], 0)
                         ..self.offset(region[start], after.min(line.len())),
                     "directive-marker",
-                ));
+                )?;
                 let lower = name.to_ascii_lowercase();
-                match (self.classify)(&lower) {
+                let class = (self.classify)(&lower);
+                drop(lower);
+                self.budget.release(name.len());
+                match class {
                     // An include is carried as written and not expanded: the bytes read are the bytes given (`rst::is_include`).
                     Class::Include | Class::Opaque => {
                         self.ambiguous(&block[1..])?;
-                        blocks.push(Block::Opaque {
-                            construct: "directive",
-                            name: Some(written),
-                            raw,
-                        });
+                        let raw = self.raw(block)?;
+                        push(
+                            &mut self.budget,
+                            blocks,
+                            Block::Opaque {
+                                construct: "directive",
+                                name: Some(written),
+                                raw,
+                            },
+                            BLOCK_STORAGE,
+                        )?;
                     }
                     Class::Need => {
                         if place == Place::Inner {
@@ -1365,7 +1384,16 @@ impl<'a> Reader<'a> {
                         }
                         let need =
                             self.need(region, start, end, after.min(line.len()), written, depth)?;
-                        blocks.push(Block::Need(Box::new(need)));
+                        self.budget.charge_named(
+                            size_of::<NeedSource>(),
+                            "reStructuredText need storage",
+                        )?;
+                        push(
+                            &mut self.budget,
+                            blocks,
+                            Block::Need(Box::new(need)),
+                            BLOCK_STORAGE,
+                        )?;
                     }
                     Class::Known {
                         arguments,
@@ -1373,15 +1401,13 @@ impl<'a> Reader<'a> {
                         content,
                     } => {
                         let node = self.known_directive(
-                            region,
-                            start,
-                            end,
+                            block,
                             after.min(line.len()),
                             written,
                             (arguments, options, content),
                             depth,
                         )?;
-                        blocks.push(Block::Text(node));
+                        push(&mut self.budget, blocks, Block::Text(node), BLOCK_STORAGE)?;
                     }
                 }
             }
@@ -1397,17 +1423,13 @@ impl<'a> Reader<'a> {
     }
     /// The lines of a directive as `Body.parse_directive_block` sees them: the argument block up to the first blank line, and the content after it.
     fn directive_block(
-        &self,
+        &mut self,
         region: &[At],
         start: usize,
         end: usize,
         after: usize,
-    ) -> (Vec<At>, Vec<At>) {
-        let mut lines = vec![At {
-            line: region[start].line,
-            column: region[start].column + after as u32,
-        }];
-        lines.extend(self.dedent(&region[start + 1..end]));
+    ) -> Result<(Vec<At>, Vec<At>)> {
+        let mut lines = self.shifted(region, start..end, after)?;
         if self.blank(lines[0]) {
             lines.remove(0);
         }
@@ -1415,12 +1437,17 @@ impl<'a> Reader<'a> {
             .iter()
             .position(|at| self.blank(*at))
             .unwrap_or(lines.len());
-        let mut content: Vec<At> = lines[(split + 1).min(lines.len())..].to_vec();
-        while content.first().is_some_and(|at| self.blank(*at)) {
-            content.remove(0);
-        }
+        let (_, tail) = lines.split_at((split + 1).min(lines.len()));
+        let begin = tail
+            .iter()
+            .position(|&at| !self.blank(at))
+            .unwrap_or(tail.len());
+        let (_, content) = tail.split_at(begin);
+        self.budget
+            .charge_named(size_of_val(content), "reStructuredText directive storage")?;
+        let content = content.to_vec();
         lines.truncate(split);
-        (lines, content)
+        Ok((lines, content))
     }
     fn need(
         &mut self,
@@ -1434,47 +1461,42 @@ impl<'a> Reader<'a> {
         let option = |message: String, offset: usize| {
             Error::invalid("sphinx_needs_option", message).at(offset)
         };
-        let (head, content) = self.directive_block(region, start, end, after);
+        let (head, content) = self.directive_block(region, start, end, after)?;
         let first = head
             .iter()
             .position(|at| field_marker(self.text(*at)).is_some())
             .unwrap_or(head.len());
         // The argument: Docutils keeps the line breaks of an argument that may hold white space (`parse_directive_arguments`).
-        let title = (first > 0).then(|| {
-            Spanned::new(
-                head[..first]
-                    .iter()
-                    .map(|at| self.text(*at))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-                self.span(&head[..first]),
-            )
-        });
+        let title = (first > 0).then(|| self.raw(&head[..first])).transpose()?;
         let mut options: Vec<(Spanned<String>, Spanned<String>)> = Vec::new();
+        // The option names given so far, in ASCII lower case: a name given twice in another case is the same option.
+        let mut given = std::collections::BTreeSet::new();
+        let mut index_storage = 0;
         let mut at = first;
-        while at < head.len() {
-            let line = self.text(head[at]);
+        while let Some(&line_at) = head.get(at) {
+            let line = self.text(line_at);
             // `parse_extension_options`: the option block is one field list.
             let Some((colon, column)) = field_marker(line) else {
                 return Err(option(
                     "the option block of a need directive is not a field list".to_owned(),
-                    self.offset(head[at], 0),
+                    self.offset(line_at, 0),
                 ));
             };
             let name = &line[1..colon];
             if name.contains(['\\', ' ']) {
                 return Err(option(
                     format!("the option name {name:?} holds a backslash or more than one word"),
-                    self.offset(head[at], 1),
+                    self.offset(line_at, 1),
                 ));
             }
-            if options
-                .iter()
-                .any(|(other, _)| other.value.eq_ignore_ascii_case(name))
-            {
+            // A tree's allocated nodes are bounded by the number of keys, including its initial node.
+            self.budget
+                .charge_named(name.len() + 512, "reStructuredText option index")?;
+            index_storage += name.len() + 512;
+            if !given.insert(name.to_ascii_lowercase()) {
                 return Err(option(
                     format!("the option {name} is given twice"),
-                    self.offset(head[at], 1),
+                    self.offset(line_at, 1),
                 ));
             }
             let mut next = at + 1;
@@ -1482,68 +1504,56 @@ impl<'a> Reader<'a> {
                 next += 1;
             }
             // `ExtensionOptions.parse_field_body`: the value is the field body's lines as written, joined by a line feed.
-            let mut lines = vec![At {
-                line: head[at].line,
-                column: head[at].column + column as u32,
-            }];
-            lines.extend(self.dedent(&head[at + 1..next]));
+            let mut lines = self.shifted(&head, at..next, column)?;
             lines.retain(|at| !self.blank(*at));
-            let value = match lines.first() {
-                Some(_) => Spanned::new(
-                    lines
-                        .iter()
-                        .map(|at| self.text(*at))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                    self.span(&lines),
-                ),
-                None => {
-                    let offset = self.end(head[at]);
-                    Spanned::new(String::new(), offset..offset)
-                }
+            let value = if lines.is_empty() {
+                let offset = self.end(line_at);
+                Spanned::new(String::new(), offset..offset)
+            } else {
+                self.raw(&lines)?
             };
-            self.syntax.push((
-                self.offset(head[at], 0)..self.offset(head[at], colon + 1),
+            drop_vec(&mut self.budget, lines);
+            self.syntax(
+                self.offset(line_at, 0)..self.offset(line_at, colon + 1),
                 "option-marker",
-            ));
-            options.push((
-                Spanned::new(
-                    name.to_owned(),
-                    self.offset(head[at], 1)..self.offset(head[at], colon),
-                ),
-                value,
-            ));
+            )?;
+            self.budget
+                .charge_named(name.len(), "reStructuredText option storage")?;
+            let span = self.offset(line_at, 1)..self.offset(line_at, colon);
+            push(
+                &mut self.budget,
+                &mut options,
+                (Spanned::new(name.to_owned(), span), value),
+                "reStructuredText option storage",
+            )?;
             at = next;
         }
-        let content = self.body(&content, Place::Need, depth + 1)?;
+        drop(given);
+        self.budget.release(index_storage);
+        drop_vec(&mut self.budget, head);
+        let blocks = self.body(&content, Place::Need, depth + 1)?;
+        drop_vec(&mut self.budget, content);
         Ok(NeedSource {
             directive,
             title,
             options,
-            content,
+            content: blocks,
             span: self.span(&region[start..end]),
         })
     }
-    #[allow(clippy::too_many_arguments)]
     fn known_directive(
         &mut self,
         region: &[At],
-        start: usize,
-        end: usize,
         after: usize,
         name: Spanned<String>,
         (arguments, options, model): (bool, bool, ContentModel),
         depth: u64,
     ) -> Result<TextNode> {
         let (mut head, mut content) = if arguments || options {
-            self.directive_block(region, start, end, after)
+            self.directive_block(region, 0, region.len(), after)?
         } else {
             // No argument and no option: the whole block is content.
-            let mut lines = vec![At {
-                line: region[start].line,
-                column: region[start].column + after as u32,
-            }];
-            lines.extend(self.dedent(&region[start + 1..end]));
+            let mut lines = self.shifted(region, 0..region.len(), after)?;
             while lines.first().is_some_and(|at| self.blank(*at)) {
                 lines.remove(0);
             }
@@ -1568,7 +1578,11 @@ impl<'a> Reader<'a> {
         }
         if !arguments && first > 0 {
             // Lines before the options of a directive without arguments are its first content lines.
-            let mut lines: Vec<At> = head[..first].to_vec();
+            let capacity = first + content.len() + usize::from(!content.is_empty());
+            self.budget
+                .charge_named(capacity * size_of::<At>(), REGION_STORAGE)?;
+            let mut lines = Vec::with_capacity(capacity);
+            lines.extend(head.iter().take(first).copied());
             if !content.is_empty() {
                 lines.push(At {
                     line: head[first - 1].line,
@@ -1576,65 +1590,80 @@ impl<'a> Reader<'a> {
                 });
             }
             lines.append(&mut content);
+            drop_vec(&mut self.budget, content);
             content = lines;
             head.drain(..first);
         }
         self.ambiguous(&head)?;
         // `epigraph`, `highlights` and `pull-quote` are block quotes (`BlockQuote.run`): their content may end in an attribution.
-        let quoted = matches!(
-            name.value.to_ascii_lowercase().as_str(),
-            "epigraph" | "highlights" | "pull-quote"
-        );
-        let mut attributes = vec![("name", name.value)];
-        if !head.is_empty() {
-            attributes.push((
-                "arguments",
-                head.iter()
-                    .map(|at| self.text(*at))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            ));
-        }
-        let children = match model {
+        let quoted = ["epigraph", "highlights", "pull-quote"]
+            .iter()
+            .any(|kind| name.value.eq_ignore_ascii_case(kind));
+        let arguments = if head.is_empty() {
+            None
+        } else {
+            Some(Spanned::derived(self.raw(&head)?.value))
+        };
+        drop_vec(&mut self.budget, head);
+        let span = self.span(region);
+        let children = self.directive_content(&content, model, quoted, span.start, depth)?;
+        drop_vec(&mut self.budget, content);
+        self.element(
+            "directive",
+            [
+                ("name", Some(Spanned::derived(name.value))),
+                ("arguments", arguments),
+            ],
+            children,
+            span,
+        )
+    }
+    fn directive_content(
+        &mut self,
+        content: &[At],
+        model: ContentModel,
+        quoted: bool,
+        offset: usize,
+        depth: u64,
+    ) -> Result<Text> {
+        match model {
             ContentModel::Body if quoted => {
-                let mut quotes = Vec::new();
-                self.quote(&content, &mut quotes, depth + 1)?;
-                match (quotes.pop(), quotes.is_empty()) {
-                    (None, _) => Vec::new(),
-                    (Some(Block::Text(TextNode::Element { children, .. })), true) => children,
+                let mut blocks = Vec::new();
+                self.quote(content, &mut blocks, depth + 1)?;
+                let children = match blocks.as_mut_slice() {
+                    [] => Vec::new(),
+                    [Block::Text(TextNode::Element { tag, children, .. })] => {
+                        drop_string(&mut self.budget, std::mem::take(&mut tag.value));
+                        std::mem::take(children)
+                    }
                     // Docutils makes one block quote for each attribution; the directive holds one.
                     _ => {
-                        return Err(self.refuse(
-                            region[start],
+                        return Err(unsupported(
                             "a block quote directive with more than one attribution",
+                            offset,
                         ));
                     }
-                }
+                };
+                drop_vec(&mut self.budget, blocks);
+                Ok(children)
             }
-            ContentModel::Body => {
-                let inner = self.body(&content, Place::Inner, depth + 1)?;
-                self.nodes(inner)?
-            }
+            ContentModel::Body => self.body_nodes(content, depth + 1),
             ContentModel::Literal => {
                 if content.is_empty() {
-                    Vec::new()
+                    Ok(Vec::new())
                 } else {
-                    vec![TextNode::Run(self.raw(&content))]
+                    self.budget
+                        .charge_named(size_of::<TextNode>(), NODE_STORAGE)?;
+                    Ok(vec![TextNode::Run(self.raw(content)?)])
                 }
             }
             ContentModel::None => {
                 if let Some(at) = content.first() {
                     return Err(self.refuse(*at, "content in a directive that takes none"));
                 }
-                Vec::new()
+                Ok(Vec::new())
             }
-        };
-        Ok(element(
-            "directive",
-            attributes,
-            children,
-            self.span(&region[start..end]),
-        ))
+        }
     }
     /// A line of text: a title, a transition, a definition list or a paragraph (`states.py`, `Body.line`, `Line`, `Text`).
     fn text_block(
@@ -1645,7 +1674,10 @@ impl<'a> Reader<'a> {
         blocks: &mut Vec<Block>,
         depth: u64,
     ) -> Result<usize> {
-        let line = self.text(region[start]);
+        let &first = region
+            .get(start)
+            .ok_or_else(|| Error::missing("reStructuredText block start"))?;
+        let line = self.text(first);
         let following = region.get(start + 1).copied().filter(|at| !self.blank(*at));
         let short = |title: &str, length: usize| -> Option<bool> {
             let (least, most) = width(title);
@@ -1662,20 +1694,24 @@ impl<'a> Reader<'a> {
         };
         if let Some(mark) = adornment(line) {
             let length = line.len();
-            if place != Place::Top {
+            if matches!(place, Place::Inner | Place::Need) {
                 // `Body.line` where no title may stand: `::` and a short line are text, anything else is an error.
                 if line != "::" && length >= 4 {
-                    return Err(self.refuse(
-                        region[start],
-                        "a section title or transition where none may stand",
-                    ));
+                    return Err(
+                        self.refuse(first, "a section title or transition where none may stand")
+                    );
                 }
             } else {
                 match following {
                     None if length >= 4 => {
-                        self.syntax
-                            .push((self.span(&region[start..=start]), "transition"));
-                        blocks.push(Block::Transition(self.span(&region[start..=start])));
+                        let span = self.line_span(first);
+                        self.syntax(span.clone(), "transition")?;
+                        push(
+                            &mut self.budget,
+                            blocks,
+                            Block::Transition(span),
+                            BLOCK_STORAGE,
+                        )?;
                         return Ok(start + 1);
                     }
                     None => {}
@@ -1684,41 +1720,46 @@ impl<'a> Reader<'a> {
                             && adornment(self.text(next)).is_some() =>
                     {
                         if length >= 4 {
-                            return Err(self.refuse(
-                                region[start],
-                                "an invalid section title or transition marker",
-                            ));
+                            return Err(
+                                self.refuse(first, "an invalid section title or transition marker")
+                            );
                         }
                     }
                     Some(next) => {
                         // An overlined title: the same line again below the title.
                         let title = self.text(next).trim_start_matches(' ');
-                        let matched = region
+                        let underline = region
                             .get(start + 2)
-                            .is_some_and(|under| self.text(*under) == line);
+                            .copied()
+                            .filter(|under| self.text(*under) == line);
                         let fits = short(title, length);
-                        if matched && fits == Some(false) {
+                        if let Some(under) = underline.filter(|_| fits == Some(false)) {
                             let indent = indent_of(self.text(next));
+                            self.budget.charge_named(title.len(), BLOCK_STORAGE)?;
                             let text = Spanned::new(
                                 title.to_owned(),
                                 self.offset(next, indent)..self.end(next),
                             );
-                            self.syntax
-                                .push((self.span(&region[start..=start]), "adornment"));
-                            self.syntax
-                                .push((self.span(&region[start + 2..=start + 2]), "adornment"));
-                            blocks.push(Block::Title {
-                                text,
-                                style: (mark, true),
-                                span: self.span(&region[start..=start + 2]),
-                            });
+                            self.syntax(self.line_span(first), "adornment")?;
+                            self.syntax(self.line_span(under), "adornment")?;
+                            let span = self.offset(first, 0)..self.end(under);
+                            push(
+                                &mut self.budget,
+                                blocks,
+                                Block::Title {
+                                    text,
+                                    style: (mark, true),
+                                    span,
+                                },
+                                BLOCK_STORAGE,
+                            )?;
                             return Ok(start + 3);
                         }
                         if length >= 4 {
-                            return Err(if matched && fits.is_none() {
+                            return Err(if underline.is_some() && fits.is_none() {
                                 uncertain(self, next)
                             } else {
-                                self.refuse(region[start], "a section title overline without its matching underline, or shorter than the title")
+                                self.refuse(first, "a section title overline without its matching underline, or shorter than the title")
                             });
                         }
                     }
@@ -1737,20 +1778,25 @@ impl<'a> Reader<'a> {
                     Some(true) => {
                         return Err(self.refuse(next, "a title underline shorter than its title"));
                     }
-                    None => return Err(uncertain(self, region[start])),
+                    None => return Err(uncertain(self, first)),
                     Some(false) => {
                         if place != Place::Top {
-                            return Err(
-                                self.refuse(region[start], "a section title where none may stand")
-                            );
+                            return Err(self.refuse(first, "a section title where none may stand"));
                         }
-                        self.syntax
-                            .push((self.span(&region[start + 1..=start + 1]), "adornment"));
-                        blocks.push(Block::Title {
-                            text: Spanned::new(line.to_owned(), self.span(&region[start..=start])),
-                            style: (mark, false),
-                            span: self.span(&region[start..=start + 1]),
-                        });
+                        self.syntax(self.line_span(next), "adornment")?;
+                        self.budget.charge_named(line.len(), BLOCK_STORAGE)?;
+                        let text = Spanned::new(line.to_owned(), self.line_span(first));
+                        let span = self.offset(first, 0)..self.end(next);
+                        push(
+                            &mut self.budget,
+                            blocks,
+                            Block::Title {
+                                text,
+                                style: (mark, false),
+                                span,
+                            },
+                            BLOCK_STORAGE,
+                        )?;
                         return Ok(start + 2);
                     }
                 }
@@ -1765,7 +1811,7 @@ impl<'a> Reader<'a> {
         {
             return Err(self.refuse(*at, "unexpected indentation inside a paragraph"));
         }
-        let (text, offsets) = self.joined(&region[start..end]);
+        let (text, offsets) = self.joined(region.get(start..end).unwrap_or_default())?;
         // `Text.paragraph`: `::` at the end, not escaped, announces a literal block.
         if !(text.ends_with("::")
             && text[..text.len() - 2]
@@ -1776,7 +1822,9 @@ impl<'a> Reader<'a> {
                 % 2
                 == 0)
         {
-            blocks.push(self.paragraph(&text, &offsets)?);
+            let paragraph = self.paragraph(&text, &offsets)?;
+            self.drop_joined(text, offsets);
+            push(&mut self.budget, blocks, paragraph, BLOCK_STORAGE)?;
             return Ok(end);
         }
         let kept = if text.len() == 2 {
@@ -1787,12 +1835,17 @@ impl<'a> Reader<'a> {
             text.len() - 1
         };
         if kept > 0 {
-            blocks.push(self.paragraph(&text[..kept], &offsets)?);
+            let (prefix, _) = text.split_at(kept);
+            let (prefix_offsets, _) = offsets.split_at(kept + 1);
+            let paragraph = self.paragraph(prefix, prefix_offsets)?;
+            push(&mut self.budget, blocks, paragraph, BLOCK_STORAGE)?;
         }
-        self.syntax.push((
-            offsets[text.len() - 2]..offsets[text.len() - 1] + 1,
-            "literal-marker",
-        ));
+        let [.., mark, last, _] = offsets.as_slice() else {
+            return Err(Error::missing("literal marker offset"));
+        };
+        let span = *mark..*last + 1;
+        self.drop_joined(text, offsets);
+        self.syntax(span, "literal-marker")?;
         let mut at = end;
         while at < region.len() && self.blank(region[at]) {
             at += 1;
@@ -1805,15 +1858,11 @@ impl<'a> Reader<'a> {
         };
         if self.text(first).starts_with(' ') {
             let next = self.indented_end(region, at);
-            let lines = self.dedent(&region[at..at + self.trimmed(&region[at..next])]);
-            let raw = self.raw(&lines);
+            let lines = self.dedent(&region[at..at + self.trimmed(&region[at..next])])?;
+            let raw = self.raw(&lines)?;
+            drop_vec(&mut self.budget, lines);
             self.finished(region, next, "a literal block")?;
-            blocks.push(Block::Text(element(
-                "pre",
-                Vec::new(),
-                vec![TextNode::Run(raw.clone())],
-                raw.span.unwrap_or(0..0),
-            )));
+            self.literal_block(blocks, raw)?;
             return Ok(next);
         }
         // A quoted literal block: every line starts with the same punctuation character ("Quoted Literal Blocks").
@@ -1832,14 +1881,16 @@ impl<'a> Reader<'a> {
         {
             return Err(self.refuse(*bad, "inconsistent literal block quoting"));
         }
-        let raw = self.raw(&region[at..next]);
-        blocks.push(Block::Text(element(
-            "pre",
-            Vec::new(),
-            vec![TextNode::Run(raw.clone())],
-            raw.span.unwrap_or(0..0),
-        )));
+        let raw = self.raw(&region[at..next])?;
+        self.literal_block(blocks, raw)?;
         Ok(next)
+    }
+    fn literal_block(&mut self, blocks: &mut Vec<Block>, raw: Spanned<String>) -> Result<()> {
+        let span = raw.span.clone().unwrap_or(0..0);
+        self.budget
+            .charge_named(size_of::<TextNode>(), NODE_STORAGE)?;
+        let node = element(&mut self.budget, "pre", [], vec![TextNode::Run(raw)], span)?;
+        push(&mut self.budget, blocks, Block::Text(node), BLOCK_STORAGE)
     }
     fn definition_list(
         &mut self,
@@ -1849,49 +1900,16 @@ impl<'a> Reader<'a> {
         depth: u64,
     ) -> Result<usize> {
         let (mut children, mut at) = (Vec::new(), start);
-        loop {
+        while let Some(&term) = region.get(at) {
             let next = self.indented_end(region, at + 1);
-            let (text, offsets) = self.joined(&region[at..=at]);
-            // `Text.term`: the term line is split at ` : ` into the term and its classifiers, in text only.
-            let (mut parts, mut current): (Vec<Vec<TextNode>>, Vec<TextNode>) =
-                (Vec::new(), Vec::new());
-            for node in inline::parse(&text, &offsets)? {
-                match node {
-                    TextNode::Run(run) => {
-                        let (span, mut rest) =
-                            (run.span.clone().unwrap_or(0..0), run.value.as_str());
-                        while let Some(found) = rest.find(" : ") {
-                            let before = rest[..found].trim_end_matches(' ');
-                            if !before.is_empty() {
-                                current.push(TextNode::Run(Spanned::new(
-                                    before.to_owned(),
-                                    span.clone(),
-                                )));
-                            }
-                            parts.push(std::mem::take(&mut current));
-                            rest = rest[found + 3..].trim_start_matches(' ');
-                        }
-                        if !rest.is_empty() {
-                            current.push(TextNode::Run(Spanned::new(rest.to_owned(), span)));
-                        }
-                    }
-                    node => current.push(node),
-                }
-            }
-            parts.push(current);
-            let span = self.span(&region[at..=at]);
-            for (index, part) in parts.into_iter().enumerate() {
-                children.push(element(
-                    if index == 0 { "dt" } else { "classifier" },
-                    Vec::new(),
-                    part,
-                    span.clone(),
-                ));
-            }
-            let lines = self.dedent(&region[at + 1..at + 1 + self.trimmed(&region[at + 1..next])]);
-            let inner = self.body(&lines, Place::Inner, depth + 1)?;
-            let definition = self.nodes(inner)?;
-            children.push(element("dd", Vec::new(), definition, self.span(&lines)));
+            self.definition_terms(std::slice::from_ref(&term), &mut children)?;
+            let lines =
+                self.dedent(&region[at + 1..at + 1 + self.trimmed(&region[at + 1..next])])?;
+            let definition = self.body_nodes(&lines, depth + 1)?;
+            let span = self.span(&lines);
+            drop_vec(&mut self.budget, lines);
+            let node = element(&mut self.budget, "dd", [], definition, span)?;
+            push(&mut self.budget, &mut children, node, LIST_STORAGE)?;
             at = next;
             // `DefinitionList.text`: the next item is a line of plain text with an indented line right below.
             let plain = |line: &str| {
@@ -1919,12 +1937,94 @@ impl<'a> Reader<'a> {
             self.unit()?;
         }
         self.finished(region, at, "a definition list")?;
-        blocks.push(Block::Text(element(
+        let list = self.element(
             "dl",
-            Vec::new(),
+            [],
             children,
             self.offset(region[start], 0)..self.end(region[self.trimmed(&region[..at]) - 1]),
-        )));
+        )?;
+        push(&mut self.budget, blocks, Block::Text(list), BLOCK_STORAGE)?;
         Ok(at)
+    }
+    /// Split the term and its classifiers at ` : ` in the decoded text runs only.
+    fn definition_terms(&mut self, line: &[At], children: &mut Text) -> Result<()> {
+        let (text, offsets) = self.joined(line)?;
+        let inline = inline::parse(&text, &offsets, &mut self.budget)?;
+        self.drop_joined(text, offsets);
+        let span = self.span(line);
+        if !inline
+            .iter()
+            .any(|node| matches!(node, TextNode::Run(run) if run.value.contains(" : ")))
+        {
+            let term = element(&mut self.budget, "dt", [], inline, span)?;
+            return push(&mut self.budget, children, term, LIST_STORAGE);
+        }
+        let inline_storage = inline.capacity() * size_of::<TextNode>();
+        let mut tag = "dt";
+        let mut current = Vec::new();
+        for node in inline {
+            let TextNode::Run(run) = node else {
+                push(&mut self.budget, &mut current, node, LIST_STORAGE)?;
+                continue;
+            };
+            let Some(mut found) = run.value.find(" : ") else {
+                push(
+                    &mut self.budget,
+                    &mut current,
+                    TextNode::Run(run),
+                    LIST_STORAGE,
+                )?;
+                continue;
+            };
+            let mut rest = run.value.as_str();
+            loop {
+                self.definition_run(
+                    &mut current,
+                    rest[..found].trim_end_matches(' '),
+                    run.span.as_ref(),
+                )?;
+                let node = element(
+                    &mut self.budget,
+                    tag,
+                    [],
+                    std::mem::take(&mut current),
+                    span.clone(),
+                )?;
+                push(&mut self.budget, children, node, LIST_STORAGE)?;
+                tag = "classifier";
+                rest = rest[found + 3..].trim_start_matches(' ');
+                let Some(next) = rest.find(" : ") else {
+                    break;
+                };
+                found = next;
+            }
+            self.definition_run(&mut current, rest, run.span.as_ref())?;
+            let bytes = run.value.capacity();
+            drop(run);
+            self.budget.release(bytes);
+        }
+        self.budget.release(inline_storage);
+        let node = element(&mut self.budget, tag, [], current, span)?;
+        push(&mut self.budget, children, node, LIST_STORAGE)
+    }
+    fn definition_run(
+        &mut self,
+        out: &mut Text,
+        text: &str,
+        span: Option<&Range<usize>>,
+    ) -> Result<()> {
+        if !text.is_empty() {
+            self.budget.charge_named(text.len(), LIST_STORAGE)?;
+            push(
+                &mut self.budget,
+                out,
+                TextNode::Run(Spanned {
+                    value: text.to_owned(),
+                    span: span.cloned(),
+                }),
+                LIST_STORAGE,
+            )?;
+        }
+        Ok(())
     }
 }

@@ -1,0 +1,4 @@
+flowchart TB
+    D([Draft]) --> Q{Approved?}
+    Q -->|yes| P([Publish])
+    Q -->|no| R([Revise])

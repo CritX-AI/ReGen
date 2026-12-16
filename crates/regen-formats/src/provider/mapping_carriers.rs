@@ -194,6 +194,7 @@ fn compact_unit<T>(
     for (reference, text) in references.iter_mut().zip(&texts).take(path.len()) {
         *reference = text;
     }
+    crate::source::referenced();
     let value = visit(&UnitRef {
         id: &identifier,
         universe: &universe,

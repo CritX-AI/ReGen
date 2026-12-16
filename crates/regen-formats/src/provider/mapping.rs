@@ -100,7 +100,7 @@ fn load<'a>(
     Ok(result)
 }
 fn models<'a>(
-    provider: &FormatProvider<'_>,
+    provider: &FormatProvider<'a>,
     ledgers: &'a [Ledger<'_>],
     context: &InvocationContext<'_>,
     limits: &Limits,
@@ -114,7 +114,18 @@ fn models<'a>(
                 profile.id(),
                 profile.contract_digest(),
             )?;
-            crate::semantic::Model::parse(profile, &ledger.bytes, limits, context.cancellation)
+            let bound = crate::Context {
+                #[cfg(feature = "html-convert")]
+                html: provider.html,
+                ..crate::Context::default()
+            };
+            crate::semantic::Model::parse_in(
+                profile,
+                &ledger.bytes,
+                &bound,
+                limits,
+                context.cancellation,
+            )
         })
         .collect()
 }
@@ -485,7 +496,13 @@ pub(super) fn execute(
     if policy_report.is_some() {
         crate::source::append(&mut policy_rows, b"[", limits.report_bytes)?;
     }
-    let mut stream = Report::begin(report, sink, limits.report_bytes, context.cancellation)?;
+    let mut stream = Report::begin(
+        report,
+        sink,
+        limits.report_bytes,
+        context.cancellation,
+        provider.audit,
+    )?;
     let digest = regen_core::sha256(&bounded_json(invocation, limits.control_bytes)?);
     stream.write(b"{\"format\":\"regen.provenance/1\",\"invocation_sha256\":")?;
     stream.json(&digest)?;
@@ -898,8 +915,13 @@ pub(super) fn execute(
             declaration.profile.clone(),
             &policy_rows,
         )?;
-        let mut report =
-            Report::begin(declaration, sink, limits.report_bytes, context.cancellation)?;
+        let mut report = Report::begin(
+            declaration,
+            sink,
+            limits.report_bytes,
+            context.cancellation,
+            provider.audit,
+        )?;
         report.write(&policy_rows)?;
         report.finish()?;
         Some(artifact)
@@ -915,8 +937,14 @@ pub(super) fn execute(
             comparison_artifacts: invocation.inputs,
             expected_relation: None,
         };
-        let mut report =
-            Report::begin(comparison, sink, limits.report_bytes, context.cancellation)?;
+        // A comparison's result is the operation's product, not a record of it.
+        let mut report = Report::begin(
+            comparison,
+            sink,
+            limits.report_bytes,
+            context.cancellation,
+            None,
+        )?;
         report.json(&result)?;
         report.finish()
     };

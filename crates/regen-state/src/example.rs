@@ -22,7 +22,11 @@ pub struct State {
     pub title: String,
 }
 impl State {
-    fn validate(&self) -> Result<()> {
+    /// Check the authored state before packaging or evaluation.
+    ///
+    /// # Errors
+    /// Rejects inconsistent revisions, out-of-range values and invalid titles.
+    pub fn validate(&self) -> Result<()> {
         if self.revision > MAX_REVISION
             || self.model_revision > self.revision
             || self
@@ -42,6 +46,42 @@ impl State {
         }
         Ok(())
     }
+}
+#[test]
+fn compact_snapshot_rejects_stale_channel_values() -> Result<()> {
+    let bind = |id, bytes| regen_core::BindingStorage::new(id, "1.0.0", regen_core::sha256(bytes));
+    let model = wire::Identity {
+        model: bind("regen.example.two-channel", MODEL)?,
+        state_schema: bind("urn:regen:example:state:1", STATE_SCHEMA)?,
+        command_schema: bind("urn:regen:example:command:1", COMMAND_SCHEMA)?,
+        projection_schema: bind("urn:regen:example:projection:1", PROJECTION_SCHEMA)?,
+        snapshot_schema: bind("urn:regen:example:snapshots:1", SNAPSHOT_SCHEMA)?,
+        numeric_policy: bind("regen.example.integer-policy", NUMERIC)?,
+        abi: "regen.model.linear-memory/1".into(),
+        wasm_module: Some(wire::BytesIdentity::capture(b"\0asm\x01\0\0\0")),
+        source: None,
+        toolchain: None,
+        native_provider: None,
+        dependency_inventory: None,
+    };
+    let mut state = State::default();
+    state.validate()?;
+    let book = Snapshots {
+        model: model.clone(),
+        revision: 1,
+        snapshots: vec![Snapshot {
+            id: "first".into(),
+            authored_revision: 0,
+            channel: 0,
+            channel_revision: 0,
+            value: 0,
+            selection: Selection::Preview,
+        }],
+    };
+    book.validate(&state, &model)?;
+    state.channels = [1, 0];
+    assert!(matches!(book.validate(&state,&model),Err(e) if e.code=="stale_snapshot"));
+    Ok(())
 }
 fn title_valid(s: &str) -> bool {
     s.len() <= 256 && s.chars().count() <= 64 && !s.contains('\0')
@@ -78,7 +118,11 @@ pub struct Snapshots {
     pub snapshots: Vec<Snapshot>,
 }
 impl Snapshots {
-    fn validate(&self, state: &State, model: &wire::Identity) -> Result<()> {
+    /// Check snapshot dependencies against the selected state and identity.
+    ///
+    /// # Errors
+    /// Rejects foreign models, stale or duplicate entries and conflicting selections.
+    pub fn validate(&self, state: &State, model: &wire::Identity) -> Result<()> {
         if &self.model != model {
             return Err(wire::mismatch());
         }

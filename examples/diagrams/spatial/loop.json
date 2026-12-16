@@ -2,7 +2,7 @@
   "format":"regen.diagram/1",
   "id":"teaching-review-loop",
   "title":"Teaching loop: maintain a shared playbook",
-  "description":"A synthetic operating-loop description, not observed execution or a grant to perform the activities.",
+  "description":"Where would a lesson from one run enter the shared playbook before the next team uses it?",
   "root":"playbook-loop",
   "views":[{
     "id":"playbook-loop",

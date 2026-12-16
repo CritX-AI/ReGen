@@ -27,25 +27,63 @@ SPECIFICATION = table(('REQ-LOCK-1', 'Engage the lock', 'Lock engaged', 'V2'))
 
 class GuidePageCheck(unittest.TestCase):
     guide_place = '<a class="badge group-place" href="../map/index.html#map-read">Read</a>'
+    tuning_link = '<a href="workload-size/index.html">Tuning size limits</a>'
+    agents = f'<details class="guide-agents"><summary>For coding agents and integrators</summary>{tuning_link}</details>'
 
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         routes = [route for _, route, _ in pages.HUMAN_PAGES]
         nav = "".join(f'<a href="{Path(route).parent.name}/index.html">p</a>' for route in routes)
-        self.put("guide/index.html", f'<nav aria-label="Documentation"><ul>{nav}</ul></nav><p>ReGen guide</p>')
+        self.put("guide/index.html", f'<nav aria-label="Documentation"><ul>{nav}</ul>{self.agents}</nav><p>ReGen guide</p>')
+        self.put(pages.TUNING, pages.AGENT_BADGE + '<h1>Tuning size limits</h1>'
+                 '<h2 id="choose-what-to-retain-during-conversion"><span id="size-a-conversion">Conversion</span></h2>'
+                 '<h2 id="size-a-site-build">Site</h2>')
         examples = {
-            **dict.fromkeys(("start", "convert", "verify", "trace", "report"), SHOW),
+            **dict.fromkeys(("start", "convert", "verify", "trace"), SHOW),
             **{page: SHOW.replace('12 of 12 values', '447 of 1,285 typed values') + '<script data-rgx-scene></script>' +
                ''.join(f'<div id="doc-showcase-1~level-step-{i}"></div>' for i in steps)
                for page, steps in (("model", (1, 2)), ("requirements", (1, 2, 3)))},
-            "site": table(('de', 'home', '<code>de/home.json</code>', 'page.html')),
+            "reference": ('<article id="run-regen-commands-mcp-tools-and-skills"><h2 id="commands">Commands</h2>'
+                          '<h2 id="exit-codes">Exit codes</h2><h2 id="ask-the-build-what-it-offers">Capabilities</h2>'
+                          + BOOK + '<section id="doc-diagram-1-view-operations-node-convert">Convert</section>'
+                          '<section id="doc-diagram-1-view-skills-node-conv">regen-convert</section>'
+                          '<section id="doc-diagram-1-view-skills-node-diagrams">regen-diagrams</section>'
+                          '<h2 id="give-an-agent-the-tools">Tools</h2><h2 id="work-with-local-files">Files</h2>'
+                          '<h2 id="hand-evidence-to-a-reviewer">Review</h2></article>'),
+            "site": '<article id="build-a-site-from-json-and-a-template">' +
+                    table(('de', 'home', '<code>de/home.json</code>', 'page.html')) + '</article>',
+            "report": '<article id="build-a-one-file-report">' + SHOW + '</article>',
+            "assumptions": "".join(f'<a id="ID-RG-AoU-{i}" href="#ID-RG-AoU-{i}">RG-AoU-{i}</a>' for i in range(1, 7)),
+            "edit-from-browser": '<h2 id="prepare-a-static-site">Site</h2><h2 id="prepare-a-live-guide">Guide</h2>'
+                                 '<h2 id="attach-and-pair">Pair</h2><h2 id="disconnect">Disconnect</h2>',
             "report-mapping": SHOW + '<h4>clippy::needless_return</h4><dt>Reported source range</dt><dd>src/lib.rs [24, 36)</dd>',
             "requirement-set": SHOW + '<h4>REQ-SET-3</h4><dt>Undeclared</dt><dd>domain, targets</dd>',
             "documentation": '<article data-rge-moment id="observe"><h4 data-rge-heading>Observe</h4><p>Read the record.</p></article>',
+            "intermediate-representations": '<h2 id="compare-two-conversions-of-the-same-table">Conversions</h2>'
+                                            '<code>/links/parent/TEMP.1/TEMP.2</code><code>records_identifier</code>',
+            "decisions": ('<pre><code>regen: conversion: json_toml_null: JSON null has no native TOML value</code></pre>'
+                          '<table><tr><th>Decision</th><th>Gives you</th><th>Costs you</th></tr></table>'
+                          '<h3 id="bound-the-work-per-view">Bound the work per view</h3>'
+                          '<h3 id="build-time-and-executable-size">Build time and executable size</h3>'),
+            "qualification": '<h2 id="read-the-assurance-case">Read the assurance case</h2>' + BOOK +
+                             '<section id="doc-diagram-1-view-argument-G2-node-Sn4">Evidence</section>',
+            "assurance-cases": '<h2 id="argue-a-case">Argue a case</h2>' + BOOK +
+                               '<h2 id="follow-a-claim-into-another-case">Follow a claim into another case</h2>',
+            "diagrams": '<h2 id="write-a-diagram"><span id="write-a-book">Write a diagram</span></h2>' + BOOK +
+                        '<a id="choose-a-layout" href="../diagram-layouts/index.html#choose-a-layout">Layouts</a>'
+                        '<a id="set-the-appearance-and-colors" href="../diagram-styling/index.html#set-the-appearance-and-colors">Appearance</a>'
+                        '<a id="read-the-colors" href="../diagram-styling/index.html#read-the-colors">Colors</a>'
+                        '<a id="argue-a-case" href="../assurance-cases/index.html#argue-a-case">Argue</a>'
+                        '<a id="follow-a-claim-into-another-case" href="../assurance-cases/index.html#follow-a-claim-into-another-case">Follow</a>',
+            "diagram-layouts": '<h2 id="choose-a-layout">Choose a layout</h2>' + BOOK,
+            "diagram-styling": '<article id="diagram-styling"><h2 id="set-the-appearance-and-colors">Appearance</h2>'
+                               '<h2 id="read-the-colors">Read the colors</h2>' + BOOK +
+                               '<details class="rgd-color-key"><summary>Color key: type</summary>Input</details></article>',
             "glossary": '<div data-regen-term-entry="coverage"><dt><dfn>Coverage</dfn></dt><dd><p class="regen-glossary-definition">Values carried.</p></dd></div>',
         }
         for page_id, route, _ in pages.HUMAN_PAGES:
-            self.put(route, self.guide_place + examples.get(page_id, BOOK))
+            badge = self.guide_place.replace("#map-read", "#map-build") if page_id == "edit-from-browser" else self.guide_place
+            self.put(route, badge + examples.get(page_id, BOOK))
         self.put("guide/agent-mcp/index.html", "<h1>MCP</h1>")
         skills = "".join(f'<a href="../assets/source/skills/{name}/SKILL.md.txt">{name}</a>' for name in pages.SKILLS)
         self.put("guide/agent/index.html", f'{pages.AGENT_BADGE}<a href="..&#x2F;agent-mcp&#x2F;index.html">mcp</a>{skills}'
@@ -53,12 +91,15 @@ class GuidePageCheck(unittest.TestCase):
                  '<a href="../assets/source/docs/agents/index/agent-index.jsonl.txt">text</a>')
         for name in pages.SKILLS:
             self.put(f"guide/assets/source/skills/{name}/SKILL.md.txt", "---\nname: x\n---\n")
-        index = {"format": "regen.agent-index/1", "pages": [{"route": "guide/index.html"}, {"route": routes[0]}],
-                 "operations": [{"id": "regen.convert"}], "skills": [{"name": "regen-convert"}], "schemas": [{"path": "a"}],
+        index = {"format": "regen.agent-index/1", "pages": [{"route": "guide/index.html"}, {"route": routes[0]},
+                                                          {"route": pages.TUNING, "track": "agent"}],
+                 "operations": [{"id": "regen.convert"}], "schemas": [{"path": "a"}],
+                 "skills": [{"name": name, "path": f"skills/{name}/SKILL.md"} for name in pages.SKILLS],
                  "mcp": {"tools": [{"name": "regen_convert"}]}}
         self.put("guide/assets/source/docs/agents/index/agent-index.json", json.dumps(index))
         self.put("guide/assets/source/docs/agents/index/agent-index.jsonl.txt",
-                 "".join(json.dumps({"kind": "page", **page}) + "\n" for page in index["pages"]))
+                 "".join(json.dumps({"kind": kind, **row}) + "\n"
+                         for kind in ("page", "skill") for row in index[kind + "s"]))
         self.put("index.html", "ReGen")
         image = self.root / "guide/assets/newbrand/social-preview.png"
         image.parent.mkdir(parents=True, exist_ok=True)
@@ -84,16 +125,90 @@ class GuidePageCheck(unittest.TestCase):
         self.assertEqual(result["outcome"], "passed", result)
         self.assertEqual(result["missing"], 0)
 
+    def test_correct_markup_with_the_wrong_measured_quantity_fails(self):
+        relation = {"label": "Convert", "check": {"measure": {"covered": 12, "total": 14, "unit": "values"}}}
+        page = ('<section class="rgs-record" id="a~relation-0"></section>'
+                '<a class="rgs-edge" href="#a~relation-0" aria-label="12 of 14 values">')
+        self.assertEqual(list(pages.figure_mismatches(page, {"relations": [relation]}, "a")), [])
+        self.assertEqual(list(pages.figure_mismatches(page.replace("12 of", "11 of"), {"relations": [relation]}, "a")),
+                         ["Convert: expected 12 of 14 values"])
+
+    def test_incomplete_page_names_each_absent_target(self):
+        self.put("guide/extra/index.html",
+                 '<span data-regen-missing="img/part.jpg">[Missing image: img/part.jpg]</span>'
+                 '<span data-regen-missing="part.pdf">[Missing attachment: part.pdf]</span>')
+        result = pages.check(self.root)
+        self.assertEqual(result["missing"], 2)
+        self.assertEqual([f["detail"] for f in result["findings"] if f["outcome"] == "missing"],
+                         ["guide/extra/index.html: supply img/part.jpg", "guide/extra/index.html: supply part.pdf"])
+
     def test_each_human_page_needs_file_badge_diagram_and_navigation(self):
         (self.root / "guide/metrics/index.html").unlink()
         self.put("guide/crates/index.html", f"{self.guide_place}<p>no figure</p>")
-        self.put("guide/release/index.html", f'{pages.AGENT_BADGE}<figure class="rgd-book"></figure>')
+        self.put("guide/edit-from-browser/index.html", f'{pages.AGENT_BADGE}<figure class="rgd-book"></figure>')
         self.put("guide/index.html", '<nav aria-label="Documentation"><a href="architecture/index.html">a</a></nav>')
         missing = self.missing()
         self.assertIn("human page metrics", missing)
         self.assertIn("human page crates", missing)
-        self.assertIn("human page release", missing)
+        self.assertIn("human page edit-from-browser", missing)
         self.assertIn("human page features", missing)
+
+    def test_tuning_is_not_a_human_or_fallback_entry(self):
+        for nav in (self.tuning_link, self.agents + self.tuning_link):
+            with self.subTest(nav=nav):
+                self.put("guide/index.html", f'<nav aria-label="Documentation">{nav}</nav>')
+                self.assertIn("size limits in agent navigation", self.missing())
+
+    def test_conversion_bookmarks_survive_the_heading_change(self):
+        article = (self.root / pages.TUNING).read_text(encoding="utf-8")
+        for target in ("size-a-conversion", "choose-what-to-retain-during-conversion"):
+            with self.subTest(target=target):
+                self.put(pages.TUNING, article.replace(f'id="{target}"', f'href="#{target}"'))
+                self.assertEqual(self.missing(), {"size limits in agent navigation"})
+
+    def test_moved_sections_need_the_old_bookmark_and_the_new_target(self):
+        for destination, section in (("diagram-layouts", "choose-a-layout"), ("diagram-styling", "read-the-colors"),
+                                     ("diagram-styling", "set-the-appearance-and-colors"), ("assurance-cases", "argue-a-case"),
+                                     ("assurance-cases", "follow-a-claim-into-another-case")):
+            for page in ("diagrams", destination):
+                path = self.root / f"guide/{page}/index.html"
+                article = path.read_text(encoding="utf-8")
+                with self.subTest(page=page, section=section):
+                    path.write_text(article.replace(f'id="{section}"', f'href="#{section}"'), encoding="utf-8")
+                    self.assertEqual(self.missing(), {f"human page {page}"})
+                    path.write_text(article, encoding="utf-8")
+
+    def test_qualification_requires_the_original_case_deep_links_without_a_separate_route(self):
+        route = "guide/qualification/index.html"
+        article = (self.root / route).read_text(encoding="utf-8")
+        for target in ("read-the-assurance-case", "doc-diagram-1-view-argument-G2-node-Sn4"):
+            with self.subTest(target=target):
+                self.put(route, article.replace(f'id="{target}"', f'href="#{target}"'))
+                self.assertEqual(self.missing(), {"human page qualification"})
+        self.put(route, article)
+        self.put("guide/assurance-case/index.html", article)
+        self.assertEqual(self.missing(), {"merged assurance case"})
+
+    def test_merged_reference_requires_command_tables_and_agent_examples_on_one_page(self):
+        route = "guide/reference/index.html"
+        article = (self.root / route).read_text(encoding="utf-8")
+        for target in ("exit-codes", "give-an-agent-the-tools", "doc-diagram-1-view-operations-node-convert",
+                       "doc-diagram-1-view-skills-node-conv", "doc-diagram-1-view-skills-node-diagrams"):
+            with self.subTest(target=target):
+                self.put(route, article.replace(f'id="{target}"', f'href="#{target}"'))
+                self.assertEqual(self.missing(), {"human page reference"})
+        self.put(route, article)
+        self.put("guide/commands/index.html", article)
+        self.assertEqual(self.missing(), {"one command reference"})
+
+    def test_retired_route_cannot_reappear_as_an_extra_guide(self):
+        self.put("guide/index.html", '<nav aria-label="Documentation"><a href="release/">Old notes</a></nav>')
+        self.assertIn("retired release route", self.missing())
+
+    def test_visible_assumption_numbers_need_real_targets(self):
+        self.put("guide/assumptions/index.html", self.guide_place +
+                 "".join(f'<a href="#ID-RG-AoU-{i}">RG-AoU-{i}</a>' for i in range(1, 7)))
+        self.assertEqual(self.missing(), {"human page assumptions"})
 
     def test_empty_examples_do_not_count(self):
         empty = ('<section class="regen-showcase"></section><figure class="rgd-book"></figure>'
@@ -132,7 +247,7 @@ class GuidePageCheck(unittest.TestCase):
         for page_id, _, _ in pages.HUMAN_PAGES:
             self.assertIn(f"human page {page_id}", self.missing())
         # The same links moved into the guide navigation, nested in its lists, pass.
-        self.put("guide/index.html", f'<nav aria-label="Documentation"><ul aria-labelledby="nav-inside"><li><nav>{body}</nav></li></ul></nav>')
+        self.put("guide/index.html", f'<nav aria-label="Documentation"><ul aria-labelledby="nav-inside"><li><nav>{body}</nav></li></ul>{self.agents}</nav>')
         self.assertEqual(pages.check(self.root)["outcome"], "passed")
 
     def test_directory_links_resolve_to_their_index_page(self):
@@ -141,7 +256,7 @@ class GuidePageCheck(unittest.TestCase):
         self.assertEqual(pages.resolve("index.html", "./"), "index.html")
         self.assertEqual(pages.resolve("guide/index.html", "metrics/index.html#top"), "guide/metrics/index.html")
         nav = "".join(f'<a href="{Path(route).parent.name}/">p</a>' for _, route, _ in pages.HUMAN_PAGES)
-        self.put("guide/index.html", f'<nav aria-label="Documentation">{nav}</nav>')
+        self.put("guide/index.html", f'<nav aria-label="Documentation">{nav}{self.agents}</nav>')
         self.assertEqual(pages.check(self.root)["outcome"], "passed")
 
     def test_agent_entry_needs_mcp_skills_and_both_index_files(self):
@@ -149,9 +264,18 @@ class GuidePageCheck(unittest.TestCase):
         missing = self.missing()
         self.assertIn("agent entry links MCP", missing)
         self.assertIn("agent entry links skill regen-documentation", missing)
+        self.assertIn("agent entry links skill regen-diagrams", missing)
         self.assertIn("agent entry links agent-index.json", missing)
         self.assertIn("agent entry links agent-index.jsonl", missing)
         self.assertNotIn("agent entry links skill regen-convert", missing)
+
+    def test_example_local_skill_cannot_replace_a_portable_skill(self):
+        path = "guide/assets/source/docs/agents/index/agent-index.json"
+        index = json.loads((self.root / path).read_text(encoding="utf-8"))
+        skill = next(row for row in index["skills"] if row["name"] == "regen-diagrams")
+        skill.update(name="regen-logo-studio", path="examples/logo-studio/skills/regen-logo-studio/SKILL.md")
+        self.put(path, json.dumps(index))
+        self.assertEqual(self.missing(), {"agent index lists portable skills", "plain-text index matches"})
 
     def test_agent_index_must_name_existing_pages_and_agree_with_its_text_form(self):
         self.put("guide/assets/source/docs/agents/index/agent-index.json",
@@ -180,7 +304,7 @@ class AgentIndex(unittest.TestCase):
         self.assertEqual(kinds.count("page"), len(index["pages"]))
         self.assertEqual(kinds.count("operation"), len(index["operations"]))
         self.assertEqual(kinds.count("tool"), len(index["mcp"]["tools"]))
-        self.assertEqual(kinds.count("skill"), 5)
+        self.assertCountEqual([entry["name"] for entry in entries if entry["kind"] == "skill"], pages.SKILLS)
         self.assertEqual(kinds.count("schema"), len(index["schemas"]))
         self.assertTrue(all(page["route"].startswith("guide/") for page in index["pages"]))
         self.assertIn("docs/agents/README.md", {page["source"] for page in index["pages"]})

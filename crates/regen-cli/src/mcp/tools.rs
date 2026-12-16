@@ -8,7 +8,8 @@
 //! the size of a result.
 //!
 //! A tool takes no URL, command, executable-adapter registration or output
-//! location, and nothing is written. An artifact is bytes of the request; in a
+//! location, and no file of the caller's is written: a complete conversion record is built in an unnamed
+//! temporary file (Linux) or a private temporary directory, gone after the reply. An artifact is bytes of the request; in a
 //! server its operator started with a root it may instead name a file under
 //! that root, which is read as the commands read it.
 use super::schema::{self, Violation};
@@ -22,8 +23,10 @@ use serde_json::{Value, json};
 use std::cell::OnceCell;
 
 /// The most bytes `tools/list` may hold in either start mode, and one tool description and the instructions in characters.
+/// 18 KiB and 87 bytes: the `evidence` argument of `regen_convert` says what each level keeps, and the tool says
+/// what it writes while a complete record is built.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(super) const BUDGET: (usize, usize, usize) = (18 << 10, 700, 1500);
+pub(super) const BUDGET: (usize, usize, usize) = ((18 << 10) + 256, 700, 1500);
 /// The tools in the order `tools/list` gives them, each with its authored closed input contract and the operation whose record it returns.
 const CONTRACTS: [(&str, &str, &[u8]); 10] = [
     (
@@ -90,6 +93,22 @@ fn contracts(rooted: bool) -> &'static [Value] {
                     .expect("an authored tool contract is a closed schema of the supported subset")
             })
             .collect();
+        // The members of the SQL dump conversions exist only in a build that has them.
+        #[cfg(feature = "sql")]
+        if let Some(contract) = position("regen_convert").and_then(|i| authored.get_mut(i)) {
+            if let Some(properties) = contract
+                .pointer_mut("/properties")
+                .and_then(Value::as_object_mut)
+            {
+                properties.insert("strict".to_owned(), json!({"type":"boolean"}));
+            }
+            if let Some(select) = contract
+                .pointer_mut("/properties/select/items/enum")
+                .and_then(Value::as_array_mut)
+            {
+                select.insert(1, json!("sql"));
+            }
+        }
         if let Some(Value::String(description)) = position("regen_convert")
             .and_then(|index| authored.get_mut(index))
             .and_then(|contract| contract.get_mut("description"))
@@ -97,6 +116,9 @@ fn contracts(rooted: bool) -> &'static [Value] {
             description.push_str("\nFormats outside the default build: ");
             let mut separator = "";
             for &(format, _) in format_cli::FEATURE_FORMATS {
+                if !cfg!(feature = "sql") && matches!(format, "sql-pg" | "sql-sqlite") {
+                    continue;
+                }
                 description.push_str(separator);
                 description.push_str(format);
                 separator = ", ";
@@ -142,13 +164,20 @@ pub(super) fn instructions(rooted: bool) -> String {
 }
 /// The instructions naming `formats` as read. They fit the budget with every format name a build can read.
 pub(super) fn said(rooted: bool, formats: &[&str]) -> String {
+    // A build with the SQL dump formats names two more formats; its opening is shorter to stay
+    // within the budget. The default build says what it always said.
+    let opening = if cfg!(feature = "sql") {
+        "ReGen converts formats and measures what was carried, changed or lost. CLI and MCP share readers."
+    } else {
+        "ReGen converts between formats and measures what each conversion carried, changed and lost. CLI and MCP use the same readers."
+    };
     format!(
-        "ReGen converts between formats and measures what each conversion carried, changed and lost. CLI and MCP use the same readers. \
+        "{opening} \
 Tools: regen_capabilities, formats and checked pairs (call first); regen_convert, convert or normalize; regen_rules, rule tables; regen_measure, one transformation's metrics; regen_measure_set, a frozen case set; regen_trace, element paths. Whole records (no detail or select): regen_model, format models; regen_map, tool reports; regen_requirement_set, specifications; regen_source_index, source spans. \
 An artifact is {{\"content\": text}} or {{\"content_base64\": RFC 4648}}, at most {artifact_mib} MiB{}; a stated sha256 (lowercase hex) must match. Formats read: {}. \
 Other tools default to a summary (regen.view/1) citing the record digest; detail full gives the record, select named parts. Above max_result_bytes (default {DEFAULT_RESULT}), see the size and next. \
-regen_convert returns output up to {inline_kib} KiB and its records by digest; for larger output or records over the capacity, run `regen convert` (--mode quick omits records). \
-A refusal (isError) gives the command's failure and next action. Nothing is written{}. \
+regen_convert returns output up to {inline_kib} KiB; more: `regen convert`. evidence summary/complete (also measuring) adds regen-summary.json or regen-evidence.zip as a resource. \
+A refusal (isError) gives the command's failure and next action. No caller file is written{}. \
 No composite score. Metrics are development signals: not qualification, Domain Acceptance or permission to publish.",
         if rooted {
             ", or {\"file\": a path under the fixed root}"
@@ -167,22 +196,38 @@ No composite score. Metrics are development signals: not qualification, Domain A
 }
 
 /// Hold the arguments to the tool's contract, run its operation, form the view and bound the result.
-/// The result's bytes, and whether it is an error: a refusal, or a record whose command exits 2 or above.
+/// The result's bytes, whether it is an error (a refusal, or a record whose command exits 2 or above), and the
+/// companion a conversion returns beside its result.
 pub(super) fn call(
     tool: usize,
     arguments: &Value,
     root: Option<&HostRoot>,
     producer: &OnceCell<MeasureProducer>,
     cancel: &dyn Cancellation,
-) -> (Vec<u8>, bool) {
+) -> (Vec<u8>, bool, Option<served::Attachment>) {
     let (name, operation, _) = CONTRACTS[tool];
+    let mut attachment = None;
     let outcome = (|| -> served::Outcome {
+        // A build without the SQL dump formats refuses their members as any absent feature.
+        #[cfg(not(feature = "sql"))]
+        if name == "regen_convert"
+            && (arguments.get("strict").is_some()
+                || arguments["select"]
+                    .as_array()
+                    .is_some_and(|s| s.iter().any(|v| v == "sql")))
+        {
+            return Err(Refused::new(
+                "sql_unavailable",
+                Disposition::Unsupported,
+                "strict and the sql selection belong to the SQL dump conversions, available with feature sql",
+            ));
+        }
         schema::conforms(&contracts(root.is_some())[tool], arguments).map_err(|fault| {
             match fault.kind {
-                Violation::Limit => Refused::new(
+                Violation::Limit { observed, allowed } => Refused::new(
                     "argument_limit",
                     Disposition::LimitExceeded,
-                    "an argument exceeds a bound of the tool's input schema",
+                    format!("{} exceeds {}: observed {observed}, allowed {allowed}. Reduce this argument.", fault.pointer, fault.keyword),
                 ),
                 Violation::Shape => Refused::new(
                     "invalid_arguments",
@@ -227,11 +272,49 @@ pub(super) fn call(
             absent,
         )?;
         let viewed = views::of(&record, &view, operation, &limits)?;
+        attachment = call.attachment.take();
+        // A complete record raises the default bound to the largest result; a smaller explicit bound wins.
+        let complete = attachment
+            .as_ref()
+            .is_some_and(|kept| kept.name == "regen-evidence.zip");
         let maximum = arguments
             .get("max_result_bytes")
             .and_then(Value::as_u64)
-            .map_or(DEFAULT_RESULT, |maximum| maximum as usize)
+            .map_or(
+                if complete {
+                    MAX_MESSAGE
+                } else {
+                    DEFAULT_RESULT
+                },
+                |maximum| maximum as usize,
+            )
             .min(MAX_MESSAGE);
+        // The view and the encoded companion, before the protocol repeats anything.
+        let required = viewed.len()
+            + attachment
+                .as_ref()
+                .map_or(0, served::Attachment::encoded_len);
+        if attachment.is_some() && required > maximum {
+            let refused = Refused::new(
+                "result_limit",
+                Disposition::LimitExceeded,
+                "the result and its evidence exceed max_result_bytes",
+            );
+            return Err(refused.next(if required <= MAX_MESSAGE {
+                json!({"action":"raise_limit","limit":"max_result_bytes","result_bytes":required,"max_result_bytes":maximum})
+            } else {
+                json!({"action":"use_cli","command":format!("regen {} --evidence complete", match name {
+                    "regen_measure" => "measure",
+                    "regen_measure_set" => "measure --cases",
+                    "regen_trace" => "trace",
+                    _ => format_cli::conversion_command(
+                        arguments.get("from").and_then(Value::as_str).unwrap_or_default(),
+                        arguments.get("to").and_then(Value::as_str).unwrap_or_default(),
+                        arguments.get("conversion").is_some(),
+                    ),
+                }),"result_bytes":required})
+            }));
+        }
         if viewed.len() > maximum {
             // The size it would have had, and what fits instead.
             let mut refused = Refused::new(
@@ -239,12 +322,24 @@ pub(super) fn call(
                 Disposition::LimitExceeded,
                 "the result exceeds max_result_bytes",
             );
+            // A set is returned whole, every member's record with it, or refused with its size and the command
+            // that delivers it; a view of it is asked for by name.
+            if name == "regen_measure_set" && view.whole() {
+                if let Some(next) = refused.document.get_mut("next") {
+                    *next = if viewed.len() <= MAX_MESSAGE {
+                        json!({"action":"raise_limit","limit":"max_result_bytes","result_bytes":viewed.len(),"max_result_bytes":maximum,"command":"regen measure --cases"})
+                    } else {
+                        json!({"action":"use_cli","command":"regen measure --cases","result_bytes":viewed.len()})
+                    };
+                }
+                return Err(refused);
+            }
             if matches!(absent, Detail::Full) {
                 if let Some(next) = refused.document.get_mut("next") {
-                    *next = if maximum < MAX_MESSAGE {
+                    *next = if viewed.len() <= MAX_MESSAGE {
                         json!({"action":"raise_limit","limit":"max_result_bytes","result_bytes":viewed.len(),"max_result_bytes":maximum})
                     } else {
-                        json!({"action":"use_cli"})
+                        json!({"action":"use_cli","result_bytes":viewed.len(),"max_result_bytes":maximum})
                     };
                 }
                 return Err(refused);
@@ -265,7 +360,7 @@ pub(super) fn call(
         Ok((viewed, code))
     })();
     match outcome {
-        Ok((record, code)) => (record, code >= 2),
+        Ok((record, code)) => (record, code >= 2, attachment),
         Err(mut refused) => {
             // What the command line can do that this channel cannot is named by its command.
             if refused.document["next"]["action"] == "use_cli"
@@ -278,7 +373,7 @@ pub(super) fn call(
                         .map(|known| known.cli)
                 );
             }
-            (refused.bytes(), true)
+            (refused.bytes(), true, None)
         }
     }
 }

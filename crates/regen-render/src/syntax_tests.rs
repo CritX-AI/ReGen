@@ -110,6 +110,7 @@ fn by_extension(file: &Path) -> Option<Language> {
         "toml" => Language::Toml,
         "yaml" | "yml" => Language::Yaml,
         "sh" => Language::Shell,
+        "ps1" | "psm1" | "psd1" => Language::PowerShell,
         "rs" => Language::Rust,
         "html" => Language::Html,
         "tera" => Language::Tera,
@@ -282,7 +283,7 @@ fn adversarial_inputs_keep_every_byte_under_every_tokenizer() {
     assert!(
         highlighted > 4_500,
         "{highlighted} of {} runs highlighted",
-        inputs.len() * 8
+        inputs.len() * Language::ALL.len()
     );
 }
 #[test]
@@ -338,6 +339,10 @@ fn languages_are_selected_by_exact_fence_word_or_media_type() {
         ("sh", Some(Language::Shell)),
         ("bash", Some(Language::Shell)),
         ("shell", Some(Language::Shell)),
+        ("powershell", Some(Language::PowerShell)),
+        ("pwsh title=example", Some(Language::PowerShell)),
+        ("ps1,ignore", Some(Language::PowerShell)),
+        ("ps", None),
         ("console", Some(Language::Console)),
         ("rust", Some(Language::Rust)),
         ("rust,ignore", Some(Language::Rust)),
@@ -359,6 +364,11 @@ fn languages_are_selected_by_exact_fence_word_or_media_type() {
         ("text/html", Some(Language::Html)),
         ("text/html; charset=utf-8", Some(Language::Html)),
         ("text/x-tera", Some(Language::Tera)),
+        ("text/x-powershell", Some(Language::PowerShell)),
+        (
+            "Application/X-PowerShell; charset=utf-8",
+            Some(Language::PowerShell),
+        ),
         ("application/yaml", Some(Language::Yaml)),
         ("text/plain", None),
         ("text/markdown", Some(Language::Markdown)),
@@ -367,6 +377,7 @@ fn languages_are_selected_by_exact_fence_word_or_media_type() {
     ] {
         assert_eq!(Language::from_media_type(media), language, "{media}");
     }
+    assert_eq!(Language::PowerShell.name(), "powershell");
     let names: std::collections::BTreeSet<_> =
         Class::ALL.iter().map(|class| class.name()).collect();
     assert!(names.len() == 20 && names.iter().all(|name| name.starts_with("tk-")));
@@ -618,6 +629,123 @@ fn shell_words_take_their_class_from_their_position_in_a_command() {
         [Some(Class::Var), Some(Class::Num), Some(Class::Path)]
     );
 }
+#[test]
+fn powershell_windows_examples_distinguish_commands_arguments_and_members() {
+    let source = r#"cargo build --locked --release -p regen-cli
+$env:Path = "$PWD\target\release;$env:Path"
+[IO.File]::WriteAllText((Join-Path $PWD 'input.json'), '{"name": "Delta"}' + "`n")
+regen convert --from json --to toml --input input.json --output out
+Get-Content out/result.toml
+Get-FileHash -Algorithm SHA256 -Path out/result.toml, again/result.toml | ForEach-Object { $_.Hash.ToLowerInvariant() }
+"#;
+    let of = |needle| class(Language::PowerShell, source, needle);
+    for (needle, expected) in [
+        ("cargo", Class::Fn),
+        ("--locked", Class::Flag),
+        ("-p", Class::Flag),
+        ("$env:Path", Class::Var),
+        ("=", Class::Op),
+        ("$PWD", Class::Var),
+        (r"\target\release;", Class::Str),
+        ("[IO.File]", Class::Type),
+        ("::", Class::Op),
+        ("WriteAllText", Class::Fn),
+        ("Join-Path", Class::Fn),
+        ("'input.json'", Class::Str),
+        (r#"'{"name": "Delta"}'"#, Class::Str),
+        ("+", Class::Op),
+        ("`n", Class::Esc),
+        ("--input", Class::Flag),
+        ("Get-Content", Class::Fn),
+        ("out/result.toml", Class::Path),
+        ("Get-FileHash", Class::Fn),
+        ("-Algorithm", Class::Flag),
+        ("again/result.toml", Class::Path),
+        ("|", Class::Op),
+        ("ForEach-Object", Class::Fn),
+        ("$_", Class::Var),
+        ("ToLowerInvariant", Class::Fn),
+    ] {
+        assert_eq!(of(needle), Some(expected), "{needle}");
+    }
+    let second = |needle| nth(Language::PowerShell, source, needle, 1);
+    assert_eq!(second("$env:Path"), Some(Class::Var));
+    assert_eq!(second("-Path"), Some(Class::Flag));
+    assert_eq!(second("regen"), Some(Class::Fn));
+    assert_eq!(of("regen-cli"), None);
+    assert_eq!(of("convert"), None);
+    assert_eq!(of("SHA256"), None);
+}
+#[test]
+fn powershell_argument_values_are_not_commands_or_hashtable_assignments() {
+    let source = r"docker run -e FOO=bar
+regen convert --from=json --input=input.json
+switch -File .\script.ps1 {}
+switch -Wildcard foo* {}
+$data = @{ Name = Get-Date; Nested = @{ Value = Get-Item }; Next = Get-Location }
+";
+    let of = |needle| class(Language::PowerShell, source, needle);
+    for value in ["bar", "json", "foo"] {
+        assert_eq!(of(value), None, "{value}");
+    }
+    for path in ["input.json", r".\script.ps1"] {
+        assert_eq!(of(path), Some(Class::Path), "{path}");
+    }
+    for key in ["Name", "Nested", "Value", "Next"] {
+        assert_eq!(of(key), Some(Class::Key), "{key}");
+    }
+    for command in ["Get-Date", "Get-Item", "Get-Location"] {
+        assert_eq!(of(command), Some(Class::Fn), "{command}");
+    }
+}
+
+#[test]
+fn powershell_continuations_quotes_and_comments_preserve_context() {
+    let source = concat!(
+        "Get-ChildItem `\r\n  -Path C:\\Temp\\a.txt | Where-Object { ",
+        "$_.Length -GT 0 -and $true } # <&>\r\n",
+        "iF (${script:item} -ne $null) { Write-Output 'it''s `$x # <&>' }\n",
+        "<# $ignored\nGet-Date #> $x = \"`\"$(Get-Date) $env:USER `#\"\n",
+        "@'\n'raw' $x\n'@\n@\"\n\"value\" $x\n\"@\n",
+    );
+    let of = |needle| class(Language::PowerShell, source, needle);
+    for (needle, expected) in [
+        ("`\r\n", Class::Esc),
+        ("-Path", Class::Flag),
+        (r"C:\Temp\a.txt", Class::Path),
+        ("Where-Object", Class::Fn),
+        ("-GT", Class::Op),
+        ("0", Class::Num),
+        ("-and", Class::Op),
+        ("$true", Class::Lit),
+        ("# <&>", Class::Comment),
+        ("iF", Class::Kw),
+        ("${script:item}", Class::Var),
+        ("-ne", Class::Op),
+        ("$null", Class::Lit),
+        ("''", Class::Esc),
+        ("s `$x # <&>", Class::Str),
+        ("<# $ignored\nGet-Date #>", Class::Comment),
+        ("`\"", Class::Esc),
+        ("$env:USER", Class::Var),
+        ("`#", Class::Esc),
+        ("'raw' $x", Class::Str),
+        ("\"value\" ", Class::Str),
+    ] {
+        assert_eq!(of(needle), Some(expected), "{needle}");
+    }
+    let occurrence = |needle, n| nth(Language::PowerShell, source, needle, n);
+    assert_eq!(occurrence("Get-Date", 1), Some(Class::Fn));
+    assert_eq!(occurrence("$x", 3), Some(Class::Var));
+}
+#[test]
+fn powershell_stops_at_the_shared_run_budget() {
+    let mut source = "$x;".repeat(MAX_SPANS);
+    assert!(exact(Language::PowerShell, &source).is_some());
+    source.push_str("$x");
+    assert!(highlight(Language::PowerShell, &source).is_none());
+}
+
 #[test]
 fn console_lines_are_commands_after_a_prompt_and_output_otherwise() {
     let source = "$ regen build \\\n    --json\n{\"ok\": true}\nregen build\n$ echo 'open\nregen' regen\nregen\n";

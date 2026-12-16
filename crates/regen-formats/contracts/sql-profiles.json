@@ -1,0 +1,6 @@
+{
+  "profiles": [
+    {"id":"sql-pg-plain-utf8","source":"PostgreSQL plain dump","encoding":"UTF-8","rows":"COPY text or INSERT"},
+    {"id":"sql-sqlite-dump-utf8","source":"SQLite shell .dump","encoding":"UTF-8","rows":"INSERT"}
+  ]
+}

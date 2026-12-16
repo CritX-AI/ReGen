@@ -72,6 +72,9 @@ impl<W: Write> Shared<W> {
     /// Write one whole message. Standard output carries nothing else.
     fn send(&self, message: &[u8]) {
         let mut output = self.output.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.failed.load(Ordering::Relaxed) {
+            return;
+        }
         if output
             .write_all(message)
             .and_then(|()| output.flush())
@@ -84,12 +87,20 @@ impl<W: Write> Shared<W> {
         self.send(&wire::error(id, code, message));
     }
     /// A tool result in the framing of the request's era.
-    fn tool(&self, id: &Value, record: &[u8], is_error: bool, modern: bool) {
+    fn tool(
+        &self,
+        id: &Value,
+        record: &[u8],
+        is_error: bool,
+        modern: bool,
+        attachment: Option<&Value>,
+    ) {
         self.send(&wire::tool(
             id,
             record,
             is_error,
             modern.then_some(&self.server),
+            attachment,
         ));
     }
 }
@@ -124,9 +135,11 @@ pub(super) fn serve(
     while !shared.failed.load(Ordering::Relaxed) {
         match wire::line(&mut input, wire::MAX_MESSAGE) {
             Line::Message(bytes) => receive(&shared, &mut initialized, &bytes),
-            Line::TooLong => {
-                shared.refuse(&Value::Null, wire::INVALID_REQUEST, "request exceeds 8 MiB")
-            }
+            Line::TooLong => shared.send(&wire::error(
+                &Value::Null,
+                wire::INVALID_REQUEST,
+                &regen_core::diagnostic::size_message("request exceeds 8 MiB"),
+            )),
             Line::End => break,
             Line::Failed => shared.failed.store(true, Ordering::Relaxed),
         }
@@ -328,6 +341,7 @@ fn admit<W: Write>(shared: &Shared<W>, id: &Value, params: Option<&Value>, moder
             .bytes(),
             true,
             modern,
+            None,
         );
     }
     calls.waiting.push_back(Job {
@@ -372,30 +386,38 @@ fn work<W: Write>(shared: &Shared<W>, root: Option<&HostRoot>) {
                     .unwrap_or_else(PoisonError::into_inner);
             }
         };
-        let (record, is_error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            tools::call(
-                job.tool,
-                &job.arguments,
-                root,
-                &producer,
-                &Flag(&job.cancelled),
-            )
-        }))
-        .unwrap_or_else(|_| {
-            (
-                Refused::new(
-                    "internal_error",
-                    Disposition::ProviderError,
-                    "the call did not complete",
+        let (record, is_error, attachment) =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                tools::call(
+                    job.tool,
+                    &job.arguments,
+                    root,
+                    &producer,
+                    &Flag(&job.cancelled),
                 )
-                .bytes(),
-                true,
-            )
-        });
+            }))
+            .unwrap_or_else(|_| {
+                (
+                    Refused::new(
+                        "internal_error",
+                        Disposition::ProviderError,
+                        "the call did not complete",
+                    )
+                    .bytes(),
+                    true,
+                    None,
+                )
+            });
         shared.calls().running = None;
         if job.cancelled.load(Ordering::Relaxed) {
             continue;
         }
-        shared.tool(&job.id, &record, is_error, job.modern);
+        shared.tool(
+            &job.id,
+            &record,
+            is_error,
+            job.modern,
+            attachment.as_ref().map(served::Attachment::item).as_ref(),
+        );
     }
 }

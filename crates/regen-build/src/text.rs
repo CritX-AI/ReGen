@@ -138,7 +138,7 @@ pub fn with_descriptor<T>(
     use_descriptor: impl FnOnce(&AdapterDescriptor<'_>) -> T,
 ) -> T {
     let id = Id("regen-text");
-    let version = Version("2.0.0");
+    let version = Version(env!("CARGO_PKG_VERSION"));
     let package = Digest(package.sha256());
     let profile_version = Version("1.0.0");
     let profile_digest = Digest(PROFILES_SHA256);

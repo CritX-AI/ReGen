@@ -986,9 +986,16 @@ fn a_showcase_that_names_its_records_offers_the_explorer_and_one_that_does_not_i
     assert!(tables.contains("<tr><td>Input JSON</td><td>/owner (string)</td><td>–</td><td>Omitted at Render: No template expression reads this value.</td></tr>"));
     assert!(tables.contains("<tr><td>Input JSON</td><td>/title (member name)</td><td>–</td><td>Outside what Render measures: neither carried nor lost</td></tr>"));
     assert!(tables.contains("<tr><td>JSON with null</td><td>/nested/0 (null)</td><td>refused: json_toml_null</td><td>Refused at Refuse null: json_toml_null: JSON null has no native TOML value</td></tr>"));
-    assert!(tables.contains("<details><summary>Metrics of Render (6)</summary>") && tables.contains("<tr><td>Coverage: scalars <code>coverage.scalars</code></td><td>1 of 2 scalar values</td><td>observed on these inputs</td><td>about this input</td><td>recomputed by the measuring host</td></tr>"));
-    assert!(tables.contains("<td>Rule table <code>table.rules</code></td><td>4 rules</td><td>read from the rule table</td><td>about the adapter</td><td>as declared</td>") && tables.contains("<td>unsupported. No reference was supplied for this input.</td>"));
-    assert!(tables.contains("<details><summary>Metrics of the set of transformations (1)</summary>") && tables.contains("<details><summary>Paths of the 5 listed source elements, hop by hop</summary>") && tables.contains("<td>1 of 2 transformations</td><td>observed on these inputs</td><td>about this set of inputs</td>"));
+    assert!(tables.contains("<details><summary>Metrics of Render (6)</summary>"));
+    assert!(tables.contains("<td>unsupported. No reference was supplied for this input.</td>"));
+    assert!(
+        tables.contains("<details><summary>Metrics of the set of transformations (1)</summary>")
+    );
+    assert!(
+        tables.contains(
+            "<details><summary>Paths of the 5 listed source elements, hop by hop</summary>"
+        )
+    );
     // Metrics alone give a scene that cannot be traced; naming neither record changes nothing.
     let counted = with(json!({"metrics":"metrics"})).unwrap();
     assert!(counted.contains("\"tracing\":false") && counted.contains(ENTRY));
@@ -1015,6 +1022,77 @@ fn a_showcase_that_names_its_records_offers_the_explorer_and_one_that_does_not_i
             .unwrap()
             .contains(&json!("explore"))
     );
+}
+
+#[test]
+fn metric_rows_keep_their_own_evidence_in_print_and_without_script() -> Result<()> {
+    let mut scene = traced();
+    let mut inventory = scene
+        .measures
+        .first()
+        .cloned()
+        .ok_or_else(|| refuse("missing set metric"))?;
+    inventory.id = "spec.constructs".to_owned();
+    inventory.basis = Basis::Specification;
+    inventory.scope = Reach::Format;
+    inventory.checked_by = CheckedBy::Declared;
+    scene.measures.push(inventory);
+    let tables = scene.tables();
+    assert_eq!(tables.matches("not rechecked").count(), 1);
+    for (id, value, signs, words) in [
+        (
+            "coverage.scalars",
+            "1 of 2 scalar values",
+            ["observation", "input", "host"],
+            "Observation, Input, Host",
+        ),
+        (
+            "loss.units",
+            "1 scalar values",
+            ["observation", "input", "producer"],
+            "Observation, Input, Producer only",
+        ),
+        (
+            "roundtrip.grade",
+            "none",
+            ["observation", "input", "comparator"],
+            "Observation, Input, Comparator",
+        ),
+        (
+            "table.rules",
+            "4 rules",
+            ["table", "adapter", "declared"],
+            "Rule table, Adapter, Declared",
+        ),
+        (
+            "acceptance.inputs",
+            "1 of 2 transformations",
+            ["observation", "set", "host"],
+            "Observation, Set, Host",
+        ),
+        (
+            "spec.constructs",
+            "1 of 2 transformations",
+            ["specification", "format", "declared"],
+            "Inventory, Format, Declared",
+        ),
+    ] {
+        let needle = format!("<code>{id}</code>");
+        let row = tables
+            .split("</tr>")
+            .find(|row| row.contains(&needle))
+            .ok_or_else(|| refuse(format!("missing {id}")))?;
+        assert!(
+            row.contains(&format!("<td>{value}</td>")) && row.contains(words),
+            "{id}"
+        );
+        let tokens = row
+            .split("data-rgx-sign=\"")
+            .skip(1)
+            .filter_map(|s| s.split('"').next());
+        assert!(tokens.eq(signs), "{id}");
+    }
+    Ok(())
 }
 
 /// The frozen measurement fixtures: the landing chain in full and sampled, its metrics set, one record and a set without a trace.

@@ -1,0 +1,1 @@
+JPEG image (ITU-T T.81, baseline or progressive Huffman coding, 8-bit samples, 1 or 3 components, JFIF or Exif), read by regen-site-images; edition 1

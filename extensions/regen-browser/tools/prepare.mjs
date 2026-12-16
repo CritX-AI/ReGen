@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { need, closed, boundFile, fileIdentity, encode, decode, sha256 } from '../src/data.mjs';
 import { LIMITS } from '../src/wire.mjs';
+import metadata from '../package.json' with { type: 'json' };
 const execute = promisify(execFile);
 const source = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = ['src/adapter.mjs', 'src/data.mjs', 'src/wire.mjs', 'src/config.mjs', 'src/cdp.mjs', 'src/browser.mjs', 'schemas/config.schema.json', 'schemas/environment.schema.json', 'schemas/octets.schema.json', 'profiles/octets.txt', 'fixtures/vector.html', 'fixtures/palette.css', 'fixtures/stall.js', 'README.md', 'LICENSE', 'NOTICE', 'package.json'];
@@ -24,11 +25,11 @@ export async function prepare(selectionPath, output, regen) {
   need(selected.format === 'regen.browser-selection/1', 'selection_version');
   need(await realpath(selected.browser) === selected.browser && await realpath(regen) === regen, 'canonical_executables');
   need((await lstat(selected.work_root)).isDirectory() && await realpath(selected.work_root) === selected.work_root && (await readdir(selected.work_root)).length === 0, 'fresh_work_root');
-  const native = ({ linux: ['linux-x86_64', 'linux-landlock-seccomp/2'], darwin: ['macos-arm64', 'macos-seatbelt/2'], win32: ['windows-x86_64', 'windows-job-trusted/1'] })[process.platform];
+  const native = ({ linux: ['linux-x86_64', 'linux-landlock-seccomp/2'], darwin: ['macos-arm64', 'macos-seatbelt/5'], win32: ['windows-x86_64', 'windows-job-trusted/1'] })[process.platform];
   need(native && selected.native_policy === native[1], 'selected_native_profile');
   need(process.platform === 'darwin' ? process.arch === 'arm64' : process.arch === 'x64', 'native_architecture');
   const policyIsolation = process.platform === 'win32' ? 'trusted_in_process' : 'confined_process';
-  need(process.platform === 'win32' ? selected.address_space_bytes === null : Number.isSafeInteger(selected.address_space_bytes) && selected.address_space_bytes >= LIMITS.memory_bytes && selected.address_space_bytes <= 8589934592, 'selected_address_space');
+  need(process.platform === 'win32' ? selected.address_space_bytes === null : Number.isSafeInteger(selected.address_space_bytes) && selected.address_space_bytes >= LIMITS.memory_bytes && selected.address_space_bytes <= (process.platform === 'darwin' ? 84 : 8) * 2 ** 30, 'selected_address_space');
   const inventory = decode(await boundFile(selected.runtime_inventory, 131072), 131072);
   need(Array.isArray(inventory) && inventory.length <= 64, 'explicit_runtime_inventory');
   const runtime = await realpath(process.execPath), browser = selected.browser;
@@ -56,7 +57,7 @@ export async function prepare(selectionPath, output, regen) {
     { media_type: 'image/png', profile: octets }, { media_type: 'image/svg+xml', profile: octets }, { media_type: 'application/json', profile: resultBinding },
   ];
   const descriptor = {
-    format: 'regen.adapter/1', id: 'regen-browser', version: '1.0.0', package_sha256: runtimeIdentity.sha256,
+    format: 'regen.adapter/1', id: 'regen-browser', version: metadata.version, package_sha256: runtimeIdentity.sha256,
     contract_major: 1, minor_min: 0, minor_max: 0,
     operations: [
       { operation: 'transform', inputs: [media[0]], outputs: media.slice(1), config_schema: configBinding, result_schema: resultBinding, determinism: 'environment_bound', inverse_relations: [], limits: LIMITS, required_capabilities: [], streaming: false },

@@ -1,0 +1,32 @@
+[
+  {
+    "target": "x86_64-unknown-linux-gnu",
+    "uv_sha": "5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91",
+    "runner": "ubuntu-26.04",
+    "container": {
+      "image": "archlinux@sha256:97119fd9e21219b02b3c14ba256c9d3c0d031d07fc26c836c41ed793beeb5b74",
+      "volumes": [
+        "/tmp/regen-image-check:/tmp/regen-image-check"
+      ]
+    },
+    "rustup": "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55",
+    "binstall": "6de9f8fef45a831a7a31e8829e8d73479a67cb6007964ac0b2aa651eebb1eefd",
+    "tool_ext": "tgz"
+  },
+  {
+    "target": "x86_64-pc-windows-msvc",
+    "uv_sha": "529e78a9cec6cd7e3e014f7ecd8bda0c113969d4ed0f2efeedb85c30943325b8",
+    "runner": "windows-2025-vs2026",
+    "rustup": "38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db",
+    "binstall": "72b0b451ea85173c6b7d484913051dd53bfa2155f065fce8ee4494ff54d95aa4",
+    "tool_ext": "zip"
+  },
+  {
+    "target": "aarch64-apple-darwin",
+    "uv_sha": "6b71028a6b904f2ae3340ef52e595512de807d06c0a20eaef2f692581b246558",
+    "runner": "xcode-27",
+    "rustup": "63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f",
+    "binstall": "e76299031c8240273cbb5d3244c133f6219f92b0d7704853759686c92345cda8",
+    "tool_ext": "zip"
+  }
+]

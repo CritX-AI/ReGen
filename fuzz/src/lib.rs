@@ -67,3 +67,18 @@ pub fn mapped(mapping: &[u8], report: &[u8]) {
         }
     }
 }
+
+pub fn sql_dump(engine: regen_db::dump::Engine, input: &[u8]) {
+    let budget = regen_db::Budget::new(regen_db::Limits::default(), &NeverCancel).unwrap();
+    if let Ok(result) = regen_db::dump::read(engine, input, Default::default(), &budget) {
+        for span in result.spans.values().flatten().flatten() {
+            assert!(input.get(span.clone()).is_some());
+        }
+        let sql = regen_db::dump::write(engine, &result.snapshot, &budget).unwrap();
+        let again =
+            regen_db::dump::read(engine, sql.as_bytes(), Default::default(), &budget).unwrap();
+        assert!(again.omitted.is_empty());
+        assert_eq!(result.snapshot.schema.value, again.snapshot.schema.value);
+        assert_eq!(result.snapshot.rows, again.snapshot.rows);
+    }
+}

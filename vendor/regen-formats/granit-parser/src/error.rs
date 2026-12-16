@@ -312,6 +312,12 @@ pub enum ErrorKind {
     DocumentIndicatorInQuotedScalar,
     /// A quoted scalar was not closed.
     UnclosedQuotedScalar,
+    /// A scalar or tag extended over more source bytes than [`crate::Options::scalar_extent`]
+    /// allows: at least `bytes`.
+    ScalarExtentExceeded {
+        /// The source bytes read of the scalar or tag before it was refused.
+        bytes: usize,
+    },
     /// A tab was used as indentation.
     TabInIndentation,
     /// A multiline quoted scalar had invalid indentation.
@@ -549,6 +555,9 @@ impl fmt::Display for ErrorKind {
                 "while scanning a quoted scalar, found unexpected document indicator",
             ),
             Self::UnclosedQuotedScalar => f.write_str("unclosed quote"),
+            Self::ScalarExtentExceeded { bytes } => {
+                write!(f, "a scalar or tag extends over more than {bytes} source bytes")
+            }
             Self::TabInIndentation => f.write_str("tab cannot be used as indentation"),
             Self::InvalidQuotedScalarIndent => {
                 f.write_str("invalid indentation in multiline quoted scalar")

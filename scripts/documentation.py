@@ -2,22 +2,29 @@
 # SPDX-License-Identifier: Apache-2.0
 """Build NEW offline ReGen docs; require owned destinations and bootstrap-free native producers."""
 import argparse
-from contextlib import contextmanager
+import concurrent.futures
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
 import gzip
 import hashlib
 from html import unescape
+import io
 from html.parser import HTMLParser
+from itertools import islice
 import json
+import multiprocessing
 import os
 import posixpath
 from pathlib import Path, PurePosixPath
+import queue
 import re
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+from types import SimpleNamespace
 import tomllib
 from urllib.parse import unquote, urlsplit
 
@@ -30,10 +37,11 @@ MAX_FILES = 65536
 MAX_FILE = 64 * 1024 * 1024
 MAX_TOTAL = 1024 * 1024 * 1024
 MAX_SOURCE = 256 * 1024 * 1024
-SOURCE_DIRS = ("crates", "extensions", "tests/regen-allocation-tests", "docs", "examples", "vendor", "licenses", "skills", "scripts", ".github")
+SOURCE_DIRS = ("crates", "extensions", "providers/site-images", "tests/regen-allocation-tests", "docs", "examples", "vendor", "licenses", "skills", "scripts", ".github")
 SOURCE_FILES = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "SECURITY.md", "CONTRIBUTING.md", ".gitignore") + tuple(f"assets/brand/{name}" for name in BRAND_FILES)
 EXCLUDED = FORBIDDEN
 CASE_SENSITIVE_OUTPUT = ContextVar("case_sensitive_documentation_output", default=False)
+CASE_SOURCE = "docs/qualification.md"
 
 
 def run(arguments, *, environment):
@@ -47,6 +55,12 @@ def producer_environment():
     environment.pop("CARGO_ENCODED_RUSTDOCFLAGS", None)
     environment["RUSTDOCFLAGS"] = "--default-theme dark"
     return environment
+
+
+def guide_target_dir(environment, fallback):
+    """Reuse an explicit CARGO_TARGET_DIR for the helper regen-cli build instead of recompiling in work/."""
+    configured = environment.get("CARGO_TARGET_DIR", "").strip()
+    return Path(configured).absolute() if configured else fallback
 
 
 @contextmanager
@@ -135,6 +149,14 @@ def json_new(path, value):
         stream.write("\n")
 
 
+def relative_name(path):
+    """ROOT-relative POSIX name of a path below ROOT, without pathlib's per-call parsing."""
+    text, prefix = str(path), str(ROOT) + os.sep
+    if not text.startswith(prefix):
+        raise RuntimeError(f"path outside the checkout: {path}")
+    return text[len(prefix):].replace(os.sep, "/")
+
+
 def source_files():
     selected = [ROOT / name for name in SOURCE_FILES]
     message = "public source closure contains symlink or name-surrogate reparse point"
@@ -149,35 +171,87 @@ def source_files():
         base = ROOT / directory
         reject_link_components(ROOT, base, message)
         for path in link_free_tree(base, message, skip=excluded):
-            relative = path.relative_to(ROOT)
             if path.is_file():
-                public_path(relative.as_posix())
+                public_path(relative_name(path))
                 selected.append(path)
     if len(selected) > MAX_FILES:
         raise RuntimeError("public source closure exceeds file count")
     return sorted(set(selected))
 
 
+class CompressingWriter:
+    """Hand the archive's writes, in order and unchanged, to a thread that compresses them.
+
+    The gzip stream receives exactly the calls it would have received directly, so its
+    bytes are the same; reading and hashing the next source overlaps the compression."""
+
+    def __init__(self, compressed):
+        self.compressed = compressed
+        self.offset = 0
+        self.chunks = queue.Queue(maxsize=64)
+        self.failure = None
+        self.worker = threading.Thread(target=self._compress, daemon=True)
+        self.worker.start()
+
+    def _compress(self):
+        while (chunk := self.chunks.get()) is not None:
+            if self.failure is None:
+                try:
+                    self.compressed.write(chunk)
+                except BaseException as error:  # reported to the writer on its next call
+                    self.failure = error
+
+    def _check(self):
+        if self.failure is not None:
+            raise self.failure
+
+    def write(self, data):
+        self._check()
+        data = bytes(data)
+        self.chunks.put(data)
+        self.offset += len(data)
+        return len(data)
+
+    def tell(self):
+        return self.offset
+
+    def close(self):
+        self.chunks.put(None)
+        self.worker.join()
+        self._check()
+
+
 def retain_sources(stage):
     files = {}
     total = 0
     paths = source_files()
-    with (stage / "source.tar.gz").open("xb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", filename="", mtime=0) as compressed, tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as archive:
-        for path in paths:
-            name = path.relative_to(ROOT).as_posix()
-            expected = binding(path)
-            total += expected["bytes"]
-            if total > MAX_SOURCE:
-                raise RuntimeError("public source closure exceeds 256 MiB")
-            files[name] = expected
-            entry = tarfile.TarInfo(name)
-            entry.size = expected["bytes"]
-            entry.mode = 0o755 if os.access(path, os.X_OK) else 0o644
-            entry.mtime = 0
-            with path.open("rb") as stream:
-                archive.addfile(entry, stream)
-            if binding(path) != expected:
-                raise RuntimeError(f"source changed while retaining exact bytes: {name}")
+    with (stage / "source.tar.gz").open("xb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", filename="", mtime=0) as compressed:
+        writer = CompressingWriter(compressed)
+        try:
+            with tarfile.open(fileobj=writer, mode="w", format=tarfile.PAX_FORMAT) as archive:
+                for path in paths:
+                    name = relative_name(path)
+                    size = path.lstat().st_size
+                    if is_name_link(path) or not path.is_file() or size > MAX_FILE:
+                        raise RuntimeError(f"expected bounded regular file: {path.name}")
+                    # One read: the archived bytes are exactly the hashed bytes. A later
+                    # change is refused by the closing check of the whole source closure.
+                    with path.open("rb") as source:
+                        data = source.read(size + 1)
+                    if len(data) != size:
+                        raise RuntimeError(f"documentation file changed length: {name}")
+                    expected = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+                    total += expected["bytes"]
+                    if total > MAX_SOURCE:
+                        raise RuntimeError("public source closure exceeds 256 MiB")
+                    files[name] = expected
+                    entry = tarfile.TarInfo(name)
+                    entry.size = expected["bytes"]
+                    entry.mode = 0o755 if os.access(path, os.X_OK) else 0o644
+                    entry.mtime = 0
+                    archive.addfile(entry, io.BytesIO(data))
+        finally:
+            writer.close()
     # Audit the actual archive stream, not only the configured source identities.
     with tarfile.open(stage / "source.tar.gz", "r:gz") as archive:
         actual = {}
@@ -200,7 +274,7 @@ def retain_sources(stage):
 def check_case_evidence(page, sources):
     blocks = re.findall(r"^```regen-diagram\n(.*?)^```$", page, re.MULTILINE | re.DOTALL)
     if len(blocks) != 1:
-        raise RuntimeError("expected one assurance case diagram in docs/assurance-case.md")
+        raise RuntimeError(f"{CASE_SOURCE}: supply exactly one assurance case diagram")
     problems = []
     views = json.loads(blocks[0])["views"]
     copies = []
@@ -230,16 +304,26 @@ def check_case_evidence(page, sources):
             match = re.fullmatch(r"\[([^]]+)\]\(([^)]*)\)", note)
             if not match:
                 continue
-            path, url = match.groups()
+            label, url = match.groups()
+            path = label
+            if path not in citations and label.endswith(")") and " (" in label:
+                name = label[:-1].rsplit(" (", 1)[1]
+                copy = url.removeprefix("../assets/source/")
+                path = copy if copy.rsplit("/", 1)[-1] == name else copy.removesuffix(".txt")
+                if path.rsplit("/", 1)[-1] != name:
+                    problems.append(f"{view['id']}: {label}: label must name the linked file")
+                    continue
             expected = f"../assets/source/{path}"
             if path not in citations:
-                problems.append(f"{view['id']}: {path}: name a file cited by a solution")
+                problems.append(f"{view['id']}: {label}: name a file cited by a solution")
                 continue
             for solution, cited in citations[path]:
                 if url not in (expected, expected + ".txt"):
                     problems.append(f"{solution}: {path}: link to {expected} or its .txt copy, not {url}")
                 else:
                     copies.append((solution, path, url.removeprefix("../assets/source/"), cited))
+    if not citations and not problems:
+        raise RuntimeError(f"{CASE_SOURCE}: cite retained evidence for the assurance case")
     if problems:
         raise RuntimeError("Check the assurance case citations:\n" + "\n".join(problems))
     return copies
@@ -307,7 +391,7 @@ def pages():
 def guide_settings():
     """Pass the guide's title, public address and named includes to the native build."""
     selection = json.loads((ROOT / "docs/guide-pages.json").read_text(encoding="utf-8"))
-    settings = {key: selection[key] for key in ("title", "includes", "public_url", "excluded_components") if key in selection}
+    settings = {key: selection[key] for key in ("title", "includes", "public_url", "excluded_components", "missing_links") if key in selection}
     return {"format": "regen.guide-settings/1", **settings} if settings else None
 
 
@@ -335,6 +419,8 @@ class Markup(HTMLParser):
 
     def handle_starttag(self, tag, attributes):
         attributes = dict(attributes)
+        if tag == "span" and "data-regen-missing" in attributes:
+            self.links.append((attributes["data-regen-missing"], "placeholder"))
         if tag == "meta" and attributes.get("name") == "generator" and attributes.get("content") == "rustdoc":
             self.rustdoc = True
         if "id" in attributes:
@@ -353,14 +439,15 @@ class Markup(HTMLParser):
             if name in attributes:
                 rendering = tag == "link" and bool(set(attributes.get("rel", "").split()) & {"stylesheet", "icon", "apple-touch-icon", "manifest", "preload", "prefetch", "modulepreload"})
                 self.links.append((attributes[name], "navigation" if tag == "a" else "resource" if rendering or tag != "link" else "metadata"))
-        for name in ("src", "poster", "data"):
+        for name in ("src", "poster", "data", "data-still-src", "data-motion-src"):
             if name in attributes:
                 conditional = self.rustdoc and tag == "script" and name == "src" and "async" in attributes and re.fullmatch(r"(?:\.\./)*trait\.impl/[A-Za-z0-9_./-]+\.js", attributes[name])
                 self.links.append((attributes[name], "rustdoc_implementors" if conditional else "resource"))
         if "srcset" in attributes:
-            for candidate in attributes["srcset"].split(","):
-                if candidate.strip():
-                    self.links.append((candidate.strip().split()[0], "resource"))
+            # A srcset URL ends at whitespace, not at a comma inside a data URI.
+            for candidate in re.finditer(r"[^,\s]\S*(?:(?<=,)|[^,]*(?:,|$))", attributes["srcset"]):
+                url = candidate.group().split()[0].rstrip(",")
+                self.links.append((url, "resource"))
         if "style" in attributes:
             self.css.append(attributes["style"])
         for name in SVG_URL_ATTRIBUTES:
@@ -379,8 +466,14 @@ class Markup(HTMLParser):
             self.css.append(data)
 
 
+CSS_TOKEN = re.compile(r"""url\(|@import|/\*|['"]""", re.IGNORECASE)
+
+
 def css_urls(text):
     """Read literal URL/import tokens, not examples in comments or strings."""
+    # Quotes and comments also need parsing, even if they contain no references.
+    if not CSS_TOKEN.search(text):
+        return
     def identifier(character):
         return character.isalnum() or character in "_-\\" or ord(character) >= 128
 
@@ -495,7 +588,7 @@ def redirected_target(target, fragment, markup, files):
 
 
 MAX_LINK_RECORD = 64 * 1024
-MAX_LINK_LOGICAL_BYTES = 1024 * 1024 * 1024
+MAX_LINK_LOGICAL_BYTES = 2 * 1024 * 1024 * 1024
 
 
 class LinkAuditFailure(RuntimeError):
@@ -556,57 +649,108 @@ def first_party_api_names(metadata, package_ids):
 TAILORED_MARKER = "regen-tailored-build.txt"
 
 
+def _guide_text(markup):
+    return unescape(re.sub(r"<[^>]*>", "", markup)).strip()
+
+
+def _guide_links(markup, route):
+    parser = Markup()
+    parser.feed(markup)
+    return [posixpath.normpath(posixpath.join(posixpath.dirname(route), urlsplit(url).path))
+            for url, kind in parser.links if kind == "navigation"]
+
+
+class _LandingEntries(HTMLParser):
+    """Check each exploration link and its group, independent of template formatting."""
+
+    def __init__(self, groups):
+        super().__init__()
+        self.groups = groups
+        self.entry = None
+        self.count = 0
+
+    def handle_starttag(self, tag, attributes):
+        if tag == "a" and any("explore-entry" in (value or "").split() for key, value in attributes if key == "class"):
+            hrefs = [value for key, value in attributes if key == "href" and value]
+            destination = posixpath.normpath(urlsplit(hrefs[0]).path) if len(hrefs) == 1 else None
+            self.entry = self.getpos()[0]
+            self.expected = self.groups.get(destination)
+            self.labels = []
+        elif self.entry is not None:
+            self.labels.extend(value for key, value in attributes if key == "data-guide-group")
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.entry is not None:
+            if self.expected is None or self.labels != [self.expected]:
+                raise RuntimeError(f"index.html:{self.entry}: use the destination page's guide group ({self.expected})")
+            self.entry = None
+            self.count += 1
+
+    def close(self):
+        super().close()
+        if self.entry is not None or not self.count:
+            raise RuntimeError("index.html: supply complete exploration links to the guide")
+
+
 def check_reading_order(stage, page_rows):
-    """Compare the six guide lists with the README table and each page's two ways onward."""
+    """Match the selected reader pages, sidebar, reading table and destination badges."""
     home = "guide/index.html"
     html = (stage / home).read_text(encoding="utf-8")
+    readers, agents = {}, []
+    for row in page_rows:
+        route = posixpath.join("guide", row["slug"], "index.html")
+        if row["id"] == "agent" or row["id"].startswith(("agent-", "crate-", "source-")):
+            agents.append(route)
+        else:
+            readers[route] = row["title"]
 
-    def links(markup, route):
-        parser = Markup()
-        parser.feed(markup)
-        return [posixpath.normpath(posixpath.join(posixpath.dirname(route), urlsplit(url).path))
-                for url, kind in parser.links if kind == "navigation"]
-
+    navigation = html.partition('<nav aria-label="Documentation">')[2].partition("</nav>")[0]
+    guide, _, contracts = navigation.partition('<details class="guide-agents"')
+    if sorted(_guide_links(contracts, home)) != sorted(agents):
+        raise RuntimeError("guide: list each agent, package and source page once in the agent disclosure")
     sidebar = []
     groups = {}
-    for key, label, items in re.findall(r'<p class="nav-group" id="nav-([^"]+)"[^>]*>([^<]+)</p>\s*<ul[^>]*>(.*?)</ul>', html, re.S):
-        for route in links(items, home):
-            if route != "guide/studio/index.html":
-                sidebar.append((label, route))
-                groups[route] = key
+    for key, label, items in re.findall(r'<p class="nav-group" id="nav-([^"]+)"[^>]*>([^<]+)</p>\s*<ul[^>]*>(.*?)</ul>', guide, re.S):
+        routes = _guide_links(items, home)
+        titles = re.findall(r"<a\b[^>]*>(.*?)</a\s*>", items, re.S)
+        if not routes or len(routes) != len(titles):
+            raise RuntimeError(f"guide: supply a destination for each page in {label}")
+        for route, title in zip(routes, titles):
+            sidebar.append((label, route, _guide_text(title)))
+            groups[route] = key
+    if [(route, title) for _, route, title in sidebar] != list(readers.items()):
+        raise RuntimeError("guide: use each selected reader page's route and title once in reading order")
+    tools = ["guide/studio/index.html"] if (stage / "guide/studio/index.html").is_file() else []
+    if sorted(_guide_links(guide, home)) != sorted([*readers, *tools]):
+        raise RuntimeError("guide: keep only reader pages and the installed Diagram Studio tool in reader navigation")
+
     table = html.partition('aria-label="Reference table: Read the guide in order"')[2].partition("</table>")[0]
     rows = []
     group = ""
-    for label, cell in re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td>", table, re.S):
-        group = label or group
-        rows.extend((group, route) for route in links(cell, home))
-    if not rows or rows != sidebar:
-        raise RuntimeError("guide groups or pages differ between navigation and the reading table")
-    landing = (stage / "index.html").read_text(encoding="utf-8")
-    for anchor, body in re.findall(r'(<a class="explore-entry"[^>]*>)(.*?)</a>', landing, re.S):
-        destinations = links(anchor, "index.html")
-        group = groups.get(destinations[0]) if len(destinations) == 1 else None
-        if group is None or re.findall(r'\sdata-guide-group="([^"]*)"', body) != [group]:
-            raise RuntimeError(f"{anchor}: use the destination page's guide group ({group})")
-    routes = [route for _, route in rows]
-    pages_by_route = {posixpath.join("guide", row["slug"], "index.html"): row for row in page_rows}
-    for i, route in enumerate(routes):
-        page = (stage / route).read_text(encoding="utf-8")
+    for label, cell, result in re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td></tr>", table, re.S):
+        group = _guide_text(label) or group
+        routes = _guide_links(cell, home)
+        outcome = _guide_text(result)
+        if len(routes) != 1 or not outcome:
+            raise RuntimeError("guide: give each reading table row one page and an outcome")
+        rows.append((group, routes[0], _guide_text(cell), outcome))
+    if not rows or [row[:3] for row in rows] != sidebar:
+        raise RuntimeError("guide groups, routes or titles differ between navigation and the reading table")
+
+    landing = _LandingEntries(groups)
+    landing.feed((stage / "index.html").read_text(encoding="utf-8"))
+    landing.close()
+    for label, route, _, _ in rows:
+        page = html if route == home else (stage / route).read_text(encoding="utf-8")
         root = re.search(r"<html\b[^>]*>", page)
         if not root or re.findall(r'\sdata-guide-group="([^"]*)"', root[0]) != [groups[route]]:
             raise RuntimeError(f"{route}: set the page's guide group to {groups[route]!r}, as listed in the sidebar")
-        pager = page.partition('<nav class="page-pager"')[2].partition("</nav>")[0]
-        following = routes[i + 1:i + 2]
-        if links(pager, route) != routes[max(0, i - 1):i] + following:
-            raise RuntimeError(f"{route}: set the pager links to the adjacent pages in the reading table")
-        _, heading, after = page.partition('<h2 id="next">Next</h2>')
-        if not heading and (not following or not pages_by_route[route]["source"].startswith("docs/")):
-            continue
-        paragraph = re.match(r"\s*<p>(.*?)</p>", after, re.S)
-        onward = paragraph and re.search(r"(<a [^>]*>)(.*?)</a>", paragraph[1], re.S)
-        title = unescape(re.sub(r"<[^>]*>", "", onward[2])) if onward else ""
-        if not following or not onward or links(onward[1], route) != following or title != pages_by_route[following[0]]["title"]:
-            raise RuntimeError(f"{route}: use the next page's route and title from the reading table")
+        badge = re.search(r'<a\s+class="badge group-place"\s+[^>]*href="([^"]+)"[^>]*>([^<]+)</a\s*>', page)
+        if (not badge or _guide_text(badge[2]) != label or urlsplit(unescape(badge[1])).fragment != "map-" + groups[route]
+                or _guide_links(badge[0], route) != ["guide/map/index.html"]):
+            raise RuntimeError(f"{route}: link the {label} badge to its map station")
+        if '<nav class="page-pager"' in page or '<h2 id="next">Next</h2>' in page:
+            raise RuntimeError(f"{route}: remove the redundant pager or Next section")
     return rows
 
 
@@ -616,14 +760,46 @@ def check_map_order(stage, rows):
     landmark = page.partition('<nav class="route-map"')[2].partition("</nav>")[0]
     stations = []
     for group, items in re.findall(r'<h2 id="map-[^"]+"[^>]*>([^<]+)</h2>\s*<[ou]l[^>]*>(.*?)</[ou]l>', landmark, re.S):
-        parser = Markup()
-        parser.feed(items)
-        stations.extend((group, posixpath.normpath(posixpath.join(posixpath.dirname(route), url)))
-                        for url, kind in parser.links if kind == "navigation")
-    all_links = Markup()
-    all_links.feed(landmark)
-    if stations != rows or len(stations) != sum(kind == "navigation" for _, kind in all_links.links):
-        raise RuntimeError("guide/map: put each station in its group and in the order of the reading table")
+        for item in re.findall(r"<li>(.*?)</li>", items, re.S):
+            link = re.search(r'<a\s+[^>]*aria-describedby="([^"]+)"[^>]*>(.*?)</a\s*>', item, re.S)
+            result = re.search(r'<span\s+class="map-outcome"\s+id="([^"]+)"[^>]*>(.*?)</span\s*>', item, re.S)
+            destinations = _guide_links(item, route)
+            if link and result and link[1] == result[1] and len(destinations) == 1:
+                stations.append((group, destinations[0], _guide_text(link[2]), _guide_text(result[2])))
+    if stations != rows or len(stations) != len(_guide_links(landmark, route)):
+        raise RuntimeError("guide/map: put each station in its group with the reading table's order, title and outcome")
+
+
+def scan_document(path):
+    """Parse one HTML or SVG file: its identifiers, redirect and references in document order.
+
+    Returns what the link check keeps of it, or the refusal its parse raised."""
+    try:
+        source_bytes = Path(path).read_bytes()
+        document = Markup()
+        document.feed(source_bytes.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n"))
+        references = document.links
+        for css in document.css:
+            references.extend((url, "resource") for url in css_urls(css))
+        return SimpleNamespace(ids=document.ids, redirect=document.redirect, base=document.base, references=references,
+                               binding={"bytes": len(source_bytes), "sha256": hashlib.sha256(source_bytes).hexdigest()})
+    except (RuntimeError, ValueError) as error:
+        return error
+
+
+def scan_documents(stage, names):
+    """Scan every named document, in worker processes when there are many; the same results
+    as one process, each refusal kept with its document so it is raised in order."""
+    paths = (str(stage / name) for name in names)
+    workers = min(4, os.cpu_count() or 1)
+    # Forked workers inherit this module as it is loaded, whoever imported it and under
+    # whatever name; where a platform cannot fork, one process scans every document.
+    if len(names) < 64 or workers < 2 or "fork" not in multiprocessing.get_all_start_methods():
+        yield from map(scan_document, paths)
+        return
+    with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("fork")) as pool:
+        while batch := tuple(islice(paths, workers * 2)):
+            yield from pool.map(scan_document, batch)
 
 
 def check_links(stage, files, *, upstream=frozenset(), first_party=None, observe=None, api_roots=("api/",), sources=None, external_navigation=frozenset()):
@@ -634,11 +810,11 @@ def check_links(stage, files, *, upstream=frozenset(), first_party=None, observe
     selected = frozenset(files if sources is None else sources)
     if not selected.issubset(files):
         raise RuntimeError("selected link sources must belong to the complete inventory")
-    # A tailored build (--mode dev or quick) omits records a complete build
-    # writes. It is never checked, assembled or published as if it were complete.
+    # A tailored build of an earlier release omits pages' records and says so on
+    # every page. It is never checked, assembled or published.
     tailored = sorted(name for name in files if name.rsplit("/", 1)[-1] == TAILORED_MARKER)
     if tailored:
-        raise RuntimeError(f"tailored ReGen build ({tailored[0]}); regenerate with the default --mode full before checking, assembling or publishing")
+        raise RuntimeError(f"tailored ReGen build ({tailored[0]}); build it again with regen documentation before checking, assembling or publishing")
     if any(not isinstance(url, str) or not url.startswith("/") or url.startswith("//")
            for url in external_navigation):
         raise RuntimeError("external navigation must name exact root-relative site destinations")
@@ -703,24 +879,24 @@ def check_links(stage, files, *, upstream=frozenset(), first_party=None, observe
     per_source = {}
     findings = []
     with tempfile.TemporaryFile(mode="w+b") as spool:
-        with gzip.GzipFile(fileobj=spool, mode="wb", filename="", mtime=0) as compressed:
+        ordered = sorted(files)
+        markup_names = [name for name in ordered if PurePosixPath(name).suffix.lower() in {".html", ".svg"}]
+        with gzip.GzipFile(fileobj=spool, mode="wb", filename="", mtime=0) as compressed, closing(scan_documents(stage, markup_names)) as scanned:
             pending = JsonLines(compressed)
-            for name in sorted(files):
+            for name in ordered:
                 path = stage / name
                 references = []
                 source_bytes = None
                 source_binding = None
                 if path.suffix.lower() in {".html", ".svg"}:
-                    document = Markup()
-                    source_bytes = path.read_bytes()
-                    document.feed(source_bytes.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n"))
+                    document = next(scanned)
+                    if isinstance(document, BaseException):
+                        raise document
                     if document.base:
                         raise RuntimeError(f"ambient base URL is not admitted: {name}")
-                    references = document.links
-                    for css in document.css:
-                        references.extend((url, "resource") for url in css_urls(css))
-                    document.links = []
-                    document.css = []
+                    references = document.references
+                    source_binding = document.binding
+                    document.references = None
                     markup[name] = document
                 elif path.suffix.lower() == ".css":
                     source_bytes = path.read_bytes()
@@ -752,7 +928,9 @@ def check_links(stage, files, *, upstream=frozenset(), first_party=None, observe
                 source_reference = upstream_location(current, upstream, api_roots)
                 row["source_scope"] = "upstream_reference" if source_reference else "first_party_gate"
                 try:
-                    if "embedded_url" in row:
+                    if kind == "placeholder":
+                        row.update(outcome="required_failure", reason=f"incomplete guide: supply {url}")
+                    elif "embedded_url" in row:
                         if row["embedded_url"].get("parse_error"):
                             row.update(outcome="required_failure", reason="embedded data URI could not be parsed as a URL")
                         else:
@@ -879,15 +1057,15 @@ PORTAL_PRIVATE_SCOPE = ("Generated from the actual workspace with all features a
 PORTAL_PUBLIC_SCOPE = "The public API of each package, generated with all features and without source pages. "
 PORTAL_BINARY_ITEM = '<li><a href="regen/index.html">regen-cli</a>: executable composition</li>'
 PORTAL_BINARY_PUBLIC = ('<li>regen-cli: the <code>regen</code> executable, which has no library API: its commands are in the '
-                        '<a href="../guide/commands/index.html">guide</a></li>')
+                        '<a href="../guide/reference/index.html">command reference</a></li>')
 # The authored portal describes the private scope; the public scope states what it holds instead:
-# no dependency documentation (--no-deps) and ten library APIs beside the executable.
+# no dependency documentation (--no-deps) and only the library APIs.
 PORTAL_PUBLIC_REWRITES = (
     (PORTAL_PRIVATE_SCOPE, PORTAL_PUBLIC_SCOPE),
     (PORTAL_BINARY_ITEM, PORTAL_BINARY_PUBLIC),
-    ('<meta name="description" content="All ten ReGen workspace package API references.">',
+    ('<meta name="description" content="ReGen workspace package API references.">',
      '<meta name="description" content="Public API references of the ReGen workspace library packages.">'),
-    ("<h1>All ten package APIs</h1>", "<h1>Public package APIs</h1>"),
+    ("<h1>All package APIs</h1>", "<h1>Public package APIs</h1>"),
     ('Dependency documentation is retained as upstream reference, not claimed qualified; <a href="../LINKS.json">scoped findings</a> '
      "distinguish it from the first-party gate. ", ""),
 )
@@ -997,9 +1175,14 @@ def binary_only(names, api_targets):
     return found & set(names)
 
 
-def build(output, case_sensitive_output=False, profile="full", diagram_model_bundle=None, cache=None, api_scope="private"):
+EVIDENCE = ("none", "complete")
+
+
+def build(output, case_sensitive_output=False, profile="full", diagram_model_bundle=None, cache=None, api_scope="private", evidence="none"):
     if profile not in {"guide", "full"}:
         raise RuntimeError("unknown documentation profile")
+    if evidence not in EVIDENCE:
+        raise RuntimeError("the guide keeps complete records or none: choose --evidence none or complete")
     if api_scope not in API_SCOPES or (api_scope != "private" and profile != "full"):
         raise RuntimeError("an API scope applies to the full profile only")
     scope = API_SCOPES[api_scope]
@@ -1028,11 +1211,8 @@ def build(output, case_sensitive_output=False, profile="full", diagram_model_bun
         inputs = work / "inputs"
         inputs.mkdir()
         page_rows, names, api_targets = pages()
-        map_headings = (ROOT / "docs/map.md").read_text(encoding="utf-8").splitlines()
-        if map_headings.count("## Guide stations") != 1:
-            raise RuntimeError("docs/map.md: add exactly one '## Guide stations' heading before the station lists")
         source_inventory = retain_sources(stage)
-        case_copies = check_case_evidence((ROOT / "docs/assurance-case.md").read_text(encoding="utf-8"), source_inventory)
+        case_copies = check_case_evidence((ROOT / CASE_SOURCE).read_text(encoding="utf-8"), source_inventory)
         metadata = None
         upstream = frozenset()
         studio = None
@@ -1073,8 +1253,13 @@ def build(output, case_sensitive_output=False, profile="full", diagram_model_bun
         command = []
         target = None
         if profile == "full":
-            command = ["cargo", f"+{TOOLCHAIN}", "doc", "--locked", "--offline", "--workspace", "--all-features", *scope["cargo"], "--target-dir", str(target_dir)]
             skipped = binary_only(names, api_targets) if "--lib" in scope["cargo"] else set()
+            # Cargo's workspace can include path dependencies used only by tests.
+            # Only the libraries declared in the guide have public API pages.
+            selection = ["--workspace"] if api_scope == "private" else [
+                option for name in names if name not in skipped for option in ("--package", name)
+            ]
+            command = ["cargo", f"+{TOOLCHAIN}", "doc", "--locked", "--offline", *selection, "--all-features", *scope["cargo"], "--target-dir", str(target_dir)]
             producer = api_producer(scope, target_dir=target_dir, names=names, api_targets=api_targets, run=run)
             if cache is None:
                 producer(command, environment=environment)
@@ -1103,10 +1288,11 @@ def build(output, case_sensitive_output=False, profile="full", diagram_model_bun
             notices = collect_licenses(licenses, host, environment=environment)
             (stage / "THIRD-PARTY-NOTICES.txt").write_text(notices, encoding="utf-8", newline="\n")
         guide_memo = ["--memo-cache", str(cache / "guide")] if cache is not None else []
-        guide = subprocess.run(["cargo", f"+{TOOLCHAIN}", "run", "--locked", "--offline", "-p", "regen-cli", "--no-default-features", "--features", "documentation", "--target-dir", str(target_dir), "--bin", "regen", "--",
-             # The complete assembly names the limits it always ran under, which
-             # are also the command's default, in the default complete mode.
-             "documentation", "--capacity", "large", *guide_memo, *glossary_options(), str(ROOT), str(inputs), str(stage)], cwd=ROOT, check=True, timeout=1800, env=environment, stdout=subprocess.PIPE)
+        guide_target = guide_target_dir(environment, target_dir)
+        guide = subprocess.run(["cargo", f"+{TOOLCHAIN}", "run", "--locked", "--offline", "-p", "regen-cli", "--no-default-features", "--features", "documentation", "--target-dir", str(guide_target), "--bin", "regen", "--",
+             # The assembly names the limits it always ran under, which are also the
+             # command's default, and its record selection: none unless asked for.
+             "documentation", "--capacity", "large", "--evidence", evidence, *guide_memo, *glossary_options(), str(ROOT), str(inputs), str(stage)], cwd=ROOT, check=True, timeout=1800, env=environment, stdout=subprocess.PIPE)
         if cache is not None:
             outcomes.append(json.loads(guide.stdout))
         if studio is not None:
@@ -1120,7 +1306,7 @@ def build(output, case_sensitive_output=False, profile="full", diagram_model_bun
             shutil.copyfile(ROOT / name, stage / name)
         # All captured source bytes must still match after Cargo/normalization;
         # this does not assert hostile concurrent mutation exclusion.
-        current_sources = {path.relative_to(ROOT).as_posix() for path in source_files()}
+        current_sources = {relative_name(path) for path in source_files()}
         if current_sources != set(source_inventory) or any(binding(ROOT / name) != item for name, item in source_inventory.items()):
             raise RuntimeError("public source changed during documentation generation")
         files = inventory(stage)
@@ -1146,7 +1332,7 @@ def build(output, case_sensitive_output=False, profile="full", diagram_model_bun
         files = inventory(stage)
         assembly_profile = {"profile": profile, "api_population": names if metadata else [],
                             "api_scope": scope["description"] if metadata else "not selected; use --profile full",
-                            "route_mount": "guide/", "diagram_studio": studio,
+                            "route_mount": "guide/", "diagram_studio": studio, "evidence": evidence,
                             "rendered_documentation": "external generated output only; never source or release payload"}
         json_new(stage / "ASSEMBLY.json", {**assembly_profile, "format": "regen.documentation-assembly/1", "entrypoint": "index.html", "toolchain": TOOLCHAIN, "rustc_observation": target, "package_population": names, "api_targets": api_targets if metadata else {}, "filesystem_requirement": "case_sensitive" if case_sensitive_output else "portable_casefold", "rustdoc_flags": environment["RUSTDOCFLAGS"] if metadata else None, "api_command": [part if part != str(target_dir) else "<fresh-build-directory>" for part in command], "api_postprocess": {"rule": "no-source scope: rustdoc Source anchors whose source page is absent are removed; any remaining source-page reference refuses the build", "source_anchors_removed": source_anchors_removed} if metadata else None, "native_report_scope": "guide/ only; rustdoc, notices and source archive are separately copied products where selected", "source_inventory": binding(stage / "SOURCE.json"), "files": files, "self_exclusion": "ASSEMBLY.json inventories every other regular file. Its exact digest is emitted to stdout; no recursive self-digest is asserted.", "limits": {"files": MAX_FILES, "per_file_bytes": MAX_FILE, "assembly_bytes": MAX_TOTAL, "uncompressed_source_bytes": MAX_SOURCE}, "qualification": "not_claimed", "domain_acceptance": "not_recorded", "publication": "not_authorized"})
         expected = inventory(stage)
@@ -1178,8 +1364,11 @@ def main():
                         help="Require an exercised case-sensitive filesystem and preserve exact rustdoc names; recipients must use case-sensitive storage too")
     parser.add_argument("--cache", type=Path,
                         help="Explicit persistent cache: reuse the API tree and the native guide while none of their declared inputs changed")
+    parser.add_argument("--evidence", choices=EVIDENCE, default="none",
+                        help="none (default): the guide's pages and downloads only; complete: also keep the guide's records "
+                             "(index, page reports, adapter record and native inputs) in the assembly for source inspection")
     args = parser.parse_args()
-    build(args.output, args.case_sensitive_output, args.profile, args.diagram_model_bundle, args.cache, args.api_scope)
+    build(args.output, args.case_sensitive_output, args.profile, args.diagram_model_bundle, args.cache, args.api_scope, args.evidence)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
   "format": "regen.diagram/1",
   "id": "release-deployment",
   "title": "Documentation service deployment",
-  "description": "Illustrative authored placement and versions; no host or running process has been inspected.",
+  "description": "To plan an upgrade, match each service version to the host that would run it in this proposed deployment.",
   "root": "production",
   "views": [{
     "id": "production",

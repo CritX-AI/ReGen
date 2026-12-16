@@ -20,11 +20,10 @@ function harness(t) {
   });
   t.after(() => { for (const [key, descriptor] of descriptors) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } });
   const profile = { id: 'transport-test', version: '1.0.0', sha256: '1'.repeat(64) };
-  const identityBytes = new Uint8Array([1]);
-  const identityArtifact = { id: 'test-identity', role: 'model-identity', media_type: 'application/json', profile, sha256: '2'.repeat(64), bytes: 1, display_name: null };
   const observations = new Map(fields.map(field => [field, { binding: ['source', 'wasm_module', 'dependency_inventory'].includes(field) ? { sha256: '3'.repeat(64), bytes: 1 } : profile, bytes: new Uint8Array([4]) }]));
   const options = { workerURL: 'https://control.example/explicit-worker.mjs', hostURL: 'https://control.example/inventory/model-host.mjs' };
-  const start = signal => ModelWorker.openObserved(identityBytes, identityArtifact, observations, { ...options, signal });
+  const identity = { abi: 'regen.model.linear-memory/1', ...Object.fromEntries([...observations].map(([key, item]) => [key, item.binding])) };
+  const start = signal => ModelWorker.open(identity, observations, { ...options, signal });
   return { workers, timers, observations, options, start, advance: ms => { now += ms; }, async open() {
     const promise = start(), worker = workers.at(-1);
     assert.equal(worker.messages[0].hostURL, options.hostURL); assert.equal(worker.options.type, 'module');
@@ -73,7 +72,7 @@ for (const reason of ['cancelled', 'deadline', 'late', 'ticket', 'edit', 'unknow
 test('closed bounded inputs reject before worker creation/postMessage', async t => {
   const h = harness(t);
   const observed = h.observations.get('source'); observed.binding.authorized = true;
-  await assert.rejects(h.start(), /closed worker message/); assert.equal(h.workers.length, 0);
+  await assert.rejects(h.start(), /closed metadata fields/); assert.equal(h.workers.length, 0);
   delete observed.binding.authorized;
   const controller = new AbortController(); controller.abort(); await assert.rejects(h.start(controller.signal)); assert.equal(h.workers.length, 0);
   const { client, worker } = await h.open();

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Release inventory",
+  "description": "Every sealed file of one release by key, length and SHA-256, and every child the release writes, in write order. ci/release_inventory.py reads it and also refuses duplicate members, duplicate keys or child ids, a child that names a file the inventory does not hold, a file no child writes, children out of order and a crate checksum that differs from its file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "repository", "version", "commit", "files", "children"],
+  "properties": {
+    "format": {"const": "regen.release-inventory/1"},
+    "repository": {"type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"},
+    "version": {"$ref": "#/$defs/version"},
+    "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "files": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/file"}},
+    "children": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {"$ref": "#/$defs/release-draft"},
+          {"$ref": "#/$defs/release-asset"},
+          {"$ref": "#/$defs/release-publish"},
+          {"$ref": "#/$defs/image"},
+          {"$ref": "#/$defs/crate"}
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "key": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$", "not": {"const": "inventory.json"}},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "length", "sha256"],
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "length": {"type": "integer", "minimum": 0},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "reproducible": {"type": "boolean", "description": "A rebuild of this file in the run must give the same bytes. Default false."}
+      }
+    },
+    "release-draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "tag", "title", "notes"],
+      "properties": {
+        "id": {"const": "release-draft"},
+        "kind": {"const": "release-draft"},
+        "tag": {"type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"},
+        "title": {"type": "string"},
+        "notes": {"type": "string"}
+      }
+    },
+    "release-asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "file"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^asset:"},
+        "kind": {"const": "release-asset"},
+        "file": {"$ref": "#/$defs/key"}
+      }
+    },
+    "release-publish": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind"],
+      "properties": {
+        "id": {"const": "release-publish"},
+        "kind": {"const": "release-publish"}
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "file", "reference", "manifest_digest"],
+      "properties": {
+        "id": {"const": "image"},
+        "kind": {"const": "image"},
+        "file": {"$ref": "#/$defs/key"},
+        "reference": {"type": "string", "pattern": "^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"},
+        "manifest_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+      }
+    },
+    "crate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "file", "name", "version", "cksum"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^crate:"},
+        "kind": {"const": "crate"},
+        "file": {"$ref": "#/$defs/key"},
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
+        "version": {"$ref": "#/$defs/version"},
+        "cksum": {"$ref": "#/$defs/sha256"}
+      }
+    }
+  }
+}

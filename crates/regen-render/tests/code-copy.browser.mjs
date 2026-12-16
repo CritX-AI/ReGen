@@ -27,18 +27,41 @@ export async function codeCopy(page, model) {
     const r = pre.getBoundingClientRect(), b = pre.querySelector('button').getBoundingClientRect();
     return [b.x-r.x,b.y-r.y,b.width,b.height,r.height];
   });
+  // The block's own position and size in the document: copying must not move or resize it, even with its button.
+  const placement = block => block.evaluate(pre => {
+    const r = pre.getBoundingClientRect();
+    return [r.x+scrollX,r.y+scrollY,r.width,r.height];
+  });
   const check = async (block, label, expected, box) => {
     const button = block.locator('button');
     assert.equal(await button.getAttribute('aria-label'),null);
     assert.equal(await button.evaluate(b => b.textContent),label);
     assert.deepEqual(await geometry(block),box);
+    const before = await placement(block);
+    await button.evaluate((b, label) => {
+      window.copyFeedback = [];
+      const observer = new MutationObserver(() => {
+        const text = b.textContent;
+        if (text !== 'Copied' && !(window.copyFeedback.length && text === label)) return;
+        const r = b.closest('pre').getBoundingClientRect(), box = b.getBoundingClientRect();
+        window.copyFeedback.push([text, [box.x-r.x,box.y-r.y,box.width,box.height,r.height], [r.x+scrollX,r.y+scrollY,r.width,r.height]]);
+        if (text === label) observer.disconnect();
+      });
+      observer.observe(b,{childList:true,subtree:true,characterData:true});
+    },label);
     await button.press('Enter');
     assert.equal(await page.evaluate(() => document.body.dataset.copied),expected);
-    assert.equal(await button.evaluate(b => b.textContent),'Copied');
-    assert.deepEqual(await geometry(block),box);
+    await page.waitForFunction(() => window.copyFeedback.length >= 2, null, {timeout:30000});
+    assert.deepEqual(await page.evaluate(() => window.copyFeedback), [['Copied',box,before],[label,box,before]]);
   };
   await open(model);
-  const block = page.locator('#export-the-specification + pre');
+  const commandBlock = async prefix => {
+    const id = await page.evaluate(prefix => [...document.querySelectorAll('pre[data-code-tools]')]
+      .find(pre => pre.querySelector('code').textContent.startsWith(prefix))?.id, prefix);
+    assert.ok(id, `Missing copyable example starting with "${prefix}"`);
+    return page.locator('#'+id);
+  };
+  const block = await commandBlock('regen measure --from rst-needs --to reqif');
   assert.equal(await block.locator('button').getAttribute('aria-keyshortcuts'),'ArrowUp ArrowDown Escape');
   const lines = await block.evaluate(pre => pre.querySelector('code').textContent.trimEnd().split('\n'));
   const count = lines.findIndex(line => !line.endsWith('\\')) + 1;
@@ -74,8 +97,7 @@ export async function codeCopy(page, model) {
   await outside.press('Enter');
   assert.ok(await outside.evaluate(s=>s.parentElement.open));
   await check(block,'Copy',whole,box);
-  const here=await page.evaluate(()=>[...document.querySelectorAll('pre[data-code-tools]')].find(p=>p.querySelector('code').textContent.startsWith('cat > chain.json <<')).id);
-  const heredoc=page.locator('#'+here);
+  const heredoc = await commandBlock('cat > chain.json <<');
   const body=await heredoc.evaluate(pre=>pre.querySelector('code').textContent.split('\nEOF\n')[0]+'\nEOF');
   await clickLine(heredoc,2);
   await check(heredoc,'Copy command',body,await geometry(heredoc));

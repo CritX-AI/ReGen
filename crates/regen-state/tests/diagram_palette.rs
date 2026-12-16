@@ -3,6 +3,7 @@
 #[path = "../examples/support/mod.rs"]
 mod support;
 use regen_core::{ArtifactStorage, BindingStorage, sha256};
+use regen_render::diagram::Background;
 use regen_state::{bundle, contracts::ModelCallOperation as Op, diagram_palette as palette, wire};
 fn identity() -> wire::Identity {
     let binding = |id, bytes: &[u8]| BindingStorage::new(id, "1.0.0", sha256(bytes)).unwrap();
@@ -22,13 +23,20 @@ fn identity() -> wire::Identity {
             "urn:regen:diagram-studio:snapshots:1",
             palette::SNAPSHOT_SCHEMA,
         ),
-        source: wire::BytesIdentity::capture(include_bytes!("../src/diagram_palette.rs")),
-        toolchain: binding("regen.diagram.synthetic-toolchain", b"test fixture"),
-        native_provider: binding("regen.diagram.synthetic-provider", b"test fixture"),
+        source: Some(wire::BytesIdentity::capture(include_bytes!(
+            "../src/diagram_palette.rs"
+        ))),
+        toolchain: Some(binding(
+            "regen.diagram.synthetic-toolchain",
+            b"test fixture",
+        )),
+        native_provider: Some(binding("regen.diagram.synthetic-provider", b"test fixture")),
         wasm_module: None,
         abi: "regen.model.linear-memory/1".into(),
         numeric_policy: binding("regen.diagram-studio.integer-policy", palette::NUMERIC),
-        dependency_inventory: wire::BytesIdentity::capture(include_bytes!("../../../Cargo.lock")),
+        dependency_inventory: Some(wire::BytesIdentity::capture(include_bytes!(
+            "../../../Cargo.lock"
+        ))),
     }
 }
 fn run(identity: &wire::Identity, op: Op, state: &[u8], command: Option<&[u8]>) -> Vec<u8> {
@@ -108,6 +116,9 @@ fn context_is_a_schema_bound_resource_not_authored_state_or_export() {
     assert_eq!(light.export_json, dark.export_json);
     assert_eq!(light.revision, dark.revision);
     assert_ne!(light.preview_html, dark.preview_html);
+    for preview in [&light.preview_svg, &dark.preview_svg] {
+        assert!(!preview.contains(r#"<rect width="100%""#));
+    }
     assert_eq!(
         support::result(&output)
             .unwrap()
@@ -158,6 +169,7 @@ fn exact_book_text_noop_and_configuration_export_survive_native_reduction() {
     assert_eq!(next.book_json, exact);
     assert_eq!(next.revision, 1);
     authored.configuration.palette = None;
+    authored.configuration.background = Background::Paper;
     authored.configuration.view = Some("renderer-detail".into());
     let imported = serde_json::to_vec(&authored).unwrap();
     let projected = projection(&run(&identity, Op::Project, &imported, None));
@@ -170,6 +182,12 @@ fn exact_book_text_noop_and_configuration_export_survive_native_reduction() {
         wire::decode(projected.export_json.as_bytes()).unwrap();
     assert!(exported.palette.is_some());
     assert!(exported.view.is_none());
+    assert_eq!(exported.background, Background::Paper);
+    assert!(
+        projected
+            .preview_svg
+            .contains(r#"<rect width="100%" height="100%" fill="var(--rgd-paper)"/>"#)
+    );
 }
 #[test]
 fn only_advertised_operations_run_and_unsupported_operations_are_explicit() {

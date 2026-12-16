@@ -2,6 +2,12 @@
 //! Check actual native HTML structure, not string replacement or equal text.
 use super::*;
 use crate::html::{self, DomNode, NodeValue};
+/// The byte custody of markup whose local fragments need checking.
+pub(super) enum Markup<'a> {
+    Captured(&'a Resource<'a>),
+    Staged(&'a CopiedFile),
+}
+pub(super) type Destinations<'a> = BTreeMap<&'a str, (&'a str, Option<Markup<'a>>)>;
 #[derive(Default)]
 pub(super) struct Fragments {
     ids: BTreeMap<String, BTreeSet<String>>,
@@ -19,78 +25,166 @@ impl Fragments {
         }
         Ok(())
     }
+    /// Validate native and declared fragments. Group copy references so each
+    /// target is read and parsed once; unreferenced IDs never leave that parse.
     pub(super) fn finish(
-        &mut self,
+        &self,
         inventory: Option<&StaticDeclaration>,
-        products: &[Product],
+        destinations: &Destinations<'_>,
+        reader: Option<&MarkupReader<'_>>,
         limits: &Limits,
         cancel: &dyn Cancellation,
     ) -> Result<()> {
-        // Copied markup is parsed only if an actual rendered fragment uses it.
-        for product in products {
-            if self.ids.contains_key(&product.destination)
-                || !self
-                    .references
-                    .iter()
-                    .any(|(p, _)| p == &product.destination)
-            {
-                continue;
-            }
-            if !matches!(product.artifact.media_type(), "text/html" | "image/svg+xml") {
-                continue;
-            }
-            let document = html::parse(
-                &product.bytes,
-                product.artifact.id(),
-                &html::ParsePolicy::document_recovery(),
-                limits,
-                cancel,
-            )?;
-            let mut ids = BTreeSet::new();
-            collect_ids(document.tree(), &mut ids, self, limits, cancel)?;
-            self.ids.insert(product.destination.clone(), ids);
-        }
+        let declared: BTreeMap<&str, &StaticEntry> = inventory
+            .into_iter()
+            .flat_map(|i| i.inventory.entries.iter())
+            .map(|e| (e.destination.as_str(), e))
+            .collect();
+        let mut copied = BTreeMap::<&str, (&Markup<'_>, &str, BTreeSet<&str>)>::new();
         for (destination, fragment) in &self.references {
             check(cancel)?;
-            if let Some(product) = products.iter().find(|p| p.destination == *destination)
-                && !matches!(product.artifact.media_type(), "text/html" | "image/svg+xml")
-            {
+            if let Some((media, markup)) = destinations.get(destination.as_str()) {
+                if !matches!(*media, "text/html" | "image/svg+xml") {
+                    continue;
+                }
+                if let Some(markup) = markup {
+                    copied
+                        .entry(destination)
+                        .or_insert_with(|| (markup, fragment, BTreeSet::new()))
+                        .2
+                        .insert(fragment);
+                    continue;
+                }
+            }
+            let entry = declared.get(destination.as_str());
+            if entry.is_some_and(|entry| {
+                !matches!(entry.artifact.media_type(), "text/html" | "image/svg+xml")
+            }) {
                 continue;
             }
-            if let Some(entry) = inventory.and_then(|i| {
-                i.inventory
-                    .entries
-                    .iter()
-                    .find(|e| e.destination == *destination)
-            }) && !matches!(entry.artifact.media_type(), "text/html" | "image/svg+xml")
-            {
-                continue;
-            }
-            let native = self
+            if !self
                 .ids
                 .get(destination)
-                .is_some_and(|ids| ids.contains(fragment));
-            let declared = inventory.is_some_and(|i| {
-                i.inventory
-                    .entries
-                    .iter()
-                    .any(|e| e.destination == *destination && e.fragments.contains(fragment))
-            });
-            if !native && !declared {
-                return Err(Error::missing(format!(
-                    "rendered fragment is outside declared site inventory: {destination}#{fragment}"
-                )));
+                .is_some_and(|ids| ids.contains(fragment))
+                && !entry.is_some_and(|e| e.fragments.contains(fragment))
+            {
+                return Err(missing_fragment(destination, fragment));
+            }
+        }
+        for (destination, (markup, reference, mut fragments)) in copied {
+            check(cancel)?;
+            let mut parser_limits = *limits;
+            parser_limits.memory_bytes = site_accounting::fragment_parse_bytes(limits);
+            let validate = |bytes: &[u8], fragments: &mut BTreeSet<&str>| {
+                let document =
+                    html::page_parse(bytes, &artifact_id(destination), &parser_limits, cancel)?;
+                find_ids(document.tree(), fragments, cancel)
+            };
+            let result = match markup {
+                Markup::Captured(source) => validate(source.bytes, &mut fragments),
+                Markup::Staged(file) => {
+                    let maximum = parser_limits
+                        .memory_bytes
+                        .min(limits.stream_bytes)
+                        .min(limits.input_resource_bytes);
+                    if file.length > maximum {
+                        Err(Error::limit(format!(
+                            "file is {} bytes; a fragment check parses at most {maximum} bytes of copied markup",
+                            file.length
+                        )))
+                    } else {
+                        reader.ok_or_else(|| Error::missing("staged markup reader"))?(file, maximum)
+                            .and_then(|bytes| {
+                                if bytes.len() as u64 != file.length
+                                    || regen_core::sha256(&bytes) != file.sha256
+                                {
+                                    return Err(Error::invalid(
+                                        "changed_source",
+                                        format!(
+                                            "{}: changed after it was staged; build again",
+                                            file.resource
+                                        ),
+                                    ));
+                                }
+                                validate(&bytes, &mut fragments)
+                            })
+                    }
+                }
+            };
+            result.map_err(|mut error| {
+                if error.disposition == regen_core::contracts::Disposition::LimitExceeded {
+                    error.message = format!(
+                        "rendered link {destination}#{reference}: {}; link to the file without a fragment, or split the file",
+                        error.message
+                    );
+                }
+                error
+            })?;
+            if let Some(fragment) = fragments.first() {
+                return Err(missing_fragment(destination, fragment));
             }
         }
         Ok(())
     }
 }
+
+fn missing_fragment(destination: &str, fragment: &str) -> Error {
+    Error::missing(format!(
+        "rendered fragment is outside declared site inventory: {destination}#{fragment}"
+    ))
+}
 pub(super) struct Context<'a> {
     pub(super) config: &'a Config,
-    pub(super) routes: &'a [Route],
-    pub(super) inventory: Option<&'a StaticDeclaration>,
+    destinations: BTreeSet<String>,
+    deployed: url::Url,
+    inspection: bool,
     pub(super) limits: &'a Limits,
     pub(super) cancel: &'a dyn Cancellation,
+}
+impl<'a> Context<'a> {
+    pub(super) fn new(
+        config: &'a Config,
+        routes: &[Route],
+        copied: &[String],
+        inventory: Option<&StaticDeclaration>,
+        inspection: bool,
+        limits: &'a Limits,
+        cancel: &'a dyn Cancellation,
+    ) -> Result<Self> {
+        let selected_base = if config.mode == Mode::Offline {
+            &config.site.base_url
+        } else {
+            config
+                .serving_base_url
+                .as_ref()
+                .unwrap_or(&config.site.base_url)
+        };
+        let mut destinations: BTreeSet<_> = routes
+            .iter()
+            .map(|r| r.destination.clone())
+            .chain(copied.iter().cloned())
+            .chain(
+                inventory
+                    .into_iter()
+                    .flat_map(|i| i.inventory.entries.iter().map(|e| e.destination.clone())),
+            )
+            .collect();
+        destinations.insert(composition::mounted(config, "sitemap.xml"));
+        if inspection {
+            destinations.insert(composition::mounted(config, "regen-site.json"));
+            if config.mode == Mode::Offline {
+                destinations.insert(composition::mounted(config, "offline-packet.json"));
+            }
+        }
+        Ok(Self {
+            config,
+            destinations,
+            deployed: routes::base_url(selected_base)?,
+            inspection,
+            limits,
+            cancel,
+        })
+    }
 }
 pub(super) fn validate<'a>(
     bytes: &'a [u8],
@@ -99,25 +193,29 @@ pub(super) fn validate<'a>(
     context: &Context<'_>,
     fragments: &mut Fragments,
 ) -> Result<html::HtmlDocument<'a>> {
-    let config = context.config;
     let limits = context.limits;
     let cancel = context.cancel;
-    let document = html::parse(
-        bytes,
-        artifact,
-        &html::ParsePolicy::document_recovery(),
-        limits,
-        cancel,
-    )?;
-    let selected_base = if config.mode == Mode::Offline {
-        config.site.base_url.as_str()
-    } else {
-        config
-            .serving_base_url
-            .as_deref()
-            .unwrap_or(&config.site.base_url)
-    };
-    let deployed = routes::base_url(selected_base)?;
+    let mut policy = html::ParsePolicy::document_recovery();
+    if !context.inspection {
+        policy.recovery = html::Recovery::Strict;
+    }
+    let document =
+        html::parse_lexical(bytes, artifact, &policy, limits, cancel).map_err(|mut error| {
+            error.message = format!("page {destination}: {}", error.message);
+            error
+        })?;
+    validate_tree(document.tree(), destination, context, fragments)?;
+    Ok(document)
+}
+
+pub(super) fn validate_tree(
+    tree: &DomNode,
+    destination: &str,
+    context: &Context<'_>,
+    fragments: &mut Fragments,
+) -> Result<()> {
+    let config = context.config;
+    let deployed = &context.deployed;
     let base = if config.mode == Mode::Offline {
         url::Url::parse(&format!("https://offline.invalid/{destination}"))
     } else {
@@ -129,18 +227,10 @@ pub(super) fn validate<'a>(
     .map_err(|e| invalid(e.to_string()))?;
     let prefix = deployed.path().trim_end_matches('/');
     let mut ids = BTreeSet::new();
-    visit(
-        document.tree(),
-        &base,
-        &deployed,
-        prefix,
-        context,
-        fragments,
-        &mut ids,
-    )?;
-    fragments.retain(destination.len() + 128, limits)?;
+    visit(tree, &base, deployed, prefix, context, fragments, &mut ids)?;
+    fragments.retain(destination.len() + 128, context.limits)?;
     fragments.ids.insert(destination.into(), ids);
-    Ok(document)
+    Ok(())
 }
 #[derive(Clone, Copy)]
 enum Purpose {
@@ -184,14 +274,23 @@ fn visit(
             && (relation("canonical") || (relation("alternate") && !relation("stylesheet")));
         for name in ["src", "href", "poster", "data", "action", "srcset"] {
             let Some(raw) = value(name) else { continue };
-            if metadata && name == "href" {
+            let data = raw
+                .trim_start()
+                .get(..5)
+                .is_some_and(|s| s.eq_ignore_ascii_case("data:"));
+            if metadata && name == "href" && !data {
                 continue;
             }
             if name == "data" && local != "object" {
                 continue;
             }
-            #[cfg(feature = "exploration")]
-            if local == "img" && name == "src" && raw.starts_with("data:image/svg+xml,") {
+            if data
+                && ((local == "img" && name == "src")
+                    || (local == "link"
+                        && name == "href"
+                        && relation("icon")
+                        && !relation("stylesheet")))
+            {
                 crate::exploration::image_uri(raw, context.limits, context.cancel)?;
                 continue;
             }
@@ -207,8 +306,14 @@ fn visit(
             };
             if name == "srcset" {
                 for candidate in html::responsive_image_urls(raw) {
+                    let candidate = candidate.map_err(invalid)?;
+                    if matches!(local.as_str(), "img" | "source") && candidate.starts_with("data:")
+                    {
+                        crate::exploration::image_uri(candidate, context.limits, context.cancel)?;
+                        continue;
+                    }
                     target(
-                        candidate.map_err(invalid)?,
+                        candidate,
                         Purpose::Resource,
                         base,
                         deployed,
@@ -240,8 +345,6 @@ fn target(
     fragments: &mut Fragments,
 ) -> Result<()> {
     let config = context.config;
-    let routes = context.routes;
-    let inventory = context.inventory;
     let limits = context.limits;
     let navigation = !matches!(purpose, Purpose::Resource);
     if raw.is_empty() {
@@ -323,18 +426,7 @@ fn target(
         // fragment claim is made for the independently owned deployment target.
         return Ok(());
     }
-    if !routes.iter().any(|r| r.destination == path)
-        && !config
-            .assets
-            .iter()
-            .any(|a| super::composition::mounted(config, &a.destination) == path)
-        && !inventory.is_some_and(|i| i.inventory.entries.iter().any(|e| e.destination == path))
-        && !["sitemap.xml", "regen-site.json"]
-            .iter()
-            .any(|p| super::composition::mounted(config, p) == path)
-        && !(config.mode == Mode::Offline
-            && path == super::composition::mounted(config, "offline-packet.json"))
-    {
+    if !context.destinations.contains(&path) {
         if config.mode == Mode::Deployed
             && navigation
             && !config.mount.is_empty()
@@ -351,9 +443,12 @@ fn target(
         )));
     }
     if let Some(fragment) = target.fragment().filter(|f| !f.is_empty()) {
-        if fragments.references.len() as u64 >= limits.units {
-            return Err(Error::limit("site fragment references"));
-        }
+        site_accounting::admit_count(
+            "site fragment references",
+            fragments.references.len() as u64 + 1,
+            limits,
+            |l| l.units,
+        )?;
         fragments.retain(path.len() + fragment.len() + 128, limits)?;
         fragments
             .references
@@ -396,9 +491,12 @@ fn insert_id(
             key.eq_ignore_ascii_case("id") || (local == "a" && key.eq_ignore_ascii_case("name"))
         }) {
             if !ids.contains(id) {
-                if ids.len() as u64 >= limits.units {
-                    return Err(Error::limit("site fragment IDs"));
-                }
+                site_accounting::admit_count(
+                    "site fragment IDs",
+                    ids.len() as u64 + 1,
+                    limits,
+                    |l| l.units,
+                )?;
                 fragments.retain(id.len() + 128, limits)?;
                 ids.insert(id.clone());
             }
@@ -406,20 +504,33 @@ fn insert_id(
     }
     Ok(())
 }
-fn collect_ids(
+fn find_ids(
     node: &DomNode,
-    ids: &mut BTreeSet<String>,
-    fragments: &mut Fragments,
-    limits: &Limits,
+    fragments: &mut BTreeSet<&str>,
     cancel: &dyn Cancellation,
 ) -> Result<()> {
-    check(cancel)?;
-    insert_id(node, ids, fragments, limits)?;
-    for child in &node.children {
-        collect_ids(child, ids, fragments, limits, cancel)?;
+    if fragments.is_empty() {
+        return Ok(());
     }
-    if let Some(template) = &node.template {
-        collect_ids(template, ids, fragments, limits, cancel)?;
+    check(cancel)?;
+    if let NodeValue::Element {
+        local, attributes, ..
+    } = &node.value
+    {
+        for (_, key, id) in attributes {
+            if key.eq_ignore_ascii_case("id") || (local == "a" && key.eq_ignore_ascii_case("name"))
+            {
+                fragments.remove(id.as_str());
+            }
+        }
+    }
+    if !fragments.is_empty() {
+        for child in &node.children {
+            find_ids(child, fragments, cancel)?;
+        }
+        if let Some(template) = &node.template {
+            find_ids(template, fragments, cancel)?;
+        }
     }
     Ok(())
 }

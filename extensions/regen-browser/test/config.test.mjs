@@ -89,7 +89,8 @@ test('read-only native selections reject as unsupported before any browser/runti
     browser: { path: '/not-opened/browser', bytes: 0, sha256: '0'.repeat(64) },
     runtime: { path: '/not-opened/node', bytes: 0, sha256: '0'.repeat(64) },
     members: [], environment: {}, work_root: '/not-opened/work', profile_spool_bytes: 1,
-    native_policy: process.platform === 'darwin' ? 'macos-seatbelt/2' : 'linux-landlock-seccomp/2',
+    native_policy: process.platform === 'darwin' ? 'macos-seatbelt/5' : 'linux-landlock-seccomp/2',
   };
   await assert.rejects(checkPolicy(policy, LIMITS), error => error.disposition === 'unsupported' && ['native_platform', 'native_writable_profile_unavailable'].includes(error.code));
+  await assert.rejects(checkPolicy({ ...policy, native_policy: 'macos-seatbelt/4' }, LIMITS), error => error.code === 'native_policy');
 });

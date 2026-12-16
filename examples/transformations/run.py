@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 from inputs.requirements.projects import showcase
+import measurements
 
 LIBRARY = Path(__file__).resolve().parent
 EXAMPLES = LIBRARY.parent
@@ -61,7 +62,7 @@ def check_output(check, output, workspace):
                     f"missing fragment {fragment!r} in {actual}; "
                     f"expectations: {fragments_path}")
     elif "metrics" in check:
-        # Named metrics of a regen.transformation-metrics/1 record: each listed
+        # Named metrics of a regen.transformation-metrics record (/1 or /2): each listed
         # member (value, of, state, grade, ...) must equal the worked expectation.
         expected_path = LIBRARY / check["metrics"]
         expected = json.loads(expected_path.read_text(encoding="utf-8"))
@@ -168,6 +169,18 @@ def run_case(case, binary, workspace):
         if output.exists():
             raise RuntimeError(f"{case_id}: rejected input installed output at {output}")
     else:
+        # A measurement installs its records; its complete record keeps the converted file, which
+        # `regen evidence read` writes exactly. Read it out where a check names it.
+        record = output / "regen-evidence.zip"
+        for check in case["checks"]:
+            name = check["file"]
+            if not (output / name).exists() and record.is_file():
+                member = subprocess.run([str(binary), "evidence", "read", str(record), f"forward/{name}"],
+                                        cwd=workspace, capture_output=True, timeout=30, check=False)
+                if member.returncode != 0:
+                    raise RuntimeError(f"{case_id}: forward/{name} is not in its record: "
+                                       f"{member.stderr.decode('utf-8', 'replace')}")
+                (output / name).write_bytes(member.stdout)
         for check in case["checks"]:
             check_output(check, output, workspace)
     print(f"PASS {case_id}", flush=True)
@@ -217,6 +230,8 @@ def main():
     print(f"Scratch (retained on success and failure): {workspace}", flush=True)
     for name in ("inputs", "configs"):
         shutil.copytree(LIBRARY / name, workspace / name)
+    verified = measurements.verify(LIBRARY, binary)
+    measurements.verify_publications(LIBRARY, verified)
     for name in ("baseline", "document", "site"):
         shutil.copytree(EXAMPLES / name, workspace / "examples" / name)
     if graph_input is not None:

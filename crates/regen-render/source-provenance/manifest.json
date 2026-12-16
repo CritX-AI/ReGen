@@ -3,7 +3,7 @@
   "source_delivery_only": true,
   "patch": {
     "path": "instrumentation.patch",
-    "sha256": "1b3a46aef9036270e34a92720ca2ea12f623993123a22efc382d719e76106a5b",
+    "sha256": "0f0ec7dcab387defd16e297254b527026fa2e9ef8f23947dc0eaf87538630413",
     "construction": "git diff --no-index --binary between original and instrumented trees, each with the seven package-name directories",
     "reconstruction": "Extract each pristine archive into its package-name directory with its top-level archive directory stripped; apply instrumentation.patch with strip count 2 from that seven-directory root.",
     "meaning": "Exact source-byte delta, including standalone Cargo workspace boundaries and behavior-focused test cutover; not execution or qualification evidence"
@@ -14,7 +14,7 @@
       "name": "tera",
       "upstream": "1.20.1",
       "package": "regen-vendor-tera",
-      "implementation": "1.20.1-regen.2",
+      "implementation": "1.20.1-regen.3",
       "archive": "crates/tera-1.20.1.crate",
       "sha256": "e8004bca281f2d32df3bacd59bc67b312cb4c70cea46cbd79dbe8ac5ed206722",
       "bytes": 104815,
@@ -26,19 +26,19 @@
       "name": "html5ever",
       "upstream": "0.40.1",
       "package": "regen-vendor-html5ever",
-      "implementation": "0.40.1-regen.1",
+      "implementation": "0.40.1-regen.2",
       "archive": "crates/html5ever-0.40.1.crate",
       "sha256": "456a1a377e608e555d22ddab27ac0114bc7a7b4199078108e34c2aeae6c9b130",
       "bytes": 86221,
       "url": "https://static.crates.io/crates/html5ever/html5ever-0.40.1.crate",
       "license": "MIT OR Apache-2.0",
-      "changes": "Original byte cursor/state transitions, native token/attribute and duplicate-attribute source events, tree-builder dispatch context and reprocessing, cancellation-aware bounded tree sink. Tree construction, formatting recovery and end-of-input drainage stop on sink or observer refusal; the adoption agency walks only the open-element interval between the formatting element and the furthest block."
+      "changes": "Original byte cursor/state transitions, native token/attribute and duplicate-attribute source events, tree-builder dispatch context and reprocessing, cancellation-aware bounded tree sink. Tree construction, formatting recovery and end-of-input drainage stop on sink or observer refusal; the adoption agency walks only the open-element interval between the formatting element and the furthest block. Exact-error tokenization groups printable ASCII within quoted attribute values and where the sink already coalesces character tokens."
     },
     {
       "name": "markup5ever",
       "upstream": "0.40.0",
       "package": "regen-vendor-markup5ever",
-      "implementation": "0.40.0-regen.1",
+      "implementation": "0.40.0-regen.2",
       "archive": "crates/markup5ever-0.40.0.crate",
       "sha256": "0ab3dc68ac4a0f5719e560136778c1ee716e296030d75dbd4484e37e39e3a842",
       "bytes": 19195,
@@ -50,7 +50,7 @@
       "name": "pest",
       "upstream": "2.9.4",
       "package": "regen-vendor-pest",
-      "implementation": "2.9.4-regen.1",
+      "implementation": "2.9.4-regen.2",
       "archive": "crates/pest-2.9.4.crate",
       "sha256": "fd47a460a9cbc3b3429c7e22bf0d76653e779319bae45a499ca010c9a990bb23",
       "bytes": 143395,
@@ -62,7 +62,7 @@
       "name": "pest_derive",
       "upstream": "2.9.4",
       "package": "regen-vendor-pest-derive",
-      "implementation": "2.9.4-regen.1",
+      "implementation": "2.9.4-regen.2",
       "archive": "crates/pest_derive-2.9.4.crate",
       "sha256": "203e46697708f7519ab1608393cf89239cafb46b8e6d08a8ffe359359b11ef44",
       "bytes": 22117,
@@ -74,7 +74,7 @@
       "name": "pest_generator",
       "upstream": "2.9.4",
       "package": "regen-vendor-pest-generator",
-      "implementation": "2.9.4-regen.1",
+      "implementation": "2.9.4-regen.2",
       "archive": "crates/pest_generator-2.9.4.crate",
       "sha256": "e84ae6340a458d3d6cfc73cf328cf3cfe90b2484cd0de25eb66aa954615ed4d5",
       "bytes": 20252,
@@ -86,7 +86,7 @@
       "name": "pest_meta",
       "upstream": "2.9.4",
       "package": "regen-vendor-pest-meta",
-      "implementation": "2.9.4-regen.1",
+      "implementation": "2.9.4-regen.2",
       "archive": "crates/pest_meta-2.9.4.crate",
       "sha256": "b57f92f32b3dbce6598fd8f5cdf1f06a6072570b8103fa21728fa9036923e710",
       "bytes": 60992,
@@ -106,7 +106,7 @@
   ],
   "vendor_tree": {
     "files": 193,
-    "sha256": "c0fdb10e7c4b0bdbc94bbeda8b4c072b260bd7e452a6a81b72e33486b196fc6e",
+    "sha256": "ff1620502d6535bc43749092ccce4a7b8a10e7ae0e5df5d25075154c98d0324d",
     "binding": "SHA256 of sorted UTF-8 package-relative path, NUL, lowercase file SHA256, LF records for tracked files under vendor/regen-render; reconstruction requires a Git checkout",
     "entries": [
       {
@@ -115,7 +115,7 @@
       },
       {
         "path": "html5ever/Cargo.toml",
-        "sha256": "52c02cc18cdb363a10525f7100503b3ba2f97f42c2411c417f40d5cb7141dd2e"
+        "sha256": "aa0f1887ce3c422b80b8649467aaf63a8517e3f2e4933759a54a159405e8fb42"
       },
       {
         "path": "html5ever/Cargo.toml.orig",
@@ -131,7 +131,7 @@
       },
       {
         "path": "html5ever/README.md",
-        "sha256": "a8477df1b60af616426ff5d72a2bc083973d48e4f956bcc6d5c6fce793b8e0ac"
+        "sha256": "90c53e3eeed05f2382a18b15620b4ac7b68cc7c35c17a1265d77d38c381a9626"
       },
       {
         "path": "html5ever/benches/html5ever.rs",
@@ -191,7 +191,7 @@
       },
       {
         "path": "html5ever/src/lib.rs",
-        "sha256": "4b9193c2483083e52713aaa71689c18eeada669cbca3c1e08097a02141e2582b"
+        "sha256": "17cf4700f44b0854498725e4f2b9771abc3b8a6944ad7033e63b9d65e1472542"
       },
       {
         "path": "html5ever/src/macros.rs",
@@ -207,11 +207,11 @@
       },
       {
         "path": "html5ever/src/tokenizer/interface.rs",
-        "sha256": "6598ddd736979aee95df91d39f7c6721e750cf1cf753f58290c11e71f4832292"
+        "sha256": "cc7f1913e8b1572bad0900a2edddbd4413343c75993027d6edea34a5c7c94f57"
       },
       {
         "path": "html5ever/src/tokenizer/mod.rs",
-        "sha256": "f5ef5dae4ba3c4c0b5cd7c9852934cd8ec26407572b573d94730506d005d2b72"
+        "sha256": "d72f7f3433b21ef024882db96ae7eed43a8358b0634a918486efc867f093d6d8"
       },
       {
         "path": "html5ever/src/tokenizer/states.rs",
@@ -251,7 +251,7 @@
       },
       {
         "path": "markup5ever/Cargo.toml",
-        "sha256": "5dab885a89853dd7722e5b0e60131137c0fe6c020ce73e85c01ff6b5b8370158"
+        "sha256": "9c7dd0716ab9c33523d03baae6b2cffad6e0994ed991317eb9dc2e892354025f"
       },
       {
         "path": "markup5ever/Cargo.toml.orig",
@@ -267,7 +267,7 @@
       },
       {
         "path": "markup5ever/README.md",
-        "sha256": "830477b5e2c69011c7a535e1c2d6f31d753802dffde88d984219fe1a6a5cb952"
+        "sha256": "e1e672107a99388d17277245edfa285db861af74f564aea873bcaa9f0de34a08"
       },
       {
         "path": "markup5ever/interface/mod.rs",
@@ -279,7 +279,7 @@
       },
       {
         "path": "markup5ever/lib.rs",
-        "sha256": "4043ce4ca34ec2ca62ac1a078df937197802f2d025c22be5041d91023033847c"
+        "sha256": "17504f27f50750364c125c4afb0d6c7c4f5ce0145a98291d9b4c1fed80438333"
       },
       {
         "path": "markup5ever/serialize.rs",
@@ -299,7 +299,7 @@
       },
       {
         "path": "pest/Cargo.toml",
-        "sha256": "51e4d702fbe3b4ce556f3324d8bb4e6d11c13a12dc792851375828832939b22a"
+        "sha256": "23cf306d29d58c11b2f21ab9a0a6885fbdf6508ac71dcc2cd9ec75356e7b4398"
       },
       {
         "path": "pest/Cargo.toml.orig",
@@ -319,7 +319,7 @@
       },
       {
         "path": "pest/_README.md",
-        "sha256": "5c5d6327fc017c80ea83480cb83976f3adbcd25dd1a602d285ad3fa110e8668a"
+        "sha256": "75240b2613e7059ba07ec7ab5863b10e9f50f103cc90017ca0e20627776dfe35"
       },
       {
         "path": "pest/benches/pratt.rs",
@@ -371,7 +371,7 @@
       },
       {
         "path": "pest/src/lib.rs",
-        "sha256": "99bc904917eb432adebcc2cd09d0faec1918aeff9b4952f81b59215b47c06aa7"
+        "sha256": "bbeeeba4eac7f1666ed8cf6e1d52481f2d311d120a29df2deedbd487878d8e58"
       },
       {
         "path": "pest/src/macros.rs",
@@ -443,7 +443,7 @@
       },
       {
         "path": "pest_derive/Cargo.toml",
-        "sha256": "c42bbf13903064762559ea8067a297695e2bfc85054b6dba7c609317f8145095"
+        "sha256": "64643880231c22c77cb9d2bdef4af728d2d69a2afcb21015b4e2cac2ad95736f"
       },
       {
         "path": "pest_derive/Cargo.toml.orig",
@@ -459,7 +459,7 @@
       },
       {
         "path": "pest_derive/_README.md",
-        "sha256": "70cf0deb95be1c0434653acaada5c9fe88b3d9331490ae7b7fdc1970b4ca8750"
+        "sha256": "0e03de85dc3446597f0cc3982f76335d302d549584af75fcb271a4b558c9b25f"
       },
       {
         "path": "pest_derive/examples/base.pest",
@@ -483,7 +483,7 @@
       },
       {
         "path": "pest_derive/src/lib.rs",
-        "sha256": "e295991ccf595b8243ec450895be667b44408a0ad8b3d150b7124654dd86f87e"
+        "sha256": "b2e2fca81a4c8643ec4057ab6f5a361384c412b53794414c7c2aa8eca629b85d"
       },
       {
         "path": "pest_derive/tests/grammar.pest",
@@ -559,7 +559,7 @@
       },
       {
         "path": "pest_generator/Cargo.toml",
-        "sha256": "9741a33ca7f299a280690ff9081a180c7d528209bbe0a69970a308a83eb3728c"
+        "sha256": "8d27d18452b9afb2567b217d100f6030dc548edf9fe33dbe7a5af0d23d61e068"
       },
       {
         "path": "pest_generator/Cargo.toml.orig",
@@ -575,7 +575,7 @@
       },
       {
         "path": "pest_generator/_README.md",
-        "sha256": "ac20f290c646ee2b534f2e1c84f009312f6f54df640061a0bd3275c0e2e9a4ac"
+        "sha256": "b363ccc946f17c07052cb367db3771479a9d75693848a90175ff8563861ba9b7"
       },
       {
         "path": "pest_generator/src/docs.rs",
@@ -587,7 +587,7 @@
       },
       {
         "path": "pest_generator/src/lib.rs",
-        "sha256": "63db5036131d7453452d6c466bff36949e476f748d09d8dcc127172a5df8ef6b"
+        "sha256": "5d2660b8d5ea43811d3543db5f4c523a964c86f8727bde24ee40705cd21cc65c"
       },
       {
         "path": "pest_generator/src/macros.rs",
@@ -611,7 +611,7 @@
       },
       {
         "path": "pest_meta/Cargo.toml",
-        "sha256": "94436bc87d564decd71d8253259a836acca94a02b9868830ea09051da82c286c"
+        "sha256": "279e8db4a0566b737a88dbc68a4a01e3bb955931821582efd1901c9bdb943b9d"
       },
       {
         "path": "pest_meta/Cargo.toml.orig",
@@ -627,7 +627,7 @@
       },
       {
         "path": "pest_meta/_README.md",
-        "sha256": "56e92914b916ddfad8fbfbc5dcdb34ea9177fd3a5eb529c14a8f2df9b4e06210"
+        "sha256": "15fe0ad3bc97825a916a51bb506c24eb8cface66f6badee6de3a5e23e46adb2c"
       },
       {
         "path": "pest_meta/src/ast.rs",
@@ -643,7 +643,7 @@
       },
       {
         "path": "pest_meta/src/lib.rs",
-        "sha256": "78e764165403d1458203b96a61872d76b4f8e7b14df4c16763147d050f0f1c6b"
+        "sha256": "f3dbe1479415c5cc132eac02c4b532e17007644d6017566bcef5d9a9ddd8d50b"
       },
       {
         "path": "pest_meta/src/optimizer/concatenator.rs",
@@ -699,7 +699,7 @@
       },
       {
         "path": "tera/Cargo.toml",
-        "sha256": "0696960ccabcffb06c67c1409081c3537d7906ac74461b0f480e2a9a109872ec"
+        "sha256": "50253b550ad2a55aff06e33fa1e19739a39d37da3c1caac23d1edb97099653b6"
       },
       {
         "path": "tera/Cargo.toml.orig",
@@ -711,7 +711,7 @@
       },
       {
         "path": "tera/README.md",
-        "sha256": "cf44fdb6449548fe8bb2d4c707544536a3f95dcac3766d031cbb2f0e231a1a5c"
+        "sha256": "5bd41dff7085411aa752e8adaecb66d4c440a94085ddd3c0f6d9c8d9f07ee274"
       },
       {
         "path": "tera/src/builtins/filters/array.rs",
@@ -763,7 +763,7 @@
       },
       {
         "path": "tera/src/lib.rs",
-        "sha256": "3a872c28c7ebffe9f004e7e494be7bf4c45fa3d4334eee20ff75aa757a56321a"
+        "sha256": "1f0b1c3a9f3a1525918a2a6cb7d3983654a9e5c1cc756dc282e5fe6c3f0eb770"
       },
       {
         "path": "tera/src/macros.rs",

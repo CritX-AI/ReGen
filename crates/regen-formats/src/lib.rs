@@ -1,11 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
-//! Explicitly composed, source-bound format operations. No global registry and
-//! no universal serde_json data value; JSON retains its exact-number API.
+//! Read, write and compare structured data and markup with a parser selected for each format.
+//!
+//! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
+//! with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
 pub const CONFIG_SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/config.schema.json");
 pub const XML_PROFILES_BYTES: &[u8] = include_bytes!("../contracts/xml-profiles.json");
 pub const RESULT_SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/results.schema.json");
 pub const CONVERSION_SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/conversion.schema.json");
+/// The conversion policy contract of a route with a dump at either end, with every dump
+/// conversion name. Present in every build, so a build without the dump formats can name the
+/// feature a dump conversion needs.
+pub const SQL_CONVERSION_SCHEMA_BYTES: &[u8] =
+    include_bytes!("../contracts/sql-conversion.schema.json");
+/// Whether `name` is a dump conversion (other than `same-profile`), in any build.
+#[must_use]
+pub fn sql_conversion_named(name: &str) -> bool {
+    name != "same-profile"
+        && serde_json::from_slice::<serde_json::Value>(SQL_CONVERSION_SCHEMA_BYTES)
+            .ok()
+            .and_then(|schema| schema.pointer("/properties/mode/enum").cloned())
+            .and_then(|modes| modes.as_array().cloned())
+            .is_some_and(|modes| modes.iter().any(|mode| mode.as_str() == Some(name)))
+}
 pub const LOSS_SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/loss.schema.json");
 pub const COMMONMARK_HTML_POLICY_BYTES: &[u8] =
     include_bytes!("../contracts/commonmark-html-policy.json");
@@ -37,10 +54,15 @@ pub mod provider;
 pub mod records;
 #[cfg(feature = "reqif")]
 pub mod reqif;
+#[cfg(feature = "reqif")]
+pub mod reqifz;
 #[cfg(feature = "requirements")]
 pub mod requirements;
 #[cfg(feature = "rst")]
 pub mod rst;
+#[cfg(feature = "requirements")]
+#[path = "rst/markers.rs"]
+mod rst_markers;
 #[cfg(feature = "json")]
 pub mod rules;
 #[cfg(feature = "json")]
@@ -51,7 +73,10 @@ pub use semantic::{SourceAddressPart, SourceAddressValue, SourceIndexNode, sourc
 pub mod report_map;
 #[cfg(feature = "requirement-set")]
 pub mod requirement_set;
+pub mod route;
 pub mod source;
+#[cfg(feature = "sql")]
+pub mod sql;
 #[cfg(feature = "sysml")]
 pub mod sysml;
 #[cfg(feature = "sysml-json")]
@@ -73,6 +98,8 @@ pub struct Context<'a> {
     /// The embedding's HTML reader. No reader is discovered or installed globally.
     #[cfg(feature = "html-convert")]
     pub html: Option<&'a dyn html_conversion::Reader>,
+    #[cfg(feature = "sql")]
+    pub sql: sql::Context<'a>,
     /// The Sphinx-Needs configuration: TOML with a `[needs]` table. Read by `rst-needs`; never by `rst`.
     pub needs_configuration: Option<&'a [u8]>,
     /// `regen.requirements-mapping/1`; `regen.records-mapping/1` for the two record conversions.
@@ -82,6 +109,54 @@ pub struct Context<'a> {
     /// Where a conversion states what it dropped and under which named policy, and what it moved to another
     /// address of its output; absent where nobody records it.
     pub excluded: Option<&'a Exclusions>,
+    /// Where a plain conversion's check leaves what it read of the artifact for the conversion of the same
+    /// artifact in the same run ([`Handoff`]); absent where nothing is handed on, and then the conversion reads
+    /// the artifact itself.
+    pub handoff: Option<Handed<'a>>,
+}
+/// One run's slot for what the check of a plain conversion read: the validated view of a requirements artifact,
+/// which the conversion of the same artifact takes instead of reading the artifact again. The provider's
+/// embedding owns one per run, so nothing stays held after the run, also in a long-running server.
+#[derive(Default)]
+pub struct Handoff {
+    #[cfg(feature = "requirements")]
+    pub(crate) kept: std::cell::RefCell<Option<requirements::Validated>>,
+}
+impl std::fmt::Debug for Handoff {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut out = f.debug_struct("Handoff");
+        #[cfg(feature = "requirements")]
+        out.field("holds_a_view", &self.kept.borrow().is_some());
+        out.finish()
+    }
+}
+#[cfg(feature = "requirements")]
+impl Handoff {
+    /// Bind a checked-view slot to these bytes. A different input cannot consume the view.
+    #[must_use]
+    pub fn bind<'a>(&'a self, bytes: &'a [u8]) -> Handed<'a> {
+        Handed {
+            slot: self,
+            bytes,
+            verified: None,
+        }
+    }
+}
+/// An opaque byte binding for a run's [`Handoff`].
+#[derive(Clone, Copy)]
+pub struct Handed<'a> {
+    slot: &'a Handoff,
+    bytes: &'a [u8],
+    verified: Option<&'a str>,
+}
+impl std::fmt::Debug for Handed<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Handed")
+            .field("slot", &self.slot)
+            .field("verified", &self.verified)
+            .field("input_bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
 }
 impl Context<'_> {
     /// State that the conversion drops the typed value at `address` of the source, and everything below it,
@@ -129,7 +204,7 @@ impl Context<'_> {
         if let Some(sink) = self.excluded {
             sink.moved
                 .borrow_mut()
-                .push((from.to_owned(), to.to_owned(), rule));
+                .push((from.to_owned(), Destination::from(to.to_owned()), rule));
         }
     }
 }
@@ -173,12 +248,72 @@ pub fn rewritten_reason(conversion: &str, source: &str, target: &str, rule: usiz
         "rule {conversion}/{source}/{target}#{rule}: this rule of the conversion's table rewrites the value; the unit at the same address of the output holds it with another value."
     )
 }
+/// An output pointer. Table contributions share their destination or its long item prefix.
+#[derive(Clone, Debug, Eq)]
+pub struct Destination {
+    prefix: std::sync::Arc<String>,
+    item: Option<std::sync::Arc<String>>,
+    tail: Option<String>,
+}
+impl PartialEq for Destination {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+impl From<String> for Destination {
+    fn from(pointer: String) -> Self {
+        Self {
+            prefix: pointer.into(),
+            item: None,
+            tail: None,
+        }
+    }
+}
+impl Destination {
+    // Compare or index pointers without joining their long item segment to each endpoint.
+    fn last<'a>(head: &'a str, tail: &'a str) -> (&'a str, Option<&'a str>, Option<&'a str>) {
+        head.rsplit_once('/')
+            .map_or((head, None, Some(tail)), |(prefix, item)| {
+                (prefix, Some(item), Some(tail))
+            })
+    }
+    fn flat_key(pointer: &str) -> (&str, Option<&str>, Option<&str>) {
+        pointer
+            .rsplit_once('/')
+            .map_or((pointer, None, None), |(head, tail)| Self::last(head, tail))
+    }
+    fn key(&self) -> (&str, Option<&str>, Option<&str>) {
+        match (self.item.as_deref(), self.tail.as_deref()) {
+            (Some(item), Some(tail)) => (&self.prefix, Some(item), Some(tail)),
+            (None, Some(tail)) => Self::last(&self.prefix, tail),
+            (Some(item), None) => Self::last(&self.prefix, item),
+            (None, None) => Self::flat_key(&self.prefix),
+        }
+    }
+    #[cfg(feature = "requirements")]
+    fn child(&self, token: String) -> Self {
+        Self {
+            prefix: self.prefix.clone(),
+            item: self.item.clone(),
+            tail: Some(token),
+        }
+    }
+    #[must_use]
+    pub fn pointer(&self) -> std::borrow::Cow<'_, str> {
+        match (self.item.as_deref(), self.tail.as_deref()) {
+            (None, None) => std::borrow::Cow::Borrowed(self.prefix.as_str()),
+            (Some(item), Some(tail)) => format!("{}/{item}/{tail}", self.prefix).into(),
+            (Some(item), None) => format!("{}/{item}", self.prefix).into(),
+            (None, Some(tail)) => format!("{}/{tail}", self.prefix).into(),
+        }
+    }
+}
 /// The statements of one conversion about what it dropped (address of a source value, named policy, rule) and
 /// what it moved (address in the source, address in the output, rule).
 #[derive(Debug, Default)]
 pub struct Exclusions {
     excluded: std::cell::RefCell<Vec<(String, String, Option<usize>)>>,
-    moved: std::cell::RefCell<Vec<(String, String, usize)>>,
+    moved: std::cell::RefCell<Vec<(String, Destination, usize)>>,
 }
 impl Exclusions {
     /// The statements so far, by address; of two statements for one address the first stands.
@@ -198,12 +333,12 @@ impl Exclusions {
     }
     /// The moves stated so far, by their address in the source: each address in the output with its rule, in the
     /// order stated. A member name and its value share an address, so one address can hold a statement for each.
-    pub fn take_moved(&self) -> std::collections::BTreeMap<String, Vec<(String, usize)>> {
-        let mut found: std::collections::BTreeMap<String, Vec<(String, usize)>> =
+    pub fn take_moved(&self) -> std::collections::BTreeMap<String, Vec<(Destination, usize)>> {
+        let mut found: std::collections::BTreeMap<String, Vec<(Destination, usize)>> =
             std::collections::BTreeMap::new();
         for (from, to, rule) in self.moved.borrow_mut().drain(..) {
             let statements = found.entry(from).or_default();
-            if !statements.contains(&(to.clone(), rule)) {
+            if !statements.iter().any(|(path, r)| path == &to && *r == rule) {
                 statements.push((to, rule));
             }
         }
@@ -340,6 +475,9 @@ pub const REQUIREMENTS_CONVERSIONS: &[(&str, Profile, Profile)] = &[
     ),
     ("reqif-to-needs-config", Profile::Reqif, Profile::Toml),
     ("json-records-to-requirements", Profile::Json, Profile::Json),
+    ("json-table-to-requirements", Profile::Json, Profile::Json),
+    ("csv-table-to-requirements", Profile::Csv, Profile::Json),
+    ("jsonl-table-to-requirements", Profile::Jsonl, Profile::Json),
     ("requirements-to-json-records", Profile::Json, Profile::Json),
 ];
 /// Checked conversions of the header-bearing CSV profile.
@@ -349,7 +487,7 @@ pub const CSV_CONVERSIONS: &[(&str, Profile, Profile)] = &[
     ("jsonl-to-csv-checked", Profile::Jsonl, Profile::Csv),
 ];
 /// The conversion modes of the requirements formats (`contracts/conversion.schema.json`).
-pub const REQUIREMENTS_MODES: [&str; 25] = [
+pub const REQUIREMENTS_MODES: [&str; 28] = [
     "reqif-to-json-checked",
     "json-to-reqif-checked",
     "rst-needs-to-json-checked",
@@ -374,6 +512,9 @@ pub const REQUIREMENTS_MODES: [&str; 25] = [
     "needs-json-to-rst-needs",
     "reqif-to-needs-config",
     "json-records-to-requirements",
+    "json-table-to-requirements",
+    "csv-table-to-requirements",
+    "jsonl-table-to-requirements",
     "requirements-to-json-records",
 ];
 // The plain RST alias adds two registry rows, not two new modes.
@@ -419,24 +560,37 @@ pub const MARKUP_CONVERSIONS: &[(&str, Profile, Profile)] = &[
         Profile::Html,
         Profile::CommonMark,
     ),
+    ("html-to-xhtml-checked", Profile::Html, Profile::Xhtml),
+    ("xhtml-to-html-checked", Profile::Xhtml, Profile::Html),
 ];
 /// Checked data and markup conversions, including feature-gated profiles.
 pub fn data_conversions() -> impl Iterator<Item = &'static (&'static str, Profile, Profile)> {
-    DATA_CONVERSIONS
+    let pairs = DATA_CONVERSIONS
         .iter()
         .chain(CSV_CONVERSIONS)
         .chain(MARKUP_CONVERSIONS)
-        .chain(XML_CONVERSIONS)
+        .chain(XML_CONVERSIONS);
+    #[cfg(feature = "sql")]
+    let pairs = pairs.chain(sql::PAIRS);
+    pairs
+}
+/// The conversion policy contract a route binds: its id and bytes. Only a route with a dump at
+/// either end binds the dump contract; every other route binds [`CONVERSION_SCHEMA_BYTES`].
+#[must_use]
+pub fn conversion_contract(source: Profile, target: Profile) -> (&'static str, &'static [u8]) {
+    #[cfg(feature = "sql")]
+    if sql::is_dump(source) || sql::is_dump(target) {
+        return sql::conversion_schema(source, target);
+    }
+    let _ = (source, target);
+    ("urn:regen:formats:conversion:1", CONVERSION_SCHEMA_BYTES)
 }
 /// The mode of the one conversion this build declares between two different profiles, where there is one.
 pub fn conversion_mode(source: Profile, target: Profile) -> Option<&'static str> {
     if source == target {
         return None;
     }
-    data_conversions()
-        .chain(REQUIREMENTS_CONVERSIONS)
-        .find(|(_, from, to)| *from == source && *to == target)
-        .map(|(mode, ..)| *mode)
+    route::Route::select(None, source, target).map(|route| route.key().0)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -446,6 +600,8 @@ pub enum Profile {
     Toml,
     Jsonl,
     Csv,
+    SqlPg,
+    SqlSqlite,
     CommonMark,
     Html,
     YamlFrontmatter,
@@ -498,6 +654,12 @@ impl Profile {
                 )),
             ),
         ];
+        #[cfg(feature = "sql")]
+        if sql::is_dump(self) {
+            static SQL: ProfileDocument =
+                ProfileDocument::new(include_bytes!("../contracts/sql-profiles.json"));
+            return &SQL;
+        }
         EXTENSIONS
             .iter()
             .find(|(profile, _)| *profile == self)
@@ -510,6 +672,8 @@ impl Profile {
             Self::Toml => "toml11",
             Self::Jsonl => "jsonl-utf8-any-value",
             Self::Csv => "csv-rfc4180-header-utf8",
+            Self::SqlPg => "sql-pg-plain-utf8",
+            Self::SqlSqlite => "sql-sqlite-dump-utf8",
             Self::CommonMark => "commonmark0312",
             Self::Html => "whatwg-html-body-fragment-utf8-noscript",
             Self::YamlFrontmatter | Self::TomlFrontmatter => "commonmark0312-frontmatter",
@@ -541,6 +705,7 @@ impl Profile {
             Self::Toml => cfg!(feature = "toml"),
             Self::Jsonl => cfg!(feature = "jsonl"),
             Self::Csv => cfg!(feature = "csv"),
+            Self::SqlPg | Self::SqlSqlite => cfg!(feature = "sql"),
             Self::CommonMark => cfg!(feature = "markdown"),
             Self::Html => cfg!(feature = "html-convert"),
             Self::YamlFrontmatter => cfg!(feature = "markdown") && cfg!(feature = "yaml"),
@@ -620,10 +785,40 @@ pub fn source_units_in(
         bytes,
         context,
         false,
+        false,
         artifact_id,
         limits,
         cancel,
         visitor,
+    )
+}
+/// Read the artifact as [`source_units_in`] (or grouped, as [`source_units_grouped`]) does and check its units
+/// against the unit limit and their spans, without building or hashing a unit reference: the parse a run that
+/// keeps no record needs, and nothing more.
+///
+/// # Errors
+///
+/// As [`source_units_in`]: the profile's feature is absent, the artifact is malformed, or a unit or byte limit
+/// is exceeded.
+pub fn source_units_checked(
+    profile: Profile,
+    bytes: &[u8],
+    context: &Context<'_>,
+    grouped: bool,
+    artifact_id: &str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<()> {
+    source_units_as(
+        profile,
+        bytes,
+        context,
+        grouped,
+        true,
+        artifact_id,
+        limits,
+        cancel,
+        |_| Ok(()),
     )
 }
 /// [`source_units_in`] with the lexical leaves and syntax units of any profile recorded as groups with exact
@@ -643,11 +838,172 @@ pub fn source_units_grouped(
         bytes,
         context,
         true,
+        false,
         artifact_id,
         limits,
         cancel,
         visitor,
     )
+}
+/// Check the artifact with its profile's reader, without building an inventory or address index.
+/// Pass the limits for the selected [`source::RunPath`]. A streaming check that discards
+/// parsed values can succeed under a memory budget too small for a conversion that retains them.
+///
+/// # Errors
+///
+/// The profile's feature is absent, the artifact is malformed, or one of the reader's limits is exceeded
+/// (recorded in four parts for [`source::take_refusal`] where the reader charges its budget).
+#[cfg(feature = "json")]
+pub fn check(
+    profile: Profile,
+    bytes: &[u8],
+    context: &Context<'_>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<()> {
+    profile.require()?;
+    source::check_cancel(cancel)?;
+    #[cfg(feature = "sql")]
+    if sql::is_dump(profile) {
+        return context
+            .sql
+            .reader()?
+            .validate(profile, bytes, limits, cancel);
+    }
+    #[cfg(feature = "html-convert")]
+    if profile == Profile::Html {
+        return html_conversion::validate_in(
+            html_conversion::reader(context)?,
+            bytes,
+            limits,
+            cancel,
+        );
+    }
+    #[cfg(feature = "xml")]
+    if let Some(grammar) = profile.grammar() {
+        return xml::Document::validate(bytes, limits, cancel, grammar);
+    }
+    #[cfg(feature = "requirements")]
+    if requirements::is(profile) {
+        return requirements::check(profile, bytes, context, limits, cancel);
+    }
+    let _ = context;
+    match profile {
+        Profile::Json => json::check(bytes, limits, cancel),
+        #[cfg(feature = "csv")]
+        Profile::Csv => csv::Document::parse(bytes, limits, cancel).map(drop),
+        #[cfg(feature = "jsonl")]
+        Profile::Jsonl => jsonl::Document::parse_with_cancel(bytes, limits, cancel).map(drop),
+        #[cfg(feature = "yaml")]
+        Profile::Yaml => yaml::Document::parse_with_cancel(bytes, limits, cancel).map(drop),
+        #[cfg(feature = "toml")]
+        Profile::Toml => toml::Document::parse_with_cancel(bytes, limits, cancel).map(drop),
+        #[cfg(feature = "markdown")]
+        Profile::CommonMark | Profile::YamlFrontmatter | Profile::TomlFrontmatter => {
+            markdown::check(bytes, profile.frontmatter(), limits, cancel)
+        }
+        _ => Err(source::unsupported(
+            "format_feature",
+            "format is not installed",
+            0,
+        )),
+    }
+}
+#[cfg(feature = "json")]
+pub use provider::convert_plain;
+
+/// One checked conversion that can read and write a record at a time.
+#[cfg(feature = "jsonl")]
+#[derive(Clone, Copy, Debug)]
+pub struct StreamingConversion {
+    source: Profile,
+    target: Profile,
+}
+
+#[cfg(feature = "jsonl")]
+impl StreamingConversion {
+    /// Select a row conversion by its exact mode and profiles. A named requirements
+    /// conversion can share the same profiles but needs a complete table.
+    #[must_use]
+    pub fn select(mode: &str, source: Profile, target: Profile) -> Option<Self> {
+        let named = (mode != "same-profile").then_some(mode);
+        let route = route::Route::select(named, source, target)?;
+        match route.plain()? {
+            route::Plain::Records(stream) if route.key().0 == mode => Some(stream),
+            _ => None,
+        }
+    }
+
+    /// Convert using the plain parser budgets. Total input, output and record counts
+    /// are not capped; the caller owns the buffers, disk-space admission and staging.
+    ///
+    /// # Errors
+    ///
+    /// Refuses invalid input, a record the target cannot represent, a parser limit,
+    /// cancellation or failed I/O. Only install the staged output after success.
+    pub fn convert(
+        self,
+        input: impl std::io::BufRead,
+        output: impl std::io::Write,
+        final_newline: bool,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<jsonl::Streamed> {
+        let limits = source::RunPath::Plain.limits(limits);
+        if self.target == Profile::Json && (self.source == Profile::Jsonl || limits.depth < 2) {
+            // The array shifts the records' JSON depth by one. Check this while writing,
+            // not by reducing the source's depth limit or rereading the entire output.
+            let mut bounded = source::JsonOutputDepth::new(output, limits.depth);
+            let result = self.write(input, &mut bounded, final_newline, &limits, cancel)?;
+            bounded.check()?;
+            Ok(result)
+        } else {
+            self.write(input, output, final_newline, &limits, cancel)
+        }
+    }
+
+    fn write(
+        self,
+        input: impl std::io::BufRead,
+        output: impl std::io::Write,
+        final_newline: bool,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<jsonl::Streamed> {
+        #[cfg(feature = "csv")]
+        if self.source == Profile::Csv {
+            return csv::convert_stream(input, output, self.target, final_newline, limits, cancel);
+        }
+        jsonl::convert_stream(input, output, self.target, final_newline, limits, cancel)
+    }
+}
+
+/// The provider retains both the captured input and the complete result, including for row conversions.
+#[cfg(feature = "json")]
+#[must_use]
+pub fn holding(_mode: &str, _source: Profile, _target: Profile) -> source::Holding {
+    source::Holding::Tree
+}
+/// A source that is not UTF-8: all its bytes one invalid lexical run, and from the first invalid byte one
+/// malformed syntax unit; then the refusal, which names that byte.
+fn invalid_utf8<F: FnMut(&UnitRef<'_>) -> Result<()>>(
+    inventory: &mut source::Inventory<'_, F>,
+    length: usize,
+    error: &std::str::Utf8Error,
+) -> Result<()> {
+    let at = error.valid_up_to();
+    inventory.emit(
+        Universe::LexicalTrivia,
+        Some(0..length),
+        &["invalid-utf8", "unknown-original-interval"],
+    )?;
+    inventory.emit(
+        Universe::Syntax,
+        Some(at..length),
+        &["malformed", "unknown-original-interval"],
+    )?;
+    inventory.end_groups()?;
+    Err(Error::invalid("utf8", "malformed UTF-8").at(at))
 }
 #[allow(clippy::too_many_arguments)]
 fn source_units_as(
@@ -655,6 +1011,7 @@ fn source_units_as(
     bytes: &[u8],
     context: &Context<'_>,
     grouped: bool,
+    counting: bool,
     artifact_id: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
@@ -666,17 +1023,22 @@ fn source_units_as(
     if profile == Profile::Html || (profile == Profile::CommonMark && context.html.is_some()) {
         let model = semantic::Model::parse_in(profile, bytes, context, limits, cancel)?
             .ok_or_else(|| Error::missing("the composed markup model"))?;
-        return model.visit_as(
-            profile,
-            bytes,
-            grouped,
-            artifact_id,
-            limits,
-            cancel,
-            visitor,
-        );
+        return if counting {
+            model.check_as(profile, bytes, grouped, artifact_id, limits, cancel)
+        } else {
+            model.visit_as(
+                profile,
+                bytes,
+                grouped,
+                artifact_id,
+                limits,
+                cancel,
+                visitor,
+            )
+        };
     }
-    let mut inventory = source::Inventory::new(artifact_id, bytes, limits, cancel, visitor)?;
+    let mut inventory =
+        source::Inventory::with(counting, artifact_id, bytes, limits, cancel, visitor)?;
     inventory.root(profile.id())?;
     inventory.emit(Universe::Syntax, Some(0..bytes.len()), &[])?;
     inventory.emit(Universe::TypedValues, Some(0..bytes.len()), &[])?;
@@ -684,6 +1046,8 @@ fn source_units_as(
         inventory.begin_groups();
     }
     let result: Result<()> = match profile {
+        #[cfg(feature = "sql")]
+        p if sql::is_dump(p) => context.sql.reader()?.validate(p, bytes, limits, cancel),
         #[cfg(feature = "yaml")]
         Profile::Yaml => yaml::source_inventory(bytes, &mut inventory),
         #[cfg(feature = "markdown")]
@@ -700,20 +1064,7 @@ fn source_units_as(
         _ => {
             let source = match std::str::from_utf8(bytes) {
                 Ok(source) => source,
-                Err(error) => {
-                    inventory.emit(
-                        Universe::LexicalTrivia,
-                        Some(0..bytes.len()),
-                        &["invalid-utf8", "unknown-original-interval"],
-                    )?;
-                    inventory.emit(
-                        Universe::Syntax,
-                        Some(error.valid_up_to()..bytes.len()),
-                        &["malformed", "unknown-original-interval"],
-                    )?;
-                    inventory.end_groups()?;
-                    return Err(Error::invalid("utf8", "malformed UTF-8").at(error.valid_up_to()));
-                }
+                Err(error) => return invalid_utf8(&mut inventory, bytes.len(), &error),
             };
             source::lexical(source, 0, &mut inventory)?;
             match profile {
@@ -788,6 +1139,13 @@ pub fn compare_in(
     profile.require()?;
     let _ = (left, right, context, policy, limits, cancel);
     match profile {
+        #[cfg(feature = "sql")]
+        p if sql::is_dump(p) => {
+            if policy.trivia == EquivalencePolicyTrivia::Significant {
+                return Ok(left == right);
+            }
+            context.sql.reader()?.equal(p, left, right, limits, cancel)
+        }
         #[cfg(feature = "html-convert")]
         Profile::Html => {
             html_conversion::reader(context)?.compare(left, right, policy, limits, cancel)
@@ -855,9 +1213,18 @@ pub fn serialize_in(
     profile.require()?;
     let _ = (bytes, context, cancel);
     let output: Vec<u8> = match profile {
+        #[cfg(feature = "sql")]
+        p if sql::is_dump(p) => context.sql.reader()?.convert(
+            (p, p),
+            "same-profile",
+            bytes,
+            context.sql.options,
+            limits,
+            cancel,
+        ),
         Profile::Html => Err(source::unsupported(
             "conversion_profile",
-            "HTML has no canonical serializer; select CommonMark as the target",
+            "HTML has no canonical serializer; choose a checked conversion in regen capabilities",
             0,
         )),
         #[cfg(feature = "xml")]
@@ -892,8 +1259,7 @@ pub fn serialize_in(
         }
         #[cfg(feature = "markdown")]
         Profile::CommonMark | Profile::YamlFrontmatter | Profile::TomlFrontmatter => {
-            markdown::Document::parse_with_cancel(bytes, profile.frontmatter(), limits, cancel)?
-                .serialize(limits, cancel)
+            markdown::serialize(bytes, profile.frontmatter(), limits, cancel)
         }
         #[cfg(feature = "requirements")]
         profile if requirements::is(profile) => {
@@ -906,18 +1272,62 @@ pub fn serialize_in(
             0,
         )),
     }?;
-    finish_lines(output, final_newline, limits)
+    finish_lines(output, final_newline, bytes.len(), limits, cancel)
 }
-fn finish_lines(mut output: Vec<u8>, final_newline: bool, limits: &Limits) -> Result<Vec<u8>> {
-    if final_newline && !output.ends_with(b"\n") {
-        source::append(&mut output, b"\n", limits.output_bytes)?;
-    }
+fn finish_lines(
+    mut output: Vec<u8>,
+    final_newline: bool,
+    input_bytes: usize,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    let mut budget = source::Budget::new(limits, cancel, input_bytes as u64)?;
+    budget.charge_named(output.capacity(), "retained conversion output")?;
     if !final_newline {
         while output.last() == Some(&b'\n') {
             output.pop();
         }
     }
+    let add = final_newline && !output.ends_with(b"\n");
+    let length = output.len().saturating_add(usize::from(add));
+    source::Ceiling {
+        limit: "output_bytes",
+        allowed: limits.output_bytes,
+        quantity: source::Quantity::Bytes,
+    }
+    .admit(length as u64, "serialized output bytes")?;
+    if add {
+        budget.reserve_buffer(
+            &mut output,
+            length,
+            "retained conversion output",
+            "serialized output allocation",
+        )?;
+        output.push(b'\n');
+    }
     Ok(output)
+}
+#[test]
+fn terminal_newline_growth_fits_beside_input_and_old_output() -> Result<()> {
+    let finish = |memory_bytes| {
+        finish_lines(
+            vec![b'x'; 16],
+            true,
+            8,
+            &Limits {
+                memory_bytes,
+                ..Limits::bounded()
+            },
+            &regen_core::NeverCancel,
+        )
+    };
+    assert!(finish(40).is_err());
+    assert_eq!(
+        source::take_refusal().map(|r| (r.limit, r.allowed)),
+        Some(("memory_bytes", 40))
+    );
+    assert_eq!(finish(41)?.last(), Some(&b'\n'));
+    Ok(())
 }
 pub fn render_markdown(
     profile: Profile,
@@ -931,13 +1341,7 @@ pub fn render_markdown(
         profile,
         Profile::CommonMark | Profile::YamlFrontmatter | Profile::TomlFrontmatter
     ) {
-        return markdown::Document::parse_with_cancel(
-            bytes,
-            profile.frontmatter(),
-            limits,
-            cancel,
-        )?
-        .render_html(limits, cancel);
+        return markdown::render_html(bytes, profile.frontmatter(), limits, cancel);
     }
     let _ = (bytes, limits, cancel);
     Err(source::unsupported(
@@ -952,9 +1356,44 @@ pub fn render_markdown(
 fn core_profile_catalog_is_frozen() {
     assert_eq!(
         regen_core::sha256(regen_core::PROFILES_BYTES),
-        "64bf6137bb749ea8e5d2aad267b6bf2b2eed160b84b0d6210eef3f2db5af614c",
+        "fe32712ee3658fa80e33e1cd3568a787f57cb28d25c51737773f7e281fc14fe7",
         "Bind a separate profile document for a new format instead of editing the core catalog."
     );
+    #[cfg(feature = "reqif")]
+    {
+        let boundary = check_packed_profile_boundary();
+        assert!(boundary.is_ok(), "{boundary:?}");
+    }
+}
+
+#[cfg(all(test, feature = "reqif"))]
+fn check_packed_profile_boundary() -> Result<()> {
+    // The same XML passes the frozen document profile only after removing its exchange container.
+    use std::io::Cursor;
+    let limits = Limits::bounded();
+    let xml: &[u8] = br#"<REQ-IF xmlns="http://www.omg.org/spec/ReqIF/20110401/reqif.xsd"><THE-HEADER><REQ-IF-HEADER IDENTIFIER="h"><CREATION-TIME>2026-01-01T00:00:00Z</CREATION-TIME><REQ-IF-TOOL-ID>t</REQ-IF-TOOL-ID><REQ-IF-VERSION>1.0</REQ-IF-VERSION><SOURCE-TOOL-ID>s</SOURCE-TOOL-ID><TITLE>T</TITLE></REQ-IF-HEADER></THE-HEADER><CORE-CONTENT><REQ-IF-CONTENT/></CORE-CONTENT></REQ-IF>"#;
+    let cancel = &regen_core::NeverCancel;
+    let (packed, _) =
+        reqifz::pack::<_, Cursor<&[u8]>>(Vec::new(), None, "minimal.reqif", xml, cancel)?;
+    assert!(
+        check(
+            Profile::Reqif,
+            &packed,
+            &Context::default(),
+            &limits,
+            cancel
+        )
+        .is_err()
+    );
+    let document = reqifz::Reqifz::open(Cursor::new(packed), &limits, cancel)?
+        .read_document(&limits, cancel)?;
+    check(
+        Profile::Reqif,
+        &document,
+        &Context::default(),
+        &limits,
+        cancel,
+    )
 }
 
 #[cfg(all(test, not(feature = "csv")))]
@@ -1006,6 +1445,159 @@ mod document_profile_tests {
                 }
             }
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod conversion_contract_tests {
+    /// A route without a dump binds the common contract, unchanged by the dump formats; the
+    /// dump contract names every dump conversion, in every build.
+    #[test]
+    fn only_dump_routes_bind_the_dump_contract() {
+        use super::Profile;
+        assert_eq!(
+            super::conversion_contract(Profile::Json, Profile::Toml),
+            (
+                "urn:regen:formats:conversion:1",
+                super::CONVERSION_SCHEMA_BYTES
+            )
+        );
+        assert!(super::sql_conversion_named("sql-to-json-rows"));
+        assert!(!super::sql_conversion_named("same-profile"));
+        assert!(!super::sql_conversion_named("json-to-toml-checked"));
+        assert!(
+            !super::CONVERSION_SCHEMA_BYTES
+                .windows(b"sql-".len())
+                .any(|w| w == b"sql-")
+        );
+        assert!(super::SQL_CONVERSION_SCHEMA_BYTES.starts_with(b"{"));
+    }
+}
+
+#[test]
+fn shared_and_flat_moves_agree_without_losing_distinct_endpoints()
+-> std::result::Result<(), &'static str> {
+    let sink = Exclusions::default();
+    let prefix = std::sync::Arc::new("/links/type".to_owned());
+    let item = std::sync::Arc::new("source".to_owned());
+    for (tail, rule) in [("one", 3), ("two", 3), ("one", 4)] {
+        let target = Destination {
+            prefix: prefix.clone(),
+            item: Some(item.clone()),
+            tail: Some(tail.to_owned()),
+        };
+        sink.moved
+            .borrow_mut()
+            .push(("/cell".to_owned(), target, rule));
+    }
+    let flat = Destination::from("/links/type/source/one".to_owned());
+    sink.moved.borrow_mut().push(("/cell".to_owned(), flat, 3));
+    let moves = sink.take_moved();
+    let entries = moves.get("/cell").ok_or("lost cell")?;
+    assert_eq!(
+        entries
+            .iter()
+            .map(|(path, rule)| (path.pointer().into_owned(), *rule))
+            .collect::<Vec<_>>(),
+        [
+            ("/links/type/source/one".to_owned(), 3),
+            ("/links/type/source/two".to_owned(), 3),
+            ("/links/type/source/one".to_owned(), 4)
+        ]
+    );
+    Ok(())
+}
+
+#[cfg(all(test, feature = "json"))]
+#[test]
+fn direct_json_normalization_rejects_duplicate_members() {
+    let result = convert_plain(
+        "same-profile",
+        Profile::Json,
+        Profile::Json,
+        br#"{"x":0,"x":1}"#,
+        &Context::default(),
+        &Limits::bounded(),
+        &regen_core::NeverCancel,
+        true,
+    );
+    assert!(matches!(result, Err(error) if error.code == "duplicate_key"));
+}
+
+#[cfg(all(test, feature = "jsonl"))]
+mod streaming_tests {
+    use super::*;
+    use regen_core::NeverCancel;
+
+    #[test]
+    fn streams_past_total_byte_and_unit_ceilings() -> Result<()> {
+        let route =
+            StreamingConversion::select("jsonl-to-json-checked", Profile::Jsonl, Profile::Json)
+                .ok_or_else(|| Error::missing("JSON Lines to JSON route"))?;
+        let limits = Limits {
+            stream_bytes: 1,
+            input_resource_bytes: 1,
+            output_bytes: 1,
+            spool_bytes: 1,
+            units: 1,
+            ..Limits::bounded()
+        };
+        let mut output = Vec::new();
+        route.convert(
+            b"0\n1\n2\n".as_slice(),
+            &mut output,
+            true,
+            &limits,
+            &NeverCancel,
+        )?;
+        assert_eq!(output, b"[0,1,2]\n");
+        Ok(())
+    }
+
+    #[test]
+    fn json_array_admits_each_record_at_its_output_depth() -> Result<()> {
+        let route =
+            StreamingConversion::select("jsonl-to-json-checked", Profile::Jsonl, Profile::Json)
+                .ok_or_else(|| Error::missing("JSON Lines to JSON route"))?;
+        let limits = Limits {
+            depth: 1,
+            ..Limits::bounded()
+        };
+        let mut output = Vec::new();
+        route.convert(
+            b"[]\n\"[{}]\"\n".as_slice(),
+            &mut output,
+            false,
+            &limits,
+            &NeverCancel,
+        )?;
+        assert_eq!(output, b"[[],\"[{}]\"]");
+        let Err(error) = route.convert(
+            b"[0]\n".as_slice(),
+            std::io::sink(),
+            false,
+            &limits,
+            &NeverCancel,
+        ) else {
+            return Err(Error::missing("a JSON array output depth refusal"));
+        };
+        assert_eq!(error.phase, DiagnosticPhase::Output);
+        let refusal = source::take_refusal().ok_or_else(|| Error::missing("output depth limit"))?;
+        assert_eq!(
+            (refusal.limit, refusal.observed, refusal.allowed),
+            ("depth", 2, 1)
+        );
+        let Err(error) = route.convert(
+            b"[0]\n{\n".as_slice(),
+            std::io::sink(),
+            false,
+            &limits,
+            &NeverCancel,
+        ) else {
+            return Err(Error::missing("a malformed last record refusal"));
+        };
+        assert_eq!(error.disposition, Disposition::InvalidInput);
         Ok(())
     }
 }

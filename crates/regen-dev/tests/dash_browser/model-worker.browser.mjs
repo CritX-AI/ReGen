@@ -11,7 +11,7 @@ async function rejects(promise, code) {
 export async function workerBoundaries(observed, input, expected, options) {
   const profile = capacityProfile(options.capacityProfile);
   bytesView(expected, profile.bundle_bytes);
-  const results = [], open = (o = observed) => ModelWorker.openObserved(o.identityBytes, o.identityArtifact, o.observations, options);
+  const results = [], open = (o = observed) => ModelWorker.open(o.identity, o.observations, options);
   let worker = await open();
   try {
     const controller = new AbortController();
@@ -48,7 +48,7 @@ export async function workerBoundaries(observed, input, expected, options) {
       assert(!worker.actionEligible, 'failed worker remained eligible');
       assertThrows(() => worker.call(2, bundle), 'failed operation replayed');
       results.push({ name: `worker-${kind}-terminate-no-replay`, elapsed: performance.now() - started,
-        deadline_ms: profile.deadline_ms, eligible: worker.actionEligible });
+        deadline_ms: 5000, eligible: worker.actionEligible });
     } finally { worker.close(); }
   }
   // Recovery is a new independent call on the same admitted real Rust module, never replay.

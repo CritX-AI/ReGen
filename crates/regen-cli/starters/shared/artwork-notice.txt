@@ -1,4 +1,4 @@
-ReGen 2.0
+ReGen
 ReGen code and documentation are licensed under Apache-2.0.
 The licensor and sole copyright owner of the first-party work is Jan Toennemann <jt@critx.ai>.
 
@@ -11,9 +11,5 @@ not imply affiliation with or endorsement by the rights holder. Reusing or
 modifying the marks outside their authorized use requires that holder’s written
 permission.
 
-The starters embed these third-party fonts under the SIL Open Font License 1.1:
-Space Grotesk, Copyright 2020 The Space Grotesk Project Authors
-(https://github.com/floriankarsten/space-grotesk);
-Manrope, Copyright 2018 The Manrope Project Authors
-(https://github.com/googlefonts/manrope);
-IBM Plex Mono, Copyright 2017 IBM Corp., Reserved Font Name "Plex".
+The starters embed IBM Plex Sans, Copyright 2017 IBM Corp., Reserved Font Name "Plex",
+under the SIL Open Font License 1.1.

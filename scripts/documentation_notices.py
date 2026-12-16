@@ -140,16 +140,16 @@ def collect_licenses(destination, target, *, environment, selected_only=False, c
         if selected_only and (package["name"], package["version"]) not in active:
             continue
         local = package["source"] is None
-        if local:
-            Path(package["manifest_path"]).resolve().relative_to(ROOT.resolve())
-        elif package["source"] not in {"registry+https://github.com/rust-lang/crates.io-index", "sparse+https://index.crates.io/"}:
+        local_path = Path(package["manifest_path"]).resolve().relative_to(ROOT.resolve()) if local else None
+        vendored = local and local_path.is_relative_to("vendor")
+        if not local and package["source"] not in {"registry+https://github.com/rust-lang/crates.io-index", "sparse+https://index.crates.io/"}:
             raise RuntimeError(f"non-public-registry dependency needs explicit release review: {package['name']}")
         identity = f"{package['name']}-{package['version']}"
         if identity in identities:
             raise RuntimeError(f"ambiguous dependency identity: {identity}")
         identities.add(identity)
         extra = supplemental.get((package["name"], package["version"]))
-        if local and package["id"] in metadata["workspace_members"]:
+        if local and not vendored:
             original = notices(Path(package["manifest_path"]).parent, require_license=False)
             original.extend((f"workspace/{name}", (ROOT / name).read_bytes()) for name in ("LICENSE", "NOTICE"))
         else:
@@ -159,11 +159,20 @@ def collect_licenses(destination, target, *, environment, selected_only=False, c
         if extra is not None:
             original.extend(supplemental_notices(package, extra, ROOT))
         paths = copy_notices(destination / "crates" / identity, original)
+        if local and package.get("publish") == []:
+            if vendored:
+                source = "vendored fork"
+            elif "tests" in local_path.parts[:-1]:
+                source = "workspace test package"
+            else:
+                source = "workspace helper package"
+        else:
+            source = f"https://crates.io/crates/{package['name']}/{package['version']}"
         packages.append({
             "name": package["name"],
             "version": package["version"],
             "license": package.get("license"),
-            "source": "workspace test package" if package.get("publish") == [] else f"https://crates.io/crates/{package['name']}/{package['version']}",
+            "source": source,
             "selected_cli_dependency": (package["name"], package["version"]) in active,
             "activated_features": active.get((package["name"], package["version"]), []),
             "notices": [f"crates/{identity}/{path}" for path in paths],

@@ -127,6 +127,11 @@ pub trait TokenSink {
     /// Process a token.
     fn process_token(&self, token: Token, line_number: u64) -> TokenSinkResult<Self::Handle>;
 
+    /// Whether this sink already joins adjacent character tokens in its current state.
+    fn coalesces_character_tokens(&self) -> bool {
+        false
+    }
+
     /// ReGen observation hook before an actual tokenizer step. Returning false
     /// suspends processing; the embedding must handle its latched cancellation
     /// or budget error rather than resume or certify a partial parse.

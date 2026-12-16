@@ -1,19 +1,108 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Optional maintained Hyper HTTP/1 parser, Tokio transport, Axum bodies.
 //! No TLS, H2, proxy trust, browser build dispatch or filesystem router.
-use crate::{Response, View, watch::Cancel};
+use crate::{Response, ServedFile, View, watch::Cancel};
 use axum::{
     body::{Body, Bytes},
     http::{Request, Response as HttpResponse, header},
 };
-use hyper::{body::Incoming, server::conn::http1, service::service_fn};
+use hyper::{
+    body::{Frame, Incoming, SizeHint},
+    server::conn::http1,
+    service::service_fn,
+};
 use regen_core::{Cancellation, Error, Result};
-use std::{convert::Infallible, net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    convert::Infallible,
+    net::SocketAddr,
+    pin::Pin,
+    task::{Context, Poll},
+    time::Duration,
+};
+
+/// The bytes of an installed file, read in bounded chunks as the client takes them.
+struct FileBody {
+    file: ServedFile,
+    remaining: u64,
+}
+const FILE_CHUNK: u64 = 64 * 1024;
+impl hyper::body::Body for FileBody {
+    type Data = Bytes;
+    type Error = std::io::Error;
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+    ) -> Poll<Option<std::result::Result<Frame<Bytes>, std::io::Error>>> {
+        let this = self.get_mut();
+        if this.remaining == 0 {
+            return Poll::Ready(None);
+        }
+        let size = usize::try_from(this.remaining.min(FILE_CHUNK)).unwrap_or(64 * 1024);
+        let mut chunk = vec![0; size];
+        if let Err(error) = this.file.read_exact_at(this.file.offset, &mut chunk) {
+            this.remaining = 0;
+            return Poll::Ready(Some(Err(error)));
+        }
+        this.remaining -= size as u64;
+        this.file.offset += size as u64;
+        Poll::Ready(Some(Ok(Frame::data(Bytes::from(chunk)))))
+    }
+    fn is_end_stream(&self) -> bool {
+        self.remaining == 0
+    }
+    fn size_hint(&self) -> SizeHint {
+        SizeHint::with_exact(self.remaining)
+    }
+}
+/// One `bytes=` range of a file of `total` bytes: `Some(Ok((first, last)))` to send,
+/// `Some(Err(()))` when it cannot be satisfied, `None` to send the whole file
+/// (no header, another unit, several ranges or a spelling this does not read).
+fn byte_range(header: Option<&str>, total: u64) -> Option<std::result::Result<(u64, u64), ()>> {
+    let spec = header?.strip_prefix("bytes=")?.trim();
+    if spec.contains(',') {
+        return None;
+    }
+    let (first, last) = spec.split_once('-')?;
+    let number = |text: &str| -> Option<u64> {
+        (!text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| text.parse().ok())
+            .flatten()
+    };
+    let range = match (first.trim(), last.trim()) {
+        ("", suffix) => {
+            let suffix = number(suffix)?;
+            if suffix == 0 || total == 0 {
+                return Some(Err(()));
+            }
+            (total.saturating_sub(suffix), total - 1)
+        }
+        (first, "") => (number(first)?, total.saturating_sub(1)),
+        (first, last) => {
+            let (first, last) = (number(first)?, number(last)?);
+            if last < first {
+                return None;
+            }
+            (first, last.min(total.saturating_sub(1)))
+        }
+    };
+    if total == 0 || range.0 >= total {
+        return Some(Err(()));
+    }
+    Some(Ok(range))
+}
 use tokio::{net::TcpListener, task::JoinSet};
 
 /// Routing only; all transports share the same native Host/Origin/body guards.
 pub trait Responder: Clone + Send + Sync + 'static {
     fn respond(&self, method: &str, path: &str) -> Result<Response>;
+    /// Only top-level browser GET navigations can offer a live preview instead
+    /// of an expired snapshot. Subresources and programmatic reads stay exact.
+    ///
+    /// # Errors
+    /// Returns the underlying read or inventory verification error.
+    fn document(&self, path: &str) -> Result<(Response, Option<String>)> {
+        Ok((self.respond("GET", path)?, None))
+    }
 }
 impl Responder for View {
     fn respond(&self, method: &str, path: &str) -> Result<Response> {
@@ -35,8 +124,8 @@ impl Config {
         self.address.to_string()
     }
 }
-fn wire(response: Response) -> HttpResponse<Body> {
-    let mut result = HttpResponse::new(Body::from(Bytes::from_owner(response.body)));
+fn wire(response: Response, head: bool) -> HttpResponse<Body> {
+    let mut result = HttpResponse::new(());
     *result.status_mut() = axum::http::StatusCode::from_u16(response.status)
         .unwrap_or(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
     let headers = result.headers_mut();
@@ -68,7 +157,38 @@ fn wire(response: Response) -> HttpResponse<Body> {
     if response.status == 405 {
         headers.insert(header::ALLOW, header::HeaderValue::from_static("GET, HEAD"));
     }
-    result
+    if let Some(file) = &response.file {
+        headers.insert(
+            header::ACCEPT_RANGES,
+            header::HeaderValue::from_static("bytes"),
+        );
+        let range = match response.status {
+            206 => Some(format!(
+                "bytes {}-{}/{}",
+                file.offset,
+                file.offset + response.length.saturating_sub(1),
+                file.total
+            )),
+            416 => Some(format!("bytes */{}", file.total)),
+            _ => None,
+        };
+        if let Some(value) = range.and_then(|range| range.parse().ok()) {
+            headers.insert(header::CONTENT_RANGE, value);
+        }
+    }
+    // HEAD carries the same headers as GET, without constructing its body.
+    result.map(|()| {
+        if head {
+            return Body::empty();
+        }
+        match response.file {
+            Some(file) if matches!(response.status, 200 | 206) => Body::new(FileBody {
+                file,
+                remaining: response.length,
+            }),
+            _ => Body::from(Bytes::from_owner(response.body)),
+        }
+    })
 }
 fn route<R: Responder>(
     view: &R,
@@ -76,12 +196,7 @@ fn route<R: Responder>(
     request: Request<Incoming>,
 ) -> HttpResponse<Body> {
     let head = request.method() == axum::http::Method::HEAD;
-    let wire = |mut response: Response| {
-        if head {
-            response.body = Arc::from([]);
-        }
-        wire(response)
-    };
+    let wire = |response| wire(response, head);
     let headers = request.headers();
     let valid_host = headers.get_all(header::HOST).iter().count() == 1
         && headers.get(header::HOST).and_then(|h| h.to_str().ok()) == Some(authority);
@@ -111,8 +226,54 @@ fn route<R: Responder>(
     if has_body {
         return wire(Response::error(413, "Request body not allowed"));
     }
-    match view.respond(request.method().as_str(), request.uri().path()) {
-        Ok(response) => wire(response),
+    let path = request.uri().path();
+    let navigation = !head
+        && headers
+            .get("sec-fetch-dest")
+            .is_some_and(|v| v == "document")
+        && headers
+            .get("sec-fetch-mode")
+            .is_some_and(|v| v == "navigate");
+    let result = if navigation {
+        view.document(path)
+    } else {
+        view.respond(request.method().as_str(), path)
+            .map(|response| (response, None))
+    };
+    match result {
+        Ok((response, Some(location))) => {
+            let Ok(value) = location.parse() else {
+                return wire(Response::error(503, "View unavailable"));
+            };
+            let mut result = wire(response);
+            result.headers_mut().insert(header::LOCATION, value);
+            result
+        }
+        Ok((mut response, None)) => {
+            // A file from the installation honours one byte range, as a
+            // browser asks for one to seek in a video.
+            if response.status == 200
+                && let Some(file) = response.file.as_mut()
+            {
+                let header = request
+                    .headers()
+                    .get(header::RANGE)
+                    .and_then(|v| v.to_str().ok());
+                match byte_range(header, file.total) {
+                    Some(Ok((first, last))) => {
+                        response.status = 206;
+                        file.offset = first;
+                        response.length = last - first + 1;
+                    }
+                    Some(Err(())) => {
+                        response.status = 416;
+                        response.length = 0;
+                    }
+                    None => {}
+                }
+            }
+            wire(response)
+        }
         Err(_) => wire(Response::error(503, "View unavailable")),
     }
 }

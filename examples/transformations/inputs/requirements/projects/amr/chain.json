@@ -60,7 +60,7 @@
    "metrics": "measure/export/regen-metrics.json",
    "command": [
     "mkdir -p out/measure",
-    "regen measure --from rst-needs --to reqif --input requirements.rst --output out/measure/export --destination amr.reqif --trace --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json"
+    "regen measure --from rst-needs --to reqif --input requirements.rst --output out/measure/export --destination amr.reqif --trace --evidence complete --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json"
    ],
    "needs_config": "ubproject-toml",
    "mapping": "mapping-json",
@@ -74,7 +74,7 @@
    "metrics": "measure/import/regen-metrics.json",
    "command": [
     "mkdir -p out/measure",
-    "regen measure --from reqif --to rst-needs --input amr.reqif --output out/measure/import --destination requirements.returned.rst --trace --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json",
+    "regen measure --from reqif --to rst-needs --input amr.reqif --output out/measure/import --destination requirements.returned.rst --trace --evidence complete --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json",
     "regen convert --from rst-needs --to json --input requirements.returned.rst --output out/measure/import-read-back --destination requirements.returned.rst.json --needs-config ubproject.toml"
    ],
    "needs_config": "ubproject-toml",
@@ -90,7 +90,7 @@
    "metrics": "measure/model/regen-metrics.json",
    "command": [
     "mkdir -p out/measure",
-    "regen measure --from reqif --to sysml --input amr.reqif --output out/measure/model --destination motion-gate.sysml --trace --mapping mapping.json --loss loss.json"
+    "regen measure --from reqif --to sysml --input amr.reqif --output out/measure/model --destination motion-gate.sysml --trace --evidence complete --mapping mapping.json --loss loss.json"
    ],
    "mapping": "mapping-json",
    "loss": "loss-json"

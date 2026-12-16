@@ -1,0 +1,8 @@
+{
+  "format": "critx.assurance-set/1",
+  "root": "system",
+  "cases": [
+    {"id":"sensor","key":"sensor/case.json","byte_len":1482,"sha256":"bd76ada762aeea490a97e505b555fc7fc0171f4e8bed5d9352f628e37bfbb04e"},
+    {"id":"system","key":"system/case.json","byte_len":1227,"sha256":"7186fd9f0a323b5da873d9a0c344bd2e610ef2400b0499e979b7f303c37f54fd"}
+  ]
+}

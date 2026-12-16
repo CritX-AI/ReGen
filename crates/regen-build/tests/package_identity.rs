@@ -320,7 +320,7 @@ fn registry_checks_observed_package_against_descriptor_and_its_own_stream_ceilin
         let provider = Provider(descriptor);
         let identity = ExecutionIdentity {
             adapter_id: "regen-build",
-            version: "2.0.0",
+            version: env!("CARGO_PKG_VERSION"),
             package: &package,
             descriptor: &descriptor_bytes,
             runtime_closure: b"trusted fixture",

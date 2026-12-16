@@ -1,9 +1,113 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::{
-    json::{Decimal, Document, Kind, Node, Value},
+    json::{Decimal, Document, Kind, Node},
     source::*,
 };
 use regen_core::{Cancellation, Error, Result, contracts::*};
+
+/// A deterministic 64-bit fingerprint of a decoded member name: equal names have equal fingerprints, and a
+/// match is always confirmed by comparing the names themselves.
+pub(crate) fn fingerprint(key: &str) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64 ^ key.len() as u64;
+    let (words, rest) = key.as_bytes().as_chunks::<8>();
+    for word in words {
+        let word = u64::from_le_bytes(*word);
+        hash = (hash ^ word)
+            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            .rotate_left(29);
+    }
+    for byte in rest {
+        hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash ^ (hash >> 32)
+}
+/// A fingerprint is already a hash: the key set uses it as it is.
+#[derive(Default)]
+struct Fingerprint(u64);
+impl std::hash::Hasher for Fingerprint {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = self.0.rotate_left(8) ^ u64::from(*byte);
+        }
+    }
+    fn write_u64(&mut self, value: u64) {
+        self.0 = value;
+    }
+}
+type Prints = std::collections::HashSet<u64, std::hash::BuildHasherDefault<Fingerprint>>;
+/// An object's or mapping's member names are compared one by one up to this many; above it, by fingerprint.
+pub(crate) const LINEAR_KEYS: usize = 16;
+/// The bytes a fingerprint set is charged with per slot of its capacity: a fingerprint and a control byte
+/// per bucket at the set's largest bucket count for that capacity, rounded up.
+const PRINT_SLOT_BYTES: usize = 24;
+/// The member names of one open object or mapping, for the duplicate check: none are indexed while a
+/// linear comparison is cheap, then their fingerprints are kept in a set charged to the budget as it grows.
+#[derive(Default)]
+pub(crate) struct KeyIndex {
+    prints: Option<Prints>,
+    bytes: usize,
+}
+impl KeyIndex {
+    /// Whether `name`'s fingerprint was the fingerprint of an earlier name, or `None` while the names are
+    /// not indexed and the caller compares them itself. An indexed fingerprint is kept.
+    pub(crate) fn seen(
+        &mut self,
+        name: &str,
+        budget: &mut Budget<'_>,
+        what: &'static str,
+    ) -> Result<Option<bool>> {
+        let Some(prints) = &mut self.prints else {
+            return Ok(None);
+        };
+        if prints.len() == prints.capacity() {
+            let capacity = prints.capacity().saturating_mul(2);
+            let bytes = capacity.saturating_mul(PRINT_SLOT_BYTES);
+            budget.charge_named(bytes, what)?;
+            prints
+                .try_reserve(capacity - prints.len())
+                .map_err(|error| allocation(&error, what))?;
+            budget.release(self.bytes);
+            self.bytes = bytes;
+        }
+        Ok(Some(!prints.insert(fingerprint(name))))
+    }
+    /// Whether `count` names are more than a linear comparison should go through and are not indexed yet.
+    pub(crate) fn full(&self, count: usize) -> bool {
+        self.prints.is_none() && count > LINEAR_KEYS
+    }
+    /// Index the fingerprints of the `count` names so far.
+    pub(crate) fn index<'n>(
+        &mut self,
+        count: usize,
+        names: impl IntoIterator<Item = &'n str>,
+        budget: &mut Budget<'_>,
+        what: &'static str,
+    ) -> Result<()> {
+        let capacity = count.saturating_mul(2).max(4 * LINEAR_KEYS);
+        let bytes = capacity.saturating_mul(PRINT_SLOT_BYTES);
+        budget.charge_named(bytes, what)?;
+        let mut set = Prints::default();
+        set.try_reserve(capacity)
+            .map_err(|error| allocation(&error, what))?;
+        set.extend(names.into_iter().map(fingerprint));
+        budget.release(self.bytes);
+        self.bytes = bytes;
+        self.prints = Some(set);
+        Ok(())
+    }
+    /// Return the set's charge once the object or mapping is complete.
+    pub(crate) fn release(self, budget: &mut Budget<'_>) {
+        budget.release(self.bytes);
+    }
+}
+/// An allocation the system refused, as a limit in the reader's own words.
+pub(crate) fn allocation(error: &std::collections::TryReserveError, what: &'static str) -> Error {
+    let _ = error;
+    Error::limit(what)
+}
 
 pub fn inventory<F: FnMut(&UnitRef<'_>) -> Result<()>>(
     document: &Document<'_>,
@@ -273,15 +377,10 @@ pub fn compare(
     }
     nodes(a.root(), b.root(), policy, cancel)
 }
+/// Write the native spelling without building a tree, charging output and parser storage together.
 pub fn serialize(bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) -> Result<Vec<u8>> {
-    let document = Document::parse_with_cancel(bytes, limits, cancel)?;
     let mut out = Vec::new();
-    Value::Source(document.root()).write_json(
-        &mut out,
-        limits
-            .output_bytes
-            .min(limits.memory_bytes.saturating_sub(document.storage_bytes())),
-    )?;
+    crate::json::stream(bytes, limits, cancel, Some(&mut out), limits.output_bytes)?;
     check_cancel(cancel)?;
     Ok(out)
 }

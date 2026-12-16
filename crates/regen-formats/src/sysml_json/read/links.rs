@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use super::{Graph, Link, Residue, Spanned, member, meta};
+use super::{Graph, Link, Member, Residue, Spanned, member, meta};
 use regen_core::{Cancellation, Result};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -244,7 +244,17 @@ pub(super) fn read(
             let (Some(a), Some(b)) = (ids.get(&a), ids.get(&b)) else {
                 return Err(unsupported_link(n));
             };
-            charge((a.value.len() + b.value.len()) as u64 + 192)?;
+            // Link slots, including vector growth and the stable sort's scratch,
+            // the duplicate index, both identifiers and any connection residue.
+            charge(
+                (4 * size_of::<Link>()
+                    + a.value.len()
+                    + b.value.len()
+                    + 2 * k.len()
+                    + 192
+                    + usize::from(same) * (size_of::<Member>() + "same_connection".len()))
+                    as u64,
+            )?;
             if !seen.insert((k.to_owned(), &a.value, &b.value)) {
                 return Err(member(n, "supply distinct links of each type"));
             }

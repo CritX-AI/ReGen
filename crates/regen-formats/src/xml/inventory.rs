@@ -36,7 +36,7 @@ pub(super) struct Misc<'a> {
     pub(super) kind: &'static str,
     pub(super) key: String,
     value: std::borrow::Cow<'a, str>,
-    span: Range<usize>,
+    pub(super) span: Range<usize>,
 }
 
 impl<'a> Document<'a> {

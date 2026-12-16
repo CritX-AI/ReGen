@@ -1,21 +1,21 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# regen-cli
+# `regen-cli`
 
-ReGen converts documents between formats and records what each conversion
-carried over or left out. Install the **`regen`** executable with Rust 1.100.0
-or later and a native linker:
+Install `regen` to convert a file, build a site or render a report offline.
+Use Rust 1.100.0 or later and a native linker:
 
 ```sh
 cargo install --locked regen-cli
 regen --version
 ```
 
-`--locked` uses the dependency versions this release was built and tested with.
-For ReqIF, Sphinx-Needs and SysML v2, use `cargo install --locked regen-cli --features reqif,rst,sysml-json`.
-For XML trees and XHTML, add `--features xhtml` (or `xml` for XML/JSON only). The reader does not fetch or apply a DTD.
-The [ReGen guide](https://regen.critx.ai/guide/start/) has worked conversions and reports.
-
+`--locked` selects the dependency versions in the package lockfile.
 Without a compiler, [install the full executable with cargo-binstall or run the container](https://regen.critx.ai/guide/start/#install-a-prebuilt-executable).
+
+For ReqIF, Sphinx-Needs and SysML v2, use `cargo install --locked regen-cli --features reqif,rst,sysml-json`.
+For XML trees and XHTML, add `--features xhtml` (or `xml` for XML/JSON only).
+The reader does not fetch or apply a DTD. The
+[ReGen guide](https://regen.critx.ai/guide/start/) has worked conversions and reports.
 
 ## Start a local project
 
@@ -25,11 +25,9 @@ regen run --root my-site
 regen preview --root my-site
 ```
 
-Use `--kind report` for a report project. `init` needs a new directory under an
-existing parent; the executable includes its templates, content and styles.
-Install with `--no-default-features` for the minimal JSON tool. This leaves out
-sites, reports, guide tools, YAML, TOML, JSON Lines, the Markdown formats,
-`requirement-set`, `map` and `regen mcp`.
+Choose a new directory under an existing parent for `init`. The executable
+includes the templates, content and styles. Use `--kind report` for a report
+project. Open the loopback URL printed by `preview` and press Enter to stop.
 
 ## Work on the guide
 
@@ -47,31 +45,30 @@ regen docs-dev --source-root /path/to/ReGen \
   --output /tmp/new-guide-development --session guide-editing
 ```
 
-These native services print one `regen.service-ready/1` JSON line with actual
-loopback URL/status/entrypoints and private catalog path. Enter stops; EOF does
-not. `inspect` serves only the complete byte-bound inventory, not directories.
-`docs-dev` watches the source-owned guide selection and original MD/templates/
-assets, keeps labelled last-good generations on bad edits, and publishes the
-private `editor-session.json` outside HTTP routes.
-Attach the private catalog explicitly in the trusted editor; Markdown navigation
-opens the original whole document, while precise template navigation stays precise.
-No API/source-archive release build, Python server, shell builder or HTML patch is
-part of this edit loop. See [documentation](https://regen.critx.ai/guide/agent-documentation/#development-service)
-for advanced explicit roots, finite limits, unavailable profiles and build checks.
+Open the loopback URL in the `regen.service-ready/1` line. Press Enter to stop;
+closing standard input alone leaves the service running. `inspect` serves only
+files in the selected inventory. `docs-dev` keeps the last good pages when a
+save fails.
+
+For source navigation, start `docs-dev` with `--evidence complete`. It keeps
+`editor-session.json` and source maps outside the served tree. The editor
+opens a Markdown file or the precise source span in a template. See
+[documentation](https://regen.critx.ai/guide/agent-documentation/#development-service)
+for explicit roots, limits, unavailable profiles and build checks.
 
 ## Project manifests
 
-`run` and `preview` read only `ROOT/regen.project.json`, or the exact root-relative
-file selected with `--project`. ROOT defaults to the operator's current directory,
-not a parent discovered by search. All physical bindings are relative to ROOT,
-even when the selected manifest lives in a subdirectory. No dotenv, executable,
-provider, network or authority settings are admitted.
+`run` and `preview` read `ROOT/regen.project.json` unless you select another
+root-relative file with `--project`. ROOT defaults to the current directory;
+neither command searches parent directories. File paths stay relative to ROOT
+even when the manifest is in a subdirectory. The manifest accepts no dotenv,
+executable, provider, network or authority settings.
 
-The bounded 64 KiB versioned manifest is a duplicate-free, closed object:
+Use a JSON object of at most 1 MiB with unique keys:
 
 ```json
 {
-  "format": "regen.project/1",
+  "format": "regen.project/2",
   "kind": "document",
   "config": null,
   "input": "report.json",
@@ -81,40 +78,51 @@ The bounded 64 KiB versioned manifest is a duplicate-free, closed object:
 }
 ```
 
-Exactly these seven members are required. `kind` is `site`, `document` or `guide`.
-A site binds its unchanged native `regen.site-config/1` file with `config` and
-requires null `input`/`template`; a document binds input/template and requires
-null `config`. `resources` binds at most 128 explicit logical resource names to
-physical root-relative files. Site resources not overridden there remain relative
-to the site config's parent. Native schemas, namespaces, escaping and trust rules
-are unchanged. Symlink/escaping sources, unknown or duplicate controls and
-source/output overlaps reject before mutation. Exclusive physical root custody
-remains required; see the native host capture limitations.
+All seven members are required, including those set to null. Set `kind` first;
+it determines which files to supply:
 
-For a `guide`, set `config` to the `regen.guide-selection/1` file, `input` to null,
-`template` to the text edition’s Tera template, and `resources` to its named original
-JSON files. The template reads them as `shared.NAME`; an include that names the
-same file reads the same captured bytes. `regen run --root .` installs the selected
-chapters, packaged page shell and `agents/all.txt` under `output`. It starts no
-server. The neutral shell uses system fonts and carries no mark. Only the components
-a page selects ship; a diagram or exploration keeps ReGen's component palette and
-names Space Grotesk and Exo 2 without shipping the fonts.
+| `kind` | `config` | `input` | `template` |
+| --- | --- | --- | --- |
+| `document` | null | Document data | Document template |
+| `site` | `regen.site-config/1` file | null | null |
+| `guide` | `regen.guide-selection/1` file | null | Tera template for the text edition |
 
-For site and document projects, `preview` defaults to `127.0.0.1:0` and prints the **actual** ephemeral loopback
-URL after binding. An explicit occupied address fails; no fallback port is chosen.
-Only admitted output inventory is served, not a filesystem root. Sources and
-private sibling files are not routes. Last-good output is retained at
-`public/current`; valid site config edits refresh the declared input closure and
-routes. Bad edits keep the prior view, and install/publication uncertainty stops
-the session. Press Enter to stop; `--ticks N` bounds the session.
-Preview is read-only: it does not inject scripts or grant template trust.
+`resources` maps logical names to root-relative files, with a default limit of
+4,096 resources. Site resources not overridden here stay relative to the site
+config's parent. Native schemas, namespaces, escaping and trust rules apply.
+Keep exclusive control of the physical root; see the native host capture
+limitations. Symlinks, sources outside the root, unknown or duplicate controls
+and overlapping source and output paths cause rejection before any write.
 
-The exact project manifest is frozen for the preview launch. Restart after
-changing the root, output, kind, input/config/template path or `resources`
-mapping. Editing the manifest in place refuses new generations with
-`project_settings_changed` rather than adopting new launch settings. Restore
-the original bytes or restart explicitly; selected content/template/style
-edits and site-config source/route updates remain supported during the launch.
+A `regen.project/2` project can also set `evidence`, `libraries`, `shell` and
+`limits`. Bind an external component library with `--library ui=PATH` and
+override one budget with `--limit KEY=VALUE`.
+
+For a guide, name the original JSON files in `resources`. The template reads
+them as `shared.NAME`; an include naming the same file reads the same captured
+bytes. `regen run --root .` installs the selected chapters, packaged page shell
+and `agents/all.txt` under `output` without starting a server. The neutral
+shell uses system fonts and carries no mark. Only selected components ship.
+Diagrams and explorations keep ReGen's component palette and name Space Grotesk
+and Exo 2 without shipping the fonts.
+
+### Preview a site or document
+
+`preview` defaults to `127.0.0.1:0` and prints the assigned loopback URL after
+binding. If you request an occupied address, the command fails without choosing
+another port. The read-only preview serves only the admitted output inventory;
+sources and private sibling files have no routes. It neither injects scripts
+nor grants template trust. Press Enter to stop or bound the session with `--ticks N`.
+
+Edit content, templates and styles while the preview runs. Valid site config
+edits update the declared sources and routes. A bad edit leaves the previous
+view at `public/current`; uncertainty during installation or publication stops
+the session.
+
+The preview freezes the exact project manifest at launch. An in-place change
+blocks new generations with `project_settings_changed`. Restore the original
+bytes or restart to change the root, output, kind, input/config/template path
+or `resources` mapping.
 
 Starter sites and reports use the ReGen animated mark through
 one package-owned presentation controller, with Pause/Play and static
@@ -130,21 +138,16 @@ artwork rights when sharing generated output.
 regen roundtrip --from json --via toml --input source.json --output reconstruction
 ```
 
-The real forward provider output feeds the real inverse provider, both using the
-existing format evaluator and staged custody. `--relation json-values` (default)
+The inverse reads the file written by the forward conversion. `--relation json-values` (default)
 compares ordered JSON values with exact numeric lexemes, normalizing only JSON
 syntax/trivia and string escape spelling. `--relation bytes` requires exact
 original/reconstructed bytes, including the native final newline. Null,
 unrepresentable values, absent format support or a failed relation refuse without
 replacing prior output.
 
-The one accepted install includes `forward.toml`, `reconstructed.json`,
-`regen-roundtrip.json`, and each stage's unchanged native inventory/dispositions/
-provenance under `forward/` and `inverse/`. The aggregate report binds both actual
-stage evaluations and selected relation. Domain validation and independent
-implementation equivalence remain explicitly unrun, not green by implication.
-Installation receipts remain separately reported by `--json`; the retained
-pre-install report never fabricates a later host outcome.
+The output contains `forward.toml`, `reconstructed.json` and `regen-roundtrip.json`.
+Use `--evidence summary` for counts and digests or `--evidence complete` for
+stage records in `regen-evidence.zip`. Read the installation outcome with `--json`.
 
 ### Reproduce the bytes with `--preformat`
 
@@ -164,14 +167,10 @@ original was spaced or escaped.
 The original file is never rewritten. Its digest stays in `input`, and the
 report's `preformat` section records the formatted output, the typed values
 the formatting stage kept, whether formatting again changes anything, and both
-relations against the original bytes. The install adds `formatted.json` and the
-formatting stage's native reports under `preformat/`. Without the option, or
+relations against the original bytes. The install adds `formatted.json`. A complete record includes the `preformat/` stage. Without the option, or
 with `--preformat none`, both relations are decided against the original
 bytes. `regen convert` has no such option: run `regen normalize` first and
 convert its result.
-
-Primary command output is short. `--json` provides native observations;
-`--help-expert` (or `help --expert`) retains the complete expert command reference.
 
 ## Measure a conversion
 
@@ -179,55 +178,63 @@ Primary command output is short. `--json` provides native observations;
 regen measure --from json --to toml --input source.json --output measured --inverse
 ```
 
-`measure` runs the checked conversion through the same evaluator and installer
-as `convert` and installs `regen-metrics.json` beside the result and its format
-records. The result line states comparable counts: values, names and
-containers carried; how many are the same value, class, place, order and
-spelling; whether the declared inverse restored the input; and how many rules
-of the conversion's table the input exercised. `--candidate FILE` measures a
-supplied output instead of running the conversion (any two formats this build
-reads, or a format it cannot read from a supplied element list with
-`--input-elements` or `--candidate-elements`; such numbers are stated as
-declared), `--reference FILE` adds
-agreement with an expected output, `--cases FILE` measures a frozen set, and
-`--trace` and `--explore` add the element trace and a self-contained page with
-the coverage explorer. `regen rules` prints the rule tables with their table
-metrics and analyses a supplied table with `--check`; `regen model` prints a
-format model. A refused input exits 3 and installs nothing, as `convert` does.
+`measure` installs `regen-metrics.json`. Use `convert` to keep the converted
+file or `--evidence complete` to retain the measured stages in a ZIP. Like
+`convert`, `measure` exits 3 on a refused input and installs nothing.
 
-The record shapes may change between releases. A metric is a development signal for the
-measured bytes and never qualification, Domain Acceptance or permission to
-publish. Every option and metric:
-[transformation metrics](https://regen.critx.ai/guide/agent-metrics/).
+Read the result line for counts of values, names and containers carried and
+how many retained their value, class, place, order or spelling. It also reports
+whether the declared inverse restored the input and how many conversion rules
+the input exercised. Check the population and selected relation before
+comparing two measurements. See [transformation metrics](https://regen.critx.ai/guide/agent-metrics/).
 
-`regen trace` prints the element trace of one transformation, or of a chain of
-up to 15 conversions named by a `regen.trace-steps/1` file, and installs
-nothing. `--detail summary` and `--select PART` print a view of the record of
-`rules`, `model`, `measure`, `trace` or `capabilities`: the summary cites the
-full record by digest. `regen capabilities` prints what this build offers
-(`regen.capabilities/1`): its formats, conversions, features, limits, and every
-operation with its command and its tool.
+| To measure or inspect | Option |
+| --- | --- |
+| A supplied output instead of running a conversion | `--candidate FILE` for any two formats this build reads |
+| A format the build cannot read | Supply `--input-elements` or `--candidate-elements`; counts from a supplied list are declared |
+| Agreement with an expected output | `--reference FILE` |
+| A frozen set | `--cases FILE` |
+| An element trace or a self-contained coverage explorer | `--trace` or `--explore`, respectively |
 
-`regen mcp [--root DIR]` (feature `mcp`, in the default build) serves the
-operations that have a tool as ten Model Context Protocol tools on stdin and
-stdout: `regen_capabilities`, `regen_convert`, `regen_rules`, `regen_model`,
-`regen_measure`, `regen_measure_set`, `regen_trace`, `regen_map`, `regen_requirement_set` and `regen_source_index`. Each returns the record
-its command prints or installs for the same bytes, or the command's refusal,
-and writes nothing; with `--root` a call may name files under that directory:
-[MCP server and adapter loop](https://regen.critx.ai/guide/agent-mcp/),
-[Commands, MCP tools and skills](https://regen.critx.ai/guide/agent-interfaces/).
+`regen trace` prints the element trace of one transformation or a chain of
+up to 15 conversions named in a `regen.trace-steps/1` file. It writes a
+companion only on request. `regen rules` prints rule tables and their metrics;
+use `--check` to analyze a supplied table. `regen model` prints a format model.
+
+## Inspect capabilities and use MCP
+
+`regen capabilities` prints the formats, conversions, features and limits of
+this build, plus each operation with its command and tool (`regen.capabilities/2`).
+Use `--detail summary` or `--select PART` to request a view of the record from
+`rules`, `model`, `measure`, `trace` or `capabilities`. A summary identifies
+the full record by digest.
+
+`regen mcp [--root DIR]` (feature `mcp`, enabled by default) serves ten Model
+Context Protocol tools on stdin and stdout: `regen_capabilities`, `regen_convert`,
+`regen_rules`, `regen_model`, `regen_measure`, `regen_measure_set`, `regen_trace`,
+`regen_map`, `regen_requirement_set` and `regen_source_index`.
+
+Each tool returns the record its command prints or installs for the same bytes,
+or the command's refusal. Tools write no files. With `--root`, a call may name
+files under that directory. See [MCP server and adapter loop](https://regen.critx.ai/guide/agent-mcp/)
+and [Commands, MCP tools and skills](https://regen.critx.ai/guide/agent-interfaces/).
 
 ## Minimal offline command
 
-From a checkout with the pinned compiler and locked dependencies already installed:
+Install with `--no-default-features` for the minimal JSON tool. This leaves out
+sites, reports, guide tools, YAML, TOML, JSON Lines, the Markdown formats,
+`requirement-set`, `map` and `regen mcp`.
+
+To build it offline, run these commands from the workspace root with the pinned
+compiler and locked dependencies already installed:
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features --bin regen
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features --bin regen
 ./target/debug/regen select --input examples/baseline/input.json \
   --pointer /records/0/number --output target/selected
 ```
 
-Run from the workspace root. `result.json` contains the ordered selection array
+`result.json` contains the ordered selection array
 `[9007199254740993]`, not an unwrapped or rounded value. `extract-text` accepts
 only a selected string and writes its exact decoded UTF-8 bytes. `--json` exposes
 full native evaluation/installation observations; ordinary output names the
@@ -252,14 +259,18 @@ All crate features and what they enable: [Feature sets and builds](https://regen
 
 ## Output and recovery
 
-Ordinary transformation commands replace the complete dedicated output directory.
-They finish only their own verified new installation receipt. Expert commands
-retain receipts, and prior/foreign/uncertain journals require explicit recovery.
-Failure before installation preserves the old output; post-effect uncertainty
-is still attention, not a success hidden behind a file's existence.
+Keep unrelated files out of the output directory. Ordinary transformations
+replace the entire directory and finish only their own verified new installation
+receipt. Expert commands retain receipts. Earlier, foreign or uncertain journals
+require explicit recovery.
 
-Use `regen --help` from the actual feature-selected binary for its full command
-surface and exit codes. The [root guide](https://github.com/CritX-AI/ReGen/blob/main/README.md#quickstart) has normal invocations;
+A failure before installation preserves the old output. If the outcome becomes
+uncertain after a write, inspect the native observations with `--json`; the
+presence of a file does not establish success.
+
+Use `regen --help` for the commands and exit codes of your build, and
+`--help-expert` (or `help --expert`) for the complete expert command reference.
+The [root guide](https://github.com/CritX-AI/ReGen/blob/main/README.md#quickstart) has normal invocations;
 [the baseline](https://regen.critx.ai/guide/agent-cli/) has expert declarations and
 the [Build checks](https://regen.critx.ai/guide/agent-qualification/#build-checks) section separates local builds from
 publication authority. The local API assembly includes this binary crate's

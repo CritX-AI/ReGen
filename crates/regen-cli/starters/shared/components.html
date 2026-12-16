@@ -1,0 +1,28 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+{% macro sequence(graph) %}
+<figure>
+  <div class="diagram-scroll" data-ledger-figure role="region" aria-label="{{ graph.caption }}">
+    <div class="diagram-track">
+      <svg xmlns="http://www.w3.org/2000/svg" width="672" height="116" viewBox="0 0 672 116" role="group" aria-label="{{ graph.caption }}">
+        <path class="edge" d="M208 58H234M436 58H462M226 52L234 58L226 64M454 52L462 58L454 64"/>
+        {% for node in graph.nodes %}
+        <a href="#{{ node.id }}" aria-label="{{ node.name }}: {{ node.note }}">
+          {% if loop.first %}<rect x="8" y="10" width="200" height="96" rx="8"/>{% elif loop.last %}<rect x="464" y="10" width="200" height="96" rx="8"/>{% else %}<rect x="236" y="10" width="200" height="96" rx="8"/>{% endif %}
+          <text x="{{ node.x }}" y="49">{{ node.name }}</text>
+          <text x="{{ node.x }}" y="78" class="value">{{ node.note }}</text>
+        </a>
+        {% endfor %}
+      </svg>
+    </div>
+    <p>Select a step for details.</p>
+  </div>
+  <figcaption>{{ graph.caption }}.</figcaption>
+</figure>
+<table><caption>Recorded values</caption>
+<thead><tr>{% for field in graph.headers %}<th scope="col">{{ field }}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in graph.rows %}<tr>{% for field in row %}{% if loop.first %}<th scope="row">{{ field }}</th>{% else %}<td>{{ field }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+</table>
+<details class="ledger"><summary>Read all three steps</summary>
+{% for node in graph.nodes %}<article class="packet" id="{{ node.id }}"><h3>{{ node.name }}: {{ node.note }}</h3><p>{{ node.detail }}</p></article>{% endfor %}
+</details>
+{% endmacro sequence %}

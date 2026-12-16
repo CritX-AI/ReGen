@@ -577,6 +577,9 @@ pub struct Parser<'input, T: BorrowedInput<'input>> {
     ///
     /// Key is the handle, and value is the prefix.
     tags: BTreeMap<Cow<'input, str>, Cow<'input, str>>,
+    /// Space for directive tables still held by the document.
+    directive_bytes: usize,
+    scalar_extent: Option<crate::ScalarExtent>,
     /// Whether we have emitted a terminal iterator result.
     ///
     /// Terminal means either [`Event::StreamEnd`] or a [`ScanError`]. Emitted means that it has
@@ -966,6 +969,7 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
         #[cfg(feature = "comments")]
         let max_buffered_comment_events = options.max_buffered_comment_events;
         let block_nesting_limit = options.block_nesting_limit;
+        let scalar_extent = options.scalar_extent.clone();
         let scanner = Scanner::with_options(src, options);
 
         Parser {
@@ -1006,6 +1010,8 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
             // valid anchor_id starts from 1
             anchor_id_count: 1,
             tags: BTreeMap::new(),
+            directive_bytes: 0,
+            scalar_extent,
             stream_end_emitted: false,
             keep_tags: false,
         }
@@ -1649,6 +1655,9 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
             BTreeMap::new()
         };
 
+        if !continuing && !self.keep_tags {
+            self.directive_bytes = 0;
+        }
         loop {
             let is_directive = matches!(
                 self.peek_token()?.1,
@@ -1678,6 +1687,23 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
                     version = Some(YamlVersion::new(major, minor));
                 }
                 QueuedTokenType::TagDirective(handle, prefix) => {
+                    if let Some(extent) = &self.scalar_extent {
+                        // The map and duplicate set each allocate a B-tree node on
+                        // their first insert; include slack and both handle copies.
+                        self.directive_bytes = self
+                            .directive_bytes
+                            .saturating_add(1024)
+                            .saturating_add(handle.len().saturating_mul(2))
+                            .saturating_add(prefix.len());
+                        if self.directive_bytes > extent.get() {
+                            return Err(ScanError::from_kind(
+                                span.start,
+                                ErrorKind::ScalarExtentExceeded {
+                                    bytes: extent.get(),
+                                },
+                            ));
+                        }
+                    }
                     if !document_tag_handles.insert(handle.clone()) {
                         return Err(ScanError::from_kind(
                             span.start,
@@ -2205,7 +2231,7 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
                             return Err(ScanError::from_kind(
                                 span.start,
                                 ErrorKind::ExpectedFlowMappingSeparator,
-                            ))
+                            ));
                         }
                     }
                 }
@@ -2587,6 +2613,13 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
         Ok((Event::MappingEnd, Span::empty(span.start)))
     }
 
+    /// Storage allowance consumed by document directives and scanner lookahead.
+    #[must_use]
+    pub fn retained_storage(&self) -> usize {
+        self.directive_bytes
+            + self.scanner.queue_storage().saturating_sub(32 * 1024)
+            + self.token.as_ref().map_or(0, |token| token.1.owned_bytes())
+    }
     /// Resolve a tag from the handle and the suffix.
     fn resolve_tag(
         &self,
@@ -2594,6 +2627,24 @@ impl<'input, T: BorrowedInput<'input>> Parser<'input, T> {
         handle: &Cow<'input, str>,
         suffix: Cow<'input, str>,
     ) -> Result<Cow<'input, Tag>, ScanError> {
+        if let Some(extent) = &self.scalar_extent {
+            let prefix = self
+                .tags
+                .get(&**handle)
+                .map_or(handle.len().max(18), |prefix| prefix.len());
+            if prefix
+                .saturating_add(handle.len())
+                .saturating_add(suffix.len())
+                > extent.get()
+            {
+                return Err(ScanError::from_kind(
+                    span.start,
+                    ErrorKind::ScalarExtentExceeded {
+                        bytes: extent.get(),
+                    },
+                ));
+            }
+        }
         let original_handle = handle.to_string();
         let suffix = suffix.into_owned();
         let tag = if handle == "!!" {

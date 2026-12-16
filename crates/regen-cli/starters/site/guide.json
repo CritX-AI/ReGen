@@ -1,9 +1,71 @@
 {
   "title": "Editing guide",
-  "description": "Change content first. Bring in templates, routes, and explicit assets when you need them.",
-  "data": {"heading": "Make it yours.", "sections": [
-    {"heading": "Write and preview", "paragraphs": ["Edit home.json or this guide.json. Keep each file valid JSON: quote member names, escape quotes inside text, and avoid trailing commas. Run regen run from this project directory to rebuild public.", "Run regen preview, then open the URL it prints. The preview watches the declared source files. A bad edit leaves the last good generation visible; save a corrected file to continue. Press Enter to stop."]},
-    {"heading": "Add a page", "paragraphs": ["Copy guide.json to notes.json. Add a page to the pages array in site.json with translation_id notes, language en, slug notes, template page.html, and data notes.json. A valid configuration edit refreshes the watched input closure and routes.", "Change site.title in site.json for the masthead. Set site.base_url to your intended public URL before publishing. This starter does not deploy anything."]},
-    {"heading": "Style and share", "paragraphs": ["Edit site.css for visual changes. Add images or other assets explicitly to the assets array in site.json; no files are discovered automatically. Additional template includes must be named in regen.project.json resources. Preview freezes that manifest at launch: stop and restart after changing resources, input/config/template paths or output settings. A changed manifest refuses a new generation; content and site.json source/route edits remain supported.", "Copy only public to your chosen hosting target. Keep source material and private files outside public. Retain the linked Apache license, artwork/source NOTICE and font licenses. The native regen-site.json report retains the selected render observations, not an independent qualification of your content."]}
-  ]}
+  "description": "Change the home page in home.json and preview the result locally.",
+  "data": {
+    "heading": "Edit the home page",
+    "graph": {
+      "caption": "From page data to a local site",
+      "nodes": [
+        {
+          "id": "step-1",
+          "x": 108,
+          "name": "Edit",
+          "note": "home.json",
+          "detail": "Change the heading or the text in the first section."
+        },
+        {
+          "id": "step-2",
+          "x": 336,
+          "name": "Render",
+          "note": "regen run",
+          "detail": "The template reads the declared pages and includes. A broken edit leaves the previous site in place."
+        },
+        {
+          "id": "step-3",
+          "x": 564,
+          "name": "Read",
+          "note": "public/",
+          "detail": "Open public/index.html. Share the output folder with the artwork and font notices."
+        }
+      ],
+      "headers": [
+        "Source",
+        "What it controls"
+      ],
+      "rows": [
+        [
+          "home.json",
+          "The home page at index.html"
+        ],
+        [
+          "guide.json",
+          "This page at editing/index.html"
+        ],
+        [
+          "site.json",
+          "Both routes and the site title"
+        ]
+      ]
+    },
+    "sections": [
+      {
+        "heading": "Preview the change",
+        "paragraphs": [
+          "Run regen preview in this directory and open the printed URL. Edit a note in home.json, save and reload. If a JSON edit fails, correct it and save again. Press Enter to stop."
+        ]
+      },
+      {
+        "heading": "Add a page",
+        "paragraphs": [
+          "Copy guide.json to notes.json. Add a row to pages in site.json with translation_id notes, language en, slug notes, template page.html and data notes.json. Change site.title and set site.base_url before publishing."
+        ]
+      },
+      {
+        "heading": "Keep the site portable",
+        "paragraphs": [
+          "Name each asset in site.json. Declare new template includes in regen.project.json and restart preview after changing the manifest. Run regen run and copy public with its license and artwork notices."
+        ]
+      }
+    ]
+  }
 }

@@ -68,6 +68,17 @@ pub struct ProviderDiagnostics {
     retention: Option<Rc<RefCell<Retention>>>,
     range: Range<usize>,
 }
+impl From<ProviderDiagnosticObservation> for ProviderDiagnostics {
+    fn from(observation: ProviderDiagnosticObservation) -> Self {
+        Self {
+            retention: Some(Rc::new(RefCell::new(Retention {
+                records: vec![observation],
+                ..Retention::default()
+            }))),
+            range: 0..1,
+        }
+    }
+}
 impl ProviderDiagnostics {
     pub fn with_records<T>(
         &self,
@@ -131,11 +142,13 @@ pub(crate) fn serialized_len<T: Serialize>(value: &T, maximum: u64) -> Result<u6
     }
     impl std::io::Write for Count {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            let total = self
-                .bytes
-                .checked_add(bytes.len() as u64)
-                .filter(|total| *total <= self.maximum)
-                .ok_or_else(|| std::io::Error::other("bounded serialized metadata bytes"))?;
+            let total = self.bytes.saturating_add(bytes.len() as u64);
+            if total > self.maximum {
+                return Err(std::io::Error::other(format!(
+                    "observed {total}, allowed {}",
+                    self.maximum
+                )));
+            }
             self.bytes = total;
             Ok(bytes.len())
         }
@@ -144,8 +157,13 @@ pub(crate) fn serialized_len<T: Serialize>(value: &T, maximum: u64) -> Result<u6
         }
     }
     let mut count = Count { bytes: 0, maximum };
-    serde_json::to_writer(&mut count, value)
-        .map_err(|_| Error::limit("bounded serialized metadata bytes"))?;
+    serde_json::to_writer(&mut count, value).map_err(|error| {
+        if error.is_io() {
+            Error::limit(error.to_string())
+        } else {
+            Error::invalid("report", error.to_string())
+        }
+    })?;
     Ok(count.bytes)
 }
 fn invocation_digest(invocation: &Invocation<'_>, maximum: u64) -> Result<String> {
@@ -283,10 +301,24 @@ pub(crate) fn invoke(
         0
     });
     drop(retained);
-    let disposition = registration.provider.invoke(context, sink);
-    let host_failure = sink
-        .failure
-        .map(|error| sink_failure(error).in_phase(phase));
+    #[cfg(feature = "executable")]
+    let result = if let Some(executable) = registration.executable {
+        executable.invoke_checked(context, sink)
+    } else {
+        Ok(registration.provider.invoke(context, sink))
+    };
+    #[cfg(not(feature = "executable"))]
+    let result: Result<Disposition> = Ok(registration.provider.invoke(context, sink));
+    let disposition = result
+        .as_ref()
+        .copied()
+        .unwrap_or_else(|error| error.disposition);
+    let host_failure = sink.failure.map(|error| {
+        sink.failure_detail
+            .take()
+            .unwrap_or_else(|| sink_failure(error))
+            .in_phase(phase)
+    });
     if disposition == Disposition::Completed && sink.diagnostics == 0 && host_failure.is_none() {
         return Ok(disposition);
     }
@@ -294,7 +326,9 @@ pub(crate) fn invoke(
     // Previously retained records stay intact; this is a truthful retention
     // failure, never a lossy successful return.
     if !binding_fits {
-        return Err(Error::limit("aggregate diagnostic observation storage").in_phase(phase));
+        return result.and_then(|_| {
+            Err(Error::limit("aggregate diagnostic observation storage").in_phase(phase))
+        });
     }
     let operation = raw(context.invocation.operation, operation_bytes.unwrap())?;
     let (invocation_sha256, invocation_identity) =
@@ -322,7 +356,7 @@ pub(crate) fn invoke(
     if let Some(error) = host_failure {
         return Err(error);
     }
-    Ok(disposition)
+    result
 }
 
 /// Typed borrowed values already enforce enums and shape. Validate the frozen
@@ -393,7 +427,7 @@ pub(crate) fn admit(
     if sink.diagnostic_memory.saturating_add(memory) > sink.diagnostic_memory_maximum {
         return Err(SinkError::LimitExceeded);
     }
-    let value = raw(diagnostic, bytes).map_err(crate::payload_sink_error)?;
+    let value = raw(diagnostic, bytes).map_err(|error| crate::payload_sink_error(&error))?;
     sink.retained_diagnostics.push(value);
     sink.diagnostics += 1;
     sink.diagnostic_bytes += bytes + 1; // Array separator, including the first slot.

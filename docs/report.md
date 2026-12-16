@@ -1,14 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Build a one-file report
+# Rendering standalone reports
 
-Select [Render](#doc-showcase-1~level-render) to open the report made from the routing file. Compare the service routes in the page with the input; the measures show which field the template never read.
+Send a review as one HTML page that opens and prints offline. The report starter embeds its styles, fonts and artwork. For several pages with shared navigation and translations, [build a site](site.md).
+
+Select [Render](#doc-showcase-1~level-render) to open the routing report. Compare the service routes with the input to find the field the template left unused.
 
 ```regen-showcase
 {"producer":"document-engine","layout":"stack"}
 ```
 
-What if the reader needs one file to open offline? A report project works like a site with a single page: one JSON file for the content, one HTML template for the layout, one `index.html` out with its styles and fonts inside.
+## Edit and preview
+
+Start a report in a new directory. If `my-report` already has a [project manifest](reference.md#init-run-preview) with `"kind": "document"`, skip `init`. If you only have data and a template, [render them directly](#render-without-a-project).
 
 ```sh
 regen init --kind report --output my-report
@@ -21,9 +25,9 @@ Created report project in my-report. Next: regen run --root "…/my-report"
 Installed public/index.html. Preview: regen preview --root "my-report"
 ```
 
-## Edit and preview
+Open the printed URL. Edit `title` in `my-report/report.json`, save and reload. A bad edit leaves the last good page available. Restart preview if you change `regen.project.json`.
 
-Open `my-report/public/index.html`, or the URL that `preview` prints. As with a site, `preview` rebuilds on save and keeps the last good page.
+Edit the files beside `regen.project.json`. The starter keeps the finished report and its rendering record together in `public/`:
 
 ```text
 my-report/
@@ -31,22 +35,28 @@ my-report/
   report.json          the content
   report.html          the layout
   report.css.html      styles, included by the layout
+  components.html      three-step graph and table
+  reader.js            opens a step inside the graph
   brand.html           header mark, included by the layout
   licenses.html        notices, included by the layout
-  public/index.html    the report
+  public/
+    index.html         the report
+    regen-render.json  rendering observations linked from the report
 ```
 
-**Words → `report.json`. Layout → `report.html`.** Rebuild after editing; each build replaces `public/`.
+Preview writes to `public/current/`. Press Enter to stop, then run `regen run --root my-report` to replace `public/` with the finished report.
 
 ## Put your own data in
 
-Every top-level key of `report.json` is a value in the template:
+A report takes one JSON object. Its keys are available directly in [Tera](https://keats.github.io/tera/docs/#templates): use `{{ title }}`, not the site's `{{ page.title }}`. For example, change these fields in `report.json`, keeping the other fields the starter uses:
 
 ```json
 {"title": "Q3 review", "owner": "Platform team", "sections": [
   {"heading": "What changed", "paragraphs": ["Two services moved."]}
 ]}
 ```
+
+The corresponding part of `report.html` reads each section in order:
 
 ```html
 <h1>{{ title }}</h1>
@@ -56,17 +66,17 @@ Every top-level key of `report.json` is a value in the template:
 {% endfor %}
 ```
 
-Templates are [Tera](https://keats.github.io/tera/docs/#templates). Text is HTML-escaped when it is inserted, so `Q3 <review>` appears as written.
+ReGen escapes substituted text, so `Q3 <review>` appears as written. Review the template's own markup and scripts before opening or sharing the result ([RG-AoU-2](assumptions.md#ID-RG-AoU-2)).
 
-## Split the layout into parts
+### Split the layout into parts
 
-Put the part in its own file and include it:
+Save a reusable note as `note.html` beside `report.html` and include it in the layout:
 
 ```html
 {% include "note.html" %}
 ```
 
-Then name it under `resources` in `regen.project.json`:
+Add the name to `resources` in `regen.project.json`. Keep the other starter entries. Each key is the name the template uses; its value is the project-relative path:
 
 ```json
 "resources": {
@@ -75,15 +85,29 @@ Then name it under `resources` in `regen.project.json`:
 }
 ```
 
-The left side is the name the template uses; the right side is the file. **Every included file is listed.** ReGen reads exactly what you name; a missing entry stops the build and says which one:
+Declare every include, import and parent template. An undeclared dependency stops the build:
 
 ```text
 … "code":"dependency_incomplete" … "required static include has no declared candidate: [\"note.html\"]"
 ```
 
+### Reuse a report layout
+
+The [build-report example](../examples/build-report/README.md) uses the starter layout with different data. From the checkout root, create a separate project and replace its sample data:
+
+```sh
+regen init --kind report --output build-report
+cp examples/build-report/data.json build-report/report.json
+regen run --root build-report
+```
+
+Open `build-report/public/index.html`. The [same macro](../crates/regen-cli/starters/shared/components.html) now compares [German and English page routes](site.md#add-a-language) instead of the starter's diagram review. Edit `graph.nodes` for the three steps and `graph.headers` and `graph.rows` for the table.
+
+The data supplies the source path and digest; rendering does not verify them.
+
 ## Render without a project
 
-For one-off documents, pass the files directly:
+If you already have data and a template, pass them directly to `regen render`. To try the example from a ReGen checkout, make sure `target/` exists. The command replaces `target/document-example`:
 
 ```sh
 regen render --input examples/document/data.json \
@@ -94,37 +118,24 @@ regen render --input examples/document/data.json \
 Installed target/document-example/index.html
 ```
 
-Includes go on the command line as `--source NAME=FILE`. The [build-report example](../examples/build-report/README.md) uses shared macros and a theme this way, and draws a dependency diagram from its data:
-
-```sh
-regen render --input examples/build-report/data.json \
-  --template examples/build-report/page.html \
-  --source components.html=examples/build-report/components.html \
-  --source theme.html=examples/build-report/theme.html \
-  --source reader.js=crates/regen-render/src/graph/reader.js \
-  --output target/build-report
-```
-
-Copy [`components.html`](../examples/build-report/components.html) to reuse its sequence and ledger macros in your own report.
+For each dependency, pass `--source NAME=FILE` using the exact template name and a root-relative file path. For repeated edits without a manifest, use [watch](reference.md#render-site-watch).
 
 ## Share it
 
-Send `public/index.html`. It needs no network, no server and no JavaScript, and it prints. Read it through first: the report shows what you wrote, as you wrote it.
-
-Two files go in; your reader gets one page.
+Send `public/index.html` for reading or printing. To keep the starter's link under **Source and rendering details** working, include `regen-render.json` beside it. A report build always writes this record and takes no `--evidence` option.
 
 ```regen-diagram
 {
   "format": "regen.diagram/1",
   "id": "report-flow",
   "title": "From your data to one file",
-  "description": "You write two files; your reader gets one.",
+  "description": "Share the page alone or include the rendering record.",
   "root": "report-flow",
   "views": [
     {
       "id": "report-flow",
       "title": "From your data to one file",
-      "description": "You write two files; your reader gets one.",
+      "description": "Share the page alone or include the rendering record.",
       "layout": {"kind":"data_flow","lanes":[{"id":"you","label":"You"},{"id":"regen","label":"ReGen"},{"id":"reader","label":"Your reader"}],"steps":[{"id":"write","label":"Write"},{"id":"render","label":"Render"},{"id":"keep","label":"Keep"},{"id":"read","label":"Read"}]},
       "size": "fit",
       "nodes": [
@@ -134,7 +145,7 @@ Two files go in; your reader gets one page.
         {"id":"review","label":"Read offline or print","technical":"no network, no server","group":"reader","stage":"read","data":{"kind":"component","role":"external"}}
       ],
       "edges": [
-        {"id":"source","from":"sources","to":"render","label":"TWO FILES"},
+        {"id":"source","from":"sources","to":"render","label":"INPUTS"},
         {"id":"output","from":"render","to":"products","label":"ONE PAGE"},
         {"id":"reading","from":"products","to":"review","label":"MAIL OR PRINT","relation":"read"}
       ]
@@ -143,10 +154,4 @@ Two files go in; your reader gets one page.
 }
 ```
 
-To have someone check a reported value, send the page with `report.json` and `public/regen-render.json` from the same build. The render record shows which template expression read which value in `report.json`; the reader can compare it with the value on the page.
-
-## Next
-
-[Write a guide in Markdown](documentation.md): give your results a place beside the instructions.
-
-Options for `run`, `preview`, `render` and `watch` are in [Commands, options and formats](reference.md#render-site-watch).
+To review individual values, use `report.json` and `public/regen-render.json` from the same build. The [rendering observations](agents/evidence.md#what-each-record-establishes) identify the expression that read a value. Compare the input with the printed result. Check both files for confidential data and share them only with an authorized reader.

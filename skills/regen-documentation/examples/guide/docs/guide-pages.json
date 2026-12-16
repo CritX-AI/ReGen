@@ -1,0 +1,8 @@
+{
+  "format": "regen.guide-selection/1",
+  "title": "Build guide",
+  "pages": [{"source": "docs/home.md", "title": "Build", "slug": "", "id": "home"}],
+  "supplementary_roots": [],
+  "excluded_components": [],
+  "includes": {"build": {"template": "docs/build.md.tera", "data": "build.json"}}
+}

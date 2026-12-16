@@ -47,7 +47,7 @@
         <nav id="view-navigation" aria-label="Diagram nesting">
           <button id="view-up" type="button" disabled hidden>Back to parent</button>
           <ol id="view-breadcrumbs"></ol>
-          <button id="explore-child" type="button" disabled hidden>Explore child view</button>
+          <button id="explore-child" type="button" disabled hidden>Open child view</button>
         </nav>
         <div id="error" class="error" role="alert" hidden><p id="error-text"></p></div>
         <div id="preview-stage" class="preview-stage"><iframe id="preview-frame" sandbox="" src="./previews/architecture-dark.svg" title="Prepared native diagram preview" referrerpolicy="no-referrer"></iframe></div>
@@ -127,8 +127,8 @@
     <section class="files" aria-labelledby="files-heading">
       <h2 id="files-heading">Import and export</h2>
       <div class="file-row"><label>Import diagram JSON<input id="import-diagram" type="file" accept=".json,application/json" disabled></label><label>Import palette configuration<input id="import-palette" type="file" accept=".json,application/json" disabled></label></div>
-      <p class="field-hint">Use an exported palette with <code>regen diagram --config palette.json</code>. To use the same palette with different books, set <code>view</code> to <code>null</code>.</p>
-      <details><summary>Native exports and study recovery</summary><p>SVG and static HTML contain only the selected view. Source JSON contains the whole book; a study retains both diagram and palette.</p><div class="file-row"><button id="export-svg" type="button" disabled>Export selected-view SVG</button><button id="export-html" type="button" disabled>Export selected-view static HTML</button><button id="export-palette" type="button" disabled>Export palette config</button><button id="export-study" type="button" disabled>Export recoverable study</button><label>Import study<input id="import-study" type="file" accept=".json,application/json" disabled></label></div><pre id="native-identity" tabindex="0"></pre></details>
+      <p class="field-hint">Use an exported palette with <code>regen diagram --config palette.json</code>. To use the same palette with different diagrams, set <code>view</code> to <code>null</code>.</p>
+      <details><summary>Native exports and study recovery</summary><p>SVG and static HTML contain only the selected view. Source JSON contains the whole diagram; a study retains both diagram and palette.</p><div class="file-row"><button id="export-svg" type="button" disabled>Export selected-view SVG</button><button id="export-html" type="button" disabled>Export selected-view static HTML</button><button id="export-palette" type="button" disabled>Export palette config</button><button id="export-study" type="button" disabled>Export recoverable study</button><label>Import study<input id="import-study" type="file" accept=".json,application/json" disabled></label></div><pre id="native-identity" tabindex="0"></pre></details>
     </section>
   </main>
   <footer><nav aria-label="Original notices"><a href="./NOTICE.txt">Identity notice</a><a href="./fonts/space-grotesk-OFL.txt">Space Grotesk license</a><a href="./fonts/exo-2-OFL.txt">Exo 2 license</a><a href="./LICENSE.txt">Code license</a></nav></footer>

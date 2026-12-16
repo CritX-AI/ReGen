@@ -5,7 +5,9 @@
 //! bound bytes and the native records; metrics are development signals, never
 //! qualification, acceptance or permission to publish.
 use super::*;
-use crate::format_cli::{MeasureProducer, Stage};
+use crate::format_cli::{Kept, MeasureProducer, Stage};
+use crate::kept_cli::{self, Converted, Recorded};
+use regen_core::evidence::ConversionOutcome;
 use regen_formats::{
     Profile,
     measure::{
@@ -19,6 +21,161 @@ use regen_formats::{
 use serde_json::{Value, json};
 use std::time::Instant;
 
+/// The evidence roles of the format records a host conversion wrote and the numbers were computed from. In a
+/// `/2` product they are run metadata: a complete run record retains those records, and no product names them.
+const BACKING_ROLES: [&str; 3] = ["dispositions", "provenance", "inventory"];
+
+/// The `/2` form of a record, set or trace: the transformation as it was measured, identical whatever the run
+/// kept beside it. Run identity (`implementation`), the digests of the format records the numbers were computed
+/// from (evidence of a [`BACKING_ROLES`] role) and their retained size (`size.record_bytes`) are left out; a
+/// set's member digests and embedded records are those of the members' `/2` forms. What a caller supplied
+/// (element lists, rule tables and traces, models) stays, as does an explicit timing, which a caller requested.
+pub(super) mod product {
+    use super::BACKING_ROLES;
+    use regen_core::{Error, Result};
+    use regen_formats::measure::{Record, Set, trace::Trace};
+    /// The products `regen measure`, `regen trace` and the tools deliver from 2.1 on: the same members as `/1`
+    /// without what describes the run rather than the transformation (see [`product`]).
+    const METRICS_PRODUCT: &str = "regen.transformation-metrics/2";
+    const METRICS_SET_PRODUCT: &str = "regen.transformation-metrics-set/2";
+    const TRACE_PRODUCT: &str = "regen.element-trace/2";
+
+    use serde_json::Value;
+
+    fn value(document: &impl serde::Serialize) -> Result<Value> {
+        serde_json::to_value(document)
+            .map_err(|error| Error::invalid("measure_record", error.to_string()))
+    }
+    fn bytes(value: &Value) -> Result<Vec<u8>> {
+        serde_json::to_vec(value)
+            .map_err(|error| Error::invalid("measure_record", error.to_string()))
+    }
+    /// Keep the evidence entries that are not backing records.
+    fn supplied(evidence: &mut Value) {
+        if let Some(entries) = evidence.as_array_mut() {
+            entries.retain(|entry| {
+                !entry
+                    .get("role")
+                    .and_then(Value::as_str)
+                    .is_some_and(|role| BACKING_ROLES.contains(&role))
+            });
+        }
+    }
+    fn without_retention(metrics: &mut Value) {
+        if let Some(metrics) = metrics.as_array_mut() {
+            metrics.retain(|metric| metric.get("id") != Some(&Value::from("size.record_bytes")));
+        }
+    }
+    fn record_value(record: &Record) -> Result<Value> {
+        let mut value = value(record)?;
+        if let Some(members) = value.as_object_mut() {
+            members.insert("format".into(), Value::from(METRICS_PRODUCT));
+            members.shift_remove("implementation");
+            // An explicit timing is its own product (`regen-timing.json`): no clock value in the record.
+            members.shift_remove("timing");
+            if let Some(evidence) = members.get_mut("evidence") {
+                supplied(evidence);
+            }
+            if let Some(metrics) = members.get_mut("metrics") {
+                without_retention(metrics);
+            }
+        }
+        Ok(value)
+    }
+    /// The `regen.transformation-metrics/2` bytes of a record.
+    /// # Errors
+    /// The record cannot be encoded.
+    pub(crate) fn metrics(record: &Record) -> Result<Vec<u8>> {
+        bytes(&record_value(record)?)
+    }
+    /// The `regen.transformation-metrics-set/2` bytes of a set whose measured members are `members`, by id.
+    /// A member the set lists with a record digest is one of them.
+    /// # Errors
+    /// A member with a digest has no record here, or the set cannot be encoded.
+    pub(crate) fn set<'a>(
+        set: &Set,
+        members: impl IntoIterator<Item = &'a Record>,
+    ) -> Result<Vec<u8>> {
+        let digests: Vec<(&str, String)> = members
+            .into_iter()
+            .map(|record| Ok((record.id.as_str(), regen_core::sha256(&metrics(record)?))))
+            .collect::<Result<_>>()?;
+        let mut value = value(set)?;
+        let Some(object) = value.as_object_mut() else {
+            return Err(Error::invalid("measure_record", "a set is an object"));
+        };
+        object.insert("format".into(), Value::from(METRICS_SET_PRODUCT));
+        if let Some(listed) = object.get_mut("members").and_then(Value::as_array_mut) {
+            for member in listed {
+                if member.get("record_sha256").is_some_and(Value::is_string) {
+                    let id = member.get("id").and_then(Value::as_str).unwrap_or_default();
+                    let (_, digest) = digests
+                        .iter()
+                        .find(|(known, _)| *known == id)
+                        .ok_or_else(|| Error::missing("a measured member's record"))?;
+                    if let Some(slot) = member.get_mut("record_sha256") {
+                        *slot = Value::from(digest.as_str());
+                    }
+                }
+            }
+        }
+        if let Some(records) = object.get_mut("records").and_then(Value::as_array_mut) {
+            for (slot, record) in records.iter_mut().zip(&set.records) {
+                *slot = record_value(record)?;
+            }
+        }
+        if let Some(metrics) = object.get_mut("metrics") {
+            without_retention(metrics);
+        }
+        object.shift_remove("timing");
+        bytes(&value)
+    }
+    /// The `regen.timing/1` product of a timed measurement: each measured transformation's timing by its id,
+    /// and the set's where one is stated. `None` where nothing was timed.
+    pub(crate) fn timing<'a>(
+        records: impl IntoIterator<Item = &'a Record>,
+        set: Option<&regen_formats::measure::Timing>,
+    ) -> Result<Option<Vec<u8>>> {
+        let timings: Vec<Value> = records
+            .into_iter()
+            .filter_map(|record| {
+                let timing = record.timing.as_ref()?;
+                let mut entry = value(timing).ok()?;
+                if let Some(members) = entry.as_object_mut() {
+                    members.shift_insert(0, "id".into(), Value::from(record.id.as_str()));
+                }
+                Some(entry)
+            })
+            .collect();
+        if timings.is_empty() && set.is_none() {
+            return Ok(None);
+        }
+        let mut document = serde_json::Map::new();
+        document.insert("format".into(), Value::from("regen.timing/1"));
+        document.insert("timings".into(), Value::Array(timings));
+        if let Some(set) = set {
+            document.insert("set".into(), value(set)?);
+        }
+        bytes(&Value::Object(document)).map(Some)
+    }
+    /// The `regen.element-trace/2` bytes of a trace.
+    /// # Errors
+    /// The trace cannot be encoded.
+    pub(crate) fn trace(trace: &Trace) -> Result<Vec<u8>> {
+        let mut value = value(trace)?;
+        if let Some(object) = value.as_object_mut() {
+            object.insert("format".into(), Value::from(TRACE_PRODUCT));
+        }
+        if let Some(steps) = value.get_mut("steps").and_then(Value::as_array_mut) {
+            for step in steps {
+                if let Some(evidence) = step.get_mut("evidence") {
+                    supplied(evidence);
+                }
+            }
+        }
+        bytes(&value)
+    }
+}
 /// Flags of `regen measure` that take no value.
 pub(super) const SWITCHES: [&str; 3] = ["--trace", "--inverse", "--explore"];
 const LAW_SOURCES: [&str; 2] = ["source_bytes", "output_bytes"];
@@ -115,8 +272,14 @@ pub(super) trait Served {
     fn cancel(&self) -> &dyn regen_core::Cancellation;
     /// The files the command would install.
     fn keep(&self, files: &[(String, &'static str, Vec<u8>)]);
-    /// The record of a transformation that stopped, with the provider's own code for the cause.
-    fn stopped(&self, record: Vec<u8>, code: Option<String>);
+    /// The record and provider diagnostics from the transformation that stopped.
+    fn stopped(&self, record: Vec<u8>, diagnostics: build::ProviderDiagnostics);
+    /// The effective level: the explicit selection, else the environment the server read when it started.
+    fn level(&self, explicit: Option<&str>) -> Result<regen_core::evidence::Level>;
+    /// The companion the command would install beside its products.
+    fn companion(&self, kept: Kept);
+    /// Whether the call is a trace (`regen trace`, `regen_trace`): the trace is its product and its record's.
+    fn traced(&self) -> bool;
 }
 /// The commands as `run` runs them; with `served`, on supplied bytes and without installation.
 pub(super) fn serve(
@@ -127,7 +290,7 @@ pub(super) fn serve(
     match args.command.as_str() {
         "rules" => rules_command(args, limits, served),
         "model" => model_command(args, limits, served),
-        _ => measure_command(args, limits, served),
+        _ => measure_command(args, limits, served, None),
     }
 }
 /// Where a command reads the bytes it names: under its authorized root, or from what a server supplied.
@@ -211,10 +374,12 @@ fn rules_command(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> R
         let code = if report.conflicts.is_empty() { 0 } else { 2 };
         if let Some(conflict) = report.conflicts.first()
             && served.is_none()
+            && !args.json
         {
-            eprintln!(
+            notice!(
                 "regen: rule_conflict: {}: {}",
-                conflict.code, conflict.message
+                conflict.code,
+                bounded_message(&conflict.message)
             );
         }
         return Ok((
@@ -253,8 +418,8 @@ fn rules_command(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> R
         .collect();
     // Conversions this build runs without a rule table: their rule metrics are unsupported.
     // The conversions of this CLI, by mode and format names, are the list the format commands read.
-    let without: Vec<Value> = crate::format_cli::conversions().iter().filter_map(|(mode, from, to)| {
-        let (source, target) = (crate::format_cli::profile(from).ok()?, crate::format_cli::profile(to).ok()?);
+    let without: Vec<Value> = format_cli::available_conversions().filter_map(|(route, _, from, to)| {
+        let (mode, source, target) = route.key();
         (selected.is_none_or(|chosen| chosen == (source, target)) && rules::adapter(mode, source, target).is_none())
             .then(|| json!({"conversion":mode,"from":from,"to":to,"source":source.id(),"target":target.id(),"rule_metrics":"unsupported","reason":format!("no rule table is declared for the conversion {mode}")}))
     }).collect();
@@ -269,11 +434,14 @@ fn rules_command(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> R
         .iter()
         .map(|adapter| {
             let table = rules::Table::of(adapter);
-            value(&measure::table_report(
+            let report = value(&measure::table_report(
                 &table,
                 declared(&table.source, &table.target).as_ref(),
                 declared(&table.target, &table.source).as_ref(),
-            ))
+            ))?;
+            #[cfg(feature = "sql")]
+            let report = sql::rule_report(report, adapter.source, adapter.target)?;
+            Ok(report)
         })
         .collect::<Result<Vec<_>>>()?;
     Ok((
@@ -353,8 +521,8 @@ fn model_check(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> Res
     } else {
         2
     };
-    if code != 0 && served.is_none() {
-        eprintln!(
+    if code != 0 && served.is_none() && !args.json {
+        notice!(
             "regen: format_model: the element list uses kinds the model does not declare as it uses them"
         );
     }
@@ -515,13 +683,217 @@ impl Cases {
         Ok(cases)
     }
 }
+/// Only a complete run needs a native plan and the executable identity it binds.
+#[derive(Clone, Copy)]
+pub(super) struct Producer<'a> {
+    pub complete: Option<&'a MeasureProducer>,
+    pub summary: bool,
+    pub trace: bool,
+    pub cancel: &'a dyn regen_core::Cancellation,
+}
+#[expect(
+    clippy::large_enum_variant,
+    reason = "J-PERFORMANCE: keep the common direct observation inline instead of allocating it for every measurement"
+)]
+pub(super) enum Conversion {
+    Direct(measure::Observation),
+    Retained(Box<Stage>),
+}
+impl Conversion {
+    pub fn result(&self) -> &[u8] {
+        match self {
+            Self::Direct(rows) => &rows.output,
+            Self::Retained(stage) => &stage.result,
+        }
+    }
+    pub fn record(&self) -> Option<&Stage> {
+        match self {
+            Self::Direct(_) => None,
+            Self::Retained(stage) => Some(stage),
+        }
+    }
+    pub fn tally(&self) -> Option<&regen_formats::records::Tally> {
+        match self {
+            Self::Direct(rows) => rows.tally.as_ref(),
+            Self::Retained(_) => None,
+        }
+    }
+    pub fn measure(
+        &self,
+        subject: &Subject<'_>,
+        context: &regen_formats::Context<'_>,
+        limits: &Limits,
+        cancel: &dyn regen_core::Cancellation,
+    ) -> Result<Measured> {
+        match self {
+            Self::Direct(observation) => {
+                measure::observed(subject, observation, context, limits, cancel)
+            }
+            Self::Retained(stage) => {
+                let run = Run {
+                    dispositions: Retained {
+                        id: "format-dispositions.json",
+                        bytes: &stage.dispositions,
+                    },
+                    provenance: Retained {
+                        id: "format-provenance.json",
+                        bytes: &stage.provenance,
+                    },
+                    inventory: None,
+                };
+                let units = stage.units.as_ref().map(|(a, b)| {
+                    [
+                        Retained {
+                            id: "format-source-units.json",
+                            bytes: a,
+                        },
+                        Retained {
+                            id: "format-output-units.json",
+                            bytes: b,
+                        },
+                    ]
+                });
+                measure::conversion_with(
+                    subject,
+                    Some(&run),
+                    units.as_ref(),
+                    context,
+                    limits,
+                    cancel,
+                )
+            }
+        }
+    }
+}
+impl Producer<'_> {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "J-INTERFACE: both producers take the same resolved conversion and resource bindings"
+    )]
+    pub fn transform(
+        self,
+        args: &Args,
+        input: &[u8],
+        source: Profile,
+        target: Profile,
+        mode: Option<&'static str>,
+        bound: &regen_formats::Context<'_>,
+        limits: &Limits,
+        named: Option<&str>,
+    ) -> std::result::Result<Conversion, build::EvaluationFailure> {
+        if let Some(native) = self.complete {
+            return native
+                .transform_as(
+                    args, input, source, target, mode, bound, limits, true, named,
+                )
+                .map(|stage| Conversion::Retained(Box::new(stage)));
+        }
+        let mode = match mode {
+            Some(mode) => mode,
+            None => format_cli::conversion_mode(source, target)?,
+        };
+        #[cfg(test)]
+        format_cli::EVALUATIONS.set(format_cli::EVALUATIONS.get() + 1);
+        let _ = regen_formats::source::take_refusal();
+        let mut rows = measure::Observation::convert(
+            mode,
+            named.map(|_| self.trace),
+            source,
+            target,
+            input,
+            bound,
+            limits,
+            self.cancel,
+        )
+        .map_err(|error| measurement_failure(error, input, mode, limits))?;
+        rows.tally = self.summary.then(regen_formats::records::Tally::default);
+        Ok(Conversion::Direct(rows))
+    }
+    pub fn companion(
+        self,
+        level: &regen_core::evidence::Level,
+        recorded: &Recorded<'_>,
+        limits: &Limits,
+    ) -> Result<Option<Kept>> {
+        if let Some(producer) = self.complete {
+            kept_cli::companion(
+                level,
+                recorded,
+                producer.renderer().package_sha256(),
+                limits,
+            )
+        } else {
+            kept_cli::measurement_summary(level, recorded)
+        }
+    }
+}
+fn measurement_failure(
+    error: Error,
+    input: &[u8],
+    mode: &str,
+    limits: &Limits,
+) -> build::EvaluationFailure {
+    // Metrics quote the provider's raw diagnostic. Capacity advice belongs to the outer error.
+    let mut failure = direct_failure(error, input, mode);
+    format_cli::population_hint(
+        &mut failure.error,
+        limits,
+        regen_formats::source::take_refusal(),
+    );
+    failure
+}
+fn direct_failure(mut error: Error, input: &[u8], mode: &str) -> build::EvaluationFailure {
+    let digest = sha256(input);
+    let observation = (|| {
+        let mut document = failure_document(&error, bounded_message(&error.message), None);
+        let diagnostic = document.pointer_mut("/diagnostics/0")?;
+        if let Some(start) = error.offset.and_then(|n| usize::try_from(n).ok())
+            && let Some(tail) = input.get(start..)
+        {
+            let width = (1..=4.min(tail.len()))
+                .find(|n| {
+                    tail.get(..*n)
+                        .is_some_and(|bytes| std::str::from_utf8(bytes).is_ok())
+                })
+                .unwrap_or(tail.len());
+            *diagnostic.get_mut("spans")? =
+                json!([{"artifact_id":"input","sha256":digest,"start":start,"end":start+width}]);
+        }
+        Some(build::ProviderDiagnosticObservation {
+            request_id: format!("measure-{digest}"),
+            node_id: "serialize".into(),
+            operation: serde_json::value::to_raw_value(
+                &json!({"operation":"serialize","conversion":mode}),
+            )
+            .ok()?,
+            invocation_sha256: None,
+            invocation_identity: "not_recorded",
+            stage: "provider_operation",
+            phase: error.phase,
+            disposition: error.disposition,
+            effective_disposition: error.disposition,
+            sink_rejection: None,
+            diagnostics: vec![serde_json::value::to_raw_value(diagnostic).ok()?],
+        })
+    })();
+    // The operation is the failed stage. The nested diagnostic identifies
+    // the reader or writer that refused, exactly as in a native evaluation.
+    error.code = "provider_operation";
+    build::EvaluationFailure {
+        error,
+        provider_diagnostics: observation
+            .map(build::ProviderDiagnostics::from)
+            .unwrap_or_default(),
+    }
+}
+
 /// What one measurement needs beside its bytes.
 struct Plan<'a> {
     /// The resources a requirements format reads beside its artifact; every artifact of the run is read under them.
     bound: regen_formats::Context<'a>,
     args: &'a Args,
     limits: &'a Limits,
-    producer: &'a MeasureProducer,
+    producer: Producer<'a>,
     cancel: &'a dyn regen_core::Cancellation,
     source: Format,
     target: Format,
@@ -530,6 +902,8 @@ struct Plan<'a> {
     inverse: Option<&'static rules::Adapter>,
     repeats: Option<u64>,
     trace: bool,
+    max_elements: usize,
+
     /// The candidate's own rule table and the models it is read against, for a supplied pair.
     rules: Option<Material<rules::Table>>,
     source_model: Option<Material<model::Model>>,
@@ -544,16 +918,23 @@ struct Subjected<'a> {
     candidate: Option<&'a [u8]>,
     reference: Option<(&'a str, &'a [u8], &'a Origin)>,
     destination: &'a str,
+    /// The destination the conversion is evaluated under, which its record retains the converted output by.
+    native: &'a str,
     input_elements: Option<&'a [u8]>,
     candidate_elements: Option<&'a [u8]>,
     rule_trace: Option<&'a [u8]>,
     inverse_candidate: Option<&'a [u8]>,
 }
-/// One measured case: its record, the files it retains and, for a trace, its steps and layers.
+/// One measured case: its record, the conversions it completed (each with its phase and the name of its
+/// converted output) and, for a trace, its steps and layers.
 struct Outcome {
+    sampled: bool,
     measured: Measured,
-    files: Vec<(String, &'static str, Vec<u8>)>,
+    stages: Vec<(&'static str, Conversion, String)>,
+    inverse_results: [ConversionOutcome; 2],
     steps: Vec<(trace::Step, trace::Layer)>,
+    #[cfg(feature = "diagram")]
+    inverse_check: Option<regen_render::explorer::Check>,
     /// The failure of a transformation that did not complete.
     failure: Option<(Error, build::ProviderDiagnostics)>,
     code: Option<String>,
@@ -657,10 +1038,7 @@ fn reading<'a>(
 fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
     let (limits, cancel) = (plan.limits, plan.cancel);
     let maximum = limits.report_bytes.min(limits.memory_bytes / 8);
-    let value_sha256 = plan
-        .source
-        .known()
-        .and_then(|profile| laws::value_sha256(profile, subject.input, limits, cancel));
+
     let stopped = |measured: Measured,
                    disposition: Disposition,
                    code: String,
@@ -673,16 +1051,21 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
             )
         });
         Outcome {
+            sampled: false,
             measured,
-            files: Vec::new(),
+            stages: Vec::new(),
+            inverse_results: Default::default(),
             steps: Vec::new(),
+            #[cfg(feature = "diagram")]
+            inverse_check: None,
             failure: Some(failure),
             code: Some(code),
-            value_sha256: value_sha256.clone(),
+            value_sha256: None,
         }
     };
     let (mut nanos, mut identical) = (Vec::new(), true);
-    let (stage, mut measured): (Option<Stage>, Measured) = match subject.candidate {
+    let mut sampled = false;
+    let (stage, mut measured): (Option<Conversion>, Measured) = match subject.candidate {
         // The supplied pair: nothing runs. Each side is read by this build or is the caller's list of it.
         Some(candidate) => {
             let (input_list, output_list) = (
@@ -826,10 +1209,34 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                 target: None,
                 target_profile: Some(to),
             };
-            let mut first: Option<Stage> = None;
+            let stopped_run = |failure: build::EvaluationFailure| -> Result<Outcome> {
+                let (code, text, offset) = cause(&failure, maximum);
+                let measured = measure::refusal_in(
+                    &refused,
+                    &Refusal {
+                        disposition: disposition_name(failure.error.disposition),
+                        code: &code,
+                        message: &text,
+                        offset,
+                        evidence: None,
+                    },
+                    &plan.bound,
+                    limits,
+                    cancel,
+                )?;
+                Ok(stopped(
+                    measured,
+                    failure.error.disposition,
+                    code,
+                    text,
+                    Some((failure.error, failure.provider_diagnostics)),
+                ))
+            };
+            let mut first: Option<Conversion> = None;
             for _ in 0..plan.repeats.unwrap_or(1) {
                 let started = Instant::now();
-                let stage = match plan.producer.transform_as(
+                regen_formats::source::check_cancel(cancel)?;
+                let stage = match plan.producer.transform(
                     plan.args,
                     subject.input,
                     from,
@@ -837,35 +1244,14 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                     Some(mode),
                     &plan.bound,
                     limits,
+                    Some(subject.native),
                 ) {
                     Ok(stage) => stage,
-                    Err(failure) => {
-                        let (code, text, offset) = cause(&failure, maximum);
-                        let measured = measure::refusal_in(
-                            &refused,
-                            &Refusal {
-                                disposition: disposition_name(failure.error.disposition),
-                                code: &code,
-                                message: &text,
-                                offset,
-                                evidence: None,
-                            },
-                            &plan.bound,
-                            limits,
-                            cancel,
-                        )?;
-                        return Ok(stopped(
-                            measured,
-                            failure.error.disposition,
-                            code,
-                            text,
-                            Some((failure.error, failure.provider_diagnostics)),
-                        ));
-                    }
+                    Err(failure) => return stopped_run(failure),
                 };
                 nanos.push(u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX));
                 match &first {
-                    Some(first) => identical &= first.result == stage.result,
+                    Some(first) => identical &= first.result() == stage.result(),
                     None => first = Some(stage),
                 }
             }
@@ -880,68 +1266,84 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                 lane: 0,
                 profile: to,
                 media_type: crate::format_cli::media(to),
-                bytes: &stage.result,
+                bytes: stage.result(),
             };
-            let run = Run {
-                dispositions: Retained {
-                    id: "format-dispositions.json",
-                    bytes: &stage.dispositions,
-                },
-                provenance: Retained {
-                    id: "format-provenance.json",
-                    bytes: &stage.provenance,
-                },
-                inventory: Some(Retained {
-                    id: "format-inventory.json",
-                    bytes: &stage.inventory,
-                }),
+            let completed = Subject {
+                target: Some(target),
+                ..refused
             };
-            let units = stage.units.as_ref().map(|(source, output)| {
-                [
-                    Retained {
-                        id: "format-source-units.json",
-                        bytes: source,
+            let measured = if from == Profile::Json && to == Profile::Json && mode == "same-profile"
+            {
+                measure::normalized_json(
+                    &completed,
+                    match &stage {
+                        Conversion::Direct(rows) => Some(rows),
+                        Conversion::Retained(_) => None,
                     },
-                    Retained {
-                        id: "format-output-units.json",
-                        bytes: output,
-                    },
-                ]
-            });
-            let measured = measure::conversion_with(
-                &Subject {
-                    target: Some(target),
-                    ..refused
-                },
-                Some(&run),
-                units.as_ref(),
-                &plan.bound,
-                limits,
-                cancel,
-            )?;
-            (Some(stage), measured)
+                    plan.trace.then_some(plan.max_elements),
+                    limits,
+                    cancel,
+                )
+            } else {
+                stage
+                    .measure(&completed, &plan.bound, limits, cancel)
+                    .map(|step| (step, false))
+            };
+            match measured {
+                Ok((measured, reduced)) => {
+                    sampled = reduced;
+                    (Some(stage), measured)
+                }
+                Err(error) if error.disposition == Disposition::LimitExceeded => {
+                    return stopped_run(measurement_failure(error, subject.input, mode, limits));
+                }
+                Err(error) => return Err(error),
+            }
         }
     };
     let output: &[u8] = match (&stage, subject.candidate) {
-        (Some(stage), _) => &stage.result,
+        (Some(stage), _) => stage.result(),
         (None, Some(candidate)) => candidate,
         (None, None) => unreachable!("a run or a candidate"),
     };
     let record = &mut measured.record;
-    let mut files: Vec<(String, &'static str, Vec<u8>)> = Vec::new();
+    let mut stages: Vec<(&'static str, Conversion, String)> = Vec::new();
+    let mut inverse_results = [
+        ConversionOutcome::NotAttempted,
+        ConversionOutcome::NotAttempted,
+    ];
     let mut steps = Vec::new();
+    #[cfg(feature = "diagram")]
+    let mut inverse_check = None;
     if let (Some(from), true) = (plan.source.known(), plan.source == plan.target) {
-        record.insert_laws(laws::normalization_in(
-            from,
-            subject.input,
-            output,
-            subject.id,
-            ["input", "output"],
-            &LAW_SOURCES,
-            &plan.bound,
-            limits,
-            cancel,
-        )?);
+        let laws = if stage.is_some() && from == Profile::Json && plan.mode == Some("same-profile")
+        {
+            // The streamed result already is the canonical spelling of the source.
+            let exact = subject.input == output;
+            let idempotent =
+                exact || regen_formats::serialize(from, output, limits, cancel, true)? == output;
+            laws::normalization_results(
+                exact,
+                idempotent,
+                idempotent,
+                subject.id,
+                ["input", "output"],
+                &LAW_SOURCES,
+            )
+        } else {
+            laws::normalization_in(
+                from,
+                subject.input,
+                output,
+                subject.id,
+                ["input", "output"],
+                &LAW_SOURCES,
+                &plan.bound,
+                limits,
+                cancel,
+            )?
+        };
+        record.insert_laws(laws);
         record.measured.relation = Some(laws::value_relation(from).to_owned());
     }
     if let (Some(inverse), Some(from), Some(to)) =
@@ -951,7 +1353,7 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
         let step = subject.id;
         let restored_path = format!("inverse/{}", crate::format_cli::destination(from));
         let mut found = Vec::new();
-        match plan.producer.transform_as(
+        match plan.producer.transform(
             plan.args,
             output,
             to,
@@ -959,14 +1361,16 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
             Some(inverse.id),
             &plan.bound,
             limits,
+            None,
         ) {
             Ok(back) => {
+                inverse_results[0] = ConversionOutcome::Completed;
                 let (restored, grade) = laws::source_restored_in(
                     &laws::Trip {
                         profile: from,
                         name: "input",
                         source: subject.input,
-                        back: &back.result,
+                        back: back.result(),
                         original: None,
                     },
                     step,
@@ -979,31 +1383,45 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                 found.push(restored);
                 if stage.is_some() {
                     found.push(
-                        match plan.producer.transform_as(
+                        match plan.producer.transform(
                             plan.args,
-                            &back.result,
+                            back.result(),
                             from,
                             to,
                             plan.mode,
                             &plan.bound,
                             limits,
+                            None,
                         ) {
-                            Ok(again) => laws::target_restored(
-                                output,
-                                &again.result,
-                                step,
-                                &["output"],
-                                &LAW_SOURCES,
-                            ),
-                            Err(failure) => Metric::verdict("roundtrip.target_restored", "fail")
-                                .by("comparator")
-                                .from(&LAW_SOURCES)
-                                .step(step)
-                                .layers(&["output"])
-                                .reason(&format!(
-                                    "the conversion refused its own reconstruction: {}",
-                                    cause(&failure, maximum).0
-                                )),
+                            Ok(again) => {
+                                inverse_results[1] = ConversionOutcome::Completed;
+                                let restored = laws::target_restored(
+                                    output,
+                                    again.result(),
+                                    step,
+                                    &["output"],
+                                    &LAW_SOURCES,
+                                );
+                                stages.push((
+                                    "layer/1/forward",
+                                    again,
+                                    format_cli::destination(to).to_owned(),
+                                ));
+                                restored
+                            }
+                            Err(failure) => {
+                                let code = cause(&failure, maximum).0;
+                                let metric = Metric::verdict("roundtrip.target_restored", "fail")
+                                    .by("comparator")
+                                    .from(&LAW_SOURCES)
+                                    .step(step)
+                                    .layers(&["output"])
+                                    .reason(&format!(
+                                        "the conversion refused its own reconstruction: {code}"
+                                    ));
+                                inverse_results[1] = ConversionOutcome::Refused(code);
+                                metric
+                            }
                         },
                     );
                 }
@@ -1029,32 +1447,9 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                         lane: 0,
                         profile: from,
                         media_type: crate::format_cli::media(from),
-                        bytes: &back.result,
+                        bytes: back.result(),
                     };
-                    let back_run = Run {
-                        dispositions: Retained {
-                            id: "inverse/format-dispositions.json",
-                            bytes: &back.dispositions,
-                        },
-                        provenance: Retained {
-                            id: "inverse/format-provenance.json",
-                            bytes: &back.provenance,
-                        },
-                        inventory: None,
-                    };
-                    let back_units = back.units.as_ref().map(|(source, output)| {
-                        [
-                            Retained {
-                                id: "inverse/format-source-units.json",
-                                bytes: source,
-                            },
-                            Retained {
-                                id: "inverse/format-output-units.json",
-                                bytes: output,
-                            },
-                        ]
-                    });
-                    let reverse = measure::conversion_with(
+                    let reverse = back.measure(
                         &Subject {
                             id: "inverse",
                             label: "Reconstruct",
@@ -1064,66 +1459,56 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                             target: Some(rebuilt),
                             target_profile: None,
                         },
-                        Some(&back_run),
-                        back_units.as_ref(),
                         &plan.bound,
                         limits,
                         cancel,
                     )?;
                     if let Some(layer) = reverse.target {
+                        #[cfg(feature = "diagram")]
+                        if plan.args.values.contains_key("--explore") {
+                            let mut check = value_check(&reverse.record, headline(&reverse.record));
+                            // Reconstruct is reversed by applying the forward conversion again.
+                            // A supplied pair has no such run; forward coverage cannot establish it.
+                            if let Some(metric) =
+                                found.iter().find(|m| m.id == "roundtrip.target_restored")
+                            {
+                                if metric.state.as_deref() == Some("pass") {
+                                    check.reversible =
+                                        Some(regen_render::explorer::Reversible::Bytes);
+                                } else {
+                                    check.summary.push(' ');
+                                    check.summary.push_str(metric.reason.as_deref().unwrap_or(
+                                        "Converting the reconstruction again produced different bytes.",
+                                    ));
+                                }
+                            } else {
+                                check
+                                    .summary
+                                    .push_str(" No forward run was made for the supplied output.");
+                            }
+                            inverse_check = Some(check);
+                        }
                         steps.push((reverse.step, layer));
                     }
                 }
-                files.extend([
-                    (
-                        restored_path.clone(),
-                        crate::format_cli::media(from),
-                        back.result,
-                    ),
-                    (
-                        "inverse/format-inventory.json".to_owned(),
-                        "application/json",
-                        back.inventory,
-                    ),
-                    (
-                        "inverse/format-dispositions.json".to_owned(),
-                        "application/json",
-                        back.dispositions,
-                    ),
-                    (
-                        "inverse/format-provenance.json".to_owned(),
-                        "application/json",
-                        back.provenance,
-                    ),
-                ]);
-                if let Some((source, output)) = back.units {
-                    files.extend([
-                        (
-                            "inverse/format-source-units.json".to_owned(),
-                            "application/json",
-                            source,
-                        ),
-                        (
-                            "inverse/format-output-units.json".to_owned(),
-                            "application/json",
-                            output,
-                        ),
-                    ]);
-                }
+                stages.push(("inverse", back, format_cli::destination(from).to_owned()));
             }
-            Err(failure) => found.extend([
-                Metric::verdict("roundtrip.source_restored", "fail")
-                    .by("comparator")
-                    .from(&LAW_SOURCES)
-                    .step(step)
-                    .layers(&["input"])
-                    .reason(&format!(
-                        "the declared inverse {} refused the output: {}",
-                        inverse.id,
-                        cause(&failure, maximum).0
-                    )),
-                laws::grade("none", step, &LAW_SOURCES),
-            ]),
+            Err(failure) => {
+                let code = cause(&failure, maximum).0;
+                found.extend([
+                    Metric::verdict("roundtrip.source_restored", "fail")
+                        .by("comparator")
+                        .from(&LAW_SOURCES)
+                        .step(step)
+                        .layers(&["input"])
+                        .reason(&format!(
+                            "the declared inverse {} refused the output: {code}",
+                            inverse.id
+                        )),
+                    laws::grade("none", step, &LAW_SOURCES),
+                ]);
+                inverse_results[0] = ConversionOutcome::Refused(code);
+            }
         }
         if from != to {
             found.push(laws::canonical_output_in(
@@ -1288,51 +1673,34 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
             ),
         }
     }
-    if let Some(stage) = stage {
-        let media = plan.target.media();
-        // A compact stage installs the two unit tables its records refer to beside them.
-        let tables = stage.units.map(|(source, output)| {
-            [
-                (
-                    "format-source-units.json".to_owned(),
-                    "application/json",
-                    source,
-                ),
-                (
-                    "format-output-units.json".to_owned(),
-                    "application/json",
-                    output,
-                ),
-            ]
-        });
-        files.splice(
-            0..0,
-            [
-                (subject.destination.to_owned(), media, stage.result),
-                (
-                    "format-inventory.json".to_owned(),
-                    "application/json",
-                    stage.inventory,
-                ),
-                (
-                    "format-dispositions.json".to_owned(),
-                    "application/json",
-                    stage.dispositions,
-                ),
-                (
-                    "format-provenance.json".to_owned(),
-                    "application/json",
-                    stage.provenance,
-                ),
-            ]
-            .into_iter()
-            .chain(tables.into_iter().flatten()),
-        );
+    let value_sha256 = if plan.args.values.contains_key("--cases") {
+        if stage.is_some()
+            && plan.source.known() == Some(Profile::Json)
+            && plan.mode == Some("same-profile")
+        {
+            // Value identity omits only the writer's terminal newline.
+            Some(sha256(output.strip_suffix(b"\n").unwrap_or(output)))
+        } else {
+            plan.source
+                .known()
+                .and_then(|profile| laws::value_sha256(profile, subject.input, limits, cancel))
+        }
+    } else {
+        None
+    };
+    if plan.producer.complete.is_none() && !plan.producer.summary {
+        stages.clear();
+    } else if let Some(stage) = stage {
+        stages.insert(0, ("forward", stage, subject.native.to_owned()));
     }
     Ok(Outcome {
+        sampled,
         measured,
-        files,
+        stages,
+        inverse_results,
         steps,
+        #[cfg(feature = "diagram")]
+        inverse_check,
         failure: None,
         code: None,
         value_sha256,
@@ -1409,6 +1777,41 @@ fn headline(record: &Record) -> String {
     }
     format!("{}: {}.", record.label, parts.join("; "))
 }
+// Check each direction against its own measured population, before reducing the trace.
+#[cfg(feature = "diagram")]
+fn value_check(record: &Record, summary: String) -> regen_render::explorer::Check {
+    use regen_render::explorer::{Check, Outcome, Reversible};
+    let complete = |id: &str| {
+        record
+            .metric(id)
+            .and_then(|metric| metric.value.zip(metric.of))
+            .is_some_and(|(value, of)| value == of)
+    };
+    let held = complete("coverage.scalars") && complete("fidelity.value");
+    let listed = record
+        .evidence
+        .iter()
+        .any(|entry| entry.role == "source_elements" || entry.role == "output_elements");
+    Check {
+        view: record.id.clone(),
+        outcome: if held { Outcome::Held } else { Outcome::Failed },
+        title: if listed {
+            "Values carried, as listed"
+        } else {
+            "Values carried"
+        }
+        .to_owned(),
+        summary,
+        reversible: record
+            .metric("roundtrip.grade")
+            .and_then(|metric| metric.grade.as_deref())
+            .map(|grade| match grade {
+                "bytes" => Reversible::Bytes,
+                "values" => Reversible::Values,
+                _ => Reversible::None,
+            }),
+    }
+}
 /// A self-contained page with the coverage explorer over the supplied records: the explorer's own scene,
 /// static tables, style and script, nothing fetched. With a trace every listed element can be followed;
 /// with metrics alone it shows one ribbon per rule and the metric tables. The page computes nothing.
@@ -1441,7 +1844,7 @@ fn explore_page(
 <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'\"><title>",
     );
     page.push_str(&format!(
-        "{}: ReGen coverage explorer</title><style>",
+        "{}: ReGen chain explorer</title><style>",
         escape(title)
     ));
     for style in [
@@ -1461,24 +1864,53 @@ fn explore_page(
     page.push_str("</script></body></html>\n");
     Ok(page.into_bytes())
 }
+/// What a measuring command delivers: its products in installation order, its result and message, and the
+/// companion of its level, built before anything is installed or returned.
+struct Delivery<'a> {
+    request: String,
+    files: Vec<(String, &'static str, Vec<u8>)>,
+    report: Value,
+    message: String,
+    level: &'a regen_core::evidence::Level,
+    companion: Option<Kept>,
+    /// The root the command was given, for the recovery command of an installation that did not complete.
+    root_path: &'a str,
+}
+/// Install the products and the companion as one generation, or give them back to a server; the result names
+/// the level, and the companion only once installation succeeds.
 fn install(
     root: &Reader<'_>,
     output: &str,
-    request: &str,
-    files: &[(String, &'static str, Vec<u8>)],
-    mut report: Value,
-    message: String,
+    delivery: Delivery<'_>,
     limits: &Limits,
+    view: Option<(&views::View, &mut Vec<u8>)>,
 ) -> Result<(Value, u8)> {
+    let Delivery {
+        request,
+        files,
+        mut report,
+        message,
+        level,
+        companion,
+        root_path,
+    } = delivery;
+    // A view the products cannot answer is refused before anything is staged or installed.
+    if let Some((view, bytes)) = view {
+        *bytes = served::measure_view(&files, view, limits)?;
+    }
     // A server takes the files back: nothing is staged or installed.
     let root = match root {
         Reader::Root(root) => root,
         Reader::Served(served) => {
-            served.keep(files);
+            served.keep(&files);
+            kept_cli::put(&mut report, "evidence", kept_cli::stated(level, None));
+            if let Some(kept) = companion {
+                served.companion(kept);
+            }
             return Ok((report, 0));
         }
     };
-    let staged: Vec<crate::project_cli::File<'_>> = files
+    let mut staged: Vec<project_cli::File<'_>> = files
         .iter()
         .map(|(path, media, bytes)| crate::project_cli::File {
             path: path.clone(),
@@ -1486,24 +1918,90 @@ fn install(
             bytes,
         })
         .collect();
-    let (generation, destinations) = crate::project_cli::stage(&staged, request, limits)?;
+    if let Some(kept) = &companion {
+        staged.push(project_cli::File {
+            path: kept.name.into(),
+            media: kept.media,
+            bytes: &kept.bytes,
+        });
+    }
+    let (generation, destinations) = project_cli::stage(&staged, &request, limits)?;
     report["request_id"] = json!(request);
     report["files"] = json!(files.iter().map(|(path, _, _)| path).collect::<Vec<_>>());
     report["inventory"] = parse_json(&generation.inventory_json()?)?;
     report["capture_limitations"] = json!(build::host::CAPTURE_LIMITATION);
     report["qualification"] = json!("not_claimed");
-    let initial = installation(root.install(&generation, &destinations, output, limits));
+    let initial = installation(root.install_with(
+        &generation,
+        &destinations,
+        output,
+        limits,
+        &format_cli::Interruption,
+    ));
     let code = report_installation(&mut report, root, output, initial, limits, true);
-    if code == 0 {
-        report["message"] = json!(message);
+    if code != 0 {
+        return Ok((
+            format_cli::failed_installation(&report, root_path, output),
+            code,
+        ));
     }
+    let path = companion
+        .as_ref()
+        .map(|kept| format!("{output}/{}", kept.name));
+    let named = path
+        .as_deref()
+        .zip(companion.as_ref().map(|kept| kept.bytes.as_slice()));
+    kept_cli::put(&mut report, "evidence", kept_cli::stated(level, named));
+    kept_cli::put(&mut report, "run", kept_cli::run_metadata(level));
+    kept_cli::put(
+        &mut report,
+        "message",
+        json!(format!("{message}{}", kept_cli::sentence(level, named))),
+    );
     Ok((report, code))
 }
-fn measure_command(
+/// The bindings and options of what a measurement was given: each file-valued option once, under the role and
+/// key its binding has in the record.
+const SUPPLIED: [(&str, &str, &str); 11] = [
+    ("--candidate", "source", "candidate"),
+    ("--reference", "source", "reference"),
+    ("--input-elements", "source", "source_elements"),
+    ("--candidate-elements", "source", "candidate_elements"),
+    ("--rule-trace", "source", "rule_trace"),
+    ("--inverse-candidate", "source", "inverse_candidate"),
+    ("--rules", "policy", "rules"),
+    ("--source-model", "configuration", "source_model"),
+    ("--target-model", "configuration", "target_model"),
+    ("--needs-config", "configuration", "needs_config"),
+    ("--mapping", "configuration", "mapping"),
+];
+/// The operation a measurement records: a set first, then a timed run, then an explored one, then a plain one;
+/// a trace where the call is one.
+fn operation(args: &Args, served: Option<&dyn Served>) -> &'static str {
+    let has = |flag: &str| args.values.contains_key(flag);
+    if served.is_some_and(|served| served.traced()) {
+        "regen.trace"
+    } else if has("--cases") {
+        "regen.measure-set"
+    } else if has("--time") {
+        "regen.measure-time"
+    } else if has("--explore") {
+        "regen.explore"
+    } else {
+        "regen.measure"
+    }
+}
+pub(super) fn measure_command(
     args: &Args,
     limits: &Limits,
     served: Option<&dyn Served>,
+    view: Option<(&views::View, &mut Vec<u8>)>,
 ) -> Result<(Value, u8)> {
+    if served.is_none()
+        && let Some(refused) = kept_cli::refuse_removed(args)
+    {
+        return refused;
+    }
     args.allowed(
         &[
             "--root",
@@ -1529,15 +2027,19 @@ fn measure_command(
             "--source-model",
             "--target-model",
             "--inverse-candidate",
-            "--records",
             "--conversion",
             "--needs-config",
             "--mapping",
             "--loss",
             "--capacity",
+            "--evidence",
         ],
         false,
     )?;
+    let level = match served {
+        Some(served) => served.level(args.values.get("--evidence").map(String::as_str))?,
+        None => format_cli::evidence_level(args)?,
+    };
     let physical = served.is_none().then(|| args.root_path());
     args.protect_inputs(args.get("--output")?, physical)?;
     let has = |flag: &str| args.values.contains_key(flag);
@@ -1572,7 +2074,7 @@ fn measure_command(
         return Err(Error::new(
             Disposition::Unsupported,
             "explore_unavailable",
-            "this build has no coverage explorer; install --trace and the metrics record, which hold everything the page shows",
+            "this build has no chain explorer; install --trace and the metrics record, which hold everything the page shows",
         ));
     }
     if cases
@@ -1697,6 +2199,18 @@ fn measure_command(
                 .min(limits.memory_bytes / 16),
         )
     };
+    let capture_for = |profile: Option<Profile>, path: &str| {
+        #[cfg(not(feature = "reqif"))]
+        let _ = profile;
+        #[cfg(feature = "reqif")]
+        if let Reader::Root(root) = &root
+            && profile == Some(Profile::Reqif)
+            && format_cli::packed_path(path)
+        {
+            return format_cli::packed::capture(root, path, None, limits, &NeverCancel);
+        }
+        capture(path)
+    };
     // The candidate's own table and models, as data. A table whose rules conflict measures nothing.
     let small = |flag: &str| {
         args.values
@@ -1732,12 +2246,29 @@ fn measure_command(
         supplied_model("--target-model", "target-model")?,
     );
     let own;
-    let (producer, cancel): (&MeasureProducer, &dyn regen_core::Cancellation) = match served {
-        Some(served) => (served.producer()?, served.cancel()),
-        None => {
-            own = MeasureProducer::new(limits)?;
-            (&own, &NeverCancel)
-        }
+    let cancel: &dyn regen_core::Cancellation = served.map_or(
+        &NeverCancel as &dyn regen_core::Cancellation,
+        Served::cancel,
+    );
+    let complete = if matches!(
+        level.recording,
+        Some(regen_core::evidence::Recording::Complete(_))
+    ) {
+        Some(match served {
+            Some(served) => served.producer()?,
+            None => {
+                own = MeasureProducer::new(limits)?;
+                &own
+            }
+        })
+    } else {
+        None
+    };
+    let producer = Producer {
+        complete,
+        summary: level.name == "summary" && !has("--cases"),
+        trace: has("--trace"),
+        cancel,
     };
     let resources = crate::format_cli::BoundResources::capture(args, limits, |path, maximum| {
         root.capture(path, maximum)
@@ -1755,10 +2286,62 @@ fn measure_command(
         inverse,
         repeats,
         trace: has("--trace"),
+        max_elements,
+
         rules,
         source_model,
         target_model,
     };
+    let operation = operation(args, served);
+    // What every record of the run binds beside its inputs: the supplied rules, models and resources.
+    let mut recorded = Recorded {
+        operation,
+        parameters: regen_core::evidence::Parameters {
+            conversion: mode.map(str::to_owned),
+            source_format: Some(source.id().to_owned()),
+            target_format: Some(target.id().to_owned()),
+            ..Default::default()
+        },
+        ..Recorded::default()
+    };
+    let supplied_resources = resources.supplied();
+    let shared = [
+        ("--rules", plan.rules.as_ref().map(|table| &table.bytes[..])),
+        (
+            "--source-model",
+            plan.source_model.as_ref().map(|model| &model.bytes[..]),
+        ),
+        (
+            "--target-model",
+            plan.target_model.as_ref().map(|model| &model.bytes[..]),
+        ),
+        (
+            "--needs-config",
+            supplied_resources.first().copied().flatten(),
+        ),
+        ("--mapping", supplied_resources.get(1).copied().flatten()),
+        ("--loss", supplied_resources.get(2).copied().flatten()),
+    ];
+    for (flag, bytes) in shared {
+        if let Some(bytes) = bytes {
+            let (role, name) = SUPPLIED
+                .iter()
+                .find(|(known, ..)| *known == flag)
+                .map_or(("policy", "loss"), |(_, role, name)| (*role, *name));
+            let name: &'static str = name;
+            recorded.input(role, name, bytes);
+            recorded.file(name, role, name);
+        }
+    }
+    if has("--inverse") {
+        recorded.options.push(("inverse", json!(true)));
+    }
+    if let Some(repeats) = repeats {
+        recorded.options.push(("time", json!(repeats)));
+    }
+    if has("--explore") {
+        recorded.options.push(("explore", json!(true)));
+    }
     // What the pair is measured against, in the words of a message: a conversion of this build, the candidate's table, or neither.
     let against = plan
         .rules
@@ -1770,7 +2353,8 @@ fn measure_command(
         .unwrap_or_else(|| format!("a supplied pair, {} to {}", source.id(), target.id()));
     if cases {
         let manifest_path = args.get("--cases")?;
-        let manifest = Cases::parse(&capture(manifest_path)?)?;
+        let manifest_bytes = capture(manifest_path)?;
+        let manifest = Cases::parse(&manifest_bytes)?;
         if let Some(case) = manifest
             .cases
             .iter()
@@ -1807,16 +2391,20 @@ fn measure_command(
         // Freeze the population before anything runs: every input and reference by digest, and the element list a source is supplied as.
         let mut loaded = Vec::new();
         for case in &manifest.cases {
-            let read = |path: &Option<String>| path.as_deref().map(&capture).transpose();
+            let read = |profile, path: &Option<String>| {
+                path.as_deref()
+                    .map(|path| capture_for(profile, path))
+                    .transpose()
+            };
             loaded.push((
-                capture(&case.input).ok(),
+                capture_for(source.known(), &case.input).ok(),
                 [
-                    read(&case.candidate)?,
-                    read(&case.reference)?,
-                    read(&case.input_elements)?,
-                    read(&case.candidate_elements)?,
-                    read(&case.rule_trace)?,
-                    read(&case.inverse_candidate)?,
+                    read(target.known(), &case.candidate)?,
+                    read(target.known(), &case.reference)?,
+                    read(None, &case.input_elements)?,
+                    read(None, &case.candidate_elements)?,
+                    read(None, &case.rule_trace)?,
+                    read(source.known(), &case.inverse_candidate)?,
                 ],
             ));
         }
@@ -1852,8 +2440,7 @@ fn measure_command(
                 ),
             ));
         }
-        let (mut members, mut missing, mut files, mut outcomes) =
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut members, mut missing, mut outcomes) = (Vec::new(), Vec::new(), Vec::new());
         for (
             position,
             (
@@ -1886,6 +2473,7 @@ fn measure_command(
                 continue;
             };
             let destination = format!("members/{}/{}", case.id, target.destination());
+            let native = target.destination();
             let outcome = measure_one(
                 &plan,
                 &Subjected {
@@ -1899,6 +2487,7 @@ fn measure_command(
                         .zip(case.reference.as_deref())
                         .map(|(bytes, path)| (path, bytes, &origin)),
                     destination: &destination,
+                    native: &native,
                     input_elements: input_elements.as_deref(),
                     candidate_elements: candidate_elements.as_deref(),
                     rule_trace: rule_trace.as_deref(),
@@ -1929,6 +2518,8 @@ fn measure_command(
                     .as_ref()
                     .is_some_and(|reference| reference.independence == measure::agree::CORRELATED)
             });
+        let mut kept_records = Vec::new();
+        let mut converted = Vec::new();
         for (case, mut outcome) in outcomes {
             if !copied {
                 outcome
@@ -1937,15 +2528,12 @@ fn measure_command(
                     .caveats
                     .retain(|caveat| caveat != "reference_origin_not_stated");
             }
-            files.push((
-                format!("members/{}.metrics.json", case.id),
-                "application/json",
-                outcome.measured.record.to_bytes()?,
-            ));
             let expectation = case.expect.as_ref().map(|expect| measure::Expectation {
                 completed: expect.outcome == "completed",
                 code: expect.code.clone(),
             });
+            kept_records.push(outcome.measured.record.clone());
+            converted.push((case, outcome.stages, outcome.inverse_results));
             members.push(
                 outcome
                     .measured
@@ -1997,12 +2585,12 @@ fn measure_command(
             }),
             caveats: Vec::new(),
         })?;
-        let bytes = set.to_bytes()?;
+        let bytes = product::set(&set, &kept_records)?;
         let request = format!(
             "measure-{}",
             sha256(
                 format!(
-                    "regen.measure-cases/1\n{}\n{population}\n{}",
+                    "regen.measure-cases/2\n{}\n{population}\n{}",
                     against.as_deref().unwrap_or("supplied-pair"),
                     sha256(&bytes)
                 )
@@ -2020,7 +2608,25 @@ fn measure_command(
             population.held,
             population.missing
         );
-        let report = json!({"format":"regen.measure/1","transformation":"completed","conversion":against,"population":value(population)?,"metrics_set_sha256":sha256(&bytes),"metrics_set":value(&set)?});
+        let mut files = vec![(
+            "regen-metrics-set.json".to_owned(),
+            "application/json",
+            bytes.clone(),
+        )];
+        let mut member_bytes = Vec::new();
+        for record in &kept_records {
+            member_bytes.push(product::metrics(record)?);
+        }
+        for (record, member) in kept_records.iter().zip(&member_bytes) {
+            files.push((
+                format!("members/{}.metrics.json", record.id),
+                "application/json",
+                member.clone(),
+            ));
+        }
+        if let Some(timing) = product::timing(&kept_records, set.timing.as_ref())? {
+            files.push(("regen-timing.json".to_owned(), "application/json", timing));
+        }
         #[cfg(feature = "diagram")]
         if has("--explore") {
             files.push((
@@ -2029,15 +2635,140 @@ fn measure_command(
                 explore_page(&manifest.title, &message, None, &bytes, &[])?,
             ));
         }
-        files.insert(
-            0,
-            (
-                "regen-metrics-set.json".to_owned(),
-                "application/json",
+        let report = json!({"format":"regen.measure/2","transformation":"completed","conversion":against,"population":value(population)?,"metrics_set_sha256":sha256(&bytes),"metrics_set":serde_json::from_slice::<Value>(&bytes).map_err(|e| Error::invalid("internal_result", e.to_string()))?});
+        // The record of the set: each measured case at its place in the set, its conversions in its own stages.
+        if served.is_none() {
+            recorded.input("configuration", "cases", &manifest_bytes);
+        }
+        let mut listed = Vec::new();
+        let mut attempted = converted.iter();
+        for (case, (input, supplied)) in manifest.cases.iter().zip(&loaded) {
+            let mut entry = json!({"id":case.id});
+            if let Some(input) = input {
+                if plan.inverse.is_some() && level.name == "complete" {
+                    let (_, _, results) = attempted
+                        .next()
+                        .ok_or_else(|| Error::missing("case outcome"))?;
+                    kept_cli::put(&mut entry, "inverse_results", json!(results));
+                }
+                let key = format!("cases/{}/source", case.id);
+                recorded.inputs.push(("source".into(), key.clone(), input));
+                kept_cli::put(&mut entry, "source", json!(["source", key]));
+            }
+            for (bytes, name) in supplied.iter().zip([
+                "candidate",
+                "reference",
+                "source_elements",
+                "candidate_elements",
+                "rule_trace",
+                "inverse_candidate",
+            ]) {
+                if let (Some(bytes), Some(_)) = (bytes, input) {
+                    let key = format!("cases/{}/{name}", case.id);
+                    recorded.inputs.push(("source".into(), key.clone(), bytes));
+                    kept_cli::put(&mut entry, name, json!(["source", key]));
+                }
+            }
+            for (name, stated) in [
+                ("label", case.label.as_ref().map(|label| json!(label))),
+                (
+                    "expect",
+                    case.expect
+                        .as_ref()
+                        .map(|expect| json!({"outcome":expect.outcome,"code":expect.code})),
+                ),
+                ("hold", case.hold.as_ref().map(|hold| json!(hold))),
+            ] {
+                if let Some(stated) = stated {
+                    kept_cli::put(&mut entry, name, stated);
+                }
+            }
+            listed.push(entry);
+        }
+        recorded.options.push(("cases", Value::Array(listed)));
+        recorded.options.push(("title", json!(manifest.title)));
+        if let Some(expected) = args.values.get("--expect-population") {
+            recorded
+                .options
+                .push(("expect_population", json!(expected)));
+        }
+        if let Some(stated) = stated {
+            recorded.options.push(("reference_origin", json!(stated)));
+        }
+        recorded.parameters.request_id = Some(request.clone());
+        let set_bytes: &[u8] = files
+            .first()
+            .map(|(.., bytes)| &bytes[..])
+            .unwrap_or_default();
+        recorded.output("metrics-set", "regen-metrics-set.json", set_bytes);
+        recorded.retained.push(kept_cli::Retained {
+            stage: "main".into(),
+            path: "regen-metrics-set.json".into(),
+            role: "metrics-set",
+            key: "regen-metrics-set.json".into(),
+            bytes: set_bytes,
+        });
+        for (record, member) in kept_records.iter().zip(&member_bytes) {
+            recorded.output(
+                "member-metrics",
+                &format!("members/{}.metrics.json", record.id),
+                member,
+            );
+        }
+        for (at, member) in set.members.iter().enumerate() {
+            if member.record_sha256.is_none() {
+                continue;
+            }
+            let (Some(bytes), Some((_, stages, _))) = (
+                kept_records
+                    .iter()
+                    .position(|record| record.id == member.id)
+                    .and_then(|index| member_bytes.get(index)),
+                converted.iter().find(|(case, ..)| case.id == member.id),
+            ) else {
+                return Err(Error::missing("a measured member's record"));
+            };
+            let stage = format!("case/{at}/main");
+            recorded.retained.push(kept_cli::Retained {
+                path: format!("{stage}/regen-metrics.json"),
+                key: format!("{stage}/regen-metrics.json"),
+                stage,
+                role: "member-metrics",
                 bytes,
-            ),
+            });
+            for (phase, run, name) in stages {
+                let Some(run) = run.record() else { continue };
+                recorded.stages.push(Converted {
+                    stage: format!("case/{at}/{phase}"),
+                    run,
+                    output: Some(name.clone()),
+                });
+            }
+        }
+        #[cfg(feature = "diagram")]
+        if let Some((_, _, page)) = files.iter().find(|(path, ..)| path == "explore.html") {
+            recorded.output("primary", "explore.html", page);
+        }
+        if let Some((_, _, timing)) = files.iter().find(|(path, ..)| path == "regen-timing.json") {
+            recorded.output("timing", "regen-timing.json", timing);
+        }
+        let companion = producer.companion(&level, &recorded, limits)?;
+        drop(recorded);
+        return install(
+            &root,
+            output,
+            Delivery {
+                request,
+                files,
+                report,
+                message,
+                level: &level,
+                companion,
+                root_path,
+            },
+            limits,
+            view,
         );
-        return install(&root, output, &request, &files, report, message, limits);
     }
     let input_path = args.get("--input")?;
     let default_destination = target.destination();
@@ -2047,31 +2778,43 @@ fn measure_command(
         .map_or(default_destination.as_str(), String::as_str);
     let reserved = crate::format_cli::RECORD_FILES
         .into_iter()
-        .chain(["regen-metrics.json", "regen-trace.json"])
+        .chain(format_cli::COMPANION_FILES)
+        .chain([
+            "regen-metrics.json",
+            "regen-trace.json",
+            "native-observation.json",
+            "explore.html",
+        ])
         .collect::<Vec<_>>();
+    let leading = destination.split('/').next().unwrap_or(destination);
     if !regen_core::portable_path(destination)
         || reserved
             .iter()
-            .any(|name| destination.eq_ignore_ascii_case(name))
-        || destination.to_ascii_lowercase().starts_with("inverse/")
+            .any(|name| leading.eq_ignore_ascii_case(name))
+        || leading.eq_ignore_ascii_case("inverse")
     {
         return Err(Error::invalid(
             "usage",
-            "destination must be a portable path distinct from the format and measurement records",
+            "destination must be a portable path distinct from the format and measurement records and the evidence companions, also in its first directory",
         ));
     }
     let origin = Origin::parse(args.values.get("--reference-origin").map(String::as_str))?;
-    let read = |flag: &str| args.values.get(flag).map(|path| capture(path)).transpose();
+    let read = |profile, flag: &str| {
+        args.values
+            .get(flag)
+            .map(|path| capture_for(profile, path))
+            .transpose()
+    };
     let (input, candidate, reference) = (
-        capture(input_path)?,
-        read("--candidate")?,
-        read("--reference")?,
+        capture_for(source.known(), input_path)?,
+        read(target.known(), "--candidate")?,
+        read(target.known(), "--reference")?,
     );
     let (input_elements, candidate_elements, rule_trace, inverse_candidate) = (
-        read("--input-elements")?,
-        read("--candidate-elements")?,
-        read("--rule-trace")?,
-        read("--inverse-candidate")?,
+        read(None, "--input-elements")?,
+        read(None, "--candidate-elements")?,
+        read(None, "--rule-trace")?,
+        read(source.known(), "--inverse-candidate")?,
     );
     // A conversion between two formats, or one named between documents of one format (the record conversions of JSON), converts;
     // only a format's own normalization normalizes. The conversion itself is named by the record's `conversion`.
@@ -2094,6 +2837,7 @@ fn measure_command(
                 .zip(args.values.get("--reference"))
                 .map(|(bytes, path)| (path.as_str(), bytes, &origin)),
             destination,
+            native: destination,
             input_elements: input_elements.as_deref(),
             candidate_elements: candidate_elements.as_deref(),
             rule_trace: rule_trace.as_deref(),
@@ -2101,11 +2845,14 @@ fn measure_command(
         },
     )?;
     let Outcome {
+        sampled,
         measured,
-        mut files,
+        stages,
+        inverse_results,
         steps,
+        #[cfg(feature = "diagram")]
+        inverse_check,
         failure,
-        code,
         ..
     } = outcome;
     let Measured {
@@ -2117,8 +2864,9 @@ fn measure_command(
     } = measured;
     if let Some((error, diagnostics)) = failure {
         // As convert: nothing is installed and prior output stays. The failure document carries the refusal's record.
+        let metrics = product::metrics(&record)?;
         if let Some(served) = served {
-            served.stopped(record.to_bytes()?, code);
+            served.stopped(metrics, diagnostics);
             return Err(error);
         }
         if !args.json {
@@ -2131,10 +2879,11 @@ fn measure_command(
             limits.report_bytes.min(limits.memory_bytes / 8),
             true,
         )?;
-        result["metrics"] = value(&record)?;
+        kept_cli::put(&mut result, "metrics", parse_json(&metrics)?);
         return Ok((result, code));
     }
-    let mut report = json!({"format":"regen.measure/1","transformation":"completed","conversion":against,"mode":if candidate.is_some() { "pair" } else { "run" }});
+    let traced_only = served.is_some_and(|served| served.traced());
+    let mut report = json!({"format":"regen.measure/2","transformation":"completed","conversion":against,"mode":if candidate.is_some() { "pair" } else { "run" }});
     let mut traced: Option<Vec<u8>> = None;
     if plan.trace {
         let (mut layers, mut trace_steps) = (vec![source_layer], vec![step]);
@@ -2161,8 +2910,16 @@ fn measure_command(
             ),
         };
         let complete = trace::Trace::assemble(&title, &summary, None, layers, trace_steps)?;
-        let reduced = trace::reduce(&complete, max_elements, trace::DEFAULT_PER_STRATUM)?;
-        let bytes = reduced.to_bytes()?;
+        let reduced = if sampled {
+            let mut sampled = complete;
+            sampled.listing.mode = "sampled".into();
+            sampled.listing.method = Some("first_per_group_and_rule".into());
+            sampled.listing.per_stratum = Some(trace::DEFAULT_PER_STRATUM);
+            sampled
+        } else {
+            trace::reduce(&complete, max_elements, trace::DEFAULT_PER_STRATUM)?
+        };
+        let bytes = product::trace(&reduced)?;
         if bytes.len() > 4 << 20 {
             return Err(Error::limit(
                 "the element trace exceeds 4 MiB; lower --max-elements",
@@ -2174,15 +2931,14 @@ fn measure_command(
             _ => {}
         }
         report["trace"] = json!({"listing":value(&reduced.listing)?,"sha256":sha256(&bytes)});
-        traced = Some(bytes.clone());
-        files.push(("regen-trace.json".to_owned(), "application/json", bytes));
+        traced = Some(bytes);
     }
-    let bytes = record.to_bytes()?;
+    let bytes = product::metrics(&record)?;
     let request = format!(
         "measure-{}",
         sha256(
             format!(
-                "regen.measure/1\n{}\n{}\n{}",
+                "regen.measure/2\n{}\n{}\n{}",
                 against.as_deref().unwrap_or("supplied-pair"),
                 sha256(&input),
                 sha256(&bytes)
@@ -2191,13 +2947,18 @@ fn measure_command(
         )
     );
     report["metrics_sha256"] = json!(sha256(&bytes));
-    report["metrics"] = value(&record)?;
+    kept_cli::put(&mut report, "metrics", parse_json(&bytes)?);
     report["convenience"] = json!({"input":input_path,"root":root_path,"output":output,"source_format":source.id(),"target_format":target.id()});
+    let summary = headline(&record);
     let message = format!(
-        "{} Installed {output}/regen-metrics.json{}{}.",
-        headline(&record),
+        "{summary} Installed {output}/regen-metrics.json{}{}{}.",
         if plan.trace {
             " and regen-trace.json"
+        } else {
+            ""
+        },
+        if repeats.is_some() {
+            " and regen-timing.json"
         } else {
             ""
         },
@@ -2207,56 +2968,127 @@ fn measure_command(
             ""
         }
     );
+    let mut files = Vec::new();
     #[cfg(feature = "diagram")]
     if has("--explore") {
-        // The page states the step as the record does: held when every value arrived as the same value.
-        use regen_render::explorer::{Check, Outcome, Reversible};
-        let share = |id: &str| {
-            record
-                .metric(id)
-                .and_then(|metric| metric.value.zip(metric.of))
-        };
-        let held = share("coverage.scalars").is_some_and(|(value, of)| value == of)
-            && share("fidelity.value").is_some_and(|(value, of)| value == of);
-        let listed = record
-            .evidence
-            .iter()
-            .any(|entry| entry.role == "source_elements" || entry.role == "output_elements");
-        let check = Check {
-            view: subject_id.to_owned(),
-            outcome: if held { Outcome::Held } else { Outcome::Failed },
-            title: if listed {
-                "Values carried, as listed"
-            } else {
-                "Values carried"
-            }
-            .to_owned(),
-            summary: headline(&record),
-            reversible: record
-                .metric("roundtrip.grade")
-                .and_then(|metric| metric.grade.as_deref())
-                .map(|grade| match grade {
-                    "bytes" => Reversible::Bytes,
-                    "values" => Reversible::Values,
-                    _ => Reversible::None,
-                }),
+        let forward = value_check(&record, summary);
+        let pair;
+        let (header, checks): (_, &[_]) = if let Some(inverse) = inverse_check {
+            pair = [forward, inverse];
+            (&pair[0].summary, &pair)
+        } else {
+            (&forward.summary, std::slice::from_ref(&forward))
         };
         files.push((
             "explore.html".to_owned(),
             "text/html",
             explore_page(
                 &format!("{} to {}", source.id(), target.id()),
-                &headline(&record),
+                header,
                 traced.as_deref(),
                 &bytes,
-                &[check],
+                checks,
             )?,
         ));
     }
-    #[cfg(not(feature = "diagram"))]
-    let _ = &traced;
+    if let Some(trace) = traced {
+        files.push(("regen-trace.json".to_owned(), "application/json", trace));
+    }
+    if let Some(timing) = product::timing([&record], None)? {
+        files.push(("regen-timing.json".to_owned(), "application/json", timing));
+    }
     files.push(("regen-metrics.json".to_owned(), "application/json", bytes));
-    install(&root, output, &request, &files, report, message, limits)
+    // The record of one measurement: its product in bare `main`, each conversion it ran in its own stage.
+    recorded.input("source", "input", &input);
+    recorded.file("source", "source", "input");
+    for (flag, data) in [
+        ("--candidate", candidate.as_deref()),
+        ("--reference", reference.as_deref()),
+        ("--input-elements", input_elements.as_deref()),
+        ("--candidate-elements", candidate_elements.as_deref()),
+        ("--rule-trace", rule_trace.as_deref()),
+        ("--inverse-candidate", inverse_candidate.as_deref()),
+    ] {
+        if let (Some(data), Some((_, role, name))) =
+            (data, SUPPLIED.iter().find(|(known, ..)| *known == flag))
+        {
+            recorded.input(role, name, data);
+            recorded.file(name, role, name);
+        }
+    }
+    if plan.trace {
+        recorded.options.push(("max_elements", json!(max_elements)));
+    }
+    if plan.inverse.is_some() && level.name == "complete" {
+        recorded
+            .options
+            .push(("inverse_results", json!(inverse_results)));
+    }
+    if traced_only {
+        // A trace states the trace alone: the options of a measurement it does not take are left out.
+        recorded.options.retain(|(name, _)| {
+            !matches!(*name, "reference" | "reference_origin" | "time" | "explore")
+        });
+    } else {
+        recorded.parameters.destination = Some(destination.to_owned());
+        recorded.parameters.request_id = Some(request.clone());
+        if plan.trace {
+            recorded.options.push(("trace", json!(true)));
+        }
+        if let Some(stated) = args.values.get("--reference-origin") {
+            recorded.options.push(("reference_origin", json!(stated)));
+        }
+    }
+    for (path, _, data) in &files {
+        let (role, retained) = match path.as_str() {
+            "regen-timing.json" => ("timing", false),
+            "regen-metrics.json" if !traced_only => ("metrics", true),
+            "regen-trace.json" if traced_only => ("trace", true),
+            "regen-metrics.json" => continue,
+            _ => ("primary", false),
+        };
+        recorded.output(role, path, data);
+        if retained {
+            recorded.retained.push(kept_cli::Retained {
+                stage: "main".into(),
+                path: path.clone(),
+                role,
+                key: path.clone(),
+                bytes: data,
+            });
+        }
+    }
+    for (phase, run, name) in &stages {
+        if *phase == "forward" {
+            recorded.tally = run.tally();
+        }
+        let Some(run) = run.record() else { continue };
+        if *phase == "forward" {
+            recorded.counted = Some(recorded.stages.len());
+        }
+        recorded.stages.push(Converted {
+            stage: (*phase).to_owned(),
+            run,
+            output: Some(name.clone()),
+        });
+    }
+    let companion = producer.companion(&level, &recorded, limits)?;
+    drop(recorded);
+    install(
+        &root,
+        output,
+        Delivery {
+            request,
+            files,
+            report,
+            message,
+            level: &level,
+            companion,
+            root_path,
+        },
+        limits,
+        view,
+    )
 }
 
 #[cfg(all(test, feature = "site"))]

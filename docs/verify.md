@@ -1,55 +1,57 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Check round trip, coverage and reversibility
 
-The routing file makes a [round trip](glossary.md#round-trip) from JSON to TOML and back. Select [Compare](#doc-showcase-1~level-compare): the [reconstruction](glossary.md#reconstruction) matches the formatted JSON byte for byte. Compare it with the original instead and the values match, but the spacing differs.
+Did every value reach TOML, and can you recover the original JSON? Check [coverage](glossary.md#coverage) on the forward step and [reversibility](glossary.md#reversibility) on the way back.
 
 ```regen-showcase
 {"producer":"document-engine","layout":"auto"}
 ```
 
-Compare [coverage](glossary.md#coverage) on the forward step with [reversibility](glossary.md#reversibility) on the way back.
+Select [Compare](#doc-showcase-1~level-compare) after the [round trip](glossary.md#round-trip) through TOML. The [reconstruction](glossary.md#reconstruction) matches the formatted JSON byte for byte. The original has the same values with different spacing. Check the result in the receiving application too ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)).
 
 ## Measure your file
 
-Measure the `input.json` from [your first conversion](start.md#convert-a-file):
+Use `input.json` and keep `out/result.toml` from [your first conversion](start.md#convert-a-file). Give the measurement a separate output directory:
 
 ```sh
 regen measure --from json --to toml --input input.json --output measured --inverse
 ```
 
-## Read the result line
+`measured/regen-metrics.json` holds the counts and the input and output digests. `measure` does not install the converted file. To keep both conversions inside a [run record](agents/run-record.md#measurement-trace-and-round-trip), add `--evidence complete`.
 
-Start with what arrived: values, names and containers each have their own total. Then look at the parts that arrived. Did they keep their values, types, positions, order and spelling? A change of punctuation can cost bytes without losing a value.
+### Read the result line
 
-Choose **Enter full screen** for more room to read the drawing or its selected detail. Press Escape to return.
+For `input.json`, all three values, three names and one container reached TOML. The 76 units not carried are punctuation and spacing. Read the counts for each kind of unit separately, then check value, type, position, order and spelling among the parts carried.
 
-Select **Convert** for the forward counts, **Reconstruct** for the way back, or **Render** to see which field the report leaves out. The result opens in the drawing's place. **Stage information** gives the recorded summary. **Explore coverage** opens on the whole chain. Press a joint to compare a step on two facing pages. Ribbons join the values it carries and run to the spine for source elements that end there. Separate counts name units outside the source and units written by the step. Select a count to see its entries. Open a file instead to browse its contents. Choose Up for the parent, or select an enclosing frame or a name in the path. Arrow keys move between entries, Enter opens one, and Backspace steps out. Press Home to see the whole chain again. In a short frame, **More tools** opens the steps, key and selection.
+In the larger example above, select **Convert** for forward counts, **Reconstruct** for the return path or **Render** for the omitted field. **Stage information** gives the summary. Choose **Explore** to inspect the counts:
 
-**Accounted for** gives each step one row. The bars use a common count scale; each step has its own measured source. The key distinguishes carried units and declared exclusions or omissions from refusals, failures and other ends. Counts outside the measured source and units written by the step sit to the right of the bar. Select a step name for its statement, or a segment for its elements or recorded scope. **Left out** separates the measured source from other units. **What differs?** compares recorded text and kind without treating a change of spelling as a change of value when the record finds the value unchanged. An aggregate comparison does not identify a particular changed value.
+| View | What to check |
+| --- | --- |
+| **Measures** | Hover, tap or focus the three symbols for basis, scope and checker. **Producer only** means the measuring host did not recheck the result. |
+| **Step coverage** | Each row measures its own source on a common count scale. Select a segment for elements or scope. Counts to the right cover units outside the source and units the step wrote. |
+| **Exclusions and omissions** | Compare bars only within one step and unit. A dash means no matching end in the listing, not a guarantee of no loss. |
+| **Differences** | Compare text and kind at both ends of a rule. A changed spelling can preserve the value. A missing comparison is not a mismatch; a total cannot identify which value changed. |
 
-In **Left out**, read across a row for the same label. Bars compare counts within one step and one unit. For example, select the syntax count under **Convert** to see the source groups that end there. A dash means there is no matching ended link in the listing, not that the adapter guarantees no loss.
+Use [Element trace or Chain overview](trace.md) to follow one value. In a short frame, **More tools** opens the steps, key and selection.
 
-**What differs?** puts each pair side by side. Read the value and kind on both ends, then the rule between them. Other clusters name only properties the record found unchanged. A missing comparison is not a mismatch.
+### Restored to the byte
 
-`measured/` holds the TOML, its three records, the way back under `inverse/` and every count in `regen-metrics.json`.
+Read `restored:` against the file you measured. `bytes` means the reconstruction is identical, `values` means the same values came back in another spelling and `none` means the values did not all come back intact.
 
-## Restored to the byte
-
-`restored:` grades the way back: `bytes` for the identical file, `values` for the same values in another spelling, `none` when something is gone.
-
-You typed `input.json` with spaces after the colons and the writer has one compact spelling, so it came back as `values`. Start from the writer's spelling and the round trip closes exactly:
+`input.json` has spaces after the colons. The JSON writer removes them, so the measurement reports `values`. Normalize the input first to check whether the writer’s compact spelling survives:
 
 ```sh
 regen normalize --format json --input input.json --output tidy
-regen measure --from json --to toml --input tidy/result.json --output exact --inverse
-cmp tidy/result.json exact/inverse/result.json
+regen measure --from json --to toml --input tidy/result.json --output exact --inverse --evidence complete
+regen evidence read exact/regen-evidence.zip inverse/result.json > back.json
+cmp tidy/result.json back.json
 ```
 
-If `cmp` prints nothing, the reconstruction and the formatted input are identical.
+A successful `cmp` prints nothing: the reconstruction and the formatted input are identical.
 
-## Rules exercised
+### Rules exercised
 
-The converter has a rule for each kind of thing a JSON file can hold. Which ones did your file leave untried?
+The conversion exercised 9 of 16 rules. List the rules that never fired for `input.json`:
 
 ```sh
 jq -r '.rules[] | select(.fired == 0) | .label' measured/regen-metrics.json
@@ -65,22 +67,25 @@ refused: json_toml_float
 refused: json_toml_root
 ```
 
-This file has no nested object, no array, no decimal number and nothing TOML refuses. **The line describes this file.** To learn how arrays fare, measure a file that has one.
+This file has no nested object, array, decimal number or value TOML refuses. To check a rule you depend on, measure a file that exercises it. For example, use the [null example](convert.md#read-a-refusal) to check `json_toml_null`.
 
 ## Keep a verdict
 
-`regen roundtrip` makes the same trip and writes one verdict file to hand on:
+Use `regen roundtrip` to check a specific comparison and keep the verdict in `regen-roundtrip.json`. To require the same bytes after formatting, run:
 
 ```sh
 regen roundtrip --from json --via toml --input input.json --output trip \
   --preformat native --relation bytes
 ```
 
-`--relation` chooses what "the same" means: source values or `bytes`. The default is the source relation: `json-values`, `yaml-values`, `toml-values`, `jsonl-values` or `csv-values`. `--preformat native` first writes your input in the writer's spelling and compares against that. A failed comparison says so and leaves the earlier output in place.
+`--relation bytes` requires identical files. `--preformat native` compares against the writer’s spelling of the source. Without `--relation`, the source profile sets the comparison. For example, `json-values` ignores whitespace but checks member order, repeated values and exact number spelling.
 
-The checked data routes are JSON via TOML, YAML or JSON Lines; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON. With `csv` enabled, ReGen also checks CSV via JSON Lines and JSON Lines via CSV. Order, repeated values and numeric lexemes matter; whitespace does not under `json-values`. **Exact number spelling matters.** From YAML via JSON or TOML: Hexadecimal and octal integers, a leading plus or leading zeros, a missing digit before or after the decimal point, and integer-looking explicit floats change spelling. For example, `!!float 1` returns as the integer `1` via JSON and as `1.0` via TOML. Via TOML, integer `-0` becomes `0`, and nonfinite values return as `.inf`, `-.inf` or `.nan`. From TOML via YAML: Hexadecimal, octal and binary integers, underscores in numbers, a leading plus (including +inf and +nan), and integer -0 change spelling. `regen rules --from FORMAT --to FORMAT` states the relation and its exceptions.
+ReGen reads the TOML it just wrote to reconstruct the JSON. An unrepresentable value stops conversion before comparison. A failed comparison leaves the previous output intact.
 
-If TOML can hold the input, the check reads the TOML it just wrote, converts it back to JSON and compares the two JSON files. If a value cannot be written, there is no reconstruction to compare.
+Check the [round-trip routes and relations](agents/cli.md#roundtrip) and use `regen rules --from FORMAT --to FORMAT` for exceptions. A byte comparison can fail on numeric spelling alone:
+
+- From YAML through JSON or TOML, `!!float 1` returns as `1` or `1.0`, respectively. Hexadecimal, octal, leading signs or zeros and incomplete decimal spellings can also change. Through TOML, integer `-0` becomes `0` and nonfinite values return as `.inf`, `-.inf` or `.nan`.
+- From TOML through YAML, watch for hexadecimal, octal and binary integers, digit separators, a leading plus (including `+inf` and `+nan`) and integer `-0`.
 
 ```regen-diagram
 {
@@ -118,7 +123,7 @@ If TOML can hold the input, the check reads the TOML it just wrote, converts it 
 
 ## Leave values out on purpose
 
-`regen project` copies the fields you name and records the rest as excluded:
+From a ReGen checkout with an existing `target/` directory, use `regen project` to copy selected fields and record the rest as excluded:
 
 ```sh
 regen project --input examples/baseline/input.json \
@@ -130,30 +135,22 @@ regen project --input examples/baseline/input.json \
 {"selected":2,"excluded":9}
 ```
 
-The 9 excluded entries give the byte range of everything `target/packet/result.json` leaves out, so a reviewer sees it.
-
-For tests that compare measured counts with independently derived counts for the landing example, see Sn4 under [G9 in the assurance case](assurance-case.md#doc-diagram-1-view-argument-G2-node-Sn4). To use a separate inverse or a domain-specific comparator in your application, see [assurance experiments](agents/assurance.md#when-an-experiment-is-needed).
+The two selected occurrences reach `target/packet/result.json`. The nine excluded entries give their source byte ranges so a reviewer can check each omission against `examples/baseline/project.json`.
 
 ## Hand a conversion to a reviewer
 
-Give the reviewer `input.json`, `measured/result.toml` and `measured/regen-metrics.json` from the same successful run. Share only files the reviewer may see. Ask the reviewer to check first that both files match the record. On Linux or macOS, they print the recorded byte counts and SHA-256 digests (input first, then output), then the counts and digests of the files in the same order:
+Share `input.json`, `out/result.toml` and `measured/regen-metrics.json` only with an authorized reviewer. Compare the recorded lengths and SHA-256 digests with the actual files, input first:
 
 ```sh
 jq -r '.inputs[], .output | [.bytes, .sha256] | @tsv' measured/regen-metrics.json
-wc -c input.json measured/result.toml
-sha256sum input.json measured/result.toml
+wc -c input.json out/result.toml
+sha256sum input.json out/result.toml
 ```
 
 On macOS, use `shasum -a 256` instead of `sha256sum`.
 
-In PowerShell, `$m = Get-Content -Raw measured/regen-metrics.json | ConvertFrom-Json; $m.inputs + $m.output | Select-Object bytes, sha256` shows the recorded pairs. The reviewer compares them with `Get-Item input.json, measured/result.toml | Select-Object Length, Name` and `Get-FileHash input.json, measured/result.toml -Algorithm SHA256`. `Get-FileHash` prints the digest in capitals; the reviewer compares it ignoring case.
+In PowerShell, `$m = Get-Content -Raw measured/regen-metrics.json | ConvertFrom-Json; $m.inputs + $m.output | Select-Object bytes, sha256` shows the recorded pairs. Compare with `Get-Item input.json, out/result.toml | Select-Object Length, Name` and `Get-FileHash input.json, out/result.toml -Algorithm SHA256`, ignoring case in the digests.
 
-If either file differs, they get the matching copy before checking the figures.
+Resolve any file mismatch before checking the [metrics](agents/metrics.md). Compare values, including the integer digit for digit. Keep the judgment with the files. An [offline review page](../crates/regen-render/README.md#review-pages) can show notes beside the lines they address.
 
-Then compare the values, including the integer digit for digit. Keep your judgement with the three files. If you also need to show notes beside the lines they refer to, an application can build an [offline review page](../crates/regen-render/README.md#review-pages) from a draft and attributed notes.
-
-## Next
-
-[Trace a result to its source](trace.md): follow one value from the input to the output and back, on one page.
-
-Every metric with its exact definition is in [transformation metrics](agents/metrics.md) in the agent track, including how `--candidate` measures the output of your own converter, also for a format ReGen does not read.
+For tests that compare measured counts with independently derived counts for the landing example, see Sn4 under [G9 in the assurance case](qualification.md#doc-diagram-1-view-argument-G2-node-Sn4). To use a separate inverse or a domain-specific comparator in your application, see [assurance experiments](agents/assurance.md#when-an-experiment-is-needed).

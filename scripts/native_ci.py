@@ -131,6 +131,13 @@ def smoke(binary, profile, version, *, command=None):
             if (root / "jsonl/result.jsonl").read_bytes() != b'{"value":false}\n{"value":false}\n':
                 raise RuntimeError("selected JSONL normalization changed duplicate records")
             workflows["jsonl"] = "actual normalization observed"
+            if profile == "all":
+                (root / "branch.mmd").write_bytes(b"flowchart LR\nS([Start]) --> Q{Ready?}\nQ -->|yes| F([Done])\nQ -->|no| H([Hold])\n")
+                product(["diagram", "--from", "mermaid", "--input", "branch.mmd", "--to", "png", "--output", "bitmap"])
+                png = (root / "bitmap/view-1-diagram/figure.png").read_bytes()
+                if not png.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR") or b"IDAT" not in png or not png.endswith(b"IEND\xaeB`\x82"):
+                    raise RuntimeError("diagram smoke did not produce a PNG with image data")
+                workflows["png"] = {"bytes": len(png), "sha256": hashlib.sha256(png).hexdigest()}
     return {"version": f"regen {version}", "source_index": {"bytes": len(source), "sha256": output["sha256"],
             "source_format": output["source_format"], "nodes": len(output["nodes"])},
             "duplicate_json_status": 2, "oversize_status": 5,
@@ -268,7 +275,7 @@ class Evidence:
             raise RuntimeError(f"native check {name} failed ({code}); retained bounded log")
 
 
-PREVIEW_FEATURES = "regen-cli/reqif,regen-cli/rst,regen-cli/sysml,regen-cli/sysml-json,regen-cli/csv,regen-cli/frontmatter,regen-cli/html-convert,regen-cli/xml,regen-cli/xhtml"
+PREVIEW_FEATURES = "regen-cli/reqif,regen-cli/rst,regen-cli/sysml,regen-cli/sysml-json,regen-cli/csv,regen-cli/frontmatter,regen-cli/html-convert,regen-cli/xml,regen-cli/xhtml,regen-cli/sql"
 FORMAT_TESTS = ROOT / "crates/regen-formats/tests"
 # Always-run pin tests; every other upstream_*.rs target holds ignored suites over a materialization.
 PIN_TESTS = {"upstream", "upstream_pins", "upstream_requirements_pins"}

@@ -359,23 +359,36 @@ impl Builder for EditingBuilder {
         output: &Path,
         _: &dyn Cancellation,
     ) -> Result<Product> {
-        let bytes = format!(
-            "<p>{}</p>",
-            std::str::from_utf8(&captured[0].bytes).unwrap()
-        )
-        .into_bytes();
-        std::fs::write(output.join("index.html"), &bytes).unwrap();
+        let original = captured.first().ok_or_else(|| Error::missing("input"))?;
+        let text = std::str::from_utf8(&original.bytes)
+            .map_err(|error| Error::invalid("source_encoding", error.to_string()))?;
+        let bytes = format!("<p>{text}</p>").into_bytes();
+        let write = |path: &str, data: &[u8]| {
+            std::fs::write(output.join(path), data)
+                .map_err(|error| Error::invalid("fixture_write", error.to_string()))
+        };
+        write("index.html", &bytes)?;
+        write("source.txt", &original.bytes)?;
+        write("regen-site.json", b"private report")?;
         if let Some(value) = self.change_during_build.take() {
             std::fs::write(self.source.join("input.txt"), value).unwrap();
         }
         Ok(Product {
             inventory: Inventory {
-                files: vec![File {
-                    path: "index.html".into(),
-                    bytes: bytes.len() as u64,
-                    sha256: sha256(&bytes),
-                    media_type: "text/html".into(),
-                }],
+                files: vec![
+                    File {
+                        path: "index.html".into(),
+                        bytes: bytes.len() as u64,
+                        sha256: sha256(&bytes),
+                        media_type: "text/html".into(),
+                    },
+                    File {
+                        path: "source.txt".into(),
+                        bytes: original.bytes.len() as u64,
+                        sha256: original.sha256.clone(),
+                        media_type: "text/plain".into(),
+                    },
+                ],
                 entrypoints: vec!["index.html".into()],
             },
             editor_catalog: None,
@@ -383,7 +396,160 @@ impl Builder for EditingBuilder {
     }
 }
 #[test]
-fn obsolete_edit_is_rebuilt_when_inputs_return_to_the_sampled_value() {
+fn failed_saves_keep_the_last_inventory_and_only_two_complete_snapshots()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let source = Directory::new();
+    let output = Directory::new();
+    let generations = output.0.join("generations");
+    std::fs::create_dir(&generations)?;
+    let mut builder = EditingBuilder {
+        source: source.0.clone(),
+        host: Arc::new(HostRoot::authorize(&source.0)?),
+        change_during_build: None,
+    };
+    let session = Session::development("guide", Limits::documentation())?;
+    let cancel = Cancel::default();
+    let input = source.0.join("input.txt");
+    std::fs::write(&input, [0xff])?;
+    assert!(!session.rebuild(&mut builder, &output.0, &cancel)?);
+    assert_eq!(session.status()?.diagnostic, "source_encoding");
+    assert!(session.status()?.last_installed.is_none());
+    assert!(session.ready("127.0.0.1:8000".parse()?, None).is_err());
+    assert_eq!(session.respond("GET", "/g/guide-1/index.html")?.status, 503);
+
+    let mut observed = None;
+    let mut save = |bytes: &[u8]| -> std::result::Result<Status, Box<dyn std::error::Error>> {
+        std::fs::write(&input, bytes)?;
+        session.watch_step(&mut builder, &output.0, &mut observed, &cancel)?;
+        Ok(session.status()?)
+    };
+    let good = save(b"First")?.last_installed.ok_or("first build")?;
+    let failed = save(&[0xfe])?;
+    assert_eq!(failed.latest_attempt, "failed");
+    assert_eq!(
+        failed.last_installed.ok_or("lost preview")?.build_id,
+        good.build_id
+    );
+    assert_eq!(save(&[0xfe])?.attempt, failed.attempt);
+    assert_eq!(
+        session.respond("GET", &good.entry)?.body.as_ref(),
+        b"<p>First</p>"
+    );
+
+    let repaired = save(b"Second")?.last_installed.ok_or("second build")?;
+    assert_ne!(good.build_id, repaired.build_id);
+    let old = format!("/g/{}/", good.build_id);
+    let asset = format!("{old}source.txt");
+    let held = session.respond("GET", &asset)?;
+    assert_eq!(held.body.as_ref(), b"First");
+    assert_eq!(session.respond("GET", &old)?.body.as_ref(), b"<p>First</p>");
+    assert_eq!(session.respond("HEAD", &asset)?.sha256, sha256(b"First"));
+    assert_eq!(
+        session.respond("GET", &repaired.entry)?.body.as_ref(),
+        b"<p>Second</p>"
+    );
+    for suffix in ["regen-site.json", "editor-session.json", "../input.txt"] {
+        assert_eq!(
+            session.respond("GET", &format!("{old}{suffix}"))?.status,
+            404
+        );
+    }
+    assert_eq!(session.respond("GET", "/g/guide-3/index.html")?.status, 404);
+    std::fs::write(
+        generations.join(&good.build_id).join("source.txt"),
+        b"Drift",
+    )?;
+    for method in ["GET", "HEAD"] {
+        assert!(session.respond(method, &asset).is_err());
+    }
+    assert_eq!(save(b"Third")?.latest_attempt, "installed");
+    assert_eq!(session.respond("GET", &good.entry)?.status, 404);
+    assert_eq!(session.respond("GET", &asset)?.status, 404);
+    assert_eq!(session.respond("GET", &repaired.entry)?.status, 200);
+    assert_eq!(held.body.as_ref(), b"First");
+    assert!(!generations.join(&good.build_id).exists());
+    assert_eq!(std::fs::read_dir(generations)?.count(), 2);
+    Ok(())
+}
+
+#[cfg(feature = "http")]
+#[test]
+fn only_retained_html_navigation_can_offer_the_live_page()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    use crate::http::Responder;
+    let source = Directory::new();
+    let output = Directory::new();
+    std::fs::create_dir(output.0.join("generations"))?;
+    let mut builder = EditingBuilder {
+        source: source.0.clone(),
+        host: Arc::new(HostRoot::authorize(&source.0)?),
+        change_during_build: None,
+    };
+    let session = Session::development("guide", Limits::documentation())?;
+    let mut save = |value: &str| -> std::result::Result<bool, Box<dyn std::error::Error>> {
+        std::fs::write(source.0.join("input.txt"), value)?;
+        Ok(session.rebuild(&mut builder, &output.0, &Cancel::default())?)
+    };
+    assert!(save("First")?);
+    let old = "/g/guide-1/index.html";
+    assert!(session.document(old)?.1.is_none());
+    assert!(save("Second")?);
+    let (redirect, live) = session.document(old)?;
+    assert_eq!(redirect.status, 307);
+    assert_eq!(live.as_deref(), Some("/__regen/preview/guide/index.html"));
+    assert_eq!(
+        session
+            .respond("GET", &live.ok_or("missing redirect")?)?
+            .body,
+        session.respond("GET", "/")?.body
+    );
+    assert_eq!(session.respond("GET", old)?.body.as_ref(), b"<p>First</p>");
+    for path in [
+        "/g/guide-2/index.html",
+        "/g/guide-1/source.txt",
+        "/g/guide-1/regen-site.json",
+        "/g/guide-1/index.html?open=1",
+        "/g/guide-1/%2e/index.html",
+        "/g/other-1/index.html",
+    ] {
+        assert!(session.document(path)?.1.is_none(), "{path}");
+    }
+    assert_eq!(
+        session
+            .respond("GET", "/__regen/preview/other/index.html")?
+            .status,
+        404
+    );
+    assert!(save("Third")?);
+    let (expired, redirect) = session.document(old)?;
+    assert_eq!(expired.status, 404);
+    assert!(redirect.is_none());
+    assert!(expired.media_type.starts_with("text/html"));
+    Ok(())
+}
+
+#[test]
+fn build_failure_details_stay_off_the_public_status_channel() -> Result<()> {
+    static REPORTED: AtomicU64 = AtomicU64::new(0);
+    let session =
+        Session::development("failure", Limits::documentation())?.with_diagnostics(|error| {
+            assert_eq!(error.code, "limit_exceeded");
+            assert!(
+                error
+                    .diagnostic_message()
+                    .contains("https://regen.critx.ai/guide/workload-size/")
+            );
+            REPORTED.fetch_add(1, Ordering::Relaxed);
+        });
+    session.diagnostic(&Error::limit("private-name.json: too many sources"))?;
+    let status = session.status()?;
+    assert_eq!(status.diagnostic, "limit_exceeded");
+    assert_eq!(REPORTED.load(Ordering::Relaxed), 1);
+    Ok(())
+}
+
+#[test]
+fn obsolete_edit_is_rebuilt_when_inputs_return_to_the_sampled_value() -> Result<()> {
     let source = Directory::new();
     let output = Directory::new();
     std::fs::create_dir(output.0.join("generations")).unwrap();
@@ -397,7 +563,7 @@ fn obsolete_edit_is_rebuilt_when_inputs_return_to_the_sampled_value() {
     let cancel = Cancel::default();
     assert!(session.rebuild(&mut builder, &output.0, &cancel).unwrap());
     let first = session.status().unwrap().generation.unwrap();
-    let mut observed = session.state.lock().unwrap().accepted.clone();
+    let mut observed = session.read()?.accepted.clone();
     std::fs::write(source.0.join("input.txt"), "B").unwrap();
     builder.change_during_build = Some("C");
     session
@@ -423,6 +589,7 @@ fn obsolete_edit_is_rebuilt_when_inputs_return_to_the_sampled_value() {
             .body,
         b"<p>B</p>"
     );
+    Ok(())
 }
 
 struct StopAfterPoll {

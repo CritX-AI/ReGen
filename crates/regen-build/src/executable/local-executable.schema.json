@@ -50,21 +50,12 @@
     "isolation": {
       "enum": [
         "linux-landlock-seccomp/2",
-        "macos-seatbelt/2",
+        "macos-seatbelt/5",
         "windows-job-trusted/1"
       ]
     },
     "address_space_bytes": {
-      "oneOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 8589934592
-        }
-      ]
+      "description": "Linux RLIMIT_AS or macOS ARM64 provider budget including dyld and allocator reservations (RLIMIT_AS = budget + 413390602240 bytes of fixed kernel reservations); null on Windows."
     },
     "members": {
       "type": "array",
@@ -132,12 +123,12 @@
               "const": "macos-arm64"
             },
             "isolation": {
-              "const": "macos-seatbelt/2"
+              "const": "macos-seatbelt/5"
             },
             "address_space_bytes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 8589934592
+              "maximum": 90194313216
             }
           }
         },

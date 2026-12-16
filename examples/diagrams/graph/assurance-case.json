@@ -1,33 +1,36 @@
 {
   "format": "regen.diagram/1",
-  "id": "small-case",
-  "title": "A small assurance case",
-  "description": "Two claims share one test record.",
+  "id": "bilingual-site",
+  "title": "A guide in two languages",
+  "description": "Trace two claims to the same site configuration. Which claim still needs a review of the text?",
   "root": "case",
-  "views": [{
-    "id": "case",
-    "title": "Conversions are trustworthy",
-    "description": "Each claim points down to what supports it.",
-    "size": "fit",
-    "layout": {"kind": "assurance_case"},
-    "nodes": [
-      {"id": "G1", "label": "Conversions are trustworthy", "data": {"kind": "goal", "statement": "Conversions between the supported formats keep every value.", "status": "in_progress"}},
-      {"id": "C1", "label": "JSON, YAML and TOML", "data": {"kind": "context", "statement": "Formats in scope: JSON, YAML and TOML."}},
-      {"id": "S1", "label": "Argue per direction", "data": {"kind": "strategy", "statement": "Argument over reading and writing separately."}},
-      {"id": "G2", "label": "Reading keeps values", "data": {"kind": "goal", "statement": "Every value read appears in the model.", "status": "supported"}},
-      {"id": "G3", "label": "Writing keeps values", "data": {"kind": "goal", "statement": "Every value in the model is written.", "status": "supported"}},
-      {"id": "G4", "label": "Comments survive", "data": {"kind": "goal", "statement": "Comments survive a round trip.", "undeveloped": true, "status": "planned"}},
-      {"id": "Sn1", "label": "Round-trip tests", "data": {"kind": "solution", "statement": "Round-trip test record.", "status": "supported",
-        "evidence": {"path": "records/round-trip.json", "sha256": "4d2c8d36f6a1c2e4b6f0a8d3e5c7b9a1d2e4f6a8c0b2d4e6f8a0c2e4b6d8f0a2", "kind": "test"}}}
-    ],
-    "edges": [
-      {"id": "g1-c1", "from": "G1", "to": "C1", "relation": "in_context_of"},
-      {"id": "g1-s1", "from": "G1", "to": "S1", "relation": "supported_by"},
-      {"id": "s1-g2", "from": "S1", "to": "G2", "relation": "supported_by"},
-      {"id": "s1-g3", "from": "S1", "to": "G3", "relation": "supported_by"},
-      {"id": "s1-g4", "from": "S1", "to": "G4", "relation": "supported_by"},
-      {"id": "g2-sn1", "from": "G2", "to": "Sn1", "relation": "supported_by"},
-      {"id": "g3-sn1", "from": "G3", "to": "Sn1", "relation": "supported_by"}
-    ]
-  }]
+  "views": [
+    {
+      "id": "case",
+      "title": "Translation coverage",
+      "description": "The page list pairs the routes. It cannot establish that the translations agree.",
+      "size": "fit",
+      "layout": {
+        "kind": "assurance_case"
+      },
+      "nodes": [
+        {"id": "G1", "label": "Equivalent guides", "data": {"kind": "goal", "statement": "Readers can follow the same guide in either language.", "status": "in_progress"}},
+        {"id": "C1", "label": "Two languages", "data": {"kind": "context", "statement": "The example site has German and English editions."}},
+        {"id": "S1", "label": "Routes and text", "data": {"kind": "strategy", "statement": "Check the routes for each page and compare the instructions."}},
+        {"id": "G2", "label": "Home pages", "data": {"kind": "goal", "statement": "Both languages declare a page with translation ID home.", "status": "supported"}},
+        {"id": "G3", "label": "Editing guides", "data": {"kind": "goal", "statement": "Both languages declare a page with translation ID edit.", "status": "supported"}},
+        {"id": "G4", "label": "Matching text", "data": {"kind": "goal", "statement": "Both editions give the same instructions.", "status": "planned", "undeveloped": true}},
+        {"id": "Sn1", "label": "Site configuration", "data": {"kind": "solution", "statement": "The pages array lists home and edit for both de and en.", "status": "supported", "evidence": {"path": "examples/site/site.json", "sha256": "03983d788e76ae3a1491114d822ae4ebd26187f1bc457e7af67a1433b5de3d2b", "kind": "configuration"}}}
+      ],
+      "edges": [
+        {"id": "G1-C1", "from": "G1", "to": "C1", "relation": "in_context_of"},
+        {"id": "G1-S1", "from": "G1", "to": "S1", "relation": "supported_by"},
+        {"id": "S1-G2", "from": "S1", "to": "G2", "relation": "supported_by"},
+        {"id": "S1-G3", "from": "S1", "to": "G3", "relation": "supported_by"},
+        {"id": "S1-G4", "from": "S1", "to": "G4", "relation": "supported_by"},
+        {"id": "G2-Sn1", "from": "G2", "to": "Sn1", "relation": "supported_by"},
+        {"id": "G3-Sn1", "from": "G3", "to": "Sn1", "relation": "supported_by"}
+      ]
+    }
+  ]
 }

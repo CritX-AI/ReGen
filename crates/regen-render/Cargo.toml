@@ -6,23 +6,26 @@ rust-version = "1.98.1"
 license = "Apache-2.0 AND OFL-1.1"
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://regen.critx.ai/guide/regen-render/"
 readme = "README.md"
 include = ["src", "contracts", "source-provenance", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 keywords = ["document", "rendering", "markdown", "html"]
 categories = ["text-processing", "template-engine"]
-description = "Bounded source-observed document rendering through ReGen operation providers"
+description = "ReGen's library for document, site and diagram rendering; install `regen-cli` for the program"
 
 [features]
 default = []
 html = ["dep:html5ever"]
 html-convert = ["html", "regen-formats/html-convert", "dep:pulldown-cmark"]
 tera = ["dep:tera"]
-site = ["html", "tera", "dep:url"]
+site = ["exploration", "tera"]
+scss = ["site", "dep:grass_compiler"]
 # Site data in TOML and YAML, read by ReGen's own readers (JSON needs neither).
 toml = ["regen-formats/toml"]
 yaml = ["regen-formats/yaml"]
 graph = ["html"]
 diagram = ["html"]
+diagram-png = ["diagram", "dep:resvg", "dep:png"]
 exploration = ["html", "dep:url"]
 # Syntax classes for reading views of code (`syntax`) and their shared token stylesheet.
 highlight = []
@@ -36,14 +39,17 @@ terms = []
 review = ["dep:pulldown-cmark"]
 
 [dependencies]
+grass_compiler = { version = "0.13.4", default-features = false, optional = true }
 regen-core.workspace = true
 regen-formats = { workspace = true, features = ["json"] }
 serde.workspace = true
 serde_json.workspace = true
-html5ever = { package = "regen-vendor-html5ever", path = "../../vendor/regen-render/html5ever", version = "=0.40.1-regen.1", optional = true }
-tera = { package = "regen-vendor-tera", path = "../../vendor/regen-render/tera", version = "=1.20.1-regen.2", default-features = false, features = ["preserve_order"], optional = true }
+html5ever = { package = "regen-vendor-html5ever", path = "../../vendor/regen-render/html5ever", version = "=0.40.1-regen.2", optional = true }
+tera = { package = "regen-vendor-tera", path = "../../vendor/regen-render/tera", version = "=1.20.1-regen.3", default-features = false, features = ["preserve_order"], optional = true }
 url = { version = "=2.5.9", default-features = false, features = ["std"], optional = true }
 pulldown-cmark = { workspace = true, optional = true }
+resvg = { version = "=0.45.1", default-features = false, features = ["text"], optional = true }
+png = { version = "=0.18.1", default-features = false, optional = true }
 
 [dev-dependencies]
 regex.workspace = true

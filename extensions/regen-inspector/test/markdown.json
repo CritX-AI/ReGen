@@ -1,0 +1,19 @@
+{
+  "original":"\ufeff# Shared guide\r\n\r\nFirst 𝛂 and [same](#shared-guide).\r\n\r\nAnother [same](#shared-guide) with **weight**.\r\n\r\n- One `value`\r\n- Two\r\n\r\n| Part | Value |\r\n| --- | --- |\r\n| Key | Mixed |\r\n",
+  "fragment":"<h1>Shared guide</h1>\n<p>First 𝛂 and <a href=\"#shared-guide\">same</a>.</p>\n<p>Another <a href=\"#shared-guide\">same</a> with <strong>weight</strong>.</p>\n",
+  "catalog":{
+    "format":"regen.editor-session/3", "session_id":"guide", "generation":"guide-1", "live":true,
+    "site_id":"regen-documentation", "source_roots":[{"id":"manual","path":"/project"}],
+    "report":{"root":"/preview","path":"generations/guide-1/guide/regen-site.json","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "sources":[{"id":"docs-4029c29395f4fe8e99d63f4b0207a46024542892434d45dab64b33706dc378b7","root":"manual","path":"index.md","format":"unchanged-span","sha256":"3223432df3e8113d3fb51252a3dd33ed187d325dc0c5f71b3985c0ee384988f6"}],
+    "markdown":[{"destination":"index.html","source_artifact":"docs-4029c29395f4fe8e99d63f4b0207a46024542892434d45dab64b33706dc378b7","ranges":[
+      ["1.1.0","h1","/data/body",3,17],
+      ["1.1.2","p","/data/body",21,58],
+      ["1.1.2.1","a","/data/body",36,57],
+      ["1.1.4","p","/data/body",62,108],
+      ["1.1.4.1","a","/data/body",70,91],
+      ["1.1.4.3","strong","/data/body",97,107]
+    ]}]
+  },
+  "expected":[[0,0,14],[2,0,35],[2,13,34],[4,0,46],[4,8,29],[4,35,45]]
+}

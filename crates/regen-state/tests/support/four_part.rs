@@ -225,18 +225,20 @@ pub fn fixture() -> Fixture {
         command_schema: binding("urn:regen:four-part:command:1", COMMAND_SCHEMA),
         projection_schema: binding("urn:regen:four-part:projection:1", PROJECTION_SCHEMA),
         snapshot_schema: binding("urn:regen:four-part:snapshots:1", SNAPSHOT_SCHEMA),
-        source: wire::BytesIdentity::capture(include_bytes!("../../src/four_part.rs")),
-        toolchain: binding(
+        source: Some(wire::BytesIdentity::capture(include_bytes!(
+            "../../src/four_part.rs"
+        ))),
+        toolchain: Some(binding(
             "regen.four-part.test-toolchain",
             include_bytes!("../../../../rust-toolchain.toml"),
-        ),
-        native_provider: binding("regen.four-part.test-provider", &executable),
+        )),
+        native_provider: Some(binding("regen.four-part.test-provider", &executable)),
         wasm_module: None,
         abi: "regen.model.linear-memory/1".into(),
         numeric_policy: binding("regen.four-part.integer-palette-policy", NUMERIC),
-        dependency_inventory: wire::BytesIdentity::capture(include_bytes!(
+        dependency_inventory: Some(wire::BytesIdentity::capture(include_bytes!(
             "../../../../Cargo.lock"
-        )),
+        ))),
     };
     let empty = State {
         format: "regen.four-part-state/1".into(),

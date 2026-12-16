@@ -1,0 +1,2 @@
+# Keep extracted package bytes identical to their provenance on every checkout.
+* -text

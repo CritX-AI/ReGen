@@ -1,66 +1,52 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Exploration contract
 
-> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Install ReGen and convert a file](../start.md).
+> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-**Use this page to:** author, embed or admit a `regen.exploration/1` story, scene or investigation; look up fields, bounds, events and refusals.
+Use `regen.exploration/1` to pair a story with an illustration or let a reader follow an investigation. Start with a [text-only moment](#documentation-fence). Add a scene when readers need to inspect a particular location, phase or overlay.
 
 ## Scope and ownership
 
-- `regen.exploration/1`: authored stories, qualitative illustrations, investigations, teaching prompts. The reader follows the ordered story, inspects an anchor, revisits a choice or reads the complete transcript.
-- ReGen owns the component; it does not simulate the depicted system, execute choices or assess competence.
-- Importers own external-source capture, rights, domain interpretation, route composition, evidence ledgers. Applications own cancellation lifetime.
-- Not renderer prerequisites: an external teaching corpus.
+ReGen presents authored moments, qualitative illustrations, choices and teaching prompts. It needs no external teaching corpus. The importer handles external-source capture, rights, domain interpretation, route composition and evidence ledgers. The embedding application controls the cancellation lifetime.
 
-## Observations and boundaries
+### Observations and boundaries
 
-Record-specific boundaries sit beside their field or product. General rules: [Evidence and authority](evidence.md).
-
-- Illustrations, supplied source digests: not operational evidence.
-- Rendering success: not content completeness or domain acceptance.
+A choice navigates the authored material. ReGen does not simulate the depicted system, execute the choice or assess competence. Illustrations and supplied source digests provide no operational evidence. Successful rendering establishes neither content completeness nor domain acceptance. See [Evidence and authority](evidence.md).
 
 ## Scene reading
 
-- Fresh scene: complete original composition fitted to available space; authored phases and overlays still apply. Saved reading positions retain their camera.
-- Click or tap an anchor: focuses its supplied crop; shows observation and uncertainty without leaving the canvas.
-- Double-click, double-tap, Shift+Enter or **More detail**: full record; the current anchor keeps its selected camera.
-- **Back to summary**: closes the full record and restores the anchor's short explanation.
-- Native disclosures, separate from the story: static phase and layer images, all original identities, captured hashes, source coordinates, anchor points and crops, complete phase records, full observation and uncertainty records.
-- Point markers open observation and uncertainty beside the scene (below it on a phone). **Close** or Escape dismisses the inspector without moving the article.
-- Minimap: current image, declared next-anchor relations and selected crop. A rectangle marks the visible part of a cropped image.
-- Scene options: native anchor list, overlay selector. Story index: a further disclosure. Previous and next controls stay with the current brief.
-- The scene sits beside the story when the component has room for both, and above it otherwise.
-- **Enter full screen** on the scene frame expands the scene and story together, with the boundary above them. The current moment sits beside the scene on wide screens and below it on narrow screens. Back, Forward, the moments list and the transcript work in both layouts.
+A fresh scene fits the complete composition to the available space, with the authored phases and overlays. A saved position restores its camera. The scene sits beside the story when both fit and above it otherwise. **Enter full screen** expands both together, with the boundary above them.
 
-## Events and attributes
+1. Click or tap an anchor to focus its crop. The inspector shows the observation and uncertainty beside the scene or below it on a phone.
+2. Double-click, double-tap, press Shift+Enter or choose **More detail** to read the complete record. The camera stays on the anchor.
+3. Choose **Back to summary** for the short explanation. **Close** or Escape dismisses the inspector without moving the article.
 
-Both events bubble and are cancelable.
+The minimap shows the current image, declared next-anchor relations and selected crop. A rectangle marks the visible part of a cropped image. Scene options include the native anchor list and overlay selector. Previous and next controls stay with the current brief. Back, Forward, the moments list and the transcript work in both layouts.
 
-- `regen:exploration-orient`, detail `{target: string | null}`. Default: focus the destination and scroll it into view. Canceling does not cancel native selection, history, camera or the reduced-motion-aware highlight cue.
-- `regen:exploration-detail`, detail `{anchor: string, target: string}`. Default: reveal and focus the complete retained anchor record. Canceling delegates presentation, not content or source identity.
-- A canceling shell must retain keyboard return, complete no-script and print reading, and unique ids.
-- `data-rge-inspecting`: read-only; reflects explicit anchor inspection. The authored opening moment is not one.
-- `data-rge-current`: current destination id.
-- Both attributes: reading projections without authority; a shell can reconcile them at mount and after navigation, permalink and history restoration.
-- `[data-rge-heading]`: emitted heading elements; style and focus these, not an assumed heading tag.
+Native disclosures separate the story index from the records: static phase and layer images, original identities, captured hashes, source coordinates, anchor points and crops, complete phase records, observations and uncertainties.
+
+### Events and attributes
+
+Both events bubble. If your shell cancels either event, preserve keyboard return, complete no-script and print reading, and unique IDs.
+
+- `regen:exploration-orient`, detail `{target: string | null}`. By default the component focuses the destination and scrolls it into view. Cancellation leaves native selection, history, camera and the reduced-motion-aware highlight cue intact.
+- `regen:exploration-detail`, detail `{anchor: string, target: string}`. By default the component reveals and focuses the complete retained anchor record. Cancellation delegates presentation, not content or source identity.
+
+Read `data-rge-current` for the current destination ID. The read-only `data-rge-inspecting` reflects explicit anchor inspection, excluding the authored opening moment. Both attributes describe reading state only. Reconcile them at mount and after navigation, permalink or history restoration. Style and focus `[data-rge-heading]` rather than assuming a heading tag.
 
 ## Native consumer
 
-From the repository root, with the pinned Rust toolchain and local dependencies:
+To inspect a standalone exploration, choose a new output directory under an existing parent. Run the example from the repository root with the pinned Rust toolchain and local dependencies:
 
 ```sh
-cargo +1.100.0 run --locked --offline -p regen-render --no-default-features \
+cargo +1.100.1 run --locked --offline -p regen-render --no-default-features \
   --features exploration --example exploration_consumer -- \
   examples/exploration/reading.json /absolute/new-exploration-output
 ```
 
-- Output directory must not exist; its parent must.
-- I/O failure: may leave an incomplete new directory. Retain it as counterevidence, not a product; choose a different fresh destination.
-- Products: `index.html` (open locally), `source.json` (exact supplied input), `schema.json`, stylesheet, controller, local licensed fonts, `render-identity.json`.
-- `render-identity.json`: rendering observation binding input and output bytes. Not a build-provider receipt, source-authenticity check or assurance receipt.
-- [`reading.json`](../../examples/exploration/reading.json): original, synthetic ReGen teaching content; no external Atlas story, illustration, fixture or evidence record.
-- [`viewport.json`](../../examples/exploration/viewport.json): scene-bearing browser boundary exercise; same command, another fresh output directory.
-- [`viewport.svg`](../../examples/exploration/viewport.svg): its original scene, synthetic: comma-separated 100 × 100 viewBox, square intrinsic dimensions, 100 × 25 crop, a point on the top edge, two labelled overlays.
+Open `index.html` locally. The directory also contains `source.json` (exact supplied input), `schema.json`, the stylesheet, controller, licensed local fonts and `render-identity.json`. This last record binds the observed input and output bytes. It is neither a source-authenticity check nor a build-provider or assurance receipt. An I/O failure can leave an incomplete directory. Keep it as counterevidence and choose another fresh destination.
+
+[`reading.json`](../../examples/exploration/reading.json) contains synthetic ReGen teaching material, with no external Atlas story, illustration, fixture or evidence record. To exercise browser boundaries, run the same command with [`viewport.json`](../../examples/exploration/viewport.json) and a fresh destination. Its synthetic scene, [`viewport.svg`](../../examples/exploration/viewport.svg), has a comma-separated 100 × 100 viewBox, square intrinsic dimensions, a 100 × 25 crop, a point on the top edge and two labeled overlays.
 
 ## Documentation fence
 
@@ -127,7 +113,7 @@ let html = exploration::render_fragment(
 
 ## Reading model
 
-Ids: ASCII letters, digits, hyphens or underscores; unique within each named population.
+Use ASCII letters, digits, hyphens or underscores for IDs. Each ID must be unique within its named population. Keep the order of moments even when the underlying investigation allows a reader to revisit a choice.
 
 ### Root
 
@@ -140,7 +126,7 @@ Ids: ASCII letters, digits, hyphens or underscores; unique within each named pop
 - Required: `id`, `title`, `brief` (concise caption), `detail` (complete detailed account), `clue` (current interpretive cue).
 - Optional `phase`, `anchor`, `layer`, `exercise`: each resolves to a declared record. `exercise` places a role-stop prompt in the reading path.
 - Optional `technical`: `{label, href}`, a safe departure link.
-- Keep authored order. Importing separate picture-book and detailed arrays: join by original index before creating moments; never sort or filter them independently.
+- If the source separates picture-book and detailed arrays, join by original index before creating moments. Sorting or filtering them independently can pair a caption with the wrong account.
 
 ### Scene
 
@@ -150,17 +136,17 @@ Ids: ASCII letters, digits, hyphens or underscores; unique within each named pop
 - `source.sha256`: byte identity, not authenticity, authorship, permission to redistribute or accuracy.
 - Source without phase or crop definitions: empty `phases` and `anchors`, never invented geometry.
 
-### Anchors and states
+#### Anchors and states
 
 - Anchor: `id`, `label`, `point` (`[x,y]`), `crop` (`[x,y,width,height]`; inside the canvas, contains its point), `states` (exactly one per phase).
 - `point`, `crop`: authored illustrative coordinates, not measurements or validated safety envelopes.
 - State: `phase`, `title`, `body`, `observation`, `uncertainty`. Optional `next_anchor` and `next_label` appear together. Optional `technical`, as for moments.
 
-### Layers
+#### Layers
 
 - A moment or investigation node may name one `layer`. Its id must resolve in `layers` and corresponds to the original SVG's `data-risk-layer` group. Omitted: base, no overlay.
 - Layers: authored hazard, mitigation and evidence-gap annotations, not computed risk, execution results or validated barriers.
-- The transcript includes every layer's separately labelled passive image.
+- The transcript includes a separately labeled passive image for every layer.
 
 ### Investigation
 
@@ -177,7 +163,7 @@ Ids: ASCII letters, digits, hyphens or underscores; unique within each named pop
 - Exercise: `{id, title, prompt, choices}`. Choice: `{id, label, feedback, indication, selected}`.
 - `indication`: `appropriate` or `adequate`.
 - `selected`: the source-authored teaching indication, not browser selection. No score or authenticated role is created.
-- Positive and negative indications and every feedback stay in ordinary native disclosures.
+- Native disclosures retain positive and negative indications and all feedback.
 - Comparison: `{id, title, fields: [{label, value}]}`. Keep every access profile, proposal and qualification or limit field; never reduce it to a winning choice.
 
 ## SVG admission
@@ -187,11 +173,11 @@ Strict bounded XML syntax and namespace checks precede the native closed SVG DOM
 - Required: literal SVG namespace, correctly spelled elements and attributes, quoted values, balanced tags, supported XML references.
 - Refused: wrong namespaces; HTML recovery syntax; dual `href`/`xlink:href`; scripts, event attributes, foreign content; external references and imports; escaped CSS; animation; processing and declaration constructs; source display priority overrides.
 - CSS resource scanning: single lowercase buffer; checks cancellation; admits at most the selected edge limit or 16,384 references.
-- Host DOM: source SVG or HTML is never inserted; the renderer percent-encodes an isolated image.
-- Phase selection: a source-owned override selects authored `data-phase` and zero-based `data-book-act` groups and disables animation.
-- Camera: the shared camera frames declared anchor crops through physical local pan and zoom and preserves the original world viewBox.
-- The browser edits only a detached admitted SVG before serializing another isolated image; derived intrinsic dimensions follow the full native canvas. The minimap uses that same image plus safe generated camera and anchor geometry.
 - Expansion and depth are bounded. No source is fetched at runtime.
+
+The renderer percent-encodes an isolated image instead of inserting source SVG or HTML into the host DOM. A source-owned override selects authored `data-phase` and zero-based `data-book-act` groups and disables animation. The browser edits only a detached, admitted SVG before serializing another isolated image. Its intrinsic dimensions follow the full native canvas.
+
+The shared camera pans and zooms locally to frame declared anchor crops while preserving the original world viewBox. The minimap uses the same image with generated camera and anchor geometry.
 
 ## Admission limits
 
@@ -221,19 +207,13 @@ Strict bounded XML syntax and namespace checks precede the native closed SVG DOM
 - Story, local Back/Forward, transcript, layer and whole-scene actions share one cancellable 180 ms cue. `?motion=static`, reduced motion or a hidden document suppresses or cancels it. Nothing depends on it for meaning.
 - Absent: autoplay, localStorage or cookie tracking, network requests, hidden execution.
 
-Modes:
+### Switch between story and investigation
 
-- Focused story and investigation are exclusive.
-- Story mode, investigation disclosure opened: offers the introduction and a Start action, not an implicitly active node.
-- Explicit Start or choice: the current investigation node replaces the story moment in the same reading pane beside the scene. Return to story resumes the retained current moment.
-- Browser and local history restore the selected mode with its phase, layer and anchor context.
+Opening the investigation disclosure in story mode shows the introduction and **Start**. It does not activate a node. Choosing **Start** or an option replaces the story moment with the current investigation node in the same reading pane. Return to the story to resume the retained moment. Browser and local history restore one mode at a time with its phase, layer and anchor.
 
-Viewport:
+Press the scene to zoom with the wheel or pan with the middle button. Tap before dragging or pinching on a touch screen. **Fit** restores the complete image. Unavailable controls stay in place, dimmed. The minimap sits beside them unless you turn off **Show minimap**. The diagram [reading controls](diagrams.md#reading-controls) also apply to the scene.
 
-- Press the scene to zoom with the wheel or pan with the middle button. Tap before dragging or pinching on a touch screen. The diagram [reading controls](diagrams.md#reading-controls) also apply to the scene.
-- **Fit** restores the complete image after zooming. Unavailable controls stay in place, dimmed. The minimap sits beside them unless you turn off **Show minimap**.
-
-## Static equivalence
+### Static equivalence
 
 - Without JavaScript: all story moments, investigation destinations and feedback are semantic HTML with working fragment links and native disclosures.
 - Complete transcript, no-script and print output retain every authored moment and node without duplicating ids.
@@ -242,18 +222,16 @@ Viewport:
 
 ## Safety boundaries
 
-- Links: only same-site fragment or relative paths and credential-free `https` destinations. Active, data and protocol-relative links fail.
-- Admission rejects duplicate JSON keys, unknown fields, nulls, unresolved ids, unreachable or dead-end cycles, invalid crops, changed scene bytes and unsafe active content.
-- Cancellation or output overflow returns an error, not a truncated fragment.
+Use same-site fragments, relative paths or credential-free `https` destinations. ReGen rejects active, data and protocol-relative links. It also rejects duplicate JSON keys, unknown fields, nulls, unresolved IDs, unreachable or dead-end cycles, invalid crops, changed scene bytes and unsafe active content. Cancellation or output overflow returns an error rather than a truncated fragment.
 
-## Qualification commands
+### Qualification commands
 
-**Check it.** Test scene admission and the guide’s exploration fences:
+Test scene admission and the guide’s exploration fences:
 
 ```sh
-cargo +1.100.0 test --locked --offline -p regen-render --no-default-features \
+cargo +1.100.1 test --locked --offline -p regen-render --no-default-features \
   --features exploration exploration::
-cargo +1.100.0 test --locked --offline -p regen-cli --no-default-features \
+cargo +1.100.1 test --locked --offline -p regen-cli --no-default-features \
   --features documentation exploration_fences
 ```
 

@@ -99,22 +99,76 @@ def base_record(revision):
     return None
 
 
-def totals(lines):
+GROUPS = ROOT / "ci/lint-groups.tsv"
+
+
+CRATE = re.compile(r'[a-z][a-z0-9_-]*')
+COMMIT = re.compile(r'[0-9a-f]{7,40}')
+
+
+def workspace_crates():
+    """The package names of the workspace members."""
+    import tomllib
+    members = tomllib.loads((ROOT / 'Cargo.toml').read_text(encoding='utf-8'))['workspace']['members']
+    return {tomllib.loads((ROOT / member / 'Cargo.toml').read_text(encoding='utf-8'))['package']['name']
+            for member in members}
+
+
+def read_groups(path=GROUPS, crates=None):
+    """The reviewed crate groups: crate -> the tuple of its group's members.
+
+    A row is three tab-separated fields: two or more distinct workspace crates separated by
+    commas, the commit that moved code between them (7 to 40 lowercase hex digits) and a
+    reason. A crate belongs to at most one group. Anything else is refused."""
+    if not path.is_file():
+        return {}
+    known = workspace_crates() if crates is None else set(crates)
+    groups = {}
+    for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        if not line or line.startswith('#'):
+            continue
+        row = line.split('\t')
+        where = f'{path.name}:{number}'
+        if len(row) != 3 or not row[2].strip():
+            sys.exit(f'{where}: a group has three fields: crates, commit, reason')
+        names = row[0].split(',')
+        for name in names:
+            if not CRATE.fullmatch(name) or name not in known:
+                sys.exit(f'{where}: {name!r} is not a workspace crate')
+        if len(names) < 2 or len(set(names)) != len(names):
+            sys.exit(f'{where}: a group names two or more distinct crates')
+        if not COMMIT.fullmatch(row[1]):
+            sys.exit(f'{where}: {row[1]!r} is not a commit identifier')
+        members = tuple(sorted(names))
+        for name in names:
+            if name in groups:
+                sys.exit(f'{where}: {name} is in more than one group')
+            groups[name] = members
+    return groups
+
+
+def totals(lines, groups=None):
+    """Totals per lint and per group (the tuple of its crates) or ungrouped crate."""
     counts = Counter()
     for line in lines[1:]:
         lint, crate, _, _, _, count = line.split('\t')
-        counts[lint, crate] += int(count)
+        counts[lint, (groups or {}).get(crate, crate)] += int(count)
     return counts
 
 
-def check_totals(lines, base):
-    current = totals(lines)
-    previous = totals(base) if base is not None else Counter()
-    print('lint\tcrate\tbase\tcurrent')
-    for key in sorted(current.keys() | previous.keys()):
-        print(*key, previous[key] if base is not None else '-', current[key], sep='\t')
+def label(key):
+    return '+'.join(key) if isinstance(key, tuple) else key
+
+
+def check_totals(lines, base, groups=None):
+    current = totals(lines, groups)
+    previous = totals(base, groups) if base is not None else Counter()
+    print('lint\tcrate or group\tbase\tcurrent')
+    for key in sorted(current.keys() | previous.keys(), key=lambda k: (k[0], label(k[1]))):
+        print(key[0], label(key[1]), previous[key] if base is not None else '-', current[key], sep='\t')
     if base is not None and current - previous:
-        sys.exit('lint totals exceed the base record: ' + str(dict(current - previous)))
+        over = {f'{lint} {label(crate)}': n for (lint, crate), n in (current - previous).items()}
+        sys.exit('lint totals exceed the base record: ' + str(over))
 
 
 def main():
@@ -134,7 +188,7 @@ def main():
                 raise SystemExit(proc.returncode)
     lines = ['\t'.join((*k, str(len(v)))) for k, v in sorted(sites.items())]
     lines.insert(0, HEADER)
-    check_totals(lines, base_record(args.base) if args.base else None)
+    check_totals(lines, base_record(args.base) if args.base else None, read_groups())
     if args.write:
         RECORD.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
     else:

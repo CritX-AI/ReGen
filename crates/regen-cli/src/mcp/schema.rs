@@ -33,7 +33,7 @@ const KEYWORDS: [&str; 20] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Violation {
     Shape,
-    Limit,
+    Limit { observed: u64, allowed: u64 },
 }
 /// Where arguments stop satisfying a contract: a pointer made of members the contract names and of indices,
 /// and the keyword that failed. A member the contract does not name is reported at its parent, so a fault
@@ -190,8 +190,14 @@ pub(super) fn conforms(schema: &Value, value: &Value) -> Result<(), Fault> {
         let within = |size: u64, least: &'static str, most: &'static str| {
             if bound(least).is_some_and(|least| size < least) {
                 Err(fault(Violation::Shape, least))
-            } else if bound(most).is_some_and(|most| size > most) {
-                Err(fault(Violation::Limit, most))
+            } else if let Some(allowed) = bound(most).filter(|max| size > *max) {
+                Err(fault(
+                    Violation::Limit {
+                        observed: size,
+                        allowed,
+                    },
+                    most,
+                ))
             } else {
                 Ok(())
             }

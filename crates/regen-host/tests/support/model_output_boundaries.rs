@@ -98,7 +98,7 @@ fn completed_does_not_admit_mutation_missing_or_mismatched_referenced_projection
         include_bytes!("../../../regen-state/src/example.rs").as_slice(),
     ]
     .concat();
-    prepared.identity.source = wire::BytesIdentity::capture(&source);
+    prepared.identity.source = Some(wire::BytesIdentity::capture(&source));
     let native = support::read_observation(&std::env::current_exe().unwrap(), 268_435_456).unwrap();
     let observations = Observations {
         model: example::MODEL,

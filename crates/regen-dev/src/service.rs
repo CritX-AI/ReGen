@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, RwLock},
     time::Duration,
 };
 
@@ -338,8 +338,15 @@ pub struct Product {
     pub inventory: Inventory,
     pub editor_catalog: Option<Vec<u8>>,
 }
+struct Publication<'a> {
+    root: &'a Path,
+    directory: PathBuf,
+    catalog: Option<Vec<u8>>,
+    accepted: Vec<(Binding, String)>,
+}
 struct Generation {
     id: String,
+    directory: Option<PathBuf>,
     host: HostRoot,
     files: BTreeMap<String, Served>,
     entrypoints: Vec<String>,
@@ -369,15 +376,23 @@ pub struct Current {
 }
 struct State {
     status: Status,
-    generation: Option<Arc<Generation>>,
+    generation: Option<Generation>,
+    previous: Option<Generation>,
     roots: Option<BTreeMap<String, Arc<HostRoot>>>,
     accepted: Option<Vec<(Binding, String)>>,
-    retained: Vec<PathBuf>,
 }
 #[derive(Clone)]
 pub struct Session {
-    state: Arc<Mutex<State>>,
+    state: Arc<RwLock<State>>,
     limits: Limits,
+    on_failure: Option<fn(&Error)>,
+}
+impl std::fmt::Debug for Session {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Session")
+            .field("limits", &self.limits)
+            .finish_non_exhaustive()
+    }
 }
 #[derive(Serialize)]
 pub struct Ready {
@@ -399,7 +414,8 @@ impl Session {
             ));
         }
         Ok(Self {
-            state: Arc::new(Mutex::new(State {
+            on_failure: None,
+            state: Arc::new(RwLock::new(State {
                 status: Status {
                     format: "regen.service-status/1",
                     session_id: id.into(),
@@ -414,7 +430,7 @@ impl Session {
                 generation: None,
                 roots: None,
                 accepted: None,
-                retained: Vec::new(),
+                previous: None,
             })),
             limits,
         })
@@ -429,25 +445,33 @@ impl Session {
         let session = Self::new(id, "inspection", limits)?;
         let host = HostRoot::authorize(root)?;
         inventory.verify(&host, &session.limits, cancel)?;
-        session.publish(id, host, inventory)?;
+        session.publish(id, host, inventory, None)?;
         Ok(session)
     }
     pub fn development(id: &str, limits: Limits) -> Result<Self> {
         Self::new(id, "development", limits)
     }
+    /// Send private build details to the host without exposing them in public status.
+    #[must_use]
+    pub fn with_diagnostics(mut self, on_failure: fn(&Error)) -> Self {
+        self.on_failure = Some(on_failure);
+        self
+    }
+    fn read(&self) -> Result<std::sync::RwLockReadGuard<'_, State>> {
+        self.state
+            .read()
+            .map_err(|error| Error::invalid("service_lock", error.to_string()))
+    }
+    fn write(&self) -> Result<std::sync::RwLockWriteGuard<'_, State>> {
+        self.state
+            .write()
+            .map_err(|error| Error::invalid("service_lock", error.to_string()))
+    }
     pub fn status(&self) -> Result<Status> {
-        Ok(self
-            .state
-            .lock()
-            .map_err(|_| Error::invalid("service_lock", "session unavailable"))?
-            .status
-            .clone())
+        Ok(self.read()?.status.clone())
     }
     fn attempt(&self, value: &'static str, increment: bool) -> Result<()> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| Error::invalid("service_lock", "session unavailable"))?;
+        let mut state = self.write()?;
         if increment {
             state.status.attempt = state
                 .status
@@ -460,30 +484,11 @@ impl Session {
         Ok(())
     }
     fn diagnostic(&self, error: &Error) -> Result<()> {
-        // Detailed native failure stays on the private process channel only.
-        let value = error.code;
-        let code = if value.len() <= 100 && crate::view_id(value) {
-            value
-        } else {
-            "native_build_failed"
-        };
-        let mut end = error.message.len().min(16 * 1024);
-        while !error.message.is_char_boundary(end) {
-            end -= 1;
+        if let Some(report) = self.on_failure {
+            report(error);
         }
-        eprintln!(
-            "{code}: {}{}",
-            &error.message[..end],
-            if end < error.message.len() {
-                " [truncated]"
-            } else {
-                ""
-            }
-        );
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| Error::invalid("service_lock", "session unavailable"))?;
+        let value = error.code;
+        let mut state = self.write()?;
         state.status.diagnostic = if value.len() <= 100 && crate::view_id(value) {
             value
         } else {
@@ -491,18 +496,24 @@ impl Session {
         };
         Ok(())
     }
-    fn publish(&self, id: &str, host: HostRoot, inventory: Inventory) -> Result<()> {
+    fn publish(
+        &self,
+        id: &str,
+        host: HostRoot,
+        inventory: Inventory,
+        publication: Option<Publication<'_>>,
+    ) -> Result<()> {
         let mut bytes = regen_core::BoundedBytes::new(self.limits.control_bytes);
         serde_json::to_writer(&mut bytes, &inventory)
             .map_err(|_| Error::limit("service inventory metadata"))?;
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| Error::invalid("service_lock", "session unavailable"))?;
-        let entry = if state.status.kind == "inspection" {
-            format!("/{}", inventory.entrypoints[0])
+        let first = inventory
+            .entrypoints
+            .first()
+            .ok_or_else(|| Error::missing("service entrypoint"))?;
+        let entry = if publication.is_some() {
+            format!("/g/{id}/{first}")
         } else {
-            format!("/g/{id}/{}", inventory.entrypoints[0])
+            format!("/{first}")
         };
         let current = Current {
             build_id: id.into(),
@@ -523,17 +534,46 @@ impl Session {
                 )
             })
             .collect();
+        // Both inventories change under the same lock as the advertised identity.
+        // A reader finishes its exact file capture before the directory can retire.
+        let mut state = self.write()?;
+        let directory = if let Some(publication) = publication {
+            // Complete the private catalog change before any HTTP reader can
+            // observe the new generation, including when a catalog is withdrawn.
+            let result = match publication.catalog {
+                Some(bytes) => write_catalog(publication.root, state.status.attempt, &bytes),
+                None => withdraw_catalog(publication.root),
+            };
+            if let Err(error) = result {
+                state.status.latest_attempt = "uncertain";
+                state.status.diagnostic = "service_publication";
+                return Err(error);
+            }
+            state.accepted = Some(publication.accepted);
+            Some(publication.directory)
+        } else {
+            None
+        };
         state.status.generation = Some(id.into());
         state.status.last_good = Some(id.into());
         state.status.latest_attempt = "installed";
         state.status.diagnostic = "complete_inventory";
         state.status.last_installed = Some(current);
-        state.generation = Some(Arc::new(Generation {
+        let retired = state.previous.take();
+        state.previous = state.generation.replace(Generation {
             id: id.into(),
+            directory,
             host,
             files,
             entrypoints: inventory.entrypoints,
-        }));
+        });
+        drop(state);
+        if let Some(directory) = retired.and_then(|generation| generation.directory)
+            && let Err(error) = retire(&directory)
+        {
+            self.attempt("uncertain", false)?;
+            return Err(error);
+        }
         Ok(())
     }
     fn capture(
@@ -543,10 +583,7 @@ impl Session {
     ) -> Result<Vec<Captured>> {
         let sources = builder.sources()?;
         {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| Error::invalid("service_lock", "session unavailable"))?;
+            let mut state = self.write()?;
             if let Some(roots) = &state.roots {
                 if roots.len() != sources.roots.len()
                     || roots.iter().any(|(id, root)| {
@@ -572,10 +609,7 @@ impl Session {
         address: std::net::SocketAddr,
         editor_session: Option<PathBuf>,
     ) -> Result<Ready> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| Error::invalid("service_lock", "session unavailable"))?;
+        let state = self.read()?;
         let generation = state
             .generation
             .as_ref()
@@ -606,55 +640,70 @@ impl Session {
         })
     }
     pub fn respond(&self, method: &str, path: &str) -> Result<Response> {
+        // Only a live shell URL has a session prefix outside the page bound.
+        const MAX_LIVE_PATH: usize = "/__regen/preview/".len() + 80 + 1 + 4096;
         if !matches!(method, "GET" | "HEAD") {
             return Ok(Response::error(405, "Method not allowed"));
         }
-        if path.len() > 4097 || path.contains(['?', '#', '%', '\\']) {
+        if path.len() > MAX_LIVE_PATH || path.contains(['?', '#', '%', '\\']) {
             return Ok(Response::error(400, "Invalid path"));
         }
+        let state = self.read()?;
         #[cfg(feature = "http")]
-        if self.status()?.kind == "development"
-            && let Some(mut response) = crate::preview::response(path)
-        {
-            if method == "HEAD" {
-                response.body = Arc::from([]);
+        if state.status.kind == "development" {
+            let shell = path
+                .strip_prefix("/__regen/preview/")
+                .and_then(|route| route.split_once('/'))
+                .is_some_and(|(session, page)| {
+                    session == state.status.session_id
+                        && page.len() <= 4096
+                        && (page.is_empty()
+                            || validate_path(page.strip_suffix('/').unwrap_or(page)).is_ok())
+                });
+            if let Some(mut response) = crate::preview::response(if shell { "/" } else { path }) {
+                if method == "HEAD" {
+                    response.body = Arc::from([]);
+                }
+                return Ok(response);
             }
-            return Ok(response);
+        }
+        if path.len() > 4097 {
+            return Ok(Response::error(400, "Invalid path"));
         }
         if path == crate::STATUS_PATH {
-            let bytes = crate::encode(&self.status()?)?;
+            let bytes = crate::encode(&state.status)?;
             let mut response = Response::bytes("application/json", bytes.into());
             if method == "HEAD" {
                 response.body = Arc::from([]);
             }
             return Ok(response);
         }
-        let (kind, generation) = {
-            let state = self
-                .state
-                .lock()
-                .map_err(|_| Error::invalid("service_lock", "session unavailable"))?;
-            (state.status.kind, state.generation.clone())
-        };
-        let Some(generation) = generation else {
+        let Some(current) = &state.generation else {
             return Ok(Response::error(503, "No installed generation"));
         };
-        let prefix = if kind == "inspection" {
-            "/".into()
+        let route = if state.status.kind == "inspection" {
+            path.strip_prefix('/').map(|page| (current, page))
         } else {
-            format!("/g/{}/", generation.id)
+            path.strip_prefix("/g/")
+                .and_then(|route| route.split_once('/'))
+                .and_then(|(id, page)| {
+                    std::iter::once(current)
+                        .chain(state.previous.as_ref())
+                        .find(|generation| generation.id == id)
+                        .map(|generation| (generation, page))
+                })
         };
-        let selected = path.strip_prefix(&prefix).map(|p| {
-            if p.is_empty() || p.ends_with('/') {
-                format!("{p}index.html")
-            } else {
-                p.to_owned()
-            }
-        });
-        let Some((path, file)) = selected
-            .as_ref()
-            .and_then(|p| generation.files.get_key_value(p))
-        else {
+        let Some((generation, page)) = route else {
+            return Ok(Response::error(404, "Not found"));
+        };
+        let index;
+        let path = if page.is_empty() || page.ends_with('/') {
+            index = format!("{page}index.html");
+            index.as_str()
+        } else {
+            page
+        };
+        let Some(file) = generation.files.get(path) else {
             return Ok(Response::error(404, "Not found"));
         };
         // File-backed inventory: no API-tree preload. Exact readback fails closed on drift.
@@ -672,6 +721,7 @@ impl Session {
                 length: file.bytes,
                 sha256: file.sha256.clone(),
                 body: Arc::from([]),
+                file: None,
             });
         }
         let body = generation.host.capture(path, file.bytes)?;
@@ -684,7 +734,17 @@ impl Session {
             length: file.bytes,
             sha256: file.sha256.clone(),
             body: body.into(),
+            file: None,
         })
+    }
+    fn previous_attempt(&self) -> Result<&'static str> {
+        match self.read()?.status.latest_attempt {
+            "uncertain" => Err(Error::invalid(
+                "service_uncertain",
+                "explicit recovery required",
+            )),
+            value => Ok(value),
+        }
     }
     /// One native attempt. Frozen roots are selected by the builder at launch;
     /// the service compares complete original captures before publication.
@@ -694,17 +754,23 @@ impl Session {
         root: &Path,
         cancel: &dyn Cancellation,
     ) -> Result<bool> {
-        if self.status()?.latest_attempt == "uncertain" {
-            return Err(Error::invalid(
-                "service_uncertain",
-                "explicit recovery required",
-            ));
-        }
+        self.previous_attempt()?;
+        let captured = self.capture(builder, cancel);
+        self.build_captured(builder, root, cancel, captured)
+    }
+    fn build_captured(
+        &self,
+        builder: &mut dyn Builder,
+        root: &Path,
+        cancel: &dyn Cancellation,
+        captured: Result<Vec<Captured>>,
+    ) -> Result<bool> {
         self.attempt("started", true)?;
-        let attempt = self.status()?.attempt;
-        let id = format!("{}-{attempt}", self.status()?.session_id);
+        let status = self.status()?;
+        let attempt = status.attempt;
+        let id = format!("{}-{attempt}", status.session_id);
         let output = root.join("generations").join(&id);
-        let sources = match self.capture(builder, cancel) {
+        let sources = match captured {
             Ok(s) => s,
             Err(error) => {
                 self.attempt("failed", false)?;
@@ -753,13 +819,10 @@ impl Session {
             retire(&output)?;
             return Ok(false);
         }
-        let after = match self.capture(builder, cancel) {
-            Ok(after) => after,
-            Err(_) => {
-                self.attempt("obsolete", false)?;
-                retire(&output)?;
-                return Ok(false);
-            }
+        let Ok(after) = self.capture(builder, cancel) else {
+            self.attempt("obsolete", false)?;
+            retire(&output)?;
+            return Ok(false);
         };
         if sources.len() != after.len()
             || sources
@@ -776,37 +839,22 @@ impl Session {
             retire(&output)?;
             return Err(error);
         }
-        if let Some(bytes) = product.editor_catalog {
-            if bytes.len() as u64 > self.limits.control_bytes {
-                self.attempt("failed", false)?;
-                retire(&output)?;
-                return Err(Error::limit("private editor catalog"));
-            }
-            if let Err(error) = write_catalog(root, attempt, &bytes) {
-                self.attempt("uncertain", false)?;
-                return Err(error);
-            }
-        }
-        self.publish(&id, host, product.inventory)?;
-        let retired = {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| Error::invalid("service_lock", "session unavailable"))?;
-            state.accepted = Some(sources.into_iter().map(|s| (s.binding, s.sha256)).collect());
-            state.retained.push(output);
-            if state.retained.len() > 2 {
-                Some(state.retained.remove(0))
-            } else {
-                None
-            }
-        };
-        if let Some(retired) = retired
-            && let Err(error) = retire(&retired)
+        if product
+            .editor_catalog
+            .as_ref()
+            .is_some_and(|bytes| bytes.len() as u64 > self.limits.control_bytes)
         {
-            self.attempt("uncertain", false)?;
-            return Err(error);
+            self.attempt("failed", false)?;
+            retire(&output)?;
+            return Err(Error::limit("private editor catalog"));
         }
+        let publication = Publication {
+            root,
+            directory: output,
+            catalog: product.editor_catalog,
+            accepted: sources.into_iter().map(|s| (s.binding, s.sha256)).collect(),
+        };
+        self.publish(&id, host, product.inventory, Some(publication))?;
         Ok(true)
     }
     fn watch_step(
@@ -816,17 +864,29 @@ impl Session {
         observed: &mut Option<Vec<(Binding, String)>>,
         cancel: &Cancel,
     ) -> Result<()> {
-        let current = self.capture(builder, cancel).ok().map(|v| {
-            v.into_iter()
-                .map(|s| (s.binding, s.sha256))
-                .collect::<Vec<_>>()
-        });
+        let latest = self.previous_attempt()?;
+        let captured = self.capture(builder, cancel);
         if cancel.is_cancelled() {
             return Ok(());
         }
-        if current != *observed || self.status()?.latest_attempt == "obsolete" {
-            *observed = current;
-            self.rebuild(builder, root, cancel)?;
+        // Build the very capture that triggered the change. A second discovery
+        // here could fail on a transient save and suppress the original edit.
+        let unchanged = match (&captured, observed.as_ref()) {
+            (Ok(files), Some(previous)) => files
+                .iter()
+                .map(|s| (&s.binding, &s.sha256))
+                .eq(previous.iter().map(|(binding, digest)| (binding, digest))),
+            (Err(_), None) => true,
+            _ => false,
+        };
+        if !unchanged || latest == "obsolete" {
+            *observed = captured.as_ref().ok().map(|files| {
+                files
+                    .iter()
+                    .map(|s| (s.binding.clone(), s.sha256.clone()))
+                    .collect()
+            });
+            self.build_captured(builder, root, cancel, captured)?;
         }
         Ok(())
     }
@@ -843,12 +903,7 @@ impl Session {
                 "bounded interval required",
             ));
         }
-        let mut observed = self
-            .state
-            .lock()
-            .map_err(|_| Error::invalid("service_lock", "session unavailable"))?
-            .accepted
-            .clone();
+        let mut observed = self.read()?.accepted.clone();
         while !cancel.is_cancelled() {
             std::thread::sleep(interval);
             if cancel.is_cancelled() {
@@ -863,6 +918,46 @@ impl Session {
 impl crate::http::Responder for Session {
     fn respond(&self, method: &str, path: &str) -> Result<Response> {
         Session::respond(self, method, path)
+    }
+    fn document(&self, path: &str) -> Result<(Response, Option<String>)> {
+        let response = self.respond("GET", path)?;
+        let Some((id, page)) = path.strip_prefix("/g/").and_then(|p| p.split_once('/')) else {
+            return Ok((response, None));
+        };
+        let state = self.read()?;
+        let status = &state.status;
+        if status.kind != "development" || status.generation.as_deref() == Some(id) {
+            return Ok((response, None));
+        }
+        // Only a successful, digest-checked read from the retained inventory
+        // qualifies. The relative Location preserves the browser's fragment.
+        if response.status == 200 && response.media_type == "text/html" {
+            let location = format!("/__regen/preview/{}/{page}", status.session_id);
+            return Ok((
+                Response::error(307, "Open the live preview"),
+                Some(location),
+            ));
+        }
+        if response.status == 404
+            && id
+                .strip_prefix(&status.session_id)
+                .and_then(|s| s.strip_prefix('-'))
+                .and_then(|s| s.parse::<u64>().ok())
+                .is_some_and(|n| n > 0 && n < status.attempt)
+        {
+            // No archive of retired path bindings: never guess a replacement.
+            let mut expired = Response::bytes(
+                "text/html; charset=utf-8",
+                Arc::from(
+                    b"<!doctype html><html lang=\"en\"><title>Preview page unavailable</title>\
+                    <p>This snapshot or page is unavailable. <a href=\"/\">Open the live preview</a>.</p></html>"
+                        .as_slice(),
+                ),
+            );
+            expired.status = 404;
+            return Ok((expired, None));
+        }
+        Ok((response, None))
     }
 }
 
@@ -880,6 +975,14 @@ fn retire(path: &Path) -> Result<()> {
         ));
     }
     std::fs::remove_dir_all(path).map_err(|e| Error::invalid("service_retire", e.to_string()))
+}
+fn withdraw_catalog(root: &Path) -> Result<()> {
+    match std::fs::remove_file(root.join("editor-session.json")) {
+        Ok(()) => regen_core::host_fs::sync_directory(root)
+            .map_err(|e| Error::invalid("service_publication", e.to_string())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Error::invalid("service_publication", error.to_string())),
+    }
 }
 fn write_catalog(root: &Path, attempt: u64, bytes: &[u8]) -> Result<()> {
     use std::io::Write;

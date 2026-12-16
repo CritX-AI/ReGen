@@ -229,6 +229,121 @@ pub fn write(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
+    crate::json_support::serialize(&spelled(view, name, limits, cancel)?, limits, cancel)
+}
+/// The view as this module spells it, before the JSON profile's writer reads and spells it again ([`write`]).
+fn spelled(view: &View, name: &str, limits: &Limits, cancel: &dyn Cancellation) -> Result<Vec<u8>> {
+    spelled_links(
+        view,
+        name,
+        limits,
+        cancel,
+        view.links.iter().map(|link| {
+            (
+                link.kind.value.as_str(),
+                link.source.value.as_str(),
+                link.target.value.as_str(),
+                Some(link),
+            )
+        }),
+    )
+}
+/// Whether two views have the same JSON: `write(left)? == write(right)?`, with the same refusals in the same order.
+/// The JSON profile's writer spells what this module wrote as it stands, so equal spellings are equal JSON, and the
+/// right view's JSON is read again only where the spellings differ.
+/// Each view is made when it is spelled and dropped after, so only one of them is held at a time.
+pub(crate) fn same<L: std::borrow::Borrow<View>, R: std::borrow::Borrow<View>>(
+    left: impl FnOnce() -> L,
+    right: impl FnOnce() -> R,
+    name: &str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<bool> {
+    let left_spelled = spelled(left().borrow(), name, limits, cancel)?;
+    let left_json = crate::json_support::serialize(&left_spelled, limits, cancel)?;
+    let right_spelled = spelled(right().borrow(), name, limits, cancel)?;
+    if left_spelled == right_spelled {
+        return Ok(true);
+    }
+    Ok(left_json == crate::json_support::serialize(&right_spelled, limits, cancel)?)
+}
+
+fn encounter_order<K, V>(
+    groups: std::collections::BTreeMap<K, (usize, V)>,
+) -> Vec<(K, (usize, V))> {
+    let mut groups: Vec<_> = groups.into_iter().collect();
+    groups.sort_unstable_by_key(|(_, (ordinal, _))| *ordinal);
+    groups
+}
+
+fn grouped_links<'a>(
+    out: &mut Out,
+    name: &str,
+    cancel: &dyn Cancellation,
+    links: impl Iterator<Item = (&'a str, &'a str, &'a str, Option<&'a Link>)>,
+) -> Result<()> {
+    let mut types = std::collections::BTreeMap::new();
+    for (ordinal, (kind, source, target, link)) in links.enumerate() {
+        check_cancel(cancel)?;
+        let (_, sources) = types
+            .entry(kind)
+            .or_insert_with(|| (ordinal, std::collections::BTreeMap::new()));
+        let (_, targets) = sources
+            .entry(source)
+            .or_insert_with(|| (ordinal, Vec::new()));
+        targets.push((target, link));
+    }
+    out.raw(b"{")?;
+    let mut first = true;
+    for (kind, (_, sources)) in encounter_order(types) {
+        out.key(&mut first, kind)?;
+        out.raw(b"{")?;
+        let mut first = true;
+        for (source, (_, links)) in encounter_order(sources) {
+            out.key(&mut first, source)?;
+            out.raw(b"{")?;
+            let mut first = true;
+            for (target, link) in links {
+                out.key(&mut first, target)?;
+                out.raw(b"{")?;
+                let mut first = true;
+                if let Some(link) = link {
+                    if let Some(condition) = &link.condition {
+                        out.key(&mut first, "condition")?;
+                        out.string(&condition.value)?;
+                    }
+                    out.own(&mut first, name, &link.residue)?;
+                }
+                out.raw(b"}")?;
+            }
+            out.raw(b"}")?;
+        }
+        out.raw(b"}")?;
+    }
+    out.raw(b"}")
+}
+
+pub(super) fn write_links<'a>(
+    view: &View,
+    name: &str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+    links: impl ExactSizeIterator<Item = (&'a str, &'a str, &'a str, Option<&'a Link>)>,
+) -> Result<Vec<u8>> {
+    // The JSON profile's own writer spells the result, so the output is that profile's normal form.
+    crate::json_support::serialize(
+        &spelled_links(view, name, limits, cancel, links)?,
+        limits,
+        cancel,
+    )
+}
+fn spelled_links<'a>(
+    view: &View,
+    name: &str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+    links: impl ExactSizeIterator<Item = (&'a str, &'a str, &'a str, Option<&'a Link>)>,
+) -> Result<Vec<u8>> {
     let mut out = Out {
         bytes: Vec::new(),
         maximum: limits.output_bytes.min(limits.memory_bytes / 4),
@@ -279,56 +394,9 @@ pub fn write(
         }
         out.raw(b"}")?;
     }
-    if !view.links.is_empty() {
+    if links.len() != 0 {
         out.key(&mut first, "links")?;
-        // Grouped by type, then source, in the order each first occurs: the order of the tree.
-        type BySource<'v> = Vec<(&'v str, Vec<&'v Link>)>;
-        let mut types: Vec<(&str, BySource<'_>)> = Vec::new();
-        for link in &view.links {
-            check_cancel(cancel)?;
-            let at = types
-                .iter()
-                .position(|(kind, _)| *kind == link.kind.value)
-                .unwrap_or_else(|| {
-                    types.push((&link.kind.value, Vec::new()));
-                    types.len() - 1
-                });
-            let sources = &mut types[at].1;
-            let at = sources
-                .iter()
-                .position(|(source, _)| *source == link.source.value)
-                .unwrap_or_else(|| {
-                    sources.push((&link.source.value, Vec::new()));
-                    sources.len() - 1
-                });
-            sources[at].1.push(link);
-        }
-        out.raw(b"{")?;
-        let mut first = true;
-        for (kind, sources) in &types {
-            out.key(&mut first, kind)?;
-            out.raw(b"{")?;
-            let mut first = true;
-            for (source, links) in sources {
-                out.key(&mut first, source)?;
-                out.raw(b"{")?;
-                let mut first = true;
-                for link in links {
-                    out.key(&mut first, &link.target.value)?;
-                    out.raw(b"{")?;
-                    let mut first = true;
-                    if let Some(condition) = &link.condition {
-                        out.key(&mut first, "condition")?;
-                        out.string(&condition.value)?;
-                    }
-                    out.own(&mut first, name, &link.residue)?;
-                    out.raw(b"}")?;
-                }
-                out.raw(b"}")?;
-            }
-            out.raw(b"}")?;
-        }
-        out.raw(b"}")?;
+        grouped_links(&mut out, name, cancel, links)?;
     }
     if !view.documents.is_empty() {
         out.key(&mut first, "documents")?;
@@ -359,8 +427,7 @@ pub fn write(
         out.raw(b"]")?;
     }
     out.raw(b"}")?;
-    // The JSON profile's own writer spells the result, so the output is that profile's normal form.
-    crate::json_support::serialize(&out.bytes, limits, cancel)
+    Ok(out.bytes)
 }
 
 struct Reader {
@@ -566,6 +633,13 @@ pub fn read(
         code,
         foreign,
     };
+    if matches!(code, "json_rst_shape" | "json_reqif_shape")
+        && let Kind::Array(rows) = &document.root().kind
+        && !rows.is_empty()
+        && rows.iter().all(|row| matches!(row.kind, Kind::Object(_)))
+    {
+        return reader.bad(document.root(), "a table needs a column mapping: regen convert --from json --to json --conversion json-table-to-requirements --mapping FILE --input TABLE --output VIEW, then convert the resulting view");
+    }
     let mut view = View::default();
     for member in reader.object(document.root(), "the view")? {
         check_cancel(cancel)?;

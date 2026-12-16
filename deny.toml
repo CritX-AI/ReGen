@@ -11,6 +11,8 @@ wildcards = "warn"
 allow = ["Apache-2.0", "MIT", "BSD-3-Clause", "Unicode-3.0", "Zlib"]
 
 exceptions = [
+    # PNG via tiny-skia. Proposed for this version only; distribution awaits owner review.
+    { crate = "arrayref@=0.3.9", allow = ["BSD-2-Clause"] },
     { crate = "regen-cli", allow = ["OFL-1.1"] },
     { crate = "regen-render", allow = ["OFL-1.1"] },
 ]

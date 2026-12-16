@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
-//! Pure model evaluation. Hosts supply byte observations; this crate grants no action authority.
+//! Run the same Rust state model in a native application and a browser.
+//!
+//! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
+//! with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
 pub mod bundle;
 pub mod contracts;
 #[cfg(feature = "diagram-palette")]
@@ -25,6 +28,8 @@ pub mod wire;
 #[cfg(all(feature = "browser-host", not(target_arch = "wasm32")))]
 pub mod browser_host {
     pub const MODEL_HOST: &[u8] = include_bytes!("../browser/model-host.mjs");
+    #[cfg(not(test))]
+    pub const COMPONENT: &[u8] = include_bytes!("../browser/component.mjs");
     pub const BUNDLE: &[u8] = include_bytes!("../browser/bundle.mjs");
 }
 
@@ -58,17 +63,32 @@ impl Observations<'_> {
             (&identity.command_schema, self.command_schema),
             (&identity.projection_schema, self.projection_schema),
             (&identity.snapshot_schema, self.snapshot_schema),
-            (&identity.toolchain, self.toolchain),
-            (&identity.native_provider, self.native_provider),
+            (
+                identity.toolchain.as_ref().ok_or_else(wire::mismatch)?,
+                self.toolchain,
+            ),
+            (
+                identity
+                    .native_provider
+                    .as_ref()
+                    .ok_or_else(wire::mismatch)?,
+                self.native_provider,
+            ),
             (&identity.numeric_policy, self.numeric_policy),
         ] {
             if binding.digest() != regen_core::sha256(bytes) {
                 return Err(wire::mismatch());
             }
         }
-        identity.source.verify(self.source)?;
+        identity
+            .source
+            .as_ref()
+            .ok_or_else(wire::mismatch)?
+            .verify(self.source)?;
         identity
             .dependency_inventory
+            .as_ref()
+            .ok_or_else(wire::mismatch)?
             .verify(self.dependency_inventory)?;
         match (&identity.wasm_module, self.wasm_module) {
             (Some(binding), Some(bytes)) => binding.verify(bytes)?,

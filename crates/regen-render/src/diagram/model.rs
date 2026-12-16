@@ -808,6 +808,9 @@ pub struct Config {
     pub theme: String,
     #[serde(default)]
     pub appearance: Appearance,
+    /// Canvas behind the drawing in SVG and PNG images, independent of the ink.
+    #[serde(default)]
+    pub background: Background,
     #[serde(default)]
     pub view: Option<String>,
     #[serde(default)]
@@ -820,4 +823,14 @@ pub enum Appearance {
     System,
     Light,
     Dark,
+}
+
+/// Image canvas only. Node fills, label masks and other marks keep their colors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Background {
+    #[default]
+    Transparent,
+    /// Opaque paper in the selected appearance.
+    Paper,
 }

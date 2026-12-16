@@ -22,6 +22,8 @@ fn path(parts: &[String]) -> &'static [&'static str] {
 fn profile(id: &str) -> Profile {
     [
         Profile::Json,
+        Profile::Csv,
+        Profile::Jsonl,
         Profile::Toml,
         Profile::Reqif,
         Profile::RstNeeds,
@@ -120,8 +122,13 @@ pub(super) fn all() -> &'static [&'static Adapter] {
         all.push(twin!("reqif-to-needs-config"));
         all.extend([
             twin!("json-records-to-requirements"),
+            twin!("json-table-to-requirements"),
             twin!("requirements-to-json-records"),
         ]);
+        #[cfg(feature = "csv")]
+        all.push(twin!("csv-table-to-requirements"));
+        #[cfg(feature = "jsonl")]
+        all.push(twin!("jsonl-table-to-requirements"));
         all
     })
 }

@@ -221,12 +221,14 @@ impl Metric {
             (basis.to_owned(), scope.to_owned(), checked_by.to_owned());
         self
     }
+    #[must_use]
     pub fn by(mut self, checked_by: &str) -> Self {
-        self.checked_by = checked_by.to_owned();
+        checked_by.clone_into(&mut self.checked_by);
         self
     }
+    #[must_use]
     pub fn scope(mut self, scope: &str) -> Self {
-        self.scope = scope.to_owned();
+        scope.clone_into(&mut self.scope);
         self
     }
     pub fn from(mut self, sources: &[&str]) -> Self {

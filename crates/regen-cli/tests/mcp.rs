@@ -47,6 +47,7 @@ mod served {
         "regen_source_index",
     ];
     const MODERN: &str = "2026-07-28";
+    const GUIDE: &str = "https://regen.critx.ai/guide/workload-size/";
     #[cfg(feature = "imports")]
     #[test]
     fn import_examples_match_cli_and_mcp() -> Result<(), Box<dyn std::error::Error>> {
@@ -289,7 +290,10 @@ mod served {
             .pointer("/diagnostics/0/message")
             .and_then(Value::as_str)
             .ok_or("missing refusal")?;
-        let human = std::str::from_utf8(&output.stderr)?;
+        assert!(output.stderr.is_empty());
+        let plain = root.run("map", &["--input", "capture", "--mapping", "mapping"]);
+        assert_eq!(plain.status.code(), Some(2));
+        let human = std::str::from_utf8(&plain.stderr)?;
         assert!(human.contains(message) && human.len() < 512);
         assert!(message.contains("bad\\u{1b}[31m") && message.ends_with('…'));
         assert!(!human.contains('\u{1b}'));
@@ -320,7 +324,8 @@ mod served {
                 ],
             );
             assert_eq!(output.status.code(), Some(2));
-            assert!(String::from_utf8_lossy(&output.stderr).contains(binding));
+            assert!(output.stderr.is_empty());
+            assert!(String::from_utf8_lossy(&output.stdout).contains(binding));
             assert_eq!(cause(&serde_json::from_slice(&output.stdout)?), code);
         }
         Ok(())
@@ -371,10 +376,13 @@ mod served {
                 &json!("fix_report")
             )
         );
+        assert!(!e.to_string().contains(GUIDE));
         args["limits"] = json!({"work":0});
+        let limited = session.failure("regen_map", args.clone());
+        assert_eq!(limited.to_string().matches(GUIDE).count(), 1);
         assert_eq!(
-            session.failure("regen_map", args.clone())["next"],
-            json!({"action":"raise_limit","limit":"work"})
+            limited.get("next"),
+            Some(&json!({"action":"raise_limit","limit":"work"}))
         );
         let cli = Command::new(env!("CARGO_BIN_EXE_regen"))
             .current_dir(ROOT)
@@ -394,10 +402,17 @@ mod served {
             .unwrap();
         assert_eq!(cli.status.code(), Some(5));
         let refusal: Value = serde_json::from_slice(&cli.stdout).unwrap();
-        assert_eq!(
-            refusal["next"],
-            json!({"action":"raise_limit","limit":"work"})
+        assert!(cli.stderr.is_empty());
+        let same_report = session.failure(
+            "regen_map",
+            json!({
+                "mapping":content(&file("examples/report-mapping/clippy-jsonl.toml")),
+                "source":content(&file("examples/report-mapping/clippy.jsonl")),
+                "limits":{"work":0}
+            }),
         );
+        assert_eq!(refusal.get("next"), limited.get("next"));
+        assert_eq!(refusal, same_report);
         for (option, ceiling) in [
             ("report_bytes", 4194304),
             ("steps", 1024),
@@ -407,6 +422,14 @@ mod served {
             args["limits"] = json!({option:ceiling+1});
             let e = session.failure("regen_map", args.clone());
             assert_eq!(e["where"]["pointer"], format!("/limits/{option}"));
+            assert_eq!(e.to_string().matches(GUIDE).count(), 1);
+            assert!(
+                e.pointer("/diagnostics/0/message")
+                    .and_then(Value::as_str)
+                    .is_some_and(
+                        |s| s.contains(&format!("observed {}, allowed {ceiling}", ceiling + 1))
+                    )
+            );
         }
         assert!(session.finish().is_empty());
     }
@@ -486,12 +509,725 @@ mod served {
                 "{}",
                 String::from_utf8_lossy(&output.stderr)
             );
+            // A measurement installs its records; the converted file is `regen convert`'s, placed beside them
+            // as 2.0 installed it, for the steps that read it.
+            let value = |flag: &str| {
+                options
+                    .iter()
+                    .position(|option| *option == flag)
+                    .and_then(|at| options.get(at + 1).copied())
+            };
+            if value("--candidate").is_some() || value("--cases").is_some() {
+                return;
+            }
+            let (Some(from), Some(to), Some(input), Some(out)) = (
+                value("--from"),
+                value("--to"),
+                value("--input"),
+                value("--output"),
+            ) else {
+                return;
+            };
+            let scratch = format!("{out}.converted");
+            let mut words: Vec<&str> = if from == to && value("--conversion").is_none() {
+                vec!["--format", from]
+            } else {
+                vec!["--from", from, "--to", to]
+            };
+            words.extend(["--input", input, "--output", &scratch]);
+            for flag in [
+                "--conversion",
+                "--mapping",
+                "--loss",
+                "--needs-config",
+                "--capacity",
+                "--root",
+            ] {
+                if let Some(stated) = value(flag) {
+                    words.extend([flag, stated]);
+                }
+            }
+            let command = if words.first() == Some(&"--format") {
+                "normalize"
+            } else {
+                "convert"
+            };
+            let converted = self.run(command, &[&words[..], &["--json"]].concat());
+            assert!(
+                converted.status.success(),
+                "{}",
+                String::from_utf8_lossy(&converted.stderr)
+            );
+            let result: Value = serde_json::from_slice(&converted.stdout).unwrap_or_default();
+            let destination = result
+                .pointer("/destinations/0/relative_path")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            assert!(!destination.is_empty(), "{result}");
+            self.write(
+                &format!("{out}/{destination}"),
+                &self.read(&format!("{scratch}/{destination}")),
+            );
+            assert!(fs::remove_dir_all(self.0.join(&scratch)).is_ok());
         }
     }
     impl Drop for Directory {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// A dense CommonMark source whose per-unit records exceeded the record limit: neither the tool nor the
+    /// command keeps a record by default, so both convert it, to the same bytes.
+    #[cfg(feature = "markdown")]
+    #[test]
+    fn dense_commonmark_converts_on_both_transports_without_a_record()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = Directory::new();
+        let input = "a".repeat(30_000);
+        directory.write("input.md", input.as_bytes());
+        let mut session = Session::open();
+        let converted: Value = serde_json::from_slice(&session.viewed(
+            "regen_convert",
+            json!({"from":"commonmark","to":"commonmark","source":{"content":input},"capacity":"large"}),
+        ))?;
+        let cli = directory.run(
+            "normalize",
+            &[
+                "--format",
+                "commonmark",
+                "--input",
+                "input.md",
+                "--output",
+                "out",
+                "--capacity",
+                "large",
+            ],
+        );
+        assert!(
+            cli.status.success(),
+            "{}",
+            String::from_utf8_lossy(&cli.stderr)
+        );
+        assert_eq!(fs::read_dir(directory.0.join("out"))?.count(), 1);
+        assert_eq!(
+            converted
+                .pointer("/record/output/content")
+                .and_then(Value::as_str)
+                .map(str::as_bytes),
+            Some(directory.read("out/result.md").as_slice())
+        );
+        assert_eq!(
+            converted.pointer("/record/evidence"),
+            Some(&json!({"level":"none","origin":"default"}))
+        );
+        assert!(session.finish().is_empty());
+        Ok(())
+    }
+
+    /// The arguments with the members of `extra` added.
+    fn with(mut arguments: Value, extra: Value) -> Value {
+        if let (Some(into), Some(from)) = (arguments.as_object_mut(), extra.as_object()) {
+            into.extend(from.clone());
+        }
+        arguments
+    }
+    /// RFC 4648 base64 without line breaks, as a resource's blob carries it.
+    fn decoded(text: &str) -> Option<Vec<u8>> {
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = Vec::new();
+        let (mut buffer, mut bits) = (0u32, 0);
+        for byte in text.bytes().filter(|byte| *byte != b'=') {
+            let value = ALPHABET.iter().position(|known| *known == byte)?;
+            buffer = (buffer << 6) | u32::try_from(value).ok()?;
+            bits += 6;
+            if bits >= 8 {
+                bits -= 8;
+                out.push(u8::try_from((buffer >> bits) & 0xff).ok()?);
+            }
+        }
+        Some(out)
+    }
+
+    /// The companion a call returned as an embedded resource, as bytes.
+    #[cfg(all(feature = "toml", feature = "evidence-zip"))]
+    fn returned(item: &Value) -> Option<Vec<u8>> {
+        let resource = item.get("resource")?;
+        match resource.get("text").and_then(Value::as_str) {
+            Some(text) => Some(text.as_bytes().to_vec()),
+            None => decoded(resource.get("blob")?.as_str()?),
+        }
+    }
+    /// `regen_measure` (also with `inverse`), `regen_measure_set` with a failing member and `regen_trace` at each
+    /// level return what the commands deliver: the product, the same bytes at every level and as the command's,
+    /// in `structuredContent` and the first text item, and at `summary` and `complete` the companion as an
+    /// embedded resource with the bytes the command installs. A level the server's environment selects at start
+    /// is the default of a call; the call's own level wins.
+    #[cfg(all(feature = "toml", feature = "evidence-zip"))]
+    #[test]
+    fn the_measuring_tools_return_the_product_and_the_companion_the_commands_deliver()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = Directory::new();
+        let fields: Vec<String> = (0..1000).map(|i| format!("\"field_{i:04}\":{i}")).collect();
+        let c01 = format!("{{{}}}\n", fields.join(","));
+        directory.write("bad.json", b"{\"a\":null}\n");
+        let mut session = Session::opened_with(&[], None)?;
+        let mut inherited = Session::opened_with(&[], Some("complete"))?;
+        for (name, input) in [("small", "{\"port\":8080}\n".to_owned()), ("c01", c01)] {
+            directory.write(&format!("{name}.json"), input.as_bytes());
+            let source = json!({"content":input});
+            let mut products: Vec<Vec<u8>> = Vec::new();
+            for level in ["none", "summary", "complete"] {
+                let file = match level {
+                    "summary" => Some("regen-summary.json"),
+                    "complete" => Some("regen-evidence.zip"),
+                    _ => None,
+                };
+                // One measurement with its declared inverse.
+                let out = format!("{name}-{level}");
+                let cli = directory.run(
+                    "measure",
+                    &[
+                        "--from",
+                        "json",
+                        "--to",
+                        "toml",
+                        "--input",
+                        &format!("{name}.json"),
+                        "--output",
+                        &out,
+                        "--inverse",
+                        "--evidence",
+                        level,
+                    ],
+                );
+                assert!(
+                    cli.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&cli.stderr)
+                );
+                let (record, error, attachment) = session.answered_with(
+                    "regen_measure",
+                    json!({"from":"json","to":"toml","source":source,"inverse":true,"evidence":level,"detail":"full"}),
+                );
+                assert!(
+                    !error,
+                    "{name} {level}: {}",
+                    String::from_utf8_lossy(&record)
+                );
+                let product = directory.read(&format!("{out}/regen-metrics.json"));
+                assert_eq!(
+                    record, product,
+                    "{name} {level}: the tool returns the installed record"
+                );
+                products.push(record);
+                match (file, attachment) {
+                    (None, None) => {}
+                    (Some(file), Some(item)) => assert!(
+                        returned(&item).ok_or("companion")?
+                            == directory.read(&format!("{out}/{file}")),
+                        "{name} {level}: the companion is the one the command installs"
+                    ),
+                    (expected, found) => {
+                        return Err(format!("{name} {level}: {expected:?} {found:?}").into());
+                    }
+                }
+                // A set with a failing member: the same set the command installs, and a companion beside it.
+                let manifest = format!(
+                    "{{\"format\":\"regen.measure-cases/1\",\"title\":\"json to toml\",\"cases\":[{{\"id\":\"good\",\"input\":\"{name}.json\"}},{{\"id\":\"bad\",\"input\":\"bad.json\"}}]}}"
+                );
+                directory.write("cases.json", manifest.as_bytes());
+                let set_out = format!("{name}-set-{level}");
+                let cli = directory.run(
+                    "measure",
+                    &[
+                        "--from",
+                        "json",
+                        "--to",
+                        "toml",
+                        "--cases",
+                        "cases.json",
+                        "--output",
+                        &set_out,
+                        "--evidence",
+                        level,
+                    ],
+                );
+                assert!(
+                    cli.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&cli.stderr)
+                );
+                let (set, error, attachment) = session.answered_with(
+                    "regen_measure_set",
+                    json!({"from":"json","to":"toml","title":"json to toml","evidence":level,"detail":"full",
+                        "max_result_bytes":8_388_608,
+                        "cases":[{"id":"good","source":source},{"id":"bad","source":{"content":"{\"a\":null}\n"}}]}),
+                );
+                assert!(!error, "{name} {level}: {}", String::from_utf8_lossy(&set));
+                let installed: Value = serde_json::from_slice(
+                    &directory.read(&format!("{set_out}/regen-metrics-set.json")),
+                )?;
+                let served: Value = serde_json::from_slice(&set)?;
+                // The supplied bytes have the server's names, so the population is compared here and the bytes
+                // with a root in `every_member_and_the_trace_record_are_what_the_commands_deliver`.
+                assert_eq!(
+                    served.pointer("/metrics_set/population"),
+                    installed.get("population"),
+                    "{name} {level}"
+                );
+                let ids = |members: Option<&Value>| -> Vec<Value> {
+                    members
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter(|member| member.get("record_sha256").is_none_or(Value::is_string))
+                        .filter_map(|member| member.get("id").cloned())
+                        .collect()
+                };
+                assert_eq!(
+                    ids(served.get("members")),
+                    ids(installed.get("members")),
+                    "{name} {level}: a result for every measured member"
+                );
+                assert_eq!(
+                    ["failed", "refused", "invalid"]
+                        .iter()
+                        .filter_map(|outcome| {
+                            served.pointer(&format!("/metrics_set/population/{outcome}"))
+                        })
+                        .filter_map(Value::as_u64)
+                        .sum::<u64>(),
+                    1
+                );
+                assert_eq!(file.is_some(), attachment.is_some(), "{name} {level}");
+                // A trace: the command's standard output and the tool's record, and the same companion.
+                let trace_out = format!("{name}-trace-{level}");
+                directory.write(&format!("{trace_out}/.keep"), b"");
+                let traced = directory.run(
+                    "trace",
+                    &[
+                        "--from",
+                        "json",
+                        "--to",
+                        "toml",
+                        "--input",
+                        &format!("{name}.json"),
+                        "--evidence",
+                        level,
+                        "--output",
+                        &trace_out,
+                    ],
+                );
+                assert!(
+                    traced.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&traced.stderr)
+                );
+                let (trace, error, attachment) = session.answered_with(
+                    "regen_trace",
+                    // C01's trace is larger than the default reply: the caller raises the bound (a transport limit).
+                    json!({"from":"json","to":"toml","source":source,"evidence":level,"detail":"full",
+                        "max_result_bytes":8 << 20}),
+                );
+                assert!(
+                    !error,
+                    "{name} {level}: {}",
+                    String::from_utf8_lossy(&trace.iter().take(300).copied().collect::<Vec<u8>>())
+                );
+                assert_eq!(traced.stdout.strip_suffix(b"\n"), Some(trace.as_slice()));
+                if let (Some(file), Some(item)) = (file, &attachment) {
+                    let installed = directory.read(&format!("{trace_out}/{file}"));
+                    let opened = regen_core::evidence::read::Archive::open(std::io::Cursor::new(
+                        returned(item).ok_or("companion")?,
+                    ))
+                    .map(|_| ());
+                    assert!(
+                        file == "regen-summary.json" || opened.is_ok(),
+                        "{name} {level}: the record opens"
+                    );
+                    assert_eq!(
+                        returned(item).map(|bytes| !bytes.is_empty()),
+                        Some(!installed.is_empty())
+                    );
+                }
+            }
+            assert!(
+                products.windows(2).all(|pair| pair.first() == pair.last()),
+                "{name}: the same product"
+            );
+            // The environment's level is the default of a call that states none; the call's own level wins.
+            let (_, _, attachment) = inherited.answered_with(
+                "regen_measure",
+                json!({"from":"json","to":"toml","source":source,"detail":"full"}),
+            );
+            assert!(attachment.is_some_and(
+                |item| item.pointer("/resource/mimeType") == Some(&json!("application/zip"))
+            ));
+            let (_, _, attachment) = inherited.answered_with(
+                "regen_trace",
+                json!({"from":"json","to":"toml","source":source,"evidence":"none"}),
+            );
+            assert!(attachment.is_none());
+        }
+        // The removed selection names the level that replaces it.
+        let (refused, error, _) = session.answered_with(
+            "regen_measure",
+            json!({"from":"json","to":"toml","source":{"content":"{}"},"records":"compact"}),
+        );
+        assert!(error);
+        let refused: Value = serde_json::from_slice(&refused)?;
+        assert_eq!(
+            refused.get("next").cloned().unwrap_or_default(),
+            json!({"action":"replace_option","option":"records","replacement":"evidence complete"})
+        );
+        Ok(())
+    }
+
+    /// `regen_measure_set` returns every measured member's result, byte for byte as the command installs it,
+    /// whatever their number (33 here, one of them failing), at each level stated and at `complete` inherited from
+    /// the server's environment; a reply bound too small for the set or for an inverse measurement's record is
+    /// refused naming the bytes it needs; and a trace's complete record is the bytes the command installs. The
+    /// server has the command's directory as its root, so that the calls name the files as the command does.
+    #[cfg(all(feature = "toml", feature = "evidence-zip"))]
+    #[test]
+    fn every_member_and_the_trace_record_are_what_the_commands_deliver()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = Directory::new();
+        let mut cases = Vec::new();
+        let mut listed = Vec::new();
+        for n in 0..33 {
+            let content = if n == 7 {
+                "{\"a\":null}\n".to_owned()
+            } else {
+                format!("{{\"value\":{n}}}\n")
+            };
+            directory.write(&format!("case-{n}.json"), content.as_bytes());
+            cases.push(
+                json!({"id":format!("case-{n:02}"),"source":{"file":format!("case-{n}.json")}}),
+            );
+            listed.push(json!({"id":format!("case-{n:02}"),"input":format!("case-{n}.json")}));
+        }
+        directory.write(
+            "cases.json",
+            &serde_json::to_vec(
+                &json!({"format":"regen.measure-cases/1","title":"json to toml","cases":listed}),
+            )?,
+        );
+        let root = directory.0.to_string_lossy().into_owned();
+        let mut session = Session::opened_with(&["--root", &root], None)?;
+        let mut inherited = Session::opened_with(&["--root", &root], Some("complete"))?;
+        for (level, stated) in [
+            ("none", true),
+            ("summary", true),
+            ("complete", true),
+            ("complete", false),
+        ] {
+            let out = format!("set-{level}-{stated}");
+            let cli = directory.run(
+                "measure",
+                &[
+                    "--from",
+                    "json",
+                    "--to",
+                    "toml",
+                    "--cases",
+                    "cases.json",
+                    "--output",
+                    &out,
+                    "--evidence",
+                    level,
+                ],
+            );
+            assert!(
+                cli.status.success(),
+                "{}",
+                String::from_utf8_lossy(&cli.stderr)
+            );
+            let mut arguments = json!({"from":"json","to":"toml","title":"json to toml","cases":cases,
+                "detail":"full","max_result_bytes":8 << 20});
+            let (reply, error, attachment) = if stated {
+                if let Some(object) = arguments.as_object_mut() {
+                    object.insert("evidence".into(), json!(level));
+                }
+                session.answered_with("regen_measure_set", arguments)
+            } else {
+                inherited.answered_with("regen_measure_set", arguments)
+            };
+            assert!(
+                !error,
+                "{level}: {}",
+                String::from_utf8_lossy(&reply.iter().take(300).copied().collect::<Vec<u8>>())
+            );
+            let reply: Value = serde_json::from_slice(&reply)?;
+            assert_eq!(reply.get("format"), Some(&json!("regen.mcp-measure-set/1")));
+            assert_eq!(
+                reply.get("metrics_set"),
+                Some(&serde_json::from_slice::<Value>(
+                    &directory.read(&format!("{out}/regen-metrics-set.json"))
+                )?)
+            );
+            let members = reply
+                .get("members")
+                .and_then(Value::as_array)
+                .ok_or("members")?;
+            assert_eq!(members.len(), 33, "{level}: every measured member");
+            for member in members {
+                let id = member.get("id").and_then(Value::as_str).ok_or("id")?;
+                let installed = directory.read(&format!("{out}/members/{id}.metrics.json"));
+                let served = serde_json::to_vec(member.get("metrics").ok_or("metrics")?)?;
+                assert_eq!(served, installed, "{level}: {id}");
+                let digest = reply
+                    .get("metrics_set")
+                    .and_then(|set| set.get("members"))
+                    .and_then(Value::as_array)
+                    .and_then(|listed| listed.iter().find(|m| m.get("id") == Some(&json!(id))))
+                    .and_then(|m| m.get("record_sha256"));
+                assert_eq!(
+                    digest,
+                    Some(&json!(regen_core::sha256(&installed))),
+                    "{level}: {id}"
+                );
+            }
+            assert_eq!(attachment.is_some(), level != "none");
+        }
+        // A reply bound that the set, or an inverse measurement's record with its companion, does not fit.
+        for (tool, arguments) in [
+            (
+                "regen_measure_set",
+                json!({"from":"json","to":"toml","cases":cases,"detail":"full","max_result_bytes":4096}),
+            ),
+            (
+                "regen_measure",
+                json!({"from":"json","to":"toml","source":{"content":"{\"a\":1}"},"inverse":true,
+                "detail":"full","evidence":"complete","max_result_bytes":4096}),
+            ),
+        ] {
+            let (reply, error, attachment) = session.answered_with(tool, arguments);
+            assert!(error && attachment.is_none(), "{tool}");
+            let refused: Value = serde_json::from_slice(&reply)?;
+            assert_eq!(
+                refused.pointer("/diagnostics/0/code"),
+                Some(&json!("result_limit")),
+                "{tool}"
+            );
+            assert_eq!(
+                refused.pointer("/next/action"),
+                Some(&json!("raise_limit")),
+                "{tool}: {refused}"
+            );
+            assert!(
+                refused
+                    .pointer("/next/result_bytes")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|n| n > 4096)
+            );
+            if tool == "regen_measure_set" {
+                assert_eq!(
+                    refused.pointer("/next/command"),
+                    Some(&json!("regen measure --cases"))
+                );
+            }
+        }
+        // The trace's complete record from the tool is the bytes the command installs for the same input.
+        directory.write("one.json", b"{\"a\":1}\n");
+        directory.write("kept/.keep", b"");
+        let cli = directory.run(
+            "trace",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "one.json",
+                "--evidence",
+                "complete",
+                "--output",
+                "kept",
+            ],
+        );
+        assert!(
+            cli.status.success(),
+            "{}",
+            String::from_utf8_lossy(&cli.stderr)
+        );
+        let (_, error, attachment) = session.answered_with(
+            "regen_trace",
+            json!({"from":"json","to":"toml","source":{"file":"one.json"},"evidence":"complete"}),
+        );
+        assert!(!error);
+        assert_eq!(
+            attachment.as_ref().and_then(returned),
+            Some(directory.read("kept/regen-evidence.zip"))
+        );
+        Ok(())
+    }
+
+    /// `regen_convert` at each level returns what the command installs: the result in `structuredContent` and
+    /// the first text item at every level, and beside it, as an embedded resource, the summary's text or the
+    /// complete record's base64 with the bytes `regen convert` installs. A level the server's environment
+    /// selects at start is the default of a call; the call's own level wins. `max_result_bytes` charges the
+    /// result and the encoded companion: a complete record raises the default to 8 MiB, and a smaller explicit
+    /// bound names the bytes it would need.
+    #[cfg(feature = "toml")]
+    #[test]
+    fn the_tool_returns_the_companion_the_command_installs()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = Directory::new();
+        let fields: Vec<String> = (0..1000).map(|i| format!("\"field_{i:04}\":{i}")).collect();
+        let c01 = format!("{{{}}}\n", fields.join(","));
+        let mut session = Session::opened_with(&[], None)?;
+        let mut inherited = Session::opened_with(&[], Some("complete"))?;
+        for (name, input) in [("small", "{\"port\":8080}".to_owned()), ("c01", c01)] {
+            directory.write(&format!("{name}.json"), input.as_bytes());
+            let arguments = json!({"from":"json","to":"toml","source":{"content":input}});
+            for level in ["none", "summary", "complete"] {
+                let out = format!("{name}-{level}");
+                let cli = directory.run(
+                    "convert",
+                    &[
+                        "--from",
+                        "json",
+                        "--to",
+                        "toml",
+                        "--input",
+                        &format!("{name}.json"),
+                        "--output",
+                        &out,
+                        "--evidence",
+                        level,
+                    ],
+                );
+                assert!(
+                    cli.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&cli.stderr)
+                );
+                let (view, error, attachment) = session.answered_with(
+                    "regen_convert",
+                    with(arguments.clone(), json!({"evidence":level})),
+                );
+                assert!(!error, "{name} {level}: {}", String::from_utf8_lossy(&view));
+                let view: Value = serde_json::from_slice(&view)?;
+                assert_eq!(
+                    view.pointer("/record/output/content")
+                        .and_then(Value::as_str)
+                        .map(str::as_bytes),
+                    Some(directory.read(&format!("{out}/result.toml")).as_slice()),
+                    "{name} {level}"
+                );
+                let companion = match level {
+                    "none" => None,
+                    "summary" => Some(("regen-summary.json", "application/json")),
+                    _ => Some(("regen-evidence.zip", "application/zip")),
+                };
+                match (companion, attachment) {
+                    (None, None) => assert_eq!(
+                        view.pointer("/record/evidence"),
+                        Some(&json!({"level":"none","origin":"explicit"}))
+                    ),
+                    (Some((file, media)), Some(item)) => {
+                        let installed = directory.read(&format!("{out}/{file}"));
+                        let resource = item.get("resource").ok_or("resource")?;
+                        assert_eq!(resource.get("mimeType"), Some(&json!(media)));
+                        assert_eq!(
+                            resource.get("uri"),
+                            Some(&json!(format!("regen:evidence/{file}")))
+                        );
+                        let returned = match resource.get("text").and_then(Value::as_str) {
+                            Some(text) => text.as_bytes().to_vec(),
+                            None => {
+                                decoded(resource.get("blob").and_then(Value::as_str).ok_or("blob")?)
+                                    .ok_or("base64")?
+                            }
+                        };
+                        assert!(
+                            returned == installed,
+                            "{name} {level}: the companion differs"
+                        );
+                        assert_eq!(
+                            view.pointer("/record/evidence/companion/sha256"),
+                            Some(&json!(regen_core::sha256(&installed)))
+                        );
+                    }
+                    (expected, found) => {
+                        return Err(format!("{name} {level}: {expected:?} {found:?}").into());
+                    }
+                }
+            }
+            // The environment's level is the default of a call that states none.
+            let (view, error, attachment) =
+                inherited.answered_with("regen_convert", arguments.clone());
+            assert!(!error, "{}", String::from_utf8_lossy(&view));
+            let view: Value = serde_json::from_slice(&view)?;
+            assert_eq!(
+                view.pointer("/record/evidence/origin"),
+                Some(&json!("environment"))
+            );
+            assert!(attachment.is_some(), "{name}");
+            let (_, _, overridden) = inherited.answered_with(
+                "regen_convert",
+                with(arguments.clone(), json!({"evidence":"none"})),
+            );
+            assert!(overridden.is_none(), "{name}");
+            // A small explicit bound wins, and names the bytes the result and its record need.
+            let refused = session.failure(
+                "regen_convert",
+                with(
+                    arguments.clone(),
+                    json!({"evidence":"complete","max_result_bytes":1024}),
+                ),
+            );
+            assert_eq!(refused.pointer("/next/action"), Some(&json!("raise_limit")));
+            let required = refused
+                .pointer("/next/result_bytes")
+                .and_then(Value::as_u64)
+                .ok_or("bytes")?;
+            assert!(required > 1024);
+            let (view, error, _) = session.answered_with(
+                "regen_convert",
+                with(
+                    arguments,
+                    json!({"evidence":"complete","detail":"full","max_result_bytes":required}),
+                ),
+            );
+            assert!(
+                !error,
+                "{name}: the stated bytes fit: {}",
+                String::from_utf8_lossy(&view)
+            );
+        }
+        assert!(session.finish().is_empty() && inherited.finish().is_empty());
+        Ok(())
+    }
+
+    /// A complete record the tool returns is built without a file of the caller's, and nothing of it stays in the
+    /// server's temporary directory: after a call that returns it, and after one refused at its size.
+    #[test]
+    fn a_complete_record_leaves_nothing_in_the_temporary_directory()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let temporary = Directory::new();
+        let mut session = Session::opened_in(&[], None, Some(&temporary.0))?;
+        let arguments = json!({"from":"json","to":"json","source":{"content":"{\"port\":8080}\n"},"evidence":"complete"});
+        let entries = || -> std::io::Result<usize> { Ok(fs::read_dir(&temporary.0)?.count()) };
+        let (_, error, attachment) = session.answered_with("regen_convert", arguments.clone());
+        assert!(!error && attachment.is_some());
+        assert_eq!(entries()?, 0, "after a complete record was returned");
+        let (_, refused, _) = session.answered_with(
+            "regen_convert",
+            with(arguments, json!({"max_result_bytes":1024})),
+        );
+        assert!(refused);
+        assert_eq!(
+            entries()?,
+            0,
+            "after a complete record was refused at its size"
+        );
+        assert!(session.finish().is_empty());
+        assert_eq!(entries()?, 0, "after the server ended");
+        Ok(())
     }
 
     /// The server side: one `regen mcp` process driven with JSON lines.
@@ -525,6 +1261,38 @@ mod served {
                 next: 0,
             }
         }
+        /// A server whose environment holds `REGEN_EVIDENCE` with `evidence`, or none at all.
+        /// A server whose environment holds `REGEN_EVIDENCE` with `evidence`, or none, and whose temporary
+        /// directory is `temporary` where one is given.
+        fn started_in(
+            options: &[&str],
+            evidence: Option<&str>,
+            temporary: Option<&std::path::Path>,
+        ) -> std::io::Result<Self> {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_regen"));
+            if let Some(directory) = temporary {
+                command.env("TMPDIR", directory);
+            }
+            match evidence {
+                Some(level) => command.env("REGEN_EVIDENCE", level),
+                None => command.env_remove("REGEN_EVIDENCE"),
+            };
+            let mut child = command
+                .arg("mcp")
+                .args(options)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()?;
+            let (input, output) = (child.stdin.take(), child.stdout.take());
+            let output = output.ok_or_else(|| std::io::Error::other("the server's output"))?;
+            Ok(Self {
+                child,
+                input,
+                output: BufReader::new(output),
+                next: 0,
+            })
+        }
         fn open() -> Self {
             Self::opened(&[])
         }
@@ -538,6 +1306,24 @@ mod served {
             assert_eq!(answer["result"]["protocolVersion"], "2025-11-25");
             session.send(&json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
             session
+        }
+        /// [`Session::opened`] with `REGEN_EVIDENCE` as `evidence` states it.
+        fn opened_with(options: &[&str], evidence: Option<&str>) -> std::io::Result<Self> {
+            Self::opened_in(options, evidence, None)
+        }
+        fn opened_in(
+            options: &[&str],
+            evidence: Option<&str>,
+            temporary: Option<&std::path::Path>,
+        ) -> std::io::Result<Self> {
+            let mut session = Self::started_in(options, evidence, temporary)?;
+            let answer = session.request("initialize", json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"regen-tests","version":"0"}}));
+            assert_eq!(
+                answer.pointer("/result/protocolVersion"),
+                Some(&json!("2025-11-25"))
+            );
+            session.send(&json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
+            Ok(session)
         }
         fn raw(&mut self, line: &[u8]) {
             let input = self.input.as_mut().unwrap();
@@ -580,6 +1366,36 @@ mod served {
             self.send(&json!({"jsonrpc":"2.0","id":self.next,"method":"tools/call","params":{"name":tool,"arguments":arguments}}));
             self.line()
         }
+        /// What a call returns with the resource that may follow the text copy: a conversion's companion.
+        fn answered_with(
+            &mut self,
+            tool: &str,
+            arguments: Value,
+        ) -> (Vec<u8>, bool, Option<Value>) {
+            let line = self.call(tool, arguments);
+            let answer: Value = serde_json::from_str(&line).unwrap_or_default();
+            let content = answer
+                .pointer("/result/content")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let text = content
+                .first()
+                .filter(|item| item.get("type") == Some(&json!("text")))
+                .and_then(|item| item.get("text"))
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            assert!(
+                !text.is_empty() && content.len() <= 2,
+                "{}",
+                line.get(..line.len().min(400)).unwrap_or_default()
+            );
+            (
+                text.as_bytes().to_vec(),
+                answer.pointer("/result/isError") == Some(&json!(true)),
+                content.get(1).cloned(),
+            )
+        }
         /// What a call returns, as the tool sent it: the text copy, which the structured content repeats byte for byte, and whether it is an error.
         fn answered(&mut self, tool: &str, arguments: Value) -> (Vec<u8>, bool) {
             let line = self.call(tool, arguments);
@@ -617,8 +1433,15 @@ mod served {
             record
         }
         /// The full record a successful call returns: what the command writes.
+        /// A set's record is the set in the reply, byte for byte; `regen.mcp-measure-set/1` around it is held by
+        /// `every_member_and_the_trace_record_are_what_the_commands_deliver`.
         fn record(&mut self, tool: &str, arguments: Value) -> Vec<u8> {
-            self.viewed(tool, whole(tool, arguments))
+            let record = self.viewed(tool, whole(tool, arguments));
+            if tool == "regen_measure_set" {
+                set_of(&record)
+            } else {
+                record
+            }
         }
         /// The failure document of a refused call: the command's, with what to do next from the closed list.
         fn failure(&mut self, tool: &str, arguments: Value) -> Value {
@@ -634,6 +1457,7 @@ mod served {
             assert!(
                 [
                     "fix_input",
+                    "replace_option",
                     "fix_mapping",
                     "fix_report",
                     "raise_limit",
@@ -662,6 +1486,14 @@ mod served {
         /// The code and disposition of a refused call: the provider's own code for the cause where it reported one.
         fn refused(&mut self, tool: &str, arguments: Value) -> (String, String) {
             let document = self.failure(tool, arguments);
+            let size = document.get("disposition") == Some(&json!("limit_exceeded"))
+                && cause(&document) != "busy";
+            assert_eq!(
+                document.to_string().matches(GUIDE).count(),
+                usize::from(size),
+                "{tool}: {}",
+                cause(&document)
+            );
             (
                 cause(&document).to_owned(),
                 document["disposition"].as_str().unwrap().to_owned(),
@@ -681,6 +1513,23 @@ mod served {
     fn refusal(code: &str, disposition: &str) -> (String, String) {
         (code.to_owned(), disposition.to_owned())
     }
+    #[cfg(all(feature = "yaml", feature = "jsonl"))]
+    #[test]
+    fn chain_evidence_environment_can_be_overridden_only_with_none()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut session = Session::opened_with(&[], Some("summary"))?;
+        let args = json!({"from":"yaml","to":"jsonl","via":"auto","source":{"content":"[1]"}});
+        let refusal = session.failure("regen_convert", args.clone());
+        assert_eq!(cause(&refusal), "chain_evidence");
+        assert!(refusal.to_string().contains("trace --steps"));
+        let response = session.record("regen_convert", with(args, json!({"evidence":"none"})));
+        let record: Value = serde_json::from_slice(&response)?;
+        assert_eq!(record.pointer("/output/content"), Some(&json!("1\n")));
+        assert_eq!(record.pointer("/evidence/level"), Some(&json!("none")));
+        assert!(session.finish().is_empty());
+        Ok(())
+    }
+
     /// The arguments with the full record asked for and the result bound lifted, where the caller did not say.
     fn whole(tool: &str, mut arguments: Value) -> Value {
         if !matches!(
@@ -709,6 +1558,16 @@ mod served {
     }
     fn content(bytes: &[u8]) -> Value {
         json!({"content":text(bytes)})
+    }
+    /// The set in a `regen_measure_set` reply, the bytes between the envelope's prefix and its members.
+    fn set_of(reply: &[u8]) -> Vec<u8> {
+        let prefix = br#"{"format":"regen.mcp-measure-set/1","metrics_set":"#;
+        let rest = reply.strip_prefix(prefix.as_slice()).unwrap_or_default();
+        let mut values = serde_json::Deserializer::from_slice(rest).into_iter::<Value>();
+        let _ = values.next();
+        rest.get(..values.byte_offset())
+            .unwrap_or_default()
+            .to_vec()
     }
     fn metrics_schema() -> Value {
         serde_json::from_slice(regen_core::TRANSFORMATION_METRICS_SCHEMA_BYTES).unwrap()
@@ -848,9 +1707,14 @@ mod served {
                 let (authored, additions) = description
                     .split_once("\nFormats outside the default build: ")
                     .unwrap_or_default();
+                // The exact list of each build: the SQL dump formats only where they are compiled in.
                 assert_eq!(
                     additions,
-                    "csv, html, xml, xhtml, reqif, rst, rst-needs, needs-json, sysml, sysml-json"
+                    if cfg!(feature = "sql") {
+                        "csv, html, xml, sql-pg, sql-sqlite, xhtml, reqif, rst, rst-needs, needs-json, sysml, sysml-json"
+                    } else {
+                        "csv, html, xml, xhtml, reqif, rst, rst-needs, needs-json, sysml, sysml-json"
+                    }
                 );
                 let formats = session.record("regen_capabilities", json!({"select":["formats"]}));
                 let formats: Value = serde_json::from_slice(&formats).unwrap_or_default();
@@ -875,6 +1739,23 @@ mod served {
                 "{}",
                 tool["name"]
             );
+            // A build with the SQL dump formats adds their members to the authored contract;
+            // the default build serves the contract exactly as authored.
+            #[cfg(feature = "sql")]
+            if tool.get("name") == Some(&json!("regen_convert")) {
+                if let Some(properties) = contract
+                    .pointer_mut("/properties")
+                    .and_then(Value::as_object_mut)
+                {
+                    properties.insert("strict".to_owned(), json!({"type":"boolean"}));
+                }
+                if let Some(select) = contract
+                    .pointer_mut("/properties/select/items/enum")
+                    .and_then(Value::as_array_mut)
+                {
+                    select.insert(1, json!("sql"));
+                }
+            }
             assert_eq!(served, contract, "{}", tool["name"]);
             assert_eq!(
                 (&served["type"], &served["additionalProperties"]),
@@ -883,6 +1764,9 @@ mod served {
             // No member takes a path, a URL, a command, an executable-adapter registration or an output location.
             let mut names = Vec::new();
             members(&served, &mut names);
+            if cfg!(feature = "sql") && tool.get("name") == Some(&json!("regen_convert")) {
+                names.retain(|name| name != "strict");
+            }
             if tool["name"] == "regen_map" {
                 // Bindings supply bytes under a logical URI; no URI is fetched.
                 names.retain(|name| {
@@ -906,6 +1790,7 @@ mod served {
                 names.iter().all(|name| [
                     "from",
                     "to",
+                    "via",
                     "format",
                     "source",
                     "candidate",
@@ -944,6 +1829,7 @@ mod served {
                     "loss",
                     "capacity",
                     "conversion",
+                    "evidence",
                     "mode",
                     "records",
                     "detail",
@@ -1060,8 +1946,8 @@ mod served {
         ]);
         assert_eq!(run, directory.read("plain/regen-metrics.json"));
         assert!(
-            holds(&run)["implementation"].is_object(),
-            "the record names the adapter of the executable both sides ran"
+            holds(&run).get("implementation").is_none(),
+            "a 2.1 product names no executable: that is the run's metadata"
         );
         // With the trace: both records, each byte for byte, in one result.
         let both = session.record(
@@ -1767,9 +2653,14 @@ mod served {
             limit("argument_limit")
         );
         session.raw(&vec![b' '; (8 << 20) + 1]);
-        assert_eq!(
-            session.answer(),
-            json!({"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"request exceeds 8 MiB"}})
+        let oversized = session.answer();
+        assert_eq!(oversized.get("id"), Some(&Value::Null));
+        assert_eq!(oversized.pointer("/error/code"), Some(&json!(-32600)));
+        assert!(
+            oversized
+                .pointer("/error/message")
+                .and_then(Value::as_str)
+                .is_some_and(|s| s.contains("8 MiB") && s.matches(GUIDE).count() == 1)
         );
         session.responsive();
 
@@ -2113,18 +3004,22 @@ mod served {
                 &json!("regen.view/1"),
                 &json!("summary"),
                 &json!("regen.measure"),
-                &json!({"format":"regen.transformation-metrics/1","sha256":regen_core::sha256(&full),"bytes":full.len()})
+                &json!({"format":"regen.transformation-metrics/2","sha256":regen_core::sha256(&full),"bytes":full.len()})
             )
         );
         assert_eq!(
             (
-                &summary["cite"]["build"]["package_sha256"],
+                summary
+                    .pointer("/cite/build/package_sha256")
+                    .unwrap_or(&Value::Null),
                 &summary["cite"]["inputs"][0],
                 &summary["record"]["caveats"],
                 &summary["record"]["disposition"]
             ),
             (
-                &record["implementation"]["package_sha256"],
+                summary
+                    .pointer("/cite/build/package_sha256")
+                    .unwrap_or(&Value::Null),
                 &json!({"id":"input","sha256":regen_core::sha256(&formatted)}),
                 &record["caveats"],
                 &record["disposition"]
@@ -2313,66 +3208,99 @@ mod served {
         ]);
         assert_eq!(
             (
-                converted["record"]["output"]["content"]
-                    .as_str()
+                converted
+                    .pointer("/record/output/content")
+                    .and_then(Value::as_str)
                     .map(str::as_bytes),
-                converted["record"]["records"]["provenance"]["sha256"].as_str(),
-                converted["record"]["records"]["provenance"].get("record")
+                converted.pointer("/record/evidence"),
+                converted.pointer("/record/records")
             ),
             (
                 Some(directory.read("run/result.toml").as_slice()),
-                Some(regen_core::sha256(&directory.read("run/format-provenance.json")).as_str()),
+                Some(&json!({"level":"none","origin":"default"})),
                 None
             )
         );
-        // The one option of the command the server does not run is refused with the command that does: the quick mode, which writes
-        // none of the records this tool returns.
+        // The removed selections are refused with the level that replaces them, whatever their spelling.
         let convert = |extra: Value| {
             with(
                 json!({"from":"json","to":"json","source":content(&formatted)}),
                 extra,
             )
         };
-        let quick = session.failure("regen_convert", convert(json!({"mode":"quick"})));
-        assert_eq!(
-            (cause(&quick), &quick["next"]),
+        for (removed, member, replacement) in [
+            (json!({"mode":"quick"}), "mode", "evidence none"),
+            (json!({"mode":"full"}), "mode", "evidence complete"),
+            (json!({"mode":"brief"}), "mode", "evidence complete"),
+            (json!({"records":"compact"}), "records", "evidence complete"),
             (
-                "mode_served",
-                &json!({"action":"use_cli","command":"regen normalize --mode quick"})
-            )
-        );
-        for accepted in [
-            json!({"mode":"full"}),
-            json!({"capacity":"large"}),
-            json!({"records":"compact"}),
+                json!({"records":"per-unit"}),
+                "records",
+                "evidence complete",
+            ),
         ] {
-            assert!(!session.answered("regen_convert", convert(accepted)).1);
+            let refused = session.failure("regen_convert", convert(removed));
+            assert_eq!(
+                (cause(&refused), refused.get("next")),
+                (
+                    "removed_option",
+                    Some(
+                        &json!({"action":"replace_option","option":member,"replacement":replacement})
+                    )
+                )
+            );
         }
-        // An input too large for this channel, by its records or by its output: refused at the limit with the command that carries it.
+        for accepted in [
+            json!({"capacity":"large"}),
+            json!({"evidence":"none"}),
+            json!({"evidence":"summary"}),
+            json!({"evidence":"complete"}),
+        ] {
+            assert!(!session.answered_with("regen_convert", convert(accepted)).1);
+        }
+        let fields = (0..1000)
+            .map(|i| format!("\"field_{i:04}\":{i}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let dense =
+            json!({"from":"json","to":"toml","source":{"content":format!("{{{fields}}}\n")}});
+        let none = serde_json::from_slice::<Value>(&session.viewed("regen_convert", dense.clone()))
+            .ok()
+            .and_then(|view| view.pointer("/record/output").cloned());
+        let (complete, _, attachment) = session.answered_with(
+            "regen_convert",
+            with(dense.clone(), json!({"evidence":"complete"})),
+        );
+        let complete = serde_json::from_slice::<Value>(&complete)
+            .ok()
+            .and_then(|view| view.pointer("/record/output").cloned());
+        assert!(none.is_some() && none == complete);
+        assert!(attachment.is_some_and(
+            |item| item.pointer("/resource/mimeType") == Some(&json!("application/zip"))
+        ));
+        let inverse = with(dense, json!({"inverse":true}));
+        assert_eq!(
+            session.record("regen_measure", inverse.clone()),
+            session.record("regen_measure", with(inverse, json!({"evidence":"none"})))
+        );
+        // An output too large for this channel: refused at the limit with the command that carries it.
         let many =
             serde_json::to_string(&json!({"values":(0..40_000).collect::<Vec<u32>>()})).unwrap();
         let stopped = session.failure(
             "regen_convert",
             json!({"from":"json","to":"toml","source":{"content":many}}),
         );
+        assert_eq!(stopped.get("disposition"), Some(&json!("limit_exceeded")));
         assert_eq!(
-            (
-                stopped["disposition"].as_str(),
-                stopped["next"]["action"].as_str(),
-                stopped["next"]["command"]
-                    .as_str()
-                    .map(|command| command.starts_with("regen convert"))
-            ),
-            (Some("limit_exceeded"), Some("use_cli"), Some(true))
+            stopped.get("next"),
+            Some(&json!({"action":"use_cli","command":"regen convert"}))
         );
-        assert_eq!(
-            session.refused("regen_convert", convert(json!({"records":"per-unit"}))),
-            refusal("invalid_arguments", "invalid_input")
-        );
-        assert_eq!(
-            session.refused("regen_convert", convert(json!({"mode":"brief"}))),
-            refusal("invalid_arguments", "invalid_input")
-        );
+        // The compact reader can admit this array; the result still cannot fit the MCP channel.
+        let primary = session.failure("regen_convert", json!({
+            "from":"json","to":"toml","source":{"content":json!({"values":vec![json!([]); 700_000]}).to_string()}
+        }));
+        assert_eq!(primary.get("disposition"), Some(&json!("limit_exceeded")));
+        assert_eq!(primary.get("next"), stopped.get("next"));
         assert!(session.finish().is_empty());
     }
 
@@ -2644,7 +3572,8 @@ mod served {
             let view = &answer["result"]["structuredContent"];
             view["format"] == "regen.view/1"
                 && view["view"] == "summary"
-                && view["cite"]["record"]["format"] == "regen.transformation-metrics/1"
+                && view.pointer("/cite/record/format")
+                    == Some(&json!("regen.transformation-metrics/2"))
         }));
         assert!(
             done.len() >= 5 && !busy.is_empty(),

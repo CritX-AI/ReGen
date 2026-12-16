@@ -5,6 +5,19 @@ import { colorField, paletteSelect } from './color-controls.mjs';
 import { InertPreview } from './crates/regen-dev/browser/preview.mjs';
 import { assert, artifact, digest, strictPayload } from './crates/regen-state/browser/bundle.mjs';
 const $ = id => document.getElementById(id);
+// The reader's camera icons, so that the Studio's bar and a published figure use the same signs: unchanged
+// Carbon Design System bodies (Apache-2.0), the same strings as regen_render::icons and its provenance record.
+const CAMERA_GLYPHS = Object.freeze({
+  'zoom--out': '<path d="M8 12H18V14H8z"/><path d="M21.4479,20A10.856,10.856,0,0,0,24,13,11,11,0,1,0,13,24a10.856,10.856,0,0,0,7-2.5521L27.5859,29,29,27.5859ZM13,22a9,9,0,1,1,9-9A9.01,9.01,0,0,1,13,22Z"/>',
+  'zoom--in': '<path d="M18 12 14 12 14 8 12 8 12 12 8 12 8 14 12 14 12 18 14 18 14 14 18 14 18 12z"/><path d="M21.4479,20A10.856,10.856,0,0,0,24,13,11,11,0,1,0,13,24a10.856,10.856,0,0,0,7-2.5521L27.5859,29,29,27.5859ZM13,22a9,9,0,1,1,9-9A9.01,9.01,0,0,1,13,22Z"/>',
+  'fit-to-screen': '<path d="M22 16 24 16 24 8 16 8 16 10 22 10 22 16z"/><path d="M8 24 16 24 16 22 10 22 10 16 8 16 8 24z"/><path d="M26,28H6a2.0023,2.0023,0,0,1-2-2V6A2.0023,2.0023,0,0,1,6,4H26a2.0023,2.0023,0,0,1,2,2V26A2.0023,2.0023,0,0,1,26,28ZM6,6V26H26.0012L26,6Z"/>',
+  'reset': '<path d="M18,28A12,12,0,1,0,6,16v6.2L2.4,18.6,1,20l6,6,6-6-1.4-1.4L8,22.2V16H8A10,10,0,1,1,18,26Z"/>',
+});
+const cameraGlyph = name => {
+  const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [attribute, value] of Object.entries({class:'rgd-glyph', 'data-carbon':name, viewBox:'0 0 32 32', width:20, height:20, fill:'currentColor', 'aria-hidden':'true', focusable:'false'})) mark.setAttribute(attribute, value);
+  mark.innerHTML = CAMERA_GLYPHS[name]; return mark;
+};
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const copy = value => structuredClone(value);
@@ -346,7 +359,7 @@ function childView() {
 function synchronizeNavigation() {
   const book = JSON.parse(model.state.book_json), child = childView();
   $('explore-child').hidden = !child;
-  $('explore-child').textContent = child ? `Explore ${child.title}` : 'Explore child view';
+  $('explore-child').textContent = child ? `Open ${child.title}` : 'Open child view';
   $('view-up').hidden = !viewTrail.length;
   $('view-up').textContent = viewTrail.length ? `Back to ${book.views.find(view => view.id === viewTrail.at(-1).view).title}` : 'Back to parent';
   const crumbs = [...viewTrail, context].map((frame, index) => {
@@ -470,14 +483,14 @@ async function installProjection(next, epoch = inputEpoch) {
   $('native-identity').textContent = JSON.stringify({ model: model.identity, authored_revision: next.revision,
     configuration: exportProduct.artifact, preview: products.get('diagram-palette-preview').artifact,
     viewport: products.get('diagram-palette-viewport').artifact, geometry: next.mapping.viewport }, null, 2);
-  installCamera(preview, next, selected, selectedView);
+  installCamera(preview, next, selected, selectedView, navigation?.pressed);
   $('preview-source').replaceChildren(sourcePreview);
   synchronizeControls(); synchronizeSource(); synchronizeNavigation();
   if (cue) motion();
   if (navigation?.focus) navigationFocus = navigation.focus;
 }
 
-function installCamera(preview, next, selected, selectedView) {
+function installCamera(preview, next, selected, selectedView, pressed) {
   const focusedOption = previewFocus?.option || document.activeElement?.dataset.rgvOption;
   const focusKind = previewFocus?.kind || (document.activeElement?.matches('.rgv-minimap') ? 'minimap' : document.activeElement?.id==='preview-camera' ? 'canvas' : null);
   previewFocus=null;
@@ -509,7 +522,8 @@ function installCamera(preview, next, selected, selectedView) {
   const element = selection ? (selection.kind==='node' ? view.nodes : view.edges || []).find(item=>item.id===selection.id) : null;
   const description = document.createElement('p'); description.textContent=element?.description || (!selection ? view.description : '') || '';
   description.hidden=!description.textContent; pane.append(description);
-  const full = document.createElement('button'); full.type='button'; full.textContent='More detail';
+  // The inspector's action reads as the reader's: Open and the child's title; a leaf keeps More detail for its record.
+  const opens = childView(), full = document.createElement('button'); full.type='button'; full.textContent=opens ? `Open ${opens.title}` : 'More detail';
   full.addEventListener('click',()=>{
     if (childView()) exploreChild();
     else { previewDetailOrigin=[scrollX,scrollY];$('preview-source-records').open=true;$('preview-source-records').querySelector('summary').focus(); }
@@ -518,25 +532,34 @@ function installCamera(preview, next, selected, selectedView) {
   previewView=next.mapping.view;
   previewCamera=window.RegenViewport.mount(host,{
     surface,world:[0,0,native.width,native.height],options:native.options,
-    minimapImage:preview.nativeImageSource,pickSurface:true,fullScreen:false,
+    minimapImage:preview.nativeImageSource,pickSurface:true,fullScreen:false,controls:{ownBar:true,glyph:cameraGlyph},
     onOptions:options=>{pane.hidden=!options.inspector;if(!mounting){previewFocus={option:document.activeElement?.dataset.rgvOption};readingChanged(options);}},
-    onPick:([x,y])=>{
+    onPick:([x,y],_radius,origin)=>{
       if($('preview-controls').disabled)return false;
       const target=targets.find(target=>target.boxes.some(([left,top,width,height])=>x>=left && x<=left+width && y>=top && y<=top+height));
       if(!target)return false;
-      previewPick={book:model.state.book_json,view:next.mapping.view,node:target.node,time:performance.now()};
-      previewFocus={kind:document.activeElement?.matches('.rgv-minimap') ? 'minimap' : 'canvas'};
-      $('element-select').value=JSON.stringify({kind:'node',id:target.node});readingChanged();return true;
+      previewPick=origin==='canvas' ? {book:model.state.book_json,view:next.mapping.view,node:target.node,time:performance.now()} : null;
+      previewFocus={kind:origin};
+      $('element-select').value=JSON.stringify({kind:'node',id:target.node});readingChanged(undefined,origin==='canvas');return true;
     }
   });
   mounting=false; previewCamera.inspect(pane, close, toggleDock);
   previewCamera.context(dockOpen);
   const saved=previewCameras.get(previewView);
   previewSelectionKey=JSON.stringify([next.mapping.selection,native.selection_boxes]);
+  // A press on the preview selects what is under the pointer and keeps the reader's camera, as in a reader.
   if(saved)previewCamera.restore(saved.camera);
-  previewCamera.selection(px(native.selection_boxes));
+  // As in the reader: a selected arrow protects its endpoints, a selected box its directly connected boxes.
+  // A change view's arrow names its endpoints before and after the change.
+  const endpoints = edge => edge.before || edge.after ? [edge.before, edge.after].filter(Boolean).flatMap(value => [value.from, value.to]) : [edge.from, edge.to];
+  const neighbours = new Set((view.edges || []).flatMap(edge => {
+    const nodes = endpoints(edge);
+    if (selection?.kind === 'edge') return edge.id === selection.id ? nodes : [];
+    return selection?.kind === 'node' && nodes.includes(selection.id) ? nodes.filter(node => node !== selection.id) : [];
+  }));
+  previewCamera.selection(px(native.selection_boxes),{reframe:!pressed,around:targets.filter(t=>neighbours.has(t.node)).flatMap(t=>t.boxes),others:targets.flatMap(t=>t.boxes)});
   // Palette/appearance projections must not undo an intentional reader camera.
-  if(saved && (!next.mapping.selection || saved.selectionKey===previewSelectionKey))previewCamera.restore(saved.camera);
+  if(saved && (pressed || !next.mapping.selection || saved.selectionKey===previewSelectionKey))previewCamera.restore(saved.camera);
   root.querySelector('.rgv-options').open=optionsOpen;
   if(focusedOption)root.querySelector(`[data-rgv-option=\"${focusedOption}\"]`)?.focus({preventScroll:true});
   else if(focusKind==='minimap')root.querySelector('.rgv-minimap').focus({preventScroll:true});
@@ -578,7 +601,7 @@ async function drain() {
     openPreviewDetail();
   }
 }
-function readingChanged(presentation) {
+function readingChanged(presentation, pressed = false) {
   if (!canNavigate()) {
     if (context) {
       setValue($('view-select'), context.view); setValue($('element-select'), context.selection ? JSON.stringify(context.selection) : ''); setValue($('appearance'), context.appearance);
@@ -591,7 +614,7 @@ function readingChanged(presentation) {
   pendingContext = { format: 'regen.diagram-view/1', view,
     selection: $('element-select').value ? JSON.parse($('element-select').value) : null, appearance: $('appearance').value,
     ...(options ? {presentation:options} : {}) };
-  pendingNavigation = { trail: view === context.view ? viewTrail : [], focus: null };
+  pendingNavigation = { trail: view === context.view ? viewTrail : [], focus: null, pressed };
   drain(); syncAvailability();
 }
 async function readFile(input, maximum) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Byte-bound browser orchestration only. Every validation, edit, projection and snapshot executes Rust.
-import { assert, canonical, decodeFrame, decodeResult, digest, packCall, strictMetadata, bytesView } from './bundle.mjs';
+import { assert, canonical, decodeFrame, decodeResult, digest, packCall, runtimeFields, strictMetadata, bytesView } from './bundle.mjs';
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true });
 const encode = value => encoder.encode(JSON.stringify(value));
 const same = (a,b) => canonical(a) === canonical(b);
@@ -38,13 +38,12 @@ export class LocalStudioModel {
     const selected=manifest.model, identityBytes=await readBound(url,selected.identity,1048576), identity=strictMetadata(identityBytes), observations=new Map();
     assert(identity.model?.id===modelId,'Unexpected Studio model ID');
     let total=identityBytes.length;
-    for(const item of selected.observations){assert(!observations.has(item.field),'Duplicate model observation');const bytes=await readBound(url,item,64*1048576-total);total+=bytes.length;observations.set(item.field,{binding:identity[item.field],bytes});}
+    for(const item of selected.observations){if(!runtimeFields.includes(item.field))continue;assert(!observations.has(item.field),'Duplicate model observation');const bytes=await readBound(url,item,64*1048576-total);total+=bytes.length;observations.set(item.field,{binding:identity[item.field],bytes});}
     const callBytes=await readBound(url,selected.initial_call,8388608), nativeBytes=await readBound(url,selected.initial_result,8388608), frame=decodeFrame(callBytes), template=frame.metadata;
     assert(same(template.model,identity)&&template.operation==='project'&&template.command===null&&template.prior_snapshot===null,'Initial native call binding');
-    const identityArtifact={id:'studio-model-identity',role:'model-identity',media_type:'application/json',profile:template.resources.resources.find(r=>r.logical_id==='common-schema').artifact.profile,bytes:identityBytes.length,sha256:selected.identity.sha256,display_name:null};
     const workerURL=new URL('crates/regen-dev/browser/model-worker.mjs',url);
     const {ModelWorker}=await import(workerURL.href);
-    const worker=await ModelWorker.openObserved(identityBytes,identityArtifact,observations,{workerURL,hostURL:new URL('./model-host.mjs',import.meta.url)});
+    const worker=await ModelWorker.open(identity,observations,{workerURL,hostURL:new URL('./model-host.mjs',import.meta.url)});
     const model=new LocalStudioModel();model.#worker=worker;model.#identity=identity;model.#template=template;model.#resources=frame.artifacts;model.#manifest=manifest;
     model.#declarations=template.resources.resources.filter(r=>r.artifact.role==='output-declaration').map(r=>strictMetadata(frame.artifacts.get(r.artifact.id)));
     model.#stateBytes=frame.artifacts.get(template.state.artifact.id).slice();model.#initial=model.#stateBytes.slice();

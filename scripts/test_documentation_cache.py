@@ -26,6 +26,8 @@ class ApiCache(unittest.TestCase):
             "Cargo.toml": "[workspace]\n", "Cargo.lock": "version = 4\n", "rust-toolchain.toml": "[toolchain]\nchannel = \"1.100.0\"\n",
             "crates/a/Cargo.toml": "[package]\n", "crates/a/src/lib.rs": "#![doc = include_str!(\"../../../docs/included.md\")]\npub fn a() {}\n",
             "vendor/v/src/lib.rs": "pub fn v() {}\n", "extensions/e/src/lib.rs": "pub fn e() {}\n",
+            "providers/site-images/src/lib.rs": 'pub const CONTRACT: &[u8] = include_bytes!("../contracts/variant.json");\n',
+            "providers/site-images/contracts/variant.json": '{"format":1}\n',
             "docs/included.md": "Included.\n", "docs/unrelated.md": "Not an API input.\n",
         }.items():
             self.write(name, text)
@@ -93,6 +95,8 @@ class ApiCache(unittest.TestCase):
             ("Cargo.lock", lambda: self.write("Cargo.lock", "version = 4\n# changed\n"), None, None, "files"),
             ("crates/", lambda: self.write("crates/a/src/lib.rs", "#![doc = include_str!(\"../../../docs/included.md\")]\npub fn b() {}\n"), None, None, "trees"),
             ("vendor/", lambda: self.write("vendor/v/src/lib.rs", "pub fn w() {}\n"), None, None, "trees"),
+            ("provider source", lambda: self.write("providers/site-images/src/lib.rs", 'pub const CONTRACT: &[u8] = include_bytes!("../contracts/variant.json");\npub fn helper() {}\n'), None, None, "trees"),
+            ("provider contract", lambda: self.write("providers/site-images/contracts/variant.json", '{"format":2}\n'), None, None, "trees"),
             ("included file", lambda: self.write("docs/included.md", "Changed.\n"), None, None, "files"),
             ("toolchain identity", lambda: self.toolchain("1.100.1"), None, None, "toolchain"),
             ("RUSTDOCFLAGS", lambda: None, None, flags, "environment"),

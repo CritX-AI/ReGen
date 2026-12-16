@@ -54,7 +54,7 @@ impl Builder for OrdinaryBuilder {
         }
         let identity = ExecutionIdentity {
             adapter_id: "regen-build",
-            version: "2.0.0",
+            version: env!("CARGO_PKG_VERSION"),
             package: &self.package,
             descriptor: &self.descriptor,
             runtime_closure: &self.runtime,

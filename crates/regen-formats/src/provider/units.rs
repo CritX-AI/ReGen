@@ -123,6 +123,7 @@ pub(super) fn with_unit<T>(
     } else {
         None
     };
+    crate::source::referenced();
     use_unit(&UnitRef {
         id: &id,
         universe: &universe,

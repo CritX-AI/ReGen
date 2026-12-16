@@ -1,0 +1,34 @@
+{
+  "name": "regen",
+  "displayName": "ReGen Source Navigation",
+  "description": "Open the source or template of a local ReGen preview in VSCodium.",
+  "publisher": "critx",
+  "version": "2.1.2",
+  "license": "MIT AND Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CritX-AI/critx-integrations.git",
+    "directory": "plugins/regen-vscode"
+  },
+  "engines": { "vscode": "^1.101.0" },
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": false
+  },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "regen.attach", "category": "ReGen", "title": "Attach Preview" },
+      { "command": "regen.attachRunning", "category": "ReGen", "title": "Attach Running Guide" },
+      { "command": "regen.showcaseSources", "category": "ReGen", "title": "Trace Showcase Sources" },
+      { "command": "regen.openPaired", "category": "ReGen", "title": "Open Paired Preview" },
+      { "command": "regen.copyLink", "category": "ReGen", "title": "Copy Pairing Link" },
+      { "command": "regen.copyPairing", "category": "ReGen", "title": "Copy Pairing Code" },
+      { "command": "regen.forgetAutomaticPairing", "category": "ReGen", "title": "Forget Automatic Pairing" },
+      { "command": "regen.detach", "category": "ReGen", "title": "Detach Preview" }
+    ]
+  },
+  "scripts": { "test": "node --test test/*.test.js" }
+}

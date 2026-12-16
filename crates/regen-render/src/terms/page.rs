@@ -167,6 +167,12 @@ impl Rendering<'_, '_> {
         for inline in inlines(&entry.definition)? {
             match inline {
                 Inline::Code(code) => {
+                    if let Some(ids) = self.page.identifiers
+                        && let Some(link) = ids.annotate(code, true)?
+                    {
+                        self.html.push_str(&link);
+                        continue;
+                    }
                     self.html.push_str("<code>");
                     escape_text(&mut self.html, code);
                     self.html.push_str("</code>");

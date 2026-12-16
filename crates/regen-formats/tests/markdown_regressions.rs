@@ -392,3 +392,231 @@ fn invalid_body_keeps_decodable_wide_metadata_in_the_original_inventory() {
     assert_eq!(unknown.len(), 1);
     assert_eq!(unknown[0], body_start as u64..source.len() as u64);
 }
+
+/// A pseudo-random sequence for the mutation tests: the same inputs on every run.
+#[cfg(all(feature = "yaml", feature = "toml"))]
+struct Mutations(u64);
+#[cfg(all(feature = "yaml", feature = "toml"))]
+impl Mutations {
+    fn next(&mut self, below: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((self.0 >> 33) as usize) % below.max(1)
+    }
+}
+
+#[test]
+fn a_document_of_a_megabyte_reads_in_the_default_budget() {
+    // Nothing is reserved as a multiple of the length: about a megabyte of engineering prose (once refused
+    // above 699,040 bytes) reads, renders and normalizes under the default limits.
+    let record = "## Channel\n\n**R0000001**: verify the sensor output at 137 °C. Repeat the calibration with the reference load connected.\n\n> > [Calibration](#R0000002)\n\n";
+    let source = record.repeat(1_048_576 / record.len() + 1);
+    let limits = Limits::bounded();
+    let html = render_markdown(
+        Profile::CommonMark,
+        source.as_bytes(),
+        &limits,
+        &NeverCancel,
+    );
+    assert!(html.is_ok(), "{:?}", html.err());
+    let normalized = serialize(
+        Profile::CommonMark,
+        source.as_bytes(),
+        &limits,
+        &NeverCancel,
+        true,
+    );
+    assert!(normalized.is_ok(), "{:?}", normalized.err());
+}
+
+#[test]
+fn rendered_paragraph_counts_three_events_only_with_a_unit_ceiling() -> regen_core::Result<()> {
+    let render = |limits: Limits| render_markdown(Profile::CommonMark, b"x", &limits, &NeverCancel);
+    let mut limits = Limits::bounded();
+    limits.units = 2;
+    assert!(matches!(render(limits), Err(e)
+        if e.code == "limit_exceeded" && e.message == "source unit population"));
+    assert_eq!(render(limits.without_unit_ceiling())?, b"<p>x</p>\n");
+    limits.units = 3;
+    assert_eq!(render(limits)?, b"<p>x</p>\n");
+    Ok(())
+}
+
+#[test]
+fn streamed_writers_report_depth_scalar_and_output_limits() {
+    for input in ["> > > nested", "x", "text"] {
+        let mut limits = Limits::bounded().without_unit_ceiling();
+        let data = match input {
+            "x" => {
+                limits.memory_bytes = 128 * 1024;
+                input.repeat(32769)
+            }
+            "text" => {
+                limits.output_bytes = 3;
+                input.to_owned()
+            }
+            _ => {
+                limits.depth = 2;
+                input.to_owned()
+            }
+        };
+        let expected = match input {
+            "x" => ("scalar_bytes", 32768),
+            "text" => ("output_bytes", 3),
+            _ => ("depth", 2),
+        };
+        for html in [false, true] {
+            let result = if html {
+                render_markdown(Profile::CommonMark, data.as_bytes(), &limits, &NeverCancel)
+            } else {
+                serialize(
+                    Profile::CommonMark,
+                    data.as_bytes(),
+                    &limits,
+                    &NeverCancel,
+                    true,
+                )
+            };
+            let refusal = regen_formats::source::take_refusal();
+            assert!(
+                matches!((&result, refusal), (Err(e), Some(r))
+                    if e.code == "limit_exceeded" && e.message == r.what
+                        && (r.limit, r.allowed) == expected && r.observed > r.allowed),
+                "{result:?}: {refusal:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn nesting_is_refused_at_its_limit_with_its_four_parts() {
+    let source = format!("{}a\n", "> ".repeat(100));
+    let error = regen_formats::markdown::Document::parse(
+        source.as_bytes(),
+        regen_formats::markdown::Frontmatter::None,
+        &Limits::bounded(),
+    )
+    .err();
+    assert_eq!(
+        error
+            .as_ref()
+            .map(|e| (e.code, e.message.as_str(), e.offset)),
+        Some(("limit_exceeded", "CommonMark nesting", Some(128)))
+    );
+    assert_eq!(
+        regen_formats::source::take_refusal().map(|r| (r.limit, r.observed, r.allowed)),
+        Some(("depth", 65, 64))
+    );
+}
+
+#[test]
+fn a_parser_tree_beyond_the_budget_is_refused_before_it_is_built() {
+    // Nesting that the parser would build in full before its first event is charged first: under a small
+    // budget it is refused for memory, with the bytes the tree would need, and no tree is built.
+    let source = ">".repeat(1_000_000);
+    let mut limits = Limits::bounded();
+    limits.memory_bytes = 64 * 1024 * 1024;
+    #[cfg(debug_assertions)]
+    let before = regen_formats::markdown::parser_constructions();
+    let error = regen_formats::markdown::Document::parse(
+        source.as_bytes(),
+        regen_formats::markdown::Frontmatter::None,
+        &limits,
+    )
+    .err();
+    #[cfg(debug_assertions)]
+    assert_eq!(regen_formats::markdown::parser_constructions(), before);
+    assert_eq!(
+        error.as_ref().map(|e| (e.code, e.message.as_str())),
+        Some(("limit_exceeded", "CommonMark parser tree"))
+    );
+    let refusal = regen_formats::source::take_refusal();
+    assert!(
+        refusal.is_some_and(|r| r.limit == "memory_bytes" && r.observed > r.allowed),
+        "{refusal:?}"
+    );
+}
+
+#[cfg(all(feature = "yaml", feature = "toml"))]
+#[test]
+fn the_format_check_accepts_and_refuses_what_the_reader_does() {
+    use regen_formats::{Context, check, markdown::Document};
+    let seeds: [(&[u8], Profile); 4] = [
+        (
+            include_bytes!("../../../examples/transformations/inputs/article.md"),
+            Profile::CommonMark,
+        ),
+        (
+            "# A\n\n> - b *c* [d](<e> \"f\")\n>   1. `g`\n\n[h]: i\n\n<div>j</div>\n\n~~~ k\nl\n~~~\n".as_bytes(),
+            Profile::CommonMark,
+        ),
+        (
+            b"---\ntitle: a\nlist: [1, 2]\n---\n\n# b\n\n> c\n",
+            Profile::YamlFrontmatter,
+        ),
+        (
+            b"+++\ntitle = \"a\"\n[t]\nx = 1\n+++\n\n- b\n- c\n",
+            Profile::TomlFrontmatter,
+        ),
+    ];
+    let limits = Limits::bounded().without_unit_ceiling();
+    let mode = |profile| match profile {
+        Profile::YamlFrontmatter => regen_formats::markdown::Frontmatter::Yaml,
+        Profile::TomlFrontmatter => regen_formats::markdown::Frontmatter::Toml,
+        _ => regen_formats::markdown::Frontmatter::None,
+    };
+    let (mut accepted, mut refused) = (0, 0);
+    let mut compare = |input: &[u8], profile: Profile| {
+        let read = Document::parse_with_cancel(input, mode(profile), &limits, &NeverCancel)
+            .map(drop)
+            .map_err(|e| (e.code, e.message, e.offset));
+        let checked = check(profile, input, &Context::default(), &limits, &NeverCancel)
+            .map_err(|e| (e.code, e.message, e.offset));
+        assert_eq!(
+            checked,
+            read,
+            "{profile:?} {:?}",
+            String::from_utf8_lossy(input)
+        );
+        if read.is_ok() {
+            accepted += 1;
+        } else {
+            refused += 1;
+        }
+    };
+    let mut random = Mutations(20_261_209);
+    for (seed, profile) in seeds {
+        for end in (0..=seed.len()).step_by(3) {
+            compare(seed.get(..end).unwrap_or_default(), profile);
+        }
+        for _ in 0..800 {
+            let mut bytes = seed.to_vec();
+            let at = random.next(bytes.len());
+            let pick = b"<>&;\"'=-+*_[]()#`~\n\xff\xc3 ";
+            let byte = pick.get(random.next(pick.len())).copied().unwrap_or(b'x');
+            match random.next(4) {
+                0 => {
+                    bytes.remove(at);
+                }
+                1 => {
+                    if let Some(slot) = bytes.get_mut(at) {
+                        *slot = byte;
+                    }
+                }
+                2 => bytes.insert(at, byte),
+                _ => {
+                    let copy =
+                        b"> > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > >";
+                    bytes.splice(at..at, copy.repeat(random.next(3)));
+                }
+            }
+            compare(&bytes, profile);
+        }
+    }
+    assert!(
+        accepted > 1000 && refused > 50,
+        "accepted {accepted}, refused {refused}"
+    );
+}

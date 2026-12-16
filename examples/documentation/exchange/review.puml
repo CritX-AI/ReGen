@@ -1,0 +1,10 @@
+@startuml
+top to bottom direction
+usecase "Draft" as D <<terminator>>
+hexagon "Approved?" as Q <<decision>>
+usecase "Publish" as P <<terminator>>
+usecase "Revise" as R <<terminator>>
+D --> Q
+Q --> P : yes
+Q --> R : no
+@enduml

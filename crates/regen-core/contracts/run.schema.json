@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:run:1",
+  "$comment": "RFC 8785. Strict UTF-8 byte order: bindings by (role,key); selected and actual checks by (stage,id), in one-to-one correspondence. Prefix stage-local keys outside main. Null length only for digest-only identities. Do not sort native rows, targets or edges.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "regen.run/1"},
+    "operation": {"$ref": "urn:regen:run-evidence:1#/$defs/operation"},
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {"const": "complete"},
+        "origin": {"enum": ["explicit","environment","project"]},
+        "capacity": {"enum": ["bounded","large"]},
+        "site_capacity": {"enum": ["regen.site-capacity.bounded/1","regen.site-capacity.large/1","regen.site-capacity.bounded/2","regen.site-capacity.large/2"]},
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "conversion": {"type": "string","minLength": 1},
+            "destination": {"type": "string","minLength": 1},
+            "request_id": {"type": "string","minLength": 1},
+            "source_format": {"type": "string","minLength": 1},
+            "target_format": {"type": "string","minLength": 1},
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "prefixItems": [
+                  {"type": "string","pattern": "^[a-z][a-z0-9_]{0,63}$","not": {"enum": ["conversion","destination","request_id","source_format","target_format"]}},
+                  {"type": "string","minLength": 1}
+                ],
+                "items": false
+              },
+              "minItems": 1
+            }
+          },
+          "required": []
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "prefixItems": [{"$ref": "urn:regen:run-evidence:1#/$defs/stage"},{"type": "string","minLength": 1}],
+            "items": false
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["evidence","origin","capacity","parameters","checks"]
+    },
+    "bindings": {"type": "array","items": {"$ref": "#/$defs/binding"}},
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "stage": {"$ref": "urn:regen:run-evidence:1#/$defs/stage"},
+          "id": {"type": "string","minLength": 1},
+          "checker": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "prefixItems": [{"type": "string","minLength": 1},{"type": "string","minLength": 1}],
+            "items": false
+          },
+          "outcome": {"enum": ["passed","failed","refused","not_run"]},
+          "observation": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {"$ref": "urn:regen:run-evidence:1#/$defs/path"},
+                  "pointer": {"type": "string","pattern": "^(/([^~/]|~[01])*)*$"}
+                },
+                "required": ["path","pointer"]
+              },
+              {"type": "null"}
+            ]
+          }
+        },
+        "required": ["stage","id","checker","outcome","observation"],
+        "if": {"properties": {"observation": {"type": "null"}}},
+        "then": {"properties": {"outcome": {"const": "not_run"}}}
+      }
+    }
+  },
+  "required": ["format","operation","selection","bindings","checks"],
+  "if": {"properties": {"operation": {"enum": ["regen.convert","regen.normalize"]}}},
+  "then": {"properties": {"selection": {"properties": {"parameters": {
+    "required": ["conversion","destination","request_id","source_format","target_format"]
+  }}}}},
+  "$defs": {
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {"type": "string","minLength": 1},
+        "key": {"type": "string","minLength": 1},
+        "bytes": {"oneOf": [{"$ref": "urn:regen:contract:common:1#/$defs/Count"},{"type": "null"}]},
+        "sha256": {"$ref": "urn:regen:contract:common:1#/$defs/Digest"}
+      },
+      "required": ["role","key","bytes","sha256"]
+    }
+  }
+}

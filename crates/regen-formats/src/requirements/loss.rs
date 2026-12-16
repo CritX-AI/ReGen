@@ -159,7 +159,7 @@ pub struct Dropped {
 pub struct Losses {
     pub dropped: Vec<Dropped>,
     /// Values the conversion places at another address of the output: from, to, and the carrying rule by its source kind and condition.
-    pub moved: Vec<(String, String, By)>,
+    pub moved: Vec<(String, crate::Destination, By)>,
     /// Once the source's step is done ([`Losses::view`]): where each value it moved stands in the view (from, to), by which
     /// an address of the view is stated at its address in the source.
     view: Option<Vec<(String, String)>>,
@@ -194,15 +194,16 @@ impl Losses {
         self.view = Some(
             self.moved
                 .iter()
-                .map(|(from, to, _)| (from.clone(), to.clone()))
+                .map(|(from, to, _)| (from.clone(), to.pointer().into_owned()))
                 .collect(),
         );
     }
     /// The address in the source of an address of the view: through the nearest value the source's step moved.
     fn source_of(&self, address: String) -> String {
-        self.view
-            .as_deref()
-            .map_or(address.clone(), |moves| through(moves, address))
+        match self.view.as_deref() {
+            Some(moves) => through(moves, address),
+            None => address,
+        }
     }
     /// A value of the view the target's step drops: no move of the source's step carries it any longer.
     fn stated(&mut self, address: String) -> String {
@@ -211,7 +212,7 @@ impl Losses {
             let mut index = 0;
             self.moved.retain(|(_, to, _)| {
                 index += 1;
-                index > moves || !at_or_below(to, &address)
+                index > moves || !at_or_below(&to.pointer(), &address)
             });
         }
         self.source_of(address)
@@ -231,7 +232,7 @@ impl Losses {
         if self.view.is_some() {
             self.later.push((from.into(), to.into(), rule));
         } else {
-            self.moved.push((from.into(), to.into(), rule));
+            self.moved.push((from.into(), to.into().into(), rule));
         }
     }
     /// A unit dropped as an excluding rule of the table says; what stands below it goes by the same rule.
@@ -268,15 +269,17 @@ impl Losses {
         for (from, to, rule) in std::mem::take(&mut self.later) {
             let carried = self.moved[..count]
                 .iter()
-                .any(|(_, earlier, _)| *earlier == from);
+                .any(|(_, earlier, _)| earlier.pointer() == from);
             let source = through(&moves, from.clone());
             for (_, earlier, _) in &mut self.moved[..count] {
-                if at_or_below(earlier, &from) {
-                    *earlier = format!("{to}{}", &earlier[from.len()..]);
+                if let Some(suffix) = earlier.pointer().strip_prefix(&from)
+                    && (suffix.is_empty() || suffix.starts_with('/'))
+                {
+                    *earlier = format!("{to}{suffix}").into();
                 }
             }
             if !carried {
-                self.moved.push((source, to, rule));
+                self.moved.push((source, to.into(), rule));
             }
         }
     }

@@ -1,0 +1,36 @@
+<testsuite name="(empty)" tests="8" failures="1" disabled="0" skipped="0">
+	<testcase name="REQ-MON-1" classname="REQ-MON-1" status="run">
+		<properties />
+		<system-out />
+	</testcase>
+	<testcase name="REQ-MON-2" classname="REQ-MON-2" status="run">
+		<properties />
+		<system-out />
+	</testcase>
+	<testcase name="REQ-MON-3" classname="REQ-MON-3" status="run">
+		<properties />
+		<system-out />
+	</testcase>
+	<testcase name="REQ-MON-4" classname="REQ-MON-4" status="fail">
+		<failure message="Failed" />
+		<properties />
+		<system-out>host.reports[1].suspect == 0U
+</system-out>
+	</testcase>
+	<testcase name="REQ-MON-5" classname="REQ-MON-5" status="run">
+		<properties />
+		<system-out />
+	</testcase>
+	<testcase name="REQ-MON-6" classname="REQ-MON-6" status="run">
+		<properties />
+		<system-out />
+	</testcase>
+	<testcase name="REQ-MON-7-init" classname="REQ-MON-7-init" status="run">
+		<properties />
+		<system-out />
+	</testcase>
+	<testcase name="REQ-MON-7-receive" classname="REQ-MON-7-receive" status="run">
+		<properties />
+		<system-out />
+	</testcase>
+</testsuite>

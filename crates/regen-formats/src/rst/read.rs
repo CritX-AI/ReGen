@@ -7,18 +7,25 @@
 //! `_split_list`, `_split_link_list`; `need_item.py`, `NeedLink.from_string_with_warnings`), with two
 //! differences that are both stricter: nothing is computed, and whatever Sphinx-Needs reports with a warning
 //! and then drops is a refusal here.
-use super::block::{self, At, Block, Class, NeedSource, Place, Reader};
-use super::inline::element;
-use super::lines;
+use super::block::{self, At, Block, Class, NeedSource, Place, Reader, element};
+use super::lines::{self, drop_string, drop_vec, push};
 use crate::id_pattern::Admission;
 use crate::needs_config::{Configuration, ContentModel, Declared, Field, Kind, LinkType, NeedType};
 use crate::requirements::view::{
     Attribute, Content, Document, Item, Link, Node, Spanned, Text, TextNode, Title, Value, View,
 };
+use crate::source::Budget;
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
 use std::{collections::BTreeSet, ops::Range};
 /// One link target as written, with the label it states.
 type LinkTarget = (Spanned<String>, Option<Spanned<String>>);
+const VIEW_STORAGE: &str = "reStructuredText view storage";
+const LINK_STORAGE: &str = "reStructuredText link storage";
+const LIST_STORAGE: &str = "reStructuredText list storage";
+
+fn view_push<T>(budget: &mut Budget<'_>, values: &mut Vec<T>, value: T) -> Result<()> {
+    push(budget, values, value, VIEW_STORAGE)
+}
 
 /// A construct a Sphinx-Needs build would compute from: read, carried, and the reason a conversion out of RST refuses (design 4.2).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,11 +147,15 @@ fn at_of<T>(value: &Spanned<T>) -> usize {
     value.span.as_ref().map_or(0, |span| span.start)
 }
 /// The span of a part of an option value, where the value is one line of the artifact.
-fn part(whole: &Spanned<String>, from: usize, to: usize) -> Range<usize> {
-    match &whole.span {
-        Some(span) if !whole.value.contains('\n') && span.len() == whole.value.len() => {
-            span.start + from..span.start + to
-        }
+fn parts(whole: &Spanned<String>) -> impl Fn(usize, usize) -> Range<usize> + use<> {
+    let exact = whole
+        .span
+        .as_ref()
+        .is_some_and(|s| s.len() == whole.value.len())
+        && !whole.value.contains('\n');
+    let span = whole.span.clone();
+    move |from, to| match &span {
+        Some(span) if exact => span.start + from..span.start + to,
         Some(span) => span.clone(),
         None => 0..0,
     }
@@ -229,24 +240,14 @@ pub(crate) fn computes(kind: Kind, text: &str, dynamic: bool, variants: bool) ->
     }
 }
 /// The members of an array option: split at `;`, `|` and `,` (`_split_list` tests `text[0] in ";|,"`), each stripped, empty ones dropped.
-pub(crate) fn list_members(text: &str) -> Vec<(usize, usize)> {
-    let (mut members, mut start) = (Vec::new(), 0);
-    for (at, c) in text
-        .char_indices()
-        .chain(std::iter::once((text.len(), ';')))
-    {
-        if !matches!(c, ';' | '|' | ',') {
-            continue;
-        }
-        let raw = &text[start..at];
+fn list_members(text: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
+    let mut start = 0;
+    text.split([';', '|', ',']).filter_map(move |raw| {
         let from = start + (raw.len() - raw.trim_start().len());
         let to = start + raw.trim_end().len();
-        if to > from {
-            members.push((from, to));
-        }
-        start = at + 1;
-    }
-    members
+        start += raw.len() + 1;
+        (to > from).then_some((from, to))
+    })
 }
 /// One link of a link option: target and condition (`NeedLink.from_string_with_warnings`).
 pub(crate) fn link_parts(
@@ -259,7 +260,11 @@ pub(crate) fn link_parts(
     let rest = &item[open..];
     let depth = rest.bytes().take_while(|byte| *byte == b'[').count();
     let inner = &rest[depth..];
-    let Some(close) = inner.find(&"]".repeat(depth)) else {
+    let mut brackets = 0;
+    let Some(close) = inner.bytes().enumerate().find_map(|(index, byte)| {
+        brackets = if byte == b']' { brackets + 1 } else { 0 };
+        (brackets == depth).then(|| index + 1 - depth)
+    }) else {
         return Err("unclosed condition brackets");
     };
     if !inner[close + depth..].is_empty() {
@@ -283,17 +288,24 @@ struct Builder<'c> {
     identifiers: BTreeSet<String>,
 }
 impl Builder<'_> {
-    fn flag(&mut self, code: &'static str, offset: usize, what: impl Into<String>) {
-        self.computed.push(Computed {
-            code,
-            offset,
-            what: what.into(),
-        });
+    fn flag(
+        &mut self,
+        budget: &mut Budget<'_>,
+        code: &'static str,
+        offset: usize,
+        description: &[&str],
+    ) -> Result<()> {
+        let length = description.iter().map(|text| text.len()).sum();
+        budget.charge_named(length, VIEW_STORAGE)?;
+        let mut what = String::with_capacity(length);
+        for text in description {
+            what.push_str(text);
+        }
+        view_push(budget, &mut self.computed, Computed { code, offset, what })
     }
     /// Record what a build would compute from inside a text: the `ndf` role and the directives that change needs.
-    fn scan(&mut self, text: &[TextNode]) {
-        let mut stack: Vec<&TextNode> = text.iter().rev().collect();
-        while let Some(node) = stack.pop() {
+    fn scan(&mut self, text: &[TextNode], budget: &mut Budget<'_>) -> Result<()> {
+        for node in text {
             let TextNode::Element {
                 tag,
                 attributes,
@@ -306,28 +318,51 @@ impl Builder<'_> {
             let name = attributes
                 .iter()
                 .find(|(name, _)| name.value == "name")
-                .map(|(_, value)| value.value.to_ascii_lowercase());
+                .map(|(_, value)| value.value.as_str());
             let offset = span.as_ref().map_or(0, |span| span.start);
-            match (tag.value.as_str(), name.as_deref()) {
-                ("role", Some("ndf")) => {
-                    self.flag("rst_needs_dynamic_value", offset, "the ndf role")
+            match tag.value.as_str() {
+                "role" if name.is_some_and(|name| name.eq_ignore_ascii_case("ndf")) => {
+                    self.flag(budget, "rst_needs_dynamic_value", offset, &["the ndf role"])?;
                 }
-                ("directive", Some(name)) if COMPUTING_DIRECTIVES.contains(&name) => self.flag(
-                    "rst_needs_computed_directive",
-                    offset,
-                    format!("the directive {name}"),
-                ),
+                "directive" => self.flag_directive(name, offset, budget)?,
                 _ => {}
             }
-            stack.extend(children.iter().rev());
+            self.scan(children, budget)?;
         }
+        Ok(())
     }
-    fn value(&mut self, field: &Field, raw: &Spanned<String>) -> Result<Value> {
+    fn flag_directive(
+        &mut self,
+        name: Option<&str>,
+        offset: usize,
+        budget: &mut Budget<'_>,
+    ) -> Result<()> {
+        if let Some(name) = name.and_then(|name| {
+            COMPUTING_DIRECTIVES
+                .iter()
+                .copied()
+                .find(|known| known.eq_ignore_ascii_case(name))
+        }) {
+            self.flag(
+                budget,
+                "rst_needs_computed_directive",
+                offset,
+                &["the directive ", name],
+            )?;
+        }
+        Ok(())
+    }
+    fn value(
+        &mut self,
+        field: &Field,
+        raw: Spanned<String>,
+        budget: &mut Budget<'_>,
+    ) -> Result<Value> {
         let bad = |what: &str| {
             refuse(
                 "sphinx_needs_value",
                 format!("the option {} holds {:?}: {what}", field.name, raw.value),
-                at_of(raw),
+                at_of(&raw),
             )
         };
         if computes(
@@ -337,19 +372,20 @@ impl Builder<'_> {
             field.variants,
         ) {
             self.flag(
+                budget,
                 "rst_needs_dynamic_value",
-                at_of(raw),
-                format!("the option {}", field.name),
-            );
-            return Ok(Value::String(raw.clone()));
+                at_of(&raw),
+                &["the option ", &field.name],
+            )?;
+            return Ok(Value::String(raw));
         }
         Ok(match field.kind {
-            Kind::String => Value::String(raw.clone()),
+            Kind::String => Value::String(raw),
             Kind::Date => {
                 if !date_lexeme(&raw.value, field.format.as_deref().unwrap_or("date")) {
                     return Err(bad("not a date of the field's format"));
                 }
-                Value::Date(raw.clone())
+                Value::Date(raw)
             }
             // Sphinx-Needs converts with Python's `int` and `float` and reads an empty option as 0. The view keeps the lexeme, so the
             // profile reads the lexemes JSON can spell and states no number the file does not.
@@ -357,45 +393,57 @@ impl Builder<'_> {
                 if !integer_lexeme(&raw.value) {
                     return Err(bad("not an integer written without sign or leading zero"));
                 }
-                Value::Integer(raw.clone())
+                Value::Integer(raw)
             }
             Kind::Number => {
                 if !number_lexeme(&raw.value) {
                     return Err(bad("not a finite decimal number"));
                 }
-                Value::Real(raw.clone())
+                Value::Real(raw)
             }
-            Kind::Boolean => Value::Boolean(Spanned {
-                value: boolean_word(&raw.value).ok_or_else(|| bad("not a boolean word"))?,
-                span: raw.span.clone(),
-            }),
-            Kind::List => Value::List(
-                list_members(&raw.value)
-                    .into_iter()
-                    .map(|(from, to)| {
-                        Spanned::new(raw.value[from..to].to_owned(), part(raw, from, to))
-                    })
-                    .collect(),
-            ),
+            Kind::Boolean => {
+                let value = boolean_word(&raw.value).ok_or_else(|| bad("not a boolean word"))?;
+                drop_string(budget, raw.value);
+                Value::Boolean(Spanned {
+                    value,
+                    span: raw.span,
+                })
+            }
+            Kind::List => {
+                let mut values = Vec::new();
+                let part = parts(&raw);
+                for (from, to) in list_members(&raw.value) {
+                    budget.charge_named(to - from, LIST_STORAGE)?;
+                    push(
+                        budget,
+                        &mut values,
+                        Spanned::new(raw.value[from..to].to_owned(), part(from, to)),
+                        LIST_STORAGE,
+                    )?;
+                }
+                drop_string(budget, raw.value);
+                Value::List(values)
+            }
         })
     }
     /// The links of one option, or the option as written where it holds a function (`_split_link_list`).
     fn links(
         &mut self,
         link: &LinkType,
-        raw: &Spanned<String>,
+        raw: Spanned<String>,
+        budget: &mut Budget<'_>,
     ) -> Result<std::result::Result<Vec<LinkTarget>, Value>> {
         let (dynamic, text) = (self.configuration.dynamic(link.dynamic), raw.value.as_str());
         let (mut found, mut start, mut computed) = (Vec::new(), 0, false);
+        let part = parts(&raw);
         for (at, c) in text
             .char_indices()
             .chain(std::iter::once((text.len(), ';')))
         {
             let slot = &text[start..at];
-            if slot.trim().is_empty()
-                && (dynamic && text[at..].starts_with("[[")
-                    || link.variants
-                        && (text[at..].starts_with("<<") || text[at..].starts_with("<{")))
+            if (dynamic && text[at..].starts_with("[[")
+                || link.variants && (text[at..].starts_with("<<") || text[at..].starts_with("<{")))
+                && slot.trim().is_empty()
             {
                 computed = true;
                 break;
@@ -411,34 +459,46 @@ impl Builder<'_> {
                     refuse(
                         "sphinx_needs_value",
                         format!("the link {item:?} of the option {}: {what}", link.name),
-                        at_of(raw),
+                        at_of(&raw),
                     )
                 })?;
+                budget.charge_named(target.len() + condition.map_or(0, str::len), LINK_STORAGE)?;
                 let condition = condition.map(|condition| {
                     let begin = from + item.find(condition).unwrap_or(0);
-                    Spanned::new(
-                        condition.to_owned(),
-                        part(raw, begin, begin + condition.len()),
-                    )
+                    Spanned::new(condition.to_owned(), part(begin, begin + condition.len()))
                 });
-                found.push((
-                    Spanned::new(target.to_owned(), part(raw, from, from + target.len())),
-                    condition,
-                ));
+                push(
+                    budget,
+                    &mut found,
+                    (
+                        Spanned::new(target.to_owned(), part(from, from + target.len())),
+                        condition,
+                    ),
+                    LINK_STORAGE,
+                )?;
             }
             start = at + 1;
         }
         if computed {
+            for (target, condition) in found.drain(..) {
+                drop_string(budget, target.value);
+                if let Some(condition) = condition {
+                    drop_string(budget, condition.value);
+                }
+            }
+            drop_vec(budget, found);
             self.flag(
+                budget,
                 "rst_needs_dynamic_value",
-                at_of(raw),
-                format!("the link option {}", link.name),
-            );
-            return Ok(Err(Value::String(raw.clone())));
+                at_of(&raw),
+                &["the link option ", &link.name],
+            )?;
+            return Ok(Err(Value::String(raw)));
         }
+        drop_string(budget, raw.value);
         Ok(Ok(found))
     }
-    fn need(&mut self, source: NeedSource) -> Result<Node> {
+    fn need(&mut self, source: NeedSource, budget: &mut Budget<'_>) -> Result<Node> {
         let configuration = self.configuration;
         let kind: &NeedType = configuration
             .need_type(&source.directive.value)
@@ -458,7 +518,9 @@ impl Builder<'_> {
         }
         let (mut identifier, mut attributes, mut links, mut derive) =
             (None, Vec::new(), Vec::new(), None);
-        for (name, raw) in &source.options {
+        let option_slots =
+            source.options.capacity() * size_of::<(Spanned<String>, Spanned<String>)>();
+        for (name, raw) in source.options {
             match configuration.option(kind, &name.value) {
                 None => {
                     return Err(refuse(
@@ -467,29 +529,36 @@ impl Builder<'_> {
                             "the option {} is no field or link type of the need type {}",
                             name.value, kind.directive
                         ),
-                        at_of(name),
+                        at_of(&name),
                     ));
                 }
-                Some(Declared::Id) => identifier = Some(raw.clone()),
+                Some(Declared::Id) => identifier = Some(raw),
                 Some(Declared::Field(field)) => {
-                    let value = self.value(field, raw)?;
+                    let value_offset = at_of(&raw);
+                    let value = self.value(field, raw, budget)?;
                     match (field.name.as_str(), &value) {
                         ("jinja_content", Value::Boolean(Spanned { value: true, .. })) => {
-                            self.flag("rst_needs_template", at_of(name), "jinja_content")
+                            self.flag(
+                                budget,
+                                "rst_needs_template",
+                                at_of(&name),
+                                &["jinja_content"],
+                            )?;
                         }
                         ("template" | "pre_template" | "post_template", Value::String(text))
                             if !text.value.is_empty() =>
                         {
-                            self.flag("rst_needs_template", at_of(name), field.name.clone())
+                            self.flag(budget, "rst_needs_template", at_of(&name), &[&field.name])?;
                         }
                         ("title_from_content", Value::Boolean(flag)) => {
-                            derive = Some((flag.value, at_of(name)))
+                            derive = Some((flag.value, at_of(&name)));
                         }
                         ("delete", Value::Boolean(Spanned { value: true, .. })) => self.flag(
+                            budget,
                             "rst_needs_computed_directive",
-                            at_of(name),
-                            "the option delete",
-                        ),
+                            at_of(&name),
+                            &["the option delete"],
+                        )?,
                         // A build checks the constraints against `needs_constraints` and creates no need for one it does not know (9.2.0
                         // `api/need.py`, "invalid_constraints"); without that table every constraint is unknown. With it, the configuration computes.
                         ("constraints", Value::List(members))
@@ -505,31 +574,33 @@ impl Builder<'_> {
                                     "the constraint {} is not in needs_constraints, which the configuration does not declare: Sphinx-Needs creates no need",
                                     members[0].value
                                 ),
-                                at_of(raw),
+                                value_offset,
                             ));
                         }
                         _ => {}
                     }
-                    attributes.push(Attribute {
-                        name: Spanned {
-                            value: field.name.clone(),
-                            span: name.span.clone(),
+                    budget.charge_named(field.name.len(), VIEW_STORAGE)?;
+                    view_push(
+                        budget,
+                        &mut attributes,
+                        Attribute {
+                            name: Spanned {
+                                value: field.name.clone(),
+                                span: name.span.clone(),
+                            },
+                            value,
                         },
-                        value,
-                    });
+                    )?;
                 }
-                Some(Declared::Link(link)) => match self.links(link, raw)? {
+                Some(Declared::Link(link)) => match self.links(link, raw, budget)? {
                     Ok(found) => {
-                        for (target, condition) in found {
-                            if links.iter().any(
-                                |(kind, other, _): &(
-                                    Spanned<String>,
-                                    Spanned<String>,
-                                    Option<Spanned<String>>,
-                                )| {
-                                    kind.value == link.name && other.value == target.value
-                                },
-                            ) {
+                        // The block reader admits each option name once, and
+                        // configuration matches it by name, ignoring case.
+                        let index_bytes = found.len().max(2) * 4 * size_of::<&str>();
+                        budget.charge_named(index_bytes, "reStructuredText link index")?;
+                        let mut seen = std::collections::HashSet::with_capacity(found.len());
+                        for (target, _) in &found {
+                            if !seen.insert(target.value.as_str()) {
                                 // Sphinx-Needs drops a repeated link and keeps two conditions on one target; the view holds one link for a type, source and target.
                                 return Err(refuse(
                                     "sphinx_needs_value",
@@ -537,29 +608,50 @@ impl Builder<'_> {
                                         "the link to {} is stated twice in the option {}",
                                         target.value, link.name
                                     ),
-                                    at_of(&target),
+                                    at_of(target),
                                 ));
                             }
-                            links.push((
-                                Spanned {
+                        }
+                        drop(seen);
+                        budget.release(index_bytes);
+                        let found_slots = found.capacity() * size_of::<LinkTarget>();
+                        for (target, condition) in found {
+                            budget.charge_named(link.name.len(), LINK_STORAGE)?;
+                            push(
+                                budget,
+                                &mut links,
+                                (
+                                    Spanned {
+                                        value: link.name.clone(),
+                                        span: name.span.clone(),
+                                    },
+                                    target,
+                                    condition,
+                                ),
+                                LINK_STORAGE,
+                            )?;
+                        }
+                        budget.release(found_slots);
+                    }
+                    Err(value) => {
+                        budget.charge_named(link.name.len(), VIEW_STORAGE)?;
+                        view_push(
+                            budget,
+                            &mut attributes,
+                            Attribute {
+                                name: Spanned {
                                     value: link.name.clone(),
                                     span: name.span.clone(),
                                 },
-                                target,
-                                condition,
-                            ));
-                        }
+                                value,
+                            },
+                        )?;
                     }
-                    Err(value) => attributes.push(Attribute {
-                        name: Spanned {
-                            value: link.name.clone(),
-                            span: name.span.clone(),
-                        },
-                        value,
-                    }),
                 },
             }
+            drop_string(budget, name.value);
         }
+        budget.release(option_slots);
         // A need without an identifier gets a generated one in a build (`needs_id_required` off): a value the file does not state.
         let Some(identifier) = identifier.filter(|identifier| !identifier.value.is_empty()) else {
             return Err(refuse(
@@ -598,6 +690,10 @@ impl Builder<'_> {
                 ));
             }
         }
+        budget.charge_named(
+            identifier.value.len() * 2 + 512,
+            "reStructuredText identifier storage",
+        )?;
         if !self.identifiers.insert(identifier.value.clone()) {
             return Err(refuse(
                 "sphinx_needs_id_duplicate",
@@ -608,19 +704,30 @@ impl Builder<'_> {
         match &source.title {
             Some(title) => {
                 if configuration.parse_dynamic_functions && title.value.contains("[[") {
-                    self.flag("rst_needs_dynamic_value", at_of(title), "the title");
+                    self.flag(
+                        budget,
+                        "rst_needs_dynamic_value",
+                        at_of(title),
+                        &["the title"],
+                    )?;
                 }
             }
             // No title is derived from content; where a build would derive one, the conversion out of RST refuses.
             None => match derive {
                 Some((true, offset)) => {
-                    self.flag("rst_needs_template", offset, "title_from_content")
+                    self.flag(
+                        budget,
+                        "rst_needs_template",
+                        offset,
+                        &["title_from_content"],
+                    )?;
                 }
                 None if configuration.title_from_content => self.flag(
+                    budget,
                     "rst_needs_config_computed",
                     start,
-                    "needs.title_from_content",
-                ),
+                    &["needs.title_from_content"],
+                )?,
                 _ => {
                     if !configuration.title_optional {
                         return Err(refuse(
@@ -637,51 +744,78 @@ impl Builder<'_> {
         }
         // The item and its links stand where the need starts: before the needs nested in its content.
         let index = self.view.items.len();
+        let link_slots = links.capacity()
+            * size_of::<(Spanned<String>, Spanned<String>, Option<Spanned<String>>)>();
         for (kind, target, condition) in links {
-            self.view.links.push(Link {
-                kind,
-                source: Spanned {
-                    value: identifier.value.clone(),
-                    span: identifier.span.clone(),
+            budget.charge_named(identifier.value.len(), LINK_STORAGE)?;
+            view_push(
+                budget,
+                &mut self.view.links,
+                Link {
+                    kind,
+                    source: Spanned {
+                        value: identifier.value.clone(),
+                        span: identifier.span.clone(),
+                    },
+                    target,
+                    condition,
+                    residue: Vec::new(),
                 },
-                target,
-                condition,
-                residue: Vec::new(),
-            });
+            )?;
         }
-        self.view.items.push(Item {
-            id: identifier.clone(),
-            kind: Some(Spanned {
-                value: kind.directive.clone(),
-                span: source.directive.span.clone(),
-            }),
-            title: source.title.map(Title::Plain),
-            text: None,
-            attributes,
-            residue: Vec::new(),
-        });
+        budget.release(link_slots);
+        drop_string(budget, source.directive.value);
+        budget.charge_named(kind.directive.len(), VIEW_STORAGE)?;
+        view_push(
+            budget,
+            &mut self.view.items,
+            Item {
+                id: identifier.clone(),
+                kind: Some(Spanned {
+                    value: kind.directive.clone(),
+                    span: source.directive.span.clone(),
+                }),
+                title: source.title.map(Title::Plain),
+                text: None,
+                attributes,
+                residue: Vec::new(),
+            },
+        )?;
         let (mut text, mut children) = (Vec::new(), Vec::new());
+        let content_slots = source.content.capacity() * size_of::<Block>();
         for block in source.content {
             match block {
                 // A nested need is an item of its own and a child in the outline; a marker keeps its place in the parent's text.
                 Block::Need(nested) => {
                     // The marker is the explicit markup start of the nested directive: the bytes of the need itself belong to its item.
                     let span = nested.span.start..nested.span.start + 2;
-                    let node = self.need(*nested)?;
+                    let nested = {
+                        let owned = nested;
+                        *owned
+                    };
+                    budget.release(size_of::<NeedSource>());
+                    let node = self.need(nested, budget)?;
                     if let Content::Item(nested) = &node.content {
-                        text.push(element(
+                        budget.charge_named(nested.value.len(), VIEW_STORAGE)?;
+                        let marker = element(
+                            budget,
                             "need",
-                            vec![("id", nested.value.clone())],
+                            [("id", Some(Spanned::derived(nested.value.clone())))],
                             Vec::new(),
                             span,
-                        ));
+                        )?;
+                        view_push(budget, &mut text, marker)?;
                     }
-                    children.push(node);
+                    view_push(budget, &mut children, node)?;
                 }
-                other => text.extend(block::nodes(vec![other])?),
+                other => {
+                    let node = other.into_node(budget)?;
+                    view_push(budget, &mut text, node)?;
+                }
             }
         }
-        self.scan(&text);
+        budget.release(content_slots);
+        self.scan(&text, budget)?;
         self.view.items[index].text = (!text.is_empty()).then_some(text);
         Ok(Node {
             content: Content::Item(identifier),
@@ -690,14 +824,19 @@ impl Builder<'_> {
         })
     }
 }
-fn flush(frame: &mut Frame) {
+fn flush(frame: &mut Frame, budget: &mut Budget<'_>) -> Result<()> {
     if !frame.pending.is_empty() {
-        frame.nodes.push(Node {
-            content: Content::Body(std::mem::take(&mut frame.pending)),
-            outline: Vec::new(),
-            residue: Vec::new(),
-        });
+        view_push(
+            budget,
+            &mut frame.nodes,
+            Node {
+                content: Content::Body(std::mem::take(&mut frame.pending)),
+                outline: Vec::new(),
+                residue: Vec::new(),
+            },
+        )?;
     }
+    Ok(())
 }
 /// Read one RST artifact under a configuration.
 pub fn read(
@@ -706,29 +845,35 @@ pub fn read(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Reading> {
-    // Lines, the block tree and the view each hold the text once more, with their spans.
-    let source = crate::source::admit(bytes, limits, 48, cancel)?;
+    // Keep source, lines, and blocks charged together until projection no longer needs the lines.
+    let source = crate::source::admit(bytes, limits, 1, cancel)?;
+    let mut budget = Budget::new(limits, cancel, bytes.len() as u64)?;
     let base = if source.starts_with('\u{feff}') { 3 } else { 0 };
-    let lines = lines::split(&source[base..], base)?;
-    let need_types: Vec<String> = configuration
-        .types
-        .iter()
-        .map(|kind| kind.directive.to_ascii_lowercase())
-        .collect();
+    let lines = lines::split(&source[base..], base, &mut budget)?;
+    budget.charge_named(
+        lines.len() * size_of::<At>(),
+        "reStructuredText line storage",
+    )?;
+    let line_storage = budget.charged() - bytes.len() as u64;
     let classify = |name: &str| classify(configuration, name);
+    let mut syntax = Vec::new();
     let mut reader = Reader {
         lines: &lines,
         classify: &classify,
-        need_types: &need_types,
-        limits,
-        cancel,
+        need_types: &configuration.types,
+        budget,
         units: 0,
-        syntax: Vec::new(),
+        syntax: Some(&mut syntax),
     };
     let region: Vec<At> = (0..lines.len() as u32)
         .map(|line| At { line, column: 0 })
         .collect();
     let blocks = reader.body(&region, Place::Top, 0)?;
+    // Both phases limit live bytes only. Carry the block and syntax charges into
+    // projection after freeing the line buffers; no unit or expansion counters are used here.
+    let retained = reader.budget.charged() - line_storage;
+    drop((region, lines));
+    let mut budget = Budget::new(limits, cancel, retained)?;
     let mut builder = Builder {
         configuration,
         view: View::default(),
@@ -736,6 +881,7 @@ pub fn read(
         identifiers: BTreeSet::new(),
     };
     let mut styles: Vec<(char, bool)> = Vec::new();
+    budget.charge_named(size_of::<Frame>(), "reStructuredText view storage")?;
     let mut frames = vec![Frame {
         level: 0,
         title: None,
@@ -746,35 +892,52 @@ pub fn read(
     }];
     let mut documents: Vec<Document> = Vec::new();
     // Close the sections at `level` and below: a top-level section is a document, a deeper one a heading node.
-    let close = |frames: &mut Vec<Frame>, documents: &mut Vec<Document>, level: usize| {
+    let close = |frames: &mut Vec<Frame>,
+                 documents: &mut Vec<Document>,
+                 level: usize,
+                 budget: &mut Budget<'_>|
+     -> Result<()> {
         while frames
             .last()
             .is_some_and(|frame| frame.level >= level && frame.level > 0)
         {
             let mut frame = frames.pop().expect("a frame");
-            flush(&mut frame);
+            flush(&mut frame, budget)?;
             let title = frame.title.expect("a section has a title");
             if frame.level == 1 {
-                documents.push(Document {
-                    id: frame.label,
-                    title: Some(title),
-                    kind: None,
-                    outline: frame.nodes,
-                    residue: Vec::new(),
-                });
-            } else {
-                frames.last_mut().expect("a parent").nodes.push(Node {
-                    content: Content::Heading {
-                        text: title,
-                        label: frame.label,
+                view_push(
+                    budget,
+                    documents,
+                    Document {
+                        id: frame.label,
+                        title: Some(title),
+                        kind: None,
+                        outline: frame.nodes,
+                        residue: Vec::new(),
                     },
-                    outline: frame.nodes,
-                    residue: Vec::new(),
-                });
+                )?;
+            } else {
+                let parent = frames
+                    .last_mut()
+                    .ok_or_else(|| Error::missing("parent section"))?;
+                view_push(
+                    budget,
+                    &mut parent.nodes,
+                    Node {
+                        content: Content::Heading {
+                            text: title,
+                            label: frame.label,
+                        },
+                        outline: frame.nodes,
+                        residue: Vec::new(),
+                    },
+                )?;
             }
         }
+        Ok(())
     };
     let mut label: Option<Spanned<String>> = None;
+    let block_slots = blocks.capacity() * size_of::<Block>();
     let mut blocks = blocks.into_iter().peekable();
     while let Some(block) = blocks.next() {
         crate::source::check_cancel(cancel)?;
@@ -782,14 +945,18 @@ pub fn read(
         match block {
             // `.. _label:` directly before a title labels the section.
             Block::Target {
-                label: Some(found), ..
-            } if matches!(blocks.peek(), Some(Block::Title { .. })) => label = Some(found),
+                label: Some(found),
+                raw,
+            } if matches!(blocks.peek(), Some(Block::Title { .. })) => {
+                drop_string(&mut budget, raw.value);
+                label = Some(found);
+            }
             Block::Title { text, style, span } => {
                 // Section levels by the order of first use (`states.py`, `RSTState.check_subsection`).
                 let level = match styles.iter().position(|known| *known == style) {
                     Some(index) if index < current + 1 => index + 1,
                     None if styles.len() == current => {
-                        styles.push(style);
+                        view_push(&mut budget, &mut styles, style)?;
                         styles.len()
                     }
                     _ => {
@@ -800,27 +967,35 @@ pub fn read(
                         ));
                     }
                 };
-                close(&mut frames, &mut documents, level);
+                close(&mut frames, &mut documents, level, &mut budget)?;
                 let parent = frames.last_mut().expect("a parent");
-                flush(parent);
+                flush(parent, &mut budget)?;
                 // What stands before the first section is a document of its own, without a title.
                 if level == 1 && !parent.nodes.is_empty() {
-                    documents.push(Document {
-                        id: None,
-                        title: None,
-                        kind: None,
-                        outline: std::mem::take(&mut parent.nodes),
-                        residue: Vec::new(),
-                    });
+                    view_push(
+                        &mut budget,
+                        &mut documents,
+                        Document {
+                            id: None,
+                            title: None,
+                            kind: None,
+                            outline: std::mem::take(&mut parent.nodes),
+                            residue: Vec::new(),
+                        },
+                    )?;
                 }
-                frames.push(Frame {
-                    level,
-                    title: Some(text),
-                    label: label.take(),
-                    nodes: Vec::new(),
-                    pending: Vec::new(),
-                    transition: false,
-                });
+                view_push(
+                    &mut budget,
+                    &mut frames,
+                    Frame {
+                        level,
+                        title: Some(text),
+                        label: label.take(),
+                        nodes: Vec::new(),
+                        pending: Vec::new(),
+                        transition: false,
+                    },
+                )?;
             }
             Block::Transition(span) => {
                 // Docutils reports a transition that starts a document or section or follows another (`transforms/misc.py`, `Transitions`).
@@ -831,26 +1006,37 @@ pub fn read(
                         span.start,
                     ));
                 }
-                frame
-                    .pending
-                    .push(element("hr", Vec::new(), Vec::new(), span));
+                let node = element(&mut budget, "hr", [], Vec::new(), span)?;
+                view_push(&mut budget, &mut frame.pending, node)?;
                 frame.transition = true;
             }
             Block::Need(need) => {
-                let node = builder.need(*need)?;
+                let need = {
+                    let owned = need;
+                    *owned
+                };
+                budget.release(size_of::<NeedSource>());
+                let node = builder.need(need, &mut budget)?;
                 let frame = frames.last_mut().expect("a frame");
-                flush(frame);
-                frame.nodes.push(node);
+                flush(frame, &mut budget)?;
+                view_push(&mut budget, &mut frame.nodes, node)?;
                 frame.transition = false;
             }
-            Block::Target { raw, .. } => {
+            Block::Target { label, raw } => {
+                if let Some(label) = label {
+                    drop_string(&mut budget, label.value);
+                }
                 let frame = frames.last_mut().expect("a frame");
-                flush(frame);
-                frame.nodes.push(Node {
-                    content: Content::Opaque(raw),
-                    outline: Vec::new(),
-                    residue: Vec::new(),
-                });
+                flush(frame, &mut budget)?;
+                view_push(
+                    &mut budget,
+                    &mut frame.nodes,
+                    Node {
+                        content: Content::Opaque(raw),
+                        outline: Vec::new(),
+                        residue: Vec::new(),
+                    },
+                )?;
                 frame.transition = false;
             }
             Block::Opaque {
@@ -858,33 +1044,36 @@ pub fn read(
                 name,
                 raw,
             } => {
-                if let Some(name) = name.as_ref().filter(|_| construct == "directive") {
-                    let lower = name.value.to_ascii_lowercase();
-                    if COMPUTING_DIRECTIVES.contains(&lower.as_str()) {
-                        builder.flag(
-                            "rst_needs_computed_directive",
-                            at_of(&raw),
-                            format!("the directive {lower}"),
-                        );
+                if let Some(name) = name {
+                    if construct == "directive" {
+                        builder.flag_directive(Some(&name.value), at_of(&raw), &mut budget)?;
                     }
+                    drop_string(&mut budget, name.value);
                 }
                 let frame = frames.last_mut().expect("a frame");
-                flush(frame);
-                frame.nodes.push(Node {
-                    content: Content::Opaque(raw),
-                    outline: Vec::new(),
-                    residue: Vec::new(),
-                });
+                flush(frame, &mut budget)?;
+                view_push(
+                    &mut budget,
+                    &mut frame.nodes,
+                    Node {
+                        content: Content::Opaque(raw),
+                        outline: Vec::new(),
+                        residue: Vec::new(),
+                    },
+                )?;
                 frame.transition = false;
             }
             Block::Text(node) => {
-                builder.scan(std::slice::from_ref(&node));
+                builder.scan(std::slice::from_ref(&node), &mut budget)?;
                 let frame = frames.last_mut().expect("a frame");
-                frame.pending.push(node);
+                view_push(&mut budget, &mut frame.pending, node)?;
                 frame.transition = false;
             }
         }
     }
+    drop(blocks);
+    budget.release(block_slots);
+    drop_vec(&mut budget, styles);
     // A transition that ends a section stands between sections for Docutils; one that ends the document is reported.
     if frames.last().is_some_and(|frame| frame.transition) {
         return Err(lines::unsupported(
@@ -892,37 +1081,63 @@ pub fn read(
             bytes.len(),
         ));
     }
-    close(&mut frames, &mut documents, 1);
+    close(&mut frames, &mut documents, 1, &mut budget)?;
     let mut root = frames.pop().expect("the root frame");
-    flush(&mut root);
+    drop_vec(&mut budget, frames);
+    flush(&mut root, &mut budget)?;
     // Only where the file has no section at all: with sections, the root was emptied at the first title.
     if !root.nodes.is_empty() {
-        documents.push(Document {
-            id: None,
-            title: None,
-            kind: None,
-            outline: root.nodes,
-            residue: Vec::new(),
-        });
+        view_push(
+            &mut budget,
+            &mut documents,
+            Document {
+                id: None,
+                title: None,
+                kind: None,
+                outline: root.nodes,
+                residue: Vec::new(),
+            },
+        )?;
     }
     builder.view.documents = documents;
+    budget.charge_named(builder.computed.len() * size_of::<Computed>(), VIEW_STORAGE)?;
     builder.computed.sort_by_key(|computed| computed.offset);
     Ok(Reading {
         view: builder.view,
         computed: builder.computed,
-        syntax: reader.syntax,
+        syntax,
     })
 }
+
+fn clear_spans(nodes: &mut [TextNode]) {
+    for node in nodes {
+        match node {
+            TextNode::Run(run) => run.span = None,
+            TextNode::Element { children, span, .. } => {
+                *span = None;
+                clear_spans(children);
+            }
+        }
+    }
+}
+
 /// Read text that is not a document: the `content` of a need in a needs exchange file. No section title and no
 /// need is read there, and the nodes carry no span: the text was decoded from a JSON string.
 pub(crate) fn content(
     source: &str,
     configuration: &Configuration,
+    held_including_source: u64,
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Text> {
-    crate::source::admit(source.as_bytes(), limits, 48, cancel)?;
-    let lines = lines::split(source, 0)?;
+    crate::source::admit(source.as_bytes(), limits, 1, cancel)?;
+    let mut budget = Budget::new(limits, cancel, held_including_source)?;
+    let lines = lines::split(source, 0, &mut budget)?;
+    budget.charge_named(
+        lines.len() * size_of::<At>(),
+        "reStructuredText line storage",
+    )?;
+    let line_storage = budget.charged() - held_including_source;
     let classify = |name: &str| match classify(configuration, name) {
         Class::Need => Class::Opaque,
         class => class,
@@ -931,25 +1146,19 @@ pub(crate) fn content(
         lines: &lines,
         classify: &classify,
         need_types: &[],
-        limits,
-        cancel,
+        budget,
         units: 0,
-        syntax: Vec::new(),
+        syntax: None,
     };
     let region: Vec<At> = (0..lines.len() as u32)
         .map(|line| At { line, column: 0 })
         .collect();
     let blocks = reader.body(&region, Place::Inner, 0)?;
-    let mut text = block::nodes(blocks)?;
-    let mut stack: Vec<&mut TextNode> = text.iter_mut().collect();
-    while let Some(node) = stack.pop() {
-        match node {
-            TextNode::Run(run) => run.span = None,
-            TextNode::Element { children, span, .. } => {
-                *span = None;
-                stack.extend(children.iter_mut());
-            }
-        }
-    }
+    // As in the artifact reader, only live storage passes to projection.
+    let retained = reader.budget.charged() - line_storage;
+    drop((region, lines));
+    let mut budget = Budget::new(limits, cancel, retained)?;
+    let mut text = block::nodes(blocks, &mut budget)?;
+    clear_spans(&mut text);
     Ok(text)
 }

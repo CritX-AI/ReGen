@@ -25,6 +25,34 @@ fn bound(raw: &str, uri: &str, source: Option<&[u8]>) -> regen_core::Result<Repo
     )
 }
 #[test]
+fn cppcheck_points_bind_to_the_analyzed_source() -> Result<(), Box<dyn std::error::Error>> {
+    let raw = include_str!("../../../examples/report-mapping/count.sarif");
+    let source = include_bytes!("../../../examples/report-mapping/count.c");
+    let missing = bound(raw, "count.c", None)
+        .err()
+        .ok_or("accepted an unbound point")?;
+    assert_eq!(missing.code, "mapping_source_missing");
+    assert!(missing.message.contains("count.c"));
+    let report = bound(raw, "count.c", Some(source))?;
+    assert_eq!(
+        serde_json::to_value(&report)?,
+        serde_json::from_slice::<Value>(include_bytes!(
+            "../../../examples/report-mapping/count-expected.json"
+        ))?
+    );
+    for row in report.rows {
+        let id = row.fields.get("rule").ok_or("missing rule ID")?;
+        assert_eq!(
+            serde_json::from_str::<Value>(raw.get(id.bytes.clone()).ok_or("bad report span")?)?,
+            id.value
+        );
+        let site = row.locations.first().ok_or("missing point")?;
+        let start = &site.get("byte_start").ok_or("missing start")?.value;
+        assert_eq!(*start, site.get("byte_end").ok_or("missing end")?.value);
+    }
+    Ok(())
+}
+#[test]
 fn capture_points_at_the_authored_words() -> Result<(), Box<dyn std::error::Error>> {
     let report = bound(REPORT, "file:///C:/work/sample.txt", Some(SOURCE))?;
     let mut words = Vec::new();

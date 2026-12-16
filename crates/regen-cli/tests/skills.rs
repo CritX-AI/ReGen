@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The five skills of `skills/` as a host installs them, and the agent page
-//! `docs/agents/interfaces.md`, held to the built binary.
+//! The five portable skills, the Logo Studio example's local skill and the
+//! agent page `docs/agents/interfaces.md`, held to the built binary.
 //!
 //! 1. Shape: frontmatter, name, description limit, body budget, the fixed
 //!    first and last sections, the handover rule in one wording, no link that
@@ -57,8 +57,8 @@
 //!   ran in) or `supplied` (started without arguments; each `{"file": PATH}` is
 //!   sent as `{"content": TEXT}` read from that directory).
 //! - `equals` is the `id` of a command of the same skill. `regen_convert`
-//!   returns the output the command installed, byte for byte, and each format
-//!   record by the digest of the installed file. A command with `record` is
+//!   returns the output the command installed, byte for byte, and the evidence
+//!   companion it installed by length and digest. A command with `record` is
 //!   compared with that file, any other with its standard output without the
 //!   final newline. `isError` is set exactly when the exit code is 2 or more.
 //! - `not_called` maps a tool the skill names and no call here sends to the
@@ -67,6 +67,10 @@
 #[cfg(windows)]
 #[path = "support/command_path.rs"]
 mod command_path;
+#[path = "support/levels.rs"]
+mod levels;
+#[path = "support/sets.rs"]
+mod sets;
 
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -76,8 +80,9 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-const SKILLS: [&str; 5] = [
+const SKILLS: [&str; 6] = [
     "regen-convert",
+    "regen-diagrams",
     "regen-documentation",
     "regen-adapter-engineering",
     "regen-transformation-verification",
@@ -99,7 +104,12 @@ fn root() -> PathBuf {
     Path::new(ROOT).canonicalize().unwrap()
 }
 fn skill_directory(skill: &str) -> PathBuf {
-    root().join("skills").join(skill)
+    let base = if skill == "regen-logo-studio" {
+        root().join("examples/logo-studio")
+    } else {
+        root()
+    };
+    base.join("skills").join(skill)
 }
 fn regen() -> Command {
     Command::new(env!("CARGO_BIN_EXE_regen"))
@@ -606,6 +616,10 @@ fn format_features(record: &Value) -> BTreeMap<&str, (&str, bool)> {
             );
         }
     }
+    // The SQL preview keeps the default capability listing unchanged.
+    if !cfg!(feature = "sql") {
+        features.retain(|_, (feature, _)| *feature != "sql");
+    }
     let formats = record
         .get("formats")
         .and_then(Value::as_array)
@@ -681,6 +695,60 @@ struct Ran {
 struct Commands {
     ran: BTreeMap<String, Option<Ran>>,
     _scratch: BTreeMap<String, Scratch>,
+}
+
+const CAN_UNPACK: bool = cfg!(any(
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple"
+));
+
+/// Compare the unpacked files with individual reads. Where unpack is unavailable,
+/// use the reads to supply the same files to the subsequent inventory command.
+fn read_example_members(
+    directory: &Path,
+    arguments: &[String],
+    writes: &[&str],
+) -> std::io::Result<()> {
+    let [_, _, archive, flag, destination] = arguments else {
+        return Err(std::io::Error::other(
+            "expected evidence unpack FILE --output DIR",
+        ));
+    };
+    assert_eq!(flag, "--output");
+    if !CAN_UNPACK {
+        assert!(!directory.join(destination).try_exists()?);
+    }
+    for written in writes {
+        let member = written
+            .strip_prefix(destination.as_str())
+            .and_then(|path| path.strip_prefix('/'))
+            .ok_or_else(|| std::io::Error::other(format!("{written} is outside {destination}")))?;
+        let read = regen()
+            .current_dir(directory)
+            .args(["evidence", "read", archive, member])
+            .output()?;
+        assert!(
+            read.status.success(),
+            "{member}: {}",
+            String::from_utf8_lossy(&read.stderr)
+        );
+        assert!(read.stderr.is_empty(), "{member}");
+        let path = directory.join(written);
+        if CAN_UNPACK {
+            assert!(
+                std::fs::read(path)? == read.stdout,
+                "{member}: unpack and read differ"
+            );
+        } else {
+            std::fs::create_dir_all(
+                path.parent()
+                    .ok_or_else(|| std::io::Error::other("missing output parent"))?,
+            )?;
+            std::fs::write(path, read.stdout)?;
+        }
+    }
+    Ok(())
 }
 
 /// 3. Run every command of one skill.
@@ -833,22 +901,41 @@ fn run_commands(
         }
         let mut process = regen();
         #[cfg(windows)]
-        process.current_dir(command_path::windows_command_path(&directory));
+        let command_path = command_path::windows_command_path(&directory);
+        #[cfg(windows)]
+        let working = command_path.as_ref();
         #[cfg(not(windows))]
-        process.current_dir(&directory);
+        let working = directory.as_path();
+        process.current_dir(working);
         if let Some(path) = command["stdin"].as_str() {
             process.stdin(std::fs::File::open(directory.join(path))?);
         }
         let output = process.args(&arguments).output()?;
-        let exit = output.status.code().unwrap();
+        let exit = output
+            .status
+            .code()
+            .ok_or_else(|| std::io::Error::other(format!("{place}: no exit code")))?;
         let mut stdout = output.stdout;
+        let expected = command
+            .get("exit")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| std::io::Error::other(format!("{place}: missing exit code")))?;
+        let unpack = capability.id == "regen.evidence-unpack" && expected == 0;
         assert_eq!(
             i64::from(exit),
-            command["exit"].as_i64().unwrap(),
+            if unpack && !CAN_UNPACK { 3 } else { expected },
             "{place}: {}{}",
-            String::from_utf8_lossy(&stdout[..stdout.len().min(600)]),
+            String::from_utf8_lossy(stdout.get(..600).unwrap_or(&stdout)),
             String::from_utf8_lossy(&output.stderr)
         );
+        if unpack && !CAN_UNPACK {
+            assert!(stdout.is_empty(), "{place}");
+            assert!(
+                output.stderr.starts_with(b"regen: unpack_unavailable: "),
+                "{place}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
         if stdout.last() == Some(&b'\n') {
             stdout.pop();
         }
@@ -878,11 +965,31 @@ fn run_commands(
             writes.is_empty() || command["scratch"].is_string(),
             "{place}: only a command in a scratch directory writes"
         );
+        if unpack {
+            read_example_members(working, &arguments, &writes)?;
+        }
         for written in &writes {
             assert!(
                 directory.join(written).exists(),
                 "{place}: {written} was not written"
             );
+        }
+        // Every measuring example runs at the three levels too and delivers the same product at each.
+        if levels::measuring(&arguments) {
+            let replays = Scratch::new();
+            let stdin = command
+                .get("stdin")
+                .and_then(Value::as_str)
+                .map(|path| directory.join(path));
+            levels::replay(
+                Path::new(env!("CARGO_BIN_EXE_regen")),
+                working,
+                &arguments,
+                stdin.as_deref(),
+                &replays.0,
+                i32::try_from(expected).ok(),
+            )
+            .map_err(|error| std::io::Error::other(format!("{place}: {error}")))?;
         }
         let installed = command["record"].as_str().map(str::to_owned);
         assert!(
@@ -926,18 +1033,37 @@ fn run_commands(
     })
 }
 
+/// Every measuring command a skill's pages show is one of its listed commands, which run at the three levels.
 #[test]
-fn every_listed_command_runs_and_returns_the_stated_record() -> std::io::Result<()> {
-    let record = record();
-    let capabilities = capabilities(&record);
-    let (mut total, mut skipped) = (0, 0);
+fn every_measuring_command_a_skill_shows_is_listed() -> std::io::Result<()> {
+    let mut shown = 0;
     for skill in SKILLS {
-        let commands = run_commands(skill, &capabilities, &record)?;
-        total += commands.ran.values().flatten().count();
-        skipped += commands.ran.values().filter(|ran| ran.is_none()).count();
+        let document = document(skill, "commands.json", "regen-skill-commands/1");
+        let listed: Vec<Vec<&str>> = document
+            .get("commands")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|command| texts(command.get("arguments").unwrap_or(&Value::Null)))
+            .collect();
+        let mut pages = Vec::new();
+        markdown_files(&skill_directory(skill), &mut pages);
+        for page in pages {
+            let text = std::fs::read_to_string(&page)?;
+            for (_, block) in blocks(&text).iter().filter(|(info, _)| *info == "sh") {
+                for arguments in levels::commands(block) {
+                    assert!(
+                        listed.iter().any(|words| words.iter().eq(arguments.iter())),
+                        "{}: regen {} is not a listed command",
+                        page.display(),
+                        arguments.join(" ")
+                    );
+                    shown += 1;
+                }
+            }
+        }
     }
-    println!("skills: {total} commands ran, {skipped} skipped for a feature this build lacks");
-    assert!(total >= 30, "{total}");
+    assert!(shown > 0, "the skills show measuring commands");
     Ok(())
 }
 
@@ -1076,26 +1202,52 @@ fn hold(place: &str, tool: &str, (returned, error): (Vec<u8>, bool), command: &R
             std::fs::read(output.join(record["output"]["id"].as_str().unwrap())).unwrap(),
             "{place}: the output is the installed result"
         );
-        let records = record["records"].as_object().unwrap();
-        assert!(
-            records.len() >= 3,
-            "{place}: the three format records at least"
+        // The evidence the call kept is the evidence the command installed: no companion at `none`, the
+        // installed file's length and digest at `summary` and `complete`.
+        let mut installed: Vec<String> = std::fs::read_dir(&output)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .filter(|name| name.starts_with("regen-"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        installed.sort();
+        let companion = record.pointer("/evidence/companion");
+        let name = companion
+            .and_then(|companion| companion.get("id"))
+            .and_then(Value::as_str);
+        assert_eq!(
+            installed,
+            name.map(str::to_owned).into_iter().collect::<Vec<_>>(),
+            "{place}: the companion is the one the command installed"
         );
-        for (member, entry) in records {
-            let installed = std::fs::read(output.join(entry["id"].as_str().unwrap()))
-                .unwrap_or_else(|error| panic!("{place}: {member}: {error}"));
+        if let Some(name) = name {
+            let installed = std::fs::read(output.join(name)).unwrap_or_default();
             assert_eq!(
-                (entry["bytes"].as_u64(), entry["sha256"].as_str()),
                 (
-                    Some(installed.len() as u64),
+                    companion
+                        .and_then(|kept| kept.get("bytes"))
+                        .and_then(Value::as_u64),
+                    companion
+                        .and_then(|kept| kept.get("sha256"))
+                        .and_then(Value::as_str)
+                ),
+                (
+                    u64::try_from(installed.len()).ok(),
                     Some(regen_core::sha256(&installed).as_str())
                 ),
-                "{place}: {member} is the installed file"
+                "{place}: {name} is the installed file"
             );
         }
         return;
     }
     let expected = match &command.record {
+        // A set's reply is the installed set and every member's installed result, in the set's order.
+        Some(file) if tool == "regen_measure_set" && !error => {
+            sets::measured_set(&command.directory.join(file)).unwrap_or_default()
+        }
         Some(file) => std::fs::read(command.directory.join(file)).unwrap(),
         None => command.stdout.clone(),
     };
@@ -1109,15 +1261,18 @@ fn hold(place: &str, tool: &str, (returned, error): (Vec<u8>, bool), command: &R
     );
 }
 
-/// 4. Calls.
+/// Run each example once, checking both the command and its matching calls.
 #[test]
 fn every_listed_call_returns_the_bytes_of_its_command() -> std::io::Result<()> {
     let record = record();
     let capabilities = capabilities(&record);
     let (mut servers, mut total) = (Servers::default(), 0);
+    let (mut ran, mut skipped) = (0, 0);
     for skill in SKILLS {
         let named = interfaces(skill, &capabilities);
         let commands = run_commands(skill, &capabilities, &record)?;
+        ran += commands.ran.values().flatten().count();
+        skipped += commands.ran.values().filter(|ran| ran.is_none()).count();
         let document = document(skill, "calls.json", "regen-skill-calls/1");
         only(&document, &["format", "calls", "not_called"], skill);
         let (mut exercised, mut ids) = (BTreeSet::new(), BTreeSet::new());
@@ -1184,6 +1339,8 @@ fn every_listed_call_returns_the_bytes_of_its_command() -> std::io::Result<()> {
             );
         }
     }
+    println!("skills: {ran} commands ran, {skipped} skipped for a feature this build lacks");
+    assert!(ran >= 30, "{ran}");
     println!("skills: {total} calls returned the bytes of their command");
     assert!(total >= 15, "{total}");
     Ok(())
@@ -1329,6 +1486,22 @@ fn the_interfaces_page_is_the_capability_record_and_its_examples_run_both_ways()
             .output()
             .unwrap();
         let mut stdout = output.stdout;
+        if levels::measuring(&arguments) {
+            let replays = Scratch::new();
+            #[cfg(windows)]
+            let at = command_path::windows_command_path(&scratch.0);
+            #[cfg(not(windows))]
+            let at = scratch.0.clone();
+            let replayed = levels::replay(
+                Path::new(env!("CARGO_BIN_EXE_regen")),
+                &at,
+                &arguments,
+                None,
+                &replays.0,
+                output.status.code(),
+            );
+            assert!(replayed.is_ok(), "{title}: {replayed:?}");
+        }
         if stdout.last() == Some(&b'\n') {
             stdout.pop();
         }

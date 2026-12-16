@@ -366,7 +366,9 @@ pub fn with_descriptor_for<T>(
                             id: &Id("regen-diagram-render"),
                             version: &Version(env!("CARGO_PKG_VERSION")),
                             package_sha256: &Digest(package_sha256),
-                            contract_major: AdapterDescriptorContractMajor,
+                            contract_major: AdapterDescriptorContractMajor::new(
+                                regen_core::CommonContract::V2,
+                            ),
                             minor_min: AdapterDescriptorMinorMin,
                             minor_max: AdapterDescriptorMinorMax,
                             operations: &[&render, &parse],

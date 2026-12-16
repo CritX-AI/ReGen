@@ -1,25 +1,35 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Assurance experiments
 
-> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Install ReGen and convert a file](../start.md).
+> **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-**Use this page to:** plan, run and read an assurance experiment, the `executable-assure` CLI, case populations and the JSON value and spelling consumer.
+A round trip can restore the original bytes even when the forward operation changed a value incorrectly. To check the forward result, specify its expected relation independently. Fix the population, expected outcomes and bytes each checker needs before execution.
 
-Symbols: F forward operation, I inverse, C comparator, P primary output, S support output, Xprime reconstruction.
+Here F denotes the forward operation, I the inverse and C the comparator. F produces primary output P and any support output S. I produces the reconstruction Xprime.
 
 ## Scope of the assurance case
 
-[ReGen’s assurance case](../assurance-case.md) connects goals to evidence and challenges. The guide build checks its structure and refuses a solution unless the cited path exists in the source archive and its SHA-256 matches the citation. The case is not an assessment: it does not establish that a goal is true, that its evidence is sufficient or that anyone accepted it. A cited test file identifies the test as written, not a run or its result.
+[ReGen’s assurance case](../qualification.md#read-the-assurance-case) links each goal to a check or an observation and records open challenges. The guide builder compares every solution's source path and SHA-256 with the retained file. A test file describes a check. A run record identifies what ran and how it ended.
 
-## When an experiment is needed
+Compare the fixtures with your intended population ([RG-AoU-6](../assumptions.md#ID-RG-AoU-6)). A successful experiment covers its stated relation, not the receiving application's interpretation ([RG-AoU-1](../assumptions.md#ID-RG-AoU-1)).
 
-`regen` convenience commands run format validation and staged installation only. For an independent inverse, semantic comparator or forward-domain oracle, an embedding application calls [`regen_build::assurance::evaluate_bound`](../../crates/regen-build/src/assurance.rs) with a complete experiment: exact precommitted plan, byte-bound resources, explicitly registered providers, extractors, inverse, comparators and an independently chosen expected relation. Which comparison answers which question: [Choosing the comparison](evidence.md#choosing-the-comparison). The API is no original-source archive or restoration service.
+### When an experiment is needed
+
+For a forward conversion, inspect the target bytes against the chosen profile. For a round trip, compare the reconstructed file under the selected relation. For a one-way render, inspect the installed page, its links and downloads or the exported figure. An evidence level controls retention; a ZIP alone supplies no independent comparison.
+
+For an independent inverse, semantic comparator or domain oracle, call [`regen_build::assurance::evaluate_bound`](../../crates/regen-build/src/assurance.rs). Supply the precommitted plan, bound resources, registered providers, extractors and the expected relation. Compare mapped spans in their original artifacts, where their enclosing grammar is available. See [Choosing the comparison](evidence.md#choosing-the-comparison).
 
 ## Entry points
 
-- `regen_build::assurance::evaluate_bound(plan, exact_manifest_bytes, request_id, reader, registry, cancellation)`: exact frozen `BuildPlan` is experiment manifest; common `Platform` artifact, role `platform`, is read from F's resource set, so files and CLI use one selection.
-- `evaluate`: same, with explicit `ExperimentPlatform` argument.
-- Also: `evaluate_observed`, `evaluate_bound_observed` ([failed-stage evidence](#failed-stage-evidence)); `execute_case_manifest`, `execute_case_manifest_with_activities` ([cases](#case-manifests-and-bounded-populations), [activities](#activity-specifications)); `witness_population`, `reconcile_witness_population` ([witnesses](#witness-populations)); `regen executable-assure` ([CLI](#supplied-provider-cli)).
+`regen_build::assurance::evaluate_bound(plan, exact_manifest_bytes, request_id, reader, registry, cancellation)` uses the exact frozen `BuildPlan` as its experiment manifest. It reads the common `Platform` artifact (role `platform`) from F's resource set, so files and CLI use one selection.
+
+| Task | Entry point |
+| --- | --- |
+| Supply `ExperimentPlatform` explicitly | `evaluate` |
+| Retain [failed-stage evidence](#failed-stage-evidence) | `evaluate_observed`, `evaluate_bound_observed` |
+| Run [cases](#case-manifests-and-bounded-populations) or [activities](#activity-specifications) | `execute_case_manifest`, `execute_case_manifest_with_activities` |
+| Enumerate and reconcile [witnesses](#witness-populations) | `witness_population`, `reconcile_witness_population` |
+| Select providers on the [CLI](#supplied-provider-cli) | `regen executable-assure` |
 
 `AssuranceEvaluation` exposes `forward`, optional `reconstruction`, `dimensions`, `measurements`, `byte_observations`, `coverage`, retained byte-bound `evidence`, and exact frozen `AssuranceReport` bytes (`report_json()`). Extra host details go in evidence artifacts, not invented shared report fields.
 
@@ -40,31 +50,35 @@ Each stage is an adapter node with exact operation/profile/configuration, resour
 - `mapping-comparator`: contextual Compare operation for proposed per-unit mappings/policy obligations.
 - `extractor-N`, `output-extractor-N`, `reconstruction-extractor-N` (N canonical decimal above zero): extra single-artifact contexts whose ports select exact artifact before execution. `span:null` units require one: multi-artifact unscoped nullable ledger gets no ownership from opaque ID or path.
 
-Rules:
+### Admit the plan before execution
 
-- Exact frozen configuration shapes and selected schema bytes. Ordinary closed offline extension schemas are admitted by bytes, not a first-party ID allowlist; bounded schema interpreter is no general network-resolving Draft 2020-12 implementation.
-- Output declarations and format validators stay byte-bound as in ordinary evaluation.
-- Untagged `DimensionResult` needs explicit selected result schema/definition; common format-discriminator dispatcher is no shape-based fallback.
-- Static inverse codec port IDs, roles and declared cardinality are admitted before F; post-F output inventory/cardinality is checked separately.
+Bind exact frozen configuration shapes, schemas, output declarations and format validators. The bounded schema interpreter admits closed offline extension schemas by their bytes, without a first-party ID allowlist. It does not resolve general Draft 2020-12 schemas over the network.
+
+Select the result schema or definition explicitly for an untagged `DimensionResult`. The common dispatcher uses format discriminators and never guesses from shape.
+
+The host admits static inverse codec port IDs, roles and declared cardinality before F. It separately checks the actual output inventory and cardinality after F.
 
 ## Report roles and fields
 
-Role or artifact (emitter): shape.
+Use the stage to identify who made a statement. F reports its dispositions; extractors supply the populations against which to check them.
 
 - `output-inventory` (`forward`): frozen `OutputInventory`; `entries` covers primary/support only. Payload disclosures may name any accepted output, reports included; no report inventories itself.
 - `dispositions` (`forward`): frozen `DispositionRecord[]` or [compact carrier](#compact-carriers).
 - `provenance` (`forward`): F provenance, including `Copy` edges.
 - `source-units` (`extractor`; the other extraction stages): frozen `UnitRef[]` or schema-bound compact carrier.
-- `empty-inventories` (required from an Index operation selecting genuinely empty `domain_obligations` or `program_branches` universe): object with `format:"regen.empty-source-inventories/1"`, exact input `artifact`, extraction `configuration`, and `universes` rows of `universe` and `universe_version`; empty list is valid when no selected universe was empty. Closed schema `regen_core::EMPTY_INVENTORIES_SCHEMA_BYTES` (`urn:regen:source:empty-inventories:1`); provider's bound result schema must admit the same object. Auxiliary evidence beside unchanged `UnitRef[]`: no synthetic branch or root, no shared-wire shape change.
+- `empty-inventories` (Index): required for a genuinely empty selected `domain_obligations` or `program_branches` universe. The `format:"regen.empty-source-inventories/1"` object binds the exact input `artifact`, extraction `configuration` and `universes` rows of `universe` and `universe_version`. An empty list is valid when no selected universe was empty. The provider's bound result schema must admit the same object as `regen_core::EMPTY_INVENTORIES_SCHEMA_BYTES` (`urn:regen:source:empty-inventories:1`). This evidence accompanies the unchanged `UnitRef[]`; never invent a branch or root.
+
+### Comparison reports and host receipts
+
 - `comparison`, `checked-mappings` (`mapping-comparator`): predeclared.
 - `checked-policy-dispositions` (`mapping-comparator`): optional; if present, exactly one required report; closed array of unchanged frozen `DispositionRecord` objects.
 - `host-validation-failure` (host): existing `ValidationFailure` shape; binds checking stage, phase, subject and stage invocation SHA-256.
 - `regen.invocation-report-evidence/1` (host receipt): binds exact invocation, disposition and admitted report identities.
 - `case-activity-observations` (host): complete JSON array with observed length and SHA-256.
 
-## Compact carriers
+### Compact carriers
 
-Lossless: populations, unknowns and original report bytes preserved; common `UnitRef`/`DispositionRecord` logical shapes unchanged; lexical leaves never replaced by aggregate counts. Only for explicitly selected compact-capable operations.
+Select a compact-capable operation explicitly. Compact carriers preserve the populations, unknowns, original report bytes and logical `UnitRef`/`DispositionRecord` shapes. Aggregate counts cannot replace lexical leaves.
 
 - Source units: report `["regen.source-units.compact/2", artifact, universe_version, ...rows]`, row `[universe_code, occurrence, [start,end] or null, path]`. Bind `urn:regen:compact-source-units:2` on descriptor/declaration result; supply actual `regen_core::COMPACT_SOURCE_UNITS_SCHEMA_BYTES` plus common schema as explicit Schema resources. Complete exact single-artifact input supplies shared span ownership.
 - Dispositions: report `["regen.dispositions.compact/2", universe_version, source_artifacts, output_artifacts, reasons, ...rows]`, row `[source_reference, disposition, output_references, policy or null, reason_index]`. Selected result schema must admit `urn:regen:compact-dispositions:2`; exact `regen_core::COMPACT_DISPOSITIONS_SCHEMA_BYTES` plus common schema go in resource closure. Each dictionary keeps complete `ArtifactRef` metadata and resolves only against independently admitted source/output owners.
@@ -85,15 +99,17 @@ Frozen `DimensionResult` and `AssuranceReport` shapes: [common schema](../../cra
 - **Structural reconciliation and preservation** (`accounted`, `complete_for_policy`, `full_preservation`, per-universe `measurements`; recorded separately): original occurrences accounted against independent denominator; host-verified source-byte and lexical-trivia passthrough. Syntax, typed-value, branch, reference, render-event and domain-obligation preservation need independently selected contextual mapping evidence for actual occurrence and target: equal interval bytes prove none of them, even under the same profile. Consumption, exclusion and empty-set accounting are not preservation.
 - **Source-carrying disclosure** (payload disclosures of forward inventory): declared full/partial/unknown raw, encoded or lexical support, bound to emitted source/output locations, encoding, schema and purpose. Unknown support claims no mechanism and does not falsify observed byte comparison. Separate from inverse mode; derived semantic output is not automatically a source copy.
 
-Verdicts and statuses:
+### Distinguish verdicts from case status
 
-- `pass`, `fail`: selected check held, or did not. Contradictory observed facts fail.
-- `unknown`, `unsupported`, `not_run`: missing or unsupported checker; never a pass. Missing rows, selections, facts or events, incomplete traces, unsupported correspondence and unknown disclosure stay `unknown`.
-- `not_applicable`: independently established measured zero; all-zero aggregate; explicitly not-applicable native subject.
-- held / Unknown: named case without an `ActivityAdmission`.
-- missing: case or activity not selected or executed. Missing and held cases, and absent required observer/experiment selections, stay in the original denominator, even when consumer keeps no rows in memory.
+| Result | Interpretation |
+| --- | --- |
+| `pass`, `fail` | The selected check held or failed. Contradictory observed facts fail. |
+| `unknown`, `unsupported`, `not_run` | A missing or unsupported check never passes. Missing rows, selections, facts or events, incomplete traces, unsupported correspondence and unknown disclosure stay `unknown`. |
+| `not_applicable` | Independently established measured zero, an all-zero aggregate or an explicitly inapplicable native subject |
+| held / Unknown | Named case without an `ActivityAdmission` |
+| missing | Case or activity not selected or executed |
 
-A matched expectation is separate from outcome and property verdict: a matched negative does not establish the rejected property.
+Keep missing and held cases and absent required observer or experiment selections in the original denominator, even if the consumer stores no rows in memory. An expected rejection can match the case expectation without establishing the rejected property.
 
 ## Reconciliation
 
@@ -105,18 +121,18 @@ A matched expectation is separate from outcome and property verdict: a matched n
 - Measured zero keeps its denominator and source/configuration/invocation evidence, reports `not_applicable` and never sets `full_preservation`. Aggregate preservation verdict considers only applicable nonzero measurements: independently established zero hides neither checked positive nor unknown nonzero result; all-zero aggregate stays `not_applicable`.
 - Whole-artifact `Copy` provenance: exact whole-artifact `Copy` edge need not repeat edge per lexical occurrence. After checking every per-unit passthrough claim's ranges, host joins span-only Copy edges by source/target occurrence. Required: equal parent widths, exact owner IDs/digests, containment and corresponding relative offsets; interval containment alone, unknown origins and equal-content foreign occurrences do not qualify. Join accounts for origins only, never contextual syntax/typed/domain/branch preservation.
 
-## Comparison and inverse context
+### Comparison and inverse context
 
 - I gets newly constructed context: predeclared codec aliases and only its own exact precommitted configuration/resources; never original handles, display names, forward staging/cache or forward policy/resources.
 - Originals reach C only after Xprime is fixed.
 - Byte comparison is reported separately from semantic C, contextual mapping C and forward/domain results; missing C does not erase independently observed byte comparison.
 - Host projects each auxiliary invocation to its own comparison dimension. Only domain-oracle stage receives full selected expected relation; semantic and mapping comparisons do not inherit it; inverse invocations keep their source-neutral restricted context.
 
-## Isolation and budgets
+### Isolation and budgets
 
 - Isolation is claimed in the `platform` resource; the result names the backend that the selected registration observations report. A claim is not enforcement.
 - Trusted Rust providers: API separation, not security isolation.
-- Selected `confined_process` requires actual Linux Landlock/seccomp backend; no silent downgrade to trusted compiled code or Windows trusted Job execution.
+- For this experiment, `confined_process` requires the actual Linux Landlock/seccomp backend. Trusted compiled code and Windows trusted Job execution cannot substitute for confinement. See the [adapter platform cells](adapters.md#platform-support-cells) for the separate transport policies.
 - Wall and cancellation are whole-experiment; cumulative invocation, stream, read-work, output/report/evidence/count budgets include auxiliary comparisons.
 - CPU admission observes self plus reaped children under sequential owned execution: unrelated work can conservatively consume it; orphan descendants are not covered; no aggregate hostile-descendant CPU/RSS enforcement.
 
@@ -133,14 +149,11 @@ A matched expectation is separate from outcome and property verdict: a matched n
 
 ## Loss selection and authorization
 
-Loss selection, checked mappings and independently checked per-unit loss authorization are separate:
+An allowed ID and the exact bound loss artifact select a policy. A mapping dimension `pass` covers only the checked mappings, even when the invocation binds an empty map.
 
-- Allowed ID plus exact bound loss artifact: selection only.
-- Mapping dimension `pass`, even with invocation-bound empty checked map: checked mappings only.
-- `checked-policy-dispositions` rows: authorization of exactly those checked rows. Omitted report or `[]` authorizes nothing; authorization/completeness stays unknown.
-- An unrelated domain oracle, unsupported result or provider's overall pass cannot fill the gap.
+Only `checked-policy-dispositions` authorizes loss, and only for the checked rows it contains. An omitted report or `[]` authorizes nothing; authorization and completeness remain unknown. An unrelated domain oracle, an unsupported result or the provider's overall pass cannot fill the gap.
 
-Policy report rules:
+Apply these rules to the policy report:
 
 - Only selected independent checker may emit rows, after checking its maintained contextual policy logic. No universal loss-policy language.
 - Checker must bind report's exact artifact in `DimensionResult.evidence`; ordinary result schema, report stream hash, checker invocation and complete output/report inventories still apply.
@@ -182,15 +195,15 @@ No output installation, inferred qualification, catalog execution or shell/PATH 
 
 ## Case manifests and bounded populations
 
-`execute_case_manifest` makes two fixed manifest passes:
+`execute_case_manifest` makes two fixed passes over the manifest:
 
-1. Admission: complete immutable manifest, exact case identities/expectations, supplied case-input/profile joins and every selected activity specification/review/experiment-manifest binding. No provider or destination callback runs before it completes. Captured activity bytes stay owned until their case executes; caller's specification or review is never reopened.
-2. Execution: streams one decoded case at a time against admitted bounded whole-population ID/digest index, and matches machine-bound expectations against actual `CaseExperiment` executions.
+1. Admit the entire immutable manifest, exact case identities and expectations, supplied case-input and profile bindings, and every selected activity specification, review and experiment manifest. No provider or destination callback runs before admission completes. The host retains captured activity bytes until the case executes and never reopens the caller's specification or review.
+2. Stream one decoded case at a time against the bounded index of IDs and digests for the whole population. Match the bound expectations against actual `CaseExperiment` executions.
 
-Rules:
+Metadata admission leaves native runtime and resource observations and independent review authenticity to separate checks. The host identifies parser failures by stage, phase, artifact and invocation digest. Only original validation can satisfy an invalid-original fixture. A provider diagnostic cannot relabel a forward-output or reconstruction failure.
 
-- Native runtime/resource observations and independent review authenticity are separate from this metadata admission.
-- Original, forward-output and reconstruction parser failures carry distinct host-selected stages, phases, artifact bindings and invocation digests; provider diagnostics cannot relabel them. Only actual original validation satisfies invalid-original fixture.
+### Stream case observations and evidence
+
 - Both capture-bearing case entry points end with `limits`, cancellation and a `CaseOutput { store, observe, evidence }`; byte-only manifest visitors that freeze no artifacts have no store argument.
 - `store`: explicit. Small callers select `PayloadStore::memory()`, large qualification callers a caller-owned `HostRoot::payload_store`. Temporary storage is never discovered.
 - `observe`: owns each complete `CaseObservation`, delivered once, in original manifest order, only after that case's required evidence deliveries succeed. Write to caller-owned storage or keep deliberately bounded selection; no corpus-sized observation vector is accumulated.
@@ -220,7 +233,7 @@ Rules:
 
 ## Activity specifications
 
-Named cases with a frozen null disposition are no wildcard fixture passes. `execute_case_manifest_with_activities` accepts `CaseActivities`: exact specification bytes and a finite nonempty tagged activity population.
+A frozen null disposition never matches an arbitrary outcome. Pass `execute_case_manifest_with_activities` a `CaseActivities` value with exact specification bytes and a finite, nonempty population of tagged activities.
 
 - Admission (pass 1 above) also covers every complete original specification/review/request, exact supplied assurance plan population and its captured input/resource/config/schema/oracle bindings, before any provider, native observer or evidence-destination callback.
 - Captured owners survive through execution; later source changes are not reread as candidate inputs.
@@ -257,6 +270,8 @@ Host-only closed specification `regen.case-activities/2` (no legacy-format alias
   }]
 }
 ```
+
+### Bind expectations and admit the review
 
 - All keys shown are required; ellipses stand for complete ArtifactRefs, not accepted literal objects.
 - `id`: `CaseExperiment.case_id` is exact activity ID.
@@ -295,7 +310,9 @@ NativeActivitySelection {
 - Transfer order: schema bytes, all inputs/resources/oracles, P/S/reconstruction outputs, native facts and complete evidence payloads precede the final case row.
 - Equal plans, and declared subjects/inputs/oracles exactly referencing their artifacts, share one captured input owner; each activity still retains and transfers its complete evidence occurrences.
 
-`NativeAssertion` variants (finite; no arbitrary JSON-path, expression or shell interpreter):
+### Native assertions and integer comparisons
+
+`NativeAssertion` accepts only these variants. It evaluates no arbitrary JSON path, expression or shell command:
 
 - `value_equals`: exact typed Boolean/text/integer value; no string/Boolean coercion.
 - `integer_range`: inclusive exact minimum/maximum.
@@ -311,12 +328,11 @@ Native integers use a closed tagged type: `{"type":"signed","value":-1}` (full `
 - Decoding is bounded exact-number, not the frozen safe-53 metadata decoder, so these values are admitted. Duplicate/NUL keys, depth/unit/storage bounds and strict typed integer tokens still apply; shared ArtifactRef and wire-contract bounds are unchanged.
 - Only explicitly `not_applicable` native subject may expect null disposition; its attempt still needs facts and no phase. Parent-case null disposition never grants that.
 
-Errors:
+### Observer errors and subject rejections
 
-- Observer infrastructure `Err`: stops corpus and propagates unchanged, even when negative subject outcome is expected. Deferred drain: already captured assurance P/S/reconstruction/report and input custody transfers before error returns; no case row.
-- Native identity/coherence, fact-admission or record-serialization failure: the same deferred drain.
-- Destination rejection during that drain keeps its immediate error precedence and stops further delivery unchanged.
-- Neither path is subject-expectation matching. An observed subject rejection must be a successful captured `NativeAttempt` with that typed negative disposition and its evidence.
+An expected subject rejection must arrive as a successfully captured `NativeAttempt` with the typed negative disposition and its evidence. An observer infrastructure `Err` instead stops the corpus and propagates unchanged, even when the subject was expected to fail.
+
+Before returning the error, the host transfers custody of already captured assurance P/S, reconstruction, reports and inputs without emitting a case row. Native identity, coherence, fact-admission and record-serialization failures use the same deferred drain. A destination rejection during the drain takes precedence and stops further delivery with its original error.
 
 ## Witness populations
 
@@ -342,7 +358,14 @@ Denominator: unchanged supplied original canonical35 manifest and clause/activit
 | Integer precision | Original `{"n":9007199254740993}` unchanged / deliberately changed to `{"n":9007199254740992}` |
 | Number spelling | The unchanged original bytes ` {"a":1.0}\r\n` → `{"a":1}`, under exact numeric-value / exact number-spelling relations |
 
-Expected: completed controls, semantic and host-byte pass; completed deletion and rounding challenges, semantic and host-byte fail; spelling loss, host bytes and structural preservation fail whatever the semantic verdict (value pass, spelling fail); empty-root omission, strict forward-output format rejection, with no semantic or byte result invented afterwards.
+### Expected results and checker selection
+
+| Case | Expected outcome |
+| --- | --- |
+| Controls | Complete; semantic and host-byte comparisons pass |
+| Deletion and rounding | Complete; semantic and host-byte comparisons fail |
+| Spelling loss | Value comparison passes and spelling comparison fails. Host bytes and structural preservation fail under either relation. |
+| Empty-root omission | Strict forward-output format rejection; no subsequent semantic or byte verdict |
 
 - Successful F and every I, strict validator, extractor, semantic C and mapping C use the first-party `FormatProvider` and ordinary assurance registry. Identity-root controls are exact-byte fixed points of its real parser/serializer, not a fixture identity.
 - Deletion, rounding, lexical-loss and omission challenges only: source-bound adversary F in [`support/format_adversary.rs`](../../crates/regen-build/examples/support/format_adversary.rs), needed for the spelling challenge because the native serializer keeps number spelling (never `1.0` to `1`). It parses the original and emits changed bytes with complete original dispositions and truthful coarse provenance; it supplies no comparator answers, fabricated report or cached originals to I.
@@ -357,7 +380,7 @@ Use an exclusively controlled work area with `checkout/` (selected source checko
 ROOT=/explicitly/selected/work-area
 RUSTC=/explicitly/selected/toolchain/bin/rustc
 # Select the real compiler used by this build, not a shim or a test declaration.
-CARGO_INCREMENTAL=0 RUSTC="$RUSTC" cargo +1.100.0 build --locked --offline --release \
+CARGO_INCREMENTAL=0 RUSTC="$RUSTC" cargo +1.100.1 build --locked --offline --release \
   --manifest-path "$ROOT/checkout/Cargo.toml" --target-dir "$ROOT/build" \
   -p regen-build --no-default-features --features json,executable \
   --example format_corpus_consumer
@@ -454,11 +477,11 @@ Supply `review.json` (the consumer neither authors it, authenticates a reviewer 
 - `proceed_with_held_observations`: all three named cases stay held/Unknown, matching activities or not.
 - `proceed_with_reviewed_expansions`: only supplied exact reviews become `ActivityAdmission`. Only for genuinely complete independently reviewed expansion, never one whose original whole clauses, including native forbidden-effect obligations, remain unsupported.
 
-Output (new-only):
+### Retained consumer output
 
-- Order: after the owning API's complete manifest/control admission prepass, lazy `CaseOutput` destinations stream exact package, review, all sources/native members, inputs, literal oracles/inventories, plans, configurations and schemas before any provider call or case row.
-- Unchanged large sources: one shared ingress owner, one content-deduplicated destination copy. One bounded ledger covers capture and destination payload and record bytes.
-- `evidence.jsonl` binds payload paths; `cases.jsonl` holds all original35 rows; `summary.json` is the owning corpus result; `failure.json` is the secondary failure record. Its persistence error never replaces the original error; failure preserves the actual prefix and original error.
+Choose a new destination. After complete manifest and control admission, `CaseOutput` streams the exact package, review, sources, native members, inputs, literal oracles, inventories, plans, configurations and schemas before any provider call or case row. Unchanged large sources share one input owner and one content-deduplicated destination copy. One bounded ledger accounts for capture, destination payloads and record bytes.
+
+`evidence.jsonl` binds payload paths; `cases.jsonl` holds all original35 rows on completion. `summary.json` records the corpus result. On failure, keep the delivered prefix and original error. Failure to persist the secondary `failure.json` never replaces that error.
 
 ## Refusals
 
@@ -474,6 +497,9 @@ A refusal yields no passed property and no successful summary. Corpus-stopping e
 - **Empty inventories**: missing evidence, replayed bindings, contradictory zeros; before F.
 - **Selector**: omitted `json_pointer` field (owning decoders).
 - **Policy report**: unknown, duplicate or rebound rows; nonloss rows.
+
+### Population admission failures
+
 - **Case manifest**: late duplicate IDs, unknown selections, malformed root fields, invalid later activity specifications; none can expose executed prefix.
 - **Activity specification**: unknown or missing key; specification ArtifactRef without exact profile; legacy format; violated disposition/phase rule; `integer_range` with inverted bounds (rejects admission).
 - **Witness catalogs**: ambiguous universe, class-recipe or operation-recipe identities; they cannot inflate required-cell count or replace missing universe.
@@ -493,14 +519,14 @@ Test files under `crates/regen-build/tests/`:
 **Check it.** From the repository root, run the evaluator and relation tests serially:
 
 ```sh
-cargo +1.100.0 check --locked --offline -p regen-build --no-default-features
-cargo +1.100.0 test --locked --offline -p regen-build --no-default-features --features json --test assurance --test assurance_proof_regressions --test assurance_repairs --test assurance_policy --test assurance_relation_api -- --test-threads=1
-cargo +1.100.0 test --release --locked --offline -p regen-build --no-default-features --features json --test assurance_repairs -- --test-threads=1
+cargo +1.100.1 check --locked --offline -p regen-build --no-default-features
+cargo +1.100.1 test --locked --offline -p regen-build --no-default-features --features json --test assurance --test assurance_proof_regressions --test assurance_repairs --test assurance_policy --test assurance_relation_api -- --test-threads=1
+cargo +1.100.1 test --release --locked --offline -p regen-build --no-default-features --features json --test assurance_repairs -- --test-threads=1
 ```
 
 Native-process regression; caller-selected absolute `$PYTHON`, `$ENV_LAUNCHER` and fresh, nonexistent disposable `$CASES` paths as in [Conformance commands](adapters.md#conformance-commands), which holds the remaining commands:
 
 ```sh
 "$PYTHON" crates/regen-build/tests/executable/prepare.py "$CASES" "$ENV_LAUNCHER"
-REGEN_EXECUTABLE_CASES="$CASES" cargo +1.100.0 test --locked --offline -p regen-build --no-default-features --features json,executable --test assurance_repairs -- --include-ignored --test-threads=1 --nocapture
+REGEN_EXECUTABLE_CASES="$CASES" cargo +1.100.1 test --locked --offline -p regen-build --no-default-features --features json,executable --test assurance_repairs -- --include-ignored --test-threads=1 --nocapture
 ```

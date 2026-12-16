@@ -11,13 +11,26 @@ pub struct ModelIdentity<'a> {
     pub command_schema: &'a Binding<'a>,
     pub projection_schema: &'a Binding<'a>,
     pub snapshot_schema: &'a Binding<'a>,
-    pub source: &'a ByteBinding<'a>,
-    pub toolchain: &'a Binding<'a>,
-    pub native_provider: &'a Binding<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<&'a ByteBinding<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub toolchain: Option<&'a Binding<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub native_provider: Option<&'a Binding<'a>>,
     pub wasm_module: Option<&'a ByteBinding<'a>>,
     pub abi: ModelIdentityAbi,
     pub numeric_policy: &'a Binding<'a>,
-    pub dependency_inventory: &'a ByteBinding<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dependency_inventory: Option<&'a ByteBinding<'a>>,
+}
+impl std::fmt::Debug for ModelIdentity<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelIdentity")
+            .field("model", &self.model.id.0)
+            .field("version", &self.model.version.0)
+            .field("abi", &self.abi)
+            .finish_non_exhaustive()
+    }
 }
 macro_rules! constant {
     ($name:ident, $wire:literal) => {

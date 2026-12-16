@@ -1,13 +1,22 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# ReGen 2.0
+# ReGen: Document transformation engine
 
 ![ReGen](assets/brand/regen-v3-rendezvous.svg#gh-dark-mode-only)
 ![ReGen](assets/brand/regen-v3-rendezvous-light.svg#gh-light-mode-only)
 
-**Reproducible transformations between arbitrary formats, with baked-in traceability, coverage, and reversibility assessment.**
+[![GitHub release](https://img.shields.io/github/v/release/CritX-AI/ReGen?label=GitHub&style=flat-square)](https://github.com/CritX-AI/ReGen/releases/latest)
+[![crates.io release](https://img.shields.io/crates/v/regen-cli?label=crates.io&style=flat-square)](https://crates.io/crates/regen-cli)
+[![GHCR container image](https://img.shields.io/badge/GHCR-container-blue?logo=github&style=flat-square)](https://github.com/orgs/CritX-AI/packages/container/package/regen)
+[![CI status](https://img.shields.io/github/actions/workflow/status/CritX-AI/ReGen/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/CritX-AI/ReGen/actions/workflows/ci.yml)
 
-ReGen turns a document from one format into another and keeps track of what happened: which parts are carried over, which are left out, and whether you can get the original back. The same sources give the same bytes. Written in Rust; runs offline, without an account or a service. Read the [ReGen guide](https://regen.critx.ai/).
+Conversion of data between different formats may be one of the most boring functionalities in engineering workflows; yet any minor fault in this process can remain unnoticed and propagate for a long time, rotting away key files and wreaking havoc.
+
+**ReGen provides dependable transformations between arbitrary document formats**, enabling traceability and coverage details up to extreme detail; supporting environments of any criticality and providing you with the means to inspect and store transformation details down to the level you require.
+
+ReGen 2.1 also exchanges diagrams, traces requirements from a specification into a model and builds sites and reports. Run it offline from the command line or use the [ReGen guide](https://regen.critx.ai/) to explore a worked example.
+
+Run the examples in a scratch directory or a fresh checkout. They overwrite `input.json` and replace entire output directories, including `out/`, `trip/`, `measured/` and `explored/`. Keep other files outside them.
 
 ```sh
 regen convert --from json --to toml --input input.json --output out
@@ -15,11 +24,9 @@ regen convert --from json --to toml --input input.json --output out
 
 ## Quickstart
 
-Install Rust **1.100.0** or later and a native linker for your [system](https://regen.critx.ai/guide/start/#install). Run `cargo install --locked regen-cli` to install `regen` with the dependency versions this release was built and tested with.
+For the examples below, build from the root of a ReGen 2.1 checkout. Install [Rust and a native linker for your system](https://regen.critx.ai/guide/start/#install). The CLI requires Rust **1.100.0** or later; the checkout pins Rust 1.100.1 through rustup.
 
-Without a compiler, [install the full executable with cargo-binstall or run the container](https://regen.critx.ai/guide/start/#install-a-prebuilt-executable).
-
-To build from a checkout and use the repository examples, run `git clone https://github.com/CritX-AI/ReGen` and `cd ReGen`. The checkout pins Rust 1.100.0 through rustup.
+For the latest published version, use `cargo install --locked regen-cli`, [cargo-binstall or a release archive](https://regen.critx.ai/guide/start/#install-a-prebuilt-executable), or the [Linux container](https://regen.critx.ai/guide/start/#run-the-container). Check `regen --version` before following version-specific instructions.
 
 In a POSIX shell:
 
@@ -28,16 +35,16 @@ cargo build --locked --release -p regen-cli
 export PATH="$PWD/target/release:$PATH"
 ```
 
-On Windows, use Windows PowerShell 5.1 or PowerShell 7:
+On Windows, use PowerShell:
 
 ```powershell
 cargo build --locked --release -p regen-cli
 $env:Path = "$PWD\target\release;$env:Path"
 ```
 
-JSON, YAML and TOML convert in either direction. JSON Lines converts to and from a JSON array, one element per record. For JSON Lines and YAML, go through a JSON array. JSON Lines and TOML have no route: TOML needs a table at the root, not an array. [Choose a pair and see what its writer keeps](https://regen.critx.ai/guide/convert/).
+The default build converts JSON, YAML and TOML in either direction, and JSON Lines to and from a JSON array. To convert JSON Lines to YAML, add `--via json` to pass the array between steps. Use `--via auto` to let ReGen [choose a supported route](https://regen.critx.ai/guide/convert/). No route connects JSON Lines to TOML: TOML needs a table at the root.
 
-Convert a file, then check the way back:
+Convert a file, then check the way back. The examples assume `REGEN_EVIDENCE` is unset.
 
 ```sh
 echo '{"name": "Delta", "number": 9007199254740993, "enabled": false}' > input.json
@@ -54,11 +61,13 @@ regen roundtrip --from json --via toml --input input.json --output trip --prefor
 ```
 
 ```text
-Installed out/result.toml
-Roundtrip bytes: pass. Installed trip/formatted.json, forward.toml, reconstructed.json and regen-roundtrip.json.
+Installed out/result.toml. Evidence none from the default: no record kept.
+Roundtrip bytes: pass. Installed trip/formatted.json, forward.toml, reconstructed.json and regen-roundtrip.json. Evidence none from the default: no record kept.
 ```
 
-Measure a conversion to see how much it carried, whether each value is still the same, and whether the way back restores it:
+By default, `regen convert` writes only `out/result.toml` (`--evidence none`). Add `--evidence summary` for counts and digests in `regen-summary.json` or `--evidence complete` for [per-element records](https://regen.critx.ai/guide/start/#read-what-it-wrote) in `regen-evidence.zip`. Chained conversions with `--via` require `none`.
+
+`regen measure` writes the counts to `measured/regen-metrics.json` instead of installing another copy of the converted file. Add `--inverse` to check what comes back:
 
 ```sh
 regen measure --from json --to toml --input input.json --output measured --inverse
@@ -71,26 +80,24 @@ regen measure --from json --to toml --input input.json --output measured --inver
 ```
 
 ```text
-Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 76 units not carried; restored: values; 9 of 16 rules exercised. Installed measured/regen-metrics.json.
+Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 76 units not carried; restored: values; 9 of 16 rules exercised. Installed measured/regen-metrics.json. Evidence none from the default: no record kept.
 ```
-
-**`--output` is a directory, and ReGen replaces all of it.** Give each command its own.
 
 ## See a transformation
 
-All three values reached the TOML file, including `9007199254740993` digit for digit. It’s the smallest positive integer a 64-bit float cannot represent exactly: reading it as a float would round it to `9007199254740992`. The 76 units not carried are JSON punctuation and spacing; TOML writes its own. `restored: values` means the way back returned the same values in compact JSON rather than with your original spacing. The byte check passed because `--preformat native` compared against that compact spelling. [Read the round-trip and coverage checks](https://regen.critx.ai/guide/verify/).
+All three values reached TOML. The JSON reader passes every digit of `9007199254740993` to the TOML writer. Check how the receiving application reads it: a 64-bit float would round that integer to `9007199254740992`.
 
-Format support is implemented in adapters, with popular markup languages and some open systems engineering formats provided out of the box. Need more? [Build 'em!](https://regen.critx.ai/guide/adapters/)
+Why did the [byte check](https://regen.critx.ai/guide/verify/) pass when the measurement says `restored: values`? The measurement started from the original JSON and counted 76 units of punctuation and spacing that did not carry over. The byte check used `--preformat native`, so it compared the reconstruction with the same compact JSON the writer produces.
 
-`regen measure` writes its counts to `measured/regen-metrics.json`. The picture below is from the [guide’s larger example](https://regen.critx.ai/guide/start/#see-a-transformation), not the command above. All 12 values come back from TOML, but only 11 reach the HTML report. In the guide, select **Render** to see which value the report leaves out, or **Refuse null** to see why TOML refuses a separate file containing `null`.
+In the [guide’s larger example](https://regen.critx.ai/guide/start/#see-a-transformation), all 12 values come back from TOML, but only 11 reach the HTML report. Select **Render** to see why: neither template reads `owner`. Select **Refuse null** to see why TOML refuses a separate input.
 
 ![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-light.png#gh-light-mode-only)
 ![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-dark.png#gh-dark-mode-only)
 
-In the [guide’s example](https://regen.critx.ai/guide/start/#see-a-transformation), **Explore coverage** opens the whole chain, with a panel for each file and a joint for each measured step.
+Choose **Explore** in the [guide’s example](https://regen.critx.ai/guide/start/#see-a-transformation). In **Chain overview**, open a file to browse its contents or select a joint to compare a step. **Element trace** follows one value across files. **Step coverage** compares counts; **Exclusions and omissions** shows where a path stops.
 
-![Original JSON, formatted JSON, TOML and rebuilt JSON each contain 32 typed values; all three steps carry 12 of 12 measured values. The report has 33 byte ranges and receives 11 of 12 values, with 21 nodes in its template and 7 in its summary template. A separate JSON file with null has 5 typed values; TOML refuses it, 0 of 5.](assets/readme/chain-light.png#gh-light-mode-only)
-![Original JSON, formatted JSON, TOML and rebuilt JSON each contain 32 typed values; all three steps carry 12 of 12 measured values. The report has 33 byte ranges and receives 11 of 12 values, with 21 nodes in its template and 7 in its summary template. A separate JSON file with null has 5 typed values; TOML refuses it, 0 of 5.](assets/readme/chain-dark.png#gh-dark-mode-only)
+![Chain overview links the JSON and TOML files to the report and its templates. A separate JSON input containing null ends in a refusal.](assets/readme/chain-light.png#gh-light-mode-only)
+![Chain overview links the JSON and TOML files to the report and its templates. A separate JSON input containing null ends in a refusal.](assets/readme/chain-dark.png#gh-dark-mode-only)
 
 ## Trace a result to its source
 
@@ -101,35 +108,37 @@ regen measure --from json --to toml --input input.json --output explored --inver
 ```
 
 ```text
-Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 76 units not carried; restored: values; 9 of 16 rules exercised. Installed explored/regen-metrics.json and regen-trace.json and explore.html.
+Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 76 units not carried; restored: values; 9 of 16 rules exercised. Installed explored/regen-metrics.json and regen-trace.json and explore.html. Evidence none from the default: no record kept.
 ```
 
-`explored/explore.html` opens on **Chain overview**. Choose **Element trace**, then **Find an element** (under **More tools** if hidden). Search for `9007199254740993` and select `number` under **Input**. Follow the arrows: **number → integer** into TOML, then **integer → number** back to JSON. All three files show the same digits. [Follow the path to its source bytes](https://regen.critx.ai/guide/trace/).
+Open `explored/explore.html` offline. Choose **Element trace**, then **Find an element** (under **More tools** if hidden). Search for `9007199254740993` and select `number` under **Input**. In **Details**, follow the rules **number → integer** into TOML and **integer → number** back to JSON. **Reconstruct** checks that the values returned. Converting the rebuilt JSON again reproduces the TOML byte for byte. [Follow the path to its source bytes](https://regen.critx.ai/guide/trace/).
 
-![Element trace shows 9007199254740993 in Input, Output and Reconstruction, joined by the number-to-integer and integer-to-number rules.](assets/readme/number-trace-light.png#gh-light-mode-only)
-![Element trace shows 9007199254740993 in Input, Output and Reconstruction, joined by the number-to-integer and integer-to-number rules.](assets/readme/number-trace-dark.png#gh-dark-mode-only)
+![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-light.png#gh-light-mode-only)
+![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-dark.png#gh-dark-mode-only)
 
-## Build a site or report
+## Choose a format and a build
 
-Create a two-page site from the starter’s JSON files and HTML template:
+The intermediate representation (IR) determines what ReGen can check. A plain CSV conversion can stream rows into a JSON array. To check that each requirement names an existing parent, ReGen needs the IDs from the whole table. [Compare both conversions](https://regen.critx.ai/guide/intermediate-representations/#compare-two-conversions-of-the-same-table) or run `regen capabilities --select conversions --select chains` to see the routes in your build.
 
-```shell
-regen init --kind site --output my-site
-regen run --root my-site
-regen preview --root my-site
-```
+To add CSV, run `cargo build --locked --release -p regen-cli --features csv` in the checkout, or `cargo install --locked regen-cli --features csv` for a registry install. If `target/release` comes first on `PATH`, rebuild there. Choose the [features](https://regen.critx.ai/guide/features/) you need:
 
-Open the printed local address to see the **Field notes** home page. Edit `my-site/home.json` and reload to see your changes. Press Enter to stop the preview; `my-site/public/index.html` also opens offline. [Build a site](https://regen.critx.ai/guide/site/) explains the files. For a [one-file report](https://regen.critx.ai/guide/report/), use `--kind report` and a new project directory instead.
+- `csv` converts [tables](https://regen.critx.ai/guide/formats/#csv-tables) to JSON Lines or a JSON array. An identifier such as `007` stays text.
+- `xml` converts an XML document to and from its JSON tree. `xhtml` includes [XML and XHTML](https://regen.critx.ai/guide/agent-formats/#xml-and-xhtml). `html-convert` converts CommonMark to HTML and representable fragments back. Review raw HTML and links; ReGen does not sanitize them.
+- The `sql` preview converts [PostgreSQL and SQLite dumps](https://regen.critx.ai/guide/formats/#sql-dumps) offline. Use `--strict` to refuse omissions.
 
-To enable CSV tables, run `cargo install --locked regen-cli --features csv`. [Convert a requirement or test export](https://regen.critx.ai/guide/formats/#csv-tables) to JSON Lines or a JSON array; an identifier such as `007` stays text.
+For other formats, [add an adapter](https://regen.critx.ai/guide/adapters/).
 
-Enable the [XML and XHTML formats](https://regen.critx.ai/guide/agent-formats/#xml-and-xhtml). Enable `xml` to convert between an XML document and its JSON tree. Install both profiles, including XHTML character entities, with `cargo install --locked regen-cli --features xhtml`.
+## Draw and exchange diagrams
 
-The `html-convert` feature converts CommonMark to HTML and representable HTML fragments back to Markdown. Raw HTML and link destinations are not sanitized. For tool reports, [map Clippy or SARIF](https://regen.critx.ai/guide/report-mapping/) with the default build, or JUnit XML with `xml`.
+Use `regen diagram` to [render a diagram](https://regen.critx.ai/guide/diagrams/) as interactive HTML, SVG or an editable TikZ or CeTZ figure. Add `diagram-png` for PNG. ReGen reads and writes [Mermaid and PlantUML subsets](https://regen.critx.ai/guide/diagrams/#support-matrix) for directed graphs, decision flows, flat state machines and class diagrams.
+
+For the guide’s `pipeline.mmd`, run `regen diagram --from mermaid --input pipeline.mmd --to plantuml --output uml`. Omit `--to plantuml` and use a separate output directory for the offline HTML view.
 
 ## Turn a specification into a model
 
-Install ReqIF, Sphinx-Needs and SysML v2 with `cargo install --locked regen-cli --features reqif,rst,sysml-json` for both SysML text and API element arrays. The [release notes](https://regen.critx.ai/guide/release/) state their limits. This example exports a Sphinx-Needs specification to ReqIF for a supplier, builds a SysML v2 model from the exchange file, and traces every value through both steps:
+Add `--features reqif,rst,sysml-json` to the build or install command for ReqIF, Sphinx-Needs and SysML v2 text and API element arrays. Check the [requirements profiles and limits](https://regen.critx.ai/guide/agent-formats/#requirements-formats).
+
+This example exports a Sphinx-Needs specification to ReqIF for a supplier, builds a SysML v2 model from the exchange file and traces the values through both steps:
 
 | Step                                                   | ReGen measured                                                                                                |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
@@ -137,60 +146,90 @@ Install ReqIF, Sphinx-Needs and SysML v2 with `cargo install --locked regen-cli 
 | Exchange file to model, `reqif` to `sysml`             | 110 of 392 values carried; 848 units not carried, each under a named policy                                   |
 | The chain, `regen trace --steps`                       | 484 typed values in the specification, 1,285 in the exchange file, 447 in the model, every link with its rule |
 
-Run it and follow one requirement from the specification into the model: [Turn a specification into a model](https://regen.critx.ai/guide/model/).
+[Follow one requirement into the model](https://regen.critx.ai/guide/model/) to see why its type changes at each step while its text stays the same.
+
+Which claims do those measurements support? [Build an assurance case](https://regen.critx.ai/guide/assurance-cases/) in Goal Structuring Notation (GSN) with `regen diagram`. Cite the evidence, record open challenges and use `regen gsn` to trace a claim into another case.
+
+## Build a site or report
+
+Create a two-page site in a new directory:
+
+```shell
+regen init --kind site --output my-site
+regen run --root my-site
+regen preview --root my-site
+```
+
+Open the printed address beside your editor. Compare the two pages side by side: `page.html` uses the same `<h1>{{ page.data.heading }}</h1>` for both.
+
+| Content in `my-site/` | Heading in the browser    | File in `public/`    |
+| --------------------- | ------------------------- | -------------------- |
+| `home.json`           | Where to change this page | `index.html`         |
+| `guide.json`          | Edit the home page        | `editing/index.html` |
+
+Change `data.heading` in `home.json`, save and reload. Only the home page changes. Press Enter to stop the preview. [Set the site address](https://regen.critx.ai/guide/site/#share-it), run `regen run --root my-site` again and share only `my-site/public/`.
+
+For a [one-file report](https://regen.critx.ai/guide/report/), use `--kind report` in a new directory. To [import test results](https://regen.critx.ai/guide/report-mapping/), use the default build for Clippy or SARIF and add `xml` for JUnit XML.
+
+### Open a source from the browser
+
+[Pair a static site or live Markdown guide](https://regen.critx.ai/guide/edit-from-browser/) with VSCodium. This requires `--evidence complete` and a private catalog; ordinary `regen preview` has no editor connection. Install **ReGen Source Navigation** from the VSIX and **ReGen Dev Inspector** from the Mozilla-signed Firefox XPI or unpacked Chromium ZIP. In the paired preview, Ctrl+click a paragraph for its content or Alt+click for its template.
+
+On Linux, if the ReGen checkout includes `serve.sh`, [run `./serve.sh --open`](https://regen.critx.ai/guide/edit-from-browser/#launch-the-regen-checkout-on-linux) with the inspector in your default browser. In VSCodium, check the origin and paths for the trusted folder and choose **Always Pair This Folder**. Later launches open the paired guide automatically with a fresh single-use link. **Pair Once** applies only to the current session.
 
 ## Read the guide in order
 
-Each page continues where the previous one stops.
-
-| Stage           | Page                                                                                 | You leave with                                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Transform       | [What ReGen does](https://regen.critx.ai/guide/)                                     | What ReGen converts, checks and builds                                                                          |
-|                 | [Choose a task on the map](https://regen.critx.ai/guide/map/)                        | A path to the example you need                                                                                  |
-|                 | [Install ReGen and convert a file](https://regen.critx.ai/guide/start/)              | A working `regen` and your first `result.toml`                                                                  |
-|                 | [Convert between formats](https://regen.critx.ai/guide/convert/)                     | Every format pair, exact numbers, a refusal you can read                                                        |
-| Check and trace | [Check round trip, coverage and reversibility](https://regen.critx.ai/guide/verify/) | A verdict: the document came back, and this much was carried                                                    |
-|                 | [Trace a result to its source](https://regen.critx.ai/guide/trace/)                  | The input bytes and the step behind each output byte                                                            |
-|                 | [Import a tool report](https://regen.critx.ai/guide/report-mapping/)                 | A diagnostic traced to its source location                                                                      |
-| Requirements    | [Import a specification](https://regen.critx.ai/guide/requirement-set/)              | A requirement and its acceptance condition bound to the source                                                  |
-|                 | [Convert and check requirements](https://regen.critx.ai/guide/requirements/)         | One requirement across three formats: ReqIF, Sphinx-Needs and SysML v2                                          |
-|                 | [Turn a specification into a model](https://regen.critx.ai/guide/model/)             | A SysML v2 model from a Sphinx-Needs specification, measured and traced step by step                            |
-| Build and share | [Build a site from JSON and a template](https://regen.critx.ai/guide/site/)          | A previewed site in `public/`                                                                                   |
-|                 | [Build a one-file report](https://regen.critx.ai/guide/report/)                      | One `index.html` to mail or print                                                                               |
-|                 | [Write a guide in Markdown](https://regen.critx.ai/guide/documentation/)             | A manual with navigation and live preview                                                                       |
-|                 | [Draw a diagram from JSON](https://regen.critx.ai/guide/diagrams/)                   | A diagram readers click through                                                                                 |
-| Inside ReGen    | [Architecture: crates and data flow](https://regen.critx.ai/guide/architecture/)     | The path your bytes take through the crates                                                                     |
-|                 | [Crates: purpose, design and use](https://regen.critx.ai/guide/crates/)              | Each crate's quickstart, small and large                                                                        |
-|                 | [Feature sets: choose a build](https://regen.critx.ai/guide/features/)               | The build that has what you need                                                                                |
-|                 | [Format profiles: what ReGen reads](https://regen.critx.ai/guide/formats/)           | The input each reader accepts                                                                                   |
-|                 | [Metrics: what ReGen counts](https://regen.critx.ai/guide/metrics/)                  | The counts behind a measurement                                                                                 |
-|                 | [Adapters: add a format](https://regen.critx.ai/guide/adapters/)                     | How to add a format                                                                                             |
-|                 | [Design decisions and trade-offs](https://regen.critx.ai/guide/decisions/)           | Why ReGen stops where it does, and what each rule costs                                                         |
-|                 | [Qualification and testing](https://regen.critx.ai/guide/qualification/)             | The checks, and how to run them                                                                                 |
-|                 | [Read the assurance case](https://regen.critx.ai/guide/assurance-case/)              | An [assurance case](https://regen.critx.ai/guide/glossary/#assurance-case) for ReGen: claims, evidence and gaps |
-| Look up         | [Run ReGen: commands, MCP tools and skills](https://regen.critx.ai/guide/commands/)  | The same operation from a shell, an agent or a skill                                                            |
-|                 | [Command reference](https://regen.critx.ai/guide/reference/)                         | Every everyday command on one page                                                                              |
-|                 | [ReGen 2.0.0 release notes](https://regen.critx.ai/guide/release/)                   | The supported workflows and their scope                                                                         |
-|                 | [Changelog](CHANGELOG.md)                                                            | The behavior of the released commands and readers                                                               |
-|                 | [Glossary](https://regen.critx.ai/guide/glossary/)                                   | Definitions of the terms used in the guide                                                                      |
-|                 | [Licenses and notices](https://regen.critx.ai/guide/license/)                        | Terms for using and sharing the files                                                                           |
+| Stage           | Page                                                                                                           | You leave with                                                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Transform       | [What ReGen does](https://regen.critx.ai/guide/)                                                               | What ReGen converts, checks and builds                                                                                                    |
+|                 | [Choose a task on the map](https://regen.critx.ai/guide/map/)                                                  | A path to the example you need                                                                                                            |
+|                 | [Getting started: installing ReGen](https://regen.critx.ai/guide/start/)                                       | A working `regen` and your first `result.toml`                                                                                            |
+|                 | [Convert between formats](https://regen.critx.ai/guide/convert/)                                               | A supported route and a way to diagnose a refused value                                                                                   |
+|                 | [Assumptions of use](https://regen.critx.ai/guide/assumptions/)                                                | What a round trip cannot show and which inputs must be trusted                                                                            |
+| Check and trace | [Check round trip, coverage and reversibility](https://regen.critx.ai/guide/verify/)                           | A reconstruction verdict and counts of what each step carried                                                                             |
+|                 | [Trace a result to its source](https://regen.critx.ai/guide/trace/)                                            | The input bytes and rule behind a result                                                                                                  |
+|                 | [Import a tool report](https://regen.critx.ai/guide/report-mapping/)                                           | A diagnostic traced to its source location                                                                                                |
+| Diagrams        | [Draw and exchange diagrams](https://regen.critx.ai/guide/diagrams/)                                           | Linked views, editable figures and exchange with Mermaid and PlantUML                                                                     |
+|                 | [Explore diagram layouts](https://regen.critx.ai/guide/diagram-layouts/)                                       | An interactive example and its source JSON for each layout                                                                                |
+|                 | [Styling diagrams](https://regen.critx.ai/guide/diagram-styling/)                                              | Colors by state and reusable palettes for screen and print                                                                                |
+| Requirements    | [Import a specification](https://regen.critx.ai/guide/requirement-set/)                                        | A requirement and its acceptance condition bound to the source                                                                            |
+|                 | [Convert and check requirements](https://regen.critx.ai/guide/requirements/)                                   | One requirement across ReqIF, Sphinx-Needs and SysML v2                                                                                   |
+|                 | [Turn a specification into a model](https://regen.critx.ai/guide/model/)                                       | A SysML v2 model from a Sphinx-Needs specification, measured and traced step by step                                                      |
+|                 | [Building assurance cases](https://regen.critx.ai/guide/assurance-cases/)                                      | A GSN argument with evidence, open challenges and links to other cases                                                                    |
+| Site Rendering  | [Build a site from template and contents](https://regen.critx.ai/guide/site/)                                  | A site in `public/` with a shared template and a live preview                                                                             |
+|                 | [Rendering standalone reports](https://regen.critx.ai/guide/report/)                                           | A single `index.html` to send or print                                                                                                    |
+|                 | [Write a guide in Markdown](https://regen.critx.ai/guide/documentation/)                                       | A manual with navigation and live preview                                                                                                 |
+|                 | [Edit from the browser](https://regen.critx.ai/guide/edit-from-browser/)                                       | A local preview that opens content or templates in VSCodium                                                                               |
+| Inside ReGen    | [Architecture: crates and data flow](https://regen.critx.ai/guide/architecture/)                               | The path your bytes take through the crates                                                                                               |
+|                 | [Intermediate representations and transformations](https://regen.critx.ai/guide/intermediate-representations/) | How ReGen represents a document and when it can process one record at a time                                                              |
+|                 | [Crates: purpose, design and use](https://regen.critx.ai/guide/crates/)                                        | A quickstart for each crate                                                                                                               |
+|                 | [Feature sets: choose a build](https://regen.critx.ai/guide/features/)                                         | The build flags for your task                                                                                                             |
+|                 | [Format profiles: what ReGen reads](https://regen.critx.ai/guide/formats/)                                     | The input each reader accepts                                                                                                             |
+|                 | [Metrics: what ReGen counts](https://regen.critx.ai/guide/metrics/)                                            | The counts behind a measurement                                                                                                           |
+|                 | [Adapters: add a format](https://regen.critx.ai/guide/adapters/)                                               | A way to add a format and check its conversions                                                                                           |
+|                 | [Design decisions and trade-offs](https://regen.critx.ai/guide/decisions/)                                     | Why ReGen stops where it does and what each rule costs                                                                                    |
+|                 | [Qualification and testing](https://regen.critx.ai/guide/qualification/)                                       | How to run the checks and review the evidence and gaps in ReGen’s [assurance case](https://regen.critx.ai/guide/glossary/#assurance-case) |
+| Look up         | [Command reference](https://regen.critx.ai/guide/reference/)                                                   | Commands, options and exit codes, with the corresponding MCP tools and skills                                                             |
+|                 | [Changelog](CHANGELOG.md)                                                                                      | Changes to commands and records between releases                                                                                          |
+|                 | [Glossary](https://regen.critx.ai/guide/glossary/)                                                             | Definitions of the terms used in the guide                                                                                                |
+|                 | [Licenses and notices](https://regen.critx.ai/guide/license/)                                                  | Terms for using and sharing the files                                                                                                     |
 
 ## For coding agents and integrators
 
-Exact contracts, limits, refusal codes and evidence boundaries are a separate track: start at [Agents: what to read](https://regen.critx.ai/guide/agent/). Five portable skills ship with it: [convert](skills/regen-convert/SKILL.md), [documentation](skills/regen-documentation/SKILL.md), [transformation verification](skills/regen-transformation-verification/SKILL.md), [adapter engineering](skills/regen-adapter-engineering/SKILL.md) and [logo Studio](skills/regen-logo-studio/SKILL.md). An agent reaches ReGen through a command, an MCP tool or a skill: [Commands, MCP tools and skills](https://regen.critx.ai/guide/agent-interfaces/).
+[Tuning size limits](https://regen.critx.ai/guide/workload-size/) explains which settings can resolve a refusal and when to split the input instead.
 
-The workspace has ten product packages and one test package. `regen-cli` builds the executable. Eight libraries build with Rust 1.98.1 or later and their tests run with Rust 1.100.0; `regen-assets` and the CLI use Rust 1.100.0. See [Crates: purpose, design and use](https://regen.critx.ai/guide/crates/).
+Start at [Agents: what to read](https://regen.critx.ai/guide/agent/) for exact contracts, limits, refusal codes and evidence boundaries. Use [Commands, MCP tools and skills](https://regen.critx.ai/guide/agent-interfaces/) to choose an interface.
+
+Copy the directories you need from `skills/`: [convert](skills/regen-convert/SKILL.md), [diagrams](skills/regen-diagrams/SKILL.md), [documentation](skills/regen-documentation/SKILL.md), [transformation verification](skills/regen-transformation-verification/SKILL.md) and [adapter engineering](skills/regen-adapter-engineering/SKILL.md). The [Logo Studio example](examples/logo-studio/README.md) has its own [local skill](examples/logo-studio/skills/regen-logo-studio/SKILL.md).
+
+The workspace has eleven product packages and one test package. Eight libraries build with Rust 1.98.1 or later. `regen-assets`, `regen-cli` and the standalone image provider require Rust 1.100.0. The checkout pins Rust 1.100.1. See [Crates: purpose, design and use](https://regen.critx.ai/guide/crates/).
 
 ## Status and license
 
-Install ReGen on a [supported system](https://regen.critx.ai/guide/start/#install). The [2.0.0 release notes](https://regen.critx.ai/guide/release/) list the supported workflows and the limits of optional features.
+Use the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) and check `regen --version`. The [installation guide](https://regen.critx.ai/guide/start/#install) lists the targets for ReGen 2.1. See [supported workflows](https://regen.critx.ai/guide/agent-qualification/#supported-user-paths) and the [assurance case](https://regen.critx.ai/guide/qualification/#read-the-assurance-case) for the checks that apply to your build.
 
 Code and documentation are [Apache-2.0](LICENSE) with a [NOTICE](NOTICE). The ReGen artwork, fonts and third-party material keep their own terms: see [Licenses and notices](https://regen.critx.ai/guide/license/).
 
 - [Contribution policy](CONTRIBUTING.md)
 - [Security](SECURITY.md)
 - [Changelog](CHANGELOG.md)
-
-## Next
-
-[Choose a task on the map](https://regen.critx.ai/guide/map/): find the example that answers your question.

@@ -22,6 +22,8 @@ use std::{
     time::Duration,
 };
 
+type FixtureResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
 static NEXT: AtomicU64 = AtomicU64::new(0);
 struct Temp(PathBuf);
 impl Temp {
@@ -77,6 +79,18 @@ fn accepted(bytes: &[u8], id: &str) -> AcceptedGeneration {
     });
     sink.finish(id).unwrap()
 }
+fn build_source(
+    sources: &[CapturedSource],
+    id: &str,
+) -> Result<regen_dev::watch::Built, regen_build::EvaluationFailure> {
+    let source = sources
+        .first()
+        .ok_or_else(|| Error::invalid("fixture", "missing captured source"))?;
+    Ok(regen_dev::watch::Built {
+        generation: accepted(&source.bytes, id),
+        provider_diagnostics: regen_build::ProviderDiagnostics::default(),
+    })
+}
 struct CopyBuilder {
     calls: usize,
     fail: bool,
@@ -94,10 +108,7 @@ impl Builder for CopyBuilder {
                 Error::invalid("fixture", "PRIVATE source path must not be disclosed").into(),
             );
         }
-        Ok(regen_dev::watch::Built {
-            generation: accepted(&sources[0].bytes, id),
-            provider_diagnostics: Default::default(),
-        })
+        build_source(sources, id)
     }
 }
 fn watch(t: &Temp, view: View) -> Watch {
@@ -222,11 +233,9 @@ fn source_changed_during_build_coalesces_and_never_installs_obsolete_success() {
             id: &str,
             _: &dyn Cancellation,
         ) -> std::result::Result<regen_dev::watch::Built, regen_build::EvaluationFailure> {
-            fs::write(&self.0, b"new source").unwrap();
-            Ok(regen_dev::watch::Built {
-                generation: accepted(&sources[0].bytes, id),
-                provider_diagnostics: Default::default(),
-            })
+            fs::write(&self.0, b"new source")
+                .map_err(|error| Error::invalid("fixture", error.to_string()))?;
+            build_source(sources, id)
         }
     }
     assert!(
@@ -289,7 +298,7 @@ fn sampled_change_and_restore_still_invalidates_attempt() {
             fs::write(&self.0, b"first").unwrap();
             Ok(regen_dev::watch::Built {
                 generation: accepted(b"not publishable", id),
-                provider_diagnostics: Default::default(),
+                provider_diagnostics: regen_build::ProviderDiagnostics::default(),
             })
         }
     }
@@ -320,7 +329,7 @@ fn native_cancellation_during_build_never_publishes() {
             self.0.cancel();
             Ok(regen_dev::watch::Built {
                 generation: accepted(b"cancelled", id),
-                provider_diagnostics: Default::default(),
+                provider_diagnostics: regen_build::ProviderDiagnostics::default(),
             })
         }
     }
@@ -666,14 +675,23 @@ fn publication_generation(t: &Temp, id: &str, bytes: &[u8], path: &str) -> Gener
 }
 
 #[test]
-fn descriptor_digest_is_independent_of_build_selection() {
+fn descriptor_digest_is_independent_of_build_selection() -> FixtureResult {
     let t = Temp::new();
     t.setup();
     let generation = publication_generation(&t, "one", b"one", "index.html");
+    // The profile registry bound by the inventory can change independently
+    // of the descriptor's wire order and omission of an empty copies list.
+    let inventory = regen_core::sha256(&accepted(b"one", "one").inventory_json()?);
+    let digest = regen_core::sha256(b"one");
+    let expected = format!(
+        r#"{{"format":"regen.disposable-generation/1","build_id":"one","inventory_sha256":"{inventory}","resources":[{{"path":"index.html","media_type":"text/html","bytes":3,"sha256":"{digest}"}}]}}"#
+    );
+    assert_eq!(generation.descriptor(), expected.as_bytes());
     assert_eq!(
         generation.descriptor_sha256(),
-        "a230ff18121ca339a224cd3b58e7236d432cb9f4f8c34fe4f9b633910082fe9f"
+        regen_core::sha256(expected.as_bytes())
     );
+    Ok(())
 }
 
 fn publication_status(generation: &Generation) -> regen_dev::Status {
@@ -1270,4 +1288,485 @@ fn portable_device_and_file_directory_aliases_reject_before_build() {
         )
         .is_err()
     );
+}
+
+/// Counts what a watch asks of its builder between builds.
+struct Counted {
+    selections: usize,
+    builds: usize,
+    refuse_selection: bool,
+}
+impl Builder for Counted {
+    fn sources(&mut self, _: &HostRoot, current: &Sources) -> Result<Sources> {
+        self.selections += 1;
+        if self.refuse_selection {
+            return Err(Error::invalid("fixture", "configuration unreadable"));
+        }
+        Ok(current.clone())
+    }
+    fn build(
+        &mut self,
+        sources: &[CapturedSource],
+        id: &str,
+        _: &dyn Cancellation,
+    ) -> std::result::Result<regen_dev::watch::Built, regen_build::EvaluationFailure> {
+        self.builds += 1;
+        build_source(sources, id)
+    }
+}
+
+#[test]
+fn an_idle_watch_reads_metadata_and_no_bytes_until_a_source_changes() -> FixtureResult {
+    let t = Temp::new();
+    t.setup();
+    let view = View::new("launch", "epoch", Mode::ReadOnly)?;
+    let mut watcher = watch(&t, view.clone());
+    let mut builder = Counted {
+        selections: 0,
+        builds: 0,
+        refuse_selection: false,
+    };
+    let mut tick =
+        |builder: &mut Counted| watcher.tick(builder, &mut MemoryPublisher, &Cancel::default());
+    assert!(tick(&mut builder)?.changed);
+    // The first observation may fall inside the timestamp window of the write
+    // that created the file; one more read settles it.
+    std::thread::sleep(Duration::from_millis(60));
+    assert!(!tick(&mut builder)?.changed);
+    let selections = builder.selections;
+    for _ in 0..5 {
+        assert!(!tick(&mut builder)?.changed);
+    }
+    assert_eq!(
+        builder.selections, selections,
+        "an idle tick neither selects nor captures sources"
+    );
+    assert_eq!(builder.builds, 1);
+    // A same-length edit right after a capture is still seen: a racy
+    // observation is checked by its bytes.
+    fs::write(t.0.join("source.txt"), b"fresh")?;
+    assert!(tick(&mut builder)?.changed);
+    fs::write(t.0.join("source.txt"), b"third")?;
+    assert!(tick(&mut builder)?.changed);
+    let installed = view.status()?.last_installed.ok_or("no installed page")?;
+    assert_eq!(&*view.respond("GET", &installed.entry)?.body, b"third");
+    assert_eq!(builder.builds, 3);
+    Ok(())
+}
+
+#[test]
+fn an_unavailable_selection_is_retried_without_a_metadata_change() -> FixtureResult {
+    let t = Temp::new();
+    t.setup();
+    let view = View::new("launch", "epoch", Mode::ReadOnly)?;
+    let mut watcher = watch(&t, view.clone());
+    let mut builder = Counted {
+        selections: 0,
+        builds: 0,
+        refuse_selection: false,
+    };
+    let mut tick =
+        |builder: &mut Counted| watcher.tick(builder, &mut MemoryPublisher, &Cancel::default());
+    tick(&mut builder)?;
+    fs::write(t.0.join("source.txt"), b"broken")?;
+    std::thread::sleep(Duration::from_millis(60));
+    builder.refuse_selection = true;
+    assert!(tick(&mut builder).is_err());
+    let failed = view.status()?;
+    assert_eq!(failed.latest_attempt, Outcome::Failed);
+    let selections = builder.selections;
+    for _ in 0..5 {
+        assert!(!tick(&mut builder)?.changed);
+    }
+    assert_eq!(builder.selections, selections, "quiet ticks do not retry");
+    assert_eq!(
+        view.status()?.event_sequence,
+        failed.event_sequence,
+        "one failure, one report"
+    );
+    builder.refuse_selection = false;
+    std::thread::sleep(regen_dev::watch::FULL_CHECK);
+    assert!(tick(&mut builder)?.changed);
+    let installed = view.status()?.last_installed.ok_or("no installed page")?;
+    assert_eq!(&*view.respond("GET", &installed.entry)?.body, b"broken");
+    Ok(())
+}
+
+#[test]
+fn a_deleted_selected_source_names_the_path_and_native_cause() -> FixtureResult {
+    let t = Temp::new();
+    t.setup();
+    let view = View::new("launch", "epoch", Mode::ReadOnly)?;
+    let mut watcher = watch(&t, view);
+    let mut builder = CopyBuilder {
+        calls: 0,
+        fail: false,
+    };
+    watcher.tick(&mut builder, &mut MemoryPublisher, &Cancel::default())?;
+    fs::remove_file(t.0.join("source.txt"))?;
+    let failure = watcher
+        .tick(&mut builder, &mut MemoryPublisher, &Cancel::default())
+        .err()
+        .ok_or("watch accepted a deleted source")?;
+    assert!(
+        failure.error.message.contains("source.txt"),
+        "{}",
+        failure.error
+    );
+    let cause = t
+        .host()
+        .capture("source.txt", 1)
+        .err()
+        .ok_or("captured a deleted source")?;
+    assert_eq!(failure.error.code, cause.code);
+    Ok(())
+}
+
+/// Installs a page and, beside it, a copied file it binds by length and digest,
+/// as a site build's copy path does.
+struct WithCopy<'a> {
+    copy: &'a [u8],
+    route: &'static str,
+}
+impl Builder for WithCopy<'_> {
+    fn build(
+        &mut self,
+        sources: &[CapturedSource],
+        id: &str,
+        _: &dyn Cancellation,
+    ) -> std::result::Result<regen_dev::watch::Built, regen_build::EvaluationFailure> {
+        build_source(sources, id)
+    }
+    fn install(
+        &mut self,
+        host: &HostRoot,
+        generation: &AcceptedGeneration,
+        destinations: &[(String, String)],
+        output: &str,
+        limits: &Limits,
+    ) -> Result<regen_build::host::InstallObservation> {
+        let observation = host.install(generation, destinations, output, limits)?;
+        // The copy path cleans up under its own lock, then the copy is in place.
+        host.recover(output, regen_build::host::RecoveryAction::Cleanup, limits)?;
+        let path = host.comparison_path(&format!("{output}/media/clip.bin"))?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| Error::invalid("fixture", "missing copy parent"))?;
+        fs::create_dir_all(parent)
+            .and_then(|()| fs::write(&path, self.copy))
+            .map_err(|error| Error::invalid("fixture", error.to_string()))?;
+        Ok(observation)
+    }
+    fn installed_clean(&self) -> bool {
+        true
+    }
+    fn copies(&self) -> Vec<regen_dev::Copied> {
+        vec![regen_dev::Copied {
+            path: self.route.into(),
+            destination: "media/clip.bin".into(),
+            media_type: "application/octet-stream".into(),
+            bytes: self.copy.len() as u64,
+            sha256: regen_core::sha256(self.copy),
+        }]
+    }
+}
+
+#[test]
+fn copied_routes_share_the_generated_export_tree_before_installation() -> FixtureResult {
+    struct Copies(&'static [&'static str]);
+    impl Builder for Copies {
+        fn build(
+            &mut self,
+            sources: &[CapturedSource],
+            id: &str,
+            _: &dyn Cancellation,
+        ) -> Result<regen_dev::watch::Built, regen_build::EvaluationFailure> {
+            build_source(sources, id)
+        }
+        fn copies(&self) -> Vec<regen_dev::Copied> {
+            self.0
+                .iter()
+                .enumerate()
+                .map(|(index, path)| regen_dev::Copied {
+                    path: (*path).into(),
+                    destination: format!("media/{index}.bin"),
+                    media_type: "application/octet-stream".into(),
+                    bytes: 4,
+                    sha256: regen_core::sha256(b"clip"),
+                })
+                .collect()
+        }
+    }
+
+    const CASES: &[(&[&str], &str)] = &[
+        (&["INDEX.html"], "target_collision"),
+        (&["Index.html/child"], "target_collision"),
+        (&["media/clip", "MEDIA/Clip"], "target_collision"),
+        (&["media/clip", "Media"], "target_collision"),
+        (&["aux.bin"], "target_collision"),
+        (&["index.html"], "view_inventory"),
+        (&["media/clip", "media/clip"], "view_inventory"),
+    ];
+    for &(paths, code) in CASES {
+        let t = Temp::new();
+        t.setup();
+        let view = View::new("launch", "epoch", Mode::ReadOnly)?;
+        let failure = watch(&t, view.clone())
+            .tick(&mut Copies(paths), &mut MemoryPublisher, &Cancel::default())
+            .err()
+            .ok_or("installed colliding served paths")?;
+        assert_eq!(failure.error.code, code, "{paths:?}");
+        let status = view.status()?;
+        assert_eq!(status.latest_attempt, Outcome::Failed);
+        assert_eq!(status.diagnostic, "invalid_routes");
+        assert!(!t.0.join("installed/current").exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn an_admitted_copy_survives_slot_replacement_and_a_rejected_route() -> FixtureResult {
+    let t = Temp::new();
+    t.setup();
+    let view = View::new("launch", "epoch", Mode::ReadOnly)?;
+    let mut watcher = watch(&t, view.clone());
+    // Larger than the view's 8 MiB of held generation bytes.
+    let copy: Vec<u8> = (0..9 * 1024 * 1024u32).map(|n| (n % 253) as u8).collect();
+    let mut builder = WithCopy {
+        copy: &copy,
+        route: "media/clip.bin",
+    };
+    watcher.tick(&mut builder, &mut MemoryPublisher, &Cancel::default())?;
+    let installed = view.status()?.last_installed.ok_or("no installed page")?;
+    let prefix = installed.entry.trim_end_matches("index.html");
+    let clip = format!("{prefix}media/clip.bin");
+    let response = view.respond("GET", &clip)?;
+    assert_eq!(response.status, 200);
+    assert_eq!(response.length, copy.len() as u64);
+    assert!(response.body.is_empty(), "the view holds no copied bytes");
+    let file = response.file.ok_or("expected a disk-backed response")?;
+    let mut read = vec![0; copy.len()];
+    file.read_exact_at(0, &mut read)?;
+    assert_eq!(read, copy);
+    let descriptor: serde_json::Value = serde_json::from_slice(
+        &view
+            .respond("GET", &format!("{prefix}descriptor.json"))?
+            .body,
+    )?;
+    let digest = descriptor
+        .get("copies")
+        .and_then(|copies| copies.get(0))
+        .and_then(|first| first.get("sha256"))
+        .ok_or("missing copied file digest")?;
+    assert_eq!(digest, &regen_core::sha256(&copy));
+    builder.route = "private.map";
+    fs::write(t.0.join("source.txt"), b"new page")?;
+    let refusal = watcher
+        .tick(&mut builder, &mut MemoryPublisher, &Cancel::default())
+        .err()
+        .ok_or("accepted a source map route")?;
+    assert_eq!(refusal.error.code, "view_route");
+    assert_eq!(
+        fs::read(t.0.join("installed/current/index.html"))?,
+        b"first"
+    );
+    let media = t.0.join("installed/current/media");
+    fs::rename(&media, t.0.join("old-media"))?;
+    fs::create_dir(&media)?;
+    read.fill(7);
+    fs::write(media.join("clip.bin"), &read)?;
+    // Both a response already handed out and a new request use the old bytes.
+    for held in [
+        file,
+        view.respond("GET", &clip)?
+            .file
+            .ok_or("missing retained copy")?,
+    ] {
+        held.read_exact_at(0, &mut read)?;
+        assert_eq!(read, copy);
+        assert!(held.read_exact_at(copy.len() as u64, &mut [0]).is_err());
+    }
+    Ok(())
+}
+
+const PAGE_TAIL: &[u8] = b"<p>Last paragraph</p>";
+
+fn refuse_copy_admission(
+    prepare: impl FnOnce(&std::path::Path) -> std::io::Result<()>,
+) -> FixtureResult<Error> {
+    let t = Temp::new();
+    t.setup();
+    let host = t.host();
+    let generation = accepted(b"page", "one");
+    let output = "installed/one";
+    let receipt = host.install(
+        &generation,
+        &[("page".into(), "index.html".into())],
+        output,
+        &Limits::bounded(),
+    )?;
+    let copied = regen_dev::Copied {
+        path: "media/clip.bin".into(),
+        destination: "media/clip.bin".into(),
+        media_type: "application/octet-stream".into(),
+        bytes: 4,
+        sha256: regen_core::sha256(b"clip"),
+    };
+    prepare(&t.0.join(output))?;
+    Generation::admit_with_copies(
+        "one",
+        &generation,
+        &routes(),
+        &[copied],
+        Installation {
+            host: &host,
+            output,
+            receipt: &receipt,
+        },
+        4096,
+        &NeverCancel,
+    )
+    .err()
+    .ok_or_else(|| "invalid copied file was admitted".into())
+}
+
+#[cfg(unix)]
+#[test]
+fn copy_admission_refuses_links_in_the_file_and_parent() -> FixtureResult {
+    use std::os::unix::fs::symlink;
+
+    refuse_copy_admission(|root| {
+        fs::create_dir(root.join("media"))?;
+        fs::write(root.join("media/original.bin"), b"clip")?;
+        symlink("original.bin", root.join("media/clip.bin"))
+    })?;
+    refuse_copy_admission(|root| {
+        fs::create_dir(root.join("original"))?;
+        fs::write(root.join("original/clip.bin"), b"clip")?;
+        symlink("original", root.join("media"))
+    })?;
+    Ok(())
+}
+
+#[test]
+fn copy_admission_refuses_same_length_digest_mismatch() -> FixtureResult {
+    let refusal = refuse_copy_admission(|root| {
+        fs::create_dir(root.join("media"))?;
+        let copy = root.join("media/clip.bin");
+        fs::write(&copy, b"clip")?;
+        fs::write(copy, b"edit")
+    })?;
+    assert_eq!(refusal.code, "view_copy");
+    Ok(())
+}
+
+struct LargePage<'a> {
+    page: &'a [u8],
+    copied: WithCopy<'a>,
+}
+
+impl Builder for LargePage<'_> {
+    fn build(
+        &mut self,
+        _: &[CapturedSource],
+        id: &str,
+        _: &dyn Cancellation,
+    ) -> std::result::Result<regen_dev::watch::Built, regen_build::EvaluationFailure> {
+        let declarations = [DeclarationStorage::new(
+            "page",
+            "primary",
+            "text/html",
+            BindingStorage::new(
+                "asset-inventory-and-opaque-copy",
+                "1.0.0",
+                regen_build::PROFILES_SHA256,
+            )?,
+            self.page.len() as u64,
+        )?];
+        let limits = Limits::bounded();
+        let mut sink = StagingSink::new(&declarations, &limits)?;
+        declarations
+            .iter()
+            .try_for_each(|declaration| {
+                declaration.with_view(|d| {
+                    let stream = sink.begin(d)?;
+                    sink.write(stream, self.page)?;
+                    sink.end(stream)
+                })
+            })
+            .map_err(|error| Error::invalid("fixture", format!("stage test page: {error:?}")))?;
+        Ok(regen_dev::watch::Built {
+            generation: sink.finish(id)?,
+            provider_diagnostics: regen_build::ProviderDiagnostics::default(),
+        })
+    }
+
+    fn disk_pages(&self) -> bool {
+        true
+    }
+
+    fn install(
+        &mut self,
+        host: &HostRoot,
+        generation: &AcceptedGeneration,
+        destinations: &[(String, String)],
+        output: &str,
+        limits: &Limits,
+    ) -> Result<regen_build::host::InstallObservation> {
+        self.copied
+            .install(host, generation, destinations, output, limits)
+    }
+
+    fn installed_clean(&self) -> bool {
+        true
+    }
+
+    fn copies(&self) -> Vec<regen_dev::Copied> {
+        self.copied.copies()
+    }
+}
+
+#[test]
+fn directory_publisher_exports_spilled_pages_and_copies() -> FixtureResult {
+    let t = Temp::new();
+    t.setup();
+    let view = View::new("launch", "epoch", Mode::ReadOnly)?;
+    let root = t.0.join("export");
+    let in_memory_limit = usize::try_from(regen_dev::MAX_GENERATION_BYTES)?;
+    let mut page = Vec::with_capacity(in_memory_limit + PAGE_TAIL.len());
+    page.extend_from_slice(b"<title>Large page</title>");
+    page.resize(in_memory_limit, b'x');
+    page.extend_from_slice(PAGE_TAIL);
+    let copy = b"exported copy";
+    let mut builder = LargePage {
+        page: &page,
+        copied: WithCopy {
+            copy,
+            route: "media/clip.bin",
+        },
+    };
+    let mut publisher = DirectoryPublisher::create(&root, regen_dev::MAX_GENERATION_BYTES * 2)?;
+    watch(&t, view.clone()).tick(&mut builder, &mut publisher, &Cancel::default())?;
+    let entry = view
+        .status()?
+        .last_installed
+        .ok_or("no installed page")?
+        .entry;
+    let response = view.respond("GET", &entry)?;
+    assert_eq!(response.status, 200);
+    assert_eq!(response.length, page.len() as u64);
+    assert!(response.body.is_empty());
+    let mut end = [0; PAGE_TAIL.len()];
+    response
+        .file
+        .ok_or("expected a disk-backed response")?
+        .read_exact_at(regen_dev::MAX_GENERATION_BYTES, &mut end)?;
+    assert_eq!(end.as_slice(), PAGE_TAIL);
+    let export = root.join(entry.trim_start_matches('/'));
+    assert_eq!(fs::read(&export)?, page);
+    assert_eq!(
+        fs::read(export.with_file_name("media").join("clip.bin"))?,
+        copy
+    );
+    Ok(())
 }

@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
-use regen_core::{BindingStorage, BorrowedReader, NeverCancel, SinkError};
+use regen_core::{
+    BindingStorage, BorrowedReader, NeverCancel, SinkError,
+    contracts::{
+        Bool, BoundDocument, ByteBinding, Diagnostic, Digest, EquivalencePolicy,
+        EquivalencePolicyAbsence, EquivalencePolicyDatetime, EquivalencePolicyMultiplicity,
+        EquivalencePolicyNan, EquivalencePolicyNegativeZero, EquivalencePolicyNumber,
+        EquivalencePolicyObjectOrder, EquivalencePolicyRecordOrder, EquivalencePolicyTrivia,
+        EquivalencePolicyUnicode, EvaluationPolicy, EvaluationPolicyIsolation, Id, Implementation,
+        InverseMode, Invocation, InvocationContractMajor, InvocationContractMinor,
+        InvocationFormat, OperationBinding, OutputDeclaration, ResourceSet, ResourceSetFormat,
+        ResourceSetResolution, Version,
+    },
+};
 use std::io::Cursor;
 
 #[derive(Default)]
@@ -131,6 +143,7 @@ fn with_session(f: impl FnOnce(&mut Session<'_, '_>)) {
                 report_schema,
                 nonce: String::new(),
                 descriptor: crate::COMMON_SCHEMA_SHA256,
+                invocation_frame: None,
                 invocation_sha256: String::new(),
                 invocation_written: false,
                 stage: 2,
@@ -178,7 +191,7 @@ fn with_session(f: impl FnOnce(&mut Session<'_, '_>)) {
                 },
             );
             f(&mut session);
-        })
+        });
     });
 }
 

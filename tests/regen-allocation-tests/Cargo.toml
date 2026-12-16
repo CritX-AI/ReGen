@@ -12,6 +12,7 @@ graph = ["regen-render/graph"]
 [dev-dependencies]
 regen-core.workspace = true
 regen-db.workspace = true
+regen-formats = { workspace = true, features = ["yaml", "toml", "markdown"] }
 regen-render = { workspace = true, features = ["html"] }
 serde_json.workspace = true
 

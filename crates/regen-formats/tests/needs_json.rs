@@ -81,6 +81,16 @@ fn file(needs: &str) -> String {
 const A: &str = r#"{"A": {"id": "A", "type": "req", "title": "t"}}"#;
 
 #[test]
+fn borrowed_json_whitespace_is_charged_once() -> Result<()> {
+    let mut limits = limits();
+    limits.memory_bytes = 128 * 1024;
+    let source = " ".repeat(72 * 1024) + &file(A);
+    let view = NeedsJson::to_view(source.as_bytes(), &bare(), &limits, &NeverCancel)?;
+    assert_eq!(ids(&view), ["A"]);
+    Ok(())
+}
+
+#[test]
 fn the_envelope_and_the_version_are_read_as_the_contract_states() {
     let cases: Vec<(String, &str)> = vec![
         // §2: the text.
@@ -230,6 +240,25 @@ fn records_become_items_links_and_residue() {
         )
     );
 }
+#[test]
+fn each_source_keeps_its_own_naturally_ordered_targets()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let source = file(
+        r#"{"Z":{"type":"req","title":"","links":["N10","N2"]},"A":{"type":"req","title":"","links":["N8"]},"B":{"type":"req","title":""}}"#,
+    );
+    let normalized: serde_json::Value = serde_json::from_slice(&normal(&source)?)?;
+    assert_eq!(
+        normalized.pointer("/versions/1.0/needs/A/links"),
+        Some(&serde_json::json!(["N8"]))
+    );
+    assert_eq!(
+        normalized.pointer("/versions/1.0/needs/Z/links"),
+        Some(&serde_json::json!(["N2", "N10"]))
+    );
+    assert!(normalized.pointer("/versions/1.0/needs/B/links").is_none());
+    Ok(())
+}
+
 #[test]
 fn the_writer_spells_as_the_needs_builder_does() {
     // A file Python spelled is a fixed point, defaults left out as its version says (§7.4).

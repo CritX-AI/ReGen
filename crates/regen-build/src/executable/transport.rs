@@ -13,8 +13,9 @@ use super::{
 };
 use crate::control::{self, Schemas, number, protocol, text};
 use regen_core::{
-    ArtifactStorage, Error, InvocationContext, OutputSink, Result, StreamHandle, StreamHasher,
-    contracts::*,
+    ArtifactStorage, CommonContract, Error, InvocationContext, OutputSink, Result, StreamHandle,
+    StreamHasher,
+    contracts::{ArtifactRef, Disposition, Limits, Operation, ResourceKind},
 };
 use serde_json::{Value, json};
 #[cfg(unix)]
@@ -61,7 +62,7 @@ struct Frame {
     end: Option<usize>,
 }
 impl Frame {
-    fn control(kind: u8, value: &Value, limits: &Limits) -> Result<Self> {
+    fn control(kind: u8, value: &impl serde::Serialize, limits: &Limits) -> Result<Self> {
         let metadata =
             crate::bounded_json(value, limits.control_bytes.min(limits.memory_bytes / 128))?;
         Self::new(kind, metadata, Vec::new(), None)
@@ -159,6 +160,7 @@ struct Session<'a, 'b> {
     report_schema: crate::assurance::ReportSchema,
     nonce: String,
     descriptor: &'a str,
+    invocation_frame: Option<Frame>,
     invocation_sha256: String,
     invocation_written: bool,
     stage: u8,
@@ -189,10 +191,18 @@ impl Session<'_, '_> {
             .queue_size
             .checked_add(frame.len() as u64)
             .ok_or_else(|| Error::limit("write queue"))?;
-        if self.frames > self.limits.frames
-            || self.queue_size > self.limits.queue_bytes.min(self.limits.memory_bytes / 8)
-        {
-            return Err(Error::limit("frame count/write queue"));
+        if self.frames > self.limits.frames {
+            return Err(Error::limit(format!(
+                "transport frames: observed {}, admitted {}; reduce the invocation or increase frame capacity",
+                self.frames, self.limits.frames
+            )));
+        }
+        let queue_maximum = self.limits.queue_bytes.min(self.limits.memory_bytes / 8);
+        if self.queue_size > queue_maximum {
+            return Err(Error::limit(format!(
+                "transport write queue bytes: observed {}, admitted {queue_maximum}; reduce frame size",
+                self.queue_size
+            )));
         }
         queue_frame(&mut self.queue, frame, priority);
         Ok(())
@@ -244,6 +254,11 @@ impl Session<'_, '_> {
         if self.stage != 2 || self.terminal.is_some() || self.cancel || !self.queue.is_empty() {
             return Ok(());
         }
+        // A duplex provider can need output credit before it credits any more input.
+        let input_capacity = self
+            .limits
+            .open_streams
+            .saturating_sub(u64::from(self.streaming));
         for i in 0..self.inputs.len() {
             if self.inputs[i].ended {
                 continue;
@@ -251,7 +266,7 @@ impl Session<'_, '_> {
             if !self.inputs[i].begun {
                 if self.inputs.iter().filter(|s| s.begun && !s.ended).count() as u64
                     + self.outputs.values().filter(|o| !o.ended).count() as u64
-                    >= self.limits.open_streams
+                    >= input_capacity
                 {
                     return Ok(());
                 }
@@ -359,19 +374,17 @@ impl Session<'_, '_> {
             {
                 return Err(protocol("HELLO_ACK identity/nonce/lifecycle mismatch"));
             }
-            let provider_limits: Limits = serde_json::from_value(value["limits"].clone())
-                .map_err(|e| protocol(e.to_string()))?;
-            provider_limits.validate()?;
             // Descriptor advertises the provider limits. ACK must bind precisely
             // those elementwise minima, not silently shrink operation capacity.
-            if serde_json::to_value(provider_limits).map_err(|e| protocol(e.to_string()))?
-                != serde_json::to_value(self.limits).map_err(|e| protocol(e.to_string()))?
-            {
+            let selected =
+                serde_json::to_value(self.limits).map_err(|e| protocol(e.to_string()))?;
+            if value.get("limits") != Some(&selected) {
                 return Err(protocol("ACK does not contain exact negotiated minima"));
             }
-            let invocation = control::invocation_value(self.context.invocation, &self.limits)?;
-            self.schemas.check("Invocation", &invocation)?;
-            let frame = Frame::control(3, &json!({"invocation":invocation}), &self.limits)?;
+            let frame = self
+                .invocation_frame
+                .take()
+                .ok_or_else(|| protocol("missing prelaunch-admitted INVOKE"))?;
             // Bind the exact invocation object bytes actually sent, excluding
             // only the one-field INVOKE envelope. No second serialization/copy.
             let invocation_bytes = frame
@@ -405,12 +418,36 @@ impl Session<'_, '_> {
                 if id == 0 || id % 2 != 1 || self.outputs.contains_key(&id) {
                     return Err(protocol("invalid/reused provider stream ID"));
                 }
-                if self.outputs.len() as u64 + self.inputs.len() as u64 >= self.limits.streams
-                    || self.outputs.values().filter(|o| !o.ended).count() as u64
-                        + self.inputs.iter().filter(|i| i.begun && !i.ended).count() as u64
-                        >= self.limits.open_streams
-                {
-                    return Err(Error::limit("stream count/open streams"));
+                let outputs = self.outputs.len() as u64 + 1;
+                let streams = outputs + self.inputs.len() as u64;
+                let open = self.outputs.values().filter(|o| !o.ended).count() as u64
+                    + self.inputs.iter().filter(|i| i.begun && !i.ended).count() as u64
+                    + 1;
+                for (what, observed, admitted, remedy) in [
+                    (
+                        "output streams",
+                        outputs,
+                        self.limits.outputs,
+                        "produce fewer outputs",
+                    ),
+                    (
+                        "total streams",
+                        streams,
+                        self.limits.streams,
+                        "use fewer input and output streams",
+                    ),
+                    (
+                        "open streams",
+                        open,
+                        self.limits.open_streams,
+                        "close a stream before starting another",
+                    ),
+                ] {
+                    if observed > admitted {
+                        return Err(Error::limit(format!(
+                            "executable {what}: observed {observed}, admitted {admitted}; {remedy}"
+                        )));
+                    }
                 }
                 let content = &value["content"];
                 let report = text(content, "direction")? == "report";
@@ -718,7 +755,10 @@ impl Session<'_, '_> {
         {
             self.diagnostics += 1;
             if self.diagnostics > self.limits.diagnostics {
-                return Err(Error::limit("diagnostics"));
+                return Err(Error::limit(format!(
+                    "executable diagnostics: observed {}, admitted {}; reduce diagnostics per invocation",
+                    self.diagnostics, self.limits.diagnostics
+                )));
             }
             // Source coordinates are byte-bound, including each unit span.
             self.validate_spans(d)?;
@@ -1137,26 +1177,28 @@ impl Drop for Guard {
     }
 }
 
+#[derive(serde::Serialize)]
+struct Invoke<'a> {
+    invocation: &'a Value,
+}
+
 pub(super) fn invoke(
     provider: &ExecutableProvider<'_>,
     context: &InvocationContext<'_>,
     sink: &mut dyn OutputSink,
 ) -> Result<Disposition> {
     let invocation = context.invocation;
-    let operation = provider
-        .descriptor
-        .operations
-        .iter()
-        .find(|o| *o.operation == *invocation.operation.operation)
-        .ok_or_else(|| {
-            Error::new(
-                Disposition::Unsupported,
-                "operation",
-                "unregistered executable operation",
-            )
-        })?;
-    let limits = crate::selected_limits(invocation.limits, operation.limits);
-    limits.validate()?;
+    let contract = provider.contract();
+    let maximum = contract.max_limits();
+    let selected_operation = *invocation.operation.operation;
+    let operation = provider.operation(selected_operation)?;
+    let limits = provider.wire_limits(selected_operation, invocation.limits)?;
+    if operation.streaming.0 && limits.open_streams < 2 {
+        return Err(Error::limit(format!(
+            "duplex open streams: required 2, admitted {}; raise the selected open-stream limit or use another executable",
+            limits.open_streams
+        )));
+    }
     provider.registration.validate(&limits)?;
     if limits.memory_bytes < 32_000_000 || limits.queue_bytes < 1024 {
         return Err(Error::limit("executable metadata/duplex working set"));
@@ -1168,8 +1210,36 @@ pub(super) fn invoke(
     if context.cancellation.is_cancelled() {
         return Ok(Disposition::Cancelled);
     }
-    let schemas = Schemas::new()?;
+    let required = provider.admit_invocation_counts(
+        invocation.inputs.len(),
+        invocation.resources.resources.len(),
+        invocation.expected_outputs,
+        &limits,
+    )?;
+    let schema_binding = invocation.operation.config.schema;
+    let config_contract = control::common_contract(schema_binding.id.0)?
+        .map(|_| CommonContract::from_binding(schema_binding))
+        .transpose()?;
+    let schemas = Schemas::for_contract(contract)?;
     let mut declarations = Vec::new();
+    let mut add_declaration = |declaration: crate::DeclarationStorage| -> Result<()> {
+        if invocation
+            .expected_outputs
+            .iter()
+            .any(|expected| expected.role.0 == declaration.role)
+        {
+            provider.admit_count(
+                "output declarations",
+                declarations.len() as u64 + 1,
+                limits.outputs,
+                maximum.outputs,
+            )?;
+            declarations.push(declaration);
+        }
+        Ok(())
+    };
+    let mut individual = false;
+    let mut table = false;
     for resource in invocation.resources.resources {
         if !regen_core::portable_path(resource.logical_id.0)
             || resource
@@ -1178,24 +1248,54 @@ pub(super) fn invoke(
         {
             return Err(Error::missing("resource escape/ambient lookup refused"));
         }
-        if resource.kind == ResourceKind::Data
-            && resource.artifact.role.0 == crate::OUTPUT_DECLARATION_ROLE
-        {
-            let bytes = crate::read(
-                context.reader,
-                resource.artifact,
-                limits.control_bytes.min(limits.memory_bytes / 128),
-            )?;
-            let value = control::parse(&bytes, &limits)?;
-            schemas.check("OutputDeclaration", &value)?;
-            let d = crate::DeclarationStorage::from_json(&bytes)?;
-            if invocation
-                .expected_outputs
-                .iter()
-                .any(|e| e.role.0 == d.role)
-            {
-                declarations.push(d);
+        if resource.kind != ResourceKind::Data {
+            continue;
+        }
+        match resource.artifact.role.0 {
+            crate::OUTPUT_DECLARATION_ROLE if !table => {
+                individual = true;
+                let bytes = crate::read(
+                    context.reader,
+                    resource.artifact,
+                    limits.control_bytes.min(limits.memory_bytes / 128),
+                )?;
+                let value = control::parse(&bytes, &limits)?;
+                schemas.check("OutputDeclaration", &value)?;
+                add_declaration(crate::DeclarationStorage::from_json(&bytes)?)?;
             }
+            crate::OUTPUT_DECLARATION_TABLE_ROLE if !table && !individual => {
+                table = true;
+                if resource.artifact.media_type != crate::OUTPUT_DECLARATION_TABLE_MEDIA
+                    || !crate::common_profile(resource.artifact.profile)?
+                {
+                    return Err(protocol(
+                        "output declaration table requires common-schema JSON Lines",
+                    ));
+                }
+                // Decode against the host's declaration population; the executable's
+                // lower output count is checked before each declaration is retained.
+                let table_limits = Limits {
+                    outputs: invocation.limits.outputs,
+                    ..limits
+                };
+                let bytes = crate::read(
+                    context.reader,
+                    resource.artifact,
+                    crate::declaration_table_bytes(&table_limits)
+                        .min(limits.memory_bytes / 8)
+                        .min(limits.stream_bytes),
+                )?;
+                let mut charged = 0;
+                crate::table_entries(&bytes, &table_limits, &mut charged, |position, entry| {
+                    add_declaration(crate::checked_entry(entry, position, &limits, &schemas)?)
+                })?;
+            }
+            crate::OUTPUT_DECLARATION_ROLE | crate::OUTPUT_DECLARATION_TABLE_ROLE => {
+                return Err(protocol(
+                    "use one output declaration table or individual declarations, not both",
+                ));
+            }
+            _ => {}
         }
     }
     let config = crate::read(
@@ -1204,7 +1304,6 @@ pub(super) fn invoke(
         limits.control_bytes.min(limits.memory_bytes / 128),
     )?;
     let config_value = control::parse(&config, &limits).map_err(caller_config)?;
-    let schema_binding = invocation.operation.config.schema;
     let schema_resource = invocation
         .resources
         .resources
@@ -1216,17 +1315,35 @@ pub(super) fn invoke(
         schema_resource.artifact,
         limits.control_bytes.min(limits.memory_bytes / 128),
     )?;
-    let schema_common = schema_bytes == regen_core::COMMON_SCHEMA_BYTES;
+    let schema_common = config_contract.is_some();
+    if !schema_common
+        && [CommonContract::V1, CommonContract::V2]
+            .into_iter()
+            .any(|version| schema_bytes == version.bytes())
+    {
+        return Err(Error::missing(
+            "common schema bytes require their own binding",
+        ));
+    }
     let (schema_value, schema_storage) = if schema_common {
         (Value::Null, 0)
     } else {
         control::parse_with_storage(&schema_bytes, &limits).map_err(caller_config)?
     };
-    if schema_common {
-        if schema_binding.id.0 != "urn:regen:contract:common:1" {
-            return Err(Error::missing("unavailable common schema binding"));
+    if let Some(config_contract) = config_contract {
+        if schema_bytes != config_contract.bytes() {
+            return Err(Error::missing(format!(
+                "unavailable common schema binding: {}",
+                config_contract.id()
+            )));
         }
-        schemas.document(&config_value).map_err(caller_config)?;
+        if config_contract == contract {
+            schemas.document(&config_value).map_err(caller_config)?;
+        } else {
+            Schemas::for_contract(config_contract)?
+                .document(&config_value)
+                .map_err(caller_config)?;
+        }
     } else {
         schemas
             .supplied(&schema_value, &config_value, &[])
@@ -1257,14 +1374,7 @@ pub(super) fn invoke(
     let mut inputs = Vec::new();
     let mut ids = BTreeSet::new();
     let mut bytes = 0u64;
-    for (artifact, direction) in invocation
-        .inputs
-        .iter()
-        .map(|a| (*a, "input"))
-        .chain(std::iter::once((
-            invocation.operation.config.artifact,
-            "input",
-        )))
+    for (artifact, direction) in std::iter::once((invocation.operation.config.artifact, "input"))
         .chain(
             invocation
                 .resources
@@ -1272,20 +1382,36 @@ pub(super) fn invoke(
                 .iter()
                 .map(|r| (r.artifact, "resource")),
         )
+        .chain(invocation.inputs.iter().map(|a| (*a, "input")))
     {
         regen_core::validate_artifact(artifact)?;
+        if control::common_contract(artifact.profile.id.0)?.is_some() {
+            CommonContract::from_binding(artifact.profile)?;
+        }
         if !ids.insert(artifact.id.0) {
             continue;
         }
         bytes = bytes
             .checked_add(artifact.bytes)
             .ok_or_else(|| Error::limit("input sum"))?;
-        if artifact.bytes > limits.stream_bytes
-            || bytes > limits.input_resource_bytes
-            || inputs.len() as u64 >= limits.streams
-        {
-            return Err(Error::limit("input/resource admission"));
+        if artifact.bytes > limits.stream_bytes {
+            return Err(Error::limit(format!(
+                "executable input stream bytes: observed {}, admitted {}; reduce the artifact size",
+                artifact.bytes, limits.stream_bytes
+            )));
         }
+        if bytes > limits.input_resource_bytes {
+            return Err(Error::limit(format!(
+                "executable input/resource bytes: observed {bytes}, admitted {}; reduce the input size",
+                limits.input_resource_bytes
+            )));
+        }
+        provider.admit_count(
+            "input/resource streams",
+            inputs.len() as u64 + 1,
+            limits.streams,
+            maximum.streams,
+        )?;
         let id = (inputs.len() as u64 + 1) * 2;
         inputs.push(Input {
             artifact,
@@ -1299,11 +1425,44 @@ pub(super) fn invoke(
             hash: Some(StreamHasher::new()),
         });
     }
+    provider.admit_count(
+        "input/resource and output streams",
+        inputs.len() as u64 + required.max(declarations.len() as u64),
+        limits.streams,
+        maximum.streams,
+    )?;
+    // Five lifecycle frames plus the two empty-stream boundary frames per
+    // input and required output. DATA and credit are checked as they arrive.
+    provider.admit_count(
+        "minimum invocation frames",
+        5 + 2 * (inputs.len() as u64 + required),
+        limits.frames,
+        maximum.frames,
+    )?;
+    let invocation_value = provider.wire_invocation(invocation, &limits)?;
+    schemas.check("Invocation", &invocation_value)?;
+    let invocation_frame = Frame::control(
+        3,
+        &Invoke {
+            invocation: &invocation_value,
+        },
+        &limits,
+    )?;
+    drop(invocation_value);
+    let queue_maximum = limits.queue_bytes.min(limits.memory_bytes / 8);
+    if invocation_frame.len() as u64 > queue_maximum {
+        return Err(Error::limit(format!(
+            "executable INVOKE queue bytes: observed {}, admitted {queue_maximum}; reduce invocation metadata",
+            invocation_frame.len()
+        )));
+    }
     let (files, actual) = provider.registration.open_members(&limits)?;
     let mut child = Guard(linux::launch(
         &provider.registration.executable,
         &provider.registration.argv,
         &files,
+        #[cfg(target_os = "macos")]
+        &actual,
         &limits,
         provider.registration.address_space_bytes,
     )?);
@@ -1321,6 +1480,7 @@ pub(super) fn invoke(
         limits,
         nonce,
         descriptor: &descriptor_digest,
+        invocation_frame: Some(invocation_frame),
         invocation_sha256: String::new(),
         invocation_written: false,
         stage: 0,
@@ -1472,7 +1632,14 @@ pub(super) fn invoke(
                     .map_err(|e| provider_error(e.to_string()))?
                 {
                     if !exit.success() {
-                        return Err(provider_error("nonzero exit after terminal"));
+                        let phase = if s.terminal.is_some() {
+                            "after"
+                        } else {
+                            "before"
+                        };
+                        return Err(provider_error(format!(
+                            "nonzero exit {phase} terminal frame: {exit}"
+                        )));
                     }
                     if s.terminal.is_none() {
                         return Err(provider_error("stdout EOF without terminal"));

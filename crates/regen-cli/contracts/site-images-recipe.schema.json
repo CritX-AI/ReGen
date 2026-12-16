@@ -1,0 +1,45 @@
+{
+  "$id": "urn:regen:site-images:recipe:1",
+  "description": "A named recipe for the regen-site-images helper. The helper also checks what this schema cannot say: logical names, the name's characters and the background colour.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "name", "originals", "widths", "output"],
+  "properties": {
+    "format": {"const": "regen.site-images.recipe/1"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 128},
+    "originals": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 1024}
+    },
+    "widths": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {"type": "integer", "minimum": 1, "maximum": 16384}
+    },
+    "output": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "quality"],
+          "properties": {
+            "type": {"const": "image/jpeg"},
+            "quality": {"type": "integer", "minimum": 1, "maximum": 100},
+            "background": {"oneOf": [{"type": "null"}, {"type": "string", "minLength": 7, "maxLength": 7}]}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {"type": {"const": "image/png"}}
+        }
+      ]
+    },
+    "on_failure": {"enum": ["refuse_original", "fail_batch"]}
+  }
+}

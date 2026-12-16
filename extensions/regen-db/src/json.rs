@@ -38,7 +38,7 @@ impl Clone for Json {
             Object {
                 remaining: std::collections::btree_map::Iter<'a, String, Json>,
                 values: BTreeMap<String, Json>,
-                key: String,
+                key: &'a str,
             },
         }
 
@@ -69,7 +69,7 @@ impl Clone for Json {
                     parents.push(Parent::Object {
                         remaining,
                         values: BTreeMap::new(),
-                        key: key.clone(),
+                        key,
                     });
                     continue;
                 }
@@ -89,9 +89,9 @@ impl Clone for Json {
                         values,
                         key,
                     } => {
-                        values.insert(std::mem::take(key), cloned);
+                        values.insert((*key).to_owned(), cloned);
                         remaining.next().map(|(next_key, value)| {
-                            *key = next_key.clone();
+                            *key = next_key;
                             value
                         })
                     }
@@ -498,6 +498,21 @@ impl Json {
                 })
         })
     }
+    /// [`Json::memory_bytes`] by lengths instead of capacities: the same value costs the
+    /// same however it was built, so every path that retains it is charged alike.
+    #[must_use]
+    pub fn accounted_bytes(&self) -> u64 {
+        self.walk().fold(VALUE_BYTES, |total, (key, value)| {
+            total
+                .saturating_add(key.map_or(0, |k| k.len() as u64))
+                .saturating_add(match value {
+                    Self::String(s) => s.len() as u64,
+                    Self::Array(a) => (a.len() as u64).saturating_mul(VALUE_BYTES),
+                    Self::Object(map) => object_bytes(map.len()),
+                    _ => 0,
+                })
+        })
+    }
     pub fn node_count(&self) -> u64 {
         self.walk().count() as u64
     }
@@ -547,6 +562,15 @@ impl Json {
     }
     pub fn canonical(&self, maximum: u64) -> Result<Vec<u8>> {
         self.canonical_with_depth(maximum, None)
+    }
+    /// Whether [`Json::canonical`] fits `maximum` bytes, refused as it refuses, without writing the encoding.
+    ///
+    /// # Errors
+    /// The limit error of [`Json::canonical`].
+    pub fn canonical_fits(&self, maximum: u64) -> Result<()> {
+        let mut counted = Counted(0);
+        self.encode(&mut counted, maximum, None)?;
+        put(&mut counted, b"\n", maximum)
     }
     fn canonical_with_depth(&self, maximum: u64, maximum_depth: Option<u64>) -> Result<Vec<u8>> {
         let mut out = Vec::new();
@@ -710,6 +734,18 @@ impl Target for Vec<u8> {
         Ok(())
     }
 }
+/// Counts the bytes an encoding would take.
+struct Counted(u64);
+impl Target for Counted {
+    fn append(&mut self, bytes: &[u8], max: u64) -> Result<()> {
+        let n = self.0.checked_add(bytes.len() as u64).ok_or_else(limit)?;
+        if n > max {
+            return Err(limit());
+        }
+        self.0 = n;
+        Ok(())
+    }
+}
 struct Matching<'a> {
     bytes: &'a [u8],
     at: usize,
@@ -733,23 +769,30 @@ fn put(out: &mut impl Target, bytes: &[u8], max: u64) -> Result<()> {
 fn quote(out: &mut impl Target, text: &str, max: u64) -> Result<()> {
     const HEX: &[u8] = b"0123456789abcdef";
     put(out, b"\"", max)?;
-    for c in text.chars() {
-        match c {
-            '"' => put(out, b"\\\"", max)?,
-            '\\' => put(out, b"\\\\", max)?,
-            '\0'..='\u{1f}' => {
-                let n = c as usize;
-                put(
-                    out,
-                    &[b'\\', b'u', b'0', b'0', HEX[n >> 4], HEX[n & 15]],
-                    max,
-                )?;
+    // Every escaped character is ASCII, so the text between two of them is copied as one run of bytes.
+    let bytes = text.as_bytes();
+    let mut run = 0;
+    for (i, &b) in bytes.iter().enumerate() {
+        let control;
+        let escaped: &[u8] = match b {
+            b'"' => b"\\\"",
+            b'\\' => b"\\\\",
+            0..=0x1f => {
+                let n = usize::from(b);
+                let digit = |d: usize| HEX.get(d).copied().unwrap_or(b'0');
+                control = [b'\\', b'u', b'0', b'0', digit(n >> 4), digit(n & 15)];
+                &control
             }
-            _ => {
-                let mut b = [0; 4];
-                put(out, c.encode_utf8(&mut b).as_bytes(), max)?;
-            }
+            _ => continue,
+        };
+        if run < i {
+            put(out, bytes.get(run..i).unwrap_or_default(), max)?;
         }
+        put(out, escaped, max)?;
+        run = i + 1;
+    }
+    if run < bytes.len() {
+        put(out, bytes.get(run..).unwrap_or_default(), max)?;
     }
     put(out, b"\"", max)
 }
@@ -764,6 +807,11 @@ pub fn parse(bytes: &[u8], budget: &Budget<'_>, canonical: bool) -> Result<Json>
 /// contributes at most four more. Native cell validation still enforces the
 /// unchanged selected semantic depth before exposing any row.
 pub(crate) fn parse_row(bytes: &[u8], budget: &Budget<'_>, canonical: bool) -> Result<Json> {
+    parse_with_depth(bytes, budget, canonical, row_depth(budget)?)
+}
+/// One cell of a row, with the row's depth allowance.
+#[cfg(any(feature = "sql-sqlite", feature = "sql-pg"))]
+pub(crate) fn parse_cell(bytes: &[u8], budget: &Budget<'_>, canonical: bool) -> Result<Json> {
     parse_with_depth(bytes, budget, canonical, row_depth(budget)?)
 }
 pub(crate) fn row_depth(budget: &Budget<'_>) -> Result<u64> {

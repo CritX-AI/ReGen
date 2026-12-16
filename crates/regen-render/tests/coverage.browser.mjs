@@ -45,11 +45,12 @@ export async function metricsOnly(page) {
   await press(page,'[data-rgx-details]');
   const seen = await page.evaluate(`({ tracing: ${X}.scene.tracing, rows: document.querySelectorAll('.fc-tile').length, ribbons: document.querySelectorAll('.fc-joint').length,
     controls: [...document.querySelectorAll('[data-rgx-toggle]')].map(button => button.dataset.rgxToggle), find:document.querySelector('.rgx-find').hidden, said: document.querySelector('.rgx-main .rgx-panel').textContent })`);
-  require(!seen.tracing && seen.rows === 0 && seen.ribbons > 0, 'Metrics alone must show joints and no element entries.');
+  const single=await page.evaluate(`${X}.scene.steps.length===1`);
+  require(!seen.tracing && seen.rows === 0 && (single ? await page.evaluate(`document.querySelector('.rgx-stage').dataset.pose==='spread'`) : seen.ribbons > 0), 'Metrics alone must show the comparison or joints and no element entries.');
   require(!seen.controls.includes('all') && seen.find && seen.said.includes('single elements cannot be followed'), 'Controls that need elements must be absent, and the scene must say why.');
   await press(page,'[data-rgx-details]');
-  const step=await page.evaluate(`document.querySelector('.fc-joint').dataset.step`);
-  await press(page,'.fc-joint');
+  const step=await page.evaluate(`document.querySelector('.fc-joint')?.dataset.step ?? ${X}.scene.steps[0].id`);
+  if(!single)await press(page,'.fc-joint');
   const mark='.fc-spine button[data-rgx-tone]',tone=await page.evaluate(`document.querySelector('${mark}').dataset.rgxTone`);
   const listen=()=>page.evaluate(`document.addEventListener('rgx-change',e=>document.lastPart=e.detail.part)`),
     read=()=>page.evaluate(`(() => {const d=document.querySelector('.rgx-detail');return [document.lastPart,d?.checkVisibility()?d.textContent:null]})()`);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::{Config, Mode, Route, invalid};
-use regen_core::{Error, Result, contracts::Limits};
+use regen_core::{Error, Result, contracts::Limits, site_accounting};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
@@ -150,16 +150,10 @@ pub(super) fn routes(
         return Err(invalid("wrong site format or identity"));
     }
     super::composition::validate_mount(config)?;
-    if config.languages.is_empty()
-        || config.languages.len() as u64 > limits.units
-        || config.pages.len() as u64 > limits.outputs
-        || config.assets.len() as u64 > limits.resources
-        || config.adapted_origins.len() as u64 > limits.units
-    {
-        return Err(Error::limit("site configuration population"));
-    }
-    if config.trusted_safe_inputs.len() as u64 > limits.resources {
-        return Err(Error::limit("site trust selection population"));
+    super::images::check_recipes(config)?;
+    super::admit_configuration_counts(config, limits)?;
+    if config.languages.is_empty() {
+        return Err(invalid("declare at least one site language"));
     }
     let url = base_url(&config.site.base_url)?;
     let base = url.as_str().trim_end_matches('/').to_owned();
@@ -183,8 +177,21 @@ pub(super) fn routes(
     }
     let mut ids = BTreeMap::<&str, BTreeSet<&str>>::new();
     let mut homes = BTreeMap::<&str, usize>::new();
-    let mut routes = Vec::new();
-    for page in &config.pages {
+    let mut routes = Vec::with_capacity(config.pages.len());
+    let mut route_storage = 0u64;
+    let mut pages: Vec<_> = config.pages.iter().collect();
+    // Stable sort leaves unnumbered pages in author order within each language.
+    pages.sort_by_key(|page| {
+        (
+            config
+                .languages
+                .iter()
+                .position(|l| l.code == page.language),
+            page.order.is_none(),
+            page.order.map(|order| (order, &page.translation_id)),
+        )
+    });
+    for page in pages {
         if !regen_core::valid_id(&page.translation_id) || !codes.contains(page.language.as_str()) {
             return Err(invalid("invalid translation identity or undefined locale"));
         }
@@ -250,7 +257,7 @@ pub(super) fn routes(
             config,
             &format!("{}{file}", directory.trim_start_matches('/')),
         );
-        routes.push(Route {
+        let route = Route {
             translation_id: page.translation_id.clone(),
             language: page.language.clone(),
             canonical: format!("{base}{route}"),
@@ -263,7 +270,32 @@ pub(super) fn routes(
             route,
             destination,
             media_type,
-        });
+        };
+        let strings = [
+            &route.translation_id,
+            &route.language,
+            &route.canonical,
+            &route.url,
+            &route.route,
+            &route.destination,
+            &route.media_type,
+        ]
+        .into_iter()
+        .map(|s| s.capacity() as u64)
+        .sum();
+        route_storage = route_storage.saturating_add(site_accounting::route_charge(
+            size_of::<Route>() as u64,
+            strings,
+        ));
+        let allowed = site_accounting::route_share(limits);
+        if route_storage > allowed {
+            return Err(Error::limit(format!(
+                "site route metadata retains {route_storage} bytes; the budget allows {allowed} bytes; shorten route paths or split the site; {}",
+                regen_core::capacity::admitting(limits, |l| route_storage
+                    <= site_accounting::route_share(l)),
+            )));
+        }
+        routes.push(route);
     }
     let expected = ids
         .get(config.site.default_language.as_str())
@@ -275,15 +307,6 @@ pub(super) fn routes(
             ));
         }
     }
-    // Language author order, then stable translation identity, not input page order.
-    routes.sort_by(|a, b| {
-        config
-            .languages
-            .iter()
-            .position(|l| l.code == a.language)
-            .cmp(&config.languages.iter().position(|l| l.code == b.language))
-            .then(a.translation_id.cmp(&b.translation_id))
-    });
     Ok((
         base,
         selected_serving.map(|url| url.as_str().trim_end_matches('/').to_owned()),

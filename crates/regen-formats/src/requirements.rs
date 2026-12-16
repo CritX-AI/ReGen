@@ -104,6 +104,136 @@ fn scoped<'a>(profile: Profile, context: &Context<'a>) -> Context<'a> {
         *context
     }
 }
+/// The view the input check of a plain conversion built ([`check`]), held in the run's [`crate::Handoff`] until
+/// the conversion of the same artifact takes it ([`validated`]): the artifact is read into one view, which is
+/// validated and converted. It is dropped with the run's slot at the latest.
+pub(crate) struct Validated {
+    profile: Profile,
+    artifact: String,
+    resources: [Option<Vec<u8>>; 3],
+    limits: Vec<u8>,
+    view: Option<view::View>,
+}
+impl Drop for Validated {
+    fn drop(&mut self) {
+        #[cfg(debug_assertions)]
+        KEPT.set(KEPT.get() - 1);
+    }
+}
+#[cfg(debug_assertions)]
+std::thread_local! {
+    static KEPT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static HANDED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+/// Test support, absent from release builds: the validated views alive on this thread now.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+#[must_use]
+pub fn kept_views() -> u64 {
+    KEPT.get()
+}
+/// Test support, absent from release builds: the validated views a conversion on this thread has taken so far.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+#[must_use]
+pub fn handed_views() -> u64 {
+    HANDED.get()
+}
+/// What a view read under `context` and `limits` depends on beside the artifact: the three resources and the limits.
+fn resources<'c>(context: &Context<'c>) -> [Option<&'c [u8]>; 3] {
+    [context.needs_configuration, context.mapping, context.loss]
+}
+fn limits_key(limits: &Limits) -> Vec<u8> {
+    serde_json::to_vec(limits).unwrap_or_default()
+}
+/// Check an artifact of a requirements profile as a plain conversion does ([`crate::check`]): it is read into its
+/// view, which accepts and refuses exactly what [`to_view`] does. Where the context hands on ([`crate::Handed`]),
+/// the view is left in the run's slot until the conversion of the same artifact under the same resources and
+/// limits takes it, or the next check replaces it.
+///
+/// # Errors
+///
+/// As [`to_view`]: the profile is not installed, the artifact is malformed, or one of the reader's limits is exceeded.
+pub fn check(
+    profile: Profile,
+    bytes: &[u8],
+    context: &Context<'_>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<()> {
+    if let Some(handed) = context.handoff {
+        handed.slot.kept.replace(None);
+    }
+    let view = to_view(profile, bytes, context, limits, cancel)?;
+    // `rst` is `rst-needs` read without a configuration: one view under the resources it reads.
+    let (profile, context) = (
+        if profile == Profile::Rst {
+            Profile::RstNeeds
+        } else {
+            profile
+        },
+        &scoped(profile, context),
+    );
+    // A conversion that records what it excludes reads its source itself.
+    if context.excluded.is_none() {
+        keep(profile, bytes, context, limits, view);
+    }
+    Ok(())
+}
+/// Leave `view` of the artifact `context` hands on in the run's slot, replacing what it held; nothing without a slot.
+fn keep(profile: Profile, bytes: &[u8], context: &Context<'_>, limits: &Limits, view: view::View) {
+    let Some(handed) = context.handoff.filter(|h| h.matches(bytes)) else {
+        return;
+    };
+    #[cfg(debug_assertions)]
+    KEPT.set(KEPT.get() + 1);
+    handed.slot.kept.replace(Some(Validated {
+        profile,
+        artifact: handed.digest().into_owned(),
+        resources: resources(context).map(|resource| resource.map(<[u8]>::to_vec)),
+        limits: limits_key(limits),
+        view: Some(view),
+    }));
+}
+/// The view [`check`] built of the same artifact, read under the same resources and limits, if the run's slot still
+/// holds it. Taking it releases it, whether it is the one asked for or not.
+pub(crate) fn validated(
+    profile: Profile,
+    bytes: &[u8],
+    context: &Context<'_>,
+    limits: &Limits,
+) -> Option<view::View> {
+    // Consume even a mismatched slot so the old view cannot outlive this attempt.
+    let handed = context.handoff?;
+    let mut kept = handed.slot.kept.take()?;
+    let taken = context.excluded.is_none()
+        && kept.profile == profile
+        && handed.matches(bytes)
+        && kept.artifact == handed.digest()
+        && kept
+            .resources
+            .iter()
+            .map(Option::as_deref)
+            .eq(resources(context))
+        && kept.limits == limits_key(limits);
+    if !taken {
+        return None;
+    }
+    #[cfg(debug_assertions)]
+    HANDED.set(HANDED.get() + 1);
+    kept.view.take()
+}
+impl crate::Handed<'_> {
+    fn matches(self, bytes: &[u8]) -> bool {
+        std::ptr::eq(self.bytes, bytes) || self.bytes == bytes
+    }
+    fn digest(&self) -> std::borrow::Cow<'_, str> {
+        self.verified.map_or_else(
+            || std::borrow::Cow::Owned(regen_core::sha256(self.bytes)),
+            std::borrow::Cow::Borrowed,
+        )
+    }
+}
 /// Read an artifact of a requirements profile into the view.
 pub fn to_view(
     profile: Profile,
@@ -227,4 +357,50 @@ pub fn tables() -> Vec<&'static crate::rules::Adapter> {
     all.extend_from_slice(crate::sysml_json::SysmlJson::tables());
     all.extend_from_slice(convert::tables());
     all
+}
+
+#[cfg(all(test, debug_assertions))]
+mod handoff_tests {
+    use super::*;
+
+    /// What a check leaves in the run's slot is taken once by the conversion of the same artifact under the same
+    /// limits; a conversion of another artifact releases it without taking it, and nothing stays held.
+    #[test]
+    fn a_kept_view_is_handed_on_once_and_released() {
+        let limits = crate::source::RunPath::Plain.limits(&Limits::bounded());
+        let slot = crate::Handoff::default();
+        let handed = |bytes| Context {
+            handoff: Some(slot.bind(bytes)),
+            ..Context::default()
+        };
+        let (kept, taken) = (kept_views(), handed_views());
+        keep(
+            Profile::Reqif,
+            b"a",
+            &Context::default(),
+            &limits,
+            view::View::default(),
+        );
+        assert_eq!(kept_views(), kept);
+        keep(
+            Profile::Reqif,
+            b"a",
+            &handed(b"a"),
+            &limits,
+            view::View::default(),
+        );
+        assert_eq!(kept_views(), kept + 1);
+        assert!(validated(Profile::Reqif, b"a", &handed(b"a"), &limits).is_some());
+        assert_eq!((kept_views(), handed_views()), (kept, taken + 1));
+        keep(
+            Profile::Reqif,
+            b"a",
+            &handed(b"a"),
+            &limits,
+            view::View::default(),
+        );
+        assert!(validated(Profile::Reqif, b"b", &handed(b"a"), &limits).is_none());
+        assert!(validated(Profile::Reqif, b"a", &handed(b"a"), &limits).is_none());
+        assert_eq!((kept_views(), handed_views()), (kept, taken + 1));
+    }
 }

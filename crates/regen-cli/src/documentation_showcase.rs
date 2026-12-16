@@ -14,6 +14,86 @@ pub(super) struct Case {
     // External payloads move into the ordinary native asset closure once.
     captures: BTreeMap<String, Vec<u8>>,
 }
+const PROJECT_RECORD: &str = "examples/documentation/showcase/projects.json";
+
+fn verify_project(
+    root: &InputRoot<'_>,
+    project: &str,
+    model: &[u8],
+    limits: &Limits,
+) -> Result<()> {
+    let stale = |why: &str| {
+        Error::invalid(
+            "docs_showcase",
+            format!(
+                "{project}: {why}; restore the measured inputs or run scripts/record_guide_cases.py --binary REGEN"
+            ),
+        )
+    };
+    let raw = root
+        .capture(PROJECT_RECORD, limits.control_bytes)
+        .map_err(|e| stale(&e.to_string()))?;
+    regen_formats::json::Document::parse(&raw, limits)?;
+    let record: Value = serde_json::from_slice(&raw).map_err(|e| stale(&e.to_string()))?;
+    if record["format"] != "regen.documentation-project-cases/1"
+        || record["regen_version"] != env!("CARGO_PKG_VERSION")
+        || !record["executable_sha256"]
+            .as_str()
+            .is_some_and(regen_core::valid_digest)
+    {
+        return Err(stale("wrong recording version or executable binding"));
+    }
+    let case = &record["cases"][project];
+    if case["model_sha256"] != sha256(model) {
+        return Err(stale("the showcase differs from its measured model"));
+    }
+    let (parent, names): (&str, &[&str]) = match project {
+        "report-mapping" => (project, &["diagnostics.jsonl", "clippy-jsonl.toml"]),
+        "specification" => (project, &["entries.md"]),
+        "transformations/showcases/csv" => (
+            "transformations",
+            &["inputs/test-records.csv", "expected/test-records.jsonl"],
+        ),
+        "transformations/showcases/html" => (
+            "transformations",
+            &["inputs/article.md", "expected/article.html"],
+        ),
+        "transformations/showcases/xml" => (
+            "transformations",
+            &[
+                "inputs/note.xml",
+                "expected/note-tree.json",
+                "expected/note.xml",
+            ],
+        ),
+        "transformations/inputs/requirements/projects/satellite"
+        | "transformations/inputs/requirements/projects/medical" => (
+            project,
+            &[
+                "records.json",
+                "records-mapping.json",
+                "mapping.json",
+                "loss.json",
+                "ubproject.toml",
+            ],
+        ),
+        _ => return Err(stale("unknown project")),
+    };
+    let pins = case["inputs"]
+        .as_object()
+        .filter(|pins| pins.len() == names.len())
+        .ok_or_else(|| stale("incomplete input bindings"))?;
+    for name in names {
+        let path = format!("examples/{parent}/{name}");
+        let input = root
+            .capture(&path, Ceilings::of(limits).attachment)
+            .map_err(|e| stale(&format!("{path}: {e}")))?;
+        if pins.get(&path).and_then(Value::as_str) != Some(&sha256(&input)) {
+            return Err(stale(&format!("input changed: {path}")));
+        }
+    }
+    Ok(())
+}
 impl Case {
     fn project(
         root: &InputRoot<'_>,
@@ -22,7 +102,15 @@ impl Case {
         limits: &Limits,
     ) -> Result<Self> {
         let base = format!("examples/{project}");
-        let bytes = root.capture(&format!("{base}/showcase.json"), limits.control_bytes)?;
+        let bytes = root
+            .capture(&format!("{base}/showcase.json"), limits.control_bytes)
+            .map_err(|e| {
+                Error::new(
+                    e.disposition,
+                    e.code,
+                    format!("{project}: restore showcase.json or regenerate the example: {e}"),
+                )
+            })?;
         regen_formats::json::Document::parse(&bytes, limits)?;
         let mut model: Value = serde_json::from_slice(&bytes)
             .map_err(|e| Error::invalid("docs_showcase", e.to_string()))?;
@@ -48,7 +136,10 @@ impl Case {
                     format!("{project}: choose a retained file outside excluded paths"),
                 ));
             }
-            let bytes = root.capture(&full_path, Ceilings::of(limits).attachment)?;
+            let bytes = root.capture(&full_path, Ceilings::of(limits).attachment).map_err(|mut error| {
+                error.message = format!("{project}: {path}: {}; restore the measured download or regenerate the example", error.message);
+                error
+            })?;
             if !regen_core::valid_id(id)
                 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
                 || item["sha256"] != sha256(&bytes)
@@ -67,6 +158,7 @@ impl Case {
                 .get_mut("href")
                 .ok_or_else(|| Error::missing("project artifact path"))? = destination;
         }
+        verify_project(root, project, &bytes, limits)?;
         Ok(Self { model, captures })
     }
     fn capture(mut model: Value) -> Result<Self> {
@@ -551,57 +643,175 @@ pub(super) fn produce(
     excluded: &[String],
     limits: &Limits,
 ) -> Result<Case> {
+    let project = |directory: &str| Case::project(root, directory, excluded, limits);
     match producer {
-        "specification-to-model" => {
-            return Case::project(
-                root,
-                "transformations/inputs/requirements/projects/medical",
-                excluded,
-                limits,
-            );
-        }
-        "supplier-export" => {
-            return Case::project(
-                root,
-                "transformations/inputs/requirements/projects/satellite",
-                excluded,
-                limits,
-            );
-        }
-        "csv-round-trip" => {
-            return Case::project(root, "transformations/showcases/csv", excluded, limits);
-        }
-        "xml-round-trip" => {
-            return Case::project(root, "transformations/showcases/xml", excluded, limits);
-        }
-        "markdown-round-trip" => {
-            return Case::project(root, "transformations/showcases/html", excluded, limits);
-        }
-        "mapped-findings" => return Case::project(root, "report-mapping", excluded, limits),
-        "specification-import" => return Case::project(root, "specification", excluded, limits),
-        "document-engine" => (),
-        _ => return Err(Error::invalid("docs_showcase", "unknown closed producer")),
+        "specification-to-model" => project("transformations/inputs/requirements/projects/medical"),
+        "supplier-export" => project("transformations/inputs/requirements/projects/satellite"),
+        "csv-round-trip" => project("transformations/showcases/csv"),
+        "xml-round-trip" => project("transformations/showcases/xml"),
+        "markdown-round-trip" => project("transformations/showcases/html"),
+        "mapped-findings" => project("report-mapping"),
+        "specification-import" => project("specification"),
+        "document-engine" => Case::recorded(root, limits),
+        _ => Err(Error::invalid("docs_showcase", "unknown closed producer")),
     }
-    let source = root.capture(
-        "examples/documentation/showcase/deployment.json",
-        Ceilings::of(limits).attachment,
-    )?;
-    let template = root.capture(
-        "examples/documentation/showcase/report.html",
-        Ceilings::of(limits).attachment,
-    )?;
-    let summary = root.capture(
-        "examples/documentation/showcase/summary.html",
-        Ceilings::of(limits).attachment,
-    )?;
-    let policy_bytes = root.capture(
-        "examples/documentation/showcase/render-policy.json",
-        Ceilings::of(limits).attachment,
-    )?;
-    let rejected_input = root.capture(
-        "examples/transformations/inputs/null.json",
-        Ceilings::of(limits).attachment,
-    )?;
+}
+
+/// Where the document-engine case is kept, beside the inputs it measured.
+pub(super) const CASE_RECORD: &str = "examples/documentation/showcase/document-engine.json";
+/// Where its captured records are kept, one file each, bound by digest in the case.
+pub(super) const CASE_CAPTURES: &str = "examples/documentation/showcase/document-engine";
+/// Format of the kept case.
+const CASE_FORMAT: &str = "regen.documentation-showcase-case/1";
+/// The example's input documents, bound by digest in its record, as the other
+/// kept cases bind theirs. The code that measures them is bound by the version.
+pub(super) const CASE_INPUTS: [&str; 5] = [
+    "examples/documentation/showcase/deployment.json",
+    "examples/documentation/showcase/report.html",
+    "examples/documentation/showcase/summary.html",
+    "examples/documentation/showcase/render-policy.json",
+    "examples/transformations/inputs/null.json",
+];
+/// A kept case and its captured records, as the record job writes them.
+pub(super) type Kept = (Vec<u8>, Vec<(String, Vec<u8>)>);
+/// The command that measures the case again.
+const CASE_JOB: &str = "regen documentation --record-showcase SOURCE_ROOT";
+
+impl Case {
+    /// The kept document-engine case: refused by name when it is missing, was
+    /// measured by another ReGen version, or any file it read has changed since.
+    fn recorded(root: &InputRoot<'_>, limits: &Limits) -> Result<Self> {
+        let stale = |why: String| {
+            Error::invalid(
+                "docs_showcase",
+                format!(
+                    "the document-engine showcase {CASE_RECORD} {why}; measure it again with `{CASE_JOB}`"
+                ),
+            )
+        };
+        let bytes = root
+            .capture(CASE_RECORD, Ceilings::of(limits).attachment)
+            .map_err(|error| stale(format!("cannot be read ({error})")))?;
+        regen_formats::json::Document::parse(&bytes, limits)?;
+        let record: Value = serde_json::from_slice(&bytes)
+            .map_err(|e| stale(format!("is not a case record ({e})")))?;
+        let field = |name: &str| record.get(name).unwrap_or(&Value::Null);
+        if field("format") != CASE_FORMAT || field("producer") != "document-engine" {
+            return Err(stale(format!("is not a {CASE_FORMAT} record")));
+        }
+        if field("regen_version") != env!("CARGO_PKG_VERSION") {
+            return Err(stale(format!(
+                "was measured by ReGen {}, not {}",
+                field("regen_version"),
+                env!("CARGO_PKG_VERSION")
+            )));
+        }
+        let inputs = field("inputs")
+            .as_array()
+            .ok_or_else(|| stale("names no inputs".into()))?;
+        if inputs.len() != CASE_INPUTS.len()
+            || inputs
+                .iter()
+                .zip(CASE_INPUTS)
+                .any(|(row, path)| row.get("path").is_none_or(|p| p != path))
+        {
+            return Err(stale(format!(
+                "does not bind exactly {}",
+                CASE_INPUTS.join(", ")
+            )));
+        }
+        for row in inputs {
+            let path = row.get("path").and_then(Value::as_str).unwrap_or_default();
+            let current = root
+                .capture(path, Ceilings::of(limits).attachment)
+                .map_err(|error| stale(format!("misses {path} ({error})")))?;
+            if row.get("sha256").is_none_or(|d| d != &sha256(&current))
+                || row.get("bytes").is_none_or(|n| n != current.len())
+            {
+                return Err(stale(format!(
+                    "is stale: {path} changed since it was measured"
+                )));
+            }
+        }
+        let mut captures = BTreeMap::new();
+        for (id, row) in field("captures")
+            .as_object()
+            .ok_or_else(|| stale("has no captures".into()))?
+        {
+            let path = format!("{CASE_CAPTURES}/{id}.txt");
+            if !regen_core::valid_id(id) || row.get("path").is_none_or(|p| p != path.as_str()) {
+                return Err(stale(format!("names an unexpected capture {id}")));
+            }
+            let bytes = root
+                .capture(&path, Ceilings::of(limits).attachment)
+                .map_err(|error| stale(format!("misses {path} ({error})")))?;
+            if row.get("sha256").is_none_or(|d| d != &sha256(&bytes))
+                || row.get("bytes").is_none_or(|n| n != bytes.len())
+            {
+                return Err(stale(format!("does not match {path}")));
+            }
+            captures.insert(id.clone(), bytes);
+        }
+        let model = field("model").clone();
+        if !model.is_object() {
+            return Err(stale("has no showcase".into()));
+        }
+        Ok(Self { model, captures })
+    }
+}
+
+/// Measure the document-engine case and encode it as its kept record, with
+/// the digest of every file it read. The explicit job that keeps the guide's
+/// figures as inputs; a guide build only reads the record.
+pub(super) fn record(root: &InputRoot<'_>, limits: &Limits) -> Result<Kept> {
+    let mut inputs = Vec::with_capacity(CASE_INPUTS.len());
+    let case = measure_inputs(limits, |path| {
+        let bytes = root
+            .capture(path, Ceilings::of(limits).attachment)
+            .map_err(|error| {
+                Error::new(
+                    error.disposition,
+                    error.code,
+                    format!(
+                        "document-engine: {path}: {error}; restore the input and run `{CASE_JOB}`"
+                    ),
+                )
+            })?;
+        inputs.push(json!({"path":path,"bytes":bytes.len(),"sha256":sha256(&bytes)}));
+        Ok(bytes)
+    })?;
+    let mut files = Vec::new();
+    let mut captures = serde_json::Map::new();
+    for (id, bytes) in case.captures {
+        let path = format!("{CASE_CAPTURES}/{id}.txt");
+        captures.insert(
+            id,
+            json!({"path":path,"bytes":bytes.len(),"sha256":sha256(&bytes)}),
+        );
+        files.push((path, bytes));
+    }
+    let mut bytes = serde_json::to_vec(&json!({"format":CASE_FORMAT,"producer":"document-engine",
+        "regen_version":env!("CARGO_PKG_VERSION"),"inputs":inputs,"captures":captures,"model":case.model}))
+    .map_err(|e| Error::invalid("docs_showcase", e.to_string()))?;
+    bytes.push(b'\n');
+    Ok((bytes, files))
+}
+
+/// The document-engine case as the producer computes it from its inputs.
+#[cfg(test)]
+pub(super) fn measure_case(root: &InputRoot<'_>, limits: &Limits) -> Result<Case> {
+    measure_inputs(limits, |path| {
+        root.capture(path, Ceilings::of(limits).attachment)
+    })
+}
+
+fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>) -> Result<Case> {
+    let [source, template, summary, policy, rejected] = CASE_INPUTS;
+    let source = read(source)?;
+    let template = read(template)?;
+    let summary = read(summary)?;
+    let policy_bytes = read(policy)?;
+    let rejected_input = read(rejected)?;
     let mut artifacts = vec![artifact(
         "input",
         "Original JSON",
@@ -1095,31 +1305,7 @@ pub(super) fn produce(
         "application/json",
         &policy_bytes,
     )?);
-    for (id, label, path) in [
-        (
-            "producer-source",
-            "Documentation producer source",
-            "crates/regen-cli/src/documentation_showcase.rs",
-        ),
-        (
-            "conversion-source",
-            "Conversion and check source",
-            "crates/regen-cli/src/format_cli.rs",
-        ),
-        (
-            "landing-source",
-            "Native landing composition source",
-            "crates/regen-cli/src/documentation_landing.rs",
-        ),
-    ] {
-        artifacts.push(artifact(
-            id,
-            label,
-            "source",
-            "text/plain",
-            &root.capture(path, Ceilings::of(limits).attachment)?,
-        )?);
-    }
+    // The producer's own sources are bound by digest in the kept record, not embedded.
     // Each check restates the metrics record of its transformation; nothing else is claimed. The row counts
     // scalar values, the one unit every measured row shares. Each summary is one sentence.
     let (loss, rules) = (
@@ -1464,7 +1650,7 @@ pub(super) fn produce(
     )?);
     // Relations sharing a target and a label are one transformation; its check sits on the first.
     Case::capture(json!({"format":"regen.static-showcase/1","title":TITLE,
-    "summary":"A JSON document is formatted, converted to TOML, rebuilt as JSON and rendered as a report. Each step counts the values it carried and says whether it can be reversed, and every value can be followed through the chain. Two cases show something not coming through: a null that TOML refuses, and one value the report template leaves out.",
+    "summary":"Follow each value from JSON to TOML and back, then see which values reach the HTML report. The examples show where TOML refuses JSON null and which value the template omits. For each completed transformation, see which values it carried and whether it can be reversed. Explore traceability and coverage in detail, optionally in fullscreen view.",
     "artifacts":artifacts,"views":drill,"explore":{"trace":"element-trace","metrics":"metrics"},"relations":[
         {"from":"input","to":"formatted","label":"Format","check":format_check},
         {"from":"formatted","to":"forward-result","label":"Convert","check":convert},

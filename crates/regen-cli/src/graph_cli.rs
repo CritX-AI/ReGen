@@ -161,10 +161,7 @@ mod enabled {
         implementation: &Value,
         limits: &Limits,
     ) -> Result<Vec<u8>> {
-        let common = binding(
-            "urn:regen:contract:common:1",
-            regen_core::COMMON_SCHEMA_BYTES,
-        )?;
+        let common = regen_core::CommonContract::V2.binding()?;
         let config_profile = binding(graph::CONFIG_ID, graph::CONFIG_SCHEMA)?;
         let source = controls.add(
             "graph-source",
@@ -296,7 +293,7 @@ mod enabled {
             if error.disposition != Disposition::LimitExceeded {
                 return error;
             }
-            let larger = regen_core::capacity::SiteCapacity::ALL
+            let larger = regen_core::capacity::SiteCapacity::SELECTABLE
                 .into_iter()
                 .map(|capacity| (capacity, graph::product_maximum(&capacity.limits())))
                 .find(|(_, bytes)| *bytes > maximum);

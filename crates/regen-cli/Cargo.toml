@@ -6,11 +6,12 @@ rust-version.workspace = true
 license = "Apache-2.0 AND OFL-1.1"
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://regen.critx.ai/guide/regen-cli/"
 readme = "README.md"
 include = ["src", "starters", "contracts", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 keywords = ["document", "transformation", "conversion", "traceability"]
 categories = ["command-line-utilities", "text-processing"]
-description = "Document transformation engine with byte-bound native outputs and traces"
+description = "The `regen` command-line program; install this crate to use ReGen"
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/regen-{ version }-{ target }{ archive-suffix }"
@@ -25,8 +26,13 @@ pkg-fmt = "zip"
 name = "regen"
 path = "src/main.rs"
 
+[[test]]
+name = "site_images"
+harness = false
+required-features = ["site"]
+
 [features]
-default = ["site", "watch-http", "documentation", "yaml", "toml", "jsonl", "mcp", "imports"]
+default = ["site", "scss", "watch-http", "documentation", "yaml", "toml", "jsonl", "mcp", "imports", "evidence-zip"]
 executable = ["regen-build/executable"]
 jsonl = ["regen-formats/jsonl"]
 csv = ["jsonl", "regen-formats/csv"]
@@ -37,15 +43,18 @@ markdown = ["regen-formats/markdown"]
 html-convert = ["markdown", "regen-render/html-convert", "regen-formats/html-convert"]
 frontmatter = ["regen-formats/frontmatter"]
 xml = ["regen-formats/xml"]
+sql = ["dep:regen-db", "regen-db/sql-pg", "regen-db/sql-sqlite", "regen-formats/sql", "toml", "dep:toml"]
 xhtml = ["xml", "regen-formats/xhtml"]
 # The requirements formats. Not in the default build.
 reqif = ["regen-formats/reqif"]
 rst = ["regen-formats/rst"]
 sysml = ["regen-formats/sysml"]
 sysml-json = ["sysml", "regen-formats/sysml-json"]
-site = ["dep:regen-render", "regen-render/site"]
+site = ["dep:regen-render", "regen-render/site", "regen-build/executable", "dep:regen-state"]
+scss = ["site", "regen-render/scss"]
 graph = ["dep:regen-render", "regen-render/graph"]
 diagram = ["dep:regen-render", "regen-render/diagram"]
+diagram-png = ["diagram", "regen-render/diagram-png"]
 watch = ["site", "regen-dev/refresh"]
 watch-http = ["watch", "regen-dev/http", "regen-dev/inspection", "dep:tokio"]
 # Syntax classes for fenced code in known languages, with their shared token stylesheet.
@@ -56,16 +65,21 @@ documentation = ["site", "diagram", "toml", "highlight", "fonts", "regen-render/
 # `regen mcp`: the operations of `regen capabilities` as Model Context Protocol tools on stdin and stdout.
 # In the default build and the packaged `selected` profile; it selects no dependency.
 mcp = []
+# Complete run records (`--evidence complete` and the record commands): the ZIP writer, the reader
+# that opens a record and link-safe extraction. The summary level needs none of it and is in every build.
+evidence-zip = ["regen-core/evidence-zip"]
 imports = ["dep:ctrlc", "markdown", "toml", "yaml", "jsonl", "regen-formats/requirement-set", "regen-formats/report-map"]
 
 [dependencies]
 ctrlc = { version = "3.5", optional = true }
 regen-core.workspace = true
+regen-db = { workspace = true, optional = true }
 regen-formats = { workspace = true, features = ["json"] }
 regen-build = { workspace = true, features = ["json"] }
 serde_json.workspace = true
 serde.workspace = true
 regen-render = { workspace = true, optional = true }
+regen-state = { workspace = true, features = ["browser-host"], optional = true }
 regen-dev = { workspace = true, features = ["editor"] }
 tokio = { version = "=1.54.1", optional = true, default-features = false, features = ["rt", "net", "time"] }
 pulldown-cmark = { workspace = true, optional = true }

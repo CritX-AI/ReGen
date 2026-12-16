@@ -80,9 +80,7 @@ export class InvocationTransport {
     this.bodies = new Map(); this.expected = new Map(); this.credits = new Map(); this.creditWait = new Map();
     this.inputBytes = 0; this.outputBytes = 0; this.streamCount = 0; this.active = 0; this.done = false;
     need(invocation.inputs.length <= wire.limits.artifacts && invocation.resources.resources.length <= wire.limits.resources, 'inventory_count', 'limit_exceeded');
-    const all = [...invocation.inputs, invocation.operation.config.artifact, ...invocation.resources.resources.map(r => r.artifact)];
-    need(all.length <= wire.limits.artifacts + wire.limits.resources + 1, 'artifact_count', 'limit_exceeded');
-    for (const artifact of all) {
+    const expect = artifact => {
       const prior = this.expected.get(artifact.id);
       need(!prior || sameArtifact(prior, artifact), 'conflicting_artifact');
       if (!prior) {
@@ -90,7 +88,10 @@ export class InvocationTransport {
         need(this.inputBytes <= Math.min(wire.limits.input_resource_bytes, Math.floor(wire.limits.memory_bytes / 128)), 'retained_input_bound', 'limit_exceeded');
         this.expected.set(artifact.id, artifact);
       }
-    }
+    };
+    for (const artifact of invocation.inputs) expect(artifact);
+    expect(invocation.operation.config.artifact);
+    for (const resource of invocation.resources.resources) expect(resource.artifact);
     this.inputReady = new Promise((resolve, reject) => { this.resolveInput = resolve; this.rejectInput = reject; });
     this.inputReady.catch(() => {});
     this.abort.signal.addEventListener('abort', () => {
@@ -121,7 +122,7 @@ export class InvocationTransport {
           need(++this.streamCount <= this.wire.limits.streams && ++this.active <= this.wire.limits.open_streams, 'input_stream_count', 'limit_exceeded');
           const artifact = m.content.artifact, expected = this.expected.get(artifact?.id);
           need(['input', 'resource'].includes(m.content.direction) && expected && sameArtifact(expected, artifact) && !this.bodies.has(artifact.id), 'input_artifact', 'protocol_error');
-          need(![...this.streams.values()].some(s => s.artifact.id === artifact.id), 'duplicate_input', 'protocol_error');
+          for (const other of this.streams.values()) need(other.artifact.id !== artifact.id, 'duplicate_input', 'protocol_error');
           const stream = { artifact, body: Buffer.alloc(artifact.bytes), offset: 0, credit: 0, hash: createHash('sha256'), ended: false };
           this.streams.set(m.stream_id, stream); await this.grant(m.stream_id, stream); continue;
         }

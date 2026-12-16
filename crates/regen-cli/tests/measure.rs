@@ -67,6 +67,64 @@ impl Directory {
         found.sort();
         found
     }
+    /// Convert `input` into a directory of its own and return the file the conversion installs, by its name.
+    fn convert_file(&self, from: &str, to: &str, input: &str, scratch: &str) -> (String, Vec<u8>) {
+        let options: Vec<&str> = if from == to {
+            vec!["--format", from, "--input", input, "--output", scratch]
+        } else {
+            vec![
+                "--from", from, "--to", to, "--input", input, "--output", scratch,
+            ]
+        };
+        let command = if from == to { "normalize" } else { "convert" };
+        let result = success(self.run(command, &[&options[..], &["--json"]].concat()));
+        let destination = result
+            .pointer("/destinations/0/relative_path")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        assert!(!destination.is_empty(), "{result}");
+        let bytes = self.read(&format!("{scratch}/{destination}"));
+        assert!(fs::remove_dir_all(self.0.join(scratch)).is_ok());
+        (destination, bytes)
+    }
+    /// Place the file a conversion writes for `input` at `path`: a measurement delivers its metrics, and the
+    /// converted file is `regen convert`'s (or `normalize`'s) to install.
+    fn converted(&self, from: &str, to: &str, input: &str, path: &str) {
+        let (_, bytes) = self.convert_file(
+            from,
+            to,
+            input,
+            &format!("{}.converted", path.replace('/', "-")),
+        );
+        if let Some(parent) = std::path::Path::new(path).parent() {
+            assert!(fs::create_dir_all(self.0.join(parent)).is_ok());
+        }
+        self.write(path, &bytes);
+    }
+    /// Convert `input` into `directory` as `regen convert` (or `normalize`) installs it there.
+    #[cfg(any(feature = "xhtml", feature = "html-convert"))]
+    fn convert_into(&self, from: &str, to: &str, input: &str, directory: &str) {
+        let (destination, bytes) = self.convert_file(
+            from,
+            to,
+            input,
+            &format!("{}.converted", directory.replace('/', "-")),
+        );
+        self.write(&format!("{directory}/{destination}"), &bytes);
+    }
+    /// The expanded rows of a format record a complete run record retains, as `regen evidence read --expand`
+    /// writes them.
+    #[cfg(feature = "xhtml")]
+    fn expanded(&self, record: &str, member: &str) -> Value {
+        let output = self.run("evidence", &["read", record, member, "--expand"]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap_or_default()
+    }
     /// The first step of the landing chain needs only JSON.
     fn format_landing(&self) {
         self.write(
@@ -91,6 +149,7 @@ impl Directory {
                 "--json",
             ],
         ));
+        self.converted("json", "json", "input.json", "format/result.json");
     }
     #[cfg(feature = "toml")]
     fn landing(&self) {
@@ -111,6 +170,13 @@ impl Directory {
                 "--json",
             ],
         ));
+        self.converted("json", "toml", "format/result.json", "convert/result.toml");
+        self.converted(
+            "toml",
+            "json",
+            "convert/result.toml",
+            "convert/inverse/result.json",
+        );
     }
 }
 impl Drop for Directory {
@@ -183,7 +249,8 @@ const LAWS: [&str; 5] = [
 fn equals_fixture(found: &Value, wanted: &Value, absent: &[&str]) {
     for metric in wanted["metrics"].as_array().unwrap() {
         let id = metric["id"].as_str().unwrap();
-        if absent.contains(&id) {
+        // A 2.1 product leaves the retained size of the records it was computed from to the run's record.
+        if absent.contains(&id) || id == "size.record_bytes" {
             assert!(
                 found["metrics"]
                     .as_array()
@@ -287,28 +354,25 @@ fn equals_fixture(found: &Value, wanted: &Value, absent: &[&str]) {
             .count(),
         caveats.len()
     );
-    // The retained records have the fixture's sizes, and the dispositions record its digest. Decision: the provenance
-    // record names the package digest of the executable that ran, so its digest is bound to this build.
-    for evidence in found["evidence"].as_array().unwrap() {
-        let retained = named(
-            &wanted["evidence"],
-            "role",
-            evidence["role"].as_str().unwrap(),
-        );
-        assert_eq!(evidence["bytes"], retained["bytes"], "{}", evidence["role"]);
-        if evidence["role"] == "dispositions" {
-            assert_eq!(evidence["sha256"], retained["sha256"]);
-        }
-    }
+    // Decision (2.1): the product is regen.transformation-metrics/2. The records the numbers were computed from, their
+    // retained size and the executable that ran are the run's metadata, kept in a complete run record, not in the
+    // product: the fixture's evidence entries and implementation have no counterpart here.
     assert_eq!(
-        (
-            found["implementation"]["adapter_id"].clone(),
-            found["implementation"]["version"].clone()
-        ),
-        (
-            wanted["implementation"]["adapter_id"].clone(),
-            wanted["implementation"]["version"].clone()
-        )
+        found.get("format"),
+        Some(&json!("regen.transformation-metrics/2"))
+    );
+    assert!(found.get("implementation").is_none());
+    let evidence = found.get("evidence").and_then(Value::as_array);
+    assert!(
+        evidence.is_some_and(|listed| listed.iter().all(|entry| {
+            !["dispositions", "provenance", "inventory"].contains(
+                &entry
+                    .get("role")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            )
+        })),
+        "{evidence:?}"
     );
 }
 
@@ -329,15 +393,10 @@ fn the_landing_normalization_equals_the_fixture() {
     let format = directory.json("format/regen-metrics.json");
     holds(&format);
     equals_fixture(&format, named(&landing["records"], "id", "format"), &[]);
+    // The measurement installs its product alone; the converted file is `normalize`'s (placed here by the test).
     assert_eq!(
         directory.files("format"),
-        [
-            "format-dispositions.json",
-            "format-inventory.json",
-            "format-provenance.json",
-            "regen-metrics.json",
-            "result.json"
-        ]
+        ["regen-metrics.json", "result.json"]
     );
 }
 #[cfg(feature = "toml")]
@@ -370,12 +429,6 @@ fn the_landing_conversions_equal_the_fixtures() {
     assert_eq!(
         directory.files("convert"),
         [
-            "format-dispositions.json",
-            "format-inventory.json",
-            "format-provenance.json",
-            "inverse/format-dispositions.json",
-            "inverse/format-inventory.json",
-            "inverse/format-provenance.json",
             "inverse/result.json",
             "regen-metrics.json",
             "regen-trace.json",
@@ -489,7 +542,7 @@ fn the_landing_conversions_equal_the_fixtures() {
     );
     assert_eq!(
         String::from_utf8(human.stdout).unwrap(),
-        "Convert: 12 of 12 values, 13 of 13 names, 6 of 6 containers carried; 25 of 25 same value, 32 of 32 same class, 32 of 32 same place, 6 of 6 in order, 25 of 25 same spelling; 299 units not carried; 11 of 16 rules exercised. Installed line/regen-metrics.json.\n"
+        "Convert: 12 of 12 values, 13 of 13 names, 6 of 6 containers carried; 25 of 25 same value, 32 of 32 same class, 32 of 32 same place, 6 of 6 in order, 25 of 25 same spelling; 299 units not carried; 11 of 16 rules exercised. Installed line/regen-metrics.json. Evidence none from the default: no record kept.\n"
     );
     // Without timing a record is reproducible to the byte.
     assert_eq!(directory.read("line/regen-metrics.json"), {
@@ -700,10 +753,10 @@ fn pair_mode_gives_the_links_of_run_mode_on_the_same_bytes() {
     holds(&record);
     assert_eq!(
         (
-            &record["implementation"],
+            record.get("implementation"),
             record["evidence"].as_array().unwrap().len()
         ),
-        (&Value::Null, 0)
+        (None, 0)
     );
     for id in [
         "fidelity.value",
@@ -941,6 +994,17 @@ fn cases_are_a_frozen_population_and_refusals_are_counted_outcomes() {
     // Set metrics: the same values. Decisions: both cases state an expectation here (the fixture's unit counted the refusal alone);
     // the law verdicts carry this command's layers and sources.
     for metric in expected["metrics"].as_array().unwrap() {
+        // A 2.1 set leaves the retained size of its members' records to the run's record.
+        if metric.get("id") == Some(&json!("size.record_bytes")) {
+            assert!(
+                set.get("metrics")
+                    .and_then(Value::as_array)
+                    .is_some_and(|metrics| metrics
+                        .iter()
+                        .all(|m| m.get("id") != Some(&json!("size.record_bytes"))))
+            );
+            continue;
+        }
         let (id, product) = (
             metric["id"].as_str().unwrap(),
             named(&set["metrics"], "id", metric["id"].as_str().unwrap()),
@@ -1258,14 +1322,34 @@ fn xml_tables_agree_with_measured_values_and_inversion() {
     ] {
         let output = format!("{from}-{to}");
         let mut flags = vec![
-            "--from", from, "--to", to, "--input", input, "--output", &output, "--json",
+            "--from",
+            from,
+            "--to",
+            to,
+            "--input",
+            input,
+            "--output",
+            &output,
+            "--json",
+            "--evidence",
+            "complete",
         ];
         if from != to {
             flags.push("--inverse");
         }
+        flags.push("--trace");
         success(d.run("measure", &flags));
+        assert_eq!(
+            check::trace_holds(&d.json(&format!("{output}/regen-trace.json"))),
+            Ok(()),
+            "{output}"
+        );
+        d.convert_into(from, to, input, &output);
         let record = d.json(&format!("{output}/regen-metrics.json"));
         let metric = |id| named(record.get("metrics").unwrap_or(&Value::Null), "id", id);
+        let losses = metric("loss.units").get("parts").unwrap_or(&Value::Null);
+        let syntax = named(losses, "key", "spelling: syntax");
+        assert_eq!(syntax.get("rule").is_some(), from == "json", "{output}");
         assert_eq!(
             metric("exercise.undeclared")
                 .get("value")
@@ -1288,7 +1372,10 @@ fn xml_tables_agree_with_measured_values_and_inversion() {
                 );
             }
         }
-        let dispositions = d.json(&format!("{output}/format-dispositions.json"));
+        let dispositions = d.expanded(
+            &format!("{output}/regen-evidence.zip"),
+            "forward/format-dispositions.json",
+        );
         for row in dispositions.as_array().into_iter().flatten().filter(|r| {
             r.get("unit")
                 .and_then(|u| u.get("universe"))
@@ -1381,6 +1468,33 @@ fn sysml_json_tables_agree_with_the_project_conversions() {
                 "--json",
             ],
         ));
+        let converted = format!("{output}.converted");
+        success(d.run(
+            "convert",
+            &[
+                "--from",
+                from,
+                "--to",
+                to,
+                "--input",
+                input,
+                "--output",
+                &converted,
+                "--mapping",
+                "mapping.json",
+                "--loss",
+                "loss.json",
+                "--needs-config",
+                "ubproject.toml",
+                "--json",
+            ],
+        ));
+        for name in d.files(&converted) {
+            d.write(
+                &format!("{output}/{name}"),
+                &d.read(&format!("{converted}/{name}")),
+            );
+        }
         let record = d.json(&format!("{output}/regen-metrics.json"));
         let undeclared = named(
             record.get("metrics").unwrap_or(&Value::Null),
@@ -1403,6 +1517,259 @@ fn sysml_json_tables_agree_with_the_project_conversions() {
             "{output}: {:?}",
             record.get("kinds")
         );
+    }
+
+    // This ReqIF model loses information in SysML but the named route must reach the same comparison.
+    let options = [
+        "--from",
+        "reqif",
+        "--via",
+        "sysml-json",
+        "--input",
+        "delivery.reqif",
+        "--output",
+        "roundtrip",
+        "--mapping",
+        "mapping.json",
+        "--loss",
+        "loss.json",
+        "--json",
+    ];
+    let unnamed = d.run("roundtrip", &options);
+    let named = d.run(
+        "roundtrip",
+        &[&options[..], &["--conversion", "reqif-to-sysml-json"]].concat(),
+    );
+    assert_eq!(
+        failure(named, 2, "roundtrip_relation_failed"),
+        failure(unnamed, 2, "roundtrip_relation_failed"),
+    );
+}
+
+#[cfg(all(feature = "html-convert", feature = "xhtml"))]
+#[test]
+fn body_values_have_only_their_own_counterparts() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    let fragment = concat!(
+        "<h1 title='A&amp;B' id='top'>same</h1>\n<p title='B'>same</p>",
+        "<div><blockquote><pre><code>x</code></pre></blockquote></div>",
+        "<ul><li><em>e</em><strong>s</strong></li></ul>",
+        "<span><a title='x&amp;y' href='/q'>x</a><br><img alt='x'><b>b</b></span><hr><p></p>"
+    );
+    dir.write("html", fragment.as_bytes());
+    dir.write(
+        "xhtml",
+        format!(
+            "<html xmlns='http://www.w3.org/1999/xhtml'>\n<head/>\n<body>{}</body></html>",
+            fragment
+                .replace("<br>", "<br/>")
+                .replace("<hr>", "<hr/>")
+                .replace("<img alt='x'>", "<img alt='x'/>")
+        )
+        .as_bytes(),
+    );
+    for (from, to, body) in [("html", "xhtml", "/0"), ("xhtml", "html", "/3")] {
+        let mut args = vec![
+            "--from", from, "--to", to, "--input", from, "--trace", "--output", "measured",
+            "--json",
+        ];
+        if from == "html" {
+            args.push("--inverse");
+        }
+        if cfg!(feature = "evidence-zip") {
+            args.extend(["--evidence", "complete"]);
+        }
+        success(dir.run("measure", &args));
+        let trace = dir.json("measured/regen-trace.json");
+        assert_eq!(check::trace_holds(&trace), Ok(()));
+        let mut pairs = std::collections::BTreeMap::new();
+        for link in trace
+            .pointer("/steps/0/links")
+            .and_then(Value::as_array)
+            .ok_or("links")?
+        {
+            let address = |layer: usize, side: &str| -> Option<&str> {
+                let index = link.get(side).and_then(Value::as_u64)?;
+                trace
+                    .pointer(&format!("/layers/{layer}/elements/{index}/address"))?
+                    .as_str()
+            };
+            let (left, right) = (
+                address(0, "from").ok_or("from")?,
+                address(1, "to").ok_or("to")?,
+            );
+            let (html, xml) = if from == "html" {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            assert!(
+                html.starts_with("/node.0.") && xml.starts_with(&format!("{body}/")),
+                "{html} - {xml}"
+            );
+            assert!(pairs.insert(html, xml).is_none());
+        }
+        for (html, suffix) in [
+            ("0", "0/$name"),
+            ("0@title", "0/title/$value"),
+            ("0@id", "0/id/$value"),
+            ("0.0", "0/0"),
+            ("layout1", "1"),
+            ("1", "2/$name"),
+            ("1@title", "2/title/$value"),
+            ("1.0", "2/0"),
+        ] {
+            let key = format!("/node.0.{html}");
+            assert_eq!(
+                pairs.get(key.as_str()).copied(),
+                Some(format!("{body}/{suffix}").as_str()),
+                "{from}: {pairs:?}"
+            );
+        }
+        let metrics = dir.json("measured/regen-metrics.json");
+        holds(&metrics);
+        let metric = |id| named(metrics.get("metrics").unwrap_or(&Value::Null), "id", id);
+        assert_eq!(metric("exercise.undeclared").get("value"), Some(&json!(0)));
+        for rule in metrics
+            .get("rules")
+            .and_then(Value::as_array)
+            .ok_or("rules")?
+        {
+            if rule.get("effect") == Some(&json!("mapped")) {
+                assert!(
+                    rule.get("fired")
+                        .and_then(Value::as_u64)
+                        .is_some_and(|n| n > 0),
+                    "{from}: {rule}"
+                );
+            }
+        }
+        if from == "html" {
+            for id in [
+                "normalize.canonical_output",
+                "roundtrip.source_restored",
+                "roundtrip.target_restored",
+            ] {
+                assert_eq!(metric(id).get("state"), Some(&json!("pass")), "{id}");
+            }
+            assert_eq!(
+                metric("roundtrip.source_restored").get("relation"),
+                Some(&json!("document-values"))
+            );
+        }
+    }
+    let report = success(dir.run(
+        "roundtrip",
+        &[
+            "--from", "html", "--via", "xhtml", "--input", "html", "--output", "back", "--json",
+        ],
+    ));
+    assert_eq!(
+        report.pointer("/relation/selected"),
+        Some(&json!("document-values"))
+    );
+    failure(
+        dir.run(
+            "roundtrip",
+            &[
+                "--from",
+                "html",
+                "--via",
+                "xhtml",
+                "--preformat",
+                "native",
+                "--input",
+                "html",
+                "--output",
+                "no",
+                "--json",
+            ],
+        ),
+        3,
+        "roundtrip_preformat",
+    );
+    failure(
+        dir.run(
+            "measure",
+            &[
+                "--from",
+                "xhtml",
+                "--to",
+                "html",
+                "--inverse",
+                "--input",
+                "xhtml",
+                "--output",
+                "no",
+                "--json",
+            ],
+        ),
+        3,
+        "inverse_undeclared",
+    );
+    failure(
+        dir.run(
+            "roundtrip",
+            &[
+                "--from",
+                "xhtml",
+                "--via",
+                "html",
+                "--conversion",
+                "xhtml-to-html-checked",
+                "--input",
+                "xhtml",
+                "--output",
+                "no",
+                "--json",
+            ],
+        ),
+        3,
+        "roundtrip_forward_only",
+    );
+    assert!(!dir.exists("no"));
+    Ok(())
+}
+
+#[cfg(all(feature = "html-convert", feature = "xhtml"))]
+#[test]
+fn body_normal_form_survives_measurement_and_inversion() {
+    for fragment in [
+        "",
+        "<p></p>",
+        "<a title='x&amp;y' href='/q'>A</a>",
+        " \t<pre>\n\n  &lt;&amp;&gt;</pre><p title='a&#9;b&#10;c' id='x'> &nbsp;&amp;nbsp;\r\n</p>\n",
+    ] {
+        let dir = Directory::new();
+        dir.write("html", fragment.as_bytes());
+        success(dir.run(
+            "measure",
+            &[
+                "--from",
+                "html",
+                "--to",
+                "xhtml",
+                "--input",
+                "html",
+                "--inverse",
+                "--output",
+                "out",
+                "--json",
+            ],
+        ));
+        let report = dir.json("out/regen-metrics.json");
+        for id in [
+            "normalize.canonical_output",
+            "roundtrip.source_restored",
+            "roundtrip.target_restored",
+        ] {
+            let metric = named(report.get("metrics").unwrap_or(&Value::Null), "id", id);
+            assert_eq!(
+                metric.get("state"),
+                Some(&json!("pass")),
+                "{fragment:?}: {metric}"
+            );
+        }
     }
 }
 
@@ -1475,27 +1842,30 @@ fn rules_and_model_print_what_this_build_declares() {
         ("csv-to-jsonl-checked", Csv, Jsonl),
         ("csv-to-json-checked", Csv, Json),
         ("jsonl-to-csv-checked", Jsonl, Csv),
-        (
-            "commonmark-to-html-checked",
-            Profile::CommonMark,
-            Profile::Html,
-        ),
-        (
-            "html-to-commonmark-checked",
-            Profile::Html,
-            Profile::CommonMark,
-        ),
+    ]
+    .into_iter()
+    .chain(regen_formats::MARKUP_CONVERSIONS.iter().copied())
+    .chain([
         ("same-profile", Profile::Xml, Profile::Xml),
         ("xml-to-json-checked", Profile::Xml, Json),
         ("json-to-xml-checked", Json, Profile::Xml),
         ("same-profile", Profile::Xhtml, Profile::Xhtml),
         ("xhtml-to-xml-checked", Profile::Xhtml, Profile::Xml),
         ("xml-to-xhtml-checked", Profile::Xml, Profile::Xhtml),
-    ]
-    .into_iter()
+    ])
     .filter(|(_, from, to)| from.available() && to.available())
     .map(|(mode, from, to)| [mode, from.id(), to.id()])
     .collect();
+    #[cfg(feature = "sql")]
+    expected.extend(
+        [
+            ("same-profile", Profile::SqlPg, Profile::SqlPg),
+            ("same-profile", Profile::SqlSqlite, Profile::SqlSqlite),
+        ]
+        .iter()
+        .chain(regen_formats::sql::PAIRS)
+        .map(|&(mode, from, to)| [mode, from.id(), to.id()]),
+    );
     expected.extend(
         regen_formats::rules::all()
             .iter()
@@ -1730,17 +2100,23 @@ fn timing_and_trace_budgets_are_explicit_extras() {
     ));
     let timed = directory.json("timed/regen-metrics.json");
     holds(&timed);
+    // The metrics hold no clock value; the timing is a product of its own beside them.
+    assert!(timed.get("timing").is_none());
+    let timing = directory.json("timed/regen-timing.json");
+    let at = |pointer: &str| timing.pointer(&format!("/timings/0/{pointer}")).cloned();
+    assert_eq!(timing.get("format"), Some(&json!("regen.timing/1")));
     assert_eq!(
+        (at("id"), at("clock"), at("span"), at("repeats")),
         (
-            timed["timing"]["clock"].as_str(),
-            timed["timing"]["span"].as_str(),
-            timed["timing"]["repeats"].as_u64()
-        ),
-        (Some("monotonic"), Some("evaluation"), Some(3))
+            timed.get("id").cloned(),
+            Some(json!("monotonic")),
+            Some(json!("evaluation")),
+            Some(json!(3))
+        )
     );
+    let nanos = |name: &str| at(name).as_ref().and_then(Value::as_u64);
     assert!(
-        timed["timing"]["nanos_min"].as_u64() <= timed["timing"]["nanos_median"].as_u64()
-            && timed["timing"]["nanos_median"].as_u64() <= timed["timing"]["nanos_max"].as_u64()
+        nanos("nanos_min") <= nanos("nanos_median") && nanos("nanos_median") <= nanos("nanos_max")
     );
     let repeat = named(&timed["metrics"], "id", "determinism.repeat");
     assert_eq!(
@@ -1836,7 +2212,7 @@ fn timing_and_trace_budgets_are_explicit_extras() {
             page.starts_with("<!doctype html>")
                 && page.contains("data-rgx-scene")
                 && page.contains("data-rgx-entry")
-                && page.contains("Explore coverage")
+                && page.contains("Explore")
                 && page.contains("12 of 12 scalar values"),
             "{}",
             &page[..400.min(page.len())]
@@ -1847,6 +2223,57 @@ fn timing_and_trace_budgets_are_explicit_extras() {
                 && page.contains("default-src 'none'"),
             "the page fetches nothing"
         );
+        let read_scene = |page: &str| -> Value {
+            serde_json::from_str(
+                page.split_once("data-rgx-scene>")
+                    .unwrap()
+                    .1
+                    .split_once("</script>")
+                    .unwrap()
+                    .0,
+            )
+            .unwrap()
+        };
+        let scene = read_scene(&page);
+        let inverse = named(&scene["steps"], "id", "inverse");
+        assert_eq!(inverse["outcome"], "held");
+        assert_eq!(inverse["reversible"], "bytes");
+        assert!(
+            inverse["summary"]
+                .as_str()
+                .unwrap()
+                .starts_with("Reconstruct: 12 of 12 values")
+        );
+        // The supplied TOML drops most of the input. Its own inverse still
+        // carries its one value, but there was no byte comparison in that direction.
+        directory.write("subset.toml", b"number = 123\n");
+        success(directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "format/result.json",
+                "--candidate",
+                "subset.toml",
+                "--output",
+                "subset",
+                "--inverse",
+                "--trace",
+                "--explore",
+                "--json",
+            ],
+        ));
+        let subset = read_scene(&String::from_utf8(directory.read("subset/explore.html")).unwrap());
+        assert_eq!(
+            named(&subset["steps"], "id", "convert")["outcome"],
+            "failed"
+        );
+        let back = named(&subset["steps"], "id", "inverse");
+        assert_eq!(back["outcome"], "held");
+        assert!(back["reversible"].is_null());
         // Without a trace the page is the metrics-only explorer: one ribbon per rule and the tables; a set gets the same.
         success(directory.run(
             "measure",
@@ -2073,8 +2500,10 @@ fn csv_measurements_agree_with_the_tables_on_all_accepted_kinds()
             "measure",
             &[
                 "--from", source, "--to", target, "--input", input, "--output", "out", "--json",
+                "--trace",
             ],
         ));
+        check::trace_holds(&dir.json("out/regen-trace.json"))?;
         let record = dir.json("out/regen-metrics.json");
         let metrics = record
             .get("metrics")
@@ -2090,6 +2519,9 @@ fn csv_measurements_agree_with_the_tables_on_all_accepted_kinds()
         let coverage = metric("coverage.typed_values")?;
         assert_eq!(coverage.get("value"), Some(&json!(7)));
         assert_eq!(coverage.get("of"), Some(&json!(7)));
+        let losses = metric("loss.units")?.get("parts").ok_or("loss breakdown")?;
+        let syntax = named(losses, "key", "spelling: syntax");
+        assert_eq!(syntax.get("rule").is_some(), source == "jsonl");
         for rule in record
             .get("rules")
             .and_then(Value::as_array)
@@ -2114,7 +2546,7 @@ fn csv_measurements_agree_with_the_tables_on_all_accepted_kinds()
     Ok(())
 }
 
-#[cfg(feature = "html-convert")]
+#[cfg(all(feature = "html-convert", feature = "evidence-zip"))]
 #[test]
 fn raw_block_and_destination_are_carried_without_sanitization()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -2132,6 +2564,8 @@ fn raw_block_and_destination_are_carried_without_sanitization()
             "input",
             "--output",
             "out",
+            "--evidence",
+            "complete",
             "--json",
         ],
     );
@@ -2145,7 +2579,13 @@ fn raw_block_and_destination_are_carried_without_sanitization()
         report.pointer("/convenience/raw_pieces"),
         Some(&json!({"carried":4,"unknown":0}))
     );
-    let rows = directory.json("out/format-dispositions.json");
+    // The count comes from the run's dispositions, which a conversion keeps in its complete record.
+    let mut archive = regen_core::evidence::read::Archive::open(fs::File::open(
+        directory.0.join("out/regen-evidence.zip"),
+    )?)?;
+    let mut expanded = Vec::new();
+    archive.expand("format-dispositions.json", &mut expanded)?;
+    let rows: Value = serde_json::from_slice(&expanded)?;
     let html = directory.read("out/result.html");
     for (kind, expected) in [
         ("destination", b"href=\"javascript:sample\"".as_slice()),
@@ -2200,6 +2640,7 @@ fn markup_trace_binds_repeated_labels_to_their_own_tags() -> Result<(), Box<dyn 
         args.push("--explore");
     }
     success(directory.run("measure", &args));
+    directory.convert_into("commonmark", "html", "input", "measured");
     let record = directory.json("measured/regen-trace.json");
     let output = directory.read("measured/result.html");
     let rows = |path| {

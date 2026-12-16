@@ -90,12 +90,13 @@ def verify(source, root, cache):
         run(sys.executable, source / "ci/lint-sites.py", "--base", "HEAD", cwd=root)
     else:
         print("Lint sites not checked: the record covers Linux x86_64.")
-    run(sys.executable, "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py")
-    run(*cargo, "test", "--workspace", "--all-targets", "--offline", "--locked")
-    run(*cargo, "test", "--doc", "--workspace", "--offline", "--locked")
     run(*cargo, "build", "-p", "regen-cli", "--locked", "--offline")
     binary = cache / "debug" / ("regen.exe" if os.name == "nt" else "regen")
     run(sys.executable, "scripts/native_ci.py", "smoke", "--binary", binary, "--profile", "default")
+    environment["REGEN_BIN"] = str(binary)
+    run(sys.executable, "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py")
+    run(*cargo, "test", "--workspace", "--all-targets", "--offline", "--locked")
+    run(*cargo, "test", "--doc", "--workspace", "--offline", "--locked")
 
 
 def install(root):

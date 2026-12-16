@@ -21,6 +21,8 @@ const SET: &str = "regen.transformation-metrics-set/1";
 const TRACE: &str = "regen.element-trace/1";
 const RULES: &str = "regen.rule-tables/1";
 const ENVELOPE: &str = "regen.mcp-measure/1";
+/// What `regen_measure_set` returns: the set and every measured member's result.
+const SET_ENVELOPE: &str = "regen.mcp-measure-set/1";
 /// What a summary leaves out of each metric: how it was derived. Its value, denominator, unit, state, basis, scope and checker stay.
 const METRIC_DETAIL: [&str; 5] = ["question", "form", "from", "anchor", "parts"];
 
@@ -111,7 +113,37 @@ pub(super) fn of(record: &[u8], view: &View, operation: &str, limits: &Limits) -
     }
     let value: Value = serde_json::from_slice(record)
         .map_err(|_| Error::invalid("internal_result", "the record is not JSON"))?;
-    let format = value["format"].as_str().unwrap_or_default();
+    // A 2.1 product is viewed as its 2.0 form is: the same members, the run's metadata left out.
+    let format = match value
+        .get("format")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+    {
+        "regen.transformation-metrics/2" => METRICS,
+        "regen.transformation-metrics-set/2" => SET,
+        "regen.element-trace/2" => TRACE,
+        other => other,
+    };
+    if format == SET_ENVELOPE {
+        // The set's view, with each member's result by id, length and digest under `member_records`; the full
+        // reply holds them whole.
+        let set = encoded(value.get("metrics_set").unwrap_or(&Value::Null))?;
+        let mut viewed: Value =
+            serde_json::from_slice(&of(&set, view, "regen.measure-set", limits)?).map_err(
+                |error| Error::invalid("internal_result", format!("the view is not JSON: {error}")),
+            )?;
+        let members: Vec<Value> = items(value.get("members").unwrap_or(&Value::Null))
+            .iter()
+            .map(|member| {
+                let record = encoded(member.get("metrics").unwrap_or(&Value::Null))?;
+                Ok(json!({"id":member.get("id"),"bytes":record.len(),"sha256":sha256(&record)}))
+            })
+            .collect::<Result<_>>()?;
+        if let Some(object) = viewed.as_object_mut() {
+            object.insert("member_records".into(), Value::Array(members));
+        }
+        return encoded(&viewed);
+    }
     if format == ENVELOPE {
         if !view.select.is_empty() {
             return Err(Error::invalid(
@@ -157,11 +189,11 @@ pub(super) fn of(record: &[u8], view: &View, operation: &str, limits: &Limits) -
         return Ok(record.to_vec());
     };
     encoded(
-        &json!({"format":FORMAT,"view":"summary","cite":cite,"record":reduced,"omitted":omitted,"more":{"detail":"full","select":selectors(format)}}),
+        &json!({"format":FORMAT,"view":"summary","cite":cite,"record":reduced,"omitted":omitted,"more":{"detail":"full","select":selectors(format, &value)}}),
     )
 }
 /// The selectors a record of `format` answers, as the summary names them.
-fn selectors(format: &str) -> &'static [&'static str] {
+fn selectors(format: &str, record: &Value) -> &'static [&'static str] {
     match format {
         METRICS => &[
             "metric:ID",
@@ -195,19 +227,25 @@ fn selectors(format: &str) -> &'static [&'static str] {
             "operations",
             "formats",
             "conversions",
+            "chains",
             "resources",
-            "modes",
+            "evidence",
             "records",
             "schemas",
             "limits",
         ],
+        served::CONVERSION_FORMAT if record.get("chain").is_some() => {
+            if record.get("sql").is_some() {
+                &["output", "sql", "evidence", "chain"]
+            } else {
+                &["output", "evidence", "chain"]
+            }
+        }
         crate::served::CONVERSION_FORMAT => &[
             "output",
-            "inventory",
-            "dispositions",
-            "provenance",
-            "source_units",
-            "output_units",
+            #[cfg(feature = "sql")]
+            "sql",
+            "evidence",
         ],
         _ => &[],
     }
@@ -285,14 +323,18 @@ fn summary(value: &Value, format: &str) -> Option<(Value, Value)> {
         }
         crate::capabilities::FORMAT => {
             // The operations a server of this build reaches, and the rest as counts by class.
-            let mut reduced = without(value, &["schemas", "resources", "modes", "records"]);
+            let mut reduced = without(
+                value,
+                &["schemas", "resources", "evidence", "records", "chains"],
+            );
             let (reached, other): (Vec<&Value>, Vec<&Value>) = items(&value["operations"])
                 .iter()
                 .partition(|operation| !operation["mcp"].is_null());
             reduced["operations"] = Value::Array(
                 reached
                     .into_iter()
-                    .map(|operation| without(operation, &["deterministic", "class"]))
+                    // The levels each operation takes are in the full record, beside the evidence member.
+                    .map(|operation| without(operation, &["deterministic", "class", "evidence"]))
                     .collect(),
             );
             let mut classes = Map::new();
@@ -323,18 +365,12 @@ fn summary(value: &Value, format: &str) -> Option<(Value, Value)> {
                 "with_rule_table":counted(&|conversion| conversion["rule_table"] == true)});
             (
                 reduced,
-                json!({"operations":other.len(),"formats":formats.len(),"conversions":conversions.len(),"schemas":count("schemas"),"resources":count("resources")}),
+                json!({"operations":other.len(),"formats":formats.len(),"conversions":conversions.len(),"chains":count("chains"),"schemas":count("schemas"),"resources":count("resources")}),
             )
         }
-        crate::served::CONVERSION_FORMAT => {
-            let mut reduced = value.clone();
-            if let Some(records) = reduced["records"].as_object_mut() {
-                for record in records.values_mut() {
-                    *record = without(record, &["record", "content"]);
-                }
-            }
-            (reduced, json!({"of_each_record":["record"]}))
-        }
+        // A conversion's record holds its output and the level it kept; its summary is the record, and a
+        // companion travels beside it, not in it.
+        served::CONVERSION_FORMAT => (value.clone(), json!({})),
         _ => return None,
     })
 }
@@ -369,11 +405,6 @@ fn select(value: &Value, format: &str, wanted: &[String]) -> Result<Value> {
                 &value["steps"],
                 |step| json!({"id":step["id"],"totals":step["totals"],"ends":step["ends"]}),
             ),
-            (
-                crate::served::CONVERSION_FORMAT,
-                "inventory" | "dispositions" | "provenance" | "source_units" | "output_units",
-                None,
-            ) if value["records"].get(name).is_some() => value["records"][name].clone(),
             (_, member, None)
                 if member != "format" && !format.is_empty() && value.get(member).is_some() =>
             {

@@ -25,11 +25,14 @@ use std::{
 };
 
 mod admission;
+pub mod compact;
 #[cfg(feature = "html-convert")]
 pub mod conversion;
 mod fragments;
 pub mod inert;
 use admission::{attribute_bytes, slots};
+#[cfg(feature = "diagram")]
+pub(crate) use fragments::drawing_tree;
 pub use fragments::{
     FragmentIdentifiers, Validity, fragment_identifiers, validate, validity_reservation,
 };
@@ -169,6 +172,7 @@ impl HtmlDocument<'_> {
         self.tree
     }
     /// Actual source-preserving serialization, not normalized DOM printing.
+    #[must_use]
     pub fn serialize(&self) -> &[u8] {
         self.source
     }
@@ -256,7 +260,11 @@ impl HtmlDocument<'_> {
     pub(crate) fn safe_site_attribute_ranges(
         &self,
         trusted_active_resources: bool,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+        scripts: Option<&serde_json::Value>,
     ) -> Vec<Range<usize>> {
+        let image = |url: &str| embedded_image(url, limits, cancel);
         self.attributes
             .iter()
             .filter_map(|attribute| {
@@ -298,26 +306,7 @@ impl HtmlDocument<'_> {
                     {
                         true
                     }
-                    "content" => owner().is_some_and(|token| {
-                        if token.name.as_deref() != Some("meta") {
-                            return false;
-                        }
-                        let siblings = || {
-                            self.attributes.iter().filter(|other| {
-                                token.span.start <= other.span.start
-                                    && other.span.end <= token.span.end
-                            })
-                        };
-                        !siblings().any(|other| other.normalized_name == "http-equiv")
-                            && siblings().any(|other| {
-                                !other.duplicate
-                                    && matches!(other.normalized_name.as_str(), "name" | "property")
-                                    && other
-                                        .value
-                                        .as_deref()
-                                        .is_some_and(|value| !value.is_empty())
-                            })
-                    }),
+                    "content" => owner().is_some_and(|token| self.named_meta(token)),
                     // These values are inert geometry, not CSS, URLs, event
                     // handlers or SVG animation target selection.
                     "viewbox" => matches!(tag(), Some("svg" | "symbol")),
@@ -327,8 +316,9 @@ impl HtmlDocument<'_> {
                     "srcset" => {
                         matches!(tag(), Some("img" | "source"))
                             && attribute.value.as_deref().is_some_and(|value| {
-                                responsive_image_urls(value)
-                                    .all(|url| url.is_ok_and(|url| safe_site_url(url, false)))
+                                responsive_image_urls(value).all(|url| {
+                                    url.is_ok_and(|url| safe_site_url(url, false) || image(url))
+                                })
                             })
                     }
                     "href" | "src" | "poster" => {
@@ -342,7 +332,9 @@ impl HtmlDocument<'_> {
                                 matches!(
                                     tag(),
                                     Some("img" | "source" | "video" | "audio" | "track")
-                                ) || (trusted_active_resources && tag() == Some("script"))
+                                ) || (tag() == Some("script")
+                                    && (trusted_active_resources
+                                        || library_script(scripts, attribute.value.as_deref())))
                             }
                         };
                         allowed
@@ -351,7 +343,19 @@ impl HtmlDocument<'_> {
                                     value,
                                     attribute.normalized_name == "href"
                                         && matches!(tag(), Some("a" | "area" | "link")),
-                                )
+                                ) || (image(value)
+                                    && (tag() == Some("img")
+                                        || tag() == Some("link")
+                                            && owner().is_some_and(|token| {
+                                                self.attributes.iter().any(|a| {
+                                                    token.span.start <= a.span.start
+                                                        && a.span.end <= token.span.end
+                                                        && a.normalized_name == "rel"
+                                                        && a.value.as_deref().is_some_and(|r| {
+                                                            r.eq_ignore_ascii_case("icon")
+                                                        })
+                                                })
+                                            })))
                             })
                     }
                     _ => false,
@@ -359,6 +363,26 @@ impl HtmlDocument<'_> {
                 allowed.then_some(value_start..value_end)
             })
             .collect()
+    }
+    #[cfg(feature = "tera")]
+    fn named_meta(&self, token: &LexicalToken) -> bool {
+        if token.name.as_deref() != Some("meta") {
+            return false;
+        }
+        let siblings = || {
+            self.attributes.iter().filter(|other| {
+                token.span.start <= other.span.start && other.span.end <= token.span.end
+            })
+        };
+        !siblings().any(|other| other.normalized_name == "http-equiv")
+            && siblings().any(|other| {
+                !other.duplicate
+                    && matches!(other.normalized_name.as_str(), "name" | "property")
+                    && other
+                        .value
+                        .as_deref()
+                        .is_some_and(|value| !value.is_empty())
+            })
     }
     fn protected_ranges(&self) -> Vec<Range<usize>> {
         let mut ranges = Vec::new();
@@ -400,6 +424,28 @@ impl HtmlDocument<'_> {
     }
 }
 #[cfg(feature = "tera")]
+fn embedded_image(url: &str, limits: &Limits, cancel: &dyn Cancellation) -> bool {
+    #[cfg(feature = "site")]
+    return url.starts_with("data:") && crate::exploration::image_uri(url, limits, cancel).is_ok();
+    #[cfg(not(feature = "site"))]
+    {
+        let _ = (url, limits, cancel);
+        false
+    }
+}
+#[cfg(feature = "tera")]
+fn library_script(scripts: Option<&serde_json::Value>, url: Option<&str>) -> bool {
+    url.is_some_and(|url| {
+        scripts
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|items| {
+                items
+                    .iter()
+                    .any(|item| item.get("src").and_then(serde_json::Value::as_str) == Some(url))
+            })
+    })
+}
+#[cfg(feature = "tera")]
 fn safe_site_url(value: &str, link: bool) -> bool {
     // Check the complete native entity-decoded value, including static prefixes
     // and adjacent interpolations. No javascript/data/file schemes, browser
@@ -429,7 +475,28 @@ fn safe_site_url(value: &str, link: bool) -> bool {
 pub(crate) fn responsive_image_urls(
     value: &str,
 ) -> impl Iterator<Item = std::result::Result<&str, &'static str>> {
-    value.split(',').map(|candidate| {
+    let mut rest = Some(value);
+    std::iter::from_fn(move || {
+        let input = rest.take()?.trim_ascii_start();
+        let start = if input.starts_with("data:") {
+            input
+                .find(|c: char| c.is_ascii_whitespace())
+                .unwrap_or(input.len())
+        } else {
+            0
+        };
+        let end = input[..start].strip_suffix(',').map_or_else(
+            || input[start..].find(',').map(|n| n + start),
+            |s| Some(s.len()),
+        );
+        if let Some(end) = end {
+            rest = Some(&input[end + 1..]);
+            Some(&input[..end])
+        } else {
+            Some(input)
+        }
+    })
+    .map(|candidate| {
         let mut parts = candidate.split_ascii_whitespace();
         let url = parts.next().ok_or("empty responsive image candidate")?;
         let (mut width, mut height, mut density) = (false, false, false);
@@ -609,7 +676,11 @@ const TABLE_TEXT_CONTEXTS: [&str; 11] = [
 impl Shared<'_> {
     fn span(&self, range: Range<usize>) -> SourceSpan {
         SourceSpan {
-            artifact_id: self.artifact.into(),
+            artifact_id: if self.digest.is_empty() {
+                String::new()
+            } else {
+                self.artifact.into()
+            },
             sha256: self.digest.clone(),
             start: range.start.min(self.bytes.len()),
             end: range.end.min(self.bytes.len()),
@@ -631,16 +702,24 @@ impl Shared<'_> {
     /// The refusal of a charge above `memory_bytes`. The parse stopped there,
     /// so a larger capacity is named as one that may admit the rest.
     fn memory_refusal(&self) -> Error {
-        let larger = regen_core::capacity::SiteCapacity::ALL
+        use regen_core::{CommonContract, capacity::SiteCapacity};
+        let choices = if SiteCapacity::of(self.limits)
+            .is_some_and(|capacity| capacity.contract() == CommonContract::V1)
+        {
+            [SiteCapacity::BoundedV1, SiteCapacity::LargeV1]
+        } else {
+            SiteCapacity::SELECTABLE
+        };
+        let larger = choices
             .into_iter()
-            .find(|capacity| capacity.limits().memory_bytes > self.limits.memory_bytes);
+            .find(|capacity| capacity.memory_bytes() > self.limits.memory_bytes);
         Error::limit(format!(
             "HTML observation/tree budget: above memory_bytes {}{}",
             self.limits.memory_bytes,
             larger.map_or_else(String::new, |capacity| format!(
                 "; the {} capacity has memory_bytes {} (--capacity {})",
                 capacity.name(),
-                capacity.limits().memory_bytes,
+                capacity.memory_bytes(),
                 capacity.name()
             ))
         ))
@@ -661,7 +740,7 @@ impl Shared<'_> {
         }
         if count > self.limits.units {
             *self.error.borrow_mut() = Some(Error::limit(format!(
-                "HTML observation/tree budget: more than units {} records, the same in every named capacity",
+                "HTML observation/tree records: observed {count}, allowed {}; reduce the size of the page",
                 self.limits.units
             )));
             return false;
@@ -918,8 +997,9 @@ impl TreeSink for Sink<'_> {
         let template = flags.template.then(Node::document);
         Node::new(
             NodeValue::Element {
-                namespace: name.ns.to_string(),
-                local: name.local.to_string(),
+                // The native node owns its QualName; only the snapshot needs strings.
+                namespace: String::new(),
+                local: String::new(),
                 attributes: Vec::new(),
             },
             Some(name),
@@ -1094,9 +1174,10 @@ impl TreeSink for Sink<'_> {
                 .saturating_add(text.len() as u64)
                 .saturating_add(512);
             let value_bytes = match &node.value {
-                NodeValue::Element {
-                    namespace, local, ..
-                } => namespace.len() + local.len(),
+                NodeValue::Element { .. } => {
+                    let name = sink.elem_name(node);
+                    name.ns.len() + name.local.len()
+                }
                 NodeValue::Comment { text } => text.len(),
                 NodeValue::Doctype {
                     name,
@@ -1236,8 +1317,34 @@ struct Tokens<'a, 'b> {
 fn remaining(queue: &BufferQueue) -> usize {
     queue.byte_len()
 }
+impl Tokens<'_, '_> {
+    /// An offsets-only parse keeps no text spans: like the lean parse, it
+    /// hands a run of character tokens to the tree builder as one token
+    /// wherever the builder states that this has identical effects. Tags,
+    /// comments and doctypes, and so the token and attribute records, are
+    /// unchanged. Whether `token` was taken, or parsing stopped.
+    fn coalesced(&self, token: &Token, line: u64) -> bool {
+        if let Token::CharacterTokens(text) = token
+            && self.tree.may_coalesce_character_tokens()
+        {
+            if self.shared.reserve(text.len() as u64) {
+                self.pending_text.borrow_mut().push_slice(text);
+            }
+            return true;
+        }
+        let text = self.pending_text.take();
+        if !text.is_empty() {
+            let _ = self.tree.process_token(Token::CharacterTokens(text), line);
+        }
+        self.shared.error.borrow().is_some()
+    }
+}
 impl TokenSink for Tokens<'_, '_> {
     type Handle = Rc<Node>;
+    fn coalesces_character_tokens(&self) -> bool {
+        (self.shared.lean || self.shared.digest.is_empty())
+            && self.tree.may_coalesce_character_tokens()
+    }
     fn observe_source(
         &self,
         state: State,
@@ -1385,6 +1492,9 @@ impl TokenSink for Tokens<'_, '_> {
         if self.shared.error.borrow().is_some() {
             return TokenSinkResult::Continue;
         }
+        if self.shared.digest.is_empty() && self.coalesced(&token, line) {
+            return TokenSinkResult::Continue;
+        }
         // In table text the native builder holds each character token (one a
         // character under exact errors) until the run ends, one vector entry
         // each, grown by doubling. The lean sink coalesces them; the observed
@@ -1421,19 +1531,16 @@ impl TokenSink for Tokens<'_, '_> {
         }
         let (kind, name) = match &token {
             Token::TagToken(tag) if tag.kind == html5ever::tokenizer::StartTag => {
-                (Some("start_tag"), Some(&tag.name))
+                ("start_tag", Some(&tag.name))
             }
-            Token::TagToken(tag) => (Some("end_tag"), Some(&tag.name)),
-            Token::CommentToken(_) => (Some("comment"), None),
-            Token::DoctypeToken(_) => (Some("doctype"), None),
-            _ => (None, None),
+            Token::TagToken(tag) => ("end_tag", Some(&tag.name)),
+            Token::CommentToken(_) => ("comment", None),
+            Token::DoctypeToken(_) => ("doctype", None),
+            _ => return self.tree.process_token(token, line),
         };
         self.shared.claimed.set(false);
-        let Some(kind) = kind else {
-            *self.shared.current.borrow_mut() = None;
-            return self.tree.process_token(token, line);
-        };
-        // The ledger record and the current token's copy, each with its name and span.
+        // Keep the charge for both the ledger and dispatch, even though the
+        // record is now moved between them.
         let strings = name.map_or(0, |name| name.len()) + self.shared.span_strings();
         if !self
             .shared
@@ -1443,12 +1550,16 @@ impl TokenSink for Tokens<'_, '_> {
         }
         let lexical = LexicalToken {
             kind,
-            name: name.map(|name| name.to_string()),
+            name: name.map(|name| str::to_owned(name.as_ref())),
             span: self.shared.span(self.shared.token_start.get()..end),
         };
-        *self.shared.current.borrow_mut() = Some(lexical.clone());
-        self.shared.tokens.borrow_mut().push(lexical);
-        self.tree.process_token(token, line)
+        *self.shared.current.borrow_mut() = Some(lexical);
+        let result = self.tree.process_token(token, line);
+        // The builder only borrows this record to source nodes during dispatch.
+        if let Some(lexical) = self.shared.current.take() {
+            self.shared.tokens.borrow_mut().push(lexical);
+        }
+        result
     }
     fn end(&self) {
         if self.shared.error.borrow().is_some() {
@@ -1482,32 +1593,40 @@ fn snapshot(
     }
     let mut value = node.value.clone();
     if let NodeValue::Text { text } = &mut value {
-        *text = node.text.borrow().clone();
+        *text = node.text.take();
     }
-    if let NodeValue::Element { attributes, .. } = &mut value {
+    if let NodeValue::Element {
+        namespace,
+        local,
+        attributes,
+    } = &mut value
+        && let Some(name) = &node.name
+    {
+        str::clone_into(name.ns.as_ref(), namespace);
+        str::clone_into(name.local.as_ref(), local);
         *attributes = node
             .attributes
             .borrow()
             .iter()
             .map(|attr| {
                 (
-                    attr.name.ns.to_string(),
-                    attr.name.local.to_string(),
-                    attr.value.to_string(),
+                    str::to_owned(attr.name.ns.as_ref()),
+                    str::to_owned(attr.name.local.as_ref()),
+                    str::to_owned(&attr.value),
                 )
             })
             .collect();
+    }
+    let native_children = node.children.borrow();
+    let mut children = Vec::with_capacity(native_children.len());
+    for child in native_children.iter() {
+        children.push(snapshot(child, depth + 1, limits, cancel)?);
     }
     Ok(DomNode {
         value,
         source: node.source.clone(),
         origin: node.origin,
-        children: node
-            .children
-            .borrow()
-            .iter()
-            .map(|child| snapshot(child, depth + 1, limits, cancel))
-            .collect::<Result<_>>()?,
+        children,
         template: node
             .template
             .as_ref()
@@ -1590,6 +1709,88 @@ fn native_tree<'a>(
     };
     Ok(tree)
 }
+impl<'a> Shared<'a> {
+    /// The state of an observed parse: `spans` false keeps offsets only.
+    fn observed(
+        bytes: &'a [u8],
+        artifact: &'a str,
+        policy: &ParsePolicy,
+        (limits, cancel): (&'a Limits, &'a dyn Cancellation),
+        reserved: u64,
+        record_transitions: bool,
+        spans: bool,
+    ) -> Self {
+        Shared {
+            bytes,
+            artifact,
+            // An empty digest marks offsets-only spans (see `Shared::span`).
+            digest: if spans {
+                regen_core::sha256(bytes)
+            } else {
+                String::new()
+            },
+            limits,
+            cancel,
+            cursor: Cell::new(0),
+            token_start: Cell::new(0),
+            current: RefCell::new(None),
+            claimed: Cell::new(false),
+            tokens: RefCell::new(Vec::new()),
+            transitions: RefCell::new(Vec::new()),
+            diagnostics: RefCell::new(Vec::new()),
+            attribute_start: Cell::new(None),
+            attributes: RefCell::new(Vec::new()),
+            count: Cell::new(0),
+            memory: Cell::new(reserved),
+            error: RefCell::new(None),
+            lean: false,
+            native_attributes: Cell::new(0),
+            native_attribute_slots: Cell::new(0),
+            record_transitions,
+            table_text: Cell::new(
+                policy
+                    .fragment
+                    .as_ref()
+                    .is_some_and(|fragment| TABLE_TEXT_CONTEXTS.contains(&fragment.local.as_str())),
+            ),
+        }
+    }
+}
+impl<'a> Sink<'a> {
+    /// The observed parse's sink. As in the lean parse, the document's
+    /// otherwise-unused name makes it an admitted element handle for
+    /// infallible callbacks after a latched failure.
+    fn observed(shared: Rc<Shared<'a>>) -> Self {
+        Sink {
+            document: Node::new(
+                NodeValue::Document,
+                Some(QualName::new(None, ns!(html), LocalName::from("html"))),
+                Vec::new(),
+                None,
+                false,
+                None,
+                "synthetic_document",
+            ),
+            shared,
+            quirks: Cell::new(QuirksMode::NoQuirks),
+        }
+    }
+}
+impl Shared<'_> {
+    /// Admit the additional private source-custody binding before cloning its
+    /// two strings. No second DOM is retained and no observation unit is added.
+    fn custody(&self, artifact: &str) -> Result<u64> {
+        let custody_storage = size_of::<SourceSpan>()
+            .checked_add(artifact.len())
+            .and_then(|storage| storage.checked_add(self.digest.len()))
+            .ok_or_else(|| Error::limit("HTML source custody storage"))?;
+        self.memory
+            .get()
+            .checked_add(custody_storage as u64)
+            .filter(|storage| *storage <= self.limits.memory_bytes)
+            .ok_or_else(|| Error::limit("HTML source custody storage"))
+    }
+}
 /// The observed parse: the normalized tree with its original-source ledger
 /// (tokens, attributes, one transition per tokenizer step, diagnostics). Its
 /// input-proportional storage is reserved before the native tokenizer starts
@@ -1603,7 +1804,7 @@ pub fn parse<'a>(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<HtmlDocument<'a>> {
-    observed(bytes, artifact, policy, limits, cancel, true)
+    observed(bytes, artifact, policy, limits, cancel, true, true)
 }
 /// As [`parse`], without the transition ledger: tokens, attributes, the tree
 /// and diagnostics only, for a consumer (template insertion safety) that reads
@@ -1616,7 +1817,85 @@ pub(crate) fn parse_lexical<'a>(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<HtmlDocument<'a>> {
-    observed(bytes, artifact, policy, limits, cancel, false)
+    observed(bytes, artifact, policy, limits, cancel, false, true)
+}
+/// The parse of a generated page that template insertion safety, the link
+/// check and the site's registered HTML parser share: a document parse in
+/// recovery mode with offsets only. A strict parse of the page is this parse
+/// without a diagnostic ([`validate_page`]).
+///
+/// # Errors
+/// Refuses bytes beyond `limits`, a cancelled parse and a page the recovery
+/// mode cannot parse.
+#[cfg(feature = "tera")]
+pub fn page_parse<'a>(
+    bytes: &'a [u8],
+    artifact: &str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<HtmlDocument<'a>> {
+    observed(
+        bytes,
+        artifact,
+        &ParsePolicy::document_recovery(),
+        limits,
+        cancel,
+        false,
+        false,
+    )
+}
+/// The format check of a generated page by the site's registered HTML parser:
+/// the same parse as [`page_parse`] under `policy`, which refuses any
+/// diagnostic when it is strict.
+///
+/// # Errors
+/// Refuses what [`page_parse`] refuses and, under a strict policy, any
+/// diagnostic.
+#[cfg(feature = "tera")]
+pub fn validate_page(
+    bytes: &[u8],
+    artifact: &str,
+    policy: &ParsePolicy,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<()> {
+    observed(bytes, artifact, policy, limits, cancel, false, false).map(|_| ())
+}
+
+#[cfg(all(test, feature = "site"))]
+#[test]
+fn rendered_and_staged_html_share_the_artifact_identity_at_the_memory_boundary() -> Result<()> {
+    let bytes = b"<!doctype html><html><head><title>x</title></head><body>x</body></html>";
+    let id = crate::site::artifact_id("index.html");
+    let mut limits = Limits::bounded();
+    let cancel = regen_core::NeverCancel;
+    let policy = ParsePolicy {
+        recovery: Recovery::Strict,
+        fragment: None,
+        scripting: false,
+    };
+    limits.memory_bytes = page_parse(bytes, &id, &limits, &cancel)?.accounted_bytes();
+    validate_page(bytes, &id, &policy, &limits, &cancel)?;
+    page_parse(bytes, &id, &limits, &cancel)?;
+    limits.memory_bytes -= 1;
+    assert!(page_parse(bytes, "rendered", &limits, &cancel).is_ok());
+    assert!(page_parse(bytes, &id, &limits, &cancel).is_err());
+    assert!(validate_page(bytes, &id, &policy, &limits, &cancel).is_err());
+    Ok(())
+}
+/// As [`parse_lexical`], for a consumer that reads only byte offsets (template
+/// insertion safety and the link check of the same tree): its tokens,
+/// attributes, diagnostics and nodes carry their offsets but no artifact
+/// identity or page digest, and the page is not hashed.
+#[cfg(feature = "tera")]
+pub(crate) fn parse_ranges<'a>(
+    bytes: &'a [u8],
+    artifact: &str,
+    policy: &ParsePolicy,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<HtmlDocument<'a>> {
+    observed(bytes, artifact, policy, limits, cancel, false, false)
 }
 fn observed<'a>(
     bytes: &'a [u8],
@@ -1625,6 +1904,7 @@ fn observed<'a>(
     limits: &Limits,
     cancel: &dyn Cancellation,
     record_transitions: bool,
+    spans: bool,
 ) -> Result<HtmlDocument<'a>> {
     // Reserve input-proportional storage here; charge each ledger record, tree node and snapshot where it is created (`admission`).
     let (text, reserved) = admission::admit(bytes, artifact, limits, cancel)?;
@@ -1634,51 +1914,16 @@ fn observed<'a>(
             "invalid HTML source artifact",
         ));
     }
-    let shared = Rc::new(Shared {
+    let shared = Rc::new(Shared::observed(
         bytes,
         artifact,
-        digest: regen_core::sha256(bytes),
-        limits,
-        cancel,
-        cursor: Cell::new(0),
-        token_start: Cell::new(0),
-        current: RefCell::new(None),
-        claimed: Cell::new(false),
-        tokens: RefCell::new(Vec::new()),
-        transitions: RefCell::new(Vec::new()),
-        diagnostics: RefCell::new(Vec::new()),
-        attribute_start: Cell::new(None),
-        attributes: RefCell::new(Vec::new()),
-        count: Cell::new(0),
-        memory: Cell::new(reserved),
-        error: RefCell::new(None),
-        lean: false,
-        native_attributes: Cell::new(0),
-        native_attribute_slots: Cell::new(0),
+        policy,
+        (limits, cancel),
+        reserved,
         record_transitions,
-        table_text: Cell::new(
-            policy
-                .fragment
-                .as_ref()
-                .is_some_and(|fragment| TABLE_TEXT_CONTEXTS.contains(&fragment.local.as_str())),
-        ),
-    });
-    // As in the lean parse, the document's otherwise-unused name makes it an
-    // admitted element handle for infallible callbacks after a latched failure.
-    let sink = Sink {
-        document: Node::new(
-            NodeValue::Document,
-            Some(QualName::new(None, ns!(html), LocalName::from("html"))),
-            Vec::new(),
-            None,
-            false,
-            None,
-            "synthetic_document",
-        ),
-        shared: shared.clone(),
-        quirks: Cell::new(QuirksMode::NoQuirks),
-    };
-    let tree = native_tree(sink, policy)?;
+        spans,
+    ));
+    let tree = native_tree(Sink::observed(shared.clone()), policy)?;
     let initial_state = policy
         .fragment
         .as_ref()
@@ -1726,20 +1971,7 @@ fn observed<'a>(
         .at(shared.diagnostics.borrow()[0].observed_interval.start));
     }
     let native_diagnostic_count = shared.diagnostics.borrow().len();
-    // Admit the additional private source-custody binding before cloning its
-    // two strings. No second DOM is retained and no observation unit is added.
-    let custody_storage = std::mem::size_of::<SourceSpan>()
-        .checked_add(artifact.len())
-        .and_then(|storage| storage.checked_add(shared.digest.len()))
-        .ok_or_else(|| Error::limit("HTML source custody storage"))?;
-    let Some(accounted_bytes) = shared
-        .memory
-        .get()
-        .checked_add(custody_storage as u64)
-        .filter(|storage| *storage <= limits.memory_bytes)
-    else {
-        return Err(Error::limit("HTML source custody storage"));
-    };
+    let accounted_bytes = shared.custody(artifact)?;
     check(cancel)?;
     Ok(HtmlDocument {
         source: bytes,
@@ -2202,6 +2434,40 @@ mod tests {
             record_transitions: true,
             table_text: Cell::new(false),
         })
+    }
+
+    #[test]
+    fn html_memory_refusal_names_only_a_larger_capacity_in_its_contract() -> Result<()> {
+        use regen_core::capacity::SiteCapacity;
+        for (capacity, larger_memory) in [
+            (SiteCapacity::BoundedV1, Some(1 << 30)),
+            (SiteCapacity::LargeV1, None),
+            (SiteCapacity::BoundedV2, Some(16u64 << 30)),
+            (SiteCapacity::LargeV2, None),
+        ] {
+            let limits = capacity.limits();
+            let state = shared(&limits, &NeverCancel);
+            assert!(state.reserve(limits.memory_bytes));
+            assert!(!state.reserve(1));
+            let error = state
+                .error
+                .take()
+                .ok_or_else(|| Error::missing("HTML memory refusal"))?;
+            assert_eq!(error.disposition, Disposition::LimitExceeded);
+            let prefix = format!(
+                "HTML observation/tree budget: above memory_bytes {}",
+                limits.memory_bytes
+            );
+            let suffix = larger_memory.map_or_else(String::new, |memory| {
+                format!("; the large capacity has memory_bytes {memory} (--capacity large)")
+            });
+            assert_eq!(
+                error.message.strip_prefix(&prefix),
+                Some(suffix.as_str()),
+                "{capacity:?}"
+            );
+        }
+        Ok(())
     }
     #[test]
     #[expect(

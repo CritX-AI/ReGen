@@ -6,5 +6,5 @@
   "book_bytes": 262144,
   "palette_policy": "regen-render diagram-palette.numeric.json; exact same Rust integer engine in native and WASM",
   "preview_context": "non-authoring explicit bound resource; no revision/export dependency",
-  "source_text": "exact Unicode UTF-8 book source retained without normalization"
+  "source_text": "exact UTF-8 diagram source retained without normalization"
 }

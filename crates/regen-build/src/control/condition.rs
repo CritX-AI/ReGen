@@ -314,7 +314,7 @@ impl Schemas {
             return Err(Error::limit("condition schema traversal"));
         }
         *work -= 1;
-        if !predicate && std::ptr::eq(root, &self.root) && !self.common_conditions {
+        if !predicate && std::ptr::eq(root, self.root) && !self.common_conditions {
             return Ok(());
         }
         let pointer = schema as *const Value;

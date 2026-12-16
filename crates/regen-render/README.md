@@ -1,4 +1,20 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # Source-observed individual documents
+
+> [!NOTE]
+> This package is the rendering library in the ReGen suite. For the `regen` command, install [`regen-cli`](../regen-cli/README.md) with `cargo install --locked regen-cli`. See the [installation guide](https://regen.critx.ai/guide/start/#install).
+
+Render a report from a template and data, assemble a site or draw a diagram
+from a structured description. To start from a checkout, [build a bilingual
+site or a single document](#try-a-document-or-site). Select `site` for page
+assembly, `scss` for Sass compilation or `diagram` for standalone HTML and
+editable TikZ or CeTZ figures.
+
+If you already have outputs and check records, use the [static artifact
+viewer](#static-artifact-inspection) to inspect them or the [coverage
+explorer](#coverage-explorer) to follow elements across steps. These views
+display supplied findings. To trace a site's rendered pages back to source,
+request complete site records.
 
 Original ReGen code is Apache-2.0. Upstream sources and their instrumentation retain the licenses recorded in `source-provenance/manifest.json` and their vendor directories. The icons in `src/icons.rs` are unchanged Carbon Design System geometry (Copyright IBM Corp. 2016, 2023, Apache-2.0); `src/icons.provenance.json` records their upstream paths, commit and digests, and the workspace `NOTICE` carries the attribution.
 
@@ -30,19 +46,25 @@ Keep one showcase to 1–32 artifacts, at most 12 relations and at most 32 notes
 Relation labels are verbs of 1–14 characters, and related artifact labels stay
 within 80 characters. The caller's byte/memory limits remain additional bounds.
 
-A relation may carry one `check` that the producer computed: an `outcome`
-(`held`, `refused`, `failed` or `unchecked`), a `title` naming the claim in two
-or three words, a one-sentence `summary`, an optional `evidence` artifact ID
-and up to six `facts`. Three optional assessments describe the transformation
-itself: `measure` (`covered`, `total` and a `unit`: the share of its input
-units it carried), `reversible` (`bytes`, `values` or `none`) and up to 64
-`parts`, each `carried` or `omitted` with a `detail`. A relation without a
-check is shown as not checked. The renderer displays checks; it computes none
-and treats none as acceptance.
+### Group inputs and display the producer's checks
 
-Relations that share a target and a label are one transformation with several
-inputs: one result line, one verb in the figure, one unit of the tally and at
-most one check between them. Two different checks in such a group are refused.
+Relations with the same target and label describe one transformation with
+several inputs. The figure gives that group one verb, one result line and one
+place in the tally. The renderer refuses two different checks for the same
+group. A relation without a check appears as not checked.
+
+Supply at most one producer-computed `check`: an `outcome` (`held`, `refused`,
+`failed` or `unchecked`), a `title` naming the claim in two or three words,
+a one-sentence `summary`, an optional `evidence` artifact ID and up to six
+`facts`. The renderer neither computes the check nor treats it as acceptance.
+
+Three optional assessments describe what the transformation carried:
+
+| Field | Meaning |
+| --- | --- |
+| `measure` | Input units carried (`covered`) out of `total`, with a `unit` |
+| `reversible` | `bytes`, `values` or `none` |
+| `parts` | Up to 64 entries, each `carried` or `omitted` with a `detail` |
 
 The heading describes the figure. One row per checked transformation shows
 its outcome icon, claim, `covered/total` and a mark for
@@ -52,8 +74,10 @@ of the compact cells; no tip shows them. A `failed` outcome reads "Not held".
 One quiet line names the unchecked transformations. A tally with a meter
 counts each outcome.
 
-Host structure: within `.rgs-layout`, style the named `data-rgs-part`
-regions: `header`, `results`, `drawing`, `key`, `tools` and `levels`. A part
+### Fit the lineage to its frame
+
+Within `.rgs-layout`, style the named `data-rgs-part` regions:
+`header`, `results`, `drawing`, `key`, `tools` and `levels`. A part
 with no content may be absent. The drawing holds the lineage or its selected
 detail; the key and tools stay with it in full screen.
 
@@ -91,6 +115,8 @@ than about fourteen characters takes two lines in a chip of the common height.
 Where the chips of one figure differ in kind, each carries a kind icon: data,
 document, template, evidence or refusal record.
 
+### Inspect a step or its original bytes
+
 Select a result or a verb to replace the lineage with its step: breadcrumb,
 recorded sentence, and omitted parts. A step whose check names a `view`
 shows the source and destination models joined by rules. Open its adapter
@@ -103,21 +129,23 @@ closes it. A link to `#<scope>~level-<view>` opens that level.
 Without script every sentence is in its transformation's record and every
 level follows the lineage as a figure of its own; print keeps both.
 
-**Trace raw bytes** is off at first. While it is off, selecting a chip lights
-what takes part, in place. While it is on, the list of all retained artifacts
-and the reading notes appear, with the meaning of each mark that occurs, and a
-selection opens the record inside the figure's frame. The page neither scrolls
-nor reflows. Arrow keys walk the flow
-from a focused chip, and Escape returns focus to where it came from. Print keeps
-the result lines, the figure, each transformation's record, every level and an index of every artifact with
-its SHA-256.
+By default, selecting a chip highlights related items in place. Turn on
+**Trace raw bytes** to list all retained artifacts, reading notes and the
+meaning of each mark. Selecting a chip now opens its record inside the frame
+without scrolling or reflowing the page. Use the arrow keys to follow the flow
+from a focused chip and Escape to return focus.
+
+Print retains the result lines, figure, transformation records, every level
+and an artifact index with SHA-256 digests.
+
+### Bind marks and records to the host page
 
 Outcome colors come from `--rgs-held`, `--rgs-refused`, `--rgs-failed` and
 `--rgs-unchecked`. Each outcome also has its own icon and word, so color is
 never the only cue. Reversibility and kind marks stay in ink.
 
-`regen_render::icons` holds the marks: eleven unchanged Carbon Design System
-icons, with `Icon::svg` for inline markup and `Icon::placed` for use inside
+`regen_render::icons` holds the marks: twenty-one unchanged Carbon Design System
+icons, ten of them for the diagram reader's controls, with `Icon::svg` for inline markup and `Icon::placed` for use inside
 another SVG. `icons::PROVENANCE` records the upstream path, commit and SHA-256
 of each icon.
 
@@ -135,16 +163,33 @@ active application requires its owning host's explicit admission.
 
 ## Full screen
 
-**Enter full screen** gives a figure the whole screen. A diagram book keeps its layer and inspector; a showcase reader or coverage explorer keeps its selection. An exploration shows the scene beside the current moment, or above it on a narrow screen. The moments list and transcript stay within reach. Press Escape or **Exit full screen** to return to the same place in the article. If browser full screen is unavailable, the figure fills the viewport instead.
+Choose **Enter full screen** to enlarge a figure without losing your place.
+A diagram keeps its current view and inspector; a showcase or coverage
+explorer keeps its selection. An exploration shows the scene beside the
+current moment, or above it on narrow screens. The moments list and transcript
+remain available.
+
+Press Escape or **Exit full screen** to return to the same place in the
+article. If browser full screen is unavailable, the figure fills the viewport.
 
 ## Coverage explorer
 
-For more room to follow a path, use [Full screen](#full-screen).
+`regen_render::explorer` (feature `diagram`) opens on **Chain overview**.
+Choose **Step coverage** for counts and outcomes at each step, or **Element
+trace** to follow recorded links across artifacts. The trace groups elements by
+container, including its members, and shows rules on the links. Read step
+verdicts at the step heads, not in the link key. **Text view** lists the drawing.
 
-`regen_render::explorer` (feature `diagram`) opens with questions about a transformation chain. The tabs show brief answers from the record. **Element trace** draws the selected value across the artifacts it reaches, grouped by container, with rules on the links. A container includes its members. The article shows up to 16 individual elements and 12 link bundles before folding; full screen shows up to 32 of each, with at most six bundles for any one step. Select a fold to follow the remaining links. **Details** opens the selected path below a narrow board. Step verdicts belong to step heads, not the link key. **Up** retraces the reader's choices. **Text view** lists the drawing and **Chain overview** opens on a comparison if there is one step, or on the unfolded chain if there are several. The explorer presents one closed model, the
-[`regen.coverage-scene/1`](contracts/coverage-scene.schema.json) `Scene`, and
-computes nothing about a run. `FORMAT`, `SCHEMA_ID`, `SCHEMA`, `COMPONENT_CSS`
-and `COMPONENT_JS` expose the contract and the component.
+An article shows up to 16 individual elements and 12 link bundles before
+folding. [Full screen](#full-screen) shows up to 32 of each, with at most six
+bundles per step. Select a fold to follow the remaining links. **Details**
+opens the selected path below a narrow board.
+
+### Build a scene from trace and metrics records
+
+The explorer presents a closed [`regen.coverage-scene/1`](contracts/coverage-scene.schema.json)
+`Scene` without computing new findings about the run. `FORMAT`, `SCHEMA_ID`,
+`SCHEMA`, `COMPONENT_CSS` and `COMPONENT_JS` expose the contract and component.
 
 `explorer::from_records(trace, metrics, checks)` fills a scene from records a
 measuring host computed: a `regen.element-trace/1`, a
@@ -158,28 +203,53 @@ from a record; a count of what the reader selected is worded as a selection.
 
 A showcase offers the explorer when it names its records under the optional
 `explore` member (`trace`, `metrics`: artifact IDs with inline content). The
-lineage then carries one entry, **Explore coverage** (`explorer::ENTRY`), that
+lineage then carries one entry, **Explore** (`explorer::ENTRY`), that
 opens a fitted **Chain overview** in the figure's place. `#<showcase>~explore~<element>`
 opens that element's trace. A showcase without `explore` carries no explorer byte.
 `Scene::embedded` writes the scene and its icons for the component.
 `Scene::tables` writes the coverage records as static content: a statement of
 the listing, the totals of each transformation, and closed disclosures holding
-the path of every listed source element hop by hop and every metric with its
-value, basis, scope and checker. A page without script keeps these records and
+paths of up to 48 listed source elements and every metric with its value,
+basis, scope and checker. A page without script keeps these records and
 never shows the entry.
 
-Each question icon's tooltip gives the question and its brief answer. **More tools**
-holds tools that do not fit beside the questions, on every board. Choose a step below the board
-to filter every question. In a short frame, open **More tools** for the step row, key and selection; pressed icons in the bar clear each active choice.
-An element trace keeps the path and marks the chosen step. Select **All** or
-press the step again to clear the filter. Press an outcome in the key to
-highlight it without leaving the board. A selection shows a card; **Details**
-opens the recorded path, conditions or measures. Open a joint to compare the step on facing pages or open a file to browse its containers. In a large container, the index shows the current window among its direct members. Brackets [ and ], or comma and period, page the window. Arrows visit entries, Enter opens one, and Shift with left or right follows its recorded links. Choose Up for the parent, or select an enclosing frame or a name in the path to return directly to that level. On a narrow path, Enclosing levels lists the folded names. Escape closes that list first. Escape or Backspace leaves the container; Home returns to the opening overview. An element carried into the last file stays there, with no forward control or end plate. Where the record says an element ended at a step, a plate gives the outcome, step and recorded rule or reason. Other branches remain followable. Press first to use the wheel or pinch to enter and leave. A sampled or grouped listing is stated on the scene.
+### Read a metric and trace an element
+
+Read the three evidence symbols from left to right: what the metric uses,
+what it covers and who checked it. **Metric key** lists the symbols.
+Hover, tap or focus a group for the explanation; use Up and Down to move
+between rows and Escape to dismiss it. **Producer only** identifies a result
+the host did not recheck. **Declared** identifies supplied data.
+
+Choose a step below the board to filter the views. The trace keeps the path
+and marks that step. Select **All** or press the step again to clear the filter.
+Press an outcome in the key to highlight it. **More tools** holds controls
+that do not fit beside the tabs. In a short frame it also holds the step row,
+key and selection; pressed icons in the bar clear each active choice.
+
+Select an item for its card and **Details** for the recorded path, conditions
+or measures. Open a joint to compare the step on facing pages or a file to
+browse its containers. The scene identifies sampled or grouped listings. In
+a large container the index shows the current window among its direct members.
+
+| To navigate | Action |
+| --- | --- |
+| Page through members | Brackets [ and ], or comma and period |
+| Visit and open entries | Up and Down, then Enter |
+| Follow recorded links | Left and Right, select a highlighted counterpart or choose a branch |
+| Return to a parent | **Up**, Escape or Backspace |
+| Return to a specific level | Select its frame or path name; **Enclosing levels** lists folded names and Escape closes that list first |
+| Return to the opening overview | Home |
+
+Press the overview before using the wheel or a pinch to enter and leave.
+An element carried into the last file stays there without a forward control
+or end plate. If the record says an element ended at a step, a plate gives
+the outcome, step and recorded rule or reason. Other branches remain available.
 
 ### Hosting the explorer
 
 Give the root a unique `id` and `data-regen-showcase`. Put `Scene::embedded`
-and the **Explore coverage** entry (`explorer::ENTRY`) there. The component
+and the **Explore** entry (`explorer::ENTRY`) there. The component
 mounts roots present when its script runs. For an inserted or reinserted
 root, call `window.regenExplorer.mount(root)`; other roots are untouched.
 
@@ -199,15 +269,25 @@ part in the open figure. Omit `part` to resume.
 `close()` returns focus to the opener. `unmount()` closes, releases the route
 and hides the entry; removing the root also unmounts it.
 
-A part is stable for its scene. Hosts can store it as an opaque string and pass it back unchanged.
-`''` opens the unfiltered overview. `step:<id>` selects a step, `step:<id>:<rule index>` its rule,
-and `step:<id>:outcome:<section>:<state>` selects a spine outcome and opens Details. `file:<id>` opens a file,
-`container:<id>` opens a container, and `element:<id>` selects a member there, with its recorded ending if it has one.
-A bare element ID opens its trace instead; `view ` distinguishes a place that matches a bare ID.
-`question:<key>` opens `account`, `omitted`, `difference`, `rules`, `trace` or `find`. A following `|<place>` restores a recorded selection; a board inspection without its own address reopens the question, including the element on a trace.
-Trace and find need element records. `card:<selection>|<page>` keeps a page open with a different card or no card.
-`filter:<id>` restores a step filter, optionally followed by `|` and the place within it; an empty filter ID means all steps.
-A part that names nothing in the scene shows the overview; the part last reported by `rgx-change` is always the part shown.
+### Restore a reader's place
+
+A part is stable within its scene. Store it as an opaque string and pass it
+back unchanged. `''` opens the unfiltered overview. An unknown part also
+shows the overview. The last `rgx-change` reports the part actually shown.
+
+- `step:<id>` selects a step, `step:<id>:<rule index>` its rule, and
+  `step:<id>:outcome:<section>:<state>` a spine outcome with Details open.
+- `file:<id>` opens a file and `container:<id>` opens a container.
+  `element:<id>` selects a member there with its recorded ending, if any.
+  A bare element ID opens its trace instead; `view ` distinguishes a place
+  that matches a bare ID.
+- `question:<key>` opens `account`, `omitted`, `difference`, `rules`, `trace`
+  or `find`. Trace and find require element records. Append `|<place>` to
+  restore a recorded selection. An inspection without its own address reopens
+  the question, including the element on a trace.
+- `card:<selection>|<page>` keeps a page open with another card or no card.
+- `filter:<id>` restores a step filter. Append `|` and the place within it
+  to restore both. An empty filter ID means all steps.
 
 Listen on the root for three bubbling events. Each carries `{part}` in
 `event.detail`, in the same form `open` accepts. `rgx-open` fires after
@@ -220,6 +300,8 @@ root.addEventListener('rgx-change', e => showChainAddress(e.detail.part));
 root.addEventListener('rgx-close', () => showChainAddress(null));
 ```
 
+### Coordinate routing and keyboard focus
+
 By default the component replaces the fragment with
 `#<root id>~explore[~<encoded part>]`. A mounted root follows that address on
 arrival, Back, Forward and reload, and closes when the page moves to another fragment. On a page where the host routes any explorer, give every root `data-rgx-address="host"`. With `data-rgx-address="host"` it neither
@@ -230,10 +312,12 @@ capture Escape. An unused Escape bubbles to the page.
 
 When the frame covers the viewport the explorer contains focus and makes
 the surroundings inert until it returns. Size the root, not the dialog.
-**Explore coverage** opens the comparison for a single step, or resumes the reader’s place in a longer chain. The top level reports `part: ''` in either case. Opening a part or returning home keeps the reader’s choice of Text view.
+**Explore** opens the comparison for a single step, or resumes the reader’s place in a longer chain. The top level reports `part: ''` in either case. Opening a part or returning home keeps the reader’s choice of Text view.
 Apart from the documented entry, do not query, style or observe controls inside the root.
 `root.rgxExplorer.camera.homed` remains available to read: it is false during
 a held look-around and true again when the view recentres.
+
+### Inspect a generated scene
 
 The `coverage_scene` example prints the scene of supplied records; a dash
 stands for no trace:
@@ -247,14 +331,16 @@ cargo run --locked --offline -p regen-render --features diagram \
 `tests/coverage.browser.mjs` checks it in a real browser and is run by hand:
 [qualification](../../docs/agents/qualification.md#native-diagrams-and-static-showcases).
 
-`regen_render::template_measure` (features `html` and `tera`) measures one
-template render from the engine's own observations into the same metrics record
-and trace step: a scalar value of the context is carried when an output
-expression that read it wrote report bytes, each recorded range is read back
-and compared with the value's text, and member names, containers and the
-document are outside the measure.
+To inspect a template render, `regen_render::template_measure` (features `html`
+and `tera`) produces the same metrics record and trace step from the engine's
+observations. A scalar context value counts as carried when an output expression
+read it and wrote report bytes. The measurement reads each recorded range back
+and compares it with the value's text. It excludes member names, containers and
+the document.
 
-## Authored stories and illustrations
+## Add reading and review tools
+
+### Authored stories and illustrations
 
 Open a scene and its story together in [Full screen](#full-screen).
 
@@ -269,7 +355,7 @@ The explicit exploration context call also takes a `heading_level` from 1–4
 after the viewport context; the native writer derives successive child headings.
 The convenience fragment call retains level 3.
 
-## Glossaries and term help
+### Glossaries and term help
 
 The optional `terms` feature exports `regen_render::terms`: the closed
 `regen.glossary/1` format (`Glossary::decode`, `SCHEMA`), a deterministic matcher
@@ -281,7 +367,7 @@ its off, hints and links modes. It selects no dependency. The format, the
 recognition rules, the guide option and the component are in
 [Glossaries and term help](../../docs/agents/glossary.md).
 
-## Review pages
+### Review pages
 
 Enable `regen-render`’s `review` feature to render an offline page with `review::render(&Page, cancel)`. Supply the draft Markdown, its provenance, and the attributed notes with their resolved byte ranges. Notes without a location retain the reason the caller supplied. Rendering does not judge the draft, resolve a quote, or save a session.
 
@@ -291,14 +377,16 @@ To fill the shell’s `#blocks`, call `review::render_blocks(markdown, cancel, |
 
 ## Try a document or site
 
-The source-owned [`examples/site/`](../../examples/site/) is a small German/English
-reading site, not the older `site_consumer` proof fixture. It uses the existing
-`regen.site-config/1` configuration, one HTML template and one local CSS asset.
-There are no includes, imports, scripts, remote fonts or private assets.
-Build the CLI from the repository root with only the `site` feature selected (it is part of the default build):
+Build the German and English reading site in [`examples/site/`](../../examples/site/)
+from `regen.site-config/1`, one HTML template and one local CSS asset. It needs
+no includes, imports, scripts, remote fonts or private assets. The separate
+`site_consumer` example checks the API against the CLI.
+
+From the repository root, build the CLI with just `site`. The default CLI
+build also includes this feature:
 
 ```sh
-cargo +1.100.0 build --locked --offline -p regen-cli --no-default-features \
+cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --features site --bin regen
 ./target/debug/regen site --config examples/site/site.json --output target/site-example
 ```
@@ -367,30 +455,27 @@ command, then reload the generated document. The **entire output directory** is
 replaced. Text interpolation remains escaped; this example needs no raw-HTML
 trust. If you add includes or imports, supply each prerequisite by its exact
 logical name with `--source NAME=FILE`; files are not discovered automatically.
-Both commands require a source-built CLI with `site`; these instructions do not
-assume a published 2.0 registry release. The explicit `site-build` and library APIs
-remain available.
+Both commands require the `site` feature, included in the default CLI build.
+The explicit `site-build` command and library APIs remain available.
 
 ### Reuse a report composition
 
 [`examples/build-report/`](../../examples/build-report/) composes a styled
-dependency diagram and evidence ledger from reusable Tera macros, a shared
-stylesheet and direct JSON context. Its runnable public data is synthetic;
-private architecture/status data can use the same templates without entering
-the source tree. Graph geometry is supplied data, not a new layout engine.
+three-step diagram and table from a reusable Tera macro, a shared
+stylesheet and direct JSON context. The same template shows the routes of a
+bilingual site or the review decisions in the report starter.
 The page works offline without JavaScript and retains native render observations
 separately. Quoted SVG `x`/`y` interpolation is admitted for `text`/`tspan` only;
 unquoted values, event attributes and script/style interpolation stay refused.
 
 ### Optional traceability inspection
 
-Normal reading and editing do not require technical reports. To inspect an
-invocation, add `--json` to either command for the ordinary evaluation, observed
-defaults and initial/final installation observations. For `site`, the output's
-`regen-site.json` indexes the declared sources, routes, copied assets, payload
-inventory and separate `regen-site-pages/` reports. For `render`, the existing
-generic render provider produces the primary `index.html` and the native
-template observations in `regen-render.json`, without synthetic site data.
+For a site, `--json` lists the installed paths, media types, byte lengths,
+digests and logical asset names. For the source-rich site index, build with
+`--evidence complete` and read `regen-site.json` from the private run record
+under `.regen/runs/OUTPUT/regen-evidence.zip`. Its `regen-site-pages/` members
+contain the per-page traces. For `render`, the primary is `index.html` and the
+native template observations are in `regen-render.json`.
 Reports retain source/renderer observations without adding inspection controls
 to the document.
 Generated controls are not authored original sources or independent proof. See
@@ -401,12 +486,12 @@ qualification or acceptance.
 
 ## Reusable interactive diagrams
 
-Use [Full screen](#full-screen) to explore a layer without leaving the book.
+Use [Full screen](#full-screen) to inspect a view without leaving the diagram.
 
 Enable `regen-render/diagram` for the separate authored `regen.diagram/1` model.
-Fourteen layout kinds cover architecture, decisions, states, trees, high-level
+Fifteen layout kinds cover architecture, decisions, states, trees, high-level
 platforms, data flow, Kanban, deployment, dependencies, UML, database schemas,
-architecture deltas, loops and exploded physical assemblies.
+architecture deltas, loops, exploded physical assemblies and assurance cases.
 
 `diagram::render_fragment` produces a bounded SVG/semantic-HTML component from
 captured bytes. Use `diagram::render_fragment_at` with the enclosing heading level to
@@ -415,20 +500,25 @@ diagram resources and local fonts once. `diagram::render` and `diagram::provider
 path: self-contained HTML, an exact input copy and a bound rendering receipt.
 The ordinary CLI entrypoint is `regen diagram`.
 
-Child links form a bounded acyclic navigation graph; all views and full records
-remain available without JavaScript. In a book with several views, choose the
-layer name above the drawing for the path and index; **Up** returns one layer.
-Reading and navigation do not change the source. This presentation model does not replace `regen.graph/1`, synthesize
-evidence bindings or establish execution, reversibility or acceptance.
-The shared viewport fits its embedding container, retaining native world/export
-dimensions, local scroll/pan/zoom, a relationship/selection minimap and contextual
-source access. `render_fragment_with_context` accepts closed `viewport::Context`
-defaults and per-view overrides; reader options compose independently of authored
-bytes and native palette frames. Exploration uses the same camera while keeping
-supplied SVG inside its isolated image boundary.
+Use `diagram::publication::render_images` for standalone SVG or PNG (`diagram-png`).
+`diagram::Config.background` defaults to `diagram::Background::Transparent` when
+omitted in JSON. Choose `diagram::Background::Paper` for an opaque canvas.
+`system` and `light` select colors for a light page; `dark` selects colors for
+a dark page. The SVG from `diagram::render_view_preview` uses the same background
+setting with the appearance from the preview context.
 
-A book made entirely of assurance cases opens as an outline. Open a claim to
-read its support, or use **Open all** and **Close all**. **Case key** counts
+### Follow a linked assurance case
+
+For a set of assurance cases, `diagram::gsn::transform` accepts the descriptor
+and captured originals and returns a standalone diagram and source trace.
+`regen gsn` installs both. The page opens the whole argument in **Map**. Choose
+a box heading to examine one case, then **Up** to return to the previous map
+position. Child headings follow the links from the case you opened. Select
+a node or relation and choose **Inspect** for its focused diagram, or switch to
+**Outline** for the text. See the [linked case contract](../../docs/agents/diagrams.md#linked-case-input).
+
+A diagram with only assurance-case views opens as an outline. Open a claim to
+read its support, or use **Open all** or **Close all** in its first row. **Case key** counts
 distinct elements by type and status; choose an entry to highlight its rows,
 or choose it again to clear. **Diagram** draws the selected element at reading
 size; **Outline** returns to its row. The full outline prints, including every
@@ -436,27 +526,45 @@ evidence path and SHA-256. An embedded source-link note names a retained copy
 under `../assets/source/` and counts toward its view’s eight notes. Standalone
 pages show the citation without a link.
 
-Other DiagramBooks print every drawing and its records and open fitted to the frame. Graph fragments carry up to three
-arrangements; the column chooses the widest that fits. The controls sit below
-the drawing and keep their places as you zoom. Unavailable buttons are dimmed.
-The minimap outlines the visible area only when the drawing is cropped. Magnify
-to inspect small print, drag to pan and choose **Fit** to return. A swipe scrolls
+### Navigate views and inspect components
+
+Child links form a bounded acyclic navigation graph. All views and full records
+remain available without JavaScript. Choose the top-bar title to see the views
+and, from the third level, the path. The left arrow labeled **Up to** followed
+by the parent's title returns one level. Navigation leaves the source unchanged.
+This presentation does not replace `regen.graph/1`, create evidence bindings
+or establish execution, reversibility or acceptance.
+
+The shared viewport fits its container while retaining native world and export
+dimensions, local scrolling, pan and zoom, a relationship and selection minimap
+and contextual source access. `render_fragment_with_context` accepts closed
+`viewport::Context` defaults and per-view overrides. Reader options are
+independent of authored bytes and native palette frames. Exploration uses the
+same camera and keeps supplied SVG inside its isolated image boundary.
+
+Other diagrams print every drawing and its records and open fitted to the frame. Graph fragments carry up to three
+arrangements; the column chooses the widest that fits. The bottom bar holds icon
+controls in fixed places: **Zoom out**, **Zoom in**, **Fit the whole drawing**,
+**Back to the opening view**, the minimap and, at the right, **Text and settings**.
+A control that cannot act is dimmed and stays focusable. The minimap shows only
+while the drawing is cropped. Structured and spatial layouts open at their top left.
+Magnify to inspect small print, drag to pan and choose **Fit the whole drawing** to return. A swipe scrolls
 the page; tap first to pan and pinch the drawing.
 
 Select a component to read its name, kind, description, neighbours and
 authored child link inside the same frame. The drawing and detail share
-columns, or rows in a narrow frame. Drag the divider to resize the details;
-Escape clears the selection. **About this diagram** opens the line key.
-**Diagram text and settings** holds the notes, **Color key** and display options. The complete
+columns from a frame width of 880 px, or rows in a narrower frame, between the
+top and bottom bars. Drag the divider to resize the details; Escape clears the
+selection. **Key**, the information icon, opens the line key. **Text and settings**
+holds **Color key**, display options and, in a diagram with a top bar, the notes.
+Otherwise the notes appear below the drawing. The complete
 component and relationship source replaces the drawing, until **Return to canvas**.
 See [authoring, examples and limits](../../docs/diagrams.md).
 
 ## Bounded upstream conformance regressions
 
-These offline tests exercise the actual first-party APIs, not stock reference
-executables, hand-recreated grammar campaigns or expected output generated by
-ReGen. The selections are deliberately bounded and every listed case is
-required; an unselected upstream case is not a passing exclusion.
+Run the first-party APIs offline against independent upstream expectations.
+Every listed case is required. An unselected case contributes no passing result.
 
 The html5lib and CommonMark material is pinned, not carried: the repository
 keeps the source revision, archive URL and SHA-256, license, attribution and
@@ -473,6 +581,8 @@ runs and checks the pins.
 | [html5lib-tests](https://github.com/html5lib/html5lib-tests/tree/9329e64694e7835d0dcff9811e22856ef6ad16f9/tree-construction) | `9329e64694e7835d0dcff9811e22856ef6ad16f9`, MIT | All 1,796 cases in all 60 tree-construction files and 3,553 scripting-mode runs, in document or stated fragment context, through `html::parse` |
 | [Tera 1.20.1](https://github.com/Keats/tera/tree/4e5145e2231c7b7b5939b1aa4bc85789a8a75fcd) | `4e5145e2231c7b7b5939b1aa4bc85789a8a75fcd`, MIT | 32 original input/expected tuples through `template::render`: 24 plain-text expressions and 8 untrusted HTML-text cases |
 | [CommonMark 0.31.2](https://github.com/commonmark/commonmark-spec/tree/9103e341a973013013bb1a80e13567007c5cef6f) | `9103e341a973013013bb1a80e13567007c5cef6f`, CC-BY-SA-4.0 | All 652 official examples, original and normalized Markdown rendering, through `regen_formats::render_markdown` and the independent HTML parser/tree comparator |
+
+### Compare HTML trees and account for known differences
 
 The HTML corpus inventory and exact known-divergence list live in
 [`tests/upstream/html5lib/`](tests/upstream/html5lib/); the pin is in
@@ -494,6 +604,8 @@ preservation. The committed divergence list identifies every expected
 html5ever feature gap by file, one-based case and scripting mode; any run
 entering or leaving that list fails the test. It does **not** assert tokenizer
 diagnostic wording/coordinates, script execution, layout or browser behavior.
+
+### Check Tera expressions and CommonMark output
 
 Tera's [`selection manifest`](tests/upstream/tera-selection.json) names exact
 one-based tuple lines in the already vendored
@@ -535,15 +647,17 @@ equivalence. The Markdown feature is enabled only for this crate's tests,
 not added to its default product dependency surface.
 
 
-**Check it.** From the repository root, with the pinned toolchain and dependencies already
-available. The first command is the only one that uses the network; run again
-on an existing materialization it re-verifies every file offline:
+### Run the selected upstream cases
+
+From the repository root, use the pinned toolchain and dependencies. Only the
+first command needs the network, and only for the initial download. It verifies
+an existing materialization offline:
 
 ```sh
 python3 scripts/materialize_upstream.py --suite html5lib --suite commonmark
-cargo +1.100.0 test --locked --offline -p regen-render --no-default-features \
+cargo +1.100.1 test --locked --offline -p regen-render --no-default-features \
   --features html,tera --test upstream_html --test upstream_commonmark -- --ignored
-cargo +1.100.0 test --locked --offline -p regen-render --no-default-features \
+cargo +1.100.1 test --locked --offline -p regen-render --no-default-features \
   --features html,tera --test upstream_tera --test upstream_pins
 ```
 
@@ -553,22 +667,94 @@ format selections are indexed in [format profiles](../../docs/agents/formats.md)
 
 ## Scope and selected implementations
 
-The crate supplies individual-document APIs and ordinary `regen_core::OperationProvider` implementations. Default features are empty: no site/router/store/HTTP/SQL/CritX dependency or ambient resource discovery is required. `html` selects the complete html5ever 0.40.1 tokenizer and tree builder; `tera` selects the sole Tera 1.20.1 grammar/renderer with default features disabled and `preserve_order`. HTML-context Tera rendering additionally requires `html`. Optional `site` selects locale/routing assembly and URL handling; optional `graph` selects the [read-only graph renderer and ordinary consumer](GRAPH.md) with HTML but without site routing. Typed standalone encoders require neither optional grammar.
+The crate exposes individual-document APIs and `regen_core::OperationProvider`
+implementations. It enables no features by default. Standalone typed encoders
+need neither grammar, and the base crate requires no site, router, store, HTTP,
+SQL or CritX dependency and performs no ambient resource discovery.
 
-The Cargo packages are `regen-vendor-tera` 1.20.1-regen.2, `regen-vendor-html5ever` 0.40.1-regen.1, `regen-vendor-markup5ever` 0.40.0-regen.1, and the coherent `regen-vendor-pest` runtime/derive/generator/meta closure 2.9.4-regen.1. Rust dependency aliases remain unchanged. These are not stock upstream bytes. Exact source deltas and reconstruction recipes are retained under `source-provenance/`, with each unmodified registry archive pinned by download URL, size and SHA-256; the archives themselves are not in the repository (`python3 scripts/materialize_upstream.py --suite crates` fetches and verifies them). Tera's original `tera.pest` and enabled builtin registry remain the language; there is no Tera2 lowering, substitute evaluator, minify-html or Oxc fallback.
+| Feature | Selects |
+| --- | --- |
+| `html` | Complete html5ever 0.40.1 tokenizer and tree builder |
+| `tera` | Tera 1.20.1 grammar and renderer with default features disabled and `preserve_order`; add `html` for HTML-context rendering |
+| `site` | Locale and route assembly with URL handling |
+| `graph` | [Read-only graph renderer and ordinary consumer](GRAPH.md) with HTML but without site routing |
+
+The Cargo packages are `regen-vendor-tera` 1.20.1-regen.3, `regen-vendor-html5ever` 0.40.1-regen.2, `regen-vendor-markup5ever` 0.40.0-regen.2, and the coherent `regen-vendor-pest` runtime/derive/generator/meta closure 2.9.4-regen.2. Rust dependency aliases remain unchanged. These are not stock upstream bytes. Exact source deltas and reconstruction recipes are retained under `source-provenance/`, with each unmodified registry archive pinned by download URL, size and SHA-256; the archives themselves are not in the repository (`python3 scripts/materialize_upstream.py --suite crates` fetches and verifies them). Tera's original `tera.pest` and enabled builtin registry remain the language; there is no Tera2 lowering, substitute evaluator, minify-html or Oxc fallback.
 
 ## Direct APIs
 
-- `template::render(resources, entry, ContextInput { bytes, artifact }, policy, policy_source, limits, cancellation)` returns output bytes, bound explicit dependencies and actual observer events. Context bytes travel with their explicit source-artifact owner. Every template/include/import/partial is supplied by logical name in `Resource`; duplicate/nonportable names and undeclared entry points reject. Every required static include candidate group must have at least one present member, even in unselected bodies. Ordered fallback candidates and `ignore_missing` are explicit dependency fields; selection still uses the native evaluator. Native import/inheritance cycles reject; runtime include/macro recursion is bounded, not replaced by another grammar. `get_env` reads only `Policy.environment` plus an explicit native default. `policy_source: Some(Resource)` binds environment values to the actual matching policy resource and exact JSON spans; `None` explicitly reports an unknown external environment origin. Range allocation is bounded and zero-step range rejects.
-- `template::source_units` inventories every original native Pest occurrence and exact lexical/trivia leaves, including comments, trimmed whitespace, unselected branches and unused macros. Syntax and typed-values roots are owned full original-source spans; empty sources also have an owned zero-width lexical leaf. It does not claim inventory paths executed. `validate_source` additionally builds the actual native AST under the same scope-local parse guard.
+Call `template::render(resources, entry, ContextInput { bytes, artifact }, policy, policy_source, limits, cancellation)`
+for output bytes, explicit dependency bindings and observer events. Supply
+context bytes with their source artifact and each template, include, import
+or partial by logical name in `Resource`. Duplicate or nonportable names and
+undeclared entry points cause rejection.
+
+Supply at least one member of every required static include group, even in
+unselected bodies. Dependencies record ordered fallback candidates and
+`ignore_missing`; the native evaluator chooses among them. It rejects import
+and inheritance cycles, bounds runtime include and macro recursion, limits
+range allocation and rejects a zero step.
+
+`get_env` reads only `Policy.environment` plus an explicit native default.
+`policy_source: Some(Resource)` binds environment values to the matching
+policy resource and exact JSON spans. `None` reports an unknown external
+environment origin.
+
+Use `template::source_units` for the static inventory of native Pest occurrences
+and lexical and trivia leaves, including comments, trimmed whitespace,
+unselected branches and unused macros. Syntax and typed-value roots span the
+full original source; an empty source also has a zero-width lexical leaf.
+Presence in the inventory does not imply execution. `validate_source` also
+builds the native AST under the same local parse guard.
+
+### Parse, compare and encode documents
+
 - `html::parse(bytes, artifact_id, ParsePolicy, limits, cancellation)` returns the held original source, native source token/attribute/state-transition inventory, diagnostics, quirks and normalized DOM. Document and explicit namespace/local-name fragment contexts carry attributes, scripting and form-ancestor context. `Recovery::Strict` rejects native diagnostics; `DeclaredRecovery` retains them. `source_units` inventories original leaves independently of normalized values and synthetic/implied nodes.
 - `HtmlDocument::serialize()` is the actual source-preserving byte view, not DOM serialization. `html::minify` edits only explicitly selected comment, selected optional-end-tag and interelement-whitespace intervals, records bound losses/copies, and reparses/challenges its permitted structural relation. Preformatted/raw ranges remain exact, including comments in preformatted source. Inline CSS/JS is untouched. The optional-tag policy is deliberately conservative: it need not remove every legally omissible tag.
 - `html::compare` compares actual normalized trees under independent comment/whitespace/attribute-order settings, preserving raw/pre text significance. It is not a browser/layout/script/accessibility relation. Same-parser comparison is correlated evidence even when selection is independent.
 - `encode::encode` consumes exact unique-key JSON with explicit `Conversion::{StringOnly,ExactJson}` and `Context::{HtmlText,JsonDocument,CssString,JsString,JsModule,PlainText}`. JSON number lexemes remain exact. CSS/JS string contexts require strings. CSS rejects unrepresentable NUL. JS module conversion rejects decimal values not exactly representable as binary64 and JSON `__proto__` object-literal ambiguity. The standalone module is `export default <JSON>;` plus LF. `embedded_html=true` rejects; standalone encoders do not authorize insertion into script/style HTML.
 
-HTML normal interpolation escapes, including literal/concatenated strings and rendered array values. Every actual scalar/filter insertion is checked, not just context lookups. Native unfiltered macros stream their original body nodes so static markup and nested value insertions keep their distinct sites. A trusted-safe decision grants trust over both actual values and all template resources; it is neither sanitizer nor context encoder. Untrusted `safe`, script/style bodies, dynamic tag/attribute names, event handlers, and unquoted value insertion reject. `Policy.attributes` is explicit: `Deny`, or `SafeQuotedSite` for quoted `class`, `id`, `title`, `alt`, `role`, `lang`, `dir`, `hreflang`, and named `aria-*`/`data-*` values; `datetime` on `time`/`ins`/`del`; descriptive `meta` content with `name`/`property` and no `http-equiv`; inert SVG `viewBox` on `svg`/`symbol` and path `d`; image/video/SVG dimensions; `href` on `a`/`area`/`link` and SVG `image`; `src` on `img`/`source`/`video`/`audio`/`track`; video `poster`; and `srcset` on `img`/`source`.
+### Choose where HTML interpolation is allowed
 
-Quoted `script src` and SVG `use href` additionally require the explicit trusted-safe grant over the complete template/value closure. This permits source-owned, versioned active-resource URLs, not untrusted script selection; the site operation separately requires the final resource in its exact declared local inventory. Script/style body interpolation and event handlers remain refused even with that grant. The policy checks the **entire actual native-decoded attribute**, including static fragments and adjacent interpolations, never raw string fragments. Responsive candidates share the site resource checker's selected descriptor grammar and each URL is checked. Its bounded URL policy accepts relative paths, query/fragment references and `http:`/`https:`; `mailto:`/`tel:` are limited to navigation hrefs, never SVG resources. It rejects whitespace/control characters, backslashes, protocol-relative URLs and every other scheme. It performs no URL normalization or raw-trust escalation. This is HTML-context safety, not validation of application code that later interprets `data-*`, metadata, geometry or admitted authored scripts. Dynamic style, unselected executable attributes, `srcdoc`, refresh metadata, and SVG animation target selection remain unavailable. Plain text and JSON/CSS/JS do not receive HTML entity escaping.
+Normal HTML interpolation escapes literal and concatenated strings as well as
+rendered array values. The renderer checks each scalar and filter insertion,
+not just context lookups. Unfiltered macros stream their original body nodes
+so static markup and nested value insertions keep distinct sites. Plain text,
+JSON, CSS and JavaScript do not receive HTML entity escaping.
+
+Set `Policy.attributes` to `Deny` or select `SafeQuotedSite` for the following
+quoted values:
+
+- `class`, `id`, `title`, `alt`, `role`, `lang`, `dir`, `hreflang` and named
+  `aria-*`/`data-*` values;
+- `datetime` on `time`/`ins`/`del` and descriptive `meta` content with
+  `name`/`property` and no `http-equiv`;
+- inert SVG `viewBox` on `svg`/`symbol`, path `d` and image, video or SVG
+  dimensions;
+- `href` on `a`/`area`/`link` and SVG `image`, `src` on
+  `img`/`source`/`video`/`audio`/`track`, video `poster` and `srcset` on
+  `img`/`source`.
+
+Quoted `script src` and SVG `use href` also require a trusted-safe grant over
+all template resources and values. Use this only for source-owned, versioned
+active resources. The site operation separately requires the final resource
+in its declared local inventory. A trust grant neither sanitizes values nor
+encodes them for a particular context.
+
+The policy checks the complete native-decoded attribute, including static
+fragments and adjacent interpolations. It checks every responsive URL under
+the site resource checker's descriptor grammar. Relative paths, query and
+fragment references and `http:`/`https:` are allowed. Only navigation hrefs
+allow `mailto:`/`tel:`; SVG resources do not. Whitespace, control characters,
+backslashes, protocol-relative URLs and other schemes cause rejection.
+The check does not normalize URLs or grant raw markup trust.
+
+The renderer rejects untrusted `safe`, dynamic tag and attribute names and
+unquoted insertions. Even trusted values cannot enter script or style bodies
+or event handlers. Dynamic style, unselected executable attributes, `srcdoc`,
+refresh metadata and SVG animation target selection remain unavailable.
+Check application code that later interprets `data-*`, metadata, geometry or
+authored scripts separately.
 
 ### Derived text-only inert preview
 
@@ -600,6 +786,8 @@ artifact. No freely asserted label, MIME or digest grants launcher/control
 trust; the source/implementation and launcher's provenance still need their
 own admission. Artifact MIME is parameter-free `text/html`; an HTTP charset
 belongs to the HTTP header, not artifact identity.
+
+#### Identify retained content and explicit losses
 
 Only HTML text, `br`, paragraphs, headings, ordered/unordered/definition lists,
 blockquote, pre/code, emphasis/text formatting, div/span and table structure
@@ -633,6 +821,8 @@ may overlap descendants. `NativeToken` coordinates are only the native recorded
 token/checkpoint, never an asserted exact DOM-subtree span. Normalized text and
 implied/reconstructed nodes truthfully use `WholeDocument`. Attribute losses
 identify native normalized attribute ordinals, not invented lexical spans.
+
+#### Bound output and isolate the preview
 
 Two bounded walks count complete escaped output, losses and provenance before
 fallible exact reservations. `Limits.units` bounds aggregate node/attribute
@@ -691,6 +881,8 @@ case-sensitive; empty names are omitted because the empty fragment addresses
 the document itself. Explicit parsing contexts retain the normal fragment
 policy and do not invent an identifier for the context element.
 
+#### Account for parser storage and cancellation
+
 Only this lean entry bypasses the full source-observation admission envelope.
 Before native entry it reserves independent source-grounded payload domains:
 held input and its input tendril, normalized tokenizer buffers/interned names,
@@ -721,9 +913,32 @@ runs, deep nesting and failure/cancellation boundaries. Check actual documentati
 
 ## Actual provenance, not equal-text matching
 
-Native located AST wrappers and native expression intervals survive whitespace handling. Native evaluator, lookup/call-stack, frame, loop iteration/index/key, assignment, macro-argument/default, inherited-block/include and safe-filter boundaries emit observations. The observer binds original content values by actual value identity and exact typed JSON spans, not by equal output strings. Assignment declarations, actually selected literals/defaults, bound environment values and derived binding/contributor edges retain their real origins. An argument points to its actual supplied or selected default expression, not an enclosing macro body. Executed expression/text spans form a separate containment-based consumption ledger: an enclosing if/for/filter/macro span or overlapping selected descendant cannot consume an unselected original unit. Whole-artifact input-root origins are not substituted for missing precise origins. Generated/unknown origins do not acquire guessed content coordinates. Original source digests are cached once per artifact instead of rehashing source on every event.
+Two context values can contain identical text. To find which one produced an
+output range, use the observed value identity and typed JSON span. The native
+AST retains expression intervals through whitespace handling. Observations
+cover evaluation, lookups, call stacks, frames, loop iterations, indexes and
+keys, assignments, macro arguments and defaults, inherited blocks, includes
+and safe filters.
 
-Static source populations and generated output units remain separate. A false branch condition can be consumed without making its unselected body runtime coverage. The host still independently extracts/reconciles every original ledger artifact and validates source/output comparators and policy authorizations. F's own consumption/exclusion assertions are not independent proof.
+Assignment declarations, selected literals and defaults, bound environment
+values and derived contributor edges keep their origins. An argument points
+to the supplied or selected default expression rather than the enclosing
+macro body. A missing precise origin never defaults to the whole input root.
+Generated and unknown origins have no guessed content coordinates. The
+renderer caches each artifact's source digest once.
+
+The consumption ledger uses containment of executed expression and text spans.
+An enclosing conditional, loop, filter or macro cannot mark an unselected unit
+as consumed, nor can an overlapping selected descendant. For example, a false
+condition can be consumed while its body stays unexecuted. Static source units
+and generated output units remain separate.
+
+The host independently extracts and reconciles each original ledger artifact
+and validates the source and output comparators and policy authorizations.
+The forward provider's own consumption and exclusion assertions are not
+independent evidence.
+
+### Interpret evaluation events and argument order
 
 `Evaluate` now requires `executed: bool` in both the Rust observation variant and closed result schema. `false` retains an aggregate expression's source identity for provenance only; it never authorizes consumption of all enclosed units. `true` identifies an actually evaluated atomic value interval. Composite operands have their own native evaluation observations. This distinction includes filtered/conditional macro calls with ignored keyword arguments, arrays/functions containing short-circuit expressions, and ordinary short-circuit conditions. Native macro argument selection is unchanged; ignored operands stay in the full original source denominator. Consumers matching the Rust variant explicitly must accept the new field (or use `..`); descriptor/result-schema resource bindings must use the new `RESULT_SCHEMA` bytes. No shared contract, operation profile, escaping-policy or direct `render` signature changes.
 
@@ -742,12 +957,38 @@ Guard checkpoints occur at native counted combinator entries, primitives, repeti
 
 Per-parse admission keeps guarded entries at most `64 * Limits.expansion_nodes` and nonsilent native-rule depth at most `16 * Limits.depth`. Native queue bytes are the actual reserved (or proposed) typed Pest token layout, not a token count multiplied by grammar depth. Native retained-pair count/depth admission still precedes recursive AST construction; the same pair walk also charges actual direct Pratt operators along native ancestry paths, bounding flat boxed-expression chains without reparsing source. These are physical construction bounds, not an assertion that one template level equals one Pest frame or AST node.
 
-Tera's separate invocation-local `StorageGuard` admits native AST construction before each string, vector, map, located-source Arc or boxed-node allocation. The construction ledger is monotonic: it includes old and proposed reallocation layouts and temporary buffers even after they are freed. String/vector growth is explicit geometric growth with fallible reservation; map requests use the selected std hashbrown capacity/load/control-group layout bound. AST ownership walks use actual string/vector capacities, boxes, typed container entries and map capacity layout bounds; shared occurrence source names are counted once per template. This describes requested payload layouts, not allocator metadata, process RSS or universal std implementation guarantees.
+### Account for AST construction and inheritance
+
+Tera's invocation-local `StorageGuard` checks each string, vector, map,
+located-source Arc or boxed-node allocation before AST construction. The
+monotonic construction ledger includes old and proposed reallocation layouts
+and temporary buffers even after release. Strings and vectors grow
+geometrically with fallible reservations. Map requests use the selected std
+hashbrown capacity, load and control-group layout bound.
+
+The AST ownership walk counts actual string and vector capacities, boxes,
+typed entries and map capacity bounds. It counts shared occurrence source
+names once per template. These figures describe requested payload layouts,
+not allocator metadata, RSS or guarantees across std implementations.
 
 Whitespace rewriting first reserves one additional complete owned AST representation for simultaneous replacement vectors/boxes/trimmed strings. Each retained nested block and top-level macro body is separately admitted from the actual native subtree before cloning, including recursive nested bodies. Completed templates retain their owned storage totals, not cumulative construction history. The renderer admits previous templates plus the current source bytes, native queue peak and construction ledger within the unchanged `Limits.memory_bytes / 4` share. There is no source-times-rule-depth or queue-times-rule-depth retention estimate and no new cap selection.
 
 Inheritance uses the same native builder and `StorageGuard`, reserving actual parent-name/vector/map storage and only the block definitions the upstream algorithm actually clones, before allocation. All prior template ownership remains charged; a large unrelated template is not multiplied along inheritance chains. The existing closure, dependency-cycle and ancestor-population boundaries remain independent. Public upstream `Template::new` and `build_inheritance_chains` still select this one implementation with no storage guard; guarded native callers pass the additional storage guard explicitly. Runtime AST observation depth, alias/frame depth, output/report sizes, temporary-value allocation and selected macro recursion depth 32 retain their separate bounds. Syntax error alternatives remain unique in bounded mode and optional detailed backtrace collection remains disabled locally.
-Runtime expansion admission includes actual rendered join elements plus separator cardinality, replacement match count, indent newline count times the actual prefix, exact JSON/pretty-JSON serialization counting, range cardinality/step, and the enabled fixed-factor Unicode/HTML/XML/URL/container transforms. Join, concatenation, macro/filter temporaries and conditional macro rendering use bounded streaming buffers; temporary/output/allocation failures retain typed limit causes through native wrapping. Native output and HTML diagnostic paths preserve the first recorded limit/cancellation error. Native UTF-8 inspection examines only the preceding scalar boundary, never repeated complete prefixes. These are source bounds, not measured native or browser results.
+
+### Bound expansion and temporary storage
+
+Runtime checks count rendered join elements and separators, replacement
+matches, indentation newlines times the prefix, exact JSON and pretty-JSON
+serialization sizes, range cardinality and step, and enabled fixed-factor
+Unicode, HTML, XML, URL and container transforms. Joins, concatenation, macro
+and filter temporaries and conditional macro rendering use bounded streaming
+buffers.
+
+Native wrapping preserves typed causes for temporary, output and allocation
+limits. Output and HTML diagnostic paths retain the first limit or cancellation
+error. UTF-8 inspection examines only the preceding scalar boundary rather than
+rescanning entire prefixes. These are implementation bounds, not measured
+native or browser results.
 
 Context dumps pre-admit the exact candidate count times the typed borrowed-entry size before allocating snapshot storage. In-place sorting/duplicate selection preserves the native dump merge; a nonallocating pretty-serialization counting writer admits snapshot storage plus actual pretty bytes and the result value header before the exact-capacity output reservation. This is a source accounting bound, not an allocation/RSS measurement.
 
@@ -761,13 +1002,31 @@ Supported-std native stack checks remain best-effort on unsupported targets. A c
 
 ## Generic provider wiring
 
-Construct `provider::RenderProvider::new(actual_descriptor, Profile::{Html,Tera,Context})`, register it in the SAME generic provider registry as other adapters, and bind actual descriptor/runtime/package identities. There is no renderer-specific registry. The descriptor must bind the exact shipped `CONFIG_SCHEMA` and `RESULT_SCHEMA` bytes. Operation profiles use the frozen `PROFILES_BYTES` digest, version `1.0.0`, and IDs `html-pinned-tree-construction` or `tera-pinned-renderer`; `Context` uses the latter operation profile but does not enable Tera parsing.
+Construct `provider::RenderProvider::new(actual_descriptor, Profile::{Html,Tera,Context})`
+and register it alongside the other adapters. Bind the descriptor, runtime
+and package identities. The descriptor must bind the exact shipped
+`CONFIG_SCHEMA` and `RESULT_SCHEMA` bytes.
+
+Operation profiles use the frozen `PROFILES_BYTES` digest, version `1.0.0`,
+and IDs `html-pinned-tree-construction` or `tera-pinned-renderer`. `Context`
+uses the latter profile without enabling Tera parsing.
 
 The config schema references the admitted frozen closed operation contracts; policies/results under `contracts/` are actual shipped bytes, not permissive guessed config fields. Supply their exact byte-bound schema resources and full schema closure. `RenderConfig` has exactly `format`, `profile`, `context`, `template`, `escaping_policy`, `trusted_safe_inputs`, `domain_schema`. It takes one exact JSON input. `template` is an actual template artifact ID, or null for standalone typed encoding. `escaping_policy` and `domain_schema` are actual resource bindings; the domain schema is exactly `DOMAIN_SCHEMA`. Context strings are `html_text`, `json_document`, `css_string`, `javascript_string`, `javascript_module`, `plain_text`.
 
 The escaping policy is exactly `{format:"regen.escape-policy/1", conversion:"string_only"|"exact_json", embedded_html:false, environment:{...}, attributes:"deny"|"safe_quoted_site"}`, validated with the shipped schema. Standalone typed encoders require `attributes:"deny"` and no template environment/trust grants. HTML parse/comparison additionally requires the exact `html-policy` resource/schema. HTML serialization uses independently bound conversion/loss resources and preserves final-newline state unless an explicit supported transformation changes it.
 
-Every output is predeclared through an actual `ResourceKind::Data` resource whose artifact role is `output-declaration`. Its closed JSON shape is `{id,role,media_type,profile:{id,version,sha256},kind,maximum_bytes}`; kind is `primary_required`, `primary_optional`, `inverse_support` or `report`. No declaration may be left without an actual product. Rendering produces `document` and `observations`; extraction produces `source-units`; comparison produces `comparison`. Declare `provenance`, `dispositions`, and the mandatory assurance-path `output-inventory` reports as needed by the generic assurance experiment. Exact report schemas are in `RESULT_SCHEMA`.
+### Declare outputs and bind independent checks
+
+Predeclare each output with a `ResourceKind::Data` resource whose artifact
+role is `output-declaration`. Its closed JSON shape is
+`{id,role,media_type,profile:{id,version,sha256},kind,maximum_bytes}`.
+Select `primary_required`, `primary_optional`, `inverse_support` or `report`
+for the kind. Every declaration requires a product.
+
+Rendering produces `document` and `observations`; extraction produces
+`source-units`; comparison produces `comparison`. Declare `provenance` and
+`dispositions` as needed and `output-inventory` for the assurance path.
+`RESULT_SCHEMA` defines the report schemas.
 
 `OutputInventory.entries` covers actual primary/support artifacts only, with final identity, codec mode and payload disclosure. Reports belong to the host's accepted report inventory and do not recursively digest themselves. Optional `source` support is explicitly source-carrying and disclosed using the shipped raw-source encoding descriptor, exact byte ranges and bound outputs. Ordinary rendering promises no generic inverse. No opaque evidence artifact ID is interpreted as source ownership; source locations use actual span binding and required nullable Selector semantics (`null` span-only, empty pointer actual JSON root, slash actual empty-name member).
 
@@ -839,7 +1098,9 @@ The tree relation is correlated
 same-parser evidence; the assurance host's precommitted exact expected-artifact
 byte challenge remains separate and stronger for these literal cases.
 
-The authored consumer invariants require:
+#### Compare outcomes and retain the evidence
+
+Check these consumer invariants:
 
 - exact original content/template/include/environment-policy ledger ownership,
   original byte/digest-bound spans, actual Unicode-scalar line/column navigation,
@@ -891,10 +1152,9 @@ absolute HTTP(S) base URL normalization, IDNA, and resolution. It never fetches
 a URL, discovers files, reads ambient template environment, serves HTTP, starts
 an editor/browser, or runs build hooks/minifiers.
 
-The auxiliary contracts are `contracts/site.schema.json`
-(`urn:regen:site:config:1`) and `contracts/site-results.schema.json`
-(`urn:regen:site:results:4`). Their exact bytes, not an extension to the common
-render schema, bind the ordinary site operation. Public interfaces:
+The site operation binds the exact bytes of `contracts/site-v2.schema.json`
+(`urn:regen:site:config:2`) and `contracts/site-results-v2.schema.json`
+(`urn:regen:site:results:5`). Public interfaces:
 
 - `site::Config::decode(bytes, limits, cancellation)` checks bounded, unique-key
   JSON before the closed typed configuration decoder. Configuration uses
@@ -917,11 +1177,12 @@ render schema, bind the ordinary site operation. Public interfaces:
   roles remain caller-owned. Ordinary `SiteProvider` uses its declared role
   convention to derive these kinds. Browser/editor consumers validate the
   emitted kind and exact source binding, not a provider-only role spelling.
-- `site::plan_outputs` fixes every destination, media/profile, report status,
-  and path-derived artifact ID **before** closing the ordinary BuildPlan.
-  `site::render` accepts the complete immutable closure, limits and cancellation,
-  and returns `Site { products, report }` only after all pages, links and resources
-  have succeeded. Resource IDs and bytes are verified, never reopened by name.
+- `site::plan_outputs` lists the delivered files, including their media types,
+  profiles, mounted paths and path-derived artifact IDs. `site::render` returns
+  a checked `Site` with `products` and no evidence `members`. To keep the
+  complete records, pass the same `Generation::full(&limits)` to
+  `site::plan_outputs_with` and `site::render_with`. Install `products` only;
+  retain `members` separately.
 - `site::provider::{with_descriptor,SiteProvider}` uses the existing
   `OperationProvider` / `ArtifactReader` / `OutputSink` seam.
   `with_descriptor(observed_package_sha256, asset_media_types, callback)` binds
@@ -929,6 +1190,8 @@ render schema, bind the ordinary site operation. Public interfaces:
   original render configuration/results contracts. Asset media alternatives
   are a sorted exact set selected from the declared closure, not a fixed MIME
   allowlist. The common descriptor bound still applies.
+
+### Resolve localized routes and template data
 
 The context preserves the original `project`, `site`, `language`, `navigation`,
 `page`, `current_path`, `canonical_url`, `alternates`, `asset_base`, and `site_root`
@@ -956,6 +1219,8 @@ prefix. Offline `path`/asset references instead resolve to real relative
 Native HTML structure checks local rendering dependencies against the declared
 inventory; undeclared remote rendering dependencies reject, while ordinary
 external navigation links are not fetched.
+
+### Follow the site index to a page report
 
 `regen-site.json` is the small `regen.site-report/2` root index: it retains exact
 configuration identity, its `generation` record (the named capacity when the
@@ -987,15 +1252,20 @@ before decoding, then validate the selected source/DOM/counterpart joins.
 Native `Report.pages` retains the unchanged complete graph with `serde(skip)`;
 `Report.page_reports`, borrowed `page_report::PageReport<'a>`, and
 `page_report_destination(config,id)` expose the partitioned wire bindings
-without cloning a second observation graph. Shared navigation titles retain their actual
-target-page owner; includes/navbar/hero/shared-logo values keep their actual
-template/shared/locale owners. Root aggregate context is not a manufactured
-line-zero/line-one navigation point. Element correspondence requires translation
-ID plus actual observed structure and value kind, not matching text; unavailable
-counterparts have no invented target IDs or source locations.
-An absent native consumer site stays page-local rather than becoming a
-pointer-only cross-language match. Adapter-declared root containers retain
-their original metadata but do not become navigation targets.
+without cloning a second observation graph.
+
+A shared navigation title belongs to its target page. Includes, navbar, hero
+and shared-logo values keep their template, shared or locale owners. The
+aggregate root context does not create a navigation target at line zero or one.
+Match elements across languages by translation ID, observed structure and value
+kind, not by text. An unavailable counterpart has no invented ID or location.
+
+Without a native consumer site, a match stays page-local; a pointer alone
+cannot establish cross-language correspondence. Adapter-declared root containers
+retain their original metadata without becoming navigation targets.
+
+### Distinguish report bindings from delivered files
+
 Both index and page bodies carry the site assembly profile `regen-site-r02`
 version `2.0.0`, whose exact digest binds the renewed result-schema bytes.
 Configuration bytes remain separately descriptor/invocation-bound. The result
@@ -1067,6 +1337,8 @@ include the complete opening and closing elements. Inserting even a trusted
 value into a surrounding script/style context remains an error; trust is not
 context-specific encoding. A missing raw-text closing element also rejects.
 
+#### Declare static files and external navigation
+
 `StaticInventory` has the shipped schema
 `contracts/site-static-inventory.schema.json` (`urn:regen:site:static-inventory:1`):
 
@@ -1110,6 +1382,8 @@ this field rather than inventing missing packet files. Supply real bytes through
 assets or `StaticInventory` whenever the operation requires a dependency.
 
 
+#### Resolve mounted paths without changing canonical URLs
+
 Every external destination shares native output collision checks: duplicate,
 case-folded, reserved portable segment, file/directory, page, copy, sitemap,
 packet and report collisions reject. Generated HTML's local resource/navigation
@@ -1151,11 +1425,12 @@ resources is not physically complete until external assembly succeeds.
 admitted alongside renderer input/output totals, complete destination counts
 remain bounded, and no external media buffer or inflated output cap is used.
 
-**Exact remaining native assembly boundary:** an embedding host/assembly crate,
-not a renderer callback, must accept (1) the actually accepted native generation
-and its exact final inventory/report, (2) this exact manifest artifact and all
-entry bindings, and (3) explicitly authorized immutable native source handles
-for those entry identities. Before exposing a new serving tree it must:
+#### Verify external files before serving the assembly
+
+The embedding host needs the accepted native generation with its final inventory
+and report, the exact manifest artifact with every entry binding, and authorized
+immutable native handles for those sources. Before exposing a new serving tree,
+the host must:
 
 1. Recheck the combined destination collision domain and frozen aggregate
    stream/input/output/spool/count limits, not separate-stage totals alone.
@@ -1173,15 +1448,15 @@ for those entry identities. Before exposing a new serving tree it must:
    bindings and actual copy observations separately; install/serve only after
    all checks succeed. A declaration is not a copy observation or acceptance.
 
-This renderer implements metadata admission/link composition, **not** that
-external native copying/installation. Existing ordinary provider/host custody
-can be composed by its owner; no fake streaming adapter or callback reports
-success here. Large videos, fonts and other static media belong to that stage.
-Static CSS/JS runtime behavior, external static document link closure and
-browser execution need separate checks on the assembled site.
+The renderer checks metadata and composes links. The host copies and installs
+external files, including large videos and fonts. Check CSS and JavaScript
+behavior, external document links and browser execution separately on the
+assembled site.
 
-Parser memory admission is now conservative shape accounting, not a 256 KiB
-`memory/1024` aggregate rejection. Selected JSON views use the existing
+#### Budget site composition and check its limits
+
+Parser memory admission accounts for data shape rather than applying a
+256 KiB `memory/1024` aggregate rejection. Selected JSON views use the existing
 parser's charged retained storage under a remaining closure budget; owned
 origin maps have a separate per-node/pointer reservation. Configuration maps
 retain only values actually projected into context, not adapter declaration
@@ -1261,12 +1536,13 @@ cargo build -p regen-cli --no-default-features --features site
 cargo run -p regen-render --no-default-features --features site --example site_consumer -- NEW_DIRECTORY ABSOLUTE_SITE_ENABLED_REGEN_BINARY
 ```
 
-`tests/site.rs` additionally authors deterministic/IDNA/prefix/locale/collision/
-missing-resource/native-template/cancellation/limits/source/correspondence/
-offline/full-inventory regressions and real ordinary-host last-good checks.
-`regen-cli/tests/site.rs` covers explicit feature availability and byte-bound
-descriptor output. These tests do not establish full grammar/runtime/browser/editor qualification, Claim
-establishment, Domain Acceptance, or authorization for external action.
+`tests/site.rs` also checks determinism, IDNA, prefixes, locales, collisions,
+missing resources, native templates, cancellation, limits, source correspondence,
+offline behavior, complete inventories and last-good retention by the ordinary
+host. `regen-cli/tests/site.rs` checks feature availability and byte-bound
+descriptor output. These tests alone do not qualify the full grammar, runtime,
+browser or editor, establish a Claim or Domain Acceptance, or authorize an
+external action.
 
 ## Workspace dependencies
 
@@ -1290,7 +1566,17 @@ cargo test --manifest-path vendor/regen-render/pest/Cargo.toml
 cargo test --manifest-path vendor/regen-render/pest_generator/Cargo.toml
 ```
 
-Direct tests in `contexts.rs`, `templates.rs`, `grammar_families.rs`, and `html.rs` carry literal output/tree/context expectations, wrong-value/branch/text/comment/attribute challenges, exact original leaf partition checks, source identity checks, source-preserving bytes, loss reports, safe/context confusion, deep valid/invalid source, pre-allocation queue rejection, cumulative-call exhaustion, mid-parse cancellation and simultaneous independent budgets. Upstream native builtin/parser tests remain present. These are meaningful regression cases, NOT the full frozen witness population.
+Direct tests in `contexts.rs`, `templates.rs`, `grammar_families.rs` and `html.rs`
+compare literal outputs, trees and contexts. They challenge wrong values,
+branches, text, comments and attributes, and check original leaf partitions,
+source identity, preserved bytes, loss reports and confusion between trust
+and context encoding.
+
+Resource checks cover deep valid and invalid sources, queue rejection before
+allocation, cumulative call exhaustion, cancellation during parsing and
+simultaneous independent budgets. The upstream native builtin and parser tests
+remain separate. These regressions cover only part of the frozen witness
+population.
 
 Run the ordinary-host consumer above to check content, inheritance, unused macros, both branches, includes and environment changes. For inverse experiments, supply exact sources and independent context and tree expectations. Test both an absent inverse and one that returns the transformed source unchanged.
 

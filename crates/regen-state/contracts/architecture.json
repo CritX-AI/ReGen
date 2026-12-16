@@ -20,7 +20,7 @@
         ]
       },
       "nodes": [
-        {"id": "book", "label": "Diagram book", "technical": "regen.diagram/1", "group": "inputs", "data": {"kind": "component", "role": "input"}},
+        {"id": "book", "label": "Diagram source", "technical": "regen.diagram/1", "group": "inputs", "data": {"kind": "component", "role": "input"}},
         {"id": "renderer", "label": "Shared renderer", "technical": "regen-render::diagram", "group": "rendering", "focal": true, "child": "renderer-detail", "data": {"kind": "component", "role": "backend"}},
         {"id": "native", "label": "Native operation", "technical": "regen diagram", "group": "consumers", "data": {"kind": "component", "role": "backend"}},
         {"id": "docs", "label": "Documentation", "technical": "embedded fragment", "group": "consumers", "data": {"kind": "component", "role": "backend"}}

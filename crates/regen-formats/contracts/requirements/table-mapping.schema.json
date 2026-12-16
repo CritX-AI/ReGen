@@ -1,0 +1,32 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "$id":"urn:regen:formats:records-mapping:2",
+ "title":"Map a requirements table by column",
+ "description":"Map a CSV, JSON Lines or JSON table with the corresponding SOURCE-table-to-requirements conversion. Headers, identifiers and prefixes match exactly. An empty header is refused at its column. No identifier or link is inferred.",
+ "type":"object","additionalProperties":false,"required":["format","sets"],
+ "properties":{
+  "format":{"const":"regen.records-mapping/2"},
+  "exclude":{"description":"Exact JSON pointers of subtrees outside the selected arrays to discard. Other unselected content is refused.","type":"array","items":{"type":"string","pattern":"^/"}},
+  "sets":{"type":"array","minItems":1,"maxItems":16,"items":{"$ref":"#/$defs/set"}}
+ },
+ "$defs":{
+  "name":{"type":"string","minLength":1,"maxLength":64},
+  "header":{"type":"string","minLength":1},
+  "field":{"description":"The key names the output field; column names the exact source header. Text is preserved unless trim_edges removes leading and trailing whitespace.","type":"object","required":["column"],"additionalProperties":false,"properties":{"column":{"$ref":"#/$defs/header"},"trim_edges":{"type":"boolean","default":false}}},
+  "set":{
+   "type":"object","required":["records","type","id"],
+   "properties":{
+    "records":{"type":"string","pattern":"^(?:$|/)","description":"JSON pointer selecting the array. Use the empty string for a root array."},
+    "type":{"$ref":"#/$defs/name"},"id":{"$ref":"#/$defs/header"},
+    "title":{"anyOf":[{"$ref":"#/$defs/header"},{"type":"null"}]},"text":{"anyOf":[{"$ref":"#/$defs/header"},{"type":"null"}]},
+    "description_style":{"enum":["auto","literal"],"default":"auto","description":"Use a paragraph only for a single line that renders unchanged. Repeated spaces, straight quotes, --, ... and . . . require a literal block. Choose literal to keep every description in a block."},
+    "attributes":false,
+    "links":{"type":"object","propertyNames":{"$ref":"#/$defs/header"},"additionalProperties":{"type":"object","additionalProperties":false,"required":["type","direction"],"properties":{"type":{"$ref":"#/$defs/name"},"direction":{"enum":["incoming","outgoing"]},"endpoints":{"const":"existing","description":"Require a matching identified row. Omit for a bare reference. One string names one endpoint; an array names several."}}}},
+    "exclude":{"type":"array","items":{"$ref":"#/$defs/header"},"uniqueItems":true},
+    "empty_id":{"description":"A matching literal prefix selects a note first and is retained. Append each continuation and note to the text in order, separated by one newline. With collect_notes, also copy each note into the note field after [byte N], its zero-based UTF-8 byte offset in the joined text. Other non-excluded cells must be empty strings.","type":"object","additionalProperties":false,"properties":{"otherwise":{"enum":["refuse","continue","note"],"default":"refuse"},"note_prefix":{"type":"string","minLength":1,"maxLength":200},"collect_notes":{"type":"boolean","default":false}}},
+    "document":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","minLength":1,"maxLength":200},"title":{"type":"string"}}}
+   },
+   "propertyNames":{"type":"string","minLength":1,"maxLength":64,"pattern":"^[^\\s\\u0000-\\u001f\\u007f:`\\\\]+$"},"additionalProperties":{"$ref":"#/$defs/field"}
+  }
+ }
+}

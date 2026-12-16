@@ -1,0 +1,34 @@
+{
+  "html": "browser response",
+  "original": "{\"name\":\"Tom\",\"other\":\"Hi\"}",
+  "source": {
+    "id":"de", "role":"data", "media_type":"application/json", "bytes":27,
+    "sha256":"fd587a8798e916bcddf92864be4c131f61ab93af6f67251818caf02e494952f7",
+    "profile":{"id":"json-rfc8259-unique-utf8","version":"1.0.0","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "display_name":"NOT-A-PATH"
+  },
+  "body": {
+    "format":"regen.site-page-report/3", "site_id":"sample", "generation":{"mode":"full","omitted":[]},
+    "spans":[[0,8,13],[0,22,26]], "strings":["label-1","de","label-2"],
+    "origins":[[0,0,"/name","native_json",null,"string"],[1,0,"/other","native_json",null,"string"]],
+    "page": {
+      "id":"home-de", "translation_id":"home", "language":"de", "destination":"index.html",
+      "origins":{"/page/name":0},
+      "rendering":{"implementation":"tera/1.20.1-regen.2","dependencies":[],"observations":[],"static_branches_are_runtime_coverage":false},
+      "elements":[
+        {"id":0,"structure":"first","output_start":0,"output_end":5,"origin":0,"counterparts":[1]},
+        {"id":2,"structure":"second","output_start":6,"output_end":12,"origin":0,"counterparts":[1]}
+      ],
+      "navigation":[[[0,0],"a",[0,1],[0],[]],[[0,0,0],"img",[],[],[]]],
+      "dom_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  },
+  "report": {
+    "format":"regen.site-report/2", "site_id":"sample", "generation":{"capacity":"regen.site-capacity.bounded/2","limits":{"report_bytes":16777216,"memory_bytes":268435456},"mode":"full","omitted":[]},
+    "mode":"deployed", "mount":"", "static_inventory":null,
+    "languages":[{"code":"de","name":"Deutsch","direction":"ltr","data":"de"}],
+    "copies":[], "routes":[{"translation_id":"home","language":"de","destination":"index.html","route":"/","canonical":"https://example.org/","url":"/","media_type":"text/html"}],
+    "page_reports":[{"id":"home-de","translation_id":"home","language":"de","destination":"index.html","source_ids":["de"]}]
+  },
+  "profile":{"id":"regen-site-r02","version":"2.0.0","sha256":"cf45f1b137b077fa84e4e50deb5edf5bb0c7b66936cd0cfdea78a53f53ec7359"}
+}

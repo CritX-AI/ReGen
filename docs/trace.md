@@ -1,21 +1,21 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Trace a result to its source
 
-Which output value came from which input bytes? The routing example includes a [trace](glossary.md#trace) so you can follow one value through the conversion.
+Use a [trace](glossary.md#trace) to find which rule put a value in a report and which source bytes it came from. Start with the title in the routing example:
 
 ```regen-showcase
 {"producer":"document-engine","layout":"stack"}
 ```
 
-Use **Enter full screen** to read the files and their paths with more room. Escape returns to the article without clearing the selection.
+1. Open [Reconstruct](#doc-showcase-1~level-reconstruct), then **Explore** and **Element trace**. In **Find an element**, search for `title` and select the string in Original JSON.
+2. Follow its path through formatted JSON, TOML and rebuilt JSON to the report’s byte ranges. Lines name rules; step headings give verdicts. In a narrow frame, open **Details** below the board. Escape leaves full screen without clearing the selection.
+3. Select a container to include its members. A path stops at a counted group until you select the group. Search covers recorded names, addresses, text and identifiers, not individual members known only by count.
 
-Open [Reconstruct](#doc-showcase-1~level-reconstruct) to follow the route back from TOML to JSON. In **Explore coverage**, choose **Element trace**. Use **Find an element** to search for `title` and select the string in Original JSON. Its path runs through the formatted file, TOML and rebuilt JSON to the byte ranges in the report. Each line names its rule. A step head gives the verdict on that step; the key explains the links. In a narrow frame, choose **Details** for the selected value to read its path below the board. Select a node to follow its path, or start from a container to include its members. If a path meets a counted group, it stops there: select the group to follow its members together. **Up** returns to the preceding view. **Text view** lists the drawing in reading order; **Chain overview** opens on the whole chain.
+**Rule use** shows how often each rule ran and counts units at both ends of the listed links. Open a rule for its condition and site, or expand folded rules to find unused ones. **Step coverage** compares counts; **Text view** lists the drawing in reading order.
 
-Choose **Rules fired** to see which kinds a rule reads and what it writes. The number on the rule is its recorded application count; the numbers at either end count units on listed links. Open a rule for its condition and site, or open the folded rules to see which had no applications.
+## See every element
 
-**Find an element** searches the recorded name, address, text or identifier. Results are grouped by artifact. A group listed only as a count has no individual names to search.
-
-To open a separate explorer for your own file:
+For a smaller trace you can inspect offline, use `input.json` from the [first example](start.md#convert-a-file). Request the inverse conversion, the trace and the explorer together:
 
 ```sh
 regen measure --from json --to toml --input input.json --output explored \
@@ -23,20 +23,20 @@ regen measure --from json --to toml --input input.json --output explored \
 ```
 
 ```text
-Convert: … 9 of 16 rules exercised. Installed explored/regen-metrics.json and regen-trace.json and explore.html.
+Convert: … 9 of 16 rules exercised. Installed explored/regen-metrics.json and regen-trace.json and explore.html. Evidence none from the default: no record kept.
 ```
 
-## See every element
+Open `explored/explore.html` offline. In **Chain overview**, open **Input**, **Output** or **Reconstruction** to browse the file. Select a joint between files to compare a step. The step row shows `Convert 8/8` and `Reconstruct 8/8`. ReGen checks value coverage and fidelity separately in each direction. To check whether **Reconstruct** is reversible byte for byte, ReGen converts the rebuilt JSON to TOML and compares it with the first TOML output.
 
-Open `explored/explore.html` in a browser. It is one file and loads nothing else.
+With `--candidate --inverse`, ReGen checks the inverse on the supplied output but does not rerun the forward conversion. With `--inverse-candidate`, ReGen compares the supplied reconstruction with the original input. The metrics record that comparison; the trace has no executed inverse step.
 
-Choose **Chain overview**. Each panel is a file: **Input**, **Output**, **Reconstruction**. Press a joint to compare a step, or open a file and enter its containers. Choose Up for the parent. Select an enclosing frame or a name in the path to return directly to that level. Enclosing levels lists any names folded into the path. Below a large container, the index shows outcomes across the listed members and marks the current window. Press it, use `[` and `]`, or use comma and period to move the window. The step row gives each verdict and count, such as `Convert 8/8`. The last rows gather punctuation and spacing outside the elements.
+A tile identifies an element and shows its value or member count. Ribbons connect counterparts or show where a path ends. Bands and index ticks mark outcomes at the compared step, or the next step when browsing a file. A plain tick means no listed link at this step. The last rows group punctuation and spacing.
 
-A tile shows its kind and name, with a short value when it fits. A container also shows how many members it holds. Its band and its tick in the index show the outcomes of its listed links and its members’ links at the compared step, or the next step when browsing a file. A plain tick means no link at this step. A ribbon connects an entry to its counterpart or to the outcome where it ends.
+For a large container, select a position in the index or move the window with `[` and `]` or comma and period. Choose **Up** for the parent, or select a name in the path. **Enclosing levels** lists folded names.
 
-## Follow one element
+### Follow one element
 
-Open the container holding `number` and select the number. Its counterparts turn towards you on the neighbouring files. Choose **Details** to read the hops:
+Select `number` in its container. **Details** shows each step:
 
 ```text
 Input: number (number), starts here
@@ -44,30 +44,29 @@ Output: number (integer), carried by number → integer (Convert), unchanged: va
 Reconstruction: number (number), carried by integer → number (Reconstruct), unchanged: value, class, address, lexeme
 ```
 
-The number went out as a TOML integer and came back as a JSON number, the same digits at the same place each time. Shift with left or right follows the selected value; **Copy path** takes the list with you.
+The JSON number became a TOML integer and returned as a JSON number. At each step, the digits and address stayed the same. Press Right to follow the selected value and Left to return. **Copy path** copies the list.
 
-## Change the view
+### Change the view
 
-| Control | Does |
+A one-step chain opens on its comparison. Longer chains open unfolded. Hover or use the arrow keys to visit a file cover and read the measured breakdown. Check the unit before comparing counts: in the routing example, Rebuilt JSON contains typed values, but Render measures scalars.
+
+| Control | Action |
 | --- | --- |
 | **Rule names** | Shows rule names on a selected path, or a rule count to open at a step |
 | **Measures** | Shows the recorded headline measures |
+| Wheel over a detail view | Scrolls within the view. Press the board first, then use Alt with the wheel to zoom. |
 | **Enter** | Opens the file or focused entry |
 | Backspace in the drawing | Steps back to the parent, then to the overview |
 | Outcome in the key | Highlights links with that outcome; press again to clear |
-| Step below the board | Filters the ledger, matrix, rules, differences and overview; marks that step on an element's path |
+| Step below the board | Filters **Step coverage**, **Exclusions and omissions**, **Rule use**, **Differences** and **Chain overview**; marks the selected step on **Element trace** |
 
-A one-step chain opens on its comparison. A longer chain opens unfolded, with a cover for each file. The band divides what its next step measured, which can be a different unit: Rebuilt JSON contains typed values, but Render measures scalar values. Below its name and total, a cover shows the first branching level as tiles, or just their marks when space is short. Point to the cover or visit it with the stage arrow keys for the measured breakdown and the entries with their units. The joint shows the step’s share. The line below the toolbar names the entry under the stage cursor. In a large frame, the front page uses the room for more members, then larger tiles.
+In **Chain overview**, press the drawing to zoom with the wheel or pinch. Drag to turn the chain. Up and Down visit entries. Left and Right follow a selected link; at a branch, choose a destination with Up or Down and press Enter. Where a path ends early, read the outcome, step and rule or reason. Other branches can continue.
 
-Press the drawing to use the wheel or pinch to enter and leave. Drag along the chain to turn. Move the pointer out, or tap outside the drawing on a touch screen, to scroll the article again. With the drawing focused, arrows visit entries, Enter opens one, and Escape or Backspace steps out. Shift with left or right follows a value; where it splits, choose a branch. A value carried into the last file stays lit there, with no forward control or end plate. Where the record says a value ended at a step, a plate names the outcome, step and recorded rule or reason. If another branch continues, you can still follow it. Home returns to the opening view; a longer chain also has **Unfold chain**. **Close** returns to the lineage in the same frame.
-
-Copy the address to return to the file, open container, selected value or step you are reading. Reloading or coming back to that address restores the same place. A value selected in the overview reopens there with its counterparts or ending; a value selected in **Element trace** reopens on its trace.
-
-The [trace data flow](architecture.md#doc-diagram-1-view-trace) shows which crates produce the record and the page.
+Home restores the opening view. **Close** returns to the lineage. Copy the address to reopen the same view, file, container, selection or step.
 
 ## Find its bytes
 
-The trace knows where each element sits in its file:
+Before using a byte range, compare `sha256sum input.json` with `.inputs[0].sha256` in `explored/regen-metrics.json`. The offsets apply to that exact input. Read the address, digits and source range for `number` from the first layer:
 
 ```sh
 jq -c '.layers[0].elements[5] | {address, text, span}' explored/regen-trace.json
@@ -77,9 +76,9 @@ jq -c '.layers[0].elements[5] | {address, text, span}' explored/regen-trace.json
 {"address":"/number","text":"9007199254740993","span":{"start":28,"end":44}}
 ```
 
-Records name their files by SHA-256: `sha256sum input.json` prints the `.inputs[0].sha256` of `regen-metrics.json`. A digest belongs to one exact file.
+The first digit starts at byte offset 28. The end offset, 44, is exclusive, so the range covers 16 bytes.
 
-To work back from the output instead, look up its byte range in `format-provenance.json`. The entry points to the source range and names the operation that wrote those bytes.
+To work back from output bytes, repeat the measurement with `--evidence complete`. Look up the output range in `forward/format-provenance.json` inside `explored/regen-evidence.zip`. Its entry identifies the source range and operation.
 
 ```regen-diagram
 {
@@ -99,7 +98,7 @@ To work back from the output instead, look up its byte range in `format-provenan
         {"id":"output","label":"A value in the result","technical":"result.toml, bytes 28 to 44","description":"The number 9007199254740993 as TOML wrote it.","data":{"kind":"component","role":"input"}},
         {"id":"record","label":"Look it up","technical":"format-provenance.json","focal":true,"description":"One entry per output range. Each entry lists its source ranges and the operation.","data":{"kind":"component","role":"store"}},
         {"id":"source","label":"The same value in the source","technical":"input.json, bytes 28 to 44","description":"Read the range with head and tail to see the digits.","data":{"kind":"component","role":"store"}},
-        {"id":"step","label":"The step that wrote it","technical":"serialize, regen-formats-toml11 2.0.0","description":"Operation, adapter and version, each with a digest.","data":{"kind":"component","role":"store"}},
+        {"id":"step","label":"The step that wrote it","technical":"serialize, regen-formats-toml11","description":"Read the operation, adapter and version in the record for this run.","data":{"kind":"component","role":"store"}},
         {"id":"digest","label":"The exact files","technical":"SHA-256","description":"Both files are named by digest. Compare with sha256sum.","data":{"kind":"component","role":"store"}}
       ],
       "edges": [
@@ -119,14 +118,8 @@ To work back from the output instead, look up its byte range in `format-provenan
 | --- | --- |
 | Which element became which, by which rule? | `regen-trace.json`, shown by `explore.html` |
 | How much was carried, and was it the same? | `regen-metrics.json` |
-| Which output bytes came from which input bytes? | `format-provenance.json` |
-| Which parts of the input reached the output? | `format-dispositions.json` |
+| Which output bytes came from which input bytes? | `format-provenance.json` in `regen-evidence.zip` (`--evidence complete`) |
+| Which parts of the input reached the output? | `format-dispositions.json` in `regen-evidence.zip` (`--evidence complete`) |
 | Did the round trip hold, and what did formatting change? | `regen-roundtrip.json` |
 
-`regen graph` draws a lineage graph another tool produced, in a build with `--features graph`: [Graph](agents/cli.md#graph).
-
-## Next
-
-[Import a tool report](report-mapping.md): give a captured diagnostic a source file and byte range.
-
-What each record establishes, field by field, is in [evidence and authority](agents/evidence.md) in the agent track.
+See [Evidence and authority](agents/evidence.md) for what each record establishes. The [trace data flow](architecture.md#doc-diagram-1-view-trace) shows which crates produce the record and the page. For a lineage graph from another tool, use [`regen graph`](agents/cli.md#graph) with `--features graph`.

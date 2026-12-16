@@ -1,26 +1,26 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Diagram Studio
 
-Explore all fourteen typed native diagram examples, author their source and reusable palettes, and export exact native products. Diagram Studio is a local Rust/WASM application built on the existing `regen.diagram-palette-studio` model. It adds no browser renderer, source validator or color engine; published diagrams remain read-only.
+Open an example, edit a view or palette and export the result from the local Rust/WASM workbench. Export a **study** to keep both the diagram and palette after you close the tab. Published diagrams remain read-only.
+
+Diagram Studio uses the `regen.diagram-palette-studio` model for validation and color selection. If you are starting from a checkout, [build the optional local application](#build-the-optional-local-application) first.
 
 ## Use the workbench
 
-1. **Browse diagrams** presents native preview cards for all fourteen families and a fifteenth palette-mapping example. **Open** a card to enter the workbench; **Browse diagrams** brings the gallery back. Opening another book over local changes requires the visible replacement confirmation. Source downloads and both-appearance thumbnails remain available without JavaScript.
-2. Click or tap an element to focus it and read its authored description beside the canvas. Double-click, double-tap, Shift+Enter or **More detail** enters its child view or opens the full record. **Edit current view and selection** exposes view title, description, size and supported direction, plus the selected node/edge text. These values come from admitted source, not preview labels. Delta relationship before/after labels belong in the full JSON editor.
-3. Use **Edit full diagram JSON** for topology, nesting and layout-specific data. **Apply source** sends the complete text to Rust; **Restore source** returns to exact admitted text. Fields have separate Apply/Restore actions. A no-op field edit never reformats the source.
-4. Choose palette **Design** and **Color by**. Open **Fine-tune**, **Adjust individual tones**, **Override an element**, or **Custom rules** when needed. Existing palette pins, harmonies, rules and overrides remain available.
-5. **Export diagram source** retains exact native-admitted JSON for the whole book. **Native exports and study recovery** contains exact selected-view SVG, complete static selected-view HTML, reusable palette configuration and the recoverable diagram/palette study.
+**Browse diagrams** shows native previews for all fourteen families and a fifteenth palette-mapping example. Choose **Open** on a card to enter the workbench. Use **Browse diagrams** to return to the gallery. If you have local changes, confirm replacement before opening another diagram. Both light and dark thumbnails and source downloads remain available without JavaScript.
 
-The gallery and workbench start with the Triadic palette. Choose literal RGB, a harmony (analogous, complementary, split complementary, triadic, tetradic or monochrome), or seeded variation. Color by type, state, assignment, cluster, layer, selection, vicinity or relation. Manual element overrides take precedence over rules.
+Click or tap an element to focus it and read its description beside the canvas. To enter a child view, double-click, double-tap, press Shift+Enter or choose **Open** followed by the child's title. For an element without a child view, **More detail** opens the full record.
 
-Selection, view, appearance and display options are reading context. They do not change authored revision or exported palette bytes. Fit, pan, zoom and minimap controls live outside the isolated, no-script camera frame. The camera and minimap show the same native SVG; the browser does not reconstruct its shapes or colors. Compact labels and relation emphasis request a new native projection. Open **Complete native preview and source records** for the original static document and **Why these colors?** for native rule decisions and unused overrides.
+### Follow a part into a child view
 
 Select **Circuit board** in the **Exploded axonometric** example, then choose
-**Explore Circuit board: substrate, sensor module and shield**. The finer
+**Open Circuit board: substrate, sensor module and shield**. The finer
 exploded view separates the substrate, sensor module and protective sheet.
 **Back** or an ancestor breadcrumb restores the selected parent part, camera
 and display options. The view index can open a sibling directly; it starts a
 new reading path. Shared child views return through the part actually followed.
+
+Selection, view, appearance and display options do not change the authored revision or exported palette bytes. Fit, pan, zoom and minimap controls sit outside the isolated, scriptless camera frame. The camera and minimap show the same native SVG. Compact labels and relation emphasis request a new native projection; the browser does not reconstruct shapes or colors. **Complete native preview and source records** opens the original static document.
 
 Navigation and selection use a brief 180 ms outline over native target bounds.
 It emphasizes the newly selected part or view without moving diagram geometry
@@ -30,14 +30,23 @@ native selection strokes and breadcrumbs remain. Palette and appearance
 adjustments do not trigger navigation motion. This preference stays in page
 memory and never enters the diagram or palette export.
 
-Changes remain in this tab. Export a **study** to retain both the diagram and palette before leaving or reloading. There is no automatic storage, source-file write, native store, release permission or external execution. A study may contain private diagram data; export only what you intend to retain or share.
+### Edit the diagram and palette
 
-Invalid edits leave the last valid preview intact. Correct the draft or choose the corresponding **Restore** action (or **Restore valid controls** for all pending controls). Unapplied source, structure, rules and element colors block reading-context changes, exports, imports and example replacement, so downloads cannot silently omit drafts. Palette projections retain pending source/structure text. Native source refusals retain the draft and the admitted model state; imports never insert supplied markup into the host document.
+**Edit current view and selection** shows the view title, description, size, supported direction and selected node or edge text. The fields use admitted source, not preview labels. Their separate Apply and Restore actions leave unchanged source formatting intact.
 
-Diagram-only Apply/Restore does not discard an invalid palette draft. Correct
-that palette input, or use **Restore valid controls** to discard all pending
-drafts explicitly. Applying untouched source preserves its original CRLF/LF
-bytes even though the browser textarea displays normalized line endings.
+Use **Edit full diagram JSON** for topology, nesting, layout-specific data and Delta relationship before/after labels. **Apply source** sends the complete text to Rust; **Restore source** returns to the exact admitted text. Applying untouched source preserves its original CRLF/LF bytes even when the browser displays normalized line endings.
+
+The gallery and workbench start with the Triadic palette. Under **Design**, choose literal RGB, a harmony (analogous, complementary, split complementary, triadic, tetradic or monochrome), or seeded variation. Use **Color by** to select type, state, assignment, cluster, layer, selection, vicinity or relation.
+
+Use **Fine-tune**, **Adjust individual tones**, **Override an element**, or **Custom rules** to refine the palette. Existing pins, harmonies, rules and overrides remain available. Manual element overrides take precedence over rules. **Why these colors?** shows native rule decisions and unused overrides.
+
+### Resolve drafts and export
+
+A rejected edit preserves the draft, admitted model state and last valid preview. Unapplied source, structure, rules and element colors block reading-context changes, exports, imports and example replacement. Palette projections preserve pending diagram text. Applying or restoring the diagram leaves an invalid palette draft in place. Correct the input, use its **Restore** action or choose **Restore valid controls** to discard all pending drafts.
+
+**Export diagram source** saves the exact native-admitted JSON for every view. **Native exports and study recovery** offers the selected view as exact SVG or complete static HTML, a reusable palette configuration and the recoverable diagram/palette study. Imports never insert supplied markup into the host document.
+
+Export before leaving or reloading. The tab does not save changes automatically, write source files, use a native store, grant release permission or execute external tools. A study may contain private diagram data; export only what you intend to retain or share.
 
 ## Build the optional local application
 
@@ -46,14 +55,14 @@ Prerequisites: the repository's pinned Rust toolchain and lockfile, its installe
 From the ReGen checkout:
 
 ```sh
-cargo +1.100.0 build --locked --offline --release -p regen-state \
+cargo +1.100.1 build --locked --offline --release -p regen-state \
   --no-default-features --features diagram-palette --example model_native
-RUSTFLAGS='-C panic=abort' cargo +1.100.0 build --locked --offline --release \
+RUSTFLAGS='-C panic=abort' cargo +1.100.1 build --locked --offline --release \
   -p regen-state --no-default-features \
   --features builtin-model-wasm,diagram-palette --lib --target wasm32-unknown-unknown
 ```
 
-Retain a toolchain record containing the actual `rustc +1.100.0 -vV` and `cargo +1.100.0 -V` output. Select new output directories outside the checkout:
+Retain a toolchain record containing the actual `rustc +1.100.1 -vV` and `cargo +1.100.1 -V` output. Select new output directories outside the checkout:
 
 ```sh
 target/release/examples/model_native prepare-diagram-palette \
@@ -72,6 +81,8 @@ Open the loopback URL printed by `regen inspect`; press Enter in that process to
 
 The optional `--documentation-href ../diagrams/` adds an explicit **Back to diagram guide** link when the assembled application is mounted at `guide/studio/`. Standalone assembly has no guide link. Only portable relative directory paths, optionally prefixed by `../`, are accepted; schemes, encoded components, query strings and fragments are refused.
 
+### Check the prepared gallery and model
+
 The `regen.diagram-studio-package/1` manifest includes `samples` with exact source
 `path`, `bytes` and `sha256`, plus `id`, `label`, `description`, native layout
 `kind`, `view_count` and bound `previews.light` / `previews.dark` SVG files.
@@ -87,10 +98,11 @@ Assembly does not execute a supplied native binary. Reprepare the bundle after
 changing an example; an old, missing or inconsistent gallery is refused rather
 than replaced by an approximate preview.
 
-
 Preparation binds the exact model, schemas, source closure, toolchain record, native provider, WASM module, resources and initial native result. The browser checks those observations and requires the initial WASM result to equal the native result. Assembly does not compile, fetch dependencies, sign, install or deploy anything. Its status is `assembled_unsigned`.
 
-The projection retains three byte-bound products: `diagram-palette-config` (`application/json`), `diagram-palette-preview` (`text/html`, complete records), and `diagram-palette-viewport` (`image/svg+xml`, the camera/minimap image). Assembly also retains the initial image as `model/initial-viewport.svg`. `mapping.viewport` declares native pixel width/height, exact hundredth-pixel target boxes, selection boxes and six resolved display options. A selected relationship frames its declared endpoints. Camera state and display choices are retained per view in page memory and cleared when exact imported book text changes.
+### Distinguish preview products from study state
+
+The projection retains three byte-bound products: `diagram-palette-config` (`application/json`), `diagram-palette-preview` (`text/html`, complete records), and `diagram-palette-viewport` (`image/svg+xml`, the camera/minimap image). Assembly also retains the initial image as `model/initial-viewport.svg`. `mapping.viewport` declares native pixel width/height, exact hundredth-pixel target boxes, selection boxes and six resolved display options. A selected relationship frames its declared endpoints. Camera state and display choices are retained per view in page memory and cleared when exact imported diagram text changes.
 
 The optional `presentation` member of `regen.diagram-view/1` is a closed partial object with `labels`, `relations`, `minimap`, `inspector`, `framing`, and `expanded`. Omitted or null members inherit native defaults; a null/omitted presentation means all native defaults. The existing byte-bound context resource carries it; it is not inserted into study state or exported configuration.
 
@@ -103,7 +115,7 @@ regen diagram --root /absolute/path/to/work \
   --input diagram.json --config exported.palette.json --output inspection
 ```
 
-Exported `regen.diagram-config/1` files contain an explicit palette and `view:null`. The same configuration works with other books; unmatched manual targets remain reported. A palette cannot infer missing workflow state or establish that a described system is deployed.
+Exported `regen.diagram-config/1` files contain an explicit palette and `view:null`. The same configuration works with other diagrams; unmatched manual targets remain reported. A palette cannot infer missing workflow state or establish that a described system is deployed.
 
 ## Component boundaries
 
@@ -117,7 +129,9 @@ The model admits a 256 KiB diagram and a 1 MiB state; the renderer's tighter geo
 
 ## Qualification for intended use
 
-Exercise a prepared application through the actual native inspection service: explicitly load every example family (all fourteen typed examples plus palette mappings), change view and element text, author full source/topology, and verify native preview changes. Refuse malformed source without losing draft, state, reading context or last valid preview; restore and continue. Check unchanged field Apply retains exact whitespace and escapes. While source/structure/rule/override drafts are pending, attempt reading changes, palette changes, imports, replacement and exports to establish retention/blocking.
+Use the native inspection service to open all fourteen typed examples and the palette-mapping example. Change view and element text, edit the full source and topology, and check the native preview. Apply unchanged fields and compare the exact whitespace and escapes.
+
+Submit malformed source. Check that the draft, state, reading context and last valid preview survive rejection, then restore and continue. With source, structure, rule or override drafts pending, try reading and palette changes, imports, replacement and exports. Check which actions block and which preserve drafts.
 
 Capture source, selected-view SVG, selected-view static HTML, palette and study downloads and compare their exact bytes with admitted source/native products. Round-trip the study and reuse palette configuration in the CLI. Exercise mappings, rules, manual overrides, both appearances, keyboard operation, narrow screens, reduced motion and the no-script preview. The existing browser scenario module provides model, camera and workbench scenarios that run against the packaged worker and backend.
 

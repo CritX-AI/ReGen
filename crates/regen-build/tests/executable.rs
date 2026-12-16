@@ -106,6 +106,243 @@ impl OutputSink for SlowSink<'_> {
         Ok(())
     }
 }
+
+struct CancelNow;
+impl Cancellation for CancelNow {
+    fn is_cancelled(&self) -> bool {
+        true
+    }
+}
+
+fn fixture_error(error: impl std::fmt::Display) -> regen_core::Error {
+    regen_core::Error::invalid("executable_fixture", error.to_string())
+}
+
+fn fixture_artifacts(
+    mode: &str,
+    input: &[u8],
+    two: bool,
+    media_type: &str,
+    [profile, config, common]: [&BindingStorage; 3],
+    [policy, validator]: [Vec<u8>; 2],
+    resource_count: usize,
+) -> Result<Vec<(ArtifactStorage, Vec<u8>)>> {
+    let mut artifacts = Vec::new();
+    let mut add = |id: &str,
+                   role: &str,
+                   media: &str,
+                   binding: &BindingStorage,
+                   bytes: Vec<u8>|
+     -> Result<()> {
+        let artifact = ArtifactStorage::capture(id, role, media, binding.clone(), &bytes)?;
+        artifacts.push((artifact, bytes));
+        Ok(())
+    };
+    add("input", "input", media_type, profile, input.to_vec())?;
+    let config_bytes = if mode == "config-malformed" {
+        b"{".as_slice()
+    } else {
+        b"{}".as_slice()
+    };
+    add(
+        "config",
+        "configuration",
+        "application/json",
+        config,
+        config_bytes.to_vec(),
+    )?;
+    add(
+        "parser-config",
+        "parser-configuration",
+        "application/json",
+        config,
+        b"{}".to_vec(),
+    )?;
+    add(
+        "config-schema",
+        "schema",
+        "application/json",
+        config,
+        config_schema_bytes(mode).to_vec(),
+    )?;
+    add(
+        "opaque-schema",
+        "schema",
+        "text/plain",
+        profile,
+        PROFILE.to_vec(),
+    )?;
+    add(
+        "common",
+        "schema",
+        "application/json",
+        common,
+        regen_core::COMMON_SCHEMA_BYTES.to_vec(),
+    )?;
+    let maximum = match mode {
+        "overlength" => input.len() as u64,
+        "zero-credit" => 0,
+        "blocked-output" => 64 * 1024 * 1024,
+        _ => 1024,
+    };
+    let declaration =
+        DeclarationStorage::new("result", "primary", media_type, profile.clone(), maximum)?;
+    add(
+        "resource-6",
+        "output-declaration",
+        "application/json",
+        common,
+        serde_json::to_vec(&declaration).map_err(fixture_error)?,
+    )?;
+    let mut index = 7;
+    if two {
+        let second =
+            DeclarationStorage::new("second", "primary", media_type, profile.clone(), 1024)?;
+        add(
+            &format!("resource-{index}"),
+            "output-declaration",
+            "application/json",
+            common,
+            serde_json::to_vec(&second).map_err(fixture_error)?,
+        )?;
+        index += 1;
+    }
+    if mode.starts_with("provenance-") {
+        let report = serde_json::json!({"id":"provenance","role":"provenance","media_type":"application/octet-stream","profile":profile,"kind":"report","maximum_bytes":65536});
+        add(
+            &format!("resource-{index}"),
+            "output-declaration",
+            "application/json",
+            common,
+            serde_json::to_vec(&report).map_err(fixture_error)?,
+        )?;
+        index += 1;
+    }
+    add(
+        &format!("resource-{index}"),
+        "evaluation-policy",
+        "application/json",
+        common,
+        policy,
+    )?;
+    add(
+        &format!("resource-{}", index + 1),
+        "format-validator",
+        "application/json",
+        common,
+        validator,
+    )?;
+    for index in (index + 2)..=resource_count {
+        add(
+            &format!("resource-{index}"),
+            "fixture-control",
+            "application/octet-stream",
+            profile,
+            Vec::new(),
+        )?;
+    }
+    Ok(artifacts)
+}
+
+fn check_backpressure(
+    executable: &ExecutableProvider<'_>,
+    invocation: &Invocation<'_>,
+    reader: &dyn regen_core::ArtifactReader,
+) -> Result<regen_build::Evaluation> {
+    let started = std::cell::Cell::new(None);
+    let backpressure_cancel = BackpressureCancellation(&started);
+    let context = InvocationContext {
+        invocation,
+        reader,
+        cancellation: &backpressure_cancel,
+    };
+    let disposition = executable.invoke(&context, &mut SlowSink(&started));
+    let active_started = started.get().ok_or_else(|| {
+        fixture_error("cancellation requires actual provider output after readiness")
+    })?;
+    let limits = invocation.limits;
+    assert!(
+        active_started.elapsed()
+            < Duration::from_millis(500 + limits.cancel_grace_ms + limits.kill_grace_ms + 1000),
+        "cancellation exceeded its active-phase grace"
+    );
+    Err(regen_core::Error::new(
+        disposition,
+        "cancel_backpressure",
+        "direct bounded slow-sink conformance; no generation can commit",
+    ))
+}
+
+fn invoke_fixture(
+    mode: &str,
+    executable: &ExecutableProvider<'_>,
+    plan: &BuildPlan<'_>,
+    registry: &ProviderRegistry<'_>,
+    context: &InvocationContext<'_>,
+    observations: &mut (serde_json::Value, serde_json::Value),
+) -> Result<regen_build::Evaluation> {
+    let result = if matches!(mode, "blocked-output" | "noncooperating-child") {
+        check_backpressure(executable, context.invocation, context.reader)
+    } else {
+        evaluate(
+            plan,
+            "executable-regression",
+            context.reader,
+            registry,
+            context.cancellation,
+        )
+    };
+    let (process, transport) = observations;
+    *process = serde_json::to_value(&*executable.observation()).map_err(fixture_error)?;
+    *transport =
+        serde_json::to_value(&*executable.transport_observation()).map_err(fixture_error)?;
+    if mode == "observation-reuse" {
+        assert!(result.is_ok(), "first actual process attempt must complete");
+        assert!(!process.is_null() && !transport.is_null());
+        let request = Id("cancel-before-relaunch");
+        let invocation = Invocation {
+            request_id: &request,
+            ..*context.invocation
+        };
+        let cancelled = InvocationContext {
+            invocation: &invocation,
+            reader: context.reader,
+            cancellation: &CancelNow,
+        };
+        let started = std::cell::Cell::new(None);
+        assert_eq!(
+            executable.invoke(&cancelled, &mut SlowSink(&started)),
+            Disposition::Cancelled
+        );
+        assert!(
+            executable.observation().is_none(),
+            "prelaunch cancellation must clear prior process"
+        );
+        assert!(
+            executable.transport_observation().is_none(),
+            "prelaunch cancellation must clear prior frame evidence"
+        );
+    }
+    let wire_digest = process
+        .get("invocation_sha256")
+        .and_then(serde_json::Value::as_str);
+    registry.provider_diagnostics().with_records(|records| {
+        for record in records.iter().filter(|record| record.stage == "provider_operation") {
+            assert_eq!(record.invocation_sha256.as_deref(), wire_digest,
+                "native diagnostic identity must join actual wire custody, including unavailable identity");
+            assert_eq!(record.invocation_identity, if record.invocation_sha256.is_some() {
+                "executable_invoke_written"
+            } else {
+                "actual_invocation_unavailable"
+            });
+        }
+    });
+    eprintln!(
+        "{}",
+        serde_json::json!({"case":mode,"native_process":process,"native_transport":transport})
+    );
+    result
+}
 fn with_implementation<T>(
     identity: &ExecutionIdentity<'_>,
     f: impl FnOnce(&Implementation<'_>) -> T,
@@ -144,8 +381,23 @@ fn run_measured(
     mode: &str,
     input: &[u8],
     two: bool,
+    limits: Limits,
+    cancel: &dyn Cancellation,
+) -> (
+    Result<regen_build::Evaluation>,
+    serde_json::Value,
+    serde_json::Value,
+) {
+    run_measured_with_resources(mode, input, two, limits, cancel, 0)
+}
+
+fn run_measured_with_resources(
+    mode: &str,
+    input: &[u8],
+    two: bool,
     mut limits: Limits,
     cancel: &dyn Cancellation,
+    resource_count: usize,
 ) -> (
     Result<regen_build::Evaluation>,
     serde_json::Value,
@@ -157,32 +409,34 @@ fn run_measured(
     limits.cancel_grace_ms = if mode == "blocked-output" { 1000 } else { 100 };
     limits.kill_grace_ms = 100;
     limits.wall_ms = 5000;
-    let registration = std::fs::read(root().join(format!("{mode}.registration.json"))).unwrap();
-    let supplied_config_schema = config_schema_bytes(mode);
+    let mut observations = (serde_json::Value::Null, serde_json::Value::Null);
     let media_type = if mode.starts_with("unicode-") {
         "text/plain"
     } else {
         "application/octet-stream"
     };
-    let descriptor_bytes = std::fs::read(root().join(format!("{mode}.descriptor.json"))).unwrap();
-    let storage = DescriptorStorage::from_json(&descriptor_bytes, &limits).unwrap();
-    let mut observation = serde_json::Value::Null;
-    let mut transport_observation = serde_json::Value::Null;
-    let result=storage.with_view(|descriptor| -> Result<_> {
+    let result = (|| {
+        let registration = std::fs::read(root().join(format!("{mode}.registration.json")))
+            .map_err(fixture_error)?;
+        let descriptor_bytes =
+            std::fs::read(root().join(format!("{mode}.descriptor.json"))).map_err(fixture_error)?;
+        let storage = DescriptorStorage::from_json(&descriptor_bytes, &limits)?;
+        storage.with_view(|descriptor| -> Result<_> {
         let executable=ExecutableProvider::new(descriptor,&registration,&descriptor_bytes,&limits)?;
         let identity=executable.identity();
         let profile=BindingStorage::new("opaque-conformance","1.0.0",sha256(PROFILE))?;
-        let config_schema=BindingStorage::new("urn:regen:fixture:config:1","1.0.0",sha256(supplied_config_schema))?;
-        let common=BindingStorage::new("urn:regen:contract:common:1","1.0.0",regen_build::COMMON_SCHEMA_SHA256)?;
+        let config_schema=BindingStorage::new("urn:regen:fixture:config:1","1.0.0",sha256(config_schema_bytes(mode)))?;
+        let common=regen_core::CommonContract::V1.binding()?;
         profile.with_view(|profile_view| {
             config_schema.with_view(|config_view| {
             let media=MediaProfile {media_type,profile:profile_view}; let media_refs=[&media];
-            let streaming=Bool(false); let parser_operation=OperationDescriptor {operation:&Operation::Parse,inputs:&media_refs,outputs:&media_refs,config_schema:config_view,result_schema:config_view,determinism:OperationDescriptorDeterminism::PureDeterministic,inverse_relations:&[],limits:&limits,required_capabilities:&[],streaming:&streaming};
+            let parser_limits=regen_core::CommonContract::V1.clamp_limits(&limits);
+            let streaming=Bool(false); let parser_operation=OperationDescriptor {operation:&Operation::Parse,inputs:&media_refs,outputs:&media_refs,config_schema:config_view,result_schema:config_view,determinism:OperationDescriptorDeterminism::PureDeterministic,inverse_relations:&[],limits:&parser_limits,required_capabilities:&[],streaming:&streaming};
             let parser_id=Id("fixture-byte-parser"); let version=Version("1.0.0"); let package=sha256(b"compiled-fixture-parser"); let package=Digest(&package); let target=Id("compiled-pure");
             let parser_operations=[&parser_operation]; let targets=[&target];
             let parser_descriptor=AdapterDescriptor {format:AdapterDescriptorFormat,id:&parser_id,version:&version,package_sha256:&package,contract_major:AdapterDescriptorContractMajor,minor_min:AdapterDescriptorMinorMin,minor_max:AdapterDescriptorMinorMax,operations:&parser_operations,license_expression:"Apache-2.0",notices:&[],dependencies:&[],targets:&targets};
             let parser_bytes=descriptor_json(&parser_descriptor,limits.control_bytes)?;
-            let parser_package=regen_build::PackageIdentity::from_bytes(b"compiled-fixture-parser",limits.stream_bytes,&regen_core::NeverCancel)?;
+            let parser_package=regen_build::PackageIdentity::from_bytes(b"compiled-fixture-parser",limits.stream_bytes,&NeverCancel)?;
             let parser_identity=ExecutionIdentity {adapter_id:"fixture-byte-parser",version:"1.0.0",package:&parser_package,descriptor:&parser_bytes,runtime_closure:b"trusted test parser; no independent custody claim"};
             with_implementation(&identity, |implementation| {
                 with_implementation(&parser_identity, |parser_implementation| {
@@ -193,88 +447,47 @@ fn run_measured(
                     let equivalence=EquivalencePolicy {id:profile_view,object_order:EquivalencePolicyObjectOrder::Significant,number:EquivalencePolicyNumber::ExactSpelling,negative_zero:EquivalencePolicyNegativeZero::Distinct,nan:EquivalencePolicyNan::Unsupported,unicode:EquivalencePolicyUnicode,absence:EquivalencePolicyAbsence,record_order:EquivalencePolicyRecordOrder,multiplicity:EquivalencePolicyMultiplicity,trivia:EquivalencePolicyTrivia::Significant,datetime:EquivalencePolicyDatetime::TypedComponents,allowed_losses:&[]};
                     let dimensions=[&Dimension::FormatValidity]; let disclosure=Bool(false);
                     let policy=EvaluationPolicy {dimensions:&dimensions,equivalence:&equivalence,inverse_mode:&InverseMode::PrimaryOutputOnly,inverse:None,comparator:None,extractor:&extractor,expected_relation:None,isolation:EvaluationPolicyIsolation::ConfinedProcess,payload_disclosure_required:&disclosure};
-                    let maximum=match mode {"overlength"=>input.len() as u64,"zero-credit"=>0,"blocked-output"=>64*1024*1024,_=>1024};
-                    let declarations=[DeclarationStorage::new("result","primary",media_type,profile.clone(),maximum)?,DeclarationStorage::new("second","primary",media_type,profile.clone(),1024)?];
-                    let config_bytes = if mode == "config-malformed" { b"{".as_slice() } else { b"{}".as_slice() };
-                    let mut bytes=vec![input.to_vec(),config_bytes.to_vec(),b"{}".to_vec(),supplied_config_schema.to_vec(),PROFILE.to_vec(),regen_core::COMMON_SCHEMA_BYTES.to_vec(),serde_json::to_vec(&declarations[0]).unwrap()];
-                    if two {bytes.push(serde_json::to_vec(&declarations[1]).unwrap());}
-                    if mode.starts_with("provenance-") {
-                        let report = serde_json::json!({"id":"provenance","role":"provenance","media_type":"application/octet-stream","profile":profile,"kind":"report","maximum_bytes":65536});
-                        bytes.push(serde_json::to_vec(&report).unwrap());
-                    }
-                    bytes.push(regen_build::policy_json(&policy,limits.control_bytes)?); bytes.push(regen_build::operation_json(&extractor,limits.control_bytes)?);
-                    let mut metadata=Vec::new();
-                    for (i,b) in bytes.iter().enumerate() {
-                        let (id,role,media,binding)=match i {0=>("input".to_owned(),"input",media_type,profile.clone()),1=>("config".to_owned(),"configuration","application/json",config_schema.clone()),2=>("parser-config".to_owned(),"parser-configuration","application/json",config_schema.clone()),3=>("config-schema".to_owned(),"schema","application/json",config_schema.clone()),4=>("opaque-schema".to_owned(),"schema","text/plain",profile.clone()),5=>("common".to_owned(),"schema","application/json",common.clone()),_=>{
-                            let role=if i==bytes.len()-2 {"evaluation-policy"} else if i==bytes.len()-1 {"format-validator"} else {"output-declaration"};
-                            (format!("resource-{i}"),role,"application/json",common.clone())
-                        }};
-                        metadata.push(ArtifactStorage::capture(&id,role,media,binding,b)?);
-                    }
-                    with_artifact_views(&metadata.iter().collect::<Vec<_>>(),|artifacts| {
-                        let paths:Vec<_>=(1..artifacts.len()).map(|i|format!("resource-{i}")).collect(); let logical:Vec<_>=paths.iter().map(|p|Path(p)).collect();
-                        let resources:Vec<_>=artifacts.iter().enumerate().skip(1).map(|(i,a)|Resource {logical_id:&logical[i-1],artifact:a,kind:if (3..=5).contains(&i) {ResourceKind::Schema} else {ResourceKind::Data},base:None}).collect();
+                    let controls = [regen_build::policy_json(&policy, limits.control_bytes)?, regen_build::operation_json(&extractor, limits.control_bytes)?];
+                    let fixture = fixture_artifacts(mode, input, two, media_type, [&profile, &config_schema, &common], controls, resource_count)?;
+                    with_artifact_views(&fixture.iter().map(|(artifact, _)| artifact).collect::<Vec<_>>(), |artifacts| {
+                        let [input, config, ..] = artifacts else { return Err(fixture_error("fixture is missing input or configuration")); };
+                        let paths: Vec<_> = (1..artifacts.len()).map(|i| format!("resource-{i}")).collect();
+                        let logical: Vec<_> = paths.iter().map(|p| Path(p)).collect();
+                        let resources: Vec<_> = artifacts.iter().enumerate().skip(1).zip(&logical).map(|((i, artifact), logical_id)| Resource {
+                            logical_id,
+                            artifact,
+                            kind: if (3..=5).contains(&i) { ResourceKind::Schema } else { ResourceKind::Data },
+                            base: None,
+                        }).collect();
                         let resource_refs:Vec<_>=resources.iter().collect(); let zero=Digest("0000000000000000000000000000000000000000000000000000000000000000");
                         let closure=resource_closure_sha256(&ResourceSet {format:ResourceSetFormat,resolution:ResourceSetResolution,resources:&resource_refs,closure_sha256:&zero})?;
                         let closure=Digest(&closure); let resources=ResourceSet {format:ResourceSetFormat,resolution:ResourceSetResolution,resources:&resource_refs,closure_sha256:&closure};
-                        let document=BoundDocument {artifact:&artifacts[1],schema:config_view}; let operation=OperationBinding {implementation,operation:&Operation::Transform,profile:profile_view,config:&document};
+                        let document=BoundDocument {artifact:config,schema:config_view}; let operation=OperationBinding {implementation,operation:&Operation::Transform,profile:profile_view,config:&document};
                         let primary=Id("primary"); let expected=ExpectedOutput {role:&primary,kind:ExpectedOutputKind::PrimaryRequired,minimum:if two {2}else{1},maximum:if two {2}else{1},media_profiles:&media_refs};
                         let report_role=Id("provenance");
                         let report_expected=ExpectedOutput {role:&report_role,kind:ExpectedOutputKind::Report,minimum:1,maximum:1,media_profiles:&media_refs};
                         let mut expected_refs=vec![&expected];
                         if mode.starts_with("provenance-") { expected_refs.push(&report_expected); }
                         let node_id=Id("executable-node"); let input_id=Id("input"); let input_role=Id("input"); let port=ArtifactPort {artifact_id:&input_id,role:&input_role}; let ports=[&port];
-                        let node=BuildNode {id:&node_id,kind:BuildNodeKind::Adapter,operation:&operation,inputs:&ports,resources:&resources,outputs:&expected_refs,depends_on:&[]}; let nodes=[&node]; let inputs=[&artifacts[0]];
-                        let out_ids=[Id("result"),Id("second")]; let out_paths=[Path("result.bin"),Path("second.bin")]; let destinations=[InstallDestination {artifact_id:&out_ids[0],relative_path:&out_paths[0]},InstallDestination {artifact_id:&out_ids[1],relative_path:&out_paths[1]}]; let destination_refs:Vec<_>=destinations[..if two {2}else{1}].iter().collect();
+                        let node=BuildNode {id:&node_id,kind:BuildNodeKind::Adapter,operation:&operation,inputs:&ports,resources:&resources,outputs:&expected_refs,depends_on:&[]}; let nodes=[&node]; let inputs=[input];
+                        let out_ids=[Id("result"),Id("second")]; let out_paths=[Path("result.bin"),Path("second.bin")]; let destinations: Vec<_> = out_ids.iter().zip(&out_paths).take(if two {2} else {1}).map(|(artifact_id, relative_path)| InstallDestination {artifact_id, relative_path}).collect(); let destination_refs:Vec<_>=destinations.iter().collect();
                         let plan=BuildPlan {format:BuildPlanFormat,inputs:&inputs,nodes:&nodes,destinations:&destination_refs,limits:&limits};
                         let parser=Parser(&parser_descriptor); let mut registry=ProviderRegistry::default();
                         registry.register(None,&parser,&parser_identity,&limits)?; registry.register_executable(None,&executable,&identity,&limits)?; registry.bind_node("executable-node",&policy,&limits)?;
-                        let mut reader=BorrowedReader::default(); for (a,b) in metadata.iter().zip(&bytes) {reader.insert(a,b)?;}
-                        let result=if matches!(mode, "blocked-output" | "noncooperating-child") {
-                            let request=Id("cancel-backpressure");
-                            let invocation=Invocation {format:InvocationFormat,request_id:&request,contract_major:InvocationContractMajor,contract_minor:InvocationContractMinor,operation:&operation,inputs:&inputs,resources:&resources,expected_outputs:&expected_refs,evaluation:&policy,limits:&limits};
-                            let started=std::cell::Cell::new(None);
-                            let backpressure_cancel=BackpressureCancellation(&started);
-                            let context=InvocationContext {invocation:&invocation,reader:&reader,cancellation:&backpressure_cancel};
-                            let disposition=executable.invoke(&context,&mut SlowSink(&started));
-                            let active_started = started.get().expect("cancellation requires actual provider output after readiness");
-                            assert!(active_started.elapsed() < Duration::from_millis(500 + limits.cancel_grace_ms + limits.kill_grace_ms + 1000), "cancellation exceeded its active-phase grace");
-                            Err(regen_core::Error::new(disposition,"cancel_backpressure","direct bounded slow-sink conformance; no generation can commit"))
-                        } else {evaluate(&plan,"executable-regression",&reader,&registry,cancel)};
-                        observation=serde_json::to_value(&*executable.observation()).unwrap();
-                        transport_observation=serde_json::to_value(&*executable.transport_observation()).unwrap();
-                        if mode == "observation-reuse" {
-                            assert!(result.is_ok(), "first actual process attempt must complete");
-                            assert!(!observation.is_null() && !transport_observation.is_null());
-                            struct CancelNow;
-                            impl Cancellation for CancelNow { fn is_cancelled(&self) -> bool { true } }
-                            let request=Id("cancel-before-relaunch");
-                            let invocation=Invocation {format:InvocationFormat,request_id:&request,contract_major:InvocationContractMajor,contract_minor:InvocationContractMinor,operation:&operation,inputs:&inputs,resources:&resources,expected_outputs:&expected_refs,evaluation:&policy,limits:&limits};
-                            let context=InvocationContext {invocation:&invocation,reader:&reader,cancellation:&CancelNow};
-                            let started=std::cell::Cell::new(None);
-                            assert_eq!(executable.invoke(&context,&mut SlowSink(&started)),Disposition::Cancelled);
-                            assert!(executable.observation().is_none(), "prelaunch cancellation must clear prior process");
-                            assert!(executable.transport_observation().is_none(), "prelaunch cancellation must clear prior frame evidence");
-                        }
-                        registry.provider_diagnostics().with_records(|records| {
-                            for record in records.iter().filter(|record| record.stage == "provider_operation") {
-                                assert_eq!(record.invocation_sha256.as_deref(), observation["invocation_sha256"].as_str(),
-                                    "native diagnostic identity must join actual wire custody, including unavailable identity");
-                                assert_eq!(record.invocation_identity, if record.invocation_sha256.is_some() {
-                                    "executable_invoke_written"
-                                } else { "actual_invocation_unavailable" });
-                            }
-                        });
-                        eprintln!("{}",serde_json::json!({"case":mode,"native_process":observation,"native_transport":transport_observation}));
-                        result
+                        let mut reader=BorrowedReader::default(); for (artifact, bytes) in &fixture {reader.insert(artifact,bytes)?;}
+                        let request=Id("cancel-backpressure");
+                        let invocation=Invocation {format:InvocationFormat,request_id:&request,contract_major:InvocationContractMajor,contract_minor:InvocationContractMinor,operation:&operation,inputs:&inputs,resources:&resources,expected_outputs:&expected_refs,evaluation:&policy,limits:&limits};
+                        let context = InvocationContext { invocation: &invocation, reader: &reader, cancellation: cancel };
+                        invoke_fixture(mode, &executable, &plan, &registry, &context, &mut observations)
                     })
                 })
             })
             })
             })
         })
-    });
-    (result, observation, transport_observation)
+        })
+    })();
+    (result, observations.0, observations.1)
 }
 fn renew(mode: &str) {
     let root = root();
@@ -344,6 +557,79 @@ fn assert_failure(
     );
     assert_eq!(observation["root_reaped"], true);
     observation
+}
+
+#[test]
+#[ignore = "requires explicit parent fixture preparation and native isolation"]
+fn whole_input_executable_uses_its_declared_common_contract() -> Result<()> {
+    let limits = regen_core::capacity::SiteCapacity::BoundedV2.limits();
+    let input = b"whole input";
+    let (result, process, _) =
+        run_measured_with_resources("common-v1", input, false, limits, &NeverCancel, 1024);
+    result?;
+    let selected_limit = |path| process.pointer(path).and_then(serde_json::Value::as_u64);
+    assert_eq!(selected_limit("/effective_limits/resources"), Some(1024));
+    assert_eq!(selected_limit("/effective_limits/streams"), Some(2048));
+    let child_memory = selected_limit("/effective_limits/memory_bytes");
+    let registered_envelope = selected_limit("/address_space_bytes");
+    assert!(
+        child_memory
+            .zip(registered_envelope)
+            .is_some_and(|(child, envelope)| {
+                child <= envelope && envelope < limits.memory_bytes
+            })
+    );
+
+    let (result, process, transport) =
+        run_measured_with_resources("common-v1", input, false, limits, &NeverCancel, 1025);
+    let Err(error) = result else {
+        return Err(fixture_error("a whole invocation must not be partitioned"));
+    };
+    assert_eq!(error.disposition, Disposition::LimitExceeded);
+    assert_eq!(error.code, "executable_wire_count");
+    for text in [
+        "fixture-identity declares urn:regen:contract:common:1",
+        "invocation resources: observed 1025, admitted 1024",
+        "rebuild the executable against urn:regen:contract:common:2",
+    ] {
+        assert!(error.message.contains(text), "{error}");
+    }
+    assert!(process.is_null());
+    assert!(transport.is_null());
+
+    let (result, process, _) =
+        run_measured_with_resources("common-v2", input, false, limits, &NeverCancel, 1025);
+    let accepted = result?;
+    let output = accepted
+        .generation
+        .get("result")
+        .ok_or_else(|| fixture_error("missing whole-input output"))?;
+    assert_eq!(output.read_bytes(1024, &NeverCancel)?.as_ref(), input);
+    assert_eq!(
+        process
+            .pointer("/effective_limits/resources")
+            .and_then(serde_json::Value::as_u64),
+        Some(2048)
+    );
+
+    let descriptor_bytes =
+        std::fs::read(root().join("common-v1.descriptor.json")).map_err(fixture_error)?;
+    let mut descriptor: serde_json::Value =
+        serde_json::from_slice(&descriptor_bytes).map_err(fixture_error)?;
+    let major = descriptor
+        .get_mut("contract_major")
+        .ok_or_else(|| fixture_error("missing fixture contract major"))?;
+    *major = 3.into();
+    let descriptor_bytes = serde_json::to_vec(&descriptor).map_err(fixture_error)?;
+    let Err(error) = DescriptorStorage::from_json(&descriptor_bytes, &limits) else {
+        return Err(fixture_error("unknown executable contract must be refused"));
+    };
+    assert!(
+        error.message.contains("urn:regen:contract:common:3"),
+        "{error}"
+    );
+    assert!(error.message.contains("release that knows it"), "{error}");
+    Ok(())
 }
 #[test]
 #[ignore = "requires explicit parent fixture preparation and native isolation"]
@@ -436,14 +722,16 @@ fn ad03_no_partial_or_nonzero_success() {
         "incomplete output inventory",
         true,
     );
-    let observation = assert_failure(
-        check("nonzero", true),
-        Disposition::ProviderError,
-        "nonzero exit after terminal",
-        true,
-    );
-    assert_eq!(observation["exit_code"], 7);
-    assert_eq!(observation["stdout_eof"], true);
+    for (mode, phase, sent) in [("early-exit", "before", false), ("nonzero", "after", true)] {
+        let observation = assert_failure(
+            check(mode, true),
+            Disposition::ProviderError,
+            &format!("nonzero exit {phase} terminal frame: exit status: 7"),
+            sent,
+        );
+        assert_eq!(observation["exit_code"], 7);
+        assert_eq!(observation["stdout_eof"], true);
+    }
 }
 #[test]
 #[ignore = "requires explicit parent fixture preparation and native isolation"]
@@ -1048,3 +1336,7 @@ fn regression_fixture_restores_all_mutations_on_panic() {
         assert_eq!(&std::fs::read(path).unwrap(), expected);
     }
 }
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[path = "executable/streaming.rs"]
+mod streaming;
