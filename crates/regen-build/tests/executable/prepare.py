@@ -18,7 +18,7 @@ import struct
 import sys
 import time
 
-MODES = ["identity", "values", "major", "feature", "nonce", "minimum", "missing-output", "nonzero", "duplicate-offset", "overlength", "oversize", "duplicate-key", "banner", "zero-credit", "blocked-output", "noncooperating-child", "escape", "undeclared", "environment", "environment-cleared", "network", "unicode-span", "unicode-split", "unicode-digest", "early-output", "trailing", "no-eof", "reject"]
+MODES = ["identity", "values", "major", "feature", "nonce", "minimum", "missing-output", "early-exit", "nonzero", "duplicate-offset", "overlength", "oversize", "duplicate-key", "banner", "zero-credit", "blocked-output", "noncooperating-child", "escape", "undeclared", "environment", "environment-cleared", "network", "unicode-span", "unicode-split", "unicode-digest", "early-output", "trailing", "no-eof", "reject"]
 MODES.append("provider-minima")
 MODES.append("cli-json")
 MODES += ["inherited-fd", "config-invalid", "config-malformed", "config-unsupported",

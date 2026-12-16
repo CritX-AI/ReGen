@@ -722,14 +722,16 @@ fn ad03_no_partial_or_nonzero_success() {
         "incomplete output inventory",
         true,
     );
-    let observation = assert_failure(
-        check("nonzero", true),
-        Disposition::ProviderError,
-        "nonzero exit after terminal",
-        true,
-    );
-    assert_eq!(observation["exit_code"], 7);
-    assert_eq!(observation["stdout_eof"], true);
+    for (mode, phase, sent) in [("early-exit", "before", false), ("nonzero", "after", true)] {
+        let observation = assert_failure(
+            check(mode, true),
+            Disposition::ProviderError,
+            &format!("nonzero exit {phase} terminal frame: exit status: 7"),
+            sent,
+        );
+        assert_eq!(observation["exit_code"], 7);
+        assert_eq!(observation["stdout_eof"], true);
+    }
 }
 #[test]
 #[ignore = "requires explicit parent fixture preparation and native isolation"]

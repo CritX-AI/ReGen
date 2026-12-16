@@ -50,7 +50,7 @@
     "isolation": {
       "enum": [
         "linux-landlock-seccomp/2",
-        "macos-seatbelt/3",
+        "macos-seatbelt/4",
         "windows-job-trusted/1"
       ]
     },
@@ -123,7 +123,7 @@
               "const": "macos-arm64"
             },
             "isolation": {
-              "const": "macos-seatbelt/3"
+              "const": "macos-seatbelt/4"
             },
             "address_space_bytes": {
               "type": "integer",

@@ -28,7 +28,7 @@ The host owns the `regen.local-executable/2` registration schema and native
 profiles. Even after descriptor admission, the target determines whether
 Chromium can start:
 
-- Linux `linux-landlock-seccomp/2` and macOS `macos-seatbelt/3` prohibit the
+- Linux `linux-landlock-seccomp/2` and macOS `macos-seatbelt/4` prohibit the
   profile and cache writes Chromium needs. macOS also prohibits its child fork.
   The adapter rejects both profiles as `native_writable_profile_unavailable`
   before creating a profile. Node startup or address reservation can fail

@@ -1461,6 +1461,8 @@ pub(super) fn invoke(
         &provider.registration.executable,
         &provider.registration.argv,
         &files,
+        #[cfg(target_os = "macos")]
+        &actual,
         &limits,
         provider.registration.address_space_bytes,
     )?);
@@ -1630,7 +1632,14 @@ pub(super) fn invoke(
                     .map_err(|e| provider_error(e.to_string()))?
                 {
                     if !exit.success() {
-                        return Err(provider_error("nonzero exit after terminal"));
+                        let phase = if s.terminal.is_some() {
+                            "after"
+                        } else {
+                            "before"
+                        };
+                        return Err(provider_error(format!(
+                            "nonzero exit {phase} terminal frame: {exit}"
+                        )));
                     }
                     if s.terminal.is_none() {
                         return Err(provider_error("stdout EOF without terminal"));

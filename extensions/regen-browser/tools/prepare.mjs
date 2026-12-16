@@ -25,7 +25,7 @@ export async function prepare(selectionPath, output, regen) {
   need(selected.format === 'regen.browser-selection/1', 'selection_version');
   need(await realpath(selected.browser) === selected.browser && await realpath(regen) === regen, 'canonical_executables');
   need((await lstat(selected.work_root)).isDirectory() && await realpath(selected.work_root) === selected.work_root && (await readdir(selected.work_root)).length === 0, 'fresh_work_root');
-  const native = ({ linux: ['linux-x86_64', 'linux-landlock-seccomp/2'], darwin: ['macos-arm64', 'macos-seatbelt/3'], win32: ['windows-x86_64', 'windows-job-trusted/1'] })[process.platform];
+  const native = ({ linux: ['linux-x86_64', 'linux-landlock-seccomp/2'], darwin: ['macos-arm64', 'macos-seatbelt/4'], win32: ['windows-x86_64', 'windows-job-trusted/1'] })[process.platform];
   need(native && selected.native_policy === native[1], 'selected_native_profile');
   need(process.platform === 'darwin' ? process.arch === 'arm64' : process.arch === 'x64', 'native_architecture');
   const policyIsolation = process.platform === 'win32' ? 'trusted_in_process' : 'confined_process';

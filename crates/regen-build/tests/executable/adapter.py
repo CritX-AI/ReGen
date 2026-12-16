@@ -63,6 +63,8 @@ def data(stream, offset, payload):
 kind, hello, payload = receive()
 assert kind == 1 and not payload
 phase("hello")
+if MODE == "early-exit":
+    sys.exit(7)
 if MODE == "banner":
     sys.stdout.buffer.write(b"provider startup banner\n")
     sys.stdout.buffer.flush()

@@ -5,7 +5,7 @@
     "title": "ReGen 2.1 conversion and delivery assurance case",
     "subject": "ReGen 2.1: conversion, rendering, record selection and installation for the selected fixtures and profiles",
     "root_goal": "G1",
-    "revision": {"number": 18, "predecessor_sha256": "sha256:b487b1c85fd691b1a14d00b85814d78e1dba15477ec4a842acf0412838b55a9d"},
+    "revision": {"number": 19, "predecessor_sha256": "sha256:1231253190f3e661ab8e7d7d93c8725a989c1306562f688032ee6e287b1dee4b"},
     "modules": []
   },
   "nodes": [

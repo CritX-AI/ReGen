@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Authored macOS ARM64 backend; native qualification is separately required.
 //! Seatbelt is installed before exec. No unsupported-policy downgrade.
+use super::{RuntimeKind, RuntimeMember};
 use regen_core::{
     Error, Result,
     contracts::{Disposition, Limits},
@@ -99,6 +100,7 @@ pub(super) fn launch(
     executable: &str,
     argv: &[String],
     files: &[File],
+    members: &[RuntimeMember],
     limits: &Limits,
     address_space_bytes: Option<u64>,
 ) -> Result<Child> {
@@ -118,7 +120,23 @@ pub(super) fn launch(
     let mut profile = String::from(
         "(version 1)(deny default)(allow file-read-metadata)(allow sysctl-read)(allow signal (target self))(allow process-info* (target self))",
     );
-    for file in files {
+    // The kernel loads dyld before the helper can speak the protocol. Grant
+    // mapping rights separately from exec, never to the entire system volume.
+    for root in [
+        "",
+        "/System/Volumes/Preboot/Cryptexes/OS",
+        "/private/preboot/Cryptexes/OS",
+        "/System/Cryptexes/OS",
+    ] {
+        profile.push_str(&format!(
+            r#"(allow file-read-data file-map-executable
+                (literal "{root}/usr/lib/dyld")
+                (literal "{root}/usr/lib/libSystem.B.dylib")
+                (subpath "{root}/System/Library/dyld"))"#
+        ));
+    }
+    // open_runtime_members records one observation per held file, in order.
+    for (file, member) in files.iter().zip(members) {
         let mut path = [0u8; 1024];
         #[expect(unsafe_code, reason = "J-PLATFORM: resolve an opened file")]
         // SAFETY: F_GETPATH writes at most MAXPATHLEN (1024) bytes to this live buffer.
@@ -131,10 +149,14 @@ pub(super) fn launch(
             .ok_or_else(|| Error::invalid("runtime_path", "unterminated F_GETPATH"))?;
         let path = std::str::from_utf8(&path[..end])
             .map_err(|_| Error::invalid("runtime_path", "non-UTF8 runtime path"))?;
-        let literal = quote(path)?;
-        profile.push_str(&format!(
-            "(allow file-read-data (literal {literal}))(allow process-exec (literal {literal}))"
-        ));
+        let access = match member.kind {
+            RuntimeKind::Executable | RuntimeKind::Interpreter => {
+                "file-read-data file-map-executable process-exec"
+            }
+            RuntimeKind::Runtime => "file-read-data file-map-executable",
+            RuntimeKind::Asset | RuntimeKind::Import | RuntimeKind::Script => "file-read-data",
+        };
+        profile.push_str(&format!("(allow {access} (literal {}))", quote(path)?));
         let parent = std::path::Path::new(path)
             .parent()
             .and_then(|p| p.to_str())

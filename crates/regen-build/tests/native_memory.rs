@@ -101,6 +101,7 @@ fn legacy_records_and_unavailable_selectors_never_downgrade() {
         "linux-landlock-seccomp/1",
         "macos-seatbelt/1",
         "macos-seatbelt/2",
+        "macos-seatbelt/3",
         "unavailable",
     ] {
         value["isolation"] = json!(isolation);
@@ -207,7 +208,9 @@ fn darwin_charges_the_shared_region_to_the_selected_budget()
     })?;
     assert!(
         output.completed,
-        "{}",
+        "helper exit {:?}, {} stdout bytes; stderr: {}",
+        output.exit_code,
+        output.stdout.len(),
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(std::str::from_utf8(&output.stdout)?.contains("darwin_charges_the_shared_region"));
