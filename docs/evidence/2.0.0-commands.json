@@ -3,7 +3,7 @@
   "scope": "Selected executions, not a census of documented commands. Of the historical records, only the one marked release_commit: true is from the 2.0.0 release commit; the others are development builds that are not in the published history. Source digests identify the maintainer's retained logs and summaries, which are not published. Native counts are suites on individual systems, not tests. Installation summaries are not independent consumer tests.",
   "replacement_measurements": {
     "build_record": "examples/transformations/measurement-build.json",
-    "commit": "a30b761eccc98fdbded9721cc6ecf4612091b3f1",
+    "commit": "03af16ba0cbfb5d7f15b97537635420c5f04f9d3",
     "date": "2026-12-16",
     "system": "Linux x86_64",
     "rust_version": "1.100.1",
@@ -37,7 +37,7 @@
       "fonts",
       "evidence-zip"
     ],
-    "executable_sha256": "e04ab6660e2d313c1885f506197d2a289a60bd750a061959e490dd32964f0bb9",
+    "executable_sha256": "597d51a44c431a3a525892226eb2a20cadc5055057276f0b20acdcf153994ad6",
     "reported_version": "2.1.0",
     "scope": "The build record identifies when, where and with which executable all 22 example records were measured again. The files named by the 2.0.0 records were not retained as a complete set: 37 of 63 distinct files could be recovered. The new records supersede the old ones rather than completing them. The 108 example cases and their expected outputs are unchanged."
   },

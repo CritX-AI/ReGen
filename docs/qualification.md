@@ -2285,7 +2285,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": "docs/evidence/2.0.0-commands.json",
-              "sha256": "932a3d81b84eb5576151c4e16fac21ca8ef8514b0192092e21c97d9d10380a16",
+              "sha256": "ee3e3b04b75d506c89c26400e3b982581214fef2900e4780e3ccb37b6d31993e",
               "kind": "observed",
               "class": "technical_check"
             }

@@ -1,5 +1,5 @@
 {
-  "commit": "a30b761eccc98fdbded9721cc6ecf4612091b3f1",
+  "commit": "03af16ba0cbfb5d7f15b97537635420c5f04f9d3",
   "date": "2026-12-16",
   "system": "Linux x86_64",
   "rust_version": "1.100.1",
@@ -33,6 +33,6 @@
     "fonts",
     "evidence-zip"
   ],
-  "executable_sha256": "e04ab6660e2d313c1885f506197d2a289a60bd750a061959e490dd32964f0bb9",
+  "executable_sha256": "597d51a44c431a3a525892226eb2a20cadc5055057276f0b20acdcf153994ad6",
   "reported_version": "2.1.0"
 }
