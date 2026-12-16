@@ -12,8 +12,12 @@ import sys
 import tempfile
 import time
 
+from starters import ARCHIVE, REPORT_FILES, ROOT, RUN_DIR, SITE_FILES, check_archive, snapshot
 
-ROOT = Path(__file__).resolve().parents[1]
+
+EXAMPLE_SITE_FILES = {
+    'index.html', 'bearbeiten/index.html', 'en/index.html', 'en/edit/index.html',
+    'assets/site.css', 'assets/fonts.css', 'assets/font-notices.txt', 'sitemap.xml'}
 
 
 def measure(command, cwd):
@@ -58,16 +62,33 @@ def baseline(binary, work):
             shutil.copytree(ROOT / fixture, cwd)
             args = (['site', '--config', 'site.json'] if fixture == 'examples/site' else
                     ['render', '--template', 'page.html', '--input', 'data.json']) + ['--output', 'public']
+        site = fixture in ('starter-site', 'examples/site')
+        if site:
+            args.extend(['--evidence', 'complete'])
+            expected = SITE_FILES if fixture == 'starter-site' else EXAMPLE_SITE_FILES
+        else:
+            expected = REPORT_FILES
         for state in ('cold', 'warm'):
             row = measure([binary, *args], cwd)
-            files = {p.relative_to(cwd / 'public').as_posix(): p.stat().st_size
-                     for p in (cwd / 'public').rglob('*') if p.is_file()}
-            assert 'index.html' in files or 'en/index.html' in files, (fixture, files)
-            records = {p: n for p, n in files.items() if p in ('regen-site.json', 'regen-render.json', 'offline-packet.json')
-                       or p.startswith('regen-site-pages/')}
-            assert records, fixture
+            installed = snapshot(cwd / 'public')
+            assert installed.keys() == expected, (fixture, installed.keys() ^ expected)
+            if state == 'cold':
+                cold = installed
+            else:
+                assert installed == cold, f'{fixture}: repeat changed the delivered files'
+            files = {name: len(data) for name, data in installed.items()}
+            if site:
+                assert set((cwd / RUN_DIR).iterdir()) == {cwd / ARCHIVE}, fixture
+                record_path = ARCHIVE.as_posix()
+                record_bytes = check_archive(binary, cwd, installed)
+            else:
+                assert not (cwd / RUN_DIR).exists(), fixture
+                assert json.loads(installed['regen-render.json'])['observations'], fixture
+                record_path = 'public/regen-render.json'
+                record_bytes = files['regen-render.json']
+            # Output counts the public tree. Only a report delivers its record there.
             rows.append(dict(fixture=fixture, install=state, argv=args, **row, output_bytes=sum(files.values()),
-                             record_bytes=sum(records.values()), files=files))
+                             record_path=record_path, record_bytes=record_bytes, files=files))
     return rows
 
 

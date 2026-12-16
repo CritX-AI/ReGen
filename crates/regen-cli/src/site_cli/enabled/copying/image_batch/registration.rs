@@ -136,7 +136,12 @@ impl Helper {
             descriptor_sha256: self.descriptor_sha256.clone(),
             target: TARGET.into(),
             isolation: ISOLATION.into(),
-            address_space_bytes: (!cfg!(windows)).then_some(4_294_967_296),
+            // The ARM64 dyld shared region alone occupies 6 GiB of the budget.
+            address_space_bytes: match TARGET {
+                "macos-arm64" => Some(8 << 30),
+                "linux-x86_64" => Some(4 << 30),
+                _ => None,
+            },
             members,
         };
         encode(&registration)

@@ -18,8 +18,8 @@ export const BROWSER_ARGUMENTS = Object.freeze([
 export async function checkPolicy(policy, limits, signal = undefined) {
   closed(policy, ['format', 'browser', 'runtime', 'members', 'environment', 'work_root', 'native_policy', 'profile_spool_bytes']);
   need(policy.format === 'regen.browser-launch/1', 'launch_version');
-  need(['linux-landlock-seccomp/2', 'macos-seatbelt/2', 'windows-job-trusted/1'].includes(policy.native_policy), 'native_policy');
-  need(policy.native_policy === ({ linux: 'linux-landlock-seccomp/2', darwin: 'macos-seatbelt/2', win32: 'windows-job-trusted/1' })[process.platform], 'native_platform', 'unsupported');
+  need(['linux-landlock-seccomp/2', 'macos-seatbelt/3', 'windows-job-trusted/1'].includes(policy.native_policy), 'native_policy');
+  need(policy.native_policy === ({ linux: 'linux-landlock-seccomp/2', darwin: 'macos-seatbelt/3', win32: 'windows-job-trusted/1' })[process.platform], 'native_platform', 'unsupported');
   // These frozen profiles cannot authorize Chromium's fresh profile/cache writes;
   // macOS also denies fork. Never substitute a weaker or unregistered policy.
   need(process.platform === 'win32', 'native_writable_profile_unavailable', 'unsupported');

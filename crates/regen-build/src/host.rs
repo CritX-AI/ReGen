@@ -969,14 +969,17 @@ impl HostRoot {
                 Ok(product) => product,
                 Err(error) => return Ok(Err(error)),
             };
-            let metadata = file.metadata().map_err(io_error)?;
-            if metadata.len() != length {
+            // Windows can deny the stage directory rename while a child is open.
+            // Close the synced writer before sampling its final last-write time.
+            let file = (!cfg!(windows)).then_some(file);
+            let metadata = stream_metadata(&slot, file.as_ref())?;
+            if !metadata.is_file() || metadata.len() != length {
                 return Err(crate::changed_source(destination, "changed during staging"));
             }
             // This binding is only for installation of bytes, not a provider artifact.
             let binding = CopyBinding::new(destination.into(), length, digest, destination.into())?;
             StreamCandidate {
-                body: StreamBody::Staged(&slot, &file, &metadata),
+                body: StreamBody::Staged(&slot, file.as_ref(), &metadata),
                 binding: &binding,
                 limits,
                 hooks,
@@ -986,7 +989,6 @@ impl HostRoot {
             }
             .install(self, &layout)
         })();
-        drop(file);
         match fs::remove_file(slot) {
             Ok(()) => (),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
@@ -1367,8 +1369,13 @@ impl Write for StreamWriter<'_> {
     }
 }
 
+fn stream_metadata(path: &Path, file: Option<&File>) -> Result<fs::Metadata> {
+    file.map_or_else(|| fs::symlink_metadata(path), File::metadata)
+        .map_err(io_error)
+}
+
 enum StreamBody<'a> {
-    Staged(&'a Path, &'a File, &'a fs::Metadata),
+    Staged(&'a Path, Option<&'a File>, &'a fs::Metadata),
     Converted(&'a [u8]),
 }
 
@@ -1479,16 +1486,16 @@ impl<'a> StreamCandidate<'a> {
                     fs::remove_file(&target).map_err(disk_error)?;
                     return Err(self.space.io_error(&error, self.binding.length));
                 }
-                &created
+                Some(&created)
             }
         };
-        let adopted = file.metadata().map_err(io_error)?;
+        let adopted = stream_metadata(&target, file)?;
         sync_except(&layout.stage_path, &journal.after, |_| true)?;
         self.hooks
             .at(InstallPoint::AfterStageSync)
             .map_err(io_error)?;
         self.check(&target, &adopted, "before installation")?;
-        if let Some(identity) = Identity::of(file, &adopted) {
+        if let Some(identity) = file.and_then(|handle| Identity::of(handle, &adopted)) {
             index.trust(self.binding, identity, true);
         }
         verify_index(
@@ -4022,8 +4029,8 @@ mod stream_install_tests {
             &NeverCancel,
             |writer| writer.write_all(b"new,data\n").map_err(io_error),
         )??;
-        assert_eq!(installed.outcome, InstallOutcome::New);
-        assert!(installed.synchronized);
+        assert_eq!(installed.outcome, InstallOutcome::New, "{installed:?}");
+        assert!(installed.synchronized && !installed.cleanup_pending);
         assert!(installed.recovery.is_none());
         assert_eq!(fs::read(output.join("result.csv"))?, b"new,data\n");
         assert_eq!(fs::read_dir(output)?.count(), 1);
@@ -4142,7 +4149,8 @@ mod stream_install_tests {
             write,
             copies::stream_available,
         )??;
-        assert_eq!(installed.outcome, InstallOutcome::New);
+        assert_eq!(installed.outcome, InstallOutcome::New, "{installed:?}");
+        assert!(installed.synchronized && installed.recovery.is_some());
         assert_eq!(digest, regen_core::sha256(&new));
         assert_eq!(length, new.len() as u64);
         let closed = host.recover("out", RecoveryAction::Cleanup, &limits)?;

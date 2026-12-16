@@ -2922,9 +2922,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/capabilities.rs	the_su
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/capabilities.rs	the_summary_cites_the_record_and_the_command_takes_nothing_else	b970469e56b2385e	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/capabilities.rs	the_summary_cites_the_record_and_the_command_takes_nothing_else	f38c3171ae9173ce	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/compact_records.rs	a_source_above_the_per_unit_size_gets_compact_grouped_records_by_default	9c4980c9caf61c9c	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/compact_records.rs	measure_gives_the_same_answers_from_either_form	53f816e68bb21e04	2
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/compact_records.rs	measure_gives_the_same_answers_from_either_form	76e8ff1ac32d6cc1	2
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/compact_records.rs	measure_gives_the_same_answers_from_either_form	a8209e319bb37a7a	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/compact_records.rs	runner_inputs	c765ac143ca35eb0	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/compact_records.rs	runner_inputs	d7837025d975e286	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/compact_records.rs	syntax_groups	0cfa8aed30863204	1
@@ -3006,7 +3003,7 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/graph.rs	enabled::veri
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/graph.rs	enabled::verify_receipts	d02640a475209ac0	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/graph.rs	enabled::verify_receipts	f9f271f8041c70be	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/graph.rs	enabled::verify_receipts	fb7d61deea410394	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/graph.rs	select_option_rejects_unrelated_commands_before_host_effects	af36f93872d0279b	1
+clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/graph.rs	select_option_rejects_unrelated_commands_before_host_effects	e32ec1299d45d962	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/incremental.rs	Directory::run	062c69839152fe67	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/incremental.rs	Directory::run	8630bf01e8645ed2	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/incremental.rs	build	236d2508cb353630	2
@@ -3676,7 +3673,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/skills.rs	hold	b23b4e5
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/skills.rs	hold	c16469f1405ff8a7	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/skills.rs	operation_of	73e77776cbcc2bfe	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/skills.rs	operation_of	cc468b397e461a47	3
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/skills.rs	run_commands	477d3ae25285d8f9	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/skills.rs	run_commands	c90daa1ff630d458	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/skills.rs	run_commands	e971b72d88984f90	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/skills.rs	the_interfaces_page_is_the_capability_record_and_its_examples_run_both_ways	2cb93ff9e89c5ea1	1
@@ -12244,10 +12240,6 @@ clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	corpus	b
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	every_tracked_conversion_input_stays_per_unit_with_a_margin::MARGIN	1b454146a01f6fec	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	every_tracked_conversion_input_stays_per_unit_with_a_margin::MARGIN	34aa81607de929c8	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	every_tracked_conversion_input_stays_per_unit_with_a_margin::MARGIN	a30086df40d18f4c	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	measure_gives_the_same_answers_from_either_form	2adef9a35f8ed9ba	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	measure_gives_the_same_answers_from_either_form	3dcef63981a68254	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	measure_gives_the_same_answers_from_either_form	621a707c8797f92a	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	measure_gives_the_same_answers_from_either_form	d8fd95adf3c1a566	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	syntax_groups	1e2c6183e1bdbd46	2
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	the_fixture_conversion_writes_the_compact_fixtures	0a0be95c04d1690d	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/compact_records.rs	the_fixture_conversion_writes_the_compact_fixtures	3ad13e7a58697430	1
@@ -13087,9 +13079,7 @@ clippy::unwrap_used	regen-cli	crates/regen-cli/tests/skills.rs	run_commands	0d3c
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/skills.rs	run_commands	4244b6137208f3dd	2
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/skills.rs	run_commands	5569e92f1f5570a5	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/skills.rs	run_commands	c90daa1ff630d458	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/skills.rs	run_commands	dba989d875a7edb2	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/skills.rs	run_commands	ef44b50460fd5c1b	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/skills.rs	run_commands	f6d0cfd2b53dd946	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/skills.rs	skill_text	5a3a220d104fba0b	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/skills.rs	supplied	0cf3f3b1c3dcd5e6	2
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/skills.rs	the_interfaces_page_is_the_capability_record_and_its_examples_run_both_ways	2169cadc05e15904	1

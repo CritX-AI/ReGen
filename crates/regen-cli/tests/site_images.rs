@@ -29,12 +29,17 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn main() -> Fallible {
     let mut args = std::env::args_os().skip(1).peekable();
+    let argument_count = args.len();
     // The test executable doubles as the fixture when installed under the
     // helper name. The host passes only its fixed, absolute descriptor path.
     if let Some(first) = args.peek().map(Path::new)
         && first.is_absolute()
         && first.file_name() == Some(DESCRIPTOR.as_ref())
     {
+        assert_eq!(argument_count, 1);
+        assert!(std::env::var_os("REGEN_SITE_PARENT").is_none());
+        #[cfg(target_os = "macos")]
+        check_seatbelt(first)?;
         return helper::run(first);
     }
     if TARGET == "unavailable" {
@@ -108,6 +113,18 @@ fn main() -> Fallible {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+fn check_seatbelt(descriptor: &Path) -> Fallible {
+    assert_eq!(std::env::current_dir()?, Path::new("/"));
+    // Both installation layouts contain this file next to the descriptor.
+    // Granting read access to the whole directory would expose its bytes.
+    let Err(error) = fs::File::open(descriptor.with_file_name("unregistered")) else {
+        return Err("Seatbelt allowed an unregistered sibling read".into());
+    };
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    Ok(())
+}
+
 struct Site(PathBuf);
 impl Site {
     fn new() -> Fallible<Self> {
@@ -152,6 +169,7 @@ impl Site {
         command
             .current_dir(&self.0)
             .env_remove("REGEN_EVIDENCE")
+            .env("REGEN_SITE_PARENT", "host-only")
             .args([subcommand, "--root", "project"])
             .stdin(Stdio::null());
         command
@@ -171,6 +189,8 @@ impl Site {
         link_or_copy(executable, &dir.join(HELPER))?;
         let descriptor = descriptor(&sha256(&fs::read(executable)?))?;
         fs::write(dir.join(DESCRIPTOR), &descriptor)?;
+        #[cfg(target_os = "macos")]
+        fs::write(dir.join("unregistered"), b"host-only")?;
         Ok(sha256(&descriptor))
     }
 }

@@ -32,14 +32,18 @@ export async function preview(page, binary, screenshot, diagnostic) {
   async function shown(state, heading) {
     return wait(`visible "${state}" and heading "${heading}"`, (async () => {
       await page.waitForFunction(([state, heading]) => {
-        const status = document.querySelector('[role=status][aria-live=polite]');
-        const frame = document.querySelector('iframe');
-        if (!status || !frame?.contentDocument || !frame.checkVisibility() || !status.checkVisibility({opacityProperty:true,visibilityProperty:true})) return false;
+        const status = document.querySelector('[role=status]');
+        // The status role is implicitly polite unless the shell overrides it.
+        if (!status || (status.getAttribute('aria-live') ?? 'polite') !== 'polite') throw Error('Expected a polite preview status');
+        const frame = document.querySelector('iframe:not([inert])');
+        const title = frame?.contentDocument?.querySelector('h1');
+        const visible = {opacityProperty:true,visibilityProperty:true};
+        if (!title?.checkVisibility(visible) || !frame.checkVisibility(visible) || !status.checkVisibility(visible)) return false;
         const rect = status.getBoundingClientRect();
         return rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight &&
-          new RegExp(state,'i').test(status.innerText) && frame.contentDocument.querySelector('h1')?.textContent.includes(heading);
+          new RegExp(state,'i').test(status.innerText) && title.textContent === heading;
       }, [state, heading], {timeout:remaining()});
-      return page.evaluate(() => document.querySelector('iframe').src);
+      return page.evaluate(() => document.querySelector('iframe:not([inert])').src);
     })());
   }
   async function compare(entry) {
@@ -89,7 +93,7 @@ export async function preview(page, binary, screenshot, diagnostic) {
           assert.notEqual(good, initial);
           await compare(good);
           writeFileSync(source,'{broken');
-          assert.equal(await shown('failed.*last successful preview', changed.data.heading), good);
+          assert.equal(await shown('failed.*last successful build', changed.data.heading), good);
           if (screenshot) await wait('stale preview screenshot', page.screenshot({path:screenshot,timeout:remaining()}));
           await wait('watch_status with latest_attempt failed', (async () => {
             for (;;) {

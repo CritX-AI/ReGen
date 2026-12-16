@@ -28,7 +28,7 @@ The host owns the `regen.local-executable/2` registration schema and native
 profiles. Even after descriptor admission, the target determines whether
 Chromium can start:
 
-- Linux `linux-landlock-seccomp/2` and macOS `macos-seatbelt/2` prohibit the
+- Linux `linux-landlock-seccomp/2` and macOS `macos-seatbelt/3` prohibit the
   profile and cache writes Chromium needs. macOS also prohibits its child fork.
   The adapter rejects both profiles as `native_writable_profile_unavailable`
   before creating a profile. Node startup or address reservation can fail
@@ -251,8 +251,10 @@ Prepare these closed local inputs (outside the source package):
   (absolute installed executable), `browser_version` (the four-field object above),
   `runtime_inventory` (absolute inventory file), `browser_environment` (explicit
   key/value closure, usually `{}`), `work_root`, `native_policy`,
-  `address_space_bytes` (explicit `null` on Windows, registered positive ceiling
-  on Linux/macOS), `profile_spool_bytes` (positive, at most 16777216, leaving room
+  `address_space_bytes` (explicit `null` on Windows, positive budget on Linux
+  and macOS; macOS ARM64 includes dyld in that budget and adds only 385 GiB
+  of fixed GPU and commpage reservations for `RLIMIT_AS`),
+  `profile_spool_bytes` (positive, at most 16777216, leaving room
   for all declared output maxima; the generic recipe reserves 622592 output bytes).
   An 8 MiB quota-controlled profile selection fits that declared spool reservation;
   actual browser disk feasibility still requires native execution.

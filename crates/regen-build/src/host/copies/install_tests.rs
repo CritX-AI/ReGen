@@ -43,7 +43,9 @@ impl Root {
             N.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir(&path)?;
-        Ok(Self(path))
+        // Observe the same physical root as HostRoot, including macOS /var
+        // aliases and Windows short names and verbatim paths.
+        Ok(Self(path.canonicalize()?))
     }
 }
 impl Drop for Root {

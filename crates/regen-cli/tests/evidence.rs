@@ -142,6 +142,11 @@ mod complete {
         "/../regen-core/contracts/fixtures/run/s.zip"
     );
     const HELPER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/evidence_zip.py");
+    const CAN_UNPACK: bool = cfg!(any(
+        target_os = "linux",
+        target_os = "android",
+        target_vendor = "apple"
+    ));
     const EXPANDED: [&str; 4] = [
         "format-source-units.json",
         "format-output-units.json",
@@ -209,7 +214,7 @@ mod complete {
     /// A record written by the library's writer around a real compact conversion of
     /// `toml-compatible.json`, beside the expanded rows of the same conversion: the record's path and
     /// the directory of the expanded rows. `convert --evidence complete` keeps the conversion's compact
-    /// records in its own record; `regen evidence unpack` and `read --expand` take them out of it. That
+    /// records in its own record; `read --expand` gives their expanded forms. That
     /// an expansion equals the per-unit records of the same evaluation is shown in-tree
     /// (`complete_rows_expand_to_the_per_unit_records_of_the_same_evaluation`): no 2.1 command writes
     /// per-unit records.
@@ -241,16 +246,31 @@ mod complete {
             "--evidence",
             "complete",
         ])?;
-        run(&[
-            "evidence",
-            "unpack",
-            "converted/regen-evidence.zip",
-            "--output",
-            "compact",
-        ])?;
+        let out = scratch.join("compact");
+        if CAN_UNPACK {
+            run(&[
+                "evidence",
+                "unpack",
+                "converted/regen-evidence.zip",
+                "--output",
+                "compact",
+            ])?;
+        } else {
+            let mut archive = Archive::open(fs::File::open(
+                scratch.join("converted/regen-evidence.zip"),
+            )?)?;
+            fs::create_dir(&out)?;
+            for name in EXPANDED.into_iter().chain([
+                "format-inventory.json",
+                "native-observation.json",
+                "run.json",
+            ]) {
+                archive.read(name, &mut fs::File::create(out.join(name))?)?;
+            }
+        }
         fs::copy(
             scratch.join("converted/result.toml"),
-            scratch.join("compact/result.toml"),
+            out.join("result.toml"),
         )?;
         fs::create_dir(scratch.join("per"))?;
         for name in ["format-dispositions.json", "format-provenance.json"] {
@@ -263,7 +283,6 @@ mod complete {
             ])?;
             fs::write(scratch.join("per").join(name), expanded)?;
         }
-        let out = scratch.join("compact");
         let dest = scratch.join("record.zip");
         record_if_requested(Recording::parse("complete")?, |level, inputs| {
             let Recording::Complete(writer) = level else {
@@ -651,7 +670,7 @@ mod complete {
     /// destination, the members and bytes written and the file's length and SHA-256 as computed
     /// here, and nothing on standard error; an existing or linked destination is refused with
     /// nothing on standard output and the existing entry unchanged.
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
     #[test]
     fn unpack_writes_the_members_into_a_new_directory() -> Fallible<()> {
         let all = records()?;
@@ -741,7 +760,6 @@ mod complete {
     /// reader's reason; nothing is written to standard output (`list --json` writes the failure
     /// document) and unpack creates nothing. The same record packed again without the change is
     /// opened, so each refusal is the changed byte's.
-    #[cfg(unix)]
     #[test]
     fn one_changed_byte_of_a_member_the_manifest_or_the_run_document_is_refused_by_every_command()
     -> Fallible<()> {
@@ -798,6 +816,19 @@ mod complete {
                 let out = regen(&line)?;
                 let stderr = text(&out.stderr);
                 if case == "unchanged" {
+                    if !CAN_UNPACK && args.first() == Some(&OsStr::new("unpack")) {
+                        assert_eq!(out.status.code(), Some(3), "{args:?}: {stderr}");
+                        assert!(out.stdout.is_empty());
+                        assert_eq!(
+                            stderr,
+                            "regen: unpack_unavailable: unpack is not available on this platform: read the members one by one, or extract the ZIP with any archive tool, which does not check them against the manifest\n"
+                        );
+                        assert!(
+                            tree(&scratch.0)? == before,
+                            "unpack changed the scratch directory"
+                        );
+                        continue;
+                    }
                     assert_eq!(out.status.code(), Some(0), "{args:?}: {stderr}");
                     assert!(out.stderr.is_empty(), "{args:?}: {stderr}");
                     if args.first() != Some(&OsStr::new("read")) {

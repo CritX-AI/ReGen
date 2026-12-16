@@ -57,7 +57,7 @@ pub struct CapturedSource {
 pub struct Signature {
     length: u64,
     modified: Option<SystemTime>,
-    changed: Option<SystemTime>,
+    change_or_creation: Option<SystemTime>,
     identity: (u64, u64),
 }
 /// The signatures of a source set, and whether each was older than the racy
@@ -84,7 +84,7 @@ impl Signatures {
         let now = SystemTime::now();
         let rows: Vec<_> = paths.iter().map(|p| signature(host, p)).collect();
         let settled = rows.iter().flatten().all(|row| {
-            [row.modified, row.changed]
+            [row.modified, row.change_or_creation]
                 .into_iter()
                 .all(|time| time.is_some_and(|t| t + RACY < now))
         });
@@ -98,7 +98,7 @@ fn signature(host: &HostRoot, path: &str) -> Option<Signature> {
         return None;
     }
     #[cfg(unix)]
-    let (changed, identity) = {
+    let (change_or_creation, identity) = {
         use std::os::unix::fs::MetadataExt;
         (
             u64::try_from(metadata.ctime())
@@ -109,11 +109,11 @@ fn signature(host: &HostRoot, path: &str) -> Option<Signature> {
         )
     };
     #[cfg(not(unix))]
-    let (changed, identity) = (None, (0, 0));
+    let (change_or_creation, identity) = (metadata.created().ok(), (0, 0));
     Some(Signature {
         length: metadata.len(),
         modified: metadata.modified().ok(),
-        changed,
+        change_or_creation,
         identity,
     })
 }
@@ -379,9 +379,13 @@ impl Watch {
     /// Whether the sources still hold the captured bytes: metadata first, and the
     /// bytes themselves only when the metadata cannot show it.
     fn still(&self, captured: &Signatures, before: &[String]) -> bool {
-        self.sources
-            .signatures(&self.host)
-            .unchanged_since(captured)
+        // Creation time can settle an idle Windows poll, but it does not
+        // establish that an in-place edit did not occur during the build.
+        (cfg!(unix)
+            && self
+                .sources
+                .signatures(&self.host)
+                .unchanged_since(captured))
             || self.sources.observe(&self.host).ok().as_deref() == Some(before)
     }
     fn transition(

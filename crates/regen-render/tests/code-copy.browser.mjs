@@ -55,7 +55,13 @@ export async function codeCopy(page, model) {
     assert.deepEqual(await page.evaluate(() => window.copyFeedback), [['Copied',box,before],[label,box,before]]);
   };
   await open(model);
-  const block = page.locator('#export-the-specification + pre');
+  const commandBlock = async prefix => {
+    const id = await page.evaluate(prefix => [...document.querySelectorAll('pre[data-code-tools]')]
+      .find(pre => pre.querySelector('code').textContent.startsWith(prefix))?.id, prefix);
+    assert.ok(id, `Missing copyable example starting with "${prefix}"`);
+    return page.locator('#'+id);
+  };
+  const block = await commandBlock('regen measure --from rst-needs --to reqif');
   assert.equal(await block.locator('button').getAttribute('aria-keyshortcuts'),'ArrowUp ArrowDown Escape');
   const lines = await block.evaluate(pre => pre.querySelector('code').textContent.trimEnd().split('\n'));
   const count = lines.findIndex(line => !line.endsWith('\\')) + 1;
@@ -91,8 +97,7 @@ export async function codeCopy(page, model) {
   await outside.press('Enter');
   assert.ok(await outside.evaluate(s=>s.parentElement.open));
   await check(block,'Copy',whole,box);
-  const here=await page.evaluate(()=>[...document.querySelectorAll('pre[data-code-tools]')].find(p=>p.querySelector('code').textContent.startsWith('cat > chain.json <<')).id);
-  const heredoc=page.locator('#'+here);
+  const heredoc = await commandBlock('cat > chain.json <<');
   const body=await heredoc.evaluate(pre=>pre.querySelector('code').textContent.split('\nEOF\n')[0]+'\nEOF');
   await clickLine(heredoc,2);
   await check(heredoc,'Copy command',body,await geometry(heredoc));

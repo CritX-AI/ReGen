@@ -840,7 +840,11 @@ export function questionEvidence(root,key) {
   const shapes=[...board.querySelectorAll('.rgx-mark')].map(g=>g.querySelectorAll(':scope > .rgx-shape')).map(rs=>rs[rs.length-1].getBBox());
   const near=(a,b)=>Math.abs(a-b)<.1;
   for(const marker of board.querySelectorAll('marker')){
-    const edge=marker.querySelector('path').getBBox();
+    // Gecko reports an empty box for paths in <defs>. Measure the same
+    // path in the board's coordinate system without painting it.
+    const path=marker.querySelector('path').cloneNode(false);
+    path.setAttribute('visibility','hidden');board.append(path);
+    const edge=path.getBBox();path.remove();
     if(!near(edge.x+edge.width,marker.refX.baseVal.value))problems.push(['connector extends past marker',marker.id]);
   }
   for(const path of board.querySelectorAll('.rgx-connector')){

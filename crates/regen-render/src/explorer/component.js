@@ -5,7 +5,8 @@
 if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scrollZoom, boundary=view) => {
   view.classList.add('rg-input-view');
   const full = () => view.closest('[data-rg-full],[data-rgx-room]');
-  const active = () => view.hasAttribute('data-rg-engaged') || !!full();
+  // A standalone argument map owns the canvas, unlike an inline article.
+  const active = () => view.hasAttribute('data-rg-engaged') || view.hasAttribute('data-rgv-direct') || !!full();
   let contact;
   const release = () => {
     contact=null;view.removeAttribute('data-rg-engaged'); size.disconnect(); visibility.disconnect();intersection.disconnect();
@@ -2230,7 +2231,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         const fn={Enter:()=>enter(e.target),' ':()=>enter(e.target),Home:home,Backspace:up,ArrowLeft:()=>sideways(-1),ArrowRight:()=>sideways(1),ArrowDown:()=>adjacent(1),ArrowUp:()=>adjacent(-1),PageUp:()=>enter(),PageDown:up,'+':()=>enter(),'-':up}[e.key];if(fn){e.preventDefault();e.stopPropagation();fn()}}
       stage.addEventListener('keydown',key);
       let wheel=0,when=0,cool=0,drag=null,suppress=false;const fingers=new Map();
-      stage.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey||e.target.closest('.fc-options'))return;e.preventDefault();if(!input.active())return;e.stopPropagation();const now=performance.now();if(now<cool)return;if(now-when>220)wheel=0;when=now;
+      stage.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey||e.target.closest('.fc-options')||!input.active())return;e.preventDefault();e.stopPropagation();const now=performance.now();if(now<cool)return;if(now-when>220)wheel=0;when=now;
         const across=Math.abs(e.deltaX)>Math.abs(e.deltaY);wheel+=(across?e.deltaX:e.deltaY)*(e.deltaMode?16:1);if(Math.abs(wheel)>=60){across?turn(Math.sign(wheel)):wheel<0?enter(e.target):up();wheel=0;cool=now+300}},{passive:false});
       const distance=()=>{const [a,b]=fingers.values();return Math.hypot(a.x-b.x,a.y-b.y)};
       stage.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'&&!e.target.closest('.fc-options,.fc-index')){e.preventDefault();stage.focus({preventScroll:true})}if(!input.active()||e.button>1||e.target.closest('.fc-options,.fc-index'))return;fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(fingers.size===1){suppress=false;drag={x:e.clientX,y:e.clientY,t:performance.now(),middle:e.button===1}}else if(drag)drag.pinch=distance()});

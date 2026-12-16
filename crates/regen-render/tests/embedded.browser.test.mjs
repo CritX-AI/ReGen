@@ -73,16 +73,22 @@ function scrollSettled(page) {
 
 // A drawing releases an untouched gesture; a reading pane keeps it at its end.
 async function pageGestures(page,track,subject='drawing') {
-  const prepare=()=>track.evaluate((e,subject)=>{
-    if (subject==='detail' && e.matches('.rgs-over') && !e.querySelector('.extra-detail') && e.scrollHeight<=e.clientHeight) {
-      const row=document.createElement('p');row.className='extra-detail';row.textContent='Further details.';row.style.height=`${e.clientHeight}px`;e.append(row);
-    }
-    e.scrollIntoView({block:'center',behavior:'instant'});
-    if (getComputedStyle(e).overflowY==='auto') e.scrollTop=e.scrollHeight;
-    const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
-    if (!e.contains(document.elementFromPoint(x,y))) throw new Error('Gesture did not start on its target');
-    return {x,y,top:scrollY};
-  },subject);
+  const prepare=async()=>{
+    await track.evaluate((e,subject)=>{
+      if (subject==='detail' && e.matches('.rgs-over') && !e.querySelector('.extra-detail') && e.scrollHeight<=e.clientHeight) {
+        const row=document.createElement('p');row.className='extra-detail';row.textContent='Further details.';row.style.height=`${e.clientHeight}px`;e.append(row);
+      }
+      e.scrollIntoView({block:'center',behavior:'instant'});
+    },subject);
+    // Scrolling can move the phone inspector to the opposite edge of the drawing.
+    await scrollSettled(page);
+    return track.evaluate(e=>{
+      if (getComputedStyle(e).overflowY==='auto') e.scrollTop=e.scrollHeight;
+      const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      if (!e.contains(document.elementFromPoint(x,y))) throw new Error('Gesture did not start on its target');
+      return {x,y,top:scrollY};
+    });
+  };
   const moved=async(top,kind)=>{
     if (subject==='detail') {
       await scrollSettled(page);
@@ -384,16 +390,15 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
   // inline and 390 and 320 px in full screen.
   for (const [width,full] of [[1440,false],[320,false],[1440,true],...(matrixPages.length ? [[390,false],[390,true],[320,true]] : [])]) await t.test(`${width}px ${full?'full screen':'inline'}: one panel is open at a time and closing leaves focus where the person went`, {timeout:matrixPages.length ? 1200000 : 300000}, async () => {
     const kinds = new Set();
-    // The routine run walks the guide's diagrams page and the line-key example, which hold all four frame
-    // kinds; the full matrix walks every frame page.
-    for (const url of matrixPages.length ? framePages : [framePages[0], framePages[5]]) await withClosed(await browser.newPage({viewport:{width,height:width===1440?900:844},reducedMotion:'reduce'}), async page => {
+    // Diagrams supplies the top bar and plain one-view frames, Qualification the assurance case,
+    // and the data-flow example the one-view line key. The full matrix walks every frame page.
+    for (const url of matrixPages.length ? framePages : [framePages[0], framePages[2], framePages[5]]) await withClosed(await browser.newPage({viewport:{width,height:width===1440?900:844},reducedMotion:'reduce'}), async page => {
       const result = await panelTransitions(page,url,{full}); result.kinds.forEach(kind=>kinds.add(kind)); assert.deepEqual(result.problems,[],url);
     });
     for (const kind of ['top bar','assurance','one view with key','one view']) assert.ok(kinds.has(kind),`no ${kind} figure checked`);
   });
-  for (const touch of [false,true]) await t.test(`a real double ${touch?'tap':'click'} leaves the view message last`, {
-    skip:touch && gecko ? 'Firefox transport cannot reliably deliver two consecutive taps inside 400 ms' : false
-  },async st => {
+  // Only the Chromium transport can deliver two real taps inside 400 ms.
+  for (const touch of gecko ? [false] : [false,true]) await t.test(`a real double ${touch?'tap':'click'} leaves the view message last`, async st => {
     for (const url of framePages.slice(0,4)) await st.test(new URL(url).pathname.split('/').slice(-2,-1)[0], async fixture =>
       withClosed(await browser.newPage({viewport:touch?{width:390,height:844}:{width:1440,height:900},hasTouch:touch,reducedMotion:'reduce'}), async page => {
         const result = await pointerDescent(page,url,{touch});
@@ -462,8 +467,9 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
   for (const touch of [false,true]) await t.test(`a double ${touch?'tap':'click'} on an arrow opens its record`, async () =>
     withClosed(await browser.newPage({viewport:{width:1440,height:900},hasTouch:touch,reducedMotion:'reduce'}),p=>arrowPair(p,framePages[3],touch)));
   // A double click slower than half a second says one thing per action, inline and in both full-screen forms.
-  for (const [gap,full] of [[550,null],[900,null],[550,'native'],[900,'native'],[550,'layer'],[900,'layer']]) await t.test(`a double click ${gap} ms apart, ${full ? `${full} full screen` : 'inline'}, says one thing per action`,
-    {skip:gecko && full === 'native' ? 'Firefox transport enters the window-filling form, not native full screen' : false}, async () => {
+  // Firefox's transport uses the window-filling layer in place of native full screen.
+  const modes = gecko ? [null,'layer'] : [null,'native','layer'];
+  for (const full of modes) for (const gap of [550,900]) await t.test(`a double click ${gap} ms apart, ${full ? `${full} full screen` : 'inline'}, says one thing per action`, async () => {
     let checked = 0;
     for (const url of framePages.slice(0,4)) { if (checked) break; await withClosed(await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'}), async page => {
       const result = await slowDoubleClick(page,url,{gap,full}); checked += result.checked; assert.deepEqual(result.problems,[],url);
@@ -1518,7 +1524,8 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
     await withClosed(await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'}),async page=>{
       await page.goto(pathToFileURL(resolve(paths[2],'../../../index.html')).href);
       const root=page.locator('[data-regen-showcase]').first(),entry=root.locator('[data-rgx-entry]');
-      assert.equal(await entry.evaluate(n=>n.textContent),'Explore');await entry.click();
+      assert.equal(await entry.evaluate(n=>n.textContent),'Explore');
+      await entry.scrollIntoViewIfNeeded();await entry.click();
       const stage=root.locator('.rgx-stage'),key=k=>page.keyboard.press(k);
       const selected=()=>stage.evaluate(s=>[s.querySelector('[data-current]')?.dataset.id,
         document.getElementById(s.getAttribute('aria-activedescendant'))?.dataset.id,document.activeElement===s]);
@@ -1882,8 +1889,9 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
       const drawing=['.rgd-svg','.rge-anchor','.rgs-svg','.diagram-track svg','.diagram-track svg'][i];
       const type=await root.locator(drawing).filter({visible:true}).first().evaluate((el,i)=>{
         const text=(selector)=>Math.min(...[...el.querySelectorAll(selector)].map(t=>parseFloat(getComputedStyle(t).fontSize)*Math.hypot(t.getScreenCTM().c,t.getScreenCTM().d)));
-        return i===1 ? [parseFloat(getComputedStyle(el).fontSize),Infinity] : [text(['.rgd-name','','.rgs-chip text','text','.node-name'][i]),text(['.rgd-label,.rgd-technical','','.rgs-verb text','text','.node-implementation,.node-qualification'][i])];
+        return i===1 ? [parseFloat(getComputedStyle(el).fontSize),Infinity] : [text(['.rgd-name','','.rgs-chip text','text','a text:not(.value)'][i]),text(['.rgd-label,.rgd-technical','','.rgs-verb text','text','a text.value'][i])];
       },i);
+      if(i===4) assert.ok(type.every(Number.isFinite),'Expected both step names and values in the report drawing');
       assert.ok(type[0]>=11.99 && type[1]>=10.99,`unreadable opening view: ${type}`);
       await root.evaluate(el=>{for(const where of ['beforebegin','afterend']) {const p=document.createElement('p');p.textContent='Surrounding article text.';el.insertAdjacentElement(where,p);}});
       const first=s=>root.locator(s).filter({visible:true}).first();
@@ -2349,9 +2357,14 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           // Exercise the base rule in the same engine, without typed attr() enhancement.
           const sizes=await root.evaluate(figure=>{
             const svg=figure.querySelector('svg'), track=svg.parentElement;
-            const width=Number(figure.dataset.width),height=Number(figure.dataset.height);
-            const native=()=>svg.width.baseVal.value===width && svg.height.baseVal.value===height && svg.getBoundingClientRect().width>=Math.max(track.clientWidth,width)-1;
-            const enhanced=native() && (!CSS.supports('x: attr(x type(*))') || getComputedStyle(figure).aspectRatio===`${width} / ${height}`);
+            const {width,height}=svg.viewBox.baseVal;
+            const native=()=>{
+              const box=svg.getBoundingClientRect();
+              return Number(svg.getAttribute('width'))===width && Number(svg.getAttribute('height'))===height &&
+                box.width>=Math.max(track.clientWidth,width)-1 && Math.abs(box.height-box.width*height/width)<=1 &&
+                figure.scrollHeight<=figure.clientHeight+1 && track.scrollHeight<=track.clientHeight+1;
+            };
+            const enhanced=native() && (!CSS.supports('aspect-ratio: attr(width type(<number>)) / attr(height type(<number>))') || getComputedStyle(svg).aspectRatio===`${width} / ${height}`);
             for(const sheet of document.styleSheets) for(const media of sheet.cssRules) if(media instanceof CSSMediaRule) {
               const index=[...media.cssRules].findIndex(r=>r instanceof CSSSupportsRule && r.conditionText.includes('attr('));
               if(index>=0) media.deleteRule(index);
@@ -2359,7 +2372,9 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
             return [enhanced,native(),getComputedStyle(figure).aspectRatio];
           });
           assert.deepEqual(sizes,[true,true,'auto'],'Native SVG size with and without typed attr()');
-          await key('svg a','Enter');await key('section button','Escape');
+          await key('svg a','Enter');
+          assert.ok(await root.evaluate(figure=>figure.scrollHeight<=figure.clientHeight+1),'Detail must fit above the caption');
+          await key('section button','Escape');
         }
       }
     });

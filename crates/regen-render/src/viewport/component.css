@@ -117,8 +117,12 @@
    .rgd-view>.rgd-notes {grid-row:4}
    .rgd-view>.rgd-parents {grid-row:5}
    .rgd-view>.rgd-change-ledger {grid-row:6}
-   .rgd-book:not([data-rgd-preview]) :is(.rgd-view>figure,.rgd-frame) {flex:none;block-size:min(calc(var(--rgd-frame) * .75 + 5.5rem),75svh)}
-   .rgd-book:has(.rgd-index) :is(.rgd-view>figure,.rgd-frame) {block-size:calc(min(var(--rgd-frame) * .75 + 5.5rem,75svh) + 45px)}
+   /* Reserve the 53px toolbar and both borders outside the drawing's 75svh
+    * budget. The whole frame, including the optional path, still fits on screen. */
+   .rgd-book:has(.rgd-index) {--rgd-path-height:45px}
+   .rgd-book:not([data-rgd-preview]) :is(.rgd-view>figure,.rgd-frame) {
+     flex:none;block-size:min(min(var(--rgd-frame) * .75 + 5.5rem,75svh + 55px) + var(--rgd-path-height,0px),88svh)
+   }
    .rgd-view [data-rgv-embedded]:not([data-rgv-frame])[data-rgv-narrow="true"][data-rgv-context="true"] {grid-template-rows:minmax(0,1fr)}
    .rgd-book[data-rgd-mounted] :is(.rgd-notes,.rgd-change-ledger) {max-height:none;overflow:visible}
  }

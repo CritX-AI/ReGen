@@ -51,7 +51,7 @@ pub const ISOLATION: &str = "linux-landlock-seccomp/2";
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 pub const TARGET: &str = "macos-arm64";
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-pub const ISOLATION: &str = "macos-seatbelt/2";
+pub const ISOLATION: &str = "macos-seatbelt/3";
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const TARGET: &str = "windows-x86_64";
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
@@ -75,7 +75,7 @@ pub const ISOLATION_ENFORCED: bool = cfg!(any(
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub const NATIVE_MEMORY_CONTROL: &str = "linux-rlimit-as-and-private-data/1";
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-pub const NATIVE_MEMORY_CONTROL: &str = "macos-rlimit-as/1";
+pub const NATIVE_MEMORY_CONTROL: &str = "macos-rlimit-as/2";
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const NATIVE_MEMORY_CONTROL: &str = "windows-job-committed/1";
 #[cfg(not(any(
@@ -145,7 +145,8 @@ pub struct Registration {
     pub descriptor_sha256: String,
     pub target: String,
     pub isolation: String,
-    /// Explicit reservation bound on Linux/macOS; explicitly null on Windows.
+    /// Address-space budget; excludes only the 385 GiB of fixed kernel
+    /// reservations on macOS ARM64. Explicitly null on Windows.
     #[serde(deserialize_with = "required_address_space")]
     pub address_space_bytes: Option<u64>,
     pub members: Vec<RuntimeMember>,
@@ -459,7 +460,7 @@ pub struct ProcessObservation {
     pub isolation: &'static str,
     pub limitations: &'static str,
 }
-pub const LOAD_LIMITATION: &str = "Registered members are rehashed from opened regular files before launch; registered versus opened identities are separate observations, not proof of complete actual loaded bytes. Concurrent in-place writes and pre-exec/path/load replacement races remain; no hostile writer may access the runtime closure. Runtime directory names/stat metadata can be visible. Linux Landlock constrains file data/exec and grants read-only kernel-generated mapping metadata for the launched root process only, for native stack discovery; this dynamic metadata is not a hashed artifact input. Other process maps, process memory and general proc access are not granted. Seccomp denies network/group/namespace escape; clone3 stays denied with ENOSYS while legacy clone rejects namespace flags. Linux uses the exact registered per-process RLIMIT_AS and selected Limits.memory_bytes as RLIMIT_DATA, a private writable data limit, not a total/shared/file-mapping/aggregate RSS bound. macOS uses the exact registered per-process RLIMIT_AS, without a separate private-data cap; Seatbelt requests exact file reads/exec and denies network/fork. Kernel enforcement and dynamic-loader compatibility require actual native qualification. Windows requires null address space and retains Job committed-memory/user-CPU limits and descendant containment, but the trusted profile does NOT restrict ambient filesystem/network/import search and cannot qualify enforced pinned-load/input isolation. Selected memory metadata is not memory usage, RSS proof or proof of installation after a launch failure. Per-process CPU limits are not aggregate CPU. No clock/random determinism, semantic purity or whole-release qualification is inferred.";
+pub const LOAD_LIMITATION: &str = "Registered members are rehashed from opened regular files before launch; registered versus opened identities are separate observations, not proof of complete actual loaded bytes. Concurrent in-place writes and pre-exec/path/load replacement races remain; no hostile writer may access the runtime closure. Runtime directory names/stat metadata can be visible. Linux Landlock constrains file data/exec and grants read-only kernel-generated mapping metadata for the launched root process only, for native stack discovery; this dynamic metadata is not a hashed artifact input. Other process maps, process memory and general proc access are not granted. Seccomp denies network/group/namespace escape; clone3 stays denied with ENOSYS while legacy clone rejects namespace flags. Linux uses the exact registered per-process RLIMIT_AS and selected Limits.memory_bytes as RLIMIT_DATA, a private writable data limit, not a total/shared/file-mapping/aggregate RSS bound. macOS ARM64 sets per-process RLIMIT_AS to address_space_bytes plus 385 GiB of fixed GPU and commpage reservations. The dyld shared region counts against the registered budget; no separate private-data cap. Seatbelt requests exact file reads/exec and denies network/fork. Kernel enforcement and dynamic-loader compatibility require actual native qualification. Windows requires null address space and retains Job committed-memory/user-CPU limits and descendant containment, but the trusted profile does NOT restrict ambient filesystem/network/import search and cannot qualify enforced pinned-load/input isolation. Selected memory metadata is not memory usage, RSS proof or proof of installation after a launch failure. Per-process CPU limits are not aggregate CPU. No clock/random determinism, semantic purity or whole-release qualification is inferred.";
 
 pub struct ExecutableProvider<'a> {
     descriptor: &'a AdapterDescriptor<'a>,

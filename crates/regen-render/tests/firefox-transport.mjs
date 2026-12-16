@@ -282,8 +282,12 @@ export const firefox = {
           const run = (fn, arg) => evaluate(`let n=${expr};return (${fn})(n,arguments[0])`, arg ?? null);
           const point = () =>
             run((n) => {
-              const r = n.getBoundingClientRect(),
-                l = Math.max(0, r.left),
+              let r = n.getBoundingClientRect();
+              if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) {
+                n.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+                r = n.getBoundingClientRect();
+              }
+              const l = Math.max(0, r.left),
                 t = Math.max(0, r.top),
                 right = Math.min(innerWidth, r.right),
                 bottom = Math.min(innerHeight, r.bottom),
@@ -308,8 +312,9 @@ export const firefox = {
                   ]),
               );
             });
+          const focus = () => run((n) => n.focus({ preventScroll: true }));
           const hover = async () => {
-            let p = await point();
+            const p = await point();
             await mouse.move(p.x, p.y);
           };
           return {
@@ -341,6 +346,7 @@ export const firefox = {
                 }
               }),
             getAttribute: (k) => run((n, k) => n.getAttribute(k), k),
+            focus,
             hover,
             click: async () => {
               await hover();
@@ -348,7 +354,7 @@ export const firefox = {
               await mouse.up();
             },
             press: async (k) => {
-              await run((n) => n.focus({ preventScroll: true }));
+              await focus();
               await press(k);
             },
             selectOption: ({ index }) =>

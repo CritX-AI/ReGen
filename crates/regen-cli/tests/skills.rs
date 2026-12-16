@@ -697,6 +697,60 @@ struct Commands {
     _scratch: BTreeMap<String, Scratch>,
 }
 
+const CAN_UNPACK: bool = cfg!(any(
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple"
+));
+
+/// Compare the unpacked files with individual reads. Where unpack is unavailable,
+/// use the reads to supply the same files to the subsequent inventory command.
+fn read_example_members(
+    directory: &Path,
+    arguments: &[String],
+    writes: &[&str],
+) -> std::io::Result<()> {
+    let [_, _, archive, flag, destination] = arguments else {
+        return Err(std::io::Error::other(
+            "expected evidence unpack FILE --output DIR",
+        ));
+    };
+    assert_eq!(flag, "--output");
+    if !CAN_UNPACK {
+        assert!(!directory.join(destination).try_exists()?);
+    }
+    for written in writes {
+        let member = written
+            .strip_prefix(destination.as_str())
+            .and_then(|path| path.strip_prefix('/'))
+            .ok_or_else(|| std::io::Error::other(format!("{written} is outside {destination}")))?;
+        let read = regen()
+            .current_dir(directory)
+            .args(["evidence", "read", archive, member])
+            .output()?;
+        assert!(
+            read.status.success(),
+            "{member}: {}",
+            String::from_utf8_lossy(&read.stderr)
+        );
+        assert!(read.stderr.is_empty(), "{member}");
+        let path = directory.join(written);
+        if CAN_UNPACK {
+            assert!(
+                std::fs::read(path)? == read.stdout,
+                "{member}: unpack and read differ"
+            );
+        } else {
+            std::fs::create_dir_all(
+                path.parent()
+                    .ok_or_else(|| std::io::Error::other("missing output parent"))?,
+            )?;
+            std::fs::write(path, read.stdout)?;
+        }
+    }
+    Ok(())
+}
+
 /// 3. Run every command of one skill.
 fn run_commands(
     skill: &str,
@@ -847,22 +901,41 @@ fn run_commands(
         }
         let mut process = regen();
         #[cfg(windows)]
-        process.current_dir(command_path::windows_command_path(&directory));
+        let command_path = command_path::windows_command_path(&directory);
+        #[cfg(windows)]
+        let working = command_path.as_ref();
         #[cfg(not(windows))]
-        process.current_dir(&directory);
+        let working = directory.as_path();
+        process.current_dir(working);
         if let Some(path) = command["stdin"].as_str() {
             process.stdin(std::fs::File::open(directory.join(path))?);
         }
         let output = process.args(&arguments).output()?;
-        let exit = output.status.code().unwrap();
+        let exit = output
+            .status
+            .code()
+            .ok_or_else(|| std::io::Error::other(format!("{place}: no exit code")))?;
         let mut stdout = output.stdout;
+        let expected = command
+            .get("exit")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| std::io::Error::other(format!("{place}: missing exit code")))?;
+        let unpack = capability.id == "regen.evidence-unpack" && expected == 0;
         assert_eq!(
             i64::from(exit),
-            command["exit"].as_i64().unwrap(),
+            if unpack && !CAN_UNPACK { 3 } else { expected },
             "{place}: {}{}",
-            String::from_utf8_lossy(&stdout[..stdout.len().min(600)]),
+            String::from_utf8_lossy(stdout.get(..600).unwrap_or(&stdout)),
             String::from_utf8_lossy(&output.stderr)
         );
+        if unpack && !CAN_UNPACK {
+            assert!(stdout.is_empty(), "{place}");
+            assert!(
+                output.stderr.starts_with(b"regen: unpack_unavailable: "),
+                "{place}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
         if stdout.last() == Some(&b'\n') {
             stdout.pop();
         }
@@ -892,6 +965,9 @@ fn run_commands(
             writes.is_empty() || command["scratch"].is_string(),
             "{place}: only a command in a scratch directory writes"
         );
+        if unpack {
+            read_example_members(working, &arguments, &writes)?;
+        }
         for written in &writes {
             assert!(
                 directory.join(written).exists(),
@@ -901,24 +977,17 @@ fn run_commands(
         // Every measuring example runs at the three levels too and delivers the same product at each.
         if levels::measuring(&arguments) {
             let replays = Scratch::new();
-            #[cfg(windows)]
-            let at = command_path::windows_command_path(&directory);
-            #[cfg(not(windows))]
-            let at = directory.clone();
             let stdin = command
                 .get("stdin")
                 .and_then(Value::as_str)
                 .map(|path| directory.join(path));
             levels::replay(
                 Path::new(env!("CARGO_BIN_EXE_regen")),
-                &at,
+                working,
                 &arguments,
                 stdin.as_deref(),
                 &replays.0,
-                command
-                    .get("exit")
-                    .and_then(Value::as_i64)
-                    .and_then(|exit| i32::try_from(exit).ok()),
+                i32::try_from(expected).ok(),
             )
             .map_err(|error| std::io::Error::other(format!("{place}: {error}")))?;
         }

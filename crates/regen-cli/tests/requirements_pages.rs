@@ -418,7 +418,7 @@ fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dy
             "{name}: {ran} blocks ran, fewer than {fewest}"
         );
         println!(
-            "{name}: {ran} blocks print what the page quotes; {replayed} measuring commands deliver the same product at the three levels"
+            "{name}: {ran} blocks print what the page quotes; {replayed} measuring commands checked at all three levels"
         );
     }
     Ok(())
@@ -1099,7 +1099,7 @@ const MEASURING_PAGES: [(&str, &str); 8] = [
     ("docs/agents/metrics.md", "examples/transformations"),
 ];
 
-/// Every measuring example of the pages above runs at the three levels and delivers the same product at each.
+/// Check each measuring example at all three levels: the same product where supported, a specific refusal otherwise.
 /// The page's `regen` commands run first, in order, so that a command finds what an earlier one wrote; a command
 /// with a placeholder (a word in capitals, an option in brackets) is a synopsis and runs nowhere.
 #[cfg(unix)]
@@ -1109,6 +1109,7 @@ fn every_measuring_example_of_the_other_pages_runs_at_the_three_levels()
     let root = Path::new(ROOT).canonicalize()?;
     let regen = Path::new(env!("CARGO_BIN_EXE_regen"));
     let mut replayed = 0;
+    let mut supported = 0;
     for (name, start) in MEASURING_PAGES {
         let scratch = Scratch::new();
         let tree = scratch.0.join("tree");
@@ -1192,21 +1193,50 @@ fn every_measuring_example_of_the_other_pages_runs_at_the_three_levels()
                 if !levels::measuring(&arguments) {
                     continue;
                 }
-                assert!(
-                    ran.status.success(),
-                    "{name}: regen {}: {}",
-                    arguments.join(" "),
-                    String::from_utf8_lossy(&ran.stderr)
-                );
+                let level = arguments
+                    .windows(2)
+                    .find_map(|pair| match pair {
+                        [flag, level] if flag == "--evidence" => Some(level.as_str()),
+                        _ => None,
+                    })
+                    .unwrap_or("none");
+                if let Some(reason) = levels::unavailable(&arguments, level) {
+                    levels::check_refusal(&ran, reason).map_err(|error| {
+                        format!("{name}: regen {}: {error}", arguments.join(" "))
+                    })?;
+                } else {
+                    assert!(
+                        ran.status.success(),
+                        "{name}: regen {}: {}",
+                        arguments.join(" "),
+                        String::from_utf8_lossy(&ran.stderr)
+                    );
+                }
+                // A page may request complete evidence even when its conversion works
+                // only at none and summary in this build.
+                let exit = if levels::unavailable(&arguments, "none").is_some() {
+                    3
+                } else {
+                    0
+                };
                 let replays = scratch.0.join(format!("levels-{replayed}"));
                 std::fs::create_dir_all(&replays)?;
-                levels::replay(regen, &directory, &arguments, None, &replays, Some(0))
+                levels::replay(regen, &directory, &arguments, None, &replays, Some(exit))
                     .map_err(|error| format!("{name}: {error}"))?;
                 replayed += 1;
+                if exit == 0 {
+                    supported += 1;
+                }
             }
         }
     }
-    println!("{replayed} measuring examples deliver the same product at the three levels");
+    println!(
+        "{replayed} measuring examples checked at all three levels; {supported} compared across supported levels"
+    );
     assert!(replayed >= 12, "{replayed} measuring examples");
+    assert!(
+        supported >= 2,
+        "both supplied INI examples work in every build"
+    );
     Ok(())
 }

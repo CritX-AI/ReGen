@@ -536,7 +536,16 @@ fn landing_fixture() -> Directory {
     );
     let mut pages = vec![json!({"source":"README.md","title":"ReGen","slug":"","id":"home"})];
     for slug in [
-        "start", "diagrams", "license", "model", "trace", "verify", "formats", "adapters",
+        "start",
+        "diagrams",
+        "license",
+        "model",
+        "trace",
+        "verify",
+        "formats",
+        "adapters",
+        "site",
+        "edit-from-browser",
     ] {
         let sections = if slug == "verify" {
             "\n## Leave values out on purpose\n\n## Keep a verdict\n"

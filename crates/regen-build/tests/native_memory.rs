@@ -100,6 +100,7 @@ fn legacy_records_and_unavailable_selectors_never_downgrade() {
     for isolation in [
         "linux-landlock-seccomp/1",
         "macos-seatbelt/1",
+        "macos-seatbelt/2",
         "unavailable",
     ] {
         value["isolation"] = json!(isolation);
@@ -151,6 +152,62 @@ fn target_memory_authorization_checks_selected_limits_and_ceiling() {
         };
         assert_eq!(error.code, "native_memory_envelope");
     }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn darwin_charges_the_shared_region_to_the_selected_budget()
+-> Result<(), Box<dyn std::error::Error>> {
+    use executable::{RuntimeKind, RuntimeMember};
+    use regen_build::PackageIdentity;
+
+    let limits = Limits::bounded();
+    let path = std::env::current_exe()?.canonicalize()?;
+    let mut file = std::fs::File::open(&path)?;
+    let bytes = file.metadata()?.len();
+    let identity =
+        PackageIdentity::from_reader(&mut file, bytes, limits.stream_bytes, &NeverCancel)?;
+    let path = path.to_str().ok_or("non-UTF-8 test path")?;
+    let registration = |budget| Registration {
+        format: "regen.local-executable/2".into(),
+        adapter_id: "native-memory".into(),
+        executable: path.into(),
+        argv: vec!["--list".into()],
+        descriptor_sha256: sha256(b"native memory probe"),
+        target: executable::TARGET.into(),
+        isolation: executable::ISOLATION.into(),
+        address_space_bytes: Some(budget),
+        members: vec![RuntimeMember {
+            path: path.into(),
+            kind: RuntimeKind::Executable,
+            bytes,
+            sha256: identity.sha256().into(),
+        }],
+    };
+    let large = registration(8 << 30);
+    let small = registration(4 << 30);
+    let mut session = RawInvocation::open_workers(&[&large, &small], &limits, &NeverCancel)?;
+    let output = session.run_worker(0, b"", 4096, 4096)?;
+    assert!(
+        output.completed,
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(std::str::from_utf8(&output.stdout)?.contains("darwin_charges_the_shared_region"));
+    // The 6 GiB shared region already exceeds this second budget. Adding the
+    // parent process's current map instead of the fixed carveouts would pass.
+    let Err(error) = session.run_worker(1, b"", 4096, 4096) else {
+        return Err("a 4 GiB registration must not acquire a larger budget".into());
+    };
+    assert_eq!(error.code, "macos_confined_launch");
+    let [accepted, refused] = session.observations() else {
+        return Err("missing native process observations".into());
+    };
+    assert_eq!(accepted.address_space_bytes, large.address_space_bytes);
+    assert_eq!(refused.address_space_bytes, small.address_space_bytes);
+    assert!(accepted.completed && !refused.completed);
+    assert_eq!(refused.failure_code, Some(error.code));
+    Ok(())
 }
 
 #[cfg(not(target_os = "windows"))]

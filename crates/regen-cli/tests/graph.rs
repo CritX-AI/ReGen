@@ -148,11 +148,22 @@ fn select_option_rejects_unrelated_commands_before_host_effects() {
                 .output()
                 .unwrap();
             assert_eq!(output.status.code(), Some(2), "{command} {extra:?}");
-            assert!(
-                String::from_utf8_lossy(&output.stderr)
-                    .contains("--select is only valid for graph")
+            let refusal = report(&output);
+            assert!(output.stderr.is_empty());
+            assert_eq!(
+                refusal
+                    .pointer("/diagnostics/0/code")
+                    .and_then(Value::as_str),
+                Some("usage")
             );
-            assert_eq!(report(&output)["installation"], "not_attempted");
+            assert!(
+                refusal
+                    .pointer("/diagnostics/0/message")
+                    .and_then(Value::as_str)
+                    .is_some_and(|text| text.contains("--select") && text.contains("graph")),
+                "{refusal}"
+            );
+            assert_eq!(refusal["installation"], "not_attempted");
             assert_eq!(
                 fs::read(directory.0.join("out/last-good")).unwrap(),
                 b"previous generation"

@@ -777,7 +777,7 @@ export async function panelTransitions(page, url, {full = false} = {}) {
   return {kinds, problems};
 }
 
-// The inspector at the smallest dock its separator allows, in a row dock (390px) and a column dock (960px):
+// The inspector at the smallest dock its separator allows, in narrow (390px) and wide (960px) frames:
 // plain, with a wrapped Open label, with many neighbours, each reached by a real drag; then by real keys with a
 // wrapped Open in a workspace just tall enough for the drawing (120px) and that dock, where the separator's
 // minimum is the one it reports (aria-valuemin), shrinking stops there and the next step closes the dock.
@@ -788,10 +788,11 @@ export async function inspectorAtSmallestDock(page, url) {
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
   const problems = []; let checked = 0;
-  const variants = [['row', 390, 'plain'], ['row', 390, 'wrapped Open'], ['row', 390, 'many neighbours'], ['row', 390, 'short, wrapped Open, keys'], ['row', 390, 'too short, wrapped Open'],
-    ['column', 960, 'plain'], ['column', 960, 'wrapped Open'], ['column', 960, 'many neighbours'], ['column', 960, 'short, wrapped Open, keys']];
+  const shapes = new Set();
+  const variants = [[390, 'plain'], [390, 'wrapped Open'], [390, 'many neighbours'], [390, 'short, wrapped Open, keys'], [390, 'too short, wrapped Open'],
+    [960, 'plain'], [960, 'wrapped Open'], [960, 'many neighbours'], [960, 'short, wrapped Open, keys']];
   const next = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-  for (const [layout, width, variant] of variants) {
+  for (const [width, variant] of variants) {
     const setup = await page.evaluate(async ({width, variant}) => {
       const next = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       for (const book of document.querySelectorAll('.rgd-book[data-rgd-mounted]:not([data-rgd-preview])')) {
@@ -816,29 +817,32 @@ export async function inspectorAtSmallestDock(page, url) {
         if (variant.startsWith('too short')) { space.style.height = '300px'; await next(); await next(); }
         space.querySelector('.rgv-show-details:not([hidden])')?.click(); await next();
         const dock = view.querySelector('.rgv-context-row'), g = grip.getBoundingClientRect(), d = dock.getBoundingClientRect();
-        function paneRoom() { return view.querySelector('.rgv-pane').clientHeight-120; }
-        return {book: book.id, id, narrow, min: +grip.dataset.rgvMin, valuemin: +grip.getAttribute('aria-valuemin'), max: +grip.getAttribute('aria-valuemax'), now: +grip.getAttribute('aria-valuenow'), over: narrow && paneRoom() < +grip.dataset.rgvMin, edge: space.dataset.rgvDockSide, capped: !!space.style.getPropertyValue('--rgv-dock-cap'),
-          size: narrow ? d.height : d.width, x: g.left + g.width / 2, y: g.top + g.height / 2, hasOpen: !!open};
+        // Even a wide frame can place a row above the selection. Measure the axis of the placed grip.
+        const row = g.width > g.height, min = +grip.dataset.rgvMin;
+        return {book: book.id, id, narrow, row, orientation: grip.getAttribute('aria-orientation'), min, valuemin: +grip.getAttribute('aria-valuemin'), max: +grip.getAttribute('aria-valuemax'), now: +grip.getAttribute('aria-valuenow'), over: row && view.querySelector('.rgv-pane').clientHeight - 120 < min, edge: space.dataset.rgvDockSide, capped: !!space.style.getPropertyValue('--rgv-dock-cap'),
+          size: row ? d.height : d.width, x: g.left + g.width / 2, y: g.top + g.height / 2, hasOpen: !!open};
       }
       return null;
     }, {width, variant});
-    if (!setup) { problems.push(`${layout} ${variant}: no box with a detail view and neighbours`); continue; }
-    const say = what => problems.push(`${setup.book} ${setup.id} (${layout}, ${variant}): ${what}`);
-    if ((layout === 'row') !== setup.narrow) say('unexpected dock orientation');
+    if (!setup) { problems.push(`${width}px ${variant}: no box with a detail view and neighbours`); continue; }
+    const shape = setup.row ? 'row' : 'column';
+    const say = what => problems.push(`${setup.book} ${setup.id} (${width}px, ${shape}, ${variant}): ${what}`);
+    if ((width === 390) !== setup.narrow) say('unexpected frame width class');
+    if (setup.orientation !== (setup.row ? 'horizontal' : 'vertical')) say('separator orientation does not match the grip');
     if (!setup.hasOpen) { say('Open is missing for a box with a detail view'); continue; }
     if (setup.valuemin !== Math.min(setup.min,Math.round(setup.size)) || setup.now < setup.valuemin || setup.now > setup.max) say(`invalid separator range ${setup.valuemin} <= ${setup.now} <= ${setup.max}`);
     if (variant.startsWith('too short') && !setup.over && !setup.capped) say('short-frame fixture did not exercise constrained placement');
     // The dock lies over the drawing's edge that leaves the box in view; the arrow and the drag pointing out
     // of the drawing shrink it.
     const away = ['left', 'top'].includes(setup.edge) ? -1 : 1;
-    const keys = variant.endsWith('keys'), shrink = layout === 'row' ? (away > 0 ? 'ArrowDown' : 'ArrowUp') : (away > 0 ? 'ArrowRight' : 'ArrowLeft');
+    const keys = variant.endsWith('keys'), shrink = setup.row ? (away > 0 ? 'ArrowDown' : 'ArrowUp') : (away > 0 ? 'ArrowRight' : 'ArrowLeft');
     if (keys) {
       // Real keys on the focused separator, 16px a step, until the dock stops at its minimum.
       await page.evaluate(book => document.getElementById(book).querySelector('.rgd-view:not([hidden]) .rgv-separator').focus(), setup.book);
       // A dock that opened smaller than its smallest size, beside the selected box, takes that size on Home.
       if (setup.size < setup.min - .5) await page.keyboard.press('Home');
       for (let i = 0; i < 80; i++) {
-        const size = await page.evaluate(({book, narrow}) => { const d = document.getElementById(book).querySelector('.rgd-view:not([hidden]) .rgv-context-row').getBoundingClientRect(); return narrow ? d.height : d.width; }, setup);
+        const size = await page.evaluate(({book, row}) => { const d = document.getElementById(book).querySelector('.rgd-view:not([hidden]) .rgv-context-row').getBoundingClientRect(); return row ? d.height : d.width; }, setup);
         if (size <= setup.min + .5) break;
         await page.keyboard.press(shrink);
       }
@@ -847,20 +851,22 @@ export async function inspectorAtSmallestDock(page, url) {
       // Drag the grip by exactly the distance to the minimum, in small steps.
       const shift = Math.floor(setup.size - setup.min) * away, steps = 8;
       await page.mouse.move(setup.x, setup.y); await page.mouse.down();
-      for (let i = 1; i <= steps; i++) await page.mouse.move(setup.x + (setup.narrow ? 0 : shift * i / steps), setup.y + (setup.narrow ? shift * i / steps : 0));
+      for (let i = 1; i <= steps; i++) await page.mouse.move(setup.x + (setup.row ? 0 : shift * i / steps), setup.y + (setup.row ? shift * i / steps : 0));
       await page.mouse.up();
     }
-    const after = await page.evaluate(async ({book, min, narrow, over}) => {
+    const after = await page.evaluate(async ({book, min, row, over}) => {
       const next = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); await next(); await next();
       const view = document.getElementById(book).querySelector('.rgd-view:not([hidden])');
       const cue = view.querySelector('.rgd-focus-cue'), dock = view.querySelector('.rgv-context-row'), columns = view.querySelector('.rgd-focus-columns');
       const open = view.querySelector('.rgd-focus-next:not([hidden]) a'), pane = view.querySelector('.rgv-pane').getBoundingClientRect();
-      const d = dock.getBoundingClientRect(), size = narrow ? d.height : d.width;
+      const d = dock.getBoundingClientRect(), size = row ? d.height : d.width;
       const within = (a, b) => a.top >= b.top - .5 && a.bottom <= b.bottom + .5 && a.left >= b.left - .5 && a.right <= b.right + .5;
       const out = [];
       if (cue.hidden) out.push('the inspector closed'); else {
         if (!over && Math.abs(size - min) > 2) out.push(`dock is ${Math.round(size)}px, not its minimum ${Math.round(min)}px`);
-        if (!over && narrow && pane.height - d.height < 119.5) out.push(`the dock leaves ${Math.round(pane.height - d.height)}px of the drawing uncovered`);
+        const reported = +dock.querySelector('.rgv-separator').getAttribute('aria-valuenow');
+        if (reported !== Math.round(size)) out.push(`separator reports ${reported}px for a ${size}px dock`);
+        if (!over && row && pane.height - d.height < 119.5) out.push(`the dock leaves ${Math.round(pane.height - d.height)}px of the drawing uncovered`);
         // Below its smallest size, beside the selected box, Open may scroll into the panel's room with the rows.
         const below = size < min - 1 && !!dock.closest('.rgv-workspace').style.getPropertyValue('--rgv-dock-cap');
         if (!open || !below && (!within(open.getBoundingClientRect(), columns.getBoundingClientRect()) || !within(open.getBoundingClientRect(), cue.getBoundingClientRect()))) out.push('Open is not whole');
@@ -869,6 +875,7 @@ export async function inspectorAtSmallestDock(page, url) {
       return out;
     }, setup);
     after.forEach(say); if (after.length) continue;
+    if (!setup.over) shapes.add(shape);
     checked++;
     // Real Tab from Open, then perhaps past the evidence links, to the first neighbour.
     let reached = null;
@@ -894,6 +901,7 @@ export async function inspectorAtSmallestDock(page, url) {
     }
     await page.goto(url); await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
   }
+  for (const shape of ['row', 'column']) if (!shapes.has(shape)) problems.push(`no ${shape} dock resized to its minimum`);
   return {checked, problems};
 }
 

@@ -495,7 +495,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": ".github/workflows/ci.yml",
-              "sha256": "4351547715c59dbaeb8a603a73510c72b71f9e442bdf1e4438d4298f2304b4a7",
+              "sha256": "7a758a0c1d1e8966f8eded3c3267c322259a6f3432874f8a7204b0d48dd362af",
               "kind": "design",
               "class": "design_record"
             }
@@ -1423,7 +1423,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": "crates/regen-cli/tests/incremental.rs",
-              "sha256": "b242357ac49616ca90a435f0bc8f6d46c9ba706fde10f802952926083c6a5352",
+              "sha256": "b42c5670334aae6ce6ce125e9044ac8c4e99c1ce34f72c80f62676198b04bf27",
               "kind": "design",
               "class": "technical_check"
             }
@@ -2760,7 +2760,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": "crates/regen-cli/tests/evidence_levels.rs",
-              "sha256": "666cc8b6cb7c7423f759b83be15f61fc1f224ca046bc8a695dbde637cfbf8d31",
+              "sha256": "f34d3f66103576d3621453ed3e8926b4115c527c6f1a184cb53d332fbf8ff7c3",
               "kind": "design",
               "class": "technical_check"
             }
@@ -2778,7 +2778,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": "crates/regen-cli/tests/measure_levels.rs",
-              "sha256": "8249cf85b6bcaca0000f007f321093925352446405a8909df8c6bf21b933d20b",
+              "sha256": "b40f44a129591d652dbf1aaac515f11de11120f0f05ef9880cde3ab3df0a7fe6",
               "kind": "design",
               "class": "technical_check"
             }
@@ -2796,7 +2796,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": "crates/regen-cli/tests/evidence.rs",
-              "sha256": "951b7b82b24dd4b82ca935f009bac2678faf1d6872b57803f652e69a9c8518f0",
+              "sha256": "47fca115e04bdc77f9f3942d7e4203d37a951f976071d7939be7ad2ba7cf5bdb",
               "kind": "design",
               "class": "technical_check"
             }

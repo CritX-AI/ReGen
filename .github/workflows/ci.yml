@@ -116,6 +116,8 @@ jobs:
     runs-on: &suite-image ${{ matrix.image }}
     container:
       image: ${{ matrix.container }}
+      # Reap orphaned browser processes after the driver group stops.
+      options: --init
       volumes:
         - /usr/local/lib/android:/mnt/host-preinstalled/android:rw
         - /usr/share/dotnet:/mnt/host-preinstalled/dotnet:rw
@@ -413,7 +415,11 @@ jobs:
           if [[ ! -f $binary ]]; then
             cargo build --locked --release --bin regen -p regen-cli --target "$TARGET" --target-dir "$RUNNER_TEMP/target"
           fi
-          echo "STARTER_BINARY=$binary" >> "$GITHUB_ENV"
+          # The minimal build later replaces target/.../release/regen. Keep
+          # the default build for the starters and the measurement packet reader.
+          mkdir -p "$RUNNER_TEMP/regen-default"
+          cp "$binary" "$RUNNER_TEMP/regen-default/"
+          echo "STARTER_BINARY=$RUNNER_TEMP/regen-default/${binary##*/}" >> "$GITHUB_ENV"
       - name: Check both starters
         if: &starter-ready ${{ !cancelled() && steps.starter-build.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
@@ -516,10 +522,19 @@ jobs:
           cargo build "${model[@]}" --features diagram-palette --example model_native
           RUSTFLAGS='-C panic=abort' cargo build "${model[@]}" --features builtin-model-wasm,diagram-palette \
             --lib --target wasm32-unknown-unknown
-          { rustc -vV; cargo -V; } > "$RUNNER_TEMP/toolchain.txt"
-          "$CARGO_TARGET_DIR/release/examples/model_native" prepare-diagram-palette \
-            "$PWD" "$RUNNER_TEMP/toolchain.txt" "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/regen_state.wasm" \
-            "$RUNNER_TEMP/diagram-model"
+          # Bind mounts belong to the runner, not the container user. Stage
+          # just the observer's inputs beneath a private, owned ancestor.
+          studio=$(mktemp -d /root/regen-studio.XXXXXXXX)
+          trap 'rm -rf -- "$studio"' EXIT
+          umask 022
+          install -m 700 "$CARGO_TARGET_DIR/release/examples/model_native" "$studio/model_native"
+          install -m 600 "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/regen_state.wasm" "$studio/model.wasm"
+          for source in Cargo.lock examples/diagrams/{graph,structured,spatial}/*.json examples/diagrams/palette-mappings.json; do
+            install -Dm 600 "$source" "$studio/$source"
+          done
+          { rustc -vV; cargo -V; } > "$studio/toolchain.txt"
+          "$studio/model_native" prepare-diagram-palette \
+            "$studio" "$studio/toolchain.txt" "$studio/model.wasm" "$RUNNER_TEMP/diagram-model"
           python -B scripts/documentation.py --profile guide --diagram-model-bundle "$RUNNER_TEMP/diagram-model" \
             --output "$RUNNER_TEMP/guide"
           python -B scripts/check_guide_pages.py "$RUNNER_TEMP/guide"
@@ -527,6 +542,8 @@ jobs:
         if: *linux-web
         working-directory: ${{ env.PRODUCT }}
         run: |
+          # The signed module includes remapped locations in Rust library sources.
+          rustup component add rust-src
           cargo install --locked --version '=0.2.127' wasm-bindgen-cli
           python -B ci/editor_assets.py --fetch --test
       - name: regen-node
@@ -619,6 +636,14 @@ jobs:
             echo "$engine: exit $rc" >> "$GITHUB_STEP_SUMMARY"
             if [[ $rc != 0 ]]; then failed=1; fi
           done
+          if [[ $failed == 0 ]]; then
+            # These inputs require Chromium's native fullscreen and touch transport.
+            for scenario in 'a real double tap leaves the view message last' \
+              'a double click 550 ms apart, native full screen, says one thing per action' \
+              'a double click 900 ms apart, native full screen, says one thing per action'; do
+              grep -Eq "^[[:space:]]*ok [0-9]+ - ${scenario}[[:space:]]*$" "$RUNNER_TEMP/embedded-chromium.tap"
+            done
+          fi
           exit "$failed"
       - name: regen-python
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
@@ -626,6 +651,7 @@ jobs:
         run: |
           if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
           python -B scripts/pack_frame_controls.py --check
+          export REGEN_BIN="$STARTER_BINARY"
           python -I -B - <<'PY'
           import os
           import sys

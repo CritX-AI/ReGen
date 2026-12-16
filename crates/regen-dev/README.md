@@ -123,9 +123,9 @@ verified generation and its status; the browser reads the resulting view.
 - `Sources { paths, maximum_bytes }`: ordered explicit dependencies, no repository
   discovery. `capture(&HostRoot)` returns immutable `CapturedSource { path, bytes,
   sha256 }`; `observe` hashes actual selected bytes, not mtimes. `signatures`
-  reads each source's metadata (length, modification and status-change times,
-  device and inode) through the host's path checks; it only decides when to read
-  again and never stands in for a capture. Private native paths never enter
+  reads length and modification time through the host’s path checks. Unix adds
+  status-change time, device and inode. Windows uses creation time for idle
+  polling and checks the bytes again before installation. Private native paths never enter
   status. Public source digests use the native inventory order.
 - `Builder::build(&mut self, &[CapturedSource], attempt_id, &dyn Cancellation)`:
   trusted native code producing an ordinary `AcceptedGeneration`. It consumes the

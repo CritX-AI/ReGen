@@ -237,6 +237,7 @@ jobs:
         if: inputs.mode == 'rehearse'
         run: |
           rustup target add wasm32-unknown-unknown
+          rustup component add rust-src
           cargo install --locked --version '=0.2.127' wasm-bindgen-cli
           python -B ci/editor_assets.py --fetch
       - name: Seal the crates against a registry overlay and install regen-cli from it

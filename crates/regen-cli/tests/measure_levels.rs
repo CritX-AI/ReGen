@@ -63,7 +63,11 @@ impl Directory {
                 if path.is_dir() {
                     walk(base, &path, found)?;
                 } else {
-                    let name = path.strip_prefix(base)?.to_string_lossy().into_owned();
+                    let name = path
+                        .strip_prefix(base)?
+                        .to_str()
+                        .ok_or("non-UTF-8 product path")?
+                        .replace(std::path::MAIN_SEPARATOR, "/");
                     found.insert(name, fs::read(&path)?);
                 }
             }

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the two-command starters outside the checkout with only the built CLI."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,14 +10,92 @@ import subprocess
 import sys
 import tempfile
 import time
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from documentation import LinkAuditFailure, check_links
 
+REPORT_FILES = {'index.html', 'regen-render.json'}
+SITE_FILES = {
+    'index.html', 'editing/index.html', 'sitemap.xml', 'assets/site.css',
+    'assets/fonts.css', 'assets/font-notices.txt', 'assets/artwork-notice.txt', 'assets/LICENSE',
+    'assets/brand/logo.svg', 'assets/brand/mono.svg', 'assets/brand/motion.svg'}
+RUN_DIR = Path('.regen/runs/public')
+ARCHIVE = RUN_DIR / 'regen-evidence.zip'
+SUMMARY = RUN_DIR / 'regen-summary.json'
+
 
 def snapshot(root):
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+
+
+def binding(data):
+    return {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+
+
+def site_outputs(files):
+    # Both fixtures copy their assets and generate the pages and sitemap.
+    rows = [dict(role='copy' if name.startswith('assets/') else 'product', key=name, **binding(data))
+            for name, data in files.items()]
+    return sorted(rows, key=lambda row: (row['role'], row['key']))
+
+
+def check_archive(binary, root, files, env=None):
+    # Use the product's bounded reader before opening any member. Measure the
+    # actual ZIP, not the sum of its uncompressed member lengths.
+    path = root / ARCHIVE
+    listing = json.loads(subprocess.check_output(
+        [binary, 'evidence', 'list', ARCHIVE.as_posix(), '--json'], cwd=root, env=env,
+        stdin=subprocess.DEVNULL, timeout=30))
+    with path.open('rb') as stream:
+        identity = {'bytes': path.stat().st_size, 'sha256': hashlib.file_digest(stream, 'sha256').hexdigest()}
+    assert listing['archive'] == identity and listing['operation'] == 'regen.site', listing
+    with ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        assert manifest['format'] == 'regen.run-evidence/1' and manifest['evidence'] == 'complete'
+        assert manifest['outputs'] == site_outputs(files), manifest['outputs']
+        assert listing['members'] == manifest['members']
+        names = [row['path'] for row in manifest['members']]
+        assert archive.namelist() == ['manifest.json', *names], archive.namelist()
+        assert len(set(names)) == len(names) and 'manifest.json' not in names
+        index = None
+        shards = {}
+        for row in manifest['members']:
+            name = row['path']
+            data = archive.read(name)
+            assert binding(data) == {'bytes': row['bytes'], 'sha256': row['sha256']}, row
+            if name == 'regen-site.json':
+                index = json.loads(data)
+            elif name.startswith('regen-site-pages/'):
+                shards[name] = json.loads(data)['page']['destination']
+        assert index and index['format'] == 'regen.site-report/2' and index['generation']['mode'] == 'full'
+        pages = index['page_reports']
+        assert sorted(page['destination'] for page in pages) == sorted(p for p in files if p.endswith('.html'))
+        assert shards == {page['report']['destination']: page['destination'] for page in pages}
+        assert len(shards) == len(pages)
+        assert {'run.json', 'offline-packet.json', 'site-processing.json', 'native-observation.json'} <= set(names)
+    return identity['bytes']
+
+
+def check_site_result(result, files, level, origin):
+    companion = {'none': None, 'summary': SUMMARY, 'complete': ARCHIVE}[level]
+    assert result['evidence'] == {'level': level, 'origin': origin,
+                                  'companion': companion.as_posix() if companion else None}, result['evidence']
+    inventory = result['inventory']
+    assert [row['path'] for row in inventory] == sorted(files), inventory
+    for row in inventory:
+        assert binding(files[row['path']]) == {'bytes': row['bytes'], 'sha256': row['sha256']}, row
+
+
+def check_summary(data, files):
+    summary = json.loads(data)
+    assert summary['format'] == 'regen.run-summary/1' and summary['operation'] == 'regen.site'
+    assert summary['evidence'] == 'summary'
+    rows = [[row['role'], row['key'], row['bytes'], row['sha256']] for row in site_outputs(files)]
+    digest = hashlib.sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest()
+    assert summary['outputs'] == {'count': len(files), 'bytes': sum(map(len, files.values())),
+                                  'set_sha256': digest}, summary['outputs']
 
 
 def retry_permission(operation, *args):
@@ -45,10 +124,8 @@ def copy_and_read(public, copy, kind, baseline):
             shutil.copyfile(public / name, dest)
             pending.extend(links.get(name, ()))
     copied = snapshot(copy)
-    expected = ({'index.html', 'regen-render.json'} if kind == 'report' else {
-        'index.html', 'editing/index.html', 'regen-site.json', 'assets/site.css',
-        'assets/fonts.css', 'assets/font-notices.txt', 'assets/artwork-notice.txt', 'assets/LICENSE',
-        'assets/brand/logo.svg', 'assets/brand/mono.svg', 'assets/brand/motion.svg'})
+    # The sitemap is delivered, but not a link a reader follows from the home page.
+    expected = REPORT_FILES if kind == 'report' else SITE_FILES - {'sitemap.xml'}
     assert copied.keys() == expected, copied.keys() ^ expected
     check_links(copy, copied)
     if kind == 'report':
@@ -72,7 +149,7 @@ def exercise(binary, work, kind):
     def run(*args, cwd=work, expected=0):
         p = subprocess.run([binary, *args], cwd=cwd, env=env, input=b'', capture_output=True, timeout=30)
         assert p.returncode == expected, (args, p.returncode, p.stdout, p.stderr)
-        return p.stderr
+        return p.stderr if expected else p.stdout
 
     project = work / kind
     run('init', '--kind', kind, '--output', kind)
@@ -80,18 +157,25 @@ def exercise(binary, work, kind):
     source = project / ('home.json' if kind == 'site' else 'report.json')
     original = source.read_bytes()
 
-    def refusal(stderr):
-        if kind == 'site':
-            assert b'"message":"site data home.json: expected string"' in stderr, stderr
-        else:
-            assert stderr.startswith(b'regen: check render source "report.json"\n'), stderr
+    def refusal(stderr, name=source.name):
+        cause = (f'site data {name}: expected string' if kind == 'site' else
+                 f'check render source "{name}": validation failed')
+        assert cause.encode() in stderr, stderr
 
     run(*build)
     public = project / 'public'
     baseline = snapshot(public)
+    expected = SITE_FILES if kind == 'site' else REPORT_FILES
+    assert baseline.keys() == expected, baseline.keys() ^ expected
+    assert not (project / '.regen/runs').exists()
     copy_and_read(public, work / f'copied-{kind}', kind, baseline)
-    run(*build)
+    result = json.loads(run(*build, '--json'))
     assert snapshot(public) == baseline, 'repeat run'
+    if kind == 'site':
+        check_site_result(result, baseline, 'none', 'default')
+    else:
+        assert result['render'] == json.loads(baseline['regen-render.json'])
+        assert result['render']['observations']
     existing = snapshot(project)
     run('init', '--kind', kind, '--output', kind, expected=2)
     assert snapshot(project) == existing, 'init must not change an existing project'
@@ -125,34 +209,63 @@ def exercise(binary, work, kind):
     run('run', cwd=moved)
     assert snapshot(moved / 'public') == baseline, 'invocation directory'
     if kind == 'site':
-        for mode, count in [('dev', 2), ('quick', 0)]:
-            run('run', '--mode', mode, cwd=moved)
-            files = snapshot(moved / 'public')
-            assert json.loads(files['regen-site.json'])['generation']['mode'] == mode
-            assert mode.encode() in files['regen-tailored-build.txt']
-            assert sum(p.startswith('regen-site-pages/') for p in files) == count
-            for name, page in files.items():
-                if name.endswith('.html'):
-                    assert f'<!--regen-tailored-build/1 {mode}-->'.encode() in page, name
+        for mode, level in [('dev', 'complete'), ('quick', 'none'), ('full', 'complete')]:
+            diagnostic = run('run', '--mode', mode, cwd=moved, expected=2)
+            assert f'--mode {mode} was removed; use --evidence {level}'.encode() in diagnostic, diagnostic
+            assert snapshot(moved / 'public') == baseline and not (moved / RUN_DIR).exists()
+        for level, record in [('summary', SUMMARY), ('complete', ARCHIVE), ('none', None)]:
+            result = json.loads(run('run', '--root', moved.name, '--evidence', level, '--json'))
+            assert snapshot(moved / 'public') == baseline, level
+            check_site_result(result, baseline, level, 'explicit')
+            kept = snapshot(moved / RUN_DIR)
+            assert kept.keys() == ({record.name} if record else set()), kept.keys()
+            if level == 'summary':
+                check_summary(kept[SUMMARY.name], baseline)
+            elif level == 'complete':
+                check_archive(binary, moved, baseline, env)
+                (moved / source.name).write_bytes(b'{broken')
+                refusal(run('run', '--evidence', level, cwd=moved, expected=2))
+                assert snapshot(moved / 'public') == baseline, 'bad edit replaced the good site'
+                assert snapshot(moved / RUN_DIR) == kept, 'bad edit replaced the good record'
+                (moved / source.name).write_bytes(original)
     else:
+        diagnostic = run('run', '--evidence', 'complete', cwd=moved, expected=2)
+        assert b'--evidence applies to a site or guide build' in diagnostic, diagnostic
+        assert snapshot(moved / 'public') == baseline and not (moved / RUN_DIR).exists()
         (work / 'data.json').write_text(json.dumps({'text': '<script>alert(1)</script><img src=x>'}))
         (work / 'plain.html').write_text('<!doctype html><html lang="en"><head><title>Plain report</title>'
                                          '</head><body><p>{{ text }}</p></body></html>')
-        run('render', '--template', 'plain.html', '--input', 'data.json', '--output', 'plain')
-        page = (work / 'plain/index.html').read_text(encoding='utf-8')
+        render = ('render', '--template', 'plain.html', '--output', 'plain', '--input')
+        run(*render, 'data.json')
+        plain = snapshot(work / 'plain')
+        assert plain.keys() == REPORT_FILES, plain.keys()
+        page = plain['index.html'].decode('utf-8')
         assert '&lt;script&gt;' in page and '&lt;img' in page and '<script>' not in page and '<img' not in page
         (work / 'inputs').mkdir()
         (work / 'inputs/bad.json').write_bytes(b'{broken')
-        diagnostic = run('render', '--template', 'plain.html', '--input', 'inputs/bad.json',
-                         '--output', 'plain', expected=2)
-        assert diagnostic.startswith(b'regen: check render source "inputs/bad.json"\n'), diagnostic
+        diagnostic = run(*render, 'data.json', '--evidence', 'complete', expected=2)
+        assert b'unknown argument --evidence' in diagnostic, diagnostic
+        assert snapshot(work / 'plain') == plain
+        refusal(run(*render, 'inputs/bad.json', expected=2), 'inputs/bad.json')
+        assert snapshot(work / 'plain') == plain, 'bad input replaced the good render'
 
     manifest = moved / 'regen.project.json'
     config = json.loads(manifest.read_bytes())
     config['output'] = 'watch'
     manifest.write_text(json.dumps(config), encoding='utf-8')
+    preview = ('preview', '--root', moved.name, '--ticks', '1')
+    diagnostic = run(*preview, '--evidence', 'complete', expected=2)
+    assert b'unknown argument --evidence' in diagnostic, diagnostic
+    run(*preview)
+    current = moved / 'watch/current'
+    good = snapshot(current)
+    assert good.keys() == expected, good.keys()
     (moved / source.name).write_bytes(b'{broken')
-    refusal(run('preview', '--root', moved.name, '--ticks', '1', expected=2))
+    diagnostic = run(*preview, expected=2)
+    assert b'regen: build failed:' in diagnostic, diagnostic
+    refusal(diagnostic)
+    assert snapshot(current) == good, 'bad edit replaced the good preview'
+    assert snapshot(moved / 'public') == baseline and not (moved / '.regen/runs/watch').exists()
 
 
 if __name__ == '__main__':

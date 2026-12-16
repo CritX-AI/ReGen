@@ -363,11 +363,13 @@ mod record {
                 .map_err(stdout_error)?;
             row(&mut stdout, "stage", "role", "path", "bytes", "sha256").map_err(stdout_error)?;
             for m in rows {
+                // The reader admits only bounded, portable ASCII paths. Keep the whole
+                // member name so it can be used verbatim with `evidence read`.
                 row(
                     &mut stdout,
                     &shown(&m.stage),
                     &shown(&m.role),
-                    &shown(&m.path),
+                    &m.path,
                     &m.bytes.to_string(),
                     &m.sha256,
                 )

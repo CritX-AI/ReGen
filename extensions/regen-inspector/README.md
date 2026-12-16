@@ -4,13 +4,13 @@ Build the VSCodium extension and both browser add-ons from one Rust reader. The 
 
 ## Prepare the build
 
-Use x86-64 Linux, Python 3.11 or later, rustup and a clean Cargo configuration with the default crates.io registry. Run these commands from the ReGen checkout root. If a parent directory supplies Cargo overrides, copy `extensions/regen-inspector` to a clean location and set `src` to that copy. Keep LF line endings.
+Use x86-64 Linux, Python 3.11 or later, rustup and a clean Cargo configuration with the default crates.io registry. Run these commands from the ReGen checkout root. If a parent directory supplies Cargo overrides, copy `extensions/regen-inspector` to a clean location and set `src` to that copy. Keep LF line endings. Install `rust-src` before compiling: it determines how Rust maps library paths in the WebAssembly module. Without it, the Firefox ZIP differs from the submitted package.
 
 1. Install the pinned toolchain and WebAssembly target while online. See the [Firefox build instructions](FIREFOX.md) for system prerequisites.
 
    ```sh
    src=extensions/regen-inspector
-   rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
+   rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt,rust-src --target wasm32-unknown-unknown
    ```
 
 2. Install the matching bindings generator. If `wasm-bindgen --version` does not print `wasm-bindgen 0.2.127`, put Cargo's `bin` directory first on `PATH`.

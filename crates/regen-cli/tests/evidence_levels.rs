@@ -664,10 +664,21 @@ fn the_environment_selects_a_level_the_option_overrides() -> Fallible<()> {
         }
         let output = directory.run(environment, &arguments)?;
         assert_eq!(output.status.code(), Some(2), "{}", text(&output));
+        let refusal = report(&output)?;
+        let error = refusal
+            .pointer("/diagnostics/0")
+            .ok_or("missing level diagnostic")?;
+        assert_eq!(
+            error.get("code").and_then(Value::as_str),
+            Some("evidence_level")
+        );
+        let message = error
+            .get("message")
+            .and_then(Value::as_str)
+            .ok_or("missing level message")?;
         assert!(
-            text(&output).contains(named) && text(&output).contains("none, summary or complete"),
-            "{}",
-            text(&output)
+            message.contains(named) && message.contains("none, summary or complete"),
+            "{message}"
         );
         assert!(!directory.0.join("refused").exists());
     }

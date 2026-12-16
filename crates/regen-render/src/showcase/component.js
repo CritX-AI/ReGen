@@ -5,7 +5,8 @@
 if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scrollZoom, boundary=view) => {
   view.classList.add('rg-input-view');
   const full = () => view.closest('[data-rg-full],[data-rgx-room]');
-  const active = () => view.hasAttribute('data-rg-engaged') || !!full();
+  // A standalone argument map owns the canvas, unlike an inline article.
+  const active = () => view.hasAttribute('data-rg-engaged') || view.hasAttribute('data-rgv-direct') || !!full();
   let contact;
   const release = () => {
     contact=null;view.removeAttribute('data-rg-engaged'); size.disconnect(); visibility.disconnect();intersection.disconnect();

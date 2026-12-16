@@ -99,7 +99,7 @@ Closed `regen.local-executable/2`; schema `executable::REGISTRATION_SCHEMA_BYTES
 - `descriptor_sha256`: exact descriptor digest.
 - `target`: native target.
 - `isolation`: exact profile ([Platform support cells](#platform-support-cells)).
-- `address_space_bytes`: required, nullable. Linux and macOS require a positive value of at most 8,589,934,592 (8 GiB). `ExecutableProvider::new` decodes the registration; before launch, the host requires this ceiling to cover the negotiated operation's `memory_bytes`, rather than the outer build's memory budget. Windows requires explicit `null`; its Job Object bounds committed memory separately.
+- `address_space_bytes`: required, nullable. Linux and macOS require a positive budget of at most 8,589,934,592 bytes (8 GiB). Linux uses it as `RLIMIT_AS`; [macOS ARM64](#macos-arm64-address-space) excludes two fixed kernel reservations. Before launch, the budget must cover the negotiated operation's `memory_bytes`, rather than the outer build's memory budget. Windows requires explicit `null`; its Job Object bounds committed memory separately.
 - `members`: ordered. Each: absolute canonical `path`; `kind` (`executable`, `interpreter`, `script`, `import`, `runtime` or `asset`); exact `bytes`; lowercase `sha256`. Cover every interpreter, entry script, imported module/package, shared runtime file and owned asset, including descriptor metadata the fixture reads.
 - On Windows use the ordinary absolute canonical spelling (`C:\…` or `\\server\share\…`) or its extended-length spelling (`\\?\C:\…` or `\\?\UNC\server\share\…`). Use the case the file system reports and backslashes only; do not use 8.3 short names, junctions or dot components.
 
@@ -144,7 +144,7 @@ Use `executable::RawInvocation` when a compiled extension runs a fixed native pa
 ### Process observation fields
 
 - `address_space_bytes: Option<u64>` (framed `ProcessObservation`, `RawProcessObservation`): selected address-space ceiling.
-- `native_memory_control: &'static str` (both): `linux-rlimit-as-and-private-data/1`, `macos-rlimit-as/1` or `windows-job-committed/1`.
+- `native_memory_control: &'static str` (both): `linux-rlimit-as-and-private-data/1`, `macos-rlimit-as/2` or `windows-job-committed/1`.
 - `invocation_sha256` (framed): digest of the actual sorted invocation object with negotiated limits, excluding INVOKE envelope; set only after entire INVOKE frame is written. Native diagnostic observations use the same digest; unavailable identity, silent success, sink precedence, `executable-assure` companion: [`operations.md`](operations.md#provider-diagnostics).
 
 #### Worker host allocations
@@ -278,7 +278,7 @@ One optional fixed-size `FrameRejection` records only an actual decoder/session 
 | Cell: target, requested policy | Backend; memory control | Authored controls | Disclosed limits | Still required for qualification |
 | --- | --- | --- | --- | --- |
 | Linux x86-64, `confined_process` | `linux-landlock-seccomp/2`; `linux-rlimit-as-and-private-data/1` | Exact open-member read/execute rules plus read-only launched-root mapping metadata; no filesystem mutation; network/privilege/group/namespace escape syscall denial; cleared environment; root cwd; CPU/file limits; exact registered `RLIMIT_AS`; effective `Limits.memory_bytes` as private writable data `RLIMIT_DATA`; nonblocking duplex pipes; dedicated process group | Neither limit is an aggregate RSS bound or general shared/file-mapping cap. Unsupported Landlock/seccomp/rlimit setup fails closed | Native kernel support; actual representative/fault/raw-stream/closure runs; packaging/rights review |
-| macOS ARM64, `confined_process` | `macos-seatbelt/2`; `macos-rlimit-as/1` | Deny-default Seatbelt literal-member read/execute rules; no network/write permission; cleared environment; exact registered `RLIMIT_AS` plus CPU/file limits; nonblocking duplex; dedicated process group | No separate private-data cap. Profile denies `process-fork`: native child coverage must observe that refusal, not infer an exercised descendant-kill scenario | Actual ARM64 compilation/execution; compatible Seatbelt/runtime/shared-cache closure packaging; syscall/limit and replacement/child tests |
+| macOS ARM64, `confined_process` | `macos-seatbelt/3`; `macos-rlimit-as/2` | Deny-default Seatbelt literal-member read/execute rules; no network/write permission; cleared environment; `RLIMIT_AS` = registered budget + 385 GiB; CPU/file limits; nonblocking duplex; dedicated process group | No separate private-data cap. Profile denies `process-fork`: native child coverage must observe that refusal, not infer an exercised descendant-kill scenario | Actual ARM64 compilation/execution; compatible Seatbelt/runtime/shared-cache closure packaging; syscall/limit and replacement/child tests |
 | Windows x86-64, `trusted_in_process` trust policy | `windows-job-trusted/1`; `windows-job-committed/1` | Explicit null AS (reserved-address bound unavailable); real fresh process; environment clearing; bounded duplex pipe workers; Job Object CPU/committed-memory/process limits; suspended launch/job assignment; no job breakaway; job termination | Policy label denotes trust, not the process address space. File/network isolation and a pinned loaded image **not enforced**: not a filesystem or network sandbox; ambient loading/access permitted. Needs enough selected queue/memory for its finite native worker buffers | Actual native pipe/job/closure/package runs |
 | Windows x86-64, `confined_process` | None: explicit `unsupported` before invocation | None | The trusted Job path cannot close this stronger cell | A separately selected and implemented containment/closure mechanism plus native qualification |
 | Other native targets, browser-WASM, feature disabled | None: explicit unavailable/unsupported | None | No hidden backend substitution | A selected implementation/profile and its own evidence |
@@ -290,6 +290,12 @@ One optional fixed-size `FrameRejection` records only an actual decoder/session 
 - The root process may read its own kernel-generated `/proc/self/maps` inode for native stack discovery; the host pins that inode after fork. No general `/proc` directory, other-process maps or process-memory access. This dynamic mapping metadata is not a hashed artifact input.
 - `clone3` denied with `ENOSYS`, leaving libc's inspectable legacy-clone route for threads; legacy clone rejects namespace flags.
 - Actual controls and limitations stay in the process observations.
+
+### macOS ARM64 address space
+
+Select `macos-seatbelt/3` and rebind the registration. The host rejects `/2`, which treated `address_space_bytes` as the entire process map. XNU [reserves two inaccessible regions](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.1.9/osfmk/arm64/machine_routines.c#L187-L205) in every ARM64 process: [384 GiB for the GPU](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.1.9/osfmk/mach/arm/vm_param.h#L159-L162) and [1 GiB for commpage nesting](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.1.9/osfmk/arm/cpu_capabilities.h#L192-L193). The host adds only those 413,390,602,240 bytes to the registered budget when it sets both `RLIMIT_AS` limits.
+
+Allow room in the budget for the [6 GiB dyld shared region](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.1.9/osfmk/mach/shared_region.h#L90-L93), the executable and its working memory. The site image helper selects 8 GiB. The inherited map must also fit before `exec`; [XNU rejects a lower limit](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.1.9/bsd/kern/kern_resource.c#L1641-L1648) with `EINVAL`. The host never increases a selected budget to fit the running process.
 
 ### Closure and load limits
 

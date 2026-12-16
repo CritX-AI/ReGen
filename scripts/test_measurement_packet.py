@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -49,13 +50,16 @@ class MeasurementPacket(unittest.TestCase):
                         m.verify_members(root)
 
     def test_a_record_removed_with_its_members_fails_the_population_check(self):
+        target = Path(os.environ.get('CARGO_TARGET_DIR', m.LIBRARY.parents[1] / 'target'))
+        binary = Path(os.environ.get('REGEN_BIN', target / 'debug' / ('regen.exe' if os.name == 'nt' else 'regen')))
+        self.assertTrue(binary.is_file(), f'Build regen-cli or set REGEN_BIN to its default build: {binary}')
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for record in m.LIBRARY.rglob('regen-metrics.json'):
                 (root / record.relative_to(m.LIBRARY)).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(record, root / record.relative_to(m.LIBRARY))
             shutil.copyfile(m.LIBRARY / m.PACKET, root / m.PACKET)
-            m.verify(root)
+            m.verify(root, binary)
             removed = m.produce.HERE.relative_to(m.LIBRARY) / 'amr/production/rst/regen-metrics.json'
             with tarfile.open(root / m.PACKET, 'r:xz') as archive:
                 names = set(archive.getnames())
@@ -66,9 +70,9 @@ class MeasurementPacket(unittest.TestCase):
                 self.assertTrue(name.startswith(removed.parent.as_posix() + '/'))
                 (root / name).unlink()
             m.pack(root, kept)
-            m.verify_members(root)  # the members of the 21 remaining records alone still verify
+            m.verify_members(root, binary)  # the members of the 21 remaining records alone still verify
             with self.assertRaisesRegex(ValueError, r'missing \[' + removed.as_posix() + r'\], not produced \[\]'):
-                m.verify(root)
+                m.verify(root, binary)
 
     def test_publications_helper_writes_page_facts_and_binds_each_citation_to_its_file(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -37,14 +37,25 @@ p {margin:0 0 1rem; max-width:68ch}
 figure {margin:1.75rem 0}
 .diagram-scroll {background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:.75rem}
 .diagram-track {overflow:auto; overscroll-behavior-x:contain}
-.diagram-track svg {display:block; width:100%; height:auto; font:500 17px "IBM Plex Sans",sans-serif; text-anchor:middle}
+.diagram-track svg {display:block; min-width:100%; height:auto; font:500 17px "IBM Plex Sans",sans-serif; text-anchor:middle}
 .diagram-track rect {fill:var(--paper); stroke:var(--line); stroke-width:1.5}
 .diagram-track .edge {fill:none; stroke:var(--accent); stroke-width:2}
 .diagram-track text {fill:var(--ink)}
 .diagram-track .value {fill:var(--accent); font-variant-numeric:tabular-nums}
 .diagram-track a {text-decoration:none}
 .diagram-track :is(a:hover,a:focus,a[aria-current]) rect {stroke:var(--accent); stroke-width:2; fill:var(--raised)}
-.diagram-scroll section {padding:.6rem; border-top:1px solid var(--line)}
+.diagram-scroll > p {margin:0; place-self:center; color:var(--muted)}
+@media screen and (scripting: enabled) {
+  /* Selection replaces the hint in its own row, without moving the steps or the article. */
+  .diagram-scroll {display:grid; grid-template:max-content 6rem / minmax(0,1fr)}
+  .diagram-scroll:has(> section:not([hidden])) > p {display:none}
+  .diagram-scroll section {overflow:auto; overscroll-behavior:contain; padding:.6rem; border-top:1px solid var(--line)}
+  .diagram-scroll section h3 {margin:0 0 .25rem}
+  .diagram-scroll section p {margin:0}
+  @supports (aspect-ratio:attr(width type(<number>)) / attr(height type(<number>))) {
+    .diagram-track svg {aspect-ratio:attr(width type(<number>)) / attr(height type(<number>))}
+  }
+}
 button {float:right; color:var(--accent); background:var(--paper); font:inherit; border:1px solid var(--line); border-radius:5px; cursor:pointer; padding:.5rem 1rem; min-height:44px}
 button:hover {border-color:var(--accent)}
 figcaption {margin-top:.6rem}
@@ -66,14 +77,14 @@ footer {border-top:1px solid var(--line); padding:1.2rem 0 2rem}
   header {gap:.4rem 1rem} main {padding-top:1.6rem} h1 {font-size:2.35rem}
   .lead {font-size:1.1rem} nav {font-size:.94rem} .product-mark picture {width:6.5rem}
   table {font-size:.92rem} .diagram-scroll {padding:.5rem}
-  .diagram-track svg {font-size:25px; font-stretch:85%}
+  .diagram-scroll {grid-template-rows:max-content 8rem}
 }
 @media (forced-colors:active) {:root {--paper:Canvas;--surface:Canvas;--raised:Canvas;--ink:CanvasText;--muted:CanvasText;--accent:LinkText;--oxide:CanvasText;--line:CanvasText}}
 @page {margin:18mm}
 @media print {
   :root {color-scheme:light;--paper:#fff;--surface:#fff;--raised:#fff;--ink:#111;--muted:#333;--accent:#111;--oxide:#111;--line:#777;font-size:11pt}
-  header,footer,main {width:100%;padding:1rem 0} .skip,nav,.diagram-scroll section {display:none}
+  header,footer,main {width:100%;padding:1rem 0} .skip,nav,.diagram-scroll section,.diagram-scroll > p {display:none}
   h1 {font-size:26pt} h2 {font-size:17pt} h1,h2,h3 {break-after:avoid}
-  .diagram-track svg {min-width:0} details>* {display:block} details::details-content {content-visibility:visible}
+  .diagram-track svg {width:100%; min-width:0} details>* {display:block} details::details-content {content-visibility:visible}
   p {orphans:3;widows:3} pre {padding:.5rem 0}
 }

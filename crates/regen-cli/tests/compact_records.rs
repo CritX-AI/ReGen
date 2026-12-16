@@ -75,7 +75,6 @@ fn keep_record(directory: &Directory, out: &str) -> Fallible<()> {
     }
     Ok(())
 }
-#[cfg(feature = "evidence-zip")]
 type Fallible<T> = Result<T, Box<dyn std::error::Error>>;
 fn text(output: &Output) -> String {
     format!(
@@ -217,23 +216,21 @@ const MIN_COMPARED: usize = 19
     + cfg!(feature = "jsonl") as usize;
 
 #[test]
-fn measure_gives_the_same_answers_from_either_form() {
+fn measure_gives_the_same_answers_from_either_form() -> Fallible<()> {
     let mut measured = 0;
     for case in corpus() {
         // `measure` names its conversion by its two formats.
-        let (from, to) = match case.options[0] {
-            "normalize" => (case.options[2], case.options[2]),
-            _ => (case.options[2], case.options[4]),
+        let (from, to) = match case.options.as_slice() {
+            ["normalize", "--format", format, ..] => (*format, *format),
+            ["convert", "--from", from, "--to", to, ..] => (*from, *to),
+            _ => return Err(format!("unknown conversion: {:?}", case.options).into()),
         };
         let directory = Directory::new();
-        directory.write(
-            "input",
-            &fs::read(format!("{ROOT}/{}", case.input)).unwrap(),
-        );
+        directory.write("input", &fs::read(format!("{ROOT}/{}", case.input))?);
         for beside in &case.beside {
             directory.write(
-                beside.rsplit('/').next().unwrap(),
-                &fs::read(format!("{ROOT}/{beside}")).unwrap(),
+                beside.rsplit('/').next().ok_or("missing fixture name")?,
+                &fs::read(format!("{ROOT}/{beside}"))?,
             );
         }
         let run = |form: &str, output: &str| {
@@ -260,37 +257,65 @@ fn measure_gives_the_same_answers_from_either_form() {
             directory.run(&options)
         };
         let name = format!("{from} to {to} {}", case.input);
-        // Live decisions and retained compact rows must produce the same product.
-        let (per, compact) = (run("none", "per"), run("complete", "compact"));
+        // Compare live decisions with retained compact rows, or with the summary tally
+        // when this build cannot retain rows. Request complete evidence in either build.
+        let per = run("none", "per");
+        let complete = run("complete", "complete");
+        let (other, out, companion) = if cfg!(feature = "evidence-zip") {
+            (complete, "complete", "regen-evidence.zip")
+        } else {
+            assert_eq!(
+                complete.status.code(),
+                Some(3),
+                "{name}: {}",
+                text(&complete)
+            );
+            let refusal: Value = serde_json::from_slice(&complete.stdout)?;
+            assert_eq!(
+                refusal
+                    .pointer("/diagnostics/0/code")
+                    .and_then(Value::as_str),
+                Some("evidence_zip_unavailable"),
+                "{name}: {refusal}"
+            );
+            assert!(!directory.exists("complete"), "{name}");
+            (run("summary", "summary"), "summary", "regen-summary.json")
+        };
         assert_eq!(
             per.status.code(),
-            compact.status.code(),
+            other.status.code(),
             "{name}\n{}\n{}",
             text(&per),
-            text(&compact)
+            text(&other)
         );
-        if !directory.exists("per/regen-trace.json") {
+        let traced = directory.exists("per/regen-trace.json");
+        assert_eq!(
+            traced,
+            directory.exists(&format!("{out}/regen-trace.json")),
+            "{name}"
+        );
+        if !traced {
             continue;
         }
         assert!(
-            directory.exists("compact/regen-evidence.zip")
+            directory.exists(&format!("{out}/{companion}"))
                 && !directory.exists("per/format-source-units.json")
-                && !directory.exists("compact/format-source-units.json"),
+                && !directory.exists(&format!("{out}/format-source-units.json")),
             "{name}"
         );
         for record in ["regen-metrics.json", "regen-trace.json"] {
-            let read = |output: &str| -> Value {
-                serde_json::from_slice(&directory.read(&format!("{output}/{record}"))).unwrap()
+            let read = |output: &str| {
+                serde_json::from_slice::<Value>(&directory.read(&format!("{output}/{record}")))
             };
-            let (per, compact) = (read("per"), read("compact"));
-            assert_eq!(per, compact, "{name}: {record}");
+            assert_eq!(read("per")?, read(out)?, "{name}: {record}");
         }
         measured += 1;
     }
     assert!(
         measured >= MIN_COMPARED,
-        "measured {measured} conversions in both forms"
+        "measured {measured} conversions at both supported levels"
     );
+    Ok(())
 }
 
 #[cfg(feature = "evidence-zip")]

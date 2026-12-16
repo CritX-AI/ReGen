@@ -3,11 +3,11 @@
 //!
 //! A command of `measure`, `roundtrip` or `trace` that a page or a skill shows runs again once per level, each
 //! time into an output directory of its own under a scratch directory, with any `--evidence` and `--output` of
-//! the example replaced. Every run exits as the others do and delivers the same product: the same files under its
+//! the example replaced. Supported levels give the same exit and product: the same files under the
 //! output directory apart from the companion, byte for byte, and for `trace` the same standard output. The
 //! companion is the level's own: none at `none`, `regen-summary.json` at `summary`, `regen-evidence.zip` at
 //! `complete`, and none where the command was refused. `regen-timing.json` holds clock values and is compared by
-//! presence only.
+//! presence only. Without `evidence-zip`, `complete` must refuse the command before installing any file.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -25,6 +25,51 @@ pub(crate) fn measuring<S: AsRef<str>>(arguments: &[S]) -> bool {
         arguments.first().map(AsRef::as_ref),
         Some("measure" | "roundtrip" | "trace")
     )
+}
+
+/// Admission checks the evidence level before the formats, then the optional explorer.
+/// The INI examples supply their own elements and need no compiled INI reader.
+pub(crate) fn unavailable(arguments: &[String], level: &str) -> Option<&'static str> {
+    use regen_formats::Profile;
+    if level == "complete" && !cfg!(feature = "evidence-zip") {
+        return Some("evidence_zip_unavailable");
+    }
+    for pair in arguments.windows(2) {
+        if let [flag, format] = pair
+            && matches!(flag.as_str(), "--from" | "--to" | "--via")
+            && match format.as_str() {
+                "toml" => !Profile::Toml.available(),
+                "yaml" => !Profile::Yaml.available(),
+                _ => false,
+            }
+        {
+            return Some("format_feature");
+        }
+    }
+    (!cfg!(feature = "diagram") && arguments.iter().any(|arg| arg == "--explore"))
+        .then_some("explore_unavailable")
+}
+
+pub(crate) fn check_refusal(ran: &std::process::Output, expected: &str) -> Result<(), String> {
+    let stderr = String::from_utf8_lossy(&ran.stderr);
+    let diagnosed = if ran.stdout.is_empty() {
+        stderr.starts_with(&format!("regen: {expected}:"))
+    } else {
+        serde_json::from_slice::<serde_json::Value>(&ran.stdout).is_ok_and(|report| {
+            report
+                .pointer("/diagnostics/0/code")
+                .and_then(serde_json::Value::as_str)
+                == Some(expected)
+        })
+    };
+    if ran.status.code() != Some(3) || !diagnosed {
+        return Err(format!(
+            "expected {expected} (exit 3), got {}: {}{stderr}",
+            ran.status,
+            String::from_utf8_lossy(&ran.stdout)
+        ));
+    }
+    Ok(())
 }
 
 /// The measuring commands of a shell block, in order, each with its words, the lines joined at a trailing
@@ -153,6 +198,17 @@ pub(crate) fn replay(
             std::fs::remove_dir_all(&output).map_err(|error| error.to_string())?;
         }
         let code = ran.status.code();
+        if let Some(reason) = unavailable(arguments, level) {
+            check_refusal(&ran, reason).map_err(|error| format!("{place} at {level}: {error}"))?;
+            if !installed.is_empty() {
+                return Err(format!(
+                    "{place} at {level}: installed files despite {reason}"
+                ));
+            }
+            if reason == "evidence_zip_unavailable" {
+                continue;
+            }
+        }
         if exit.is_some_and(|exit| code != Some(exit)) {
             return Err(format!(
                 "{place} at {level}: exit {code:?}, expected {exit:?}: {}",
@@ -217,5 +273,5 @@ pub(crate) fn replay(
             }
         }
     }
-    Ok(delivered.len())
+    Ok(LEVELS.len())
 }
