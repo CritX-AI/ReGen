@@ -132,9 +132,9 @@ pub enum RuntimeKind {
     Import,
     Asset,
 }
-// Apple’s allocator can reserve 24 GiB for its pointer range and guards,
-// in addition to the 6 GiB dyld region. Both count against the registration.
-const MACOS_MAX_ADDRESS_SPACE: u64 = 32 << 30;
+// The macOS 27 arm64 launcher mapped 466.14 GiB, including 385 GiB
+// of kernel reservations. The registration bounds all other mappings.
+const MACOS_MAX_ADDRESS_SPACE: u64 = 84 << 30;
 
 /// Local authorization record. Runtime identity serializes fixed launch fields
 /// and ordered members. Package identity is the actual executable bytes, so a
@@ -194,7 +194,7 @@ impl Registration {
     fn invalid_memory_envelope() -> Error {
         Error::invalid(
             "native_memory_envelope",
-            "set address_space_bytes to cover selected memory, up to 8 GiB on Linux or 32 GiB on macOS ARM64; Windows requires null",
+            "set address_space_bytes to cover selected memory, up to 8 GiB on Linux or 84 GiB on macOS ARM64; Windows requires null",
         )
     }
 

@@ -29,7 +29,7 @@ export async function prepare(selectionPath, output, regen) {
   need(native && selected.native_policy === native[1], 'selected_native_profile');
   need(process.platform === 'darwin' ? process.arch === 'arm64' : process.arch === 'x64', 'native_architecture');
   const policyIsolation = process.platform === 'win32' ? 'trusted_in_process' : 'confined_process';
-  need(process.platform === 'win32' ? selected.address_space_bytes === null : Number.isSafeInteger(selected.address_space_bytes) && selected.address_space_bytes >= LIMITS.memory_bytes && selected.address_space_bytes <= (process.platform === 'darwin' ? 32 : 8) * 2 ** 30, 'selected_address_space');
+  need(process.platform === 'win32' ? selected.address_space_bytes === null : Number.isSafeInteger(selected.address_space_bytes) && selected.address_space_bytes >= LIMITS.memory_bytes && selected.address_space_bytes <= (process.platform === 'darwin' ? 84 : 8) * 2 ** 30, 'selected_address_space');
   const inventory = decode(await boundFile(selected.runtime_inventory, 131072), 131072);
   need(Array.isArray(inventory) && inventory.length <= 64, 'explicit_runtime_inventory');
   const runtime = await realpath(process.execPath), browser = selected.browser;

@@ -252,7 +252,7 @@ Prepare these closed local inputs (outside the source package):
   `runtime_inventory` (absolute inventory file), `browser_environment` (explicit
   key/value closure, usually `{}`), `work_root`, `native_policy`,
   `address_space_bytes` (explicit `null` on Windows, positive budget up to
-  8 GiB on Linux or 32 GiB on macOS ARM64). The macOS budget includes dyld
+  8 GiB on Linux or 84 GiB on macOS ARM64). The macOS budget includes dyld
   and allocator reservations. Only the 385 GiB of fixed GPU and commpage
   reservations are added to the budget for `RLIMIT_AS`. Also supply
   `profile_spool_bytes` (positive, at most 16777216, leaving room

@@ -136,10 +136,9 @@ impl Helper {
             descriptor_sha256: self.descriptor_sha256.clone(),
             target: TARGET.into(),
             isolation: ISOLATION.into(),
-            // ARM64: 24 GiB for the allocator range and guards, 6 GiB for dyld,
-            // 2 GiB for the executable and other mappings.
+            // The inherited macOS map must fit before the helper can exec.
             address_space_bytes: match TARGET {
-                "macos-arm64" => Some(32 << 30),
+                "macos-arm64" => Some(84 << 30),
                 "linux-x86_64" => Some(4 << 30),
                 _ => None,
             },

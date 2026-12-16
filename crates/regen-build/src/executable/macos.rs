@@ -201,9 +201,10 @@ pub(super) fn launch(
     command.spawn().map_err(|e| {
         let detail = match e.raw_os_error() {
             Some(-1) => "Seatbelt rejected the runtime profile; check the registered paths".into(),
-            Some(code @ -1279..=-256) => {
-                let (resource, value, name) = resources[(-code / 256 - 1) as usize];
-                let cause = io::Error::from_raw_os_error(-code % 256);
+            Some(code) if code <= -256 => {
+                let tag = code.unsigned_abs();
+                let (resource, value, name) = resources[(tag / 256 - 1) as usize];
+                let cause = io::Error::from_raw_os_error((tag % 256) as i32);
                 if resource == RLIMIT_AS {
                     format!("setrlimit({name}, {value} bytes): {cause}; the inherited map must fit before exec. Include dyld and allocator reservations in address_space_bytes")
                 } else {

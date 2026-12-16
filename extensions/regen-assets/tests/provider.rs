@@ -1102,7 +1102,7 @@ fn frozen_zero_output_parse_retains_real_failure_reports_without_primary_or_supp
             let address_space = process["address_space_bytes"].as_u64().unwrap();
             assert!(address_space >= Limits::bounded().memory_bytes);
             let ceiling = if cfg!(target_os = "macos") {
-                32 << 30
+                84 << 30
             } else {
                 8 << 30
             };
