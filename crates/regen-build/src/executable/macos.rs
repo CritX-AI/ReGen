@@ -150,10 +150,10 @@ pub(super) fn launch(
         CString::new(profile).map_err(|_| Error::invalid("sandbox_profile", "invalid path"))?;
     // RLIMIT_CPU counts process CPU seconds, not seconds per host core.
     let resources = [
-        (RLIMIT_CPU, limits.cpu_ms.div_ceil(1000)),
-        (RLIMIT_AS, address_space),
-        (RLIMIT_FSIZE, limits.spool_bytes),
-        (RLIMIT_CORE, 0),
+        (RLIMIT_CPU, limits.cpu_ms.div_ceil(1000), "RLIMIT_CPU"),
+        (RLIMIT_AS, address_space, "RLIMIT_AS"),
+        (RLIMIT_FSIZE, limits.spool_bytes, "RLIMIT_FSIZE"),
+        (RLIMIT_CORE, 0, "RLIMIT_CORE"),
     ];
     let mut command = Command::new(executable);
     command
@@ -171,13 +171,21 @@ pub(super) fn launch(
             if setpgid(0, 0) != 0 {
                 return Err(io::Error::last_os_error());
             }
-            for (resource, value) in resources {
+            for (index, (resource, value, _)) in resources.into_iter().enumerate() {
                 let limit = Rlimit {
                     current: value,
                     maximum: value,
                 };
                 if setrlimit(resource, &limit) != 0 {
-                    return Err(io::Error::last_os_error());
+                    // pre_exec transports only an OS error number. Darwin errno
+                    // values are positive and fit in one byte. Use the negative
+                    // space privately to carry the failing limit back with it.
+                    let errno = io::Error::last_os_error()
+                        .raw_os_error()
+                        .unwrap_or_default();
+                    return Err(io::Error::from_raw_os_error(
+                        -((index as i32 + 1) * 256 + errno),
+                    ));
                 }
             }
             let mut error = std::ptr::null_mut();
@@ -185,19 +193,26 @@ pub(super) fn launch(
                 if !error.is_null() {
                     sandbox_free_error(error);
                 }
-                return Err(io::Error::from_raw_os_error(1));
+                return Err(io::Error::from_raw_os_error(-1));
             }
             Ok(())
         });
     }
     command.spawn().map_err(|e| {
-        Error::new(
-            Disposition::Unsupported,
-            "macos_confined_launch",
-            format!(
-                "{e}; check the Seatbelt runtime closure and that the inherited map and helper each fit RLIMIT_AS of {address_space} bytes (385 GiB fixed plus the registered budget, which must cover dyld and the system allocator)"
-            ),
-        )
+        let detail = match e.raw_os_error() {
+            Some(-1) => "Seatbelt rejected the runtime profile; check the registered paths".into(),
+            Some(code @ -1279..=-256) => {
+                let (resource, value, name) = resources[(-code / 256 - 1) as usize];
+                let cause = io::Error::from_raw_os_error(-code % 256);
+                if resource == RLIMIT_AS {
+                    format!("setrlimit({name}, {value} bytes): {cause}; the inherited map must fit before exec. Include dyld and allocator reservations in address_space_bytes")
+                } else {
+                    format!("setrlimit({name}, {value}): {cause}; check the inherited hard limit")
+                }
+            }
+            _ => format!("could not start the confined process: {e}; check the executable and its registered runtime files"),
+        };
+        Error::new(Disposition::Unsupported, "macos_confined_launch", detail)
     })
 }
 pub(super) fn random_nonce() -> Result<String> {

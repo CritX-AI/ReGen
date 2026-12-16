@@ -192,7 +192,19 @@ fn darwin_charges_the_shared_region_to_the_selected_budget()
     let large = registration(32 << 30);
     let small = registration(4 << 30);
     let mut session = RawInvocation::open_workers(&[&large, &small], &limits, &NeverCancel)?;
-    let output = session.run_worker(0, b"", 4096, 4096)?;
+    let output = session.run_worker(0, b"", 4096, 4096).inspect_err(|_| {
+        // Report the launcher's virtual footprint, not its resident memory.
+        if let Ok(ps) = std::process::Command::new("/bin/ps")
+            .args(["-o", "vsz=", "-p", &std::process::id().to_string()])
+            .output()
+            && ps.status.success()
+        {
+            eprintln!(
+                "launcher virtual size (KiB): {}",
+                String::from_utf8_lossy(&ps.stdout).trim()
+            );
+        }
+    })?;
     assert!(
         output.completed,
         "{}",
@@ -205,6 +217,7 @@ fn darwin_charges_the_shared_region_to_the_selected_budget()
         return Err("a 4 GiB registration must not acquire a larger budget".into());
     };
     assert_eq!(error.code, "macos_confined_launch");
+    assert!(error.message.contains("setrlimit(RLIMIT_AS"), "{error:?}");
     let [accepted, refused] = session.observations() else {
         return Err("missing native process observations".into());
     };
