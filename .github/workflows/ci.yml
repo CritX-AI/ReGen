@@ -107,7 +107,7 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             image: ubuntu-26.04
-            container: archlinux@sha256:97119fd9e21219b02b3c14ba256c9d3c0d031d07fc26c836c41ed793beeb5b74
+            container: mirror.gcr.io/library/archlinux@sha256:97119fd9e21219b02b3c14ba256c9d3c0d031d07fc26c836c41ed793beeb5b74
             rustup_sha: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
             nextest_archive: x86_64-unknown-linux-gnu.tar.gz
             nextest_sha: 66786b9abe23920d022a182d1416b1bbc8130dd4872a9553d76985a1708dcd1e

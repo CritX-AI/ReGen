@@ -55,7 +55,8 @@ class Contract(unittest.TestCase):
         inputs = request['inputs']
         env = self.fixture.env(b'', '', [])
         del env['DISPATCH_INPUTS']
-        env['GITHUB_REF'] = ('refs/heads/' if request['ref'].startswith('ci/all/') else 'refs/tags/') + request['ref']
+        ref = request['ref']
+        env['GITHUB_REF'] = ref if ref.startswith('refs/') else ('refs/tags/' if ref == support.TAG else 'refs/heads/') + ref
         env['GITHUB_WORKFLOW_REF'] = f'{support.REPO}/{support.inv.WORKFLOW}@{env["GITHUB_REF"]}'
         output = self.fixture.tmp / 'outputs'
         output.write_text('')
@@ -96,11 +97,18 @@ class Contract(unittest.TestCase):
         inputs = {k: first['inputs'][k] for k in ('version', 'correlation', 'commit', 'workflow_sha256')}
         inputs['mode'] = 'rehearse'
         with patch.object(support.inv, 'peel_tag', side_effect=AssertionError('rehearsal read the version tag')):
-            dispatch, values = self.gate(dict(ref='ci/all/test', inputs=inputs))
-            self.assertEqual(dispatch.mode, 'rehearse')
-            self.assertCountEqual([row['target'] for row in json.loads(values['platforms'])], support.inv.ARCHIVES)
-            with self.assertRaisesRegex(release.Stop, 'ci/all/ branch'):
-                self.gate(dict(ref=first['ref'], inputs=inputs))
+            for ref in ('main', 'ci/all/test'):
+                with self.subTest(ref=ref):
+                    dispatch, values = self.gate(dict(ref=ref, inputs=inputs))
+                    self.assertEqual(dispatch.mode, 'rehearse')
+                    self.assertCountEqual([row['target'] for row in json.loads(values.pop('platforms'))], support.inv.ARCHIVES)
+                    self.assertEqual(values, dict(assets='false', image='false', crates='false',
+                                                  rebuild_archives='false', rebuild_crates='false'))
+            for ref in ('refs/tags/main', first['ref'], 'main-preview', 'ci/all/', 'ci/linux/test'):
+                with self.subTest(ref=ref), self.assertRaisesRegex(release.Stop, 'main or a ci/all/ branch'):
+                    self.gate(dict(ref=ref, inputs=inputs))
+            with self.assertRaisesRegex(release.Stop, 'dispatch publish at refs/tags/'):
+                self.gate(dict(ref='main', inputs=first['inputs']))
         resume = json.loads((CONTRACT / 'partial-resume.json').read_bytes())
         for change, error in [({'children': 'release-draft,' + resume['inputs']['children']}, 'must be empty'),
                               ({'draft': resume['inputs']['bundle'].split('/')[0]}, 'must not be the transfer')]:

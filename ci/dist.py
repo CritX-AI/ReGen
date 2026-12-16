@@ -185,7 +185,7 @@ def build_binary(target, config, work, *, pull_base=False):
     if target == LINUX:
         # Link to the runtime's libm versions, not the build host's newer acosf and atan2f.
         with (ROOT / 'Dockerfile').open(encoding='utf-8') as source:
-            base = re.fullmatch(r'FROM (docker\.io/library/debian:trixie-slim@sha256:[a-f0-9]{64})', source.readline().rstrip())
+            base = re.fullmatch(r'FROM (mirror\.gcr\.io/library/debian:trixie-slim@sha256:[a-f0-9]{64})', source.readline().rstrip())
         if not base:
             raise ValueError('Linux archive requires a digest-pinned Debian trixie-slim FROM line in Dockerfile')
         library = work / 'libm.so'

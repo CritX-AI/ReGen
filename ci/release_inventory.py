@@ -544,8 +544,8 @@ def check_run_context(dispatch, env=None):
         raise Stop('publish runs only from a workflow dispatch')
     ref = env.get('GITHUB_REF', '')
     if dispatch.mode == 'rehearse':
-        if not ref.startswith('refs/heads/ci/all/') or not ref.removeprefix('refs/heads/ci/all/'):
-            raise Stop('dispatch a rehearsal on a ci/all/ branch, not a tag')
+        if ref != 'refs/heads/main' and not re.fullmatch(r'refs/heads/ci/all/.+', ref):
+            raise Stop('dispatch a rehearsal on main or a ci/all/ branch, not a tag')
     elif ref != tag_ref:
         raise Stop(f'dispatch publish at {tag_ref}, not {env.get("GITHUB_REF")}')
     for name in ('GITHUB_SHA', 'GITHUB_WORKFLOW_SHA'):

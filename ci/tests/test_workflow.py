@@ -191,7 +191,7 @@ class Structure(unittest.TestCase):
         self.assertEqual(support.sha256(RAW), WORKFLOW_SHA256,
                          'release.yml changed: review the change and update WORKFLOW_SHA256 in the same commit')
         self.assertEqual(support.sha256((support.CI / 'release-platforms.json').read_bytes()),
-                         '0a5fd236ac4218fffb9d2fd166aa64e845c9083251031552be3352ae36ed89a9')
+                         '3caab504120a773411bf27c4fbf1e8f6caacf51cee8790bd57d707cfcb4942e2')
         self.assertNotEqual(support.sha256(RAW.replace(b'\n', b'\r\n')), WORKFLOW_SHA256)
         self.assertIn('.github/workflows/release.yml text eol=lf',
                       (support.ROOT / '.gitattributes').read_text(encoding='utf-8').splitlines())
@@ -308,6 +308,8 @@ class Contracts(unittest.TestCase):
 
     def test_release_actions_and_linux_bootstrap_match_ci(self):
         linux = CI_TEXT.split('target: x86_64-unknown-linux-gnu\n', 1)[1].split('nextest_archive:', 1)[0]
+        platforms = support.inv.strict_json((support.CI / 'release-platforms.json').read_bytes(), 'release platforms')
+        self.assertIn('container: ' + platforms[0]['container']['image'], linux)
         checksum = re.search(r'rustup_sha: ([a-f0-9]{64})', linux)[1]
         self.assertIn(f"'{checksum}  rustup-init' | sha256sum -c -", TEXT)
         self.assertIn('rustup/archive/' + re.search(r'rustup/archive/([\d.]+)/', CI_TEXT)[1] + '/', TEXT)
@@ -370,8 +372,8 @@ class Contracts(unittest.TestCase):
         import dist
         dockerfile = (dist.ROOT / 'Dockerfile').read_text()
         import image
-        self.assertRegex(image.BUILDER, r'^moby/buildkit:v[\d.]+@sha256:[0-9a-f]{64}$')
-        self.assertRegex(dockerfile, r'^FROM docker.io/library/debian:trixie-slim@sha256:[a-f0-9]{64}\n')
+        self.assertRegex(image.BUILDER, r'^mirror\.gcr\.io/moby/buildkit:v[\d.]+@sha256:[0-9a-f]{64}$')
+        self.assertRegex(dockerfile, r'^FROM mirror\.gcr\.io/library/debian:trixie-slim@sha256:[a-f0-9]{64}\n')
         self.assertNotRegex(dockerfile, r'(?im)^\s*RUN\b')
 
 
