@@ -67,21 +67,21 @@ def front_matter(text):
 
 def skills(root):
     rows = []
-    for skill in sorted((root / "skills").iterdir()):
+    for skill in sorted((root / "skills").iterdir(), key=lambda p: p.name):
         entry = skill / "SKILL.md"
         if not entry.is_file():
             continue
         fields = front_matter(entry.read_text(encoding="utf-8"))
-        files = sorted(path for path in skill.rglob("*") if path.is_file())
+        files = sum(path.is_file() for path in skill.rglob("*"))
         rows.append({"name": fields["name"], "description": fields["description"], "path": entry.relative_to(root).as_posix(),
-                     "files": len(files), **digest(entry)})
+                     "files": files, **digest(entry)})
     return rows
 
 
 def schemas(root):
     rows = []
     for top in SCHEMA_ROOTS:
-        for path in sorted((root / top).rglob("*.schema.json")):
+        for path in sorted((root / top).rglob("*.schema.json"), key=lambda p: p.parts):
             relative = path.relative_to(root)
             if any(part in SKIPPED for part in relative.parts):
                 continue
@@ -92,7 +92,7 @@ def schemas(root):
 
 def mcp_tools(root):
     tools = []
-    for path in sorted((root / "crates/regen-cli/contracts/mcp").glob("*.schema.json")):
+    for path in sorted((root / "crates/regen-cli/contracts/mcp").glob("*.schema.json"), key=lambda p: p.name):
         tools.append({"name": path.name.removesuffix(".schema.json").replace("-", "_"),
                       "input_schema": path.relative_to(root).as_posix(), **digest(path)})
     return {"command": "regen mcp [--root DIR]", "guide": "docs/agents/mcp.md", "tools": tools}

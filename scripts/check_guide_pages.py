@@ -255,14 +255,14 @@ def check(root):
             failures.append(f"{requirement}: {detail}")
 
     mentions = []
-    for page in sorted((root / "guide" if (root / "guide").is_dir() else root).rglob("*.html")):
+    for page in sorted((root / "guide" if (root / "guide").is_dir() else root).rglob("*.html"), key=lambda p: p.parts):
         document = parse(page)
         text = " ".join(document.text)
         for label, pattern in FORBIDDEN:
             if pattern.search(text):
                 mentions.append(f"{page.relative_to(root).as_posix()}: {label}")
         for target in document.missing_targets:
-            record("complete guide", False, f"{page.relative_to(root)}: supply {target}")
+            record("complete guide", False, f"{page.relative_to(root).as_posix()}: supply {target}")
     home = "guide/index.html"
     index_page = root / home
     index_links = parse(index_page) if index_page.is_file() else Links()

@@ -892,7 +892,7 @@ def make_inventory(directory, version, commit, repository, reproducible, publish
     from image import IMAGE, layout
     directory = Path(directory)
     assets = release_assets.asset_keys(directory, repository, version)
-    files = sorted(p for p in directory.iterdir() if p.is_file() and p.name != inv.INVENTORY)
+    files = sorted((p for p in directory.iterdir() if p.is_file() and p.name != inv.INVENTORY), key=lambda p: p.name)
     keys = {p.name for p in files}
     missing = set(assets) - keys
     if missing:

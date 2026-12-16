@@ -47,7 +47,7 @@ JOBS_ALLOWED = {
                        " && needs.gate.outputs.crates == 'true' }}", None, 'crates-io'),
 }
 # Review the workflow and the runner configuration it consumes together.
-WORKFLOW_SHA256 = '4ba7fea1942c26c98c7afa74699fe77622dd70bfacb646d912458c515ea282e1'
+WORKFLOW_SHA256 = '5ede0d567b4f528365cb3cc210f38778ff58ddd29e733d460b3aa2f23ebf4a5f'
 # Steps that may carry a condition, with exactly that condition; no step or job may continue on error.
 STEP_CONDITIONS = {
     ('archives', 'Prepare Linux build tools'): "runner.os == 'Linux'",

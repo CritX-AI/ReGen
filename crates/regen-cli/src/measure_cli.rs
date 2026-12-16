@@ -933,6 +933,8 @@ struct Outcome {
     stages: Vec<(&'static str, Conversion, String)>,
     inverse_results: [ConversionOutcome; 2],
     steps: Vec<(trace::Step, trace::Layer)>,
+    #[cfg(feature = "diagram")]
+    inverse_check: Option<regen_render::explorer::Check>,
     /// The failure of a transformation that did not complete.
     failure: Option<(Error, build::ProviderDiagnostics)>,
     code: Option<String>,
@@ -1054,6 +1056,8 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
             stages: Vec::new(),
             inverse_results: Default::default(),
             steps: Vec::new(),
+            #[cfg(feature = "diagram")]
+            inverse_check: None,
             failure: Some(failure),
             code: Some(code),
             value_sha256: None,
@@ -1309,6 +1313,8 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
         ConversionOutcome::NotAttempted,
     ];
     let mut steps = Vec::new();
+    #[cfg(feature = "diagram")]
+    let mut inverse_check = None;
     if let (Some(from), true) = (plan.source.known(), plan.source == plan.target) {
         let laws = if stage.is_some() && from == Profile::Json && plan.mode == Some("same-profile")
         {
@@ -1458,6 +1464,30 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                         cancel,
                     )?;
                     if let Some(layer) = reverse.target {
+                        #[cfg(feature = "diagram")]
+                        if plan.args.values.contains_key("--explore") {
+                            let mut check = value_check(&reverse.record, headline(&reverse.record));
+                            // Reconstruct is reversed by applying the forward conversion again.
+                            // A supplied pair has no such run; forward coverage cannot establish it.
+                            if let Some(metric) =
+                                found.iter().find(|m| m.id == "roundtrip.target_restored")
+                            {
+                                if metric.state.as_deref() == Some("pass") {
+                                    check.reversible =
+                                        Some(regen_render::explorer::Reversible::Bytes);
+                                } else {
+                                    check.summary.push(' ');
+                                    check.summary.push_str(metric.reason.as_deref().unwrap_or(
+                                        "Converting the reconstruction again produced different bytes.",
+                                    ));
+                                }
+                            } else {
+                                check
+                                    .summary
+                                    .push_str(" No forward run was made for the supplied output.");
+                            }
+                            inverse_check = Some(check);
+                        }
                         steps.push((reverse.step, layer));
                     }
                 }
@@ -1669,6 +1699,8 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
         stages,
         inverse_results,
         steps,
+        #[cfg(feature = "diagram")]
+        inverse_check,
         failure: None,
         code: None,
         value_sha256,
@@ -1744,6 +1776,41 @@ fn headline(record: &Record) -> String {
         ));
     }
     format!("{}: {}.", record.label, parts.join("; "))
+}
+// Check each direction against its own measured population, before reducing the trace.
+#[cfg(feature = "diagram")]
+fn value_check(record: &Record, summary: String) -> regen_render::explorer::Check {
+    use regen_render::explorer::{Check, Outcome, Reversible};
+    let complete = |id: &str| {
+        record
+            .metric(id)
+            .and_then(|metric| metric.value.zip(metric.of))
+            .is_some_and(|(value, of)| value == of)
+    };
+    let held = complete("coverage.scalars") && complete("fidelity.value");
+    let listed = record
+        .evidence
+        .iter()
+        .any(|entry| entry.role == "source_elements" || entry.role == "output_elements");
+    Check {
+        view: record.id.clone(),
+        outcome: if held { Outcome::Held } else { Outcome::Failed },
+        title: if listed {
+            "Values carried, as listed"
+        } else {
+            "Values carried"
+        }
+        .to_owned(),
+        summary,
+        reversible: record
+            .metric("roundtrip.grade")
+            .and_then(|metric| metric.grade.as_deref())
+            .map(|grade| match grade {
+                "bytes" => Reversible::Bytes,
+                "values" => Reversible::Values,
+                _ => Reversible::None,
+            }),
+    }
 }
 /// A self-contained page with the coverage explorer over the supplied records: the explorer's own scene,
 /// static tables, style and script, nothing fetched. With a trace every listed element can be followed;
@@ -2783,6 +2850,8 @@ pub(super) fn measure_command(
         stages,
         inverse_results,
         steps,
+        #[cfg(feature = "diagram")]
+        inverse_check,
         failure,
         ..
     } = outcome;
@@ -2880,9 +2949,9 @@ pub(super) fn measure_command(
     report["metrics_sha256"] = json!(sha256(&bytes));
     kept_cli::put(&mut report, "metrics", parse_json(&bytes)?);
     report["convenience"] = json!({"input":input_path,"root":root_path,"output":output,"source_format":source.id(),"target_format":target.id()});
+    let summary = headline(&record);
     let message = format!(
-        "{} Installed {output}/regen-metrics.json{}{}{}.",
-        headline(&record),
+        "{summary} Installed {output}/regen-metrics.json{}{}{}.",
         if plan.trace {
             " and regen-trace.json"
         } else {
@@ -2902,47 +2971,23 @@ pub(super) fn measure_command(
     let mut files = Vec::new();
     #[cfg(feature = "diagram")]
     if has("--explore") {
-        // The page states the step as the record does: held when every value arrived as the same value.
-        use regen_render::explorer::{Check, Outcome, Reversible};
-        let share = |id: &str| {
-            record
-                .metric(id)
-                .and_then(|metric| metric.value.zip(metric.of))
-        };
-        let held = share("coverage.scalars").is_some_and(|(value, of)| value == of)
-            && share("fidelity.value").is_some_and(|(value, of)| value == of);
-        let listed = record
-            .evidence
-            .iter()
-            .any(|entry| entry.role == "source_elements" || entry.role == "output_elements");
-        let check = Check {
-            view: subject_id.to_owned(),
-            outcome: if held { Outcome::Held } else { Outcome::Failed },
-            title: if listed {
-                "Values carried, as listed"
-            } else {
-                "Values carried"
-            }
-            .to_owned(),
-            summary: headline(&record),
-            reversible: record
-                .metric("roundtrip.grade")
-                .and_then(|metric| metric.grade.as_deref())
-                .map(|grade| match grade {
-                    "bytes" => Reversible::Bytes,
-                    "values" => Reversible::Values,
-                    _ => Reversible::None,
-                }),
+        let forward = value_check(&record, summary);
+        let pair;
+        let (header, checks): (_, &[_]) = if let Some(inverse) = inverse_check {
+            pair = [forward, inverse];
+            (&pair[0].summary, &pair)
+        } else {
+            (&forward.summary, std::slice::from_ref(&forward))
         };
         files.push((
             "explore.html".to_owned(),
             "text/html",
             explore_page(
                 &format!("{} to {}", source.id(), target.id()),
-                &headline(&record),
+                header,
                 traced.as_deref(),
                 &bytes,
-                &[check],
+                checks,
             )?,
         ));
     }

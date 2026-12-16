@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# ReGen
+# ReGen: Document transformation engine
 
 ![ReGen](assets/brand/regen-v3-rendezvous.svg#gh-dark-mode-only)
 ![ReGen](assets/brand/regen-v3-rendezvous-light.svg#gh-light-mode-only)
@@ -10,7 +10,7 @@
 [![GHCR container image](https://img.shields.io/badge/GHCR-container-blue?logo=github&style=flat-square)](https://github.com/orgs/CritX-AI/packages/container/package/regen)
 [![CI status](https://img.shields.io/github/actions/workflow/status/CritX-AI/ReGen/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/CritX-AI/ReGen/actions/workflows/ci.yml)
 
-Converting between different document formats is probably one of the most boring functionalities, yet deeply embedded into everyday workflows. Minor faults can propagate and remain unnoticed for a long time, silently rotting away key files and wreaking havoc, including in backups.
+Conversion of data between different formats may be one of the most boring functionalities in engineering workflows; yet any minor fault in this process can remain unnoticed and propagate for a long time, rotting away key files and wreaking havoc.
 
 **ReGen provides dependable transformations between arbitrary document formats**, enabling traceability and coverage details up to extreme detail; supporting environments of any criticality and providing you with the means to inspect and store transformation details down to the level you require.
 
@@ -111,10 +111,10 @@ regen measure --from json --to toml --input input.json --output explored --inver
 Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 76 units not carried; restored: values; 9 of 16 rules exercised. Installed explored/regen-metrics.json and regen-trace.json and explore.html. Evidence none from the default: no record kept.
 ```
 
-Open `explored/explore.html` offline. Choose **Element trace**, then **Find an element** (under **More tools** if hidden). Search for `9007199254740993` and select `number` under **Input**. In **Details**, follow the rules **number → integer** into TOML and **integer → number** back to JSON. [Follow the path to its source bytes](https://regen.critx.ai/guide/trace/).
+Open `explored/explore.html` offline. Choose **Element trace**, then **Find an element** (under **More tools** if hidden). Search for `9007199254740993` and select `number` under **Input**. In **Details**, follow the rules **number → integer** into TOML and **integer → number** back to JSON. **Reconstruct** checks that the values returned. Converting the rebuilt JSON again reproduces the TOML byte for byte. [Follow the path to its source bytes](https://regen.critx.ai/guide/trace/).
 
-![Element trace shows 9007199254740993 in Input, Output and Reconstruction, joined by the number-to-integer and integer-to-number rules.](assets/readme/number-trace-light.png#gh-light-mode-only)
-![Element trace shows 9007199254740993 in Input, Output and Reconstruction, joined by the number-to-integer and integer-to-number rules.](assets/readme/number-trace-dark.png#gh-dark-mode-only)
+![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-light.png#gh-light-mode-only)
+![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-dark.png#gh-dark-mode-only)
 
 ## Choose a format and a build
 

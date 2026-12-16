@@ -293,8 +293,14 @@ jobs:
           REQUIRE_ARCHIVES: ${{ needs.gate.outputs.rebuild_archives }}
           REQUIRE_CRATES: ${{ needs.gate.outputs.rebuild_crates }}
         run: |
-          [[ $REQUIRE_ARCHIVES != true || $ARCHIVES == success ]]
-          [[ $REQUIRE_CRATES != true || $CRATES == success ]]
+          if [[ $REQUIRE_ARCHIVES != false && $ARCHIVES != success ]]; then
+            echo "::error::Required archive comparison did not succeed ($ARCHIVES)."
+            exit 1
+          fi
+          if [[ $REQUIRE_CRATES != false && $CRATES != success ]]; then
+            echo "::error::Required crate comparison did not succeed ($CRATES)."
+            exit 1
+          fi
   preflight:
     needs:
       - gate

@@ -495,7 +495,7 @@ Choose **Open challenge** in **Case key** for unresolved objections or **Diagram
             "uninstantiated": false,
             "evidence": {
               "path": ".github/workflows/ci.yml",
-              "sha256": "7a758a0c1d1e8966f8eded3c3267c322259a6f3432874f8a7204b0d48dd362af",
+              "sha256": "0d529f53f7b08440c4a6f553aa44a075e6b57da225f3301dff32a1d740217483",
               "kind": "design",
               "class": "design_record"
             }

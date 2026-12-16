@@ -166,7 +166,7 @@ class Fixture:
     """A repository with two crates at one commit, its sealed release files and the stand-ins' state."""
 
     def __init__(self, tmp, assets_only=False, crates_held=False, contract=False):
-        self.tmp = Path(tmp)
+        self.tmp = Path(tmp).resolve()
         self.root = self.tmp / 'repo'
         (self.root / 'ci').mkdir(parents=True)
         for script in SCRIPTS:
@@ -332,6 +332,9 @@ class Fixture:
         if not job('bundle', 'ci/release.py', 'fetch-bundle', artifact):
             return run
         target = Path(rebuilt) if rebuilt else work / 'rebuilt'
+        # Windows can resolve bare bash to the WSL launcher. Run the same
+        # Git for Windows shell as the workflow, even without WSL installed.
+        bash = Path(git(self.root, '--exec-path')).parents[2] / 'bin/bash.exe' if os.name == 'nt' else 'bash'
         interpreters = {'python': sys.executable}
         shell_setup = ''.join(f'{name}() {{ {shlex.quote(Path(path).as_posix())} "$@"; }}\n'
                               for name, path in interpreters.items())
@@ -352,7 +355,7 @@ class Fixture:
                         shutil.copytree(target / directory, leg / directory)
                     for step in steps:
                         assert step['if'] == "inputs.mode == 'publish'"
-                        result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', shell_setup + step['run']],
+                        result = subprocess.run([bash, '-e', '-o', 'pipefail', '-c', shell_setup + step['run']],
                                                 cwd=leg, env={**env, 'TARGET': producer}, capture_output=True, text=True)
                         run.log += f'## {producer}\n{result.stdout}{result.stderr}'
                         if result.returncode:
@@ -363,7 +366,7 @@ class Fixture:
         step, = jobs['compare']['steps']
         bindings = {f'${{{{ needs.{k}.result }}}}': v for k, v in statuses.items()}
         bindings.update({f'${{{{ needs.gate.outputs.{k} }}}}': v for k, v in run.outputs.items()})
-        run.codes['compare'] = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', step['run']],
+        run.codes['compare'] = subprocess.run([bash, '-e', '-o', 'pipefail', '-c', step['run']],
                                               env={**env, **{k: bindings[v] for k, v in step['env'].items()}}).returncode
         if run.codes['compare']:
             return run

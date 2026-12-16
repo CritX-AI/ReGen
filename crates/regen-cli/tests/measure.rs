@@ -2223,6 +2223,57 @@ fn timing_and_trace_budgets_are_explicit_extras() {
                 && page.contains("default-src 'none'"),
             "the page fetches nothing"
         );
+        let read_scene = |page: &str| -> Value {
+            serde_json::from_str(
+                page.split_once("data-rgx-scene>")
+                    .unwrap()
+                    .1
+                    .split_once("</script>")
+                    .unwrap()
+                    .0,
+            )
+            .unwrap()
+        };
+        let scene = read_scene(&page);
+        let inverse = named(&scene["steps"], "id", "inverse");
+        assert_eq!(inverse["outcome"], "held");
+        assert_eq!(inverse["reversible"], "bytes");
+        assert!(
+            inverse["summary"]
+                .as_str()
+                .unwrap()
+                .starts_with("Reconstruct: 12 of 12 values")
+        );
+        // The supplied TOML drops most of the input. Its own inverse still
+        // carries its one value, but there was no byte comparison in that direction.
+        directory.write("subset.toml", b"number = 123\n");
+        success(directory.run(
+            "measure",
+            &[
+                "--from",
+                "json",
+                "--to",
+                "toml",
+                "--input",
+                "format/result.json",
+                "--candidate",
+                "subset.toml",
+                "--output",
+                "subset",
+                "--inverse",
+                "--trace",
+                "--explore",
+                "--json",
+            ],
+        ));
+        let subset = read_scene(&String::from_utf8(directory.read("subset/explore.html")).unwrap());
+        assert_eq!(
+            named(&subset["steps"], "id", "convert")["outcome"],
+            "failed"
+        );
+        let back = named(&subset["steps"], "id", "inverse");
+        assert_eq!(back["outcome"], "held");
+        assert!(back["reversible"].is_null());
         // Without a trace the page is the metrics-only explorer: one ribbon per rule and the tables; a set gets the same.
         success(directory.run(
             "measure",

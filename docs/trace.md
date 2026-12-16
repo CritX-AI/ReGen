@@ -26,7 +26,9 @@ regen measure --from json --to toml --input input.json --output explored \
 Convert: … 9 of 16 rules exercised. Installed explored/regen-metrics.json and regen-trace.json and explore.html. Evidence none from the default: no record kept.
 ```
 
-Open `explored/explore.html` offline. In **Chain overview**, open **Input**, **Output** or **Reconstruction** to browse the file. Select a joint between files to compare a step. The step row shows the verdict and count, such as `Convert 8/8`.
+Open `explored/explore.html` offline. In **Chain overview**, open **Input**, **Output** or **Reconstruction** to browse the file. Select a joint between files to compare a step. The step row shows `Convert 8/8` and `Reconstruct 8/8`. ReGen checks value coverage and fidelity separately in each direction. To check whether **Reconstruct** is reversible byte for byte, ReGen converts the rebuilt JSON to TOML and compares it with the first TOML output.
+
+With `--candidate --inverse`, ReGen checks the inverse on the supplied output but does not rerun the forward conversion. With `--inverse-candidate`, ReGen compares the supplied reconstruction with the original input. The metrics record that comparison; the trace has no executed inverse step.
 
 A tile identifies an element and shows its value or member count. Ribbons connect counterparts or show where a path ends. Bands and index ticks mark outcomes at the compared step, or the next step when browsing a file. A plain tick means no listed link at this step. The last rows group punctuation and spacing.
 

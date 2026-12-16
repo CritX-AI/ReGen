@@ -542,6 +542,14 @@ export async function inspectorShowsTheFirstNeighbour(page, url) {
 export async function panelTransitions(page, url, {full = false} = {}) {
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    for (const book of document.querySelectorAll('.rgd-book[data-rgd-mounted]:not([data-rgd-preview])')) {
+      book.querySelector('[data-case-control="Diagram"]')?.click();
+    }
+    // Choose the leaf only after the diagram has replaced the outline and refitted.
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
   // In the page, once: how each panel of a book is found (a function defined by evaluation, not eval).
   const plan = await page.evaluate(() => {
     window.rgdPanel = (bookId, panel) => {
@@ -568,7 +576,6 @@ export async function panelTransitions(page, url, {full = false} = {}) {
     const out = [], kinds = new Set();
     for (const book of document.querySelectorAll('.rgd-book[data-rgd-mounted]:not([data-rgd-preview])')) {
       const kind = kindOf(book); if (kinds.has(kind)) continue; kinds.add(kind);
-      book.querySelector('[data-case-control="Diagram"]')?.click();
       const view = book.querySelector('.rgd-view:not([hidden])');
       // A box without a detail view opens its complete source; a cited solution's inspector has a digest.
       // (one whose box is shown inside the canvas, so that a pointer can reach it)
@@ -611,7 +618,7 @@ export async function panelTransitions(page, url, {full = false} = {}) {
     }
     const n = what === 'opener' ? window.rgdPanel(book, panel).opener : document.getElementById(what);
     if (!n) return null;
-    if (what === 'opener') n.scrollIntoView({block: 'nearest'});
+    if (what === 'opener') n.scrollIntoView({block: panel === 'complete source' ? 'center' : 'nearest', behavior:'instant'});
     const r = n.getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2};
   }, {book, panel, what});
   // A cited solution is selected before its digest can open.

@@ -150,7 +150,8 @@ test('a page failure retains a failing close as its cause',async()=>{
 });
 const skip = !selected ? 'Generate native pages with scripts/embedded_pages.py' :
   !(process.env.FIREFOX || process.env.CHROMIUM && process.env.PLAYWRIGHT_MODULE) && 'Select Firefox and geckodriver, or Chromium and Playwright';
-test('embedded reader interactions stay inside the figure', {skip, timeout:process.env.REGEN_DIAGRAM_MATRIX ? 7200000 : 1800000}, async t => {
+// Bound the complete collection independently of its per-interaction deadlines.
+test('embedded reader interactions stay inside the figure', {skip, timeout:process.env.REGEN_DIAGRAM_MATRIX ? 7200000 : 3600000}, async t => {
   const {pages:paths,binary} = JSON.parse(selected); assert.equal(paths.length,11);
   const gecko=process.env.FIREFOX;
   const engine=gecko ? (await import('./firefox-transport.mjs')).firefox : (await import(process.env.PLAYWRIGHT_MODULE)).chromium;
@@ -635,8 +636,10 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         const top=()=>page.evaluate(()=>scrollY);
         mark(`${selector}: scrolling past`);await aim();await settle();const untouched=await camera(),start=await top();
         await page.mouse.wheel(0,100);
-        if(selector.startsWith('.rgx')){
-          await settle();assert.equal(await top(),start,'Explorer passed the wheel to the article');
+        if(selector==='.rgx-board-scroll'){
+          // A reading pane contains scrolling. The chain overview is a drawing:
+          // before a press its wheel belongs to the article, like a swipe.
+          await settle();assert.equal(await top(),start,'Board passed the wheel to the article');
           assert.equal((await camera())[0],untouched[0],'Scrolling changed the zoom');
         }else{
           await page.waitForFunction(y=>scrollY>y,start);
@@ -1145,9 +1148,20 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         assert(await page.evaluate(()=>!chain.querySelector('[aria-modal=true]')&&chain.querySelector('.rg-full-control').checkVisibility()));
       }
       assert.equal(await page.evaluate(()=>{chain.rgxExplorer.open('');history.replaceState(null,'','#chain~explore~stale');chain.rgxExplorer.open('stale');return location.hash}),'#chain~explore');
-      await page.evaluate(()=>chain.rgxExplorer.open(''));const y=await page.evaluate(()=>scrollY);await page.mouse.move(250,220);await page.mouse.wheel(0,100);
-      await scrollSettled(page);assert.equal(await page.evaluate(()=>scrollY),y);
-      await page.locator('[data-rgx-close]').press('Enter');await page.mouse.wheel(0,100);await page.waitForFunction(top=>scrollY>top,y);
+      await page.evaluate(()=>chain.rgxExplorer.open(''));
+      const stage=page.locator('.rgx-stage');
+      const before=await page.evaluate(()=>scrollY);
+      await page.mouse.move(250,220);await page.mouse.wheel(0,100);
+      await page.waitForFunction(top=>scrollY>top,before);await scrollSettled(page);
+      assert(await page.evaluate(()=>document.activeElement===hostButton),'Scrolling past the overview changed focus');
+      const y=await page.evaluate(()=>scrollY);
+      await page.mouse.down({button:'middle'});await page.mouse.up({button:'middle'});
+      assert.notEqual(await stage.getAttribute('data-rg-engaged'),null);
+      await page.mouse.wheel(0,100);await scrollSettled(page);
+      assert.equal(await page.evaluate(()=>scrollY),y,'An engaged drawing passed the wheel to the page');
+      await page.locator('[data-rgx-close]').press('Enter');await scrollSettled(page);
+      const closed=await page.evaluate(()=>scrollY);
+      await page.mouse.wheel(0,100);await page.waitForFunction(top=>scrollY>top,closed);
     });
   });
   await t.test('a short chain keeps the addressed page for full screen',async()=>{

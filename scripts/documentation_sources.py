@@ -36,7 +36,7 @@ def tree_entries(root, *, skip=None):
         if path != root or linked:
             yield path, linked
         if not linked and path.is_dir():
-            pending.extend(sorted(path.iterdir(), reverse=True))
+            pending.extend(sorted(path.iterdir(), key=lambda entry: entry.name, reverse=True))
 
 
 def link_free_tree(root, message, *, skip=None):
