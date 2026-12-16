@@ -116,6 +116,7 @@ fn main() -> Fallible {
 #[cfg(target_os = "macos")]
 fn check_seatbelt(descriptor: &Path) -> Fallible {
     assert_eq!(std::env::current_dir()?, Path::new("/"));
+    let _root = fs::File::open("/")?;
     // Both installation layouts contain this file next to the descriptor.
     // Granting read access to the whole directory would expose its bytes.
     let Err(error) = fs::File::open(descriptor.with_file_name("unregistered")) else {

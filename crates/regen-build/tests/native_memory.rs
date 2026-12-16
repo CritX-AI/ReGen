@@ -102,6 +102,7 @@ fn legacy_records_and_unavailable_selectors_never_downgrade() {
         "macos-seatbelt/1",
         "macos-seatbelt/2",
         "macos-seatbelt/3",
+        "macos-seatbelt/4",
         "unavailable",
     ] {
         value["isolation"] = json!(isolation);

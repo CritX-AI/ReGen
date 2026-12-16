@@ -120,6 +120,9 @@ pub(super) fn launch(
     let mut profile = String::from(
         "(version 1)(deny default)(allow file-read-metadata)(allow sysctl-read)(allow signal (target self))(allow process-info* (target self))",
     );
+    // libignition opens / as the base for openat. A literal directory rule
+    // exposes entry names but does not permit reading any child file.
+    profile.push_str(r#"(allow file-read-data (literal "/"))"#);
     // The kernel loads dyld before the helper can speak the protocol. Grant
     // mapping rights separately from exec, never to the entire system volume.
     for root in [

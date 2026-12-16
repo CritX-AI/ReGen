@@ -2485,7 +2485,7 @@ pub fn evaluate_with_receipt(
             if policy.isolation == EvaluationPolicyIsolation::ConfinedProcess
                 && !matches!(
                     registration.observed.isolation,
-                    "linux-landlock-seccomp/2" | "macos-seatbelt/4"
+                    "linux-landlock-seccomp/2" | "macos-seatbelt/5"
                 )
             {
                 return Err(Error::new(
