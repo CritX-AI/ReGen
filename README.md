@@ -5,10 +5,10 @@
 ![ReGen](assets/brand/regen-v3-rendezvous.svg#gh-dark-mode-only)
 ![ReGen](assets/brand/regen-v3-rendezvous-light.svg#gh-light-mode-only)
 
-[**GitHub release**](https://github.com/CritX-AI/ReGen/releases/latest)
-[**crates.io release**](https://crates.io/crates/regen-cli)
-[**GHCR container image**](https://github.com/orgs/CritX-AI/packages/container/package/regen)
-[**CI status**](https://github.com/CritX-AI/ReGen/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/v/release/CritX-AI/ReGen?label=GitHub&style=flat-square)](https://github.com/CritX-AI/ReGen/releases/latest)
+[![crates.io release](https://img.shields.io/crates/v/regen-cli?label=crates.io&style=flat-square)](https://crates.io/crates/regen-cli)
+[![GHCR container image](https://img.shields.io/badge/GHCR-container-blue?logo=github&style=flat-square)](https://github.com/orgs/CritX-AI/packages/container/package/regen)
+[![CI status](https://img.shields.io/github/actions/workflow/status/CritX-AI/ReGen/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/CritX-AI/ReGen/actions/workflows/ci.yml)
 
 Format conversion looks routine, yet a silent coercion or dropped field can corrupt engineering artifacts long before anyone notices.
 
