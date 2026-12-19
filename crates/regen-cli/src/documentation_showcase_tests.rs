@@ -416,8 +416,14 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
     );
     // One sentence per step, read from its metrics record: the comparable parts as counts, then what the laws found.
     assert_eq!(
-        ["Normalize", "Convert", "Reconstruct", "Render", "Refuse null"]
-            .map(|label| check(label)["summary"].as_str().unwrap()),
+        [
+            "Normalize",
+            "Convert",
+            "Reconstruct",
+            "Render",
+            "Refuse null"
+        ]
+        .map(|label| check(label)["summary"].as_str().unwrap()),
         [
             "12 of 12 values, 13 of 13 names and 6 of 6 containers kept, each the same value in the same place; only spacing and spelling changed.",
             "12 of 12 values, 13 of 13 names and 6 of 6 containers carried, each the same value in the same place; restored to the byte both ways.",
