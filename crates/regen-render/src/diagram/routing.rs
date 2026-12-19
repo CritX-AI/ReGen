@@ -116,17 +116,13 @@ impl Solution {
 /// Why a scene could not be solved, and for which relation, so a planner can
 /// make room and try again instead of refusing the view.
 pub(super) struct Fault {
-    pub route: Option<usize>,
-    pub label: bool,
+    /// The relation index and whether its label failed to fit.
+    pub route: Option<(usize, bool)>,
     pub error: regen_core::Error,
 }
 impl From<regen_core::Error> for Fault {
     fn from(error: regen_core::Error) -> Self {
-        Self {
-            route: None,
-            label: false,
-            error,
-        }
+        Self { route: None, error }
     }
 }
 
@@ -1669,8 +1665,7 @@ pub(super) fn solve(
         ));
         let clean = || -> std::result::Result<(Vec<Point>, Vec<Segment>), Fault> {
             let fault = |error| Fault {
-                route: Some(index),
-                label: false,
+                route: Some((index, false)),
                 error,
             };
             if leads.iter().enumerate().any(|(i, s)| {
@@ -1843,8 +1838,7 @@ pub(super) fn solve(
                 }
                 Err(error) => {
                     return Err(Fault {
-                        route: Some(index),
-                        label: true,
+                        route: Some((index, true)),
                         error,
                     });
                 }
@@ -1859,53 +1853,38 @@ pub(super) fn solve(
     }
     Ok(Solution { routed, order })
 }
-/// Write a solved scene: connectors in routing order, then every label mask.
-/// Where a relation carries a mark or receives a challenge: the middle of
-/// its longest segment.
-pub(super) fn mark_point(points: &[Point]) -> Point {
-    let mut best = (
-        0.0,
-        points.first().copied().unwrap_or(Point { x: 0.0, y: 0.0 }),
-    );
-    for pair in points.windows(2) {
-        let length = (pair[0].x - pair[1].x).abs() + (pair[0].y - pair[1].y).abs();
-        if length > best.0 {
-            best = (
-                length,
-                Point {
-                    x: (pair[0].x + pair[1].x) / 2.0,
-                    y: (pair[0].y + pair[1].y) / 2.0,
-                },
-            );
+/// Select the first longest segment, including when the route doubles back.
+fn longest_segment(points: &[Point]) -> (Point, Point, f64) {
+    let first = points.first().copied().unwrap_or(Point { x: 0.0, y: 0.0 });
+    let mut best = (first, first, 0.0);
+    for &[a, b] in points.array_windows() {
+        let length = (a.x - b.x).abs() + (a.y - b.y).abs();
+        if length > best.2 {
+            best = (a, b, length);
         }
     }
-    best.1
+    best
 }
-/// Where a defeated relation's cross stands: beside its mark, further along
-/// the same segment, at least `CROSS_OFFSET` away, so a challenge's arrowhead
-/// at the mark stays visible even on a short segment (the cross may then pass
-/// the segment's end).
+/// Where a relation carries a mark or receives a challenge.
+pub(super) fn mark_point(points: &[Point]) -> Point {
+    let (a, b, _) = longest_segment(points);
+    Point {
+        x: f64::midpoint(a.x, b.x),
+        y: f64::midpoint(a.y, b.y),
+    }
+}
+/// Keep the cross clear of a challenge at the mark up to the segment's end.
 pub(super) const CROSS_OFFSET: f64 = 14.0;
 pub(super) fn cross_point(points: &[Point]) -> Point {
-    let mark = mark_point(points);
-    for pair in points.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let length = (a.x - b.x).abs() + (a.y - b.y).abs();
-        let within = mark.x >= a.x.min(b.x) - 0.01
-            && mark.x <= a.x.max(b.x) + 0.01
-            && mark.y >= a.y.min(b.y) - 0.01
-            && mark.y <= a.y.max(b.y) + 0.01;
-        if within && length > 0.0 {
-            let step = CROSS_OFFSET;
-            // `f64::signum(0.0)` is 1.0: a coordinate the segment does not move along stays where it is.
-            let along = |delta: f64| if delta == 0.0 { 0.0 } else { delta.signum() };
-            return Point {
-                x: mark.x + along(b.x - a.x) * step,
-                y: mark.y + along(b.y - a.y) * step,
-            };
-        }
+    let (a, b, length) = longest_segment(points);
+    if length <= 2.0 * CROSS_OFFSET {
+        return b;
     }
-    mark
+    let t = 0.5 + CROSS_OFFSET / length;
+    Point {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+    }
 }
 /// Where a claim point's square stands on a relation: `CROSS_OFFSET` back
 /// along the route from its mark (where a challenge arrives; a defeat's cross

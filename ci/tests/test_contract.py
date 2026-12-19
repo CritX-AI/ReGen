@@ -97,9 +97,9 @@ class Contract(unittest.TestCase):
         inputs = {k: first['inputs'][k] for k in ('version', 'correlation', 'commit', 'workflow_sha256')}
         inputs['mode'] = 'rehearse'
         with patch.object(support.inv, 'peel_tag', side_effect=AssertionError('rehearsal read the version tag')):
-            for ref in ('main', 'ci/all/test'):
+            for ref, optional in [('main', {}), ('ci/all/test', {'draft': None, 'rebuild': None})]:
                 with self.subTest(ref=ref):
-                    dispatch, values = self.gate(dict(ref=ref, inputs=inputs))
+                    dispatch, values = self.gate(dict(ref=ref, inputs=inputs | optional))
                     self.assertEqual(dispatch.mode, 'rehearse')
                     self.assertCountEqual([row['target'] for row in json.loads(values.pop('platforms'))], support.inv.ARCHIVES)
                     self.assertEqual(values, dict(assets='false', image='false', crates='false',

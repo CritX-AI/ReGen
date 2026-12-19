@@ -66,7 +66,7 @@ class GuidePageCheck(unittest.TestCase):
                           '<h3 id="bound-the-work-per-view">Bound the work per view</h3>'
                           '<h3 id="build-time-and-executable-size">Build time and executable size</h3>'),
             "qualification": '<h2 id="read-the-assurance-case">Read the assurance case</h2>' + BOOK +
-                             '<section id="doc-diagram-1-view-argument-G2-node-Sn4">Evidence</section>',
+                             '<section id="doc-diagram-1-view-regen-v4-node-Sn3">Evidence</section>',
             "assurance-cases": '<h2 id="argue-a-case">Argue a case</h2>' + BOOK +
                                '<h2 id="follow-a-claim-into-another-case">Follow a claim into another case</h2>',
             "diagrams": '<h2 id="write-a-diagram"><span id="write-a-book">Write a diagram</span></h2>' + BOOK +
@@ -181,7 +181,7 @@ class GuidePageCheck(unittest.TestCase):
     def test_qualification_requires_the_original_case_deep_links_without_a_separate_route(self):
         route = "guide/qualification/index.html"
         article = (self.root / route).read_text(encoding="utf-8")
-        for target in ("read-the-assurance-case", "doc-diagram-1-view-argument-G2-node-Sn4"):
+        for target in ("read-the-assurance-case", "doc-diagram-1-view-regen-v4-node-Sn3"):
             with self.subTest(target=target):
                 self.put(route, article.replace(f'id="{target}"', f'href="#{target}"'))
                 self.assertEqual(self.missing(), {"human page qualification"})
@@ -295,6 +295,12 @@ class GuidePageCheck(unittest.TestCase):
 class AgentIndex(unittest.TestCase):
     def test_committed_index_matches_this_checkout(self):
         self.assertEqual(agent_index.check(agent_index.ROOT), [])
+
+    def test_default_build_requires_opt_in_for_executable_operations(self):
+        index = json.loads((agent_index.ROOT / agent_index.INDEX / agent_index.JSON_NAME).read_text(encoding="utf-8"))
+        self.assertNotIn("executable", index["build"]["features"])
+        operation = next(row for row in index["operations"] if row["id"] == "regen.executable")
+        self.assertEqual(operation["requires"], "feature executable")
 
     def test_plain_text_form_lists_every_entry_once(self):
         index = json.loads((agent_index.ROOT / agent_index.INDEX / agent_index.JSON_NAME).read_text(encoding="utf-8"))

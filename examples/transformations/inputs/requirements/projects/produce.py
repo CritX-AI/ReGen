@@ -9,11 +9,11 @@ function, a medical scanner and a factory robot.
         write the documents, records and named files to a separate directory
   check --binary REGEN --work-dir DIR
         replay the checked-in chains in scratch, compare documents and read-backs by digest,
-        and compare each measurement with its retained record
+        and compare the measurements used in guide figures
 
-Use examples/transformations/measurements.py to replace the retained records and packet together.
+Use examples/transformations/measurements.py to verify all measurements in scratch.
 
-Per project the directory holds: `records.json` with `records-mapping.json` (the input of the one-off
+Per project the run output holds: `records.json` with `records-mapping.json` (the input of the one-off
 production), `mapping.json`, `loss.json` and `ubproject.toml` (the resources the steps bind), the documents,
 the read-backs (`NAME.json`), `chain.json` (`critx.example-format-chain/1`), `production/` (the measure record of
 each step of the one-off production: records to RST, and RST to ReqIF where the chain starts from ReqIF) and
@@ -252,7 +252,11 @@ def check(binary, work):
             measured = next(line for line in step["command"] if line.startswith("regen measure "))
             words = shlex.split(measured)
             out = scratch / words[words.index("--output") + 1]
-            if digest(out / written) != digest(source / written):
+            forward = subprocess.run(
+                [str(binary), "evidence", "read", str(out / "regen-evidence.zip"), f"forward/{written}"],
+                capture_output=True, timeout=600, check=True,
+            ).stdout
+            if hashlib.sha256(forward).hexdigest() != digest(source / written):
                 failures.append(f"{project}: {measured} does not write the kept {written}")
             if "read_back" in step:
                 line = next(line for line in step["command"] if line.startswith("regen convert "))
@@ -260,10 +264,9 @@ def check(binary, work):
                 kept = paths[step["read_back"]]
                 if digest(scratch / words[words.index("--output") + 1] / kept) != digest(source / kept):
                     failures.append(f"{project}: {line} does not write the kept {kept}")
-            retained = json.loads((source / step["metrics"]).read_bytes())
-            measured = json.loads((out / "regen-metrics.json").read_bytes())
-            if not showcase.same_measurement(measured, retained):
-                failures.append(f"{project}: regenerate {step['metrics']}")
+            if project in showcase.CHAINS:
+                if (source / step["metrics"]).read_bytes() != (out / "regen-metrics.json").read_bytes():
+                    failures.append(f"{project}: regenerate {step['metrics']}")
         if project in showcase.CHAINS:
             for name, data in showcase.documents(source, binary, scratch, replay=True).items():
                 if (source / name).read_bytes() != data:

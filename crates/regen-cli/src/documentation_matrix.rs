@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A dense row spells one mark per column. Both reading orders use the same checked cells.
 use super::{BTreeMap, BTreeSet, Deserialize, Error, Limits, Result, attribute};
-use std::fmt::Write;
+use serde_json::{Value, json};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -201,14 +201,6 @@ pub(super) fn check_size(bytes: u64) -> Result<()> {
     Ok(())
 }
 
-fn column_edge(group: Option<Group<'_>>) -> &'static str {
-    if group.is_some_and(|g| g.first && g.index > 0) {
-        " class=\"rgm-start\""
-    } else {
-        ""
-    }
-}
-
 impl Matrix {
     fn parse(source: &str, limits: &Limits) -> Result<Self> {
         // The native reader checks duplicate keys (including escaped spellings) before map decoding.
@@ -313,200 +305,107 @@ impl Matrix {
         [row, column, note].map(|h| h.map(String::as_str))
     }
 
-    fn render(&self, scope: &str) -> std::result::Result<String, std::fmt::Error> {
-        let mode = if self.symbols.is_empty() {
-            ""
-        } else {
-            " data-symbols"
-        };
-        let mut html = format!(
-            "<figure class=\"regen-matrix\" id=\"{scope}\"{mode}><figcaption id=\"{scope}-title\">{}</figcaption><div class=\"rgm-key\">",
-            attribute(&self.title)
-        );
-        let mut legend = Vec::with_capacity(self.legend.len());
-        for (i, (mark, meaning)) in self.legend.iter().enumerate() {
-            let meaning = attribute(meaning);
-            let symbol = self.symbols.get(mark);
-            if let Some(symbol) = symbol {
-                write!(html, "<span><b data-rgm=\"{symbol}\"></b> ")?;
-            } else {
-                write!(html, "<span><b data-rgm=\"{i}\">{mark}</b> ")?;
-            }
-            write!(
-                html,
-                "<span id=\"{scope}-key-{mark}\">{meaning}</span></span>"
-            )?;
-            legend.push((*mark, symbol, meaning));
-        }
-        let rows = attribute(&self.rows.label);
-        let columns = attribute(&self.columns.label);
-        write!(
-            html,
-            "</div><div class=\"rgm-scroll\" tabindex=\"0\" role=\"region\" aria-labelledby=\"{scope}-title\"><table aria-labelledby=\"{scope}-title {scope}-rows {scope}-columns\">"
-        )?;
-        let width = if self.rows.groups.is_empty() { 1 } else { 2 };
-        let column_groups = !self.columns.groups.is_empty();
-        if column_groups {
-            write!(html, "<colgroup span=\"{width}\"></colgroup>")?;
-            for (_, size) in &self.columns.groups {
-                write!(html, "<colgroup span=\"{size}\"></colgroup>")?;
-            }
-        }
-        let height = if column_groups { 3 } else { 2 };
-        write!(
-            html,
-            "<thead><tr><th id=\"{scope}-rows\" class=\"rgm-rows\" rowspan=\"{height}\" colspan=\"{width}\" aria-label=\"{rows} (rows)\">{rows}</th>\
-             <th id=\"{scope}-columns\" class=\"rgm-columns\" colspan=\"{}\" aria-label=\"{columns} (columns)\"><span>{columns}</span></th></tr><tr>",
-            self.columns.items.len()
-        )?;
-        if column_groups {
-            for (g, (name, size)) in self.columns.groups.iter().enumerate() {
-                write!(
-                    html,
-                    "<th id=\"{scope}-cg{g}\" scope=\"colgroup\" colspan=\"{size}\"><span>{}</span></th>",
-                    attribute(name)
-                )?;
-            }
-            html.push_str("</tr><tr>");
-        }
-        let headings: Vec<_> = self
+    fn render(&self, scope: &str, limits: &Limits) -> Result<Vec<u8>> {
+        // The partial receives escaped labels and generated code spans. Marks and
+        // symbol names have already passed the closed vocabulary checks.
+        let scope = attribute(scope);
+        let edge = |g: Option<Group<'_>>| g.is_some_and(|g| g.first && g.index > 0);
+        let legend: Vec<_> = self
+            .legend
+            .iter()
+            .enumerate()
+            .map(|(i, (mark, meaning))| {
+                let symbol = self
+                    .symbols
+                    .get(mark)
+                    .cloned()
+                    .unwrap_or_else(|| i.to_string());
+                json!({"mark":mark,"meaning":attribute(meaning),"symbol":symbol})
+            })
+            .collect();
+        let columns: Vec<_> = self
             .columns
             .members()
-            .map(|(name, group)| (self.columns.heading(name), group))
+            .map(|(name, group)| json!({"name":self.columns.heading(name),"edge":edge(group)}))
             .collect();
-        for (c, (heading, group)) in headings.iter().enumerate() {
-            let edge = column_edge(*group);
-            write!(
-                html,
-                "<th id=\"{scope}-c{c}\"{edge} scope=\"col\"><span>{heading}</span></th>"
-            )?;
-        }
-        html.push_str("</tr></thead><tbody>");
-        let mut text = format!("<div class=\"rgm-text\"><p>{rows} by {columns}</p><dl>");
+        let groups: Vec<_> = self
+            .columns
+            .groups
+            .iter()
+            .map(|(name, size)| json!({"name":attribute(name),"size":size}))
+            .collect();
+
         // Both views refer to the same numbered definitions, in first-use order.
         let mut notes = Vec::new();
         let mut numbers = BTreeMap::new();
-        let mut references = Vec::with_capacity(headings.len());
+        let mut rows = Vec::new();
         for (r, (row, group)) in self.rows.members().enumerate() {
-            let name = self.rows.heading(row);
-            if group.is_some_and(|g| g.first && g.index > 0) {
-                html.push_str("</tbody><tbody>");
-            }
-            html.push_str("<tr>");
-            text.push_str("<dt>");
-            if let Some(g) = group {
-                let label = attribute(g.name);
-                if g.first {
-                    write!(
-                        html,
-                        "<th id=\"{scope}-rg{}\" scope=\"rowgroup\" rowspan=\"{}\"><span>{label}</span></th>",
-                        g.index, g.size
-                    )?;
-                }
-                write!(text, "{label}: ")?;
-            }
-            write!(html, "<th id=\"{scope}-r{r}\" scope=\"row\">{name}</th>")?;
-            write!(text, "{name}</dt>")?;
-            let cells = self.cells.get(row).ok_or(std::fmt::Error)?;
-            references.clear();
-            for (c, ((mark, column), (_, col_group))) in cells
-                .chars()
-                .zip(&self.columns.items)
-                .zip(&headings)
-                .enumerate()
-            {
-                let (i, (_, symbol, meaning)) = legend
+            let marks = self
+                .cells
+                .get(row)
+                .ok_or_else(|| Error::missing("validated matrix row"))?;
+            let mut cells = Vec::new();
+            let mut by_status = BTreeMap::<char, Vec<Value>>::new();
+            let mut previous = BTreeMap::new();
+            for (c, (mark, (column, cg))) in marks.chars().zip(self.columns.members()).enumerate() {
+                let key = legend
                     .iter()
-                    .enumerate()
-                    .find(|(_, (key, _, _))| *key == mark)
-                    .ok_or(std::fmt::Error)?;
-                let edge = column_edge(*col_group);
-                if let Some(symbol) = symbol {
-                    write!(html, "<td data-rgm=\"{symbol}\"")?;
-                } else {
-                    write!(html, "<td data-rgm=\"{i}\"")?;
-                }
-                write!(html, "{edge} aria-labelledby=\"")?;
-                if let Some(g) = group {
-                    write!(html, "{scope}-rg{} ", g.index)?;
-                }
-                write!(html, "{scope}-r{r} ")?;
-                if let Some(g) = col_group {
-                    write!(html, "{scope}-cg{} ", g.index)?;
-                }
-                write!(html, "{scope}-c{c} {scope}-key-{mark}\"")?;
-                let refs = self.hints_for(row, column, mark).map(|hint| {
-                    hint.map(|value| {
+                    .find(|key| key["mark"] == mark.to_string())
+                    .ok_or_else(|| Error::missing("validated matrix mark"))?;
+                let refs: Vec<_> = self
+                    .hints_for(row, column, mark)
+                    .into_iter()
+                    .flatten()
+                    .map(|value| {
                         *numbers.entry(value).or_insert_with(|| {
-                            notes.push(value);
+                            notes.push(hint_html(value));
                             notes.len()
                         })
                     })
-                });
-                let mut ids = refs.iter().flatten();
-                if let Some(n) = ids.next() {
-                    write!(html, " aria-describedby=\"{scope}-n{n}")?;
-                    for n in ids {
-                        write!(html, " {scope}-n{n}")?;
-                    }
-                    html.push('"');
-                }
-                // Without the stylesheet, show the status itself instead of an empty cell.
-                if symbol.is_some() {
-                    write!(html, ">{meaning}</td>")?;
+                    .collect();
+                let rg_id = group
+                    .map(|g| format!("{scope}-rg{} ", g.index))
+                    .unwrap_or_default();
+                let cg_id = cg
+                    .map(|g| format!("{scope}-cg{} ", g.index))
+                    .unwrap_or_default();
+                let labels = format!("{rg_id}{scope}-r{r} {cg_id}{scope}-c{c} {scope}-key-{mark}");
+                let display = if self.symbols.is_empty() {
+                    &key["mark"]
                 } else {
-                    write!(html, ">{mark}</td>")?;
-                }
-                references.push(refs);
+                    &key["meaning"]
+                };
+                cells.push(json!({"symbol":key["symbol"], "display":display,"labels":labels,"edge":edge(cg),"refs":refs}));
+                let heading = cg
+                    .filter(|g| previous.insert(mark, g.index) != Some(g.index))
+                    .map(|g| attribute(g.name));
+                by_status.entry(mark).or_default().push(json!({
+                    "name":self.columns.heading(column), "group":heading, "refs":refs
+                }));
             }
-            html.push_str("</tr>");
-            for (mark, _, meaning) in &legend {
-                let mut first = true;
-                let mut previous = None;
-                for (_, ((heading, group), refs)) in cells
-                    .chars()
-                    .zip(headings.iter().zip(&references))
-                    .filter(|(cell, _)| cell == mark)
-                {
-                    if first {
-                        write!(text, "<dd>{meaning}: ")?;
-                        first = false;
-                    } else if previous != group.map(|g| g.index) {
-                        text.push_str("; ");
-                    } else {
-                        text.push_str(", ");
-                    }
-                    if let Some(g) = group.filter(|g| previous != Some(g.index)) {
-                        write!(text, "<b>{}:</b> ", attribute(g.name))?;
-                        previous = Some(g.index);
-                    }
-                    text.push_str(heading);
-                    let mut numbers = refs.iter().flatten();
-                    if let Some(n) = numbers.next() {
-                        write!(text, " [{n}")?;
-                        for n in numbers {
-                            write!(text, ", {n}")?;
-                        }
-                        text.push(']');
-                    }
-                }
-                if !first {
-                    text.push_str("</dd>");
-                }
-            }
+            let statuses: Vec<_> = self
+                .legend
+                .iter()
+                .filter_map(|(mark, meaning)| {
+                    by_status
+                        .remove(mark)
+                        .map(|items| json!({"meaning":attribute(meaning),"items":items}))
+                })
+                .collect();
+            rows.push(json!({"name":self.rows.heading(row), "edge":edge(group),
+                "group":group.map(|g|json!({"first":g.first, "index":g.index, "name":attribute(g.name), "size":g.size})),
+                "cells": cells, "statuses":statuses}));
         }
-        html.push_str("</tbody></table></div>");
-        html.push_str(&text);
-        html.push_str("</dl>");
-        if !notes.is_empty() {
-            html.push_str("<ol class=\"rgm-notes\">");
-            for (n, note) in (1..).zip(notes) {
-                write!(html, "<li id=\"{scope}-n{n}\">{}</li>", hint_html(note))?;
-            }
-            html.push_str("</ol>");
-        }
-        html.push_str("</div></figure>\n");
-        Ok(html)
+        let context = json!({"scope":scope, "title":attribute(&self.title),"symbolic":!self.symbols.is_empty(),
+            "width":if self.rows.groups.is_empty(){1}else{2},"row_label":attribute(&self.rows.label),
+            "column_label":attribute(&self.columns.label),"legend":legend,
+            "columns":columns,"groups":groups,"rows":rows,"notes":notes});
+        super::render_partial(
+            "matrix.html",
+            include_bytes!("templates/matrix.html"),
+            &super::encode(&context)?,
+            limits,
+        )
     }
 }
 
@@ -520,10 +419,7 @@ pub(super) fn fragment(
     if !layout {
         return Ok(Vec::new());
     }
-    matrix
-        .render(scope)
-        .map(String::into_bytes)
-        .map_err(|std::fmt::Error| Error::missing("validated matrix cell or legend entry"))
+    matrix.render(scope, limits)
 }
 
 #[cfg(test)]
@@ -744,12 +640,12 @@ mod tests {
         let maximum = data(24, 8, &"é".repeat(32));
         let html = String::from_utf8(fragment(&maximum, "test", &limits, true)?)?;
         assert_eq!(html.matches("<td ").count(), 24 * 24);
-        let mut grouped: serde_json::Value = serde_json::from_str(&maximum)?;
+        let mut grouped: Value = serde_json::from_str(&maximum)?;
         let groups: Vec<_> = (0..24).map(|i| (format!("Group {i}"), 1)).collect();
         for axis in ["rows", "columns"] {
             grouped
                 .get_mut(axis)
-                .and_then(serde_json::Value::as_object_mut)
+                .and_then(Value::as_object_mut)
                 .ok_or("missing test axis")?
                 .insert("groups".into(), serde_json::json!(groups));
         }
@@ -779,11 +675,7 @@ mod tests {
 
     #[test]
     fn convert_matrix_covers_the_cli_population() -> Result<(), Box<dyn std::error::Error>> {
-        let source = include_str!("../../../docs/convert.md")
-            .split_once("```regen-matrix\n")
-            .and_then(|(_, tail)| tail.split_once("\n```"))
-            .ok_or("missing Convert matrix")?
-            .0;
+        let source = include_str!("../../../docs/data/format-matrix.json");
         let matrix = Matrix::parse(source, &Limits::bounded())?;
         for (mark, symbol, meaning) in [
             ('D', "right", "Direct"),
@@ -829,6 +721,7 @@ mod tests {
             for (column, mark) in matrix.columns.items.iter().zip(cells.chars()) {
                 let (from, to) = (row.as_str(), column.as_str());
                 let supported = actual.contains(&(from, to));
+                let needs_config = (from, to) == ("reqif", "toml");
                 let via_note = matrix
                     .hints
                     .get(row)
@@ -842,7 +735,10 @@ mod tests {
                     let formats = [from, to]
                         .into_iter()
                         .chain(via_note.into_iter().flat_map(|via| via.split(',')));
-                    for feature in formats.filter_map(|name| optional.get(name).copied()) {
+                    let features = formats
+                        .filter_map(|name| optional.get(name).copied())
+                        .chain(needs_config.then_some("rst"));
+                    for feature in features {
                         assert!(
                             hints
                                 .iter()
@@ -855,7 +751,7 @@ mod tests {
                 if !supported
                     && (format_cli::profile(from).is_err()
                         || format_cli::profile(to).is_err()
-                        || (from == "reqif" && to == "toml" && !cfg!(feature = "rst")))
+                        || (needs_config && !cfg!(feature = "rst")))
                 {
                     continue;
                 }

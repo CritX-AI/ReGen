@@ -110,7 +110,13 @@ fn qualified(graph: &Graph<'_>, mut i: usize, limits: &Limits) -> Result<String>
             names.push(name);
         }
         if len > limits.output_bytes {
-            return Err(Error::limit("qualified name"));
+            return Err(crate::source::exceeded(
+                "output_bytes",
+                "qualified name",
+                len,
+                limits.output_bytes,
+                regen_core::Quantity::Bytes,
+            ));
         }
         if let Some(p) = enclosing(graph, i)? {
             i = p;

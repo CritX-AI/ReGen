@@ -8,7 +8,7 @@ use regen_formats::{
     Profile,
     csv::{self, Document},
     jsonl, rules,
-    source::{RunPath, take_refusal},
+    source::RunPath,
 };
 use std::{
     fmt::Write as _,
@@ -106,7 +106,7 @@ fn evidence_output_admits_the_record_as_well_as_repeated_names() -> Test {
         .err()
         .ok_or("the retained output and record cannot fit beside the header")?;
     assert_eq!(error.code, "limit_exceeded");
-    let refusal = take_refusal().ok_or("missing memory refusal")?;
+    let refusal = regen_formats::source::Refusal::of(&error).ok_or("missing memory refusal")?;
     assert_eq!(
         (refusal.limit, refusal.allowed),
         ("memory_bytes", names_only)
@@ -678,7 +678,7 @@ fn collected_rows_are_limited_even_when_a_stream_sink_can_accept_them() -> Test 
         .err()
         .ok_or("collected four bytes")?;
     assert_eq!(error.disposition, Disposition::LimitExceeded);
-    let refusal = take_refusal().ok_or("missing output refusal")?;
+    let refusal = regen_formats::source::Refusal::of(&error).ok_or("missing output refusal")?;
     assert_eq!(
         (refusal.limit, refusal.observed, refusal.allowed),
         ("output_bytes", 4, 3)
@@ -706,8 +706,10 @@ fn json_lines_refuses_a_record_past_the_field_limit() -> Test {
     }
     row.push_str("}\n");
     for limits in [plain(), Limits::bounded()] {
-        assert!(jsonl::Document::parse(row.as_bytes(), &limits).is_err());
-        let refusal = take_refusal().ok_or("missing width refusal")?;
+        let error = jsonl::Document::parse(row.as_bytes(), &limits)
+            .err()
+            .ok_or("accepted excess width")?;
+        let refusal = regen_formats::source::Refusal::of(&error).ok_or("missing width refusal")?;
         assert_eq!(
             (refusal.limit, refusal.observed, refusal.allowed),
             ("fields_per_record", 4097, 4096)
@@ -749,7 +751,6 @@ fn hostile_rows_are_refused_by_their_named_limits_within_the_budget() -> Test {
         (regen_core::Error, Option<regen_formats::source::Refusal>),
         Box<dyn std::error::Error>,
     > {
-        let _ = take_refusal();
         let error = match source {
             Profile::Csv => csv::convert_stream(
                 input.as_slice(),
@@ -771,7 +772,8 @@ fn hostile_rows_are_refused_by_their_named_limits_within_the_budget() -> Test {
         .err()
         .ok_or("hostile input admitted")?;
         assert_eq!(error.disposition, Disposition::LimitExceeded, "{error:?}");
-        Ok((error, take_refusal()))
+        let charge = regen_formats::source::Refusal::of(&error);
+        Ok((error, charge))
     };
     // A record of a million fields: the header and a data row.
     let million = vec![b'x'; 1]
@@ -815,7 +817,6 @@ fn hostile_rows_are_refused_by_their_named_limits_within_the_budget() -> Test {
         ..Limits::bounded()
     });
     let huge = [b"{\"a\":\"".as_slice(), &vec![b'z'; 80 << 20], b"\"}\n"].concat();
-    let _ = take_refusal();
     let error = jsonl::convert_stream(
         huge.as_slice(),
         std::io::sink(),
@@ -827,7 +828,7 @@ fn hostile_rows_are_refused_by_their_named_limits_within_the_budget() -> Test {
     .err()
     .ok_or("huge record admitted")?;
     assert_eq!(error.disposition, Disposition::LimitExceeded);
-    let refusal = take_refusal().ok_or("no four-part refusal")?;
+    let refusal = regen_formats::source::Refusal::of(&error).ok_or("no four-part refusal")?;
     assert_eq!((refusal.limit, refusal.allowed), ("memory_bytes", 64 << 20));
     assert!(refusal.observed > 64 << 20 && refusal.observed < 128 << 20);
     // Nesting deeper than the depth limit in one record.
@@ -853,10 +854,14 @@ fn a_plain_parse_keeps_no_rows_and_reads_them_again_under_the_same_admission() -
     let doc = Document::parse(table.as_bytes(), &plain_small, &NeverCancel)?;
     let collected = doc.serialize(true, &plain_small, &NeverCancel);
     assert_eq!(
-        collected.err().map(|e| e.disposition),
+        collected.as_ref().err().map(|e| e.disposition),
         Some(Disposition::LimitExceeded)
     );
-    let storage = take_refusal().ok_or("missing retained input admission")?;
+    let storage = collected
+        .as_ref()
+        .err()
+        .and_then(regen_formats::source::Refusal::of)
+        .ok_or("missing retained input admission")?;
     assert_eq!(
         (storage.limit, storage.observed, storage.allowed),
         ("memory_bytes", table.len() as u64, small.memory_bytes)
@@ -1004,8 +1009,12 @@ fn collecting_lines_preserves_the_original_memory_and_scalar_limits() -> Test {
         memory_bytes: source.len() as u64,
         ..plain
     };
-    assert!(document.serialize(true, &full, &NeverCancel).is_err());
-    let refusal = take_refusal().ok_or("missing retained-input refusal")?;
+    let error = document
+        .serialize(true, &full, &NeverCancel)
+        .err()
+        .ok_or("accepted excess memory")?;
+    let refusal =
+        regen_formats::source::Refusal::of(&error).ok_or("missing retained-input refusal")?;
     assert_eq!(
         (refusal.limit, refusal.allowed),
         ("memory_bytes", full.memory_bytes)
@@ -1023,8 +1032,11 @@ fn retaining_a_json_lines_table_must_fit_the_budget() -> Test {
         ..Limits::bounded()
     });
     let document = jsonl::Document::parse(source.as_bytes(), &limits)?;
-    assert!(document.try_into_table().is_err());
-    let refusal = take_refusal().ok_or("missing table refusal")?;
+    let error = document
+        .try_into_table()
+        .err()
+        .ok_or("accepted excess memory")?;
+    let refusal = regen_formats::source::Refusal::of(&error).ok_or("missing table refusal")?;
     assert_eq!(
         (refusal.limit, refusal.allowed),
         ("memory_bytes", limits.memory_bytes)

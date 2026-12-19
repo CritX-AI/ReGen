@@ -16,7 +16,10 @@ mod worker;
 #[cfg(feature = "json")]
 pub use composition::with_registry;
 pub use worker::{RawCustodyObservation, RawInvocation, RawProcessObservation, RawProcessResult};
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 mod linux;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod macos;
@@ -25,7 +28,10 @@ mod windows;
 #[cfg(all(
     test,
     any(
-        all(target_os = "linux", target_arch = "x86_64"),
+        all(
+            target_os = "linux",
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        ),
         all(target_os = "macos", target_arch = "aarch64")
     )
 ))]
@@ -46,8 +52,13 @@ fn an_empty_worker_pipe_is_nonblocking() -> std::io::Result<()> {
 }
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub const TARGET: &str = "linux-x86_64";
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub const ISOLATION: &str = "linux-landlock-seccomp/2";
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+pub const TARGET: &str = "linux-aarch64";
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub const ISOLATION: &str = "linux-process-group-trusted/1";
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 pub const TARGET: &str = "macos-arm64";
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -57,29 +68,38 @@ pub const TARGET: &str = "windows-x86_64";
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const ISOLATION: &str = "windows-job-trusted/1";
 #[cfg(not(any(
-    all(target_os = "linux", target_arch = "x86_64"),
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
     all(target_os = "macos", target_arch = "aarch64"),
     all(target_os = "windows", target_arch = "x86_64")
 )))]
 pub const TARGET: &str = "unavailable";
 #[cfg(not(any(
-    all(target_os = "linux", target_arch = "x86_64"),
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
     all(target_os = "macos", target_arch = "aarch64"),
     all(target_os = "windows", target_arch = "x86_64")
 )))]
 pub const ISOLATION: &str = "unavailable";
-pub const ISOLATION_ENFORCED: bool = cfg!(any(
-    all(target_os = "linux", target_arch = "x86_64"),
-    all(target_os = "macos", target_arch = "aarch64")
-));
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub const ISOLATION_ENFORCED: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 pub const NATIVE_MEMORY_CONTROL: &str = "linux-rlimit-as-and-private-data/1";
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 pub const NATIVE_MEMORY_CONTROL: &str = "macos-rlimit-as/2";
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const NATIVE_MEMORY_CONTROL: &str = "windows-job-committed/1";
 #[cfg(not(any(
-    all(target_os = "linux", target_arch = "x86_64"),
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
     all(target_os = "macos", target_arch = "aarch64"),
     all(target_os = "windows", target_arch = "x86_64")
 )))]
@@ -90,7 +110,10 @@ pub const NATIVE_MEMORY_CONTROL: &str = "unavailable";
 pub const REGISTRATION_SCHEMA_BYTES: &[u8] =
     include_bytes!("executable/local-executable.schema.json");
 #[cfg(any(
-    all(target_os = "linux", target_arch = "x86_64"),
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
     all(target_os = "macos", target_arch = "aarch64"),
     all(target_os = "windows", target_arch = "x86_64")
 ))]
@@ -227,7 +250,7 @@ impl Registration {
         }
         if !matches!(
             (r.target.as_str(), r.address_space_bytes),
-            ("linux-x86_64", Some(1..=8_589_934_592))
+            ("linux-x86_64" | "linux-aarch64", Some(1..=8_589_934_592))
                 | ("macos-arm64", Some(1..=MACOS_MAX_ADDRESS_SPACE))
                 | ("windows-x86_64", None)
         ) {
@@ -466,7 +489,7 @@ pub struct ProcessObservation {
     pub isolation: &'static str,
     pub limitations: &'static str,
 }
-pub const LOAD_LIMITATION: &str = "Registered members are rehashed from opened regular files before launch; registered versus opened identities are separate observations, not proof of complete actual loaded bytes. Concurrent in-place writes and pre-exec/path/load replacement races remain; no hostile writer may access the runtime closure. Runtime directory names/stat metadata can be visible. Linux Landlock constrains file data/exec and grants read-only kernel-generated mapping metadata for the launched root process only, for native stack discovery; this dynamic metadata is not a hashed artifact input. Other process maps, process memory and general proc access are not granted. Seccomp denies network/group/namespace escape; clone3 stays denied with ENOSYS while legacy clone rejects namespace flags. Linux uses the exact registered per-process RLIMIT_AS and selected Limits.memory_bytes as RLIMIT_DATA, a private writable data limit, not a total/shared/file-mapping/aggregate RSS bound. macOS ARM64 sets per-process RLIMIT_AS to address_space_bytes plus 385 GiB of fixed GPU and commpage reservations. The dyld shared region and allocator reservations count against the registered budget; no separate private-data cap. Seatbelt executes only registered executables and interpreters, maps those and runtime libraries as code, and permits reads of other registered members. The system loader and shared cache are trusted OS inputs outside the inventory. The loader can open the root directory itself, exposing its entry names, not recursive file access. It denies network access and fork. Kernel enforcement and dynamic-loader compatibility require actual native qualification. Windows requires null address space and retains Job committed-memory/user-CPU limits and descendant containment, but the trusted profile does NOT restrict ambient filesystem/network/import search and cannot qualify enforced pinned-load/input isolation. Selected memory metadata is not memory usage, RSS proof or proof of installation after a launch failure. Per-process CPU limits are not aggregate CPU. No clock/random determinism, semantic purity or whole-release qualification is inferred.";
+pub const LOAD_LIMITATION: &str = "Registered members are rehashed from opened regular files before launch; registered versus opened identities are separate observations, not proof of complete actual loaded bytes. Concurrent in-place writes and pre-exec/path/load replacement races remain; no hostile writer may access the runtime closure. Runtime directory names/stat metadata can be visible. Linux supervises a trusted process with a cleared environment, a dedicated process group, deadlines and bounded pipes. Filesystem, network and inherited descriptor access are unrestricted. Cleanup covers descendants that remain in the group. Linux uses the exact registered per-process RLIMIT_AS and selected Limits.memory_bytes as RLIMIT_DATA, a private writable data limit, not a total/shared/file-mapping/aggregate RSS bound. macOS ARM64 sets per-process RLIMIT_AS to address_space_bytes plus 385 GiB of fixed GPU and commpage reservations. The dyld shared region and allocator reservations count against the registered budget; no separate private-data cap. Seatbelt executes only registered executables and interpreters, maps those and runtime libraries as code, and permits reads of other registered members. The system loader and shared cache are trusted OS inputs outside the inventory. The loader can open the root directory itself, exposing its entry names, not recursive file access. It denies network access and fork. Kernel enforcement and dynamic-loader compatibility require actual native qualification. Windows requires null address space and retains Job committed-memory/user-CPU limits and descendant containment, but the trusted profile does NOT restrict ambient filesystem/network/import search and cannot qualify enforced pinned-load/input isolation. Selected memory metadata is not memory usage, RSS proof or proof of installation after a launch failure. Per-process CPU limits are not aggregate CPU. No clock/random determinism, semantic purity or whole-release qualification is inferred.";
 
 pub struct ExecutableProvider<'a> {
     descriptor: &'a AdapterDescriptor<'a>,
@@ -690,7 +713,10 @@ impl<'a> ExecutableProvider<'a> {
         // An attempt refused before launch cannot expose prior native custody.
         self.clear_observations();
         #[cfg(any(
-            all(target_os = "linux", target_arch = "x86_64"),
+            all(
+                target_os = "linux",
+                any(target_arch = "x86_64", target_arch = "aarch64")
+            ),
             all(target_os = "macos", target_arch = "aarch64"),
             all(target_os = "windows", target_arch = "x86_64")
         ))]
@@ -698,7 +724,10 @@ impl<'a> ExecutableProvider<'a> {
             transport::invoke(self, context, sink)
         }
         #[cfg(not(any(
-            all(target_os = "linux", target_arch = "x86_64"),
+            all(
+                target_os = "linux",
+                any(target_arch = "x86_64", target_arch = "aarch64")
+            ),
             all(target_os = "macos", target_arch = "aarch64"),
             all(target_os = "windows", target_arch = "x86_64")
         )))]

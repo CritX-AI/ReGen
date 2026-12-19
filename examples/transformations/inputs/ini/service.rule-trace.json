@@ -1,6 +1,6 @@
 {
- "format": "regen.rule-trace/1",
- "table_sha256": "595f8cad6b6fbb17e767e2f51fa1640cc67ed296c051021913c6869437b9777e",
+ "format": "regen.rule-trace/2",
+ "table_sha256": "6fbd3a88a1f49024788d5c615022155fc8eebc3b732675fda442ea53cea4e5d3",
  "supplied_by": "examples/transformations/candidate/ini_to_json.py",
  "claims": [
   {

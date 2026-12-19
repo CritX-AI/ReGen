@@ -18,7 +18,7 @@ For [RG-AoU-2](#ID-RG-AoU-2), review the sources, templates, configuration and a
 - HTML templates preserve authored markup and escape ordinary substituted text. ReGen refuses substitutions inside scripts or styles. Attribute substitutions require approved quoted attributes and safe addresses. A site’s [explicit trust setting](agents/cli.md#render-and-site) can let `safe` bypass escaping. See [Rendering standalone reports](report.md) and [Build a site from template and contents](site.md).
 - Non-HTML templates escape only what the template requests. Exact copies preserve scripts and SVG as supplied.
 - [CommonMark-to-HTML conversion](convert.md) passes raw HTML and link destinations through. XML and XHTML escape text and attribute values but preserve elements. ReqIF can carry XHTML and tool extensions.
-- The [Markdown guide builder](documentation.md#publish) omits authored HTML comments and displays other raw HTML as escaped text.
+- The [Markdown guide builder](documentation.md#publish) renders balanced, attribute-free `details` blocks with plain-text summaries. It omits HTML comments and escapes other raw HTML.
 
 ## You control the host and working roots
 

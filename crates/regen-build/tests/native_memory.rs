@@ -2,7 +2,10 @@
 #![cfg(all(
     feature = "executable",
     any(
-        all(target_os = "linux", target_arch = "x86_64"),
+        all(
+            target_os = "linux",
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        ),
         all(target_os = "macos", target_arch = "aarch64"),
         all(target_os = "windows", target_arch = "x86_64")
     )
@@ -99,6 +102,7 @@ fn legacy_records_and_unavailable_selectors_never_downgrade() {
     value["format"] = json!("regen.local-executable/2");
     for isolation in [
         "linux-landlock-seccomp/1",
+        "linux-landlock-seccomp/2",
         "macos-seatbelt/1",
         "macos-seatbelt/2",
         "macos-seatbelt/3",

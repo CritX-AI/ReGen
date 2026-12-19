@@ -273,7 +273,7 @@ fn exact_files_are_installed_with_exactly_their_bytes_at_their_place() {
 }
 
 #[test]
-fn content_addresses_name_the_asset_group_by_its_bytes() {
+fn content_addresses_name_the_asset_group_by_its_bytes() -> Result<(), Box<dyn std::error::Error>> {
     let dir = Directory::new("addresses");
     site(&dir, 2048, r#""asset_addresses":"content","#);
     let first = success(&dir.run(&[]));
@@ -290,12 +290,19 @@ fn content_addresses_name_the_asset_group_by_its_bytes() {
     };
     let named = path(&first);
     assert!(named.starts_with("assets/") && named.len() == "assets//style.css".len() + 64);
-    let page = String::from_utf8_lossy(&dir.read("public/index.html")).into_owned();
-    // Template values are escaped for HTML: `/` is written `&#x2F;`.
-    assert!(
-        page.contains(&format!("&#x2F;{}", named.replace('/', "&#x2F;"))),
-        "{page}"
-    );
+    let check_link = |expected: &str, css: &[u8]| -> Result<String, Box<dyn std::error::Error>> {
+        let page = String::from_utf8(dir.read("public/index.html"))?;
+        let (_, link) = page
+            .split_once(r#"<link rel="stylesheet" href=""#)
+            .ok_or("missing stylesheet link")?;
+        let (href, _) = link.split_once('"').ok_or("unterminated stylesheet URL")?;
+        // Decode the template's escaped slashes before resolving the root-relative URL.
+        let href = href.replace("&#x2F;", "/");
+        assert_eq!(href, format!("/{expected}"));
+        assert_eq!(dir.read(&format!("public{href}")), css);
+        Ok(page)
+    };
+    check_link(&named, b"body{color:#000}")?;
     // A prose edit keeps the group's name; a changed asset renames the group.
     dir.write("home.json", br#"{"title":"Prose","description":"A page"}"#);
     assert_eq!(path(&success(&dir.run(&[]))), named);
@@ -303,7 +310,11 @@ fn content_addresses_name_the_asset_group_by_its_bytes() {
     let renamed = path(&success(&dir.run(&[])));
     assert_ne!(renamed, named);
     assert!(!dir.0.join("public").join(&named).exists());
-    assert_eq!(dir.read(&format!("public/{renamed}")), b"body{color:#123}");
+    let rebuilt = check_link(&renamed, b"body{color:#123}")?;
+    let old_digest = named.split('/').nth(1).ok_or("missing asset digest")?;
+    assert_eq!(old_digest.len(), 64);
+    assert!(!rebuilt.contains(old_digest), "{rebuilt}");
+    Ok(())
 }
 
 #[test]
@@ -380,11 +391,10 @@ fn content_addresses_and_rebuilds_use_the_checked_asset_bytes()
     );
     let second = success(&dir.run(&[]));
     for language in ["css", "js"] {
-        // Without a Linux inventory witness, the unchanged mapped script is
-        // reprocessed even though its installed bytes can still be kept.
-        let processed = u64::from(language == "js" && !cfg!(target_os = "linux"));
+        // The matching inventory also lets every platform reuse the mapped
+        // script's unchanged result without running the processor again.
         for (field, expected) in [
-            ("processed", processed),
+            ("processed", 0),
             ("derived_created", 0),
             ("derived_reused", 1),
         ] {

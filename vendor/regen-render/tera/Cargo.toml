@@ -13,7 +13,7 @@
 edition = "2018"
 rust-version = "1.98.1"
 name = "regen-vendor-tera"
-version = "1.20.1-regen.3"
+version = "1.20.1-regen.4"
 authors = ["Vincent Prouillet <hello@prouilletvincent.com>"]
 build = false
 include = [

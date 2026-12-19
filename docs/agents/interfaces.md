@@ -5,13 +5,15 @@
 
 Use the [operation table](#operations) to find the command and tool for a task. To compare their records, give both interfaces the same bytes, artifact names, parameters and view.
 
-[`crates/regen-cli/tests/skills.rs`](../../crates/regen-cli/tests/skills.rs) runs every example in [Examples, both ways](#examples-both-ways) through the command and through the server, and holds the table of operations to the capability record.
+[`crates/regen-cli/tests/in_process/skills.rs`](../../crates/regen-cli/tests/in_process/skills.rs) (`cargo test --locked --offline -p regen-cli --bin regen -- testing::skills`) runs every example in [Examples, both ways](#examples-both-ways) through the command and through the server, and holds the table of operations to the capability record; [`crates/regen-cli/tests/skills.rs`](../../crates/regen-cli/tests/skills.rs) checks the published format feature table against the built binary.
 
 ## One operation, three ways in
 
 A command calls a function of `regen` from a shell. Where an MCP tool exists, `regen mcp` exposes that same function to an agent host. A skill tells the agent which operations to call, in what order and how to interpret the result.
 
-For the same request, the record a command prints or installs matches the tool's `structuredContent` byte for byte. `content[0].text` holds the same bytes. A refusal matches the failure document the command prints with `--json`. [`crates/regen-cli/tests/mcp_parity.rs`](../../crates/regen-cli/tests/mcp_parity.rs) compares each view with supplied bytes and with a root.
+For the same request and record format, the record a command prints or installs matches the tool's `structuredContent` byte for byte. After installation, `regen convert --json` and `regen normalize --json` print a [receipt](../../crates/regen-cli/contracts/conversion-receipt.schema.json) (`regen.conversion-receipt/2`): `inventory` and `installation` are present at all evidence levels (including `none`), whereas `evaluation` (containing `evaluation.closure`) and `evidence.companion` appear only at `summary` and `complete`. The full `regen_convert` response (`regen.conversion/2`) includes the converted bytes inline; compare output digests across these formats, and check command-specific schemas in [Operations](#operations) and the [CLI contract](cli.md#output-channels) for other operations.
+
+The tool repeats `structuredContent` in `content[0].text`. A refusal matches the failure document the command prints with `--json`. [`crates/regen-cli/tests/in_process/mcp_parity.rs`](../../crates/regen-cli/tests/in_process/mcp_parity.rs) (`cargo test --locked --offline -p regen-cli --bin regen -- testing::mcp`) compares each view with supplied bytes and with a root; [`crates/regen-cli/tests/mcp_parity.rs`](../../crates/regen-cli/tests/mcp_parity.rs) compares the stdio transports on malformed input.
 
 ### Choose
 
@@ -27,13 +29,13 @@ Use the tool when the server has a root or the bytes are small enough to supply 
 
 `regen capabilities` and `regen_capabilities` return the same `regen.capabilities/2` record. It identifies the version, executable digest (`package_sha256`), compiled features, readable formats, checked conversions with their inverses and rule tables, limits, protocol revisions and operations. Help text, server instructions and tool names come from the same tables.
 
-The table follows the order of `regen capabilities`. Check `available: false` and `requires` for features missing from your build, such as `regen.graph` and `regen.executable` in the default build. The class tells you what to expect: `examine` returns a record, `produce` also returns new bytes, `write` installs files for a person, and `human` needs a key or authorization at a terminal and is never a tool.
+The table follows the order of `regen capabilities`. Check `available: false` and `requires` for features missing from your build, such as `regen.executable` in the default build. The class tells you what to expect: `examine` returns a record, `produce` also returns new bytes, `write` installs files for a person, and `human` needs a key or authorization at a terminal and is never a tool.
 
 | Operation | Class | Command | Tool | Records |
 | --- | --- | --- | --- | --- |
 | `regen.capabilities` | examine | `regen capabilities` | `regen_capabilities` | `regen.capabilities/2` |
-| `regen.convert` | produce | `regen convert` | `regen_convert` | `regen.conversion/2` |
-| `regen.normalize` | produce | `regen normalize` | `regen_convert` | `regen.conversion/2` |
+| `regen.convert` | produce | `regen convert` | `regen_convert` | `regen.conversion-receipt/2`, `regen.conversion/2` |
+| `regen.normalize` | produce | `regen normalize` | `regen_convert` | `regen.conversion-receipt/2`, `regen.conversion/2` |
 | `regen.rules` | examine | `regen rules` | `regen_rules` | `regen.rule-tables/1` |
 | `regen.model` | examine | `regen model` | `regen_model` | `regen.format-model-check/1` |
 | `regen.measure` | examine | `regen measure` | `regen_measure` | `regen.transformation-metrics/2`, `regen.mcp-measure/1` |
@@ -88,7 +90,7 @@ The view and any encoded companion share `max_result_bytes` (normally 32,768 byt
 | The command | The tool | Means |
 | --- | --- | --- |
 | Exit 0 | `isError: false` | A record |
-| Exit 2 to 8 | `isError: true` | A refusal, or a record whose command exits 2: a rule table whose rules conflict, an element list its model does not fit (`accepted: false`) |
+| Exit 2 to 8 | `isError: true` | A refusal, a failed rule or model check (exit 2, `accepted: false`), or a failed case expectation (exit 4). A failed expectation still returns the measurement set. |
 | Arguments the command never sees | `invalid_arguments` or `argument_limit`, with `where` (a pointer and the keyword) | The arguments do not fit the tool's input schema |
 
 Read `disposition`, `transformation: not_accepted` and `installation: not_attempted` first. Each entry in `diagnostics[]` gives `code`, `severity`, `phase`, `message` and `spans[]` with `artifact_id`, `sha256`, `start` and `end`. Check `provider_diagnostics[]` if an adapter refused and `metrics` if a measurement stopped. Automate against codes and spans. Messages escape control characters and fit in 400 characters, but may quote sensitive input.
@@ -109,12 +111,12 @@ For a result over `max_result_bytes`, expect `select_less` for selectable views.
 
 ## Skills
 
-Five portable skills ship in `skills/`. Each names every operation it uses with its command and its tool, and `crates/regen-cli/tests/skills.rs` checks the Interfaces tables against the capability record and runs the feature-selected examples in each skill’s `examples/commands.json` and `examples/calls.json`. Operations without a runnable example give a reason.
+Five portable skills ship in `skills/`. Each names every operation it uses with its command and its tool, and [`crates/regen-cli/tests/in_process/skills.rs`](../../crates/regen-cli/tests/in_process/skills.rs) checks the Interfaces tables against the capability record and runs the feature-selected examples in each skill’s `examples/commands.json` and `examples/calls.json`. Operations without a runnable example give a reason.
 
 | Skill | Loads for | Hands over to |
 | --- | --- | --- |
 | [`regen-convert`](../../skills/regen-convert/SKILL.md) | Converting, normalizing, measuring and tracing documents; what a conversion loses; a requirement across formats | `regen-adapter-engineering` for a conversion this build lacks; `regen-transformation-verification` before a record becomes evidence |
-| [`regen-diagrams`](../../skills/regen-diagrams/SKILL.md) | Drawing native diagrams, exchanging Mermaid and PlantUML, tracing GSN cases or using Diagram Studio | `regen-documentation` to embed the drawing in a guide |
+| [`regen-diagrams`](../../skills/regen-diagrams/SKILL.md) | Drawing native diagrams, exchanging Mermaid and PlantUML, and tracing GSN cases | `regen-documentation` to embed the drawing in a guide |
 | [`regen-documentation`](../../skills/regen-documentation/SKILL.md) | Building sites, reports and Markdown guides or opening sources through the browser and editor extensions | `regen-convert` for page data; `regen-diagrams` for diagram sources |
 | [`regen-adapter-engineering`](../../skills/regen-adapter-engineering/SKILL.md) | Implementing or reviewing a provider or adapter, and its measured loop | `regen-transformation-verification` |
 | [`regen-transformation-verification`](../../skills/regen-transformation-verification/SKILL.md) | Verifying a transformation, coverage, loss, round trip or consumer against independent expectations | The reviewer who will use the verified record |
@@ -125,13 +127,13 @@ Five portable skills ship in `skills/`. Each names every operation it uses with 
 - **The adapter loop.** Declare a model and rule table, freeze the cases, run the candidate outside ReGen, then use `measure --cases` and trace one case. A registered root lets you supply paths instead of resending the bytes. See [MCP server and adapter loop](mcp.md#the-development-loop).
 - **A guide, site or report.** Use `init` for site and report starters, `run` for projects and `docs-dev` for live guides. For source navigation, pair a complete build with the [extensions](../edit-from-browser.md). Skill `regen-documentation`.
 - **A diagram or assurance case.** Use `diagram` for rendering and source exchange or `gsn` for linked case originals. Both write local files. Skill `regen-diagrams`.
-- **A requirement across formats.** With the features `reqif` and `rst`, `regen trace --steps STEPS.json` follows every element through a chain of conversions, and `--select address:PREFIX` follows one requirement: [the chain](../../skills/regen-convert/references/chain.md).
+- **A requirement across formats.** Using the default build (which includes `reqif` and `rst`), `regen trace --steps STEPS.json` follows every element through a chain of conversions, and `--select address:PREFIX` follows one requirement: [the chain](../../skills/regen-convert/references/chain.md).
 
 ## Evidence boundary
 
 Cite the operation, record format and digest, each input by ID and digest, and the build (`version`, `package_sha256`) from the summary's `cite`. The tool reports the digest of the file the command installs. To use that file as evidence, bind its digest and length in a manifest for another tool to examine.
 
-A metric counts over a named denominator with a basis, scope and checker. It is a development signal for the measured bytes, never qualification, Domain Acceptance or permission to publish ([what a metric establishes](metrics.md#what-a-metric-establishes)).
+A metric counts over a named denominator with a basis, scope, and checker; see [what a metric establishes](metrics.md#what-a-metric-establishes) and [Evidence and authority](evidence.md) for interpretation boundaries.
 
 ## Register the server
 

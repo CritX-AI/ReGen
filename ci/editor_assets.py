@@ -13,14 +13,14 @@ import tempfile
 from zipfile import ZipFile
 
 SOURCE = Path(__file__).resolve().parents[1] / 'extensions/regen-inspector'
-VSIX = 'critx.regen-2.1.2.vsix'
-CHROMIUM = 'regen-dev-inspector-chromium-2.1.0.zip'
-XPI = 'regen-dev-inspector-firefox-2.1.0.xpi'
+VSIX = 'critx.regen-2.1.3.vsix'
+CHROMIUM = 'regen-dev-inspector-chromium-2.1.3.zip'
+XPI = 'regen-dev-inspector-firefox-2.1.3.xpi'
 ASSETS = (VSIX, CHROMIUM, XPI)
 UNSIGNED = Path(XPI).with_suffix('.zip').name
 # The submission and the exact signed return are independent, immutable inputs.
-UNSIGNED_SHA256 = '056bf9d0ae0d6ed9422063eccce74607fce4a5bfcf19c1cefacea6292c545f6f'
-XPI_SHA256 = '6918839636e1374772f629f70e529626469f3706dbb565b4bdbe9fb83e1ce3a0'
+UNSIGNED_SHA256 = 'a3b90681a9c1df1ef1fd3879cc862ac6668cf3d39206d48f1c9bcff30af62152'
+XPI_SHA256 = '4b3e1d4eefac21f6be76cd32cdf44e91ae22be0ddde22cb92256d8bab0e4915e'
 
 
 def require_file(path, digest=None):
@@ -32,14 +32,20 @@ def require_file(path, digest=None):
                 raise ValueError(f'{path.name}: SHA-256 differs from the reviewed Firefox package')
 
 
+def signed_digest():
+    if not XPI_SHA256:
+        raise ValueError(f'{XPI}: pin the SHA-256 of the signed Mozilla return before staging')
+    return XPI_SHA256
+
+
 def verify(directory: Path) -> None:
     for name in ASSETS:
-        require_file(directory / name, XPI_SHA256 if name == XPI else None)
+        require_file(directory / name, signed_digest() if name == XPI else None)
 
 
 def check_payload(unsigned, signed):
     require_file(unsigned, UNSIGNED_SHA256)
-    require_file(signed, XPI_SHA256)
+    require_file(signed, signed_digest())
     with ZipFile(unsigned) as submitted, ZipFile(signed) as returned:
         payload = sorted(n for n in returned.namelist() if not n.startswith('META-INF/'))
         if payload != sorted(submitted.namelist()):
@@ -57,7 +63,10 @@ def build(work, *, fetch=False, test=False):
     # crates.io patch overlay or write inside the checkout used for sealing.
     source = work / 'source'
     shutil.copytree(SOURCE, source, ignore=shutil.ignore_patterns('target', 'dist', '__pycache__'))
-    env = dict(os.environ, CARGO_TARGET_DIR=str(work / 'target'))
+    target = work / 'target'
+    if test and os.environ.get('CARGO_TARGET_DIR'):
+        target = Path(os.environ['CARGO_TARGET_DIR']).resolve()
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target))
     env.pop('CARGO_BUILD_BUILD_DIR', None)
     packages = work / 'packages'
     if fetch:
@@ -66,11 +75,14 @@ def build(work, *, fetch=False, test=False):
         subprocess.run(['cargo', 'test', '--locked', '--offline'], cwd=source, env=env, check=True)
     subprocess.run([sys.executable, '-B', 'package.py', packages], cwd=source, env=env, check=True)
     require_file(packages / UNSIGNED, UNSIGNED_SHA256)
+    with ZipFile(packages / UNSIGNED) as archive:
+        firefox = json.loads(archive.read('manifest.json'))
     with ZipFile(packages / VSIX) as editor, ZipFile(packages / CHROMIUM) as chrome:
         extension = json.loads(editor.read('extension/package.json'))
         browser = json.loads(chrome.read('manifest.json'))
         if (f"{extension['publisher']}.{extension['name']}-{extension['version']}.vsix" != VSIX or
-                f"regen-dev-inspector-chromium-{browser['version']}.zip" != CHROMIUM):
+                f"regen-dev-inspector-chromium-{browser['version']}.zip" != CHROMIUM or
+                f"regen-dev-inspector-firefox-{firefox['version']}.zip" != UNSIGNED):
             raise ValueError('Extension identity differs from its release filename')
         if test:
             editor.extractall(work / 'installed')
@@ -81,7 +93,7 @@ def build(work, *, fetch=False, test=False):
 
 def stage(directory: Path, signed_xpi: Path) -> None:
     """Only the two built packages and the unmodified signed XPI go into the seal."""
-    require_file(signed_xpi, XPI_SHA256)
+    require_file(signed_xpi, signed_digest())
     with tempfile.TemporaryDirectory() as temp:
         packages = build(Path(temp))
         check_payload(packages / UNSIGNED, signed_xpi)

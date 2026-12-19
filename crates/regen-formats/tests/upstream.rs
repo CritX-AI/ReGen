@@ -5,7 +5,7 @@
 //! here reads materialized upstream files, so each is ignored by default and is
 //! reported as not run. `python3 scripts/materialize_upstream.py` writes the
 //! pinned material to `.regen-upstream/` (or `REGEN_UPSTREAM_DIR`); the suites
-//! then run with `-- --ignored --skip yaml_held_upstream_oracles_strict`.
+//! then run with `-- --ignored`.
 #![cfg(feature = "json")]
 mod common;
 use regen_core::{
@@ -271,6 +271,30 @@ fn yaml_case_mismatch(
         let actual = doc
             .to_json_checked(limits, &NeverCancel)
             .map_err(|e| e.to_string())?;
+        // The extra trip must return the direct writer’s ordered JSON, including number lexemes.
+        let json =
+            regen_formats::json::Document::parse(&actual, limits).map_err(|e| e.to_string())?;
+        let yaml = regen_formats::yaml::from_json_checked(&json, limits, &NeverCancel)
+            .map_err(|e| e.to_string())?;
+        let composed = regen_formats::yaml::Document::parse(&yaml, limits)
+            .and_then(|doc| doc.to_json_checked(limits, &NeverCancel))
+            .map_err(|e| e.to_string())?;
+        if composed != actual {
+            return Err("JSON through YAML differs from the direct YAML-to-JSON output".into());
+        }
+        let physical_eof: Option<&[u8]> = match case.id.as_str() {
+            "yaml-test-suite/JEF9/02" => Some(br#"[""]"#),
+            "yaml-test-suite/L24T/01" => Some(br#"{"foo":"x\n "}"#),
+            _ => None,
+        };
+        if let Some(pinned) = physical_eof
+            && actual != pinned
+        {
+            return Err(format!(
+                "physical EOF output changed: {}",
+                String::from_utf8_lossy(&actual)
+            ));
+        }
         // Values are authored upstream; the candidate never writes an oracle.
         if !regen_formats::compare(
             Profile::Json,
@@ -287,19 +311,6 @@ fn yaml_case_mismatch(
                 String::from_utf8_lossy(&actual),
                 String::from_utf8_lossy(&expected_bytes)
             )));
-        }
-        // The extra trip must return the direct writer’s ordered JSON, including number lexemes.
-        let json =
-            regen_formats::json::Document::parse(&actual, limits).map_err(|e| e.to_string())?;
-        let yaml = regen_formats::yaml::from_json_checked(&json, limits, &NeverCancel)
-            .map_err(|e| e.to_string())?;
-        let composed = regen_formats::yaml::Document::parse(&yaml, limits)
-            .and_then(|doc| doc.to_json_checked(limits, &NeverCancel))
-            .map_err(|e| e.to_string())?;
-        if composed != actual {
-            return Ok(Some(
-                "JSON through YAML differs from the direct YAML-to-JSON output".into(),
-            ));
         }
     }
     Ok(None)
@@ -425,7 +436,7 @@ fn yaml_test_suite_selected_core_profile() -> regen_core::Result<()> {
             }
         }
         let conflict = yaml_oracle_conflict(case).expect("invalid held-oracle metadata");
-        // All402 execute admission; every completed case, including held
+        // All 402 execute admission; every completed case, including held
         // conflicts, also executes independent upstream value comparison.
         match yaml_case_mismatch(case, &read(&case.input), &limits) {
             Ok(None) if conflict.is_none() => matched += 1,
@@ -460,7 +471,7 @@ fn yaml_test_suite_selected_core_profile() -> regen_core::Result<()> {
 
 #[cfg(feature = "yaml")]
 #[test]
-#[ignore = "Strict comparison of the two held upstream EOF oracles; run deliberately when resolving specification versus fixture semantics; needs python3 scripts/materialize_upstream.py --suite yaml"]
+#[ignore = "Strict comparison of both physical EOF values and upstream differences; needs python3 scripts/materialize_upstream.py --suite yaml"]
 fn yaml_held_upstream_oracles_strict() {
     let manifest = manifest("yaml");
     let limits = Limits::bounded();
@@ -469,8 +480,8 @@ fn yaml_held_upstream_oracles_strict() {
         let case = manifest.cases.iter().find(|case| case.id == id).unwrap();
         assert!(yaml_oracle_conflict(case).unwrap().is_some());
         match yaml_case_mismatch(case, &read(&case.input), &limits) {
-            Ok(None) => (),
-            Ok(Some(mismatch)) => failures.push(format!("{id}: {mismatch}")),
+            Ok(Some(_)) => (),
+            Ok(None) => failures.push(format!("{id}: expected a difference from upstream")),
             Err(error) => failures.push(format!("{id}: {error}")),
         }
     }

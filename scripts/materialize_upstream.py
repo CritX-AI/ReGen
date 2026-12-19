@@ -45,7 +45,6 @@ PIN_FILES = (
     "crates/regen-formats/tests/upstream/sources.json",
     "crates/regen-formats/tests/upstream-requirements/sources.json",
     "crates/regen-render/tests/upstream/sources.json",
-    "extensions/regen-assets/conformance/tests/upstream/sources.json",
 )
 # Unmodified registry archives behind the vendored forks; each manifest pins
 # the registry download URL, size and SHA-256 of its packages.

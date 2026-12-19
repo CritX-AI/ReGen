@@ -14,6 +14,23 @@ pub struct Expectation {
     pub completed: bool,
     pub code: Option<String>,
 }
+impl Expectation {
+    /// Match the measured disposition and, for a refusal, its optional diagnostic code.
+    #[must_use]
+    pub fn matches(&self, member: &MemberInput) -> bool {
+        match member.record.disposition.as_str() {
+            "completed" => self.completed,
+            "unsupported" => {
+                !self.completed
+                    && self
+                        .code
+                        .as_ref()
+                        .is_none_or(|code| member.code.as_ref() == Some(code))
+            }
+            _ => false,
+        }
+    }
+}
 /// One transformation of the set with what the set needs beside its record.
 pub struct MemberInput {
     pub record: Record,
@@ -165,8 +182,21 @@ pub fn set(input: SetInput) -> Result<Set> {
         reference,
         caveats: stated,
     } = input;
-    if members.len() + missing.len() == 0 || members.len() + missing.len() > 256 {
-        return Err(Error::limit("a metrics set holds 1 to 256 cases"));
+    let cases = members.len() + missing.len();
+    if cases == 0 {
+        return Err(Error::invalid(
+            "measure_cases",
+            "a metrics set needs at least one case",
+        ));
+    }
+    if cases > 256 {
+        return Err(crate::source::exceeded(
+            "cases",
+            "a metrics set holds 1 to 256 cases",
+            cases as u64,
+            256,
+            regen_core::Quantity::Records,
+        ));
     }
     let model = |profile: &str| models.iter().find(|model| model.profile == profile);
     let (mut population, mut caveats) = (
@@ -353,19 +383,7 @@ pub fn set(input: SetInput) -> Result<Set> {
         .collect();
     let met = expected
         .iter()
-        .filter(
-            |(member, expectation)| match member.record.disposition.as_str() {
-                "completed" => expectation.completed,
-                "unsupported" => {
-                    !expectation.completed
-                        && expectation
-                            .code
-                            .as_ref()
-                            .is_none_or(|code| member.code.as_ref() == Some(code))
-                }
-                _ => false,
-            },
-        )
+        .filter(|(member, expectation)| expectation.matches(member))
         .count() as u64;
     metrics.push(
         Metric::share(

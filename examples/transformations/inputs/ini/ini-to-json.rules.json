@@ -1,5 +1,5 @@
 {
-  "format": "regen.adapter-rules/1",
+  "format": "regen.adapter-rules/2",
   "id": "ini-to-json-candidate",
   "source": "ini",
   "target": "json-rfc8259-unique-utf8",

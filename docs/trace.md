@@ -13,6 +13,8 @@ Use a [trace](glossary.md#trace) to find which rule put a value in a report and 
 
 **Rule use** shows how often each rule ran and counts units at both ends of the listed links. Open a rule for its condition and site, or expand folded rules to find unused ones. **Step coverage** compares counts; **Text view** lists the drawing in reading order.
 
+The example’s shared schema record identifies the [frozen profile catalog](../crates/regen-core/contracts/profiles-v1.json) by path and SHA-256 digest.
+
 ## See every element
 
 For a smaller trace you can inspect offline, use `input.json` from the [first example](start.md#convert-a-file). Request the inverse conversion, the trace and the explorer together:
@@ -45,6 +47,8 @@ Reconstruction: number (number), carried by integer → number (Reconstruct), un
 ```
 
 The JSON number became a TOML integer and returned as a JSON number. At each step, the digits and address stayed the same. Press Right to follow the selected value and Left to return. **Copy path** copies the list.
+
+The landing page uses a [multiline input.json](../examples/documentation/input.json). Run the same measurement on that file. In `regen-trace.json`, the value at `/number` occupies bytes 29–45 in the input and 28–44 in the output, with the end offset excluded.
 
 ### Change the view
 
@@ -122,4 +126,4 @@ To work back from output bytes, repeat the measurement with `--evidence complete
 | Which parts of the input reached the output? | `format-dispositions.json` in `regen-evidence.zip` (`--evidence complete`) |
 | Did the round trip hold, and what did formatting change? | `regen-roundtrip.json` |
 
-See [Evidence and authority](agents/evidence.md) for what each record establishes. The [trace data flow](architecture.md#doc-diagram-1-view-trace) shows which crates produce the record and the page. For a lineage graph from another tool, use [`regen graph`](agents/cli.md#graph) with `--features graph`.
+See [Evidence and authority](agents/evidence.md) for what each record establishes, and the [trace data flow](architecture.md#doc-diagram-1-view-trace) for the crates that produce the record and explorer. For a lineage graph from another tool, use [`regen graph`](agents/cli.md#graph), included in the default build.

@@ -1,0 +1,57 @@
+{
+  "format": "regen.diagram/1",
+  "id": "round-trip",
+  "title": "JSON to TOML and back",
+  "description": "JSON to TOML and back",
+  "root": "diagram",
+  "views": [
+    {
+      "id": "diagram",
+      "title": "JSON to TOML and back",
+      "description": "JSON to TOML and back",
+      "size": "fit",
+      "layout": {
+        "kind": "flowchart",
+        "direction": "right"
+      },
+      "nodes": [
+        {
+          "id": "n0",
+          "label": "formatted.json",
+          "data": {
+            "kind": "start"
+          }
+        },
+        {
+          "id": "n1",
+          "label": "forward.toml",
+          "data": {
+            "kind": "step"
+          }
+        },
+        {
+          "id": "n2",
+          "label": "reconstructed.json",
+          "data": {
+            "kind": "end"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e0",
+          "from": "n0",
+          "to": "n1",
+          "label": "to TOML"
+        },
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "label": "to JSON"
+        }
+      ],
+      "notes": []
+    }
+  ]
+}

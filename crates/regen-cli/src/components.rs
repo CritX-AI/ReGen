@@ -157,6 +157,8 @@ pub(crate) struct Plan {
     pub(crate) entries: Vec<site::Asset>,
     pub(crate) head: Context,
     pub(crate) shell: Option<String>,
+    #[cfg(feature = "documentation")]
+    pub(crate) skill_template: Option<String>,
     pub(crate) bindings: Bindings,
     pub(crate) config: Option<Vec<u8>>,
 }
@@ -460,12 +462,26 @@ impl Plan {
     pub(crate) fn guide(
         args: &Args,
         requested: &[String],
+        has_skills: bool,
         limits: &Limits,
         record: bool,
     ) -> Result<Self> {
         let root = HostRoot::authorize(args.root_path())?;
         let inputs = Inputs::open(args, &root, limits, record)?;
-        let mut plan = Self::resolve(&inputs, args, [], requested, false)?;
+        // An export on a different component is not a shell override.
+        let mut skill = None;
+        if has_skills && let Some(alias) = &args.rendering.shell {
+            let library = &inputs.root(alias)?.manifest;
+            if let Some(shell) = &library.shell
+                && let Some((owner, _)) = shell.page_template.split_once('/')
+                && let Some(component) = library.components.get(owner)
+                && component.templates.contains_key("skill.html")
+            {
+                skill = Some(format!("{alias}/skill.html"));
+            }
+        }
+        let mut plan = Self::resolve(&inputs, args, skill.iter().cloned(), requested, false)?;
+        plan.skill_template = skill;
         plan.bindings = inputs.observations.into_inner().unwrap_or_default();
         Ok(plan)
     }

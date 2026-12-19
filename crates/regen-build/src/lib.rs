@@ -2483,10 +2483,7 @@ pub fn evaluate_with_receipt(
                 return Err(Error::new(Disposition::Unsupported, "assurance_experiment_required", "use assurance::evaluate with the prebound experiment manifest for independent assurance"));
             }
             if policy.isolation == EvaluationPolicyIsolation::ConfinedProcess
-                && !matches!(
-                    registration.observed.isolation,
-                    "linux-landlock-seccomp/2" | "macos-seatbelt/5"
-                )
+                && registration.observed.isolation != "macos-seatbelt/5"
             {
                 return Err(Error::new(
                     Disposition::Unsupported,

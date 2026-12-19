@@ -301,8 +301,6 @@ pub(crate) fn execute(
             .memory_bytes
             .saturating_sub((resource.capacity() - resource.len()) as u64);
     }
-    let _ = regen_formats::source::take_refusal();
-    let _ = regen_formats::source::take_refused_admission();
     let converted = chain
         .convert(input, &context, &working, cancel)
         .map_err(|stopped| {

@@ -60,7 +60,13 @@ impl<'a> Graph<'a> {
             .at(root.span.start));
         };
         if rows.len() as u64 > limits.units {
-            return Err(Error::limit("SysML JSON elements"));
+            return Err(crate::source::exceeded(
+                "units",
+                "SysML JSON elements",
+                rows.len() as u64,
+                limits.units,
+                regen_core::Quantity::Records,
+            ));
         }
         let records = rows
             .first()
@@ -160,7 +166,13 @@ impl<'a> Graph<'a> {
             .collect();
         while let Some((i, depth)) = stack.pop() {
             if depth > limits.depth {
-                return Err(Error::limit("SysML JSON ownership depth"));
+                return Err(crate::source::exceeded(
+                    "depth",
+                    "SysML JSON ownership depth",
+                    depth,
+                    limits.depth,
+                    regen_core::Quantity::Levels,
+                ));
             }
             crate::source::check_cancel(cancel)?;
             self.order.push(i);

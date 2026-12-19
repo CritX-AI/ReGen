@@ -57,8 +57,17 @@ pub(super) fn run(args: &Args) -> Result<u8> {
         })
         .transpose()?;
     // The evidence level a call states no level for is the environment's as the server starts.
+    Ok(serve(io::stdin().lock(), io::stdout(), root))
+}
+
+#[cfg(feature = "mcp")]
+pub(super) fn serve(
+    input: impl io::BufRead,
+    output: impl Write + Send + 'static,
+    root: Option<HostRoot>,
+) -> u8 {
     served::sample_environment();
-    Ok(server::serve(io::stdin().lock(), io::stdout(), root))
+    server::serve(input, output, root)
 }
 #[cfg(not(feature = "mcp"))]
 pub(super) fn run(_: &Args) -> Result<u8> {

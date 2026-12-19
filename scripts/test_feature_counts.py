@@ -33,7 +33,7 @@ class FeatureCounts(unittest.TestCase):
         guide = (docs / "features.md").read_text()
         reference = (docs / "agents/features.md").read_text()
         builds = table(guide)
-        table(reference)
+        self.assertEqual(table(reference), builds)
 
         def views(page):
             diagram = json.loads(page.split("```regen-diagram\n", 1)[1].split("\n```", 1)[0])
@@ -46,9 +46,10 @@ class FeatureCounts(unittest.TestCase):
                 for description in (node["description"], guide_views[node["child"]]["description"]):
                     self.assertRegex(description, rf"\b{n} packages\b")
         decisions = (docs / "decisions.md").read_text()
-        self.assertIn(f"links {builds['Minimal']} packages, the default {builds['Default']}", decisions)
+        self.assertIn(f"minimal build includes {builds['Minimal']} packages and "
+                      f"the default build includes {builds['Default']}", decisions)
         agent_views = views(reference)
         default = next(n for n in agent_views["default"]["nodes"] if n["id"] == "default")
-        self.assertIn(f"link {builds['Default']} packages", default["description"])
-        self.assertIn(f"links {builds['Minimal']}.", default["description"])
+        self.assertIn(f"default build includes {builds['Default']} packages", default["description"])
+        self.assertIn(f"minimal build includes {builds['Minimal']}.", default["description"])
         self.assertIn(f"{builds['Documentation tools']} packages", agent_views["documentation"]["description"])

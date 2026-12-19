@@ -24,7 +24,10 @@ pub use custody::{ByteLease, ByteLedger};
 pub const COMMON_SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/common.schema.json");
 /// Version 2 of the common contract; the version 1 bytes remain available above.
 pub const COMMON_SCHEMA_V2_BYTES: &[u8] = include_bytes!("../contracts/common-v2.schema.json");
-pub const PROFILES_BYTES: &[u8] = include_bytes!("../contracts/profiles.json");
+/// Frozen catalog referenced by the build registry and existing evidence.
+pub const PROFILES_BYTES: &[u8] = include_bytes!("../contracts/profiles-v1.json");
+/// Updated CSV and `ReqIF` reader boundaries.
+pub const CURRENT_PROFILES_BYTES: &[u8] = include_bytes!("../contracts/profiles.json");
 /// Closed auxiliary Index report for explicitly empty domain/branch inventories.
 /// This supplements `UnitRef[]`; it does not create synthetic source units.
 pub const EMPTY_INVENTORIES_SCHEMA_BYTES: &[u8] =
@@ -344,6 +347,45 @@ pub enum CountDepthLimit {
     Metadata,
     DispositionsOrProvenance,
 }
+/// What a refused quantity counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quantity {
+    /// Bytes: accounted memory, one scalar, input, output or staging.
+    Bytes,
+    /// Nesting levels: containers, elements, aliases.
+    Levels,
+    /// Nodes an alias or entity expansion produces.
+    Nodes,
+    /// Fields of one record.
+    Fields,
+    /// Records of a row or line format, or source units on the evidence path.
+    Records,
+}
+/// The word a refusal writes after a number of this quantity.
+impl fmt::Display for Quantity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Bytes => "bytes",
+            Self::Levels => "levels",
+            Self::Nodes => "nodes",
+            Self::Fields => "fields",
+            Self::Records => "records",
+        })
+    }
+}
+
+/// The charge that stopped one operation. An inexact observation is a lower bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LimitRefusal {
+    pub budget: &'static str,
+    pub what: &'static str,
+    pub observed: u64,
+    pub ceiling: u64,
+    pub unit: Quantity,
+    pub exact: bool,
+    pub for_record: bool,
+}
+
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Error {
@@ -356,6 +398,7 @@ pub struct Error {
     /// One-based mapping line; offset, when present, is in the report.
     pub mapping_line: Option<usize>,
     pub map_limit: Option<MapLimit>,
+    pub refusal: Option<Box<LimitRefusal>>,
     #[doc(hidden)]
     pub count_depth_limit: Option<CountDepthLimit>,
     pub phase: DiagnosticPhase,
@@ -370,6 +413,7 @@ impl Error {
             offset: None,
             mapping_line: None,
             map_limit: None,
+            refusal: None,
             count_depth_limit: None,
             phase: DiagnosticPhase::Admission,
         }
@@ -401,6 +445,18 @@ impl Error {
     }
     pub fn limit(message: impl Into<String>) -> Self {
         Self::new(Disposition::LimitExceeded, "limit_exceeded", message)
+    }
+    #[must_use]
+    pub fn with_refusal(mut self, refusal: LimitRefusal) -> Self {
+        self.refusal = Some(Box::new(refusal));
+        self
+    }
+    #[must_use]
+    pub fn for_record(mut self) -> Self {
+        if let Some(refusal) = self.refusal.as_mut() {
+            refusal.for_record = true;
+        }
+        self
     }
     pub fn missing(message: impl Into<String>) -> Self {
         Self::new(
@@ -1070,7 +1126,9 @@ pub fn with_artifact_views<T>(
     f(&views)
 }
 
+#[derive(Debug)]
 pub struct BoundedBytes {
+    refused: Option<u64>,
     bytes: Vec<u8>,
     maximum: u64,
 }
@@ -1079,6 +1137,23 @@ impl BoundedBytes {
         Self {
             bytes: Vec::new(),
             maximum,
+            refused: None,
+        }
+    }
+    /// Preserve the first rejected write when a serializer wraps the I/O error.
+    #[must_use]
+    pub fn write_error(&self, budget: &'static str, what: &'static str) -> Error {
+        match self.refused {
+            Some(observed) => Error::limit(what).with_refusal(LimitRefusal {
+                budget,
+                what,
+                observed,
+                ceiling: self.maximum,
+                unit: Quantity::Bytes,
+                exact: false,
+                for_record: false,
+            }),
+            None => Error::invalid("serialization", what),
         }
     }
     pub fn into_bytes(self) -> Vec<u8> {
@@ -1089,6 +1164,7 @@ impl std::io::Write for BoundedBytes {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let observed = (self.bytes.len() as u64).saturating_add(bytes.len() as u64);
         if observed > self.maximum {
+            self.refused.get_or_insert(observed);
             return Err(std::io::Error::other(format!(
                 "observed {observed}, allowed {}",
                 self.maximum,
@@ -1118,6 +1194,17 @@ fn authored_limits_require_a_bounded_unit_count() {
         limits.units = units;
         assert!(limits.validate().is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn core_profile_catalog_is_frozen() {
+    assert_eq!(
+        sha256(PROFILES_BYTES),
+        "fe32712ee3658fa80e33e1cd3568a787f57cb28d25c51737773f7e281fc14fe7",
+        "Bind a separate profile document for a new format instead of editing the core catalog."
+    );
+    assert_ne!(PROFILES_BYTES, CURRENT_PROFILES_BYTES);
 }
 
 #[test]

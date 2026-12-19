@@ -2019,7 +2019,7 @@ fn the_json_inverse_refuses_what_it_cannot_write() {
         from_json(foreign.as_bytes()).unwrap_err().code,
         "json_reqif_shape"
     );
-    let loss = br#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"refuse","computed":"refuse"}"#;
+    let loss = br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"refuse"}"#;
     let excluding = Context {
         loss: Some(loss),
         ..none()
@@ -2049,7 +2049,7 @@ fn the_json_inverse_refuses_what_it_cannot_write() {
             )
         ])
     );
-    let refusing = Context { loss: Some(br#"{"format":"regen.requirements-loss/1","residue":"refuse","text":"refuse","computed":"refuse"}"#), ..none() };
+    let refusing = Context { loss: Some(br#"{"format":"regen.requirements-loss/2","residue":"refuse","text":"refuse","computed":"refuse"}"#), ..none() };
     assert_eq!(
         reqif::from_json_checked(foreign.as_bytes(), &refusing, &limits(), &NeverCancel)
             .unwrap_err()
@@ -3139,4 +3139,48 @@ fn a_reference_without_its_element_is_carried_and_listed() {
             "{what}"
         );
     }
+}
+
+#[test]
+fn relation_and_group_endpoints_are_typed_local_references()
+-> Result<(), Box<dyn std::error::Error>> {
+    let full = text("reqif/full.reqif");
+    let view: Value = serde_json::from_slice(&to_json(full.as_bytes())?)?;
+    assert_eq!(
+        view.pointer("/reqif/unresolved/OUTSIDE-9")
+            .and_then(Value::as_str),
+        Some("SPEC-OBJECT-REF")
+    );
+    assert_eq!(
+        view.pointer("/reqif/unresolved/OTHER-SPEC")
+            .and_then(Value::as_str),
+        Some("SPECIFICATION-REF")
+    );
+    for (id, bad) in [
+        ("FULL-R02</SPEC-OBJECT-REF>", "bad ref</SPEC-OBJECT-REF>"),
+        ("OUTSIDE-9", "FULL-SRS"),
+        ("OTHER-SPEC", "OUTSIDE-9"),
+        (
+            "FULL-SRS</SPECIFICATION-REF>",
+            "FULL-R01</SPECIFICATION-REF>",
+        ),
+    ] {
+        assert_eq!(
+            normal(full.replacen(id, bad, 1).as_bytes())
+                .err()
+                .ok_or("expected an invalid reference")?
+                .code,
+            "reqif_reference"
+        );
+    }
+    for code in ["reqif_reference", "reqif_relation_duplicate"] {
+        assert_eq!(
+            normal(&file(&format!("reqif/refused/{code}.reqif")))
+                .err()
+                .ok_or("expected an invalid reference")?
+                .code,
+            code
+        );
+    }
+    Ok(())
 }

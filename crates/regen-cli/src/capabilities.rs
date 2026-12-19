@@ -123,7 +123,10 @@ pub(super) const OPERATIONS: [Operation; 32] = [
         "produce",
         "regen convert",
         Some("regen_convert"),
-        &[crate::served::CONVERSION_FORMAT],
+        &[
+            format_cli::CONVERSION_RECEIPT_FORMAT,
+            served::CONVERSION_FORMAT,
+        ],
         None,
     ),
     operation(
@@ -131,7 +134,10 @@ pub(super) const OPERATIONS: [Operation; 32] = [
         "produce",
         "regen normalize",
         Some("regen_convert"),
-        &[crate::served::CONVERSION_FORMAT],
+        &[
+            format_cli::CONVERSION_RECEIPT_FORMAT,
+            served::CONVERSION_FORMAT,
+        ],
         None,
     ),
     operation(
@@ -494,25 +500,52 @@ pub(super) fn record(limits: &Limits) -> Result<Value> {
         }
         entry
     }).collect();
-    #[allow(unused_mut)]
     let mut formats_with_schemas: Vec<(&str, &[u8])> = vec![
         (
             regen_core::requirement_set::FORMAT,
             regen_core::requirement_set::SCHEMA,
         ),
         (
-            "regen.transformation-metrics/1",
+            regen_formats::measure::METRICS_FORMAT,
             regen_core::TRANSFORMATION_METRICS_SCHEMA_BYTES,
         ),
         (
-            "regen.element-trace/1",
+            regen_formats::measure::TRACE_FORMAT,
             regen_core::ELEMENT_TRACE_SCHEMA_BYTES,
+        ),
+        (
+            measure_cli::product::METRICS_PRODUCT,
+            regen_core::TRANSFORMATION_METRICS_SCHEMA_BYTES,
+        ),
+        (
+            measure_cli::product::METRICS_SET_PRODUCT,
+            regen_core::TRANSFORMATION_METRICS_SCHEMA_BYTES,
+        ),
+        (
+            measure_cli::product::TRACE_PRODUCT,
+            regen_core::ELEMENT_TRACE_SCHEMA_BYTES,
+        ),
+        (
+            regen_formats::model::FORMAT,
+            regen_formats::model::SCHEMA_BYTES,
+        ),
+        (
+            regen_formats::measure::CASES_FORMAT,
+            regen_formats::measure::CASES_SCHEMA_BYTES,
+        ),
+        (
+            regen_formats::measure::elements::RULE_TRACE_FORMAT,
+            regen_formats::measure::elements::RULE_TRACE_SCHEMA_BYTES,
         ),
         (
             regen_formats::rules::FORMAT,
             regen_formats::rules::SCHEMA_BYTES,
         ),
     ];
+    formats_with_schemas.push((
+        format_cli::CONVERSION_RECEIPT_FORMAT,
+        include_bytes!("../contracts/conversion-receipt.schema.json"),
+    ));
     // The glossary `documentation --glossary` reads (regen_render::terms).
     #[cfg(feature = "documentation")]
     formats_with_schemas.push((regen_render::terms::FORMAT, regen_render::terms::SCHEMA));
@@ -550,6 +583,62 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn product_formats_match_the_embedded_schemas() -> Result<()> {
+        use crate::measure_cli::product;
+        let parse = |bytes: &[u8]| {
+            serde_json::from_slice::<Value>(bytes)
+                .map_err(|error| Error::invalid("schema", error.to_string()))
+        };
+        let receipt = parse(include_bytes!(
+            "../contracts/conversion-receipt.schema.json"
+        ))?;
+        assert_eq!(
+            receipt.get("$id"),
+            Some(&json!("urn:regen:conversion-receipt:2"))
+        );
+        assert_eq!(
+            receipt
+                .pointer("/properties/format/const")
+                .and_then(Value::as_str),
+            Some(format_cli::CONVERSION_RECEIPT_FORMAT)
+        );
+        let metrics = parse(regen_core::TRANSFORMATION_METRICS_SCHEMA_BYTES)?;
+        let trace = parse(regen_core::ELEMENT_TRACE_SCHEMA_BYTES)?;
+        for (contract, format) in [
+            (
+                metrics.pointer("/$defs/transformation"),
+                product::METRICS_PRODUCT,
+            ),
+            (metrics.pointer("/$defs/set"), product::METRICS_SET_PRODUCT),
+            (Some(&trace), product::TRACE_PRODUCT),
+        ] {
+            assert!(
+                contract
+                    .and_then(|schema| schema.pointer("/properties/format/enum"))
+                    .and_then(Value::as_array)
+                    .is_some_and(|options| options.iter().any(|value| value == format)),
+                "{format}"
+            );
+        }
+        #[cfg(feature = "diagram")]
+        {
+            use regen_render::explorer;
+            let scene = parse(explorer::SCHEMA)?;
+            assert_eq!(
+                scene.get("$id").and_then(Value::as_str),
+                Some(explorer::SCHEMA_ID)
+            );
+            assert_eq!(
+                scene
+                    .pointer("/properties/format/const")
+                    .and_then(Value::as_str),
+                Some(explorer::FORMAT)
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn formats_are_the_names_the_commands_read() {
         // Every listed name is one `format_cli::profile` knows, and a name outside the list is unknown to it.

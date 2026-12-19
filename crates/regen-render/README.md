@@ -192,8 +192,8 @@ The explorer presents a closed [`regen.coverage-scene/1`](contracts/coverage-sce
 `SCHEMA`, `COMPONENT_CSS` and `COMPONENT_JS` expose the contract and component.
 
 `explorer::from_records(trace, metrics, checks)` fills a scene from records a
-measuring host computed: a `regen.element-trace/1`, a
-`regen.transformation-metrics/1` record or `-set/1`, or both
+measuring host computed: a `regen.element-trace/1` or `/2`, a
+`regen.transformation-metrics/1` or `/2` record or `-set/1` or `-set/2`, or both
 ([transformation metrics](../../docs/agents/metrics.md)). With a trace the scene
 holds one cell per listed element and one per group or run of units the trace
 totals without listing. An end marked `outside_elements: true` counts units
@@ -661,9 +661,7 @@ cargo +1.100.1 test --locked --offline -p regen-render --no-default-features \
   --features html,tera --test upstream_tera --test upstream_pins
 ```
 
-These upstream regressions cover selected parser cases, not the full grammar, browser layout or runtime behavior. Native CSS/JavaScript/SCSS/Sass upstream selections are documented in the
-[`regen-assets` README](../../extensions/regen-assets/README.md#bounded-upstream-native-fixtures);
-format selections are indexed in [format profiles](../../docs/agents/formats.md).
+These regression tests cover selected parser cases. They exclude browser layout and runtime behavior. See the list of suites in [format profiles](../../docs/agents/formats.md).
 
 ## Scope and selected implementations
 
@@ -679,7 +677,7 @@ SQL or CritX dependency and performs no ambient resource discovery.
 | `site` | Locale and route assembly with URL handling |
 | `graph` | [Read-only graph renderer and ordinary consumer](GRAPH.md) with HTML but without site routing |
 
-The Cargo packages are `regen-vendor-tera` 1.20.1-regen.3, `regen-vendor-html5ever` 0.40.1-regen.2, `regen-vendor-markup5ever` 0.40.0-regen.2, and the coherent `regen-vendor-pest` runtime/derive/generator/meta closure 2.9.4-regen.2. Rust dependency aliases remain unchanged. These are not stock upstream bytes. Exact source deltas and reconstruction recipes are retained under `source-provenance/`, with each unmodified registry archive pinned by download URL, size and SHA-256; the archives themselves are not in the repository (`python3 scripts/materialize_upstream.py --suite crates` fetches and verifies them). Tera's original `tera.pest` and enabled builtin registry remain the language; there is no Tera2 lowering, substitute evaluator, minify-html or Oxc fallback.
+The Cargo packages are `regen-vendor-tera` 1.20.1-regen.4, `regen-vendor-html5ever` 0.40.1-regen.2, `regen-vendor-markup5ever` 0.40.0-regen.2, and the coherent `regen-vendor-pest` runtime/derive/generator/meta closure 2.9.4-regen.2. Rust dependency aliases remain unchanged. These are not stock upstream bytes. Exact source deltas and reconstruction recipes are retained under `source-provenance/`, with each unmodified registry archive pinned by download URL, size and SHA-256; the archives themselves are not in the repository (`python3 scripts/materialize_upstream.py --suite crates` fetches and verifies them). Tera's original `tera.pest` and enabled builtin registry remain the language; there is no Tera2 lowering, substitute evaluator, minify-html or Oxc fallback.
 
 ## Direct APIs
 

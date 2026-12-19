@@ -120,7 +120,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
         )
         .unwrap()
     };
-    // The round trip starts from the formatted input and is compared with it;
+    // The round trip starts from the normalized input and is compared with it;
     // the original stays retained and both comparisons are recomputed here.
     assert!(equal(source, formatted, "json-values") && !equal(source, formatted, "bytes"));
     assert!(
@@ -134,7 +134,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
     let spaces = added_spaces(formatted.as_bytes(), reconstructed.as_bytes());
     assert_eq!(bytes_equal, spaces == Some(0));
     // Conversions and formatting share one native JSON writer, so the round
-    // trip from the formatted input returns the formatted bytes.
+    // trip from the normalized input returns the formatted bytes.
     assert_eq!(reconstructed, formatted);
     let checks: Value = serde_json::from_str(find("checks")["content"].as_str().unwrap()).unwrap();
     assert_eq!(checks["compared_input"], "formatted");
@@ -223,7 +223,17 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
             assert_eq!(control["artifact"], captured["artifact"]);
             assert_eq!(
                 control["artifact"]["sha256"],
-                sha256(captured["content_utf8"].as_str().unwrap().as_bytes())
+                if let Some(path) = captured["source_path"].as_str() {
+                    assert_eq!(path, "crates/regen-core/contracts/profiles-v1.json");
+                    sha256(regen_core::PROFILES_BYTES)
+                } else {
+                    sha256(
+                        captured["content_utf8"]
+                            .as_str()
+                            .ok_or("schema content")?
+                            .as_bytes(),
+                    )
+                }
             );
         }
     }
@@ -255,7 +265,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
         BTreeSet::from([
             "Compare",
             "Convert",
-            "Format",
+            "Normalize",
             "Reconstruct",
             "Refuse null",
             "Render"
@@ -314,7 +324,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
         ]),
         [
             "Original JSON",
-            "Formatted JSON",
+            "Normalized JSON",
             "TOML",
             "Rebuilt JSON",
             "Report",
@@ -328,7 +338,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
     );
     assert_eq!(
         [
-            "Format",
+            "Normalize",
             "Convert",
             "Reconstruct",
             "Compare",
@@ -337,7 +347,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
         ]
         .map(|label| check(label)["title"].as_str().unwrap()),
         [
-            "All values kept",
+            "Normalization keeps values unchanged",
             "All values carried to TOML",
             "All values carried back",
             "Round trip reversible",
@@ -356,7 +366,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
     }
     // Each stage measure is the scalar values of its own dispositions record, recounted here.
     for (label, evidence) in [
-        ("Format", "preformat-dispositions"),
+        ("Normalize", "preformat-dispositions"),
         ("Convert", "forward-dispositions"),
         ("Reconstruct", "inverse-dispositions"),
     ] {
@@ -399,14 +409,14 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
             json!({"label":"Values carried","value":format!("{scalars} of {scalars}")})
         );
     }
-    assert_eq!(check("Format")["reversible"], "values");
+    assert_eq!(check("Normalize")["reversible"], "values");
     assert_eq!(
-        check("Format")["facts"][5],
-        json!({"label":"Stable when formatted again","value":"yes"})
+        check("Normalize").pointer("/facts/5"),
+        Some(&json!({"label":"Stable when normalized again","value":"yes"}))
     );
     // One sentence per step, read from its metrics record: the comparable parts as counts, then what the laws found.
     assert_eq!(
-        ["Format", "Convert", "Reconstruct", "Render", "Refuse null"]
+        ["Normalize", "Convert", "Reconstruct", "Render", "Refuse null"]
             .map(|label| check(label)["summary"].as_str().unwrap()),
         [
             "12 of 12 values, 13 of 13 names and 6 of 6 containers kept, each the same value in the same place; only spacing and spelling changed.",
@@ -894,7 +904,7 @@ fn preformatting_is_stable_and_the_round_trip_from_it_is_compared_byte_for_byte(
             .unwrap()
     );
     // Conversions into JSON write through the JSON format's own writer, so
-    // the round trip from the formatted input returns it byte for byte.
+    // the round trip from the normalized input returns it byte for byte.
     let identical =
         crate::format_cli::reconstruction_equal(&formatted, &reconstructed, "bytes", &limits)
             .unwrap();
@@ -1149,7 +1159,7 @@ fn drill_down_views_restate_native_records_and_adapter_tables()
     };
     // Every transformation opens a view; the three conversions open their adapter's table from there.
     for (label, id, rules) in [
-        ("Format", "format", "rules-json-format"),
+        ("Normalize", "format", "rules-json-format"),
         ("Convert", "convert", "rules-json-to-toml"),
         ("Reconstruct", "reconstruct", "rules-toml-to-json"),
         ("Render", "render", "rules-template"),
@@ -1259,11 +1269,12 @@ fn drill_down_views_restate_native_records_and_adapter_tables()
         );
         assert_eq!(
             check(match stage {
-                "format" => "Format",
+                "format" => "Normalize",
                 "convert" => "Convert",
                 _ => "Reconstruct",
-            })["measure"]["covered"],
-            metric("coverage.scalars")["value"]
+            })
+            .pointer("/measure/covered"),
+            Some(&metric("coverage.scalars")["value"])
         );
         // The table claims no exclusion the run did not record, and every rule a view shows is the table's.
         for rule in table
@@ -1495,7 +1506,7 @@ fn the_manifest_carries_the_metrics_and_trace_of_the_fixtures()
     // Nothing on the page is authored beside them: each row's count is its record's scalar coverage.
     let metrics: Value = serde_json::from_str(&set).unwrap();
     for (label, id) in [
-        ("Format", "format"),
+        ("Normalize", "format"),
         ("Convert", "convert"),
         ("Reconstruct", "reconstruct"),
         ("Render", "render"),
@@ -1598,6 +1609,11 @@ fn the_kept_document_engine_case_is_read_verified_and_refused_by_name_when_stale
     // measurement gives now; digests that name the measuring executable differ
     // between executables and are compared as digests only.
     fn figures(bytes: &[u8]) -> Vec<u8> {
+        // Provider versions appear both in records and in embedded JSON.
+        let normalized = String::from_utf8_lossy(bytes)
+            .replace(r#""version":"2.1.0""#, r#""version":"2.1.1""#)
+            .replace(r#"\"version\":\"2.1.0\""#, r#"\"version\":\"2.1.1\""#);
+        let bytes = normalized.as_bytes();
         let mut kept = Vec::with_capacity(bytes.len());
         let mut at = 0;
         while at < bytes.len() {

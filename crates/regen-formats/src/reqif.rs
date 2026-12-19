@@ -96,7 +96,7 @@ impl Options {
         Ok(options)
     }
 }
-/// Whether the run selects `residue: exclude` (`regen.requirements-loss/1`), under which a member of another format is dropped.
+/// Whether the run selects `residue: exclude` (`regen.requirements-loss/2`), under which a member of another format is dropped.
 fn excludes_foreign(context: &Context<'_>, limits: &Limits) -> Result<bool> {
     let Some(bytes) = context.loss else {
         return Ok(false);

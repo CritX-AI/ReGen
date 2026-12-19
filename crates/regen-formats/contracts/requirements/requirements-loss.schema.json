@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "urn:regen:formats:requirements-loss:1",
+ "$id": "urn:regen:formats:requirements-loss:2",
  "title": "ReGen requirements loss selection",
  "type": "object",
  "additionalProperties": false,
@@ -12,7 +12,7 @@
  ],
  "properties": {
   "format": {
-   "const": "regen.requirements-loss/1"
+   "const": "regen.requirements-loss/2"
   },
   "residue": {
    "enum": [

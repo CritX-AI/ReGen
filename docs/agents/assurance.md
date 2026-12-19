@@ -9,7 +9,7 @@ Here F denotes the forward operation, I the inverse and C the comparator. F prod
 
 ## Scope of the assurance case
 
-[ReGen’s assurance case](../qualification.md#read-the-assurance-case) links each goal to a check or an observation and records open challenges. The guide builder compares every solution's source path and SHA-256 with the retained file. A test file describes a check. A run record identifies what ran and how it ended.
+[ReGen’s assurance case](../qualification.md#read-the-assurance-case) links the supported goals to their fixtures and checks. The guide builder compares every solution's source path and SHA-256 with the retained file. A test file describes a check. A run record identifies what ran and how it ended.
 
 Compare the fixtures with your intended population ([RG-AoU-6](../assumptions.md#ID-RG-AoU-6)). A successful experiment covers its stated relation, not the receiving application's interpretation ([RG-AoU-1](../assumptions.md#ID-RG-AoU-1)).
 
@@ -132,7 +132,7 @@ Keep missing and held cases and absent required observer or experiment selection
 
 - Isolation is claimed in the `platform` resource; the result names the backend that the selected registration observations report. A claim is not enforcement.
 - Trusted Rust providers: API separation, not security isolation.
-- For this experiment, `confined_process` requires the actual Linux Landlock/seccomp backend. Trusted compiled code and Windows trusted Job execution cannot substitute for confinement. See the [adapter platform cells](adapters.md#platform-support-cells) for the separate transport policies.
+- This experiment requires trusted providers and reports input isolation as unsupported. It rejects `confined_process` before execution. See the [adapter platform cells](adapters.md#platform-support-cells) for the separate transport policies.
 - Wall and cancellation are whole-experiment; cumulative invocation, stream, read-work, output/report/evidence/count budgets include auxiliary comparisons.
 - CPU admission observes self plus reaped children under sequential owned execution: unrelated work can conservatively consume it; orphan descendants are not covered; no aggregate hostile-descendant CPU/RSS enforcement.
 

@@ -223,7 +223,7 @@ pub const JSON_TO_SYSML: Adapter = Adapter {
     held_by: HELD,
 };
 
-/// Whether the unit selected by a loss resource excludes the members of other formats (`regen.requirements-loss/1`, `residue`).
+/// Whether the unit selected by a loss resource excludes the members of other formats (`regen.requirements-loss/2`, `residue`).
 fn excludes_foreign(
     context: &Context<'_>,
     limits: &Limits,
@@ -236,7 +236,7 @@ fn excludes_foreign(
     let bad = || {
         Error::invalid(
             "requirements_loss",
-            "the loss selection is a regen.requirements-loss/1 document that states residue as exclude or refuse",
+            "the loss selection is a regen.requirements-loss/2 document that states residue as exclude or refuse",
         )
     };
     match (
@@ -249,8 +249,12 @@ fn excludes_foreign(
             .get("residue")
             .and_then(|residue| residue.string().ok()),
     ) {
-        (Some("regen.requirements-loss/1"), Some("exclude")) => Ok(true),
-        (Some("regen.requirements-loss/1"), Some("refuse")) => Ok(false),
+        (Some("regen.requirements-loss/2" | "regen.requirements-loss/1"), Some("exclude")) => {
+            Ok(true)
+        }
+        (Some("regen.requirements-loss/2" | "regen.requirements-loss/1"), Some("refuse")) => {
+            Ok(false)
+        }
         _ => Err(bad()),
     }
 }

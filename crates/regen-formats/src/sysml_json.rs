@@ -14,7 +14,7 @@ use crate::{
     source::Inventory,
 };
 use regen_core::{
-    Cancellation, Error, Result,
+    Cancellation, Result,
     contracts::{EquivalencePolicy, Limits, UnitRef, Universe},
 };
 
@@ -160,7 +160,13 @@ impl Format for SysmlJson {
                 if (bytes.len() as u64).saturating_add(s.value.len() as u64 + 2)
                     > limits.output_bytes
                 {
-                    return Err(Error::limit("SysML JSON output"));
+                    return Err(crate::source::exceeded(
+                        "output_bytes",
+                        "SysML JSON output",
+                        (bytes.len() as u64).saturating_add(s.value.len() as u64 + 2),
+                        limits.output_bytes,
+                        regen_core::Quantity::Bytes,
+                    ));
                 }
                 if i != 0 {
                     bytes.push(b',');

@@ -38,7 +38,7 @@ pub use table::{TableReport, adapter_entry, table_metrics, table_report};
 pub const METRICS_FORMAT: &str = "regen.transformation-metrics/1";
 pub const METRICS_SET_FORMAT: &str = "regen.transformation-metrics-set/1";
 pub const TRACE_FORMAT: &str = "regen.element-trace/1";
-pub const CASES_FORMAT: &str = "regen.measure-cases/1";
+pub const CASES_FORMAT: &str = "regen.measure-cases/2";
 pub const CASES_SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/measure-cases.schema.json");
 
 /// One artifact with the identity it has in a record and in a trace.

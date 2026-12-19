@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Author the pins of the requirements suites from supplied archives; no network client, nothing executed.
 
-Usage: python3 tests/import_upstream_requirements.py ARCHIVE_DIRECTORY NEW_OUTPUT_DIRECTORY
+Usage: python3 tests/import_upstream_requirements.py ARCHIVE_DIRECTORY NEW_OUTPUT_DIRECTORY [NEW_PROJECT_DIGESTS]
+The optional third path records the per-project configuration digests for the Sphinx-Needs engine test.
 The archive directory holds reqif.tar.gz, sphinx-needs.tar.gz, docutils.tar.gz, sysml.tar.gz and sysml-api.tar.gz, from the URLs
 in SOURCES below; each is held to its recorded SHA-256 before it is opened and is only read, member by member.
 
@@ -15,6 +16,7 @@ A suite with a `review` member is pinned and awaits the owner's review of its pr
 input. Its conformance tests live in a test target of their own, so that dropping the suite removes one pin
 directory, its entry in sources.json and one test file.
 """
+import ast
 import hashlib
 import json
 from pathlib import Path
@@ -112,10 +114,81 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+DOC_TEST = "packages/sphinx-needs/tests/doc_test/"
+CONFIG_KEYS = json.loads(
+    (Path(__file__).resolve().parents[1] / "contracts/requirements/sphinx-needs-config-keys.json").read_bytes()
+)
+STATIC_KEYS = (frozenset(CONFIG_KEYS["read"]) - {"from_toml_table"}) | frozenset(CONFIG_KEYS["computed"])
+
+
+def toml_literal(value):
+    if isinstance(value, dict) and all(isinstance(key, str) for key in value):
+        return "{" + ", ".join(f"{toml_literal(k)} = {toml_literal(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, (tuple, list)):
+        return "[" + ", ".join(map(toml_literal, value)) + "]"
+    if isinstance(value, int) and not -(2**63) <= value < 2**63:
+        raise ValueError("integer outside the TOML range")
+    if isinstance(value, (str, bool, int, float)):
+        return json.dumps(value, ensure_ascii=False, allow_nan=False)
+    raise ValueError("not a static TOML value")
+
+
+def project_configuration(files):
+    """Derive the shared configuration from bounded, digest-checked project members."""
+    folder = "docs/" if "conf.py" not in files and "docs/conf.py" in files else ""
+    source = files.get(folder + "conf.py", b"")
+    root_doc = folder + "index"
+    if len(source) > 256 * 1024:
+        raise ValueError("project configuration above the source bound")
+    name = "ubproject.toml" if "ubproject.toml" in files else None
+    settings = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+            targets = [node.target]
+        else:
+            continue
+        for target in targets:
+            if not isinstance(target, ast.Name):
+                continue
+            if target.id in {"master_doc", "root_doc"}:
+                root_doc = folder + ast.literal_eval(node.value)
+            if not target.id.startswith("needs_"):
+                continue
+            key = target.id.removeprefix("needs_")
+            if key not in STATIC_KEYS and key != "from_toml":
+                continue
+            if isinstance(node, ast.AugAssign):
+                return None
+            try:
+                value = ast.literal_eval(node.value)
+                if key == "from_toml":
+                    name = value
+                else:
+                    settings[key] = toml_literal(value)
+            except (ValueError, TypeError):
+                return None
+    # A TOML path is a key in the selected members, never a filesystem lookup.
+    if root_doc + ".rst" not in files:
+        raise ValueError("project root document is not pinned")
+    if name is not None:
+        if not isinstance(name, str) or not name.endswith(".toml") or name not in files:
+            raise ValueError("project TOML is not pinned")
+        # A supplied file alone cannot represent additional conf.py settings.
+        return None if settings else (name, files[name], root_doc)
+    try:
+        document = "[needs]\n" + "".join(f"{key} = {value}\n" for key, value in settings.items())
+        tomllib.loads(document)
+        return "ubproject.toml", document.encode("utf-8"), root_doc
+    except ValueError:
+        return None  # The literal has no representation in the shared TOML.
+
+
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         raise SystemExit(__doc__)
-    origin, output = map(Path, sys.argv[1:])
+    origin, output = map(Path, sys.argv[1:3])
     if output.exists():
         raise SystemExit("Output must be new; refusing to overwrite existing pins")
     opened, sizes = {}, {}
@@ -150,6 +223,17 @@ def main():
         oversized = [path for path in selected if members[path].size > MAX_FILE]
         if oversized or not selected:
             raise ValueError(f"{name}: empty selection or member above the file bound: {oversized[:1]}")
+        if name == "sphinx-needs":
+            projects = {}
+            for path in selected:
+                if path.startswith(DOC_TEST):
+                    project, relative = path.removeprefix(DOC_TEST).split("/", 1)
+                    projects.setdefault(project, {})[relative] = read(path)
+            digests = {project: sha(config[1]) if (config := project_configuration(files)) else None for project, files in projects.items()
+                       if any(path.endswith(".rst") for path in files)}
+            if len(sys.argv) == 4:
+                with Path(sys.argv[3]).open("x", encoding="utf-8", newline="\n") as stream:
+                    stream.write(json.dumps(digests, indent=2, sort_keys=True) + "\n")
         files, bound = [], {}
         for member, relative in [(suite["license_member"], suite.get("license_path", "LICENSE"))] + [(path, path) for path in selected]:
             data = read(member)

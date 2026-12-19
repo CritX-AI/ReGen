@@ -307,7 +307,7 @@ pub fn read(
         cancel,
     )
 }
-/// The loss selection of a run (`regen.requirements-loss/1`), as far as this package reads it.
+/// The loss selection of a run (`regen.requirements-loss/2`), as far as this package reads it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Loss {
     /// `residue: exclude`.
@@ -327,7 +327,7 @@ impl Loss {
         let bad = || {
             Error::invalid(
                 "requirements_loss",
-                "the loss selection is a regen.requirements-loss/1 document: residue exclude or refuse, text refuse or reduce, computed refuse or authored-only",
+                "the loss selection is a regen.requirements-loss/2 document: residue exclude or refuse, text refuse or reduce, computed refuse or authored-only",
             )
         };
         let document = crate::json::Document::parse_with_cancel(bytes, limits, cancel)?;
@@ -342,7 +342,7 @@ impl Loss {
             member("computed"),
         ) {
             (
-                Some("regen.requirements-loss/1"),
+                Some("regen.requirements-loss/2" | "regen.requirements-loss/1"),
                 Some(residue @ ("exclude" | "refuse")),
                 Some("refuse" | "reduce"),
                 Some(computed @ ("refuse" | "authored-only")),

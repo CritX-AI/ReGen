@@ -250,6 +250,30 @@ fn at_level(
     )?;
     assert_eq!(output.status.code(), Some(0), "{level}: {}", text(&output));
     let report = report(&output)?;
+    let schema: Value = serde_json::from_slice(include_bytes!(
+        "../contracts/conversion-receipt.schema.json"
+    ))?;
+    let properties = schema.get("properties").ok_or("receipt properties")?;
+    assert_eq!(
+        report.get("format").ok_or("receipt format")?,
+        properties
+            .pointer("/format/const")
+            .ok_or("format constant")?
+    );
+    for key in schema
+        .get("required")
+        .and_then(Value::as_array)
+        .ok_or("fields")?
+    {
+        assert!(
+            report.get(key.as_str().ok_or("field")?).is_some(),
+            "{key}: {report}"
+        );
+    }
+    for key in report.as_object().ok_or("receipt")?.keys() {
+        assert!(properties.get(key).is_some(), "{key}");
+    }
+    assert_eq!(report.get("evaluation").is_some(), level != "none");
     let mut tree = directory.tree(out)?;
     let companion = match level {
         "none" => None,
@@ -344,7 +368,7 @@ fn each_fixture_converts_at_every_level_with_the_same_result() -> Fallible<()> {
         let summary: Value = serde_json::from_slice(summary)?;
         let inputs = 1 + u64::from(fixture.beside.is_some());
         for (pointer, value) in [
-            ("/format", json!("regen.run-summary/1")),
+            ("/format", json!("regen.run-summary/2")),
             ("/evidence", json!("summary")),
             ("/operation", json!("regen.convert")),
             ("/inputs/count", json!(inputs)),
@@ -402,6 +426,67 @@ fn each_fixture_converts_at_every_level_with_the_same_result() -> Fallible<()> {
     }
     // Every build has the JSON fixtures; a full build converts all eighteen.
     assert!(converted >= 4, "{converted} converted");
+    Ok(())
+}
+
+#[cfg(feature = "toml")]
+#[test]
+fn installed_toml_preserves_each_typed_value_and_matches_the_measured_forward_file() -> Fallible<()>
+{
+    let dir = Directory::new()?;
+    dir.write(
+        "input.json",
+        include_bytes!("../../../examples/transformations/inputs/toml-compatible.json"),
+    )?;
+    let args = ["--from", "json", "--to", "toml", "--input", "input.json"];
+    let convert = concat(&[&["convert"], &args]);
+    let complete = at_level(&dir, &convert, "complete", "complete")?;
+    assert_eq!(complete.result.0, "result.toml");
+    for level in ["none", "summary"] {
+        assert_eq!(
+            at_level(&dir, &convert, level, level)?.result,
+            complete.result
+        );
+    }
+    let installed = &complete.result.1;
+    let table = toml::from_str::<toml::Table>(std::str::from_utf8(installed)?)?;
+    assert_eq!(table.len(), 3);
+    assert_eq!(
+        table.get("number").and_then(toml::Value::as_integer),
+        Some(9_007_199_254_740_993)
+    );
+    assert_eq!(
+        table.get("enabled").and_then(toml::Value::as_bool),
+        Some(false)
+    );
+    assert_eq!(
+        table.get("name").and_then(toml::Value::as_str),
+        Some("Delta")
+    );
+
+    // convert binds the installed result in its manifest. measure retains the forward bytes.
+    let mut conversion = Archive::open(std::io::Cursor::new(companion(&complete)?))?;
+    let mut manifest = Vec::new();
+    conversion.read("manifest.json", &mut manifest)?;
+    let manifest: Value = serde_json::from_slice(&manifest)?;
+    assert_eq!(
+        manifest.pointer("/outputs/0/sha256"),
+        Some(&json!(regen_core::sha256(installed)))
+    );
+    let output = dir.run(
+        None,
+        &concat(&[
+            &["measure"],
+            &args,
+            &["--output", "measured", "--evidence", "complete"],
+        ]),
+    )?;
+    assert!(output.status.success(), "{}", text(&output));
+    let mut measurement =
+        Archive::open(fs::File::open(dir.0.join("measured/regen-evidence.zip"))?)?;
+    let mut forward = Vec::new();
+    measurement.read("forward/result.toml", &mut forward)?;
+    assert_eq!(&forward, installed);
     Ok(())
 }
 

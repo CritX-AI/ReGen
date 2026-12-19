@@ -81,6 +81,11 @@ pub(super) fn run(args: &Args) -> Result<(served::Outcome, kept_cli::Pending)> {
     let root = HostRoot::authorize(Path::new(
         args.values.get("--root").map_or(".", String::as_str),
     ))?;
+    let level = served::level(args.values.get("--evidence").map(String::as_str))?;
+    let directory = args
+        .root_path()
+        .join(args.values.get("--output").map_or(".", String::as_str));
+    format_cli::preflight::trace(&directory, &level)?;
     let mut arguments = Map::new();
     let file = |flag: &str| args.values.get(flag).map(|path| json!({"file":path}));
     if let Some(path) = args.values.get("--steps") {
@@ -176,18 +181,13 @@ pub(super) fn run(args: &Args) -> Result<(served::Outcome, kept_cli::Pending)> {
     }
     let arguments = Value::Object(arguments);
     let (limits, producer) = (served::capacity(&arguments)?, std::cell::OnceCell::new());
-    let level = served::level(args.values.get("--evidence").map(String::as_str))?;
     let mut call = served::Call::new(Some(&root), &producer, &limits, &NeverCancel);
     let traced = served::traced(&arguments, &mut call);
     // The companion is installed by the caller once the product it prints is formed: a refused view or any
     // other refusal changes nothing under --output.
     let pending = kept_cli::Pending {
-        directory: Path::new(args.values.get("--root").map_or(".", String::as_str))
-            .join(args.values.get("--output").map_or(".", String::as_str)),
-        companion: call
-            .attachment
-            .take()
-            .map(|attachment| (attachment.name, attachment.bytes)),
+        directory,
+        companion: call.attachment.take(),
         level,
     };
     Ok((traced, pending))

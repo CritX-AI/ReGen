@@ -56,4 +56,4 @@ Select a family to see its population and denominator. [Transformation metrics](
 
 Measure your converter’s output with `--candidate` or a fixed set with `--cases`. Use `--explore` to compare aggregate results. To follow individual elements, measure one case with `--trace --explore`. A sampled or grouped trace does not list every element. `--cases` does not accept `--trace`.
 
-With the `xml` feature, measure the [worked note](../examples/transformations/inputs/note.xml) from XML to JSON with `--trace --explore`. Select `<!--source note-->` to follow its bytes to the JSON string `"source note"`. The inverse writes the XML normal form: the document type and namespace binding return, but the comment and processing instruction do not.
+Measure the [worked note](../examples/transformations/inputs/note.xml) from XML to JSON with `--trace --explore`, then select `<!--source note-->` to follow its bytes to the JSON string `"source note"`. The inverse writes ReGen’s XML normal form: the document type and namespace binding return, while the comment and processing instruction do not.

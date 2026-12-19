@@ -1,0 +1,8 @@
+---
+name: build
+description: >
+  Build the guide.
+license: # TODO
+metadata:
+  version: 1
+---

@@ -8,8 +8,7 @@ into `examples/documentation/showcase/projects.json`, and runs
 case into `examples/documentation/showcase/document-engine.json` and
 `examples/documentation/showcase/document-engine/`.
 
-The transformation library owns its records and packet as one set. Never replace
-an individual download here: a changed result requires its producer's update.
+The transformation examples supply the figure downloads. Check their bytes here.
 """
 import argparse
 import hashlib

@@ -177,7 +177,14 @@ fn name_end(source: &str, at: usize) -> Result<usize> {
         }
         end += 1;
         if end > MAX_NAME_BYTES {
-            return Err(Error::limit("XML name bytes").at(at));
+            return Err(crate::source::exceeded(
+                "name_bytes",
+                "XML name bytes",
+                end as u64,
+                MAX_NAME_BYTES as u64,
+                regen_core::Quantity::Bytes,
+            )
+            .at(at));
         }
     }
     let ascii = end;
@@ -192,7 +199,14 @@ fn name_end(source: &str, at: usize) -> Result<usize> {
         }
         end = index + c.len_utf8();
         if end > MAX_NAME_BYTES {
-            return Err(Error::limit("XML name bytes").at(at));
+            return Err(crate::source::exceeded(
+                "name_bytes",
+                "XML name bytes",
+                end as u64,
+                MAX_NAME_BYTES as u64,
+                regen_core::Quantity::Bytes,
+            )
+            .at(at));
         }
     }
     if end == 0 {
@@ -668,7 +682,14 @@ impl<'a, 'c> Tokenizer<'a, 'c> {
                         return Err(syntax("an attribute appears twice in one tag", next));
                     }
                     if attributes.len() == MAX_ATTRIBUTES {
-                        return Err(Error::limit("XML attributes of one element").at(next));
+                        return Err(crate::source::exceeded(
+                            "attributes_per_element",
+                            "XML attributes of one element",
+                            attributes.len() as u64 + 1,
+                            MAX_ATTRIBUTES as u64,
+                            regen_core::Quantity::Fields,
+                        )
+                        .at(next));
                     }
                     attributes.push(attribute);
                     at = span.end + 1;

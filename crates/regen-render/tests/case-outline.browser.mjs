@@ -74,7 +74,9 @@ export async function readCase(page,url,width,theme){
   await about.press('Enter'); assert(await key.evaluate(n=>!n.hidden && n.querySelector('[data-rgd-key-for]:not([hidden]) .rgd-about-key li') && !n.querySelector('.rgd-about-key :is(button,a)')));
   assert.deepEqual(await box(),atRest); await about.press('Escape');assert(await key.evaluate(n=>n.hidden));
   await click(about);await track.scrollIntoViewIfNeeded(); const bg=await box();await page.mouse.move(bg.x+3,bg.y+3);await page.mouse.down();await page.mouse.up();assert(await key.evaluate(n=>n.hidden));
-  assert(await node('G1').evaluate(n=>!n.querySelector('.rgd-technical') && n.querySelector('.rgd-label').textContent==='G1' && n.querySelector('.rgd-status-mark').getBoundingClientRect().height>=14));
+  // The Supported check mark spans the icon horizontally.
+  assert(await node('G1').evaluate(n=>!n.querySelector('.rgd-technical') && n.querySelector('.rgd-label').textContent==='G1' &&
+    n.querySelector('.rgd-status-mark[data-rgd-state="Supported"]').getBoundingClientRect().width>=14));
   // A status mark names itself in the inspector heading, never in a box over the drawing.
   await node('G1').locator('[data-rgd-state]').hover();assert(await node('G1').evaluate(()=>[...document.querySelectorAll('[role="tooltip"]')].every(t=>!t.checkVisibility())));
   await track.press('Tab'); assert(await node('G1').evaluate(n=>n===document.activeElement && [...document.querySelectorAll('[role="tooltip"]')].every(t=>!t.checkVisibility())));
@@ -107,50 +109,48 @@ export async function readCase(page,url,width,theme){
   await click(control('Open all'));assert(await visible('Sn3'));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll('.rgd-case-statement')].every(n=>n.scrollWidth<=n.clientWidth+1)));
   await control('Close all').press('Enter');assert(!await visible('S1'));
-  await page.goto(`${url}#doc-diagram-1-view-argument-G2-node-Sn3`);
+  await page.goto(`${url}#doc-diagram-1-view-regen-v4-node-Sn3`);
   await page.waitForFunction(()=>document.activeElement?.closest('[data-case-node]')?.dataset.caseNode==='Sn3');
   assert(await visible('Sn3'));
-  assert.equal(await page.locator('.rgd-case-row[aria-current="true"]').getAttribute('id'), 'doc-diagram-1-view-argument-G2-node-Sn3-row');
+  assert.equal(await page.locator('.rgd-case-row[aria-current="true"]').getAttribute('id'), 'doc-diagram-1-view-regen-v4-node-Sn3-row');
   await click(page.locator('.rgd-case-frame .rgd-location > .rgd-key'));
-  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.rgd-case-key>div')].slice(0,2).map(group=>
+  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.rgd-case-key>div')].map(group=>
     [group.querySelector('strong').textContent,...[...group.querySelectorAll('button')].map(b=>b.dataset.caseKey)])),
-    [['Status','Supported','In progress','Planned','Challenged','Not run'],['Challenges','Open challenge','Defeated challenge']]);
-  const members=state=>page.evaluate(state=>[...document.querySelectorAll('[data-case-node]')]
-    .filter(row=>row.dataset.caseStates.split('|').includes(state)).map(row=>row.dataset.caseNode).sort(),state);
-  const matches=()=>page.evaluate(()=>[...document.querySelectorAll('[data-case-node][data-case-match]')].map(row=>row.dataset.caseNode).sort());
-  const challenged=page.locator('[data-case-key="Challenged"]');
-  await click(challenged);
-  const disputed=await members('Challenged');
-  assert(disputed.length>0);
-  assert.deepEqual(await matches(),disputed);
+    [['Status','Supported'],['Element types','Assumption','Context','Goal','Solution','Strategy']]);
+  const members=selector=>page.evaluate(selector=>[...document.querySelectorAll(selector)].map(row=>row.dataset.caseNode).sort(),selector);
+  const matches=()=>members('[data-case-node][data-case-match]');
+  await click(page.locator('[data-case-key="Supported"]'));
+  assert.deepEqual(await matches(),await members('[data-case-node]'));
   await click(page.locator('.rgd-case-frame .rgd-location > .rgd-key'));
-  const open=page.locator('[data-case-key="Open challenge"]');
-  const mark=button=>button.evaluate(n=>n.querySelector('path').getAttribute('d'));
-  assert.notEqual(await mark(open),await mark(challenged));
-  await open.scrollIntoViewIfNeeded();
-  assert(await open.evaluate(n=>{const k=n.closest('details'), b=n.getBoundingClientRect();return b.top>=k.getBoundingClientRect().top && b.bottom<=k.getBoundingClientRect().bottom;}));
-  await click(open);
-  const objections=await members('Open challenge');
-  assert(objections.length>0);
-  assert.deepEqual(await matches(),objections);
+  const solutionKey=page.locator('[data-case-key="Solution"]');
+  await solutionKey.scrollIntoViewIfNeeded();
+  assert(await solutionKey.evaluate(n=>{const k=n.closest('details'), b=n.getBoundingClientRect();return b.top>=k.getBoundingClientRect().top && b.bottom<=k.getBoundingClientRect().bottom;}));
+  await click(solutionKey);
+  const solutions=await members('[data-case-node][data-case-type="Solution"]');
+  assert(solutions.includes('Sn3') && solutions.includes('Sn40'));
+  assert.deepEqual(await matches(),solutions);
   await click(control('Diagram'));
-  assert.equal(await view.locator('.rgd-about').count(),0,'plain support arrows need no line key');
+  assert.equal(await view.locator('.rgd-about').count(),0,'the case key belongs in the shared toolbar');
   const selected=node('Sn3'), solution=await selected.evaluate(geometry);
   assert.notEqual(await selected.getAttribute('data-selected'),null);
   assert(solution.inside && solution.font>=12,'the whole selected solution at reading size');
-  assert(solution.below<=10 || (await node('G9').evaluate(geometry)).visible,'use the remaining height toward the supporting goal');
+  assert(solution.below<=10 || (await node('G2').evaluate(geometry)).visible,'use the remaining height toward the supporting goal');
   const panel=view.locator('.rgd-focus-cue'), close=panel.locator('button[data-rgd-action="clear"]');
-  const neighbour = panel.locator('a[data-rgd-select-id="G9"]');
-  const statement = await view.locator('[data-detail-node="G9"] [data-rgd-statement]').evaluate(n=>n.textContent);
+  const neighbour = panel.locator('a[data-rgd-select-id="G2"]');
+  const statement = await view.locator('[data-detail-node="G2"] [data-rgd-statement]').evaluate(n=>n.textContent);
   assert.equal(await neighbour.locator('.rgd-focus-target').evaluate(n=>n.textContent), statement);
   assert.equal(await neighbour.getAttribute('title'), statement);
   assert((await neighbour.getAttribute('aria-label')).includes(statement));
   assert.equal(await neighbour.locator('.rgd-focus-relation').evaluate(n=>n.textContent), 'supported by');
   assert.equal(await panel.evaluate(n=>n.checkVisibility()),width!==390);
   if(width===1440){
-    assert(await panel.evaluate(n=>{const h=n.querySelector('.rgd-focus-heading'),boxes=[...h.children].map(c=>c.getBoundingClientRect());
-      return Math.max(...boxes.map(b=>b.top)) < Math.min(...boxes.map(b=>b.bottom)) && n.scrollHeight<=n.clientHeight+1;
-    }),'ordinary solution fits with identifier, type, status and close on one line');
+    // Below 16rem of content width the inspector puts type and status below the identifier.
+    assert(await panel.evaluate(n=>{
+      const h=n.querySelector('.rgd-focus-heading'), [id,meta,close]=[...h.children].map(c=>c.getBoundingClientRect());
+      const narrow=h.clientWidth<16*parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const aligned=narrow ? meta.top>=id.bottom : meta.top<id.bottom && id.top<meta.bottom;
+      return aligned && id.top<close.bottom && close.top<id.bottom && meta.right<=close.left && n.scrollHeight<=n.clientHeight+1;
+    }),'the solution heading fits beside the close button');
   }
   if(width===390){
     assert(await track.evaluate(n=>{
@@ -172,18 +172,18 @@ export async function readCase(page,url,width,theme){
       assert(await selected.evaluate(n=>!n.hasAttribute('data-selected') && n===document.activeElement));
     }
   }
-  for(const id of ['S2','Sn3']){
+  for(const id of ['Sn40','Sn3']){
     // The drawing address lands on the canvas. A record address opens its source.
     await node(id).evaluate(anchor=>{location.hash=anchor.id;});
     await page.waitForFunction(id=>document.activeElement?.closest('svg [data-selected]')?.dataset.node===id,id);
     const box=await node(id).evaluate(geometry);assert(box.inside && box.font>=12);
     if (width!==390) await view.evaluate(v=>v.querySelector('.rgv-show-details:not([hidden])')?.click());
     assert.equal(await panel.evaluate(n=>n.checkVisibility()),width!==390);
-    if(id==='S2')assert((await node('G2').evaluate(geometry)).visible,'the supported goal appears when within reach');
+    if(id==='Sn40')assert((await node('G2').evaluate(geometry)).visible,'the supported goal appears when within reach');
   }
-  assert.deepEqual(await page.evaluate(()=>[...new Set([...document.querySelectorAll('svg [data-node][data-case-match]')].map(n=>n.dataset.node))].sort()),objections);
+  assert.deepEqual(await page.evaluate(()=>[...new Set([...document.querySelectorAll('svg [data-node][data-case-match]')].map(n=>n.dataset.node))].sort()),solutions);
   await click(control('Outline'));assert(await visible('Sn3'));
   assert.equal(await page.evaluate(()=>document.activeElement.closest('[data-case-node]')?.dataset.caseNode),'Sn3');
-  await click(page.locator('.rgd-case-frame .rgd-location > .rgd-key'));await click(page.locator('[data-case-key="Open challenge"]'));
+  await click(page.locator('.rgd-case-frame .rgd-location > .rgd-key'));await click(solutionKey);
   assert.equal(await page.evaluate(()=>document.querySelectorAll('[data-case-match]').length),0);
 }

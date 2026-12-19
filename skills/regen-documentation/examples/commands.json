@@ -43,7 +43,7 @@
      "prints": ["Installed watched/current/index.html", "Watch stopped; the last installed files are retained."], "writes": ["watched/current/index.html"]}
   ],
   "not_run": {
-    "regen.graph": "it needs the feature graph, outside the default build, and graph data from the graph_consumer producer",
+    "regen.graph": "it needs graph data from the graph_consumer producer",
     "regen.documentation": "it reads prepared inputs that docs-dev or the assembler wrote for a whole guide"
   }
 }

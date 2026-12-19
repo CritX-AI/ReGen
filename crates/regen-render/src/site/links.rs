@@ -2,6 +2,7 @@
 //! Check actual native HTML structure, not string replacement or equal text.
 use super::*;
 use crate::html::{self, DomNode, NodeValue};
+use std::borrow::Cow;
 /// The byte custody of markup whose local fragments need checking.
 pub(super) enum Markup<'a> {
     Captured(&'a Resource<'a>),
@@ -47,6 +48,9 @@ impl Fragments {
                 if !matches!(*media, "text/html" | "image/svg+xml") {
                     continue;
                 }
+                if *media == "text/html" && fragment.eq_ignore_ascii_case("top") {
+                    continue;
+                }
                 if let Some(markup) = markup {
                     copied
                         .entry(destination)
@@ -62,20 +66,36 @@ impl Fragments {
             }) {
                 continue;
             }
-            if !self
-                .ids
-                .get(destination)
-                .is_some_and(|ids| ids.contains(fragment))
-                && !entry.is_some_and(|e| e.fragments.contains(fragment))
+            let matches = |key: &str| {
+                self.ids
+                    .get(destination)
+                    .is_some_and(|ids| ids.contains(key))
+                    || entry.is_some_and(|e| e.fragments.iter().any(|id| id == key))
+            };
+            let html = entry.map_or_else(
+                || self.ids.contains_key(destination),
+                |e| e.artifact.media_type() == "text/html",
+            );
+            if !(matches(fragment)
+                || decode_fragment(fragment).is_some_and(|decoded| matches(&decoded))
+                || (html && fragment.eq_ignore_ascii_case("top")))
             {
                 return Err(missing_fragment(destination, fragment));
             }
         }
-        for (destination, (markup, reference, mut fragments)) in copied {
+        for (destination, (markup, reference, references)) in copied {
+            // Track only requested names, including both spellings of a percent escape.
+            let mut fragments = BTreeSet::new();
+            for raw in &references {
+                fragments.insert(Cow::Borrowed(*raw));
+                if let Some(decoded) = decode_fragment(raw) {
+                    fragments.insert(Cow::Owned(decoded));
+                }
+            }
             check(cancel)?;
             let mut parser_limits = *limits;
             parser_limits.memory_bytes = site_accounting::fragment_parse_bytes(limits);
-            let validate = |bytes: &[u8], fragments: &mut BTreeSet<&str>| {
+            let validate = |bytes: &[u8], fragments: &mut BTreeSet<Cow<'_, str>>| {
                 let document =
                     html::page_parse(bytes, &artifact_id(destination), &parser_limits, cancel)?;
                 find_ids(document.tree(), fragments, cancel)
@@ -87,28 +107,8 @@ impl Fragments {
                         .memory_bytes
                         .min(limits.stream_bytes)
                         .min(limits.input_resource_bytes);
-                    if file.length > maximum {
-                        Err(Error::limit(format!(
-                            "file is {} bytes; a fragment check parses at most {maximum} bytes of copied markup",
-                            file.length
-                        )))
-                    } else {
-                        reader.ok_or_else(|| Error::missing("staged markup reader"))?(file, maximum)
-                            .and_then(|bytes| {
-                                if bytes.len() as u64 != file.length
-                                    || regen_core::sha256(&bytes) != file.sha256
-                                {
-                                    return Err(Error::invalid(
-                                        "changed_source",
-                                        format!(
-                                            "{}: changed after it was staged; build again",
-                                            file.resource
-                                        ),
-                                    ));
-                                }
-                                validate(&bytes, &mut fragments)
-                            })
-                    }
+                    read_markup(file, maximum, reader)
+                        .and_then(|bytes| validate(&bytes, &mut fragments))
                 }
             };
             result.map_err(|mut error| {
@@ -120,12 +120,41 @@ impl Fragments {
                 }
                 error
             })?;
-            if let Some(fragment) = fragments.first() {
-                return Err(missing_fragment(destination, fragment));
+            for fragment in references {
+                if fragments.contains(fragment)
+                    && decode_fragment(fragment)
+                        .is_none_or(|decoded| fragments.contains(decoded.as_str()))
+                {
+                    return Err(missing_fragment(destination, fragment));
+                }
             }
         }
         Ok(())
     }
+}
+
+fn read_markup(
+    file: &CopiedFile,
+    maximum: u64,
+    reader: Option<&MarkupReader<'_>>,
+) -> Result<Vec<u8>> {
+    if file.length > maximum {
+        return Err(Error::limit(format!(
+            "file is {} bytes; a fragment check parses at most {maximum} bytes of copied markup",
+            file.length
+        )));
+    }
+    let bytes = reader.ok_or_else(|| Error::missing("staged markup reader"))?(file, maximum)?;
+    if bytes.len() as u64 != file.length || regen_core::sha256(&bytes) != file.sha256 {
+        return Err(Error::invalid(
+            "changed_source",
+            format!(
+                "{}: changed after it was staged; build again",
+                file.resource
+            ),
+        ));
+    }
+    Ok(bytes)
 }
 
 fn missing_fragment(destination: &str, fragment: &str) -> Error {
@@ -238,6 +267,17 @@ enum Purpose {
     Navigation,
     ExternalNavigation,
 }
+const URL_ATTRIBUTES: [&str; 8] = [
+    "src",
+    "href",
+    "poster",
+    "data",
+    "action",
+    "srcset",
+    "formaction",
+    "imagesrcset",
+];
+
 fn visit(
     node: &DomNode,
     base: &url::Url,
@@ -272,7 +312,7 @@ fn visit(
         };
         let metadata = local == "link"
             && (relation("canonical") || (relation("alternate") && !relation("stylesheet")));
-        for name in ["src", "href", "poster", "data", "action", "srcset"] {
+        for name in URL_ATTRIBUTES {
             let Some(raw) = value(name) else { continue };
             let data = raw
                 .trim_start()
@@ -281,7 +321,10 @@ fn visit(
             if metadata && name == "href" && !data {
                 continue;
             }
-            if name == "data" && local != "object" {
+            if (name == "data" && local != "object")
+                || (name == "formaction" && !matches!(local.as_str(), "input" | "button"))
+                || (name == "imagesrcset" && local != "link")
+            {
                 continue;
             }
             if data
@@ -304,10 +347,11 @@ fn visit(
             } else {
                 Purpose::Navigation
             };
-            if name == "srcset" {
+            if matches!(name, "srcset" | "imagesrcset") {
                 for candidate in html::responsive_image_urls(raw) {
                     let candidate = candidate.map_err(invalid)?;
-                    if matches!(local.as_str(), "img" | "source") && candidate.starts_with("data:")
+                    if (matches!(local.as_str(), "img" | "source") || name == "imagesrcset")
+                        && candidate.starts_with("data:")
                     {
                         crate::exploration::image_uri(candidate, context.limits, context.cancel)?;
                         continue;
@@ -331,7 +375,15 @@ fn visit(
         visit(child, base, deployed, prefix, context, fragments, ids)?;
     }
     if let Some(template) = &node.template {
-        visit(template, base, deployed, prefix, context, fragments, ids)?;
+        visit(
+            template,
+            base,
+            deployed,
+            prefix,
+            context,
+            fragments,
+            &mut BTreeSet::new(),
+        )?;
     }
     Ok(())
 }
@@ -449,33 +501,32 @@ fn target(
             limits,
             |l| l.units,
         )?;
-        fragments.retain(path.len() + fragment.len() + 128, limits)?;
-        fragments
-            .references
-            .push((path, decode_fragment(fragment)?));
+        fragments.retain(path.len() + 2 * fragment.len() + 256, limits)?;
+        fragments.references.push((path, fragment.to_owned()));
     }
     Ok(())
 }
-fn decode_fragment(raw: &str) -> Result<String> {
+/// A malformed percent triplet stays literal. Invalid UTF-8 has no decoded candidate.
+fn decode_fragment(raw: &str) -> Option<String> {
+    if !raw.contains('%') {
+        return None;
+    }
     let mut out = Vec::with_capacity(raw.len());
     let mut bytes = raw.bytes();
     while let Some(byte) = bytes.next() {
         if byte == b'%' {
+            let mut next = bytes.clone();
             let hex = |b: u8| (b as char).to_digit(16).map(|n| n as u8);
-            let high = bytes
-                .next()
-                .and_then(hex)
-                .ok_or_else(|| invalid("malformed fragment encoding"))?;
-            let low = bytes
-                .next()
-                .and_then(hex)
-                .ok_or_else(|| invalid("malformed fragment encoding"))?;
-            out.push(high * 16 + low);
-        } else {
-            out.push(byte);
+            if let (Some(high), Some(low)) = (next.next().and_then(hex), next.next().and_then(hex))
+            {
+                out.push(high * 16 + low);
+                bytes = next;
+                continue;
+            }
         }
+        out.push(byte);
     }
-    String::from_utf8(out).map_err(|_| invalid("fragment is not UTF-8"))
+    String::from_utf8(out).ok()
 }
 fn insert_id(
     node: &DomNode,
@@ -506,7 +557,7 @@ fn insert_id(
 }
 fn find_ids(
     node: &DomNode,
-    fragments: &mut BTreeSet<&str>,
+    fragments: &mut BTreeSet<Cow<'_, str>>,
     cancel: &dyn Cancellation,
 ) -> Result<()> {
     if fragments.is_empty() {
@@ -528,9 +579,64 @@ fn find_ids(
         for child in &node.children {
             find_ids(child, fragments, cancel)?;
         }
-        if let Some(template) = &node.template {
-            find_ids(template, fragments, cancel)?;
-        }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use regen_core::NeverCancel;
+
+    fn page(body: &str) -> Result<()> {
+        let limits = Limits::bounded();
+        let config: Config = serde_json::from_str(r#"{"format":"regen.site-config/1","site_id":"links","site":{"title":"Links","base_url":"https://example.org","default_language":"en"},"languages":[],"pages":[],"shared":"shared.json","assets":[],"mode":"offline","adapted_origins":[]}"#)
+            .map_err(|error| invalid(error.to_string()))?;
+        let context = Context::new(
+            &config,
+            &[],
+            &["index.html".into()],
+            None,
+            false,
+            &limits,
+            &NeverCancel,
+        )?;
+        let mut fragments = Fragments::default();
+        let bytes = format!(
+            "<!doctype html><html><head><title>Links</title></head><body>{body}</body></html>"
+        );
+        validate(
+            bytes.as_bytes(),
+            "page",
+            "index.html",
+            &context,
+            &mut fragments,
+        )?;
+        fragments.finish(None, &Destinations::new(), None, &limits, &NeverCancel)
+    }
+
+    #[test]
+    fn offline_navigation_checks_inert_contents_actions_and_responsive_preloads() {
+        for body in [
+            "<template><p id=x></p></template><a href='#x'>link</a>",
+            "<template><a href='missing'>link</a></template>",
+            "<button formaction='missing'>send</button>",
+            "<input type=submit formaction='missing'>",
+            "<link rel=preload as=image imagesrcset='index.html 1x, missing 2x'>",
+            "<a href='#%FF'>missing</a>",
+        ] {
+            assert_eq!(
+                page(body).err().map(|error| error.code),
+                Some("dependency_incomplete"),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn fragment_targets_include_raw_ids_decoded_names_and_top() -> Result<()> {
+        page(
+            "<a href='#ToP'>up</a><p id='%FF'></p><a href='#%FF'>raw</a><p id='%41'></p><a href='#%41'>literal</a><a name='é'></a><a href='#%C3%A9'>decoded</a>",
+        )
+    }
 }

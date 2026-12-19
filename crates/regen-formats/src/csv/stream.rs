@@ -326,10 +326,14 @@ impl<'l, R: BufRead> Reader<'l, R> {
             let (found, run);
             (found, run, i, size) = self.scan(i, quoted, size)?;
             if size + run > MAX_FIELD_BYTES {
-                return Err(
-                    Error::limit("CSV field exceeds 1048576 decoded UTF-8 bytes")
-                        .at(self.at(i + (MAX_FIELD_BYTES - size))),
-                );
+                return Err(crate::source::exceeded(
+                    "field_bytes",
+                    "CSV field exceeds 1048576 decoded UTF-8 bytes",
+                    (size + run) as u64,
+                    MAX_FIELD_BYTES as u64,
+                    Quantity::Bytes,
+                )
+                .at(self.at(i + (MAX_FIELD_BYTES - size))));
             }
             size += run;
             i += run;
@@ -361,10 +365,14 @@ impl<'l, R: BufRead> Reader<'l, R> {
                     escaped = true;
                     size += 1;
                     if size > MAX_FIELD_BYTES {
-                        return Err(
-                            Error::limit("CSV field exceeds 1048576 decoded UTF-8 bytes")
-                                .at(self.at(i + 1)),
-                        );
+                        return Err(crate::source::exceeded(
+                            "field_bytes",
+                            "CSV field exceeds 1048576 decoded UTF-8 bytes",
+                            (size) as u64,
+                            MAX_FIELD_BYTES as u64,
+                            Quantity::Bytes,
+                        )
+                        .at(self.at(i + 1)));
                     }
                     i += 2;
                 }
@@ -409,7 +417,15 @@ impl<'l, R: BufRead> Reader<'l, R> {
                     .budget
                     .fields(MAX_FIELDS as u64 + 1, "CSV exceeds 4096 fields per record")
                     .err()
-                    .unwrap_or_else(|| Error::limit("CSV exceeds 4096 fields per record"))
+                    .unwrap_or_else(|| {
+                        crate::source::exceeded(
+                            "fields_per_record",
+                            "CSV exceeds 4096 fields per record",
+                            MAX_FIELDS as u64 + 1,
+                            MAX_FIELDS as u64,
+                            Quantity::Fields,
+                        )
+                    })
                     .at(self.at(i)));
             }
             if !header && self.located.len() == self.header_ends.len() {
@@ -807,7 +823,14 @@ pub(super) fn csv_text(text: &str, pos: usize) -> Result<()> {
         ));
     }
     if text.len() > MAX_FIELD_BYTES {
-        return Err(Error::limit("CSV field exceeds 1048576 decoded UTF-8 bytes").at(pos));
+        return Err(crate::source::exceeded(
+            "field_bytes",
+            "CSV field exceeds 1048576 decoded UTF-8 bytes",
+            (text.len()) as u64,
+            MAX_FIELD_BYTES as u64,
+            Quantity::Bytes,
+        )
+        .at(pos));
     }
     Ok(())
 }

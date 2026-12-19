@@ -64,16 +64,16 @@ An overview allows 9 nodes and 12 edges. Some layouts impose tighter limits. Mov
 
 At the workspace root, `cargo build` selects `regen-cli` and builds its dependencies. You get `regen` without compiling unrelated workspace members. Build the separate [image provider](../providers/site-images/README.md) with `cargo build -p regen-site-images`, or use `cargo build --workspace` to select every member.
 
-The checkout pins Rust 1.100.1. The minimum compiler version depends on the package: Rust 1.100.0 for `regen-cli`, `regen-assets` and `regen-site-images`, and 1.98.1 for the other eight product libraries.
+The checkout pins Rust 1.100.1. The minimum compiler version depends on the package: Rust 1.100.0 for `regen-cli` and `regen-site-images`, and 1.98.1 for the other eight product libraries.
 
 ### Dependencies and defaults
 
 | Decision | Gives you | Costs you | Where |
 | --- | --- | --- | --- |
-| Select library features in the CLI | On Linux x86_64 a minimal build links 32 packages, the default 180, counting `regen-cli` and its normal dependencies | Extra features require another build | [Feature sets](agents/features.md) |
+| Select library features in the CLI | On Linux x86_64 the minimal build includes 32 packages and the default build includes 221, counting `regen-cli` and its normal dependencies | Extra features require another build | [Feature sets](agents/features.md) |
 | Keep `regen-dev/editor` in every CLI | Even the minimal `regen editor-session` can bind explicit sources to a report without an HTTP server | The minimal build still depends on `regen-dev`; `--config` needs `site` and `evidence-zip` | [Private editor catalog](agents/cli.md#private-editor-catalog) |
 | Share contracts in `regen-core` | One definition of artifacts, limits and diagnostics | Changes affect every consumer | [`regen-core`](../crates/regen-core/README.md); [layers](agents/architecture.md#packages-and-owning-layers) |
-| Keep extensions optional | Minimal builds omit `regen-assets` and `regen-db` | SQL dump conversion requires `sql` | [Crates](crates.md) |
+| Keep extensions optional | Minimal builds omit `regen-db` | SQL dump conversion requires `sql` | [Crates](crates.md) |
 | Pin toolchain and dependencies | `--locked` keeps resolved versions fixed | Upgrades require explicit changes | [Exact pins](../SECURITY.md#exact-pins) |
 | Maintain parser forks | Tera and html5ever report what they read; the YAML scanner preserves line breaks | Maintain patches and provenance | [`template.rs`](../crates/regen-render/src/template.rs), [`html.rs`](../crates/regen-render/src/html.rs); [formats](agents/formats.md#feature-and-dependency-selection) |
 | Share pure models | Native code and the browser run the same logic | A fixed WebAssembly interface | [`regen-state`](../crates/regen-state/README.md) |

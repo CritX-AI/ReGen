@@ -27,7 +27,7 @@
     },
     "evidence": {
       "type": "object", "additionalProperties": false, "required": ["role", "id", "bytes", "sha256"],
-      "description": "A retained record the numbers were computed from. The same bytes give the same metrics. source_elements and output_elements: a regen.element-list/1 document a caller supplied for an artifact this build cannot read. rule_trace: a regen.rule-trace/1 document, the candidate's own account of the rule each element followed.",
+      "description": "A retained record the numbers were computed from. The same bytes give the same metrics. source_elements and output_elements: a regen.element-list/1 document a caller supplied for an artifact this build cannot read. rule_trace: a regen.rule-trace/2 document, the candidate's own account of the rule each element followed.",
       "properties": {
         "role": {"enum": ["dispositions", "provenance", "inventory", "render_coverage", "observations", "comparison", "refusal", "rule_table", "format_model", "spec_inventory", "suite", "cases", "source_elements", "output_elements", "rule_trace"]},
         "id": {"$ref": "#/$defs/id"},

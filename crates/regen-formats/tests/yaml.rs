@@ -4,7 +4,7 @@
 //! and each hostile shape is refused by its own named limit.
 use regen_core::contracts::{Disposition, Limits};
 use regen_formats::{
-    source::{Refusal, RunPath, take_refusal},
+    source::{Refusal, RunPath},
     yaml::{Document, Kind},
 };
 use std::fmt::Write as _;
@@ -46,13 +46,13 @@ fn records(target: usize) -> String {
     }
     out
 }
-/// The refusal the thread recorded for `error`, which must be a limit with the reader's words `what`.
+/// The refusal attached to `error`, which must be a limit with the reader's words `what`.
 fn refused(error: &regen_core::Error, what: &str) -> Option<Refusal> {
     assert_eq!(
         (error.disposition, error.message.as_str()),
         (Disposition::LimitExceeded, what)
     );
-    take_refusal()
+    Refusal::of(error)
 }
 
 #[test]
@@ -99,7 +99,6 @@ fn alias_expansion_is_refused_by_its_node_ceiling() {
         let aliases = vec![format!("*a{previous}"); 10].join(", ");
         let _ = writeln!(input, "a{level}: &a{level} [{aliases}]");
     }
-    let _ = take_refusal();
     let refusal = refused(
         &refusal(Document::parse(input.as_bytes(), &plain())),
         "YAML expansion nodes",
@@ -123,7 +122,6 @@ fn deep_nesting_is_refused_by_its_depth() {
         Some(("depth", 65, 64))
     );
     let flat = format!("{}x{}", "[".repeat(64), "]".repeat(64));
-    let _ = take_refusal();
     let refusal = refused(
         &refusal(Document::parse(format!("a: {flat}").as_bytes(), &plain())),
         "YAML depth",
@@ -167,7 +165,6 @@ fn one_huge_scalar_is_refused_before_it_is_decoded_whole() {
             Document::parse(scalar(style, 400 * 1024).as_bytes(), &limits).is_ok(),
             "{style}"
         );
-        let _ = take_refusal();
         let refusal = refused(
             &refusal(Document::parse(
                 scalar(style, 1200 * 1024).as_bytes(),
@@ -196,11 +193,10 @@ fn a_scalar_larger_than_the_budget_has_left_is_refused_by_memory() {
         let _ = writeln!(text, "k{i}: [{i}]");
     });
     let input = format!("{mappings}text: |\n{}", "  line of text\n".repeat(60_000));
-    let _ = take_refusal();
     let error = refusal(Document::parse(input.as_bytes(), &limits));
     assert_eq!(error.disposition, Disposition::LimitExceeded);
     assert_eq!(
-        take_refusal().map(|refusal| refusal.limit),
+        Refusal::of(&error).map(|refusal| refusal.limit),
         Some("memory_bytes")
     );
 }

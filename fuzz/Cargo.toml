@@ -10,10 +10,12 @@ license = "Apache-2.0"
 [dependencies]
 regen-core = { path = "../crates/regen-core", features = ["evidence-zip"] }
 regen-formats = { path = "../crates/regen-formats", features = ["frontmatter", "reqif", "rst", "sysml", "sysml-json", "report-map", "csv", "xhtml"] }
-regen-render = { path = "../crates/regen-render", features = ["html-convert"] }
+regen-render = { path = "../crates/regen-render", features = ["html-convert", "terms"] }
 html5ever = { package = "regen-vendor-html5ever", path = "../vendor/regen-render/html5ever", version = "=0.40.1-regen.2" }
 regen-db = { path = "../extensions/regen-db", features = ["sql-sqlite", "sql-pg"] }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
 
 [profile.release]
 opt-level = 1

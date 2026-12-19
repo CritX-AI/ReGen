@@ -612,13 +612,18 @@ pub(in crate::site_cli) fn run(
     simple::protect_sources(Some(args.root_path()), output, std::iter::once(config_path))?;
     let config_bytes = root.capture(config_path, site_accounting::configuration_bytes(limits))?;
     let mut site_config = Config::decode(&config_bytes, limits, &NeverCancel)?;
-    let components = components::Plan::site(
+    let mut components = components::Plan::site(
         args,
         &root,
         &mut site_config,
         limits,
         level.recording.is_some(),
     )?;
+    for (path, binding) in &args.rendering.staged.inputs {
+        components
+            .bindings
+            .insert(format!("step-input/{path}"), binding.clone());
+    }
     let (_installer, held) =
         Transaction::begin(args.root_path(), output, level.recording.is_some())?;
     let mut copier = copying::Copier::stage(
@@ -701,6 +706,14 @@ pub(in crate::site_cli) fn run(
                     )));
                 }
                 return Ok(Cow::Borrowed(config_bytes.as_slice()));
+            }
+            if let Some(bytes) = args.rendering.staged.files.get(path) {
+                if bytes.len() as u64 > maximum {
+                    return Err(Error::limit(format!(
+                        "{path}: generated resource exceeds {maximum} bytes"
+                    )));
+                }
+                return Ok(Cow::Borrowed(bytes.as_slice()));
             }
             root.capture(path, maximum).map(Cow::Owned)
         },

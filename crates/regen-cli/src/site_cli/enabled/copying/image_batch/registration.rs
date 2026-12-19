@@ -126,7 +126,10 @@ impl Helper {
     pub(super) fn registration(&self) -> Result<Vec<u8>> {
         let mut members = Vec::new();
         members.extend([self.executable.clone(), self.descriptor_file.clone()]);
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        #[cfg(all(
+            target_os = "linux",
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        ))]
         system_runtime(&mut members, Limits::bounded().stream_bytes)?;
         let registration = Registration {
             format: "regen.local-executable/2".into(),
@@ -139,7 +142,7 @@ impl Helper {
             // The inherited macOS map must fit before the helper can exec.
             address_space_bytes: match TARGET {
                 "macos-arm64" => Some(84 << 30),
-                "linux-x86_64" => Some(4 << 30),
+                "linux-x86_64" | "linux-aarch64" => Some(4 << 30),
                 _ => None,
             },
             members,
@@ -165,10 +168,23 @@ fn observe(
     })
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 fn system_runtime(members: &mut Vec<RuntimeMember>, maximum: u64) -> Result<()> {
     // The Rust helper shares the ordinary glibc runtime. Do not register files from
     // the current process's maps, LD_LIBRARY_PATH, or a program-supplied search path.
+    #[cfg(target_arch = "aarch64")]
+    const DIRS: [&str; 6] = [
+        "/lib",
+        "/usr/lib",
+        "/lib64",
+        "/usr/lib64",
+        "/lib/aarch64-linux-gnu",
+        "/usr/lib/aarch64-linux-gnu",
+    ];
+    #[cfg(target_arch = "x86_64")]
     const DIRS: [&str; 8] = [
         "/lib64",
         "/lib/x86_64-linux-gnu",
@@ -180,7 +196,10 @@ fn system_runtime(members: &mut Vec<RuntimeMember>, maximum: u64) -> Result<()> 
         "/usr/lib64/x86_64-linux-gnu",
     ];
     let candidates = [
+        #[cfg(target_arch = "x86_64")]
         "ld-linux-x86-64.so.2",
+        #[cfg(target_arch = "aarch64")]
+        "ld-linux-aarch64.so.1",
         "libc.so.6",
         "libm.so.6",
         "libgcc_s.so.1",

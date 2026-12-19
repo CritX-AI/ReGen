@@ -105,6 +105,12 @@ pub fn number(value: Option<&Value>, params: &[Value]) -> Result<bool> {
 pub fn odd(value: Option<&Value>, params: &[Value]) -> Result<bool> {
     number_args_allowed("odd", 0, params.len())?;
     value_defined("odd", value)?;
+    if let Some(i) = value.and_then(Value::as_i64) {
+        return Ok(i & 1 != 0);
+    }
+    if let Some(i) = value.and_then(Value::as_u64) {
+        return Ok(i & 1 != 0);
+    }
 
     match value.and_then(|v| v.to_number().ok()) {
         Some(f) => Ok(f % 2.0 != 0.0),

@@ -40,7 +40,7 @@ The figure has up to three arrangements: layers from left to right, layers from 
 
 **Enter full screen** expands the reader with its current selection and controls. The key stays with the drawing. Escape or **Exit full screen** returns focus to the control. Diagrams, explorations and coverage explorers offer the same action inside their frames. Without JavaScript, the stack reads as a static article with all levels and retained records.
 
-To offer **Explore**, add the optional root member `explore`. Its `trace` and `metrics` name retained inline artifacts: a `regen.element-trace/1` and a `regen.transformation-metrics/1` record or set. The [coverage explorer](../../crates/regen-render/README.md#coverage-explorer) opens on those records. **Coverage records** follows the figure with a statement of the listing, totals for each transformation and closed disclosures for the paths and each transformation's metrics. Omit `explore` to omit both features.
+To offer **Explore**, add the optional root member `explore`. Its `trace` and `metrics` name retained inline artifacts: a `regen.element-trace/1` or `/2` trace and a `regen.transformation-metrics/1` or `/2` record or set. The [coverage explorer](../../crates/regen-render/README.md#coverage-explorer) opens on those records. **Coverage records** follows the figure with a statement of the listing, totals for each transformation and closed disclosures for the paths and each transformation's metrics. Omit `explore` to omit both features.
 
 ### Read a chain or follow a value
 
@@ -111,14 +111,10 @@ Use this interface rather than inspecting, observing or styling the dialog or it
 
 ### Record the eight showcase cases
 
-Before a release or deployed guide build, record all eight showcase cases with the all-features CLI. The projects need optional formats such as ReqIF, RST, SysML, CSV and XML. Rebuild with default features before checking or writing the agent index, which lists only the default build's capabilities.
+The guide retains the producer version with each case. ReGen 2.1.1 reads measurements from 2.1.0 and 2.1.1. The published 2.1.0 reader requires 2.1.0 records. Use that producer to refresh a case for both releases. A guide that targets 2.1.1 alone can use its default CLI, which includes the required formats.
 
 ```sh
-export CARGO_TARGET_DIR="$PWD/target"
-cargo build --locked --offline --release --all-features -p regen-cli
-python3 scripts/record_guide_cases.py --binary "$CARGO_TARGET_DIR/release/regen"
-cargo build --locked --offline --release -p regen-cli
-python3 scripts/agent_index.py check --regen "$CARGO_TARGET_DIR/release/regen"
+python3 scripts/record_guide_cases.py --binary "$REGEN_BIN"
 ```
 
 The recorder replays the seven project figures in temporary directories, writes `examples/documentation/showcase/projects.json` only when every selected download matches, and runs the standalone job below. If a transformation differs, update its library records and measurement packet together before recording the guide.
@@ -128,12 +124,12 @@ The recorder replays the seven project figures in temporary directories, writes 
 The guide reads the `document-engine` case recorded by `scripts/record_guide_cases.py` or by the standalone job:
 
 - Job: `regen documentation --record-showcase SOURCE_ROOT` measures the `document-engine` case on its own and writes `examples/documentation/showcase/document-engine.json` (`regen.documentation-showcase-case/1`: the ReGen version, the example's five input documents with their lengths and SHA-256, the showcase, and its captured records, each kept under `examples/documentation/showcase/document-engine/` and bound by length and SHA-256).
-- Build: a guide build and `docs-dev` read that record and run no conversion. They refuse it by name, with the job to run, when it is missing, was measured by another ReGen version, or a file it read or a captured record has changed since.
+- Build: a guide build and `docs-dev` read that record and run no conversion. They refuse it by name, with the job to run, when it is missing, names an unsupported producer version, or a file it read or a captured record has changed since.
 - The record binds the measurement and display code by version. Editing those sources alone does not stop a guide build.
 
 The job captures the maintained files under `examples/documentation/showcase/` and the null example under `examples/transformations/inputs/` through the adapter's authorized source root. It runs `format_cli`'s provider and evaluator path and the `regen roundtrip` comparison. To produce the report, it calls `regen_render::template::render` with the explicit template, includes and policies and retains the source observations.
 
-The three stage reports retain the exact build plan, configuration and control artifacts, generated inventory, loss dispositions and provenance. Each references one retained `shared-schemas` record by digest and JSON pointer. Inspect the original schema bytes and metadata there.
+The three stage reports retain the exact build plan, configuration and control artifacts, generated inventory, loss dispositions and provenance. Each references one retained `shared-schemas` record by digest and JSON pointer. Inspect `content_utf8` for the original bytes. For the frozen profile catalog, follow `source_path` in the source archive and compare the file with the recorded digest.
 
 A per-generation cache shares the static case across pages. After editing an input, measure the case again with the job above.
 
@@ -253,6 +249,10 @@ A guide may name one `regen.glossary/1` glossary and the selected page it fills:
 
 ## Generation
 
+From the checkout root, `regen run --root . --capacity large` builds the [guide project](../../regen.project.json) in `public/`. Its [reader library](../../libraries/regen-docs/library.json) declares the shell, styles, scripts, artwork and licenses. The [navigation resource](../guide-navigation.json) orders the text edition and the 2.1.1 reader. The published 2.1.0 project reader shows a flat contents list. For the landing page and grouped navigation on both versions, use the assembler below.
+
+The assurance diagram comes from the root `assurance-case.json`. The assembler runs `regen gsn` with [the case set](../assurance-set.json) and checks that the result matches the [diagram data](../data/diagram-data.json) used by the guide. After editing a case, update its byte count and SHA-256 in the set. Run `regen gsn --input docs/assurance-set.json --source regen=assurance-case.json --output target/argument` and use the resulting `diagram-data.json` in `docs/data/`.
+
 Choose `--profile guide` for the manual and exact public sources. The default, `full`, also builds the API reference and collects dependency notices. Both require a new output directory; see [prerequisites](#prerequisites).
 
 Guide and exact public sources:
@@ -261,13 +261,7 @@ Guide and exact public sources:
 python3 scripts/documentation.py --profile guide --output /tmp/regen-guide
 ```
 
-Guide with the working Diagram Studio:
-
-```sh
-python3 scripts/documentation.py --profile guide \
-  --diagram-model-bundle /absolute/path/to/prepared-diagram-model \
-  --output /tmp/regen-guide-with-studio
-```
+Use `--regen-binary PATH` to select a published executable. Otherwise the script checks `REGEN_BIN`, the workspace debug and release builds and then `PATH`. The guide profile runs without Cargo when you supply the executable.
 
 Complete API assembly, external output:
 
@@ -309,20 +303,10 @@ The producer runs `cargo check` with the same selection, creates every documente
 
 In the public scope the assembler removes rustdoc Source anchors for source pages it did not write. It records the count under `api_postprocess` in `ASSEMBLY.json` and refuses any source-page reference left in a page or script.
 
-### Include Diagram Studio
-
-Pass `--diagram-model-bundle` with a prepared model bundle to include the optional local application. The guide does not link to it.
-
-- Runs the observed Rust/WASM model locally: no backend, browser extension or remote resource.
-- Assembly checks the model's observed artifacts and packages the maintained workbench.
-- The browser enables edits only after initial native/WASM result equality.
-- `ASSEMBLY.json` binds the Studio manifest and inventory; its complete source and link gate covers the companion application. Native guide reports cover the guide, not the Studio application's model execution.
-- Interactive WASM needs the complete assembly served over HTTP, not a directly opened HTML file.
-
 ### Prerequisites
 
-- Both profiles: Python 3.11 or newer; this checkout's source-owned scripts; the checkout's pinned Rust **1.100.1**, a native linker and the locked Cargo dependency cache (producers use `--locked --offline`; missing dependencies are not fetched); exclusive source and output-parent custody, since path checks and the final rename are no sandbox ([host limits](installation.md#host-authorization-and-durability-limits)); sufficient caller-owned temporary build space.
-- `full` only: Cargo and rustdoc; `rust-docs` for original Rust notices; a case-sensitive output filesystem.
+- Both profiles: Python 3.11 or newer; this checkout's scripts and a ReGen 2.1 executable; exclusive source and output-parent custody, since path checks and the final rename are no sandbox ([host limits](installation.md#host-authorization-and-durability-limits)); sufficient caller-owned temporary build space.
+- `full` only: Rust 1.100.1, the locked offline Cargo dependencies, a native linker and rustdoc; `rust-docs` for original Rust notices; a case-sensitive output filesystem.
 - `--output`: a new directory. Existing output is refused. An output that contains an input, source, configuration, declaration or control file is refused with `input_output_overlap`; nothing is replaced. In-checkout development output is allowed only below `target/`.
 - The normal CLI includes the `regen-cli/documentation` feature (existing native site renderer, pinned `pulldown-cmark`); minimal builds omit it unless explicitly selected.
 
@@ -453,7 +437,8 @@ The landing page and guide have separate reports. For a live landing page, the e
 
 `docs/guide-pages.json`, format `regen.guide-selection/1`; unknown fields refuse with `docs_selection`:
 
-- `pages[]` in the [selection schema](../../crates/regen-cli/contracts/guide-selection.schema.json): `source` (root-relative Markdown), `title`, `slug` (`""` is the entry page), `id`, optional `description` and optional `features` (an ordered array of build feature names used by the page and its examples). The page template receives `page.data.features`, empty when omitted. Every workspace member needs a row with `source` `MEMBER/README.md` and `id` `crate-NAME`, or the assembler refuses.
+- `pages[]` in the [selection schema](../../crates/regen-cli/contracts/guide-selection.schema.json): `source` (root-relative Markdown), `title`, `slug` (`""` is the entry page), `id`, optional `description` and optional `features` (an ordered array of build feature names used by the page and its examples). The page template receives `page.data.features`, empty when omitted. Every product package needs a row with `source` `MEMBER/README.md` and `id` `crate-NAME`, or the assembler refuses.
+- `groups[]` optionally orders page IDs under named headings in ReGen 2.1.1. See [the shell context](component-libraries.md#use-a-library-shell-and-its-assets). Projects targeting 2.1.0 keep navigation in a separate resource.
 - `supplementary_roots`: at most 8 directories. Every other `.md` below them becomes a page with `id` and `slug` `source-PATH` (path without `.md`, `/` as `-`, lowercase) and title `PARENT: first heading`. Symlinks refuse.
 - `excluded_components`: at most 128 lowercase names. A directory or file with that name, or one starting with `.env`, is skipped below the supplementary roots and cannot be named by a retained showcase artifact. `supplementary_exclusions` skips names only during page discovery.
 - `missing_links`: `"refuse"` (default) or `"placeholder"`. Supply a string, never an object or `null`.
@@ -476,7 +461,7 @@ The repository documentation assembly selects at most 96 pages. This guide also 
 | Editor catalog bound (observed) | Value |
 | --- | --- |
 | Admitted by `docs-dev` | `regen-site.json` plus every `regen-site-pages/*.json`, within the selected capacity's report limit: 64 MiB under the default `large`, 16 MiB under `--capacity bounded` |
-| Warning | The diagnostic names the budget that prevents source inspection for this generation. Pages remain available without a catalog. Check [Tuning size limits](../workload-size.md) before rebuilding. |
+| Warning | The diagnostic names the budget that prevents source inspection for this generation. Pages remain available without a catalog. Check [Tuning size limits](workload-size.md) before rebuilding. |
 | Cost with the maintained shell | About 171 KB per page plus 3.75 KB per page for every page in the guide, before body text |
 | Earlier measurements | 39 pages: 15,614,973 bytes. 51 pages: 21,926,820 bytes. Only the smaller case fits the 16 MiB budget. Both fit the 64 MiB budget. |
 
@@ -512,6 +497,12 @@ Leading IDs can be plain, emphasized or a single code span. A final period after
 
 This profile is separate from `commonmark0312`. Its records do not establish generic CommonMark conformance or supply original field spans.
 
+### Render a skill page
+
+Select a file named `SKILL.md` at the root or in a subdirectory. A leading YAML block delimited by `---` supplies `page.data.skill`. The reader uses `skill.html` when the shell exports it and the regular page template otherwise. The skill summary sits above the article. Its description also supplies the HTML description unless the page selection specifies one. Heading ranges and editor links count UTF-8 bytes from the start of the original file, including the frontmatter.
+
+Use a nonempty `name` and optional `description`, `license` and `metadata.version`. Indent `version` under `metadata`. Display fields accept plain text, single or double quotes, and indented literal (`|`) or folded (`>`) blocks. The reader ignores other keys. For `docs_skill`, correct the named scalar or remove a duplicate field. The fixed limits are 16,384 UTF-8 bytes for the fenced block and 4,096 bytes per decoded field, both inclusive. Shorten the block or field if it exceeds its limit.
+
 ### Route links and retain attachments
 
 - Known relative document links are rewritten to native offline routes. Other regular-file references become exact retained source attachments.
@@ -525,7 +516,8 @@ This profile is separate from `commonmark0312`. Its records do not establish gen
 
 - Task-list checkbox: named by its item text, or `Completed task` / `Open task` when the item has no text; stays disabled.
 - Table scroll region: named by the nearest preceding heading (`Reference table: Credentials`), else by its ordinal on the page; a repeated name gains a counter, so region names are unique per page. No table caption syntax.
-- Markdown comments are omitted from the visible body. Raw HTML is escaped. For inline SVG images the site renderer accepts percent-encoded `data:image/svg+xml,` URLs; the presentation controller accepts only base64 SVG data URLs. Use a local SVG file when both must read it.
+- To make a disclosure, start a block with `<details>` followed by `<summary>Plain text</summary>`. Leave a blank line before and after the Markdown body and close with `</details>` in the same page or included fragment. Both tags must be free of attributes. The adapter escapes summary text, omits comments and displays other raw HTML as text.
+- For inline SVG images the site renderer accepts percent-encoded `data:image/svg+xml,` URLs; the presentation controller accepts only base64 SVG data URLs. Use a local SVG file when both must read it.
 - With a glossary: term marks and term references ([Glossary and term help](#glossary-and-term-help)). Without one, `[[…]]` stays text and a `term:` link refuses.
 - The README uses light- and dark-background motion marks. The guide suppresses duplicate body marks in favor of its header.
 
@@ -536,7 +528,7 @@ These controls, source disclosures, artwork and animation belong to the referenc
 - Brand: Cobalt and Oxide on the Mineral tokens, with the R1 mark from `examples/documentation/newbrand/`. The reading and code faces, IBM Plex Sans and Terminess, come from `crates/regen-render/src/fonts/`; capture provenance and font licenses travel with the output.
 - Cobalt marks actions, links and keyboard focus; Oxide is the secondary accent. The lineage view reserves teal for held, amber for refused and purple for failed. Read the outcome label as well as the color. An outline selects an item without changing its recorded outcome.
 - Artwork: the seven separately licensed ReGen marks are captured as native assets under `guide/assets/brand/`, bound in `adapter.json` and the native resource and output inventories, and retained in the source archive. Rights: "ReGen artwork" in [Licenses](../license.md).
-- **Reading options**: dark by default, or choose light; more text spacing; hidden guide navigation; reset. Stored in `sessionStorage` for this tab only. With a glossary also term help (mode, experience, known topics, first use), stored in `localStorage`. Reader controls, not evidence of clinical or AuDHD usability benefit.
+- **Reading options**: dark by default, or choose light; more text spacing; hidden guide navigation; reset. Stored in `sessionStorage` for this tab only. With a glossary also term help (mode, experience, known topics, first use), stored in `localStorage`. These are presentation controls only.
 - Without JavaScript: dark appearance, ordinary links, native contents links, native disclosures.
 - The link beside the header wordmark opens the ReGen repository on GitHub.
 - Navigation: seven groups in [map order](../map.md), current page marked; disclosures **For coding agents and integrators** and **Packages and source notes**; page outline beside the article on wide screens.

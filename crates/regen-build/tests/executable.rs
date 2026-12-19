@@ -446,7 +446,7 @@ fn run_measured_with_resources(
                     let extractor=OperationBinding {implementation:parser_implementation,operation:&Operation::Parse,profile:profile_view,config:&parser_document};
                     let equivalence=EquivalencePolicy {id:profile_view,object_order:EquivalencePolicyObjectOrder::Significant,number:EquivalencePolicyNumber::ExactSpelling,negative_zero:EquivalencePolicyNegativeZero::Distinct,nan:EquivalencePolicyNan::Unsupported,unicode:EquivalencePolicyUnicode,absence:EquivalencePolicyAbsence,record_order:EquivalencePolicyRecordOrder,multiplicity:EquivalencePolicyMultiplicity,trivia:EquivalencePolicyTrivia::Significant,datetime:EquivalencePolicyDatetime::TypedComponents,allowed_losses:&[]};
                     let dimensions=[&Dimension::FormatValidity]; let disclosure=Bool(false);
-                    let policy=EvaluationPolicy {dimensions:&dimensions,equivalence:&equivalence,inverse_mode:&InverseMode::PrimaryOutputOnly,inverse:None,comparator:None,extractor:&extractor,expected_relation:None,isolation:EvaluationPolicyIsolation::ConfinedProcess,payload_disclosure_required:&disclosure};
+                    let policy=EvaluationPolicy {dimensions:&dimensions,equivalence:&equivalence,inverse_mode:&InverseMode::PrimaryOutputOnly,inverse:None,comparator:None,extractor:&extractor,expected_relation:None,isolation:EvaluationPolicyIsolation::TrustedInProcess,payload_disclosure_required:&disclosure};
                     let controls = [regen_build::policy_json(&policy, limits.control_bytes)?, regen_build::operation_json(&extractor, limits.control_bytes)?];
                     let fixture = fixture_artifacts(mode, input, two, media_type, [&profile, &config_schema, &common], controls, resource_count)?;
                     with_artifact_views(&fixture.iter().map(|(artifact, _)| artifact).collect::<Vec<_>>(), |artifacts| {
@@ -560,7 +560,7 @@ fn assert_failure(
 }
 
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn whole_input_executable_uses_its_declared_common_contract() -> Result<()> {
     let limits = regen_core::capacity::SiteCapacity::BoundedV2.limits();
     let input = b"whole input";
@@ -632,7 +632,7 @@ fn whole_input_executable_uses_its_declared_common_contract() -> Result<()> {
     Ok(())
 }
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn ad01_values_and_no_recompile_replacement() {
     let input = br#"{"enabled":false,"items":[],"value":null}"#;
     let (r, observation) = run("values", input, false, Limits::bounded(), &NeverCancel);
@@ -695,7 +695,7 @@ fn ad01_values_and_no_recompile_replacement() {
     );
 }
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn ad02_negotiation_before_content() {
     for mode in ["major", "raw-feature", "feature", "nonce", "minimum"] {
         let (r, o) = check(mode, false);
@@ -714,7 +714,7 @@ fn ad02_negotiation_before_content() {
     assert!(o["failure_code"].is_null());
 }
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn ad03_no_partial_or_nonzero_success() {
     assert_failure(
         check("missing-output", true),
@@ -734,7 +734,7 @@ fn ad03_no_partial_or_nonzero_success() {
     }
 }
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn ad04_framing_closed_metadata_offsets_and_eof() {
     for (mode, disposition, message, content) in [
         (
@@ -785,7 +785,7 @@ fn ad04_framing_closed_metadata_offsets_and_eof() {
 }
 
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn ad04_same_attempt_transport_measurements() {
     for (mode, stage, check, metadata_consumed) in [
         (
@@ -905,7 +905,7 @@ fn ad04_same_attempt_transport_measurements() {
     );
 }
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn ad05_credit_and_byte_bounds() {
     assert_failure(
         check("zero-credit", false),
@@ -933,7 +933,7 @@ fn ad05_credit_and_byte_bounds() {
     );
 }
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn ad06_cancel_late_success_and_noncooperating_child() {
     for mode in ["blocked-output", "noncooperating-child"] {
         let (r, o) = run(mode, b"data", false, Limits::bounded(), &NeverCancel);
@@ -955,38 +955,57 @@ fn ad06_cancel_late_success_and_noncooperating_child() {
     }
 }
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
-fn ad07_ambient_resource_refusal_and_cleared_environment() {
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
+fn ad07_trusted_process_with_cleared_environment() -> Result<()> {
     assert!(
         std::env::var_os("REGEN_PARENT_SECRET").is_some(),
         "parent must supply a sentinel to exercise environment clearing"
     );
-    for mode in ["escape", "undeclared", "network", "environment"] {
-        let (result, observation) = check(mode, false);
-        assert_eq!(
-            result.err().unwrap().disposition,
-            Disposition::DependencyIncomplete
-        );
-        assert_eq!(observation["exit_code"], 0);
-        assert_eq!(observation["stdout_eof"], true);
-        assert!(
-            observation["failure_code"].is_null(),
-            "provider must send a valid terminal"
-        );
-    }
+    let (result, observation) = check("environment", false);
+    assert_eq!(
+        result.err().map(|error| error.disposition),
+        Some(Disposition::DependencyIncomplete)
+    );
+    assert_eq!(
+        observation
+            .get("isolation")
+            .and_then(serde_json::Value::as_str),
+        Some("linux-process-group-trusted/1")
+    );
+    assert_eq!(
+        observation
+            .get("exit_code")
+            .and_then(serde_json::Value::as_i64),
+        Some(0)
+    );
+    assert_eq!(
+        observation
+            .get("stdout_eof")
+            .and_then(serde_json::Value::as_bool),
+        Some(true)
+    );
+    assert!(
+        observation
+            .get("failure_code")
+            .is_some_and(serde_json::Value::is_null)
+    );
     let (result, observation) = check("environment-cleared", false);
     assert_eq!(
-        result
-            .unwrap()
+        result?
             .generation
             .get("result")
-            .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
-            .unwrap()
+            .ok_or_else(|| regen_core::Error::missing("environment fixture output"))?
+            .read_bytes(16_777_216, &NeverCancel)?
             .as_ref(),
         b"\x00\xff\x0a\x22\x5c"
     );
-    assert_eq!(observation["exit_code"], 0);
+    assert_eq!(
+        observation
+            .get("exit_code")
+            .and_then(serde_json::Value::as_i64),
+        Some(0)
+    );
+    Ok(())
 }
 #[test]
 fn ad08_catalog_is_inert_metadata() {
@@ -999,7 +1018,7 @@ fn ad08_catalog_is_inert_metadata() {
     );
 }
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn ad09_offline_supplied_schema_unicode_crlf() {
     let raw = "é\r\n𝄞e\u{301}\r\n".as_bytes();
     let (r, o) = run("unicode-span", raw, false, Limits::bounded(), &NeverCancel);
@@ -1031,7 +1050,7 @@ fn ad09_offline_supplied_schema_unicode_crlf() {
     }
 }
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn ad10_raw_split_frames_batched_credit_and_minima() {
     for (frame, credit) in [(65_536, 131_072), (1024, 8192)] {
         let mut limits = Limits::bounded();
@@ -1168,52 +1187,8 @@ fn ad11_each_changed_closure_member_requires_renewal() {
     assert!(check("identity", false).0.is_ok());
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
-#[expect(
-    unsafe_code,
-    reason = "J-TEST: arrange a real inheritable descriptor for the supervised child"
-)]
-fn regression_inherited_undeclared_descriptor_is_closed() {
-    use std::os::fd::{AsRawFd, FromRawFd};
-    unsafe extern "C" {
-        fn fcntl(fd: i32, command: i32, ...) -> i32;
-    }
-    let sentinel = root().join("undeclared-sentinel");
-    std::fs::write(&sentinel, b"undeclared-private-sentinel").unwrap();
-    let file = std::fs::File::open(&sentinel).unwrap();
-    // SAFETY: F_DUPFD on a live descriptor creates a deliberately non-CLOEXEC ambient descriptor at >=200.
-    let raw = unsafe { fcntl(file.as_raw_fd(), 0, 200) };
-    assert!(raw >= 200);
-    // SAFETY: F_DUPFD returned a newly owned descriptor.
-    let ambient = unsafe { std::fs::File::from_raw_fd(raw) };
-    // SAFETY: F_GETFD takes the descriptor now held by ambient and no other argument.
-    assert_eq!(unsafe { fcntl(raw, 1) } & 1, 0);
-    let (result, observation) = run(
-        "inherited-fd",
-        raw.to_string().as_bytes(),
-        false,
-        Limits::bounded(),
-        &NeverCancel,
-    );
-    assert_eq!(
-        result
-            .unwrap()
-            .generation
-            .get("result")
-            .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
-            .unwrap()
-            .as_ref(),
-        b"closed"
-    );
-    assert_eq!(observation["exit_code"], 0);
-    drop(ambient);
-}
-
-#[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn regression_configuration_rejection_precedes_launch() {
     for (mode, expected) in [
         ("config-invalid", Disposition::InvalidInput),
@@ -1230,7 +1205,7 @@ fn regression_configuration_rejection_precedes_launch() {
 }
 
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn regression_provenance_relational_admission() {
     let (result, observation) = check("provenance-valid", false);
     let accepted = result.unwrap();
@@ -1290,7 +1265,7 @@ fn regression_provenance_relational_admission() {
 }
 
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn regression_stderr_is_bounded_untrusted_lossy_data() {
     let (result, observation) = check("stderr-diagnostic", false);
     assert_eq!(
@@ -1337,6 +1312,9 @@ fn regression_fixture_restores_all_mutations_on_panic() {
     }
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 #[path = "executable/streaming.rs"]
 mod streaming;

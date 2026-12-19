@@ -412,12 +412,6 @@ fn work<W: Write>(shared: &Shared<W>, root: Option<&HostRoot>) {
         if job.cancelled.load(Ordering::Relaxed) {
             continue;
         }
-        shared.tool(
-            &job.id,
-            &record,
-            is_error,
-            job.modern,
-            attachment.as_ref().map(served::Attachment::item).as_ref(),
-        );
+        shared.tool(&job.id, &record, is_error, job.modern, attachment.as_ref());
     }
 }

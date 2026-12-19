@@ -2,11 +2,11 @@
 <!doctype html>
 <html lang="{{ language.code }}" dir="{{ language.direction }}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ project.title }}: {{ page.title }}</title><meta name="description" content="{{ page.description }}">
+<title>{{ project.title }}{% if project.title | trim | lower != page.title | trim | lower %}: {{ page.title }}{% endif %}</title><meta name="description" content="{{ page.description }}">
 <link rel="canonical" href="{{ canonical_url }}"><link rel="stylesheet" href="{{ assets['fonts.css'] }}"><link rel="stylesheet" href="{{ assets['site.css'] }}"></head>
 <body><a class="skip" href="#content">Skip to content</a>
 <header>
-<div class="product-mark" data-regen-motion><picture><source media="print, (forced-colors: active)" srcset="{{ assets['brand/mono.svg'] }}"><img src="{{ assets['brand/logo.svg'] }}" data-still-src="{{ assets['brand/logo.svg'] }}" data-motion-src="{{ assets['brand/motion.svg'] }}" width="504" height="174" alt="ReGen"></picture><span>{{ project.title }}</span></div>
+<a class="product-mark" href="{{ site_root }}index.html" data-regen-motion><picture><source media="print, (forced-colors: active)" srcset="{{ assets['brand/mono.svg'] }}"><img src="{{ assets['brand/logo.svg'] }}" data-still-src="{{ assets['brand/logo.svg'] }}" data-motion-src="{{ assets['brand/motion.svg'] }}" width="504" height="174" alt="ReGen"></picture><span>{{ project.title }}</span></a>
 <nav aria-label="Pages">{% for item in navigation %}<a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a>{% endfor %}</nav>
 </header>
 <main id="content" tabindex="-1"><h1>{{ page.data.heading }}</h1><p class="lead">{{ page.description }}</p>

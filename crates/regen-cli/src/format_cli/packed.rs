@@ -33,12 +33,7 @@ pub(super) fn open<'a>(
 
 fn archive_error(mut error: Error, limits: &Limits) -> Error {
     if error.disposition == Disposition::LimitExceeded
-        && let Some(message) = plain_refusal(
-            limits,
-            &error.message,
-            regen_formats::source::take_refusal(),
-            None,
-        )
+        && let Some(message) = refusal_message(limits, &error)
     {
         error.message = message;
     }
@@ -146,8 +141,6 @@ pub(super) fn run(
             converted.companion,
         )
     } else {
-        let _ = regen_formats::source::take_refusal();
-        let _ = regen_formats::source::take_refused_admission();
         let converted = match regen_formats::convert_plain(
             mode, source, target, &xml, &bound, limits, cancel, true,
         ) {

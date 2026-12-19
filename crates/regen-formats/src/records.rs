@@ -25,7 +25,7 @@ pub use regen_core::compact::*;
 /// largest is 63,306 bytes; a test holds the margin), so the records that exist keep their bytes, and the
 /// per-unit records of a requirements file of this size fit both capacities. Above it a run writes the compact
 /// form, and a format recorded token by token is recorded with its lexical leaves and syntax units as groups.
-pub const PER_UNIT_SOURCE_BYTES: usize = 131_072;
+pub const PER_UNIT_SOURCE_BYTES: usize = regen_core::evidence::Summary::LEXICAL_THRESHOLD_BYTES;
 /// Whether a profile's typed values have addresses a compact record can refer to: the profiles with a
 /// typed-value address model. The others (CommonMark and the two front-matter profiles) are recorded per
 /// unit at any size, as before, and refuse an explicit selection of the compact form.
@@ -77,11 +77,18 @@ pub fn represented(universe: regen_core::contracts::Universe, path: &[&str]) -> 
 /// and [`Tally::OUTCOMES`]; a universe no unit of the run belongs to stays unmeasured.
 #[derive(Debug, Default)]
 pub struct Tally {
+    pub(crate) grouped: std::cell::Cell<bool>,
     cells: std::cell::RefCell<[Option<[u64; 6]>; 6]>,
     /// Carried and unknown raw HTML pieces of a Markdown or HTML source, as a report counts them.
     raw: std::cell::Cell<(u64, u64)>,
 }
 impl Tally {
+    /// Whether this conversion grouped spelling and syntax units for the record.
+    #[must_use]
+    pub fn lexical_grouping(&self) -> bool {
+        self.grouped.get()
+    }
+
     pub const UNIVERSES: [regen_core::contracts::Universe; 6] = [
         regen_core::contracts::Universe::SourceBytes,
         regen_core::contracts::Universe::LexicalTrivia,

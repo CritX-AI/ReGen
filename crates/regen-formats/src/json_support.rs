@@ -146,7 +146,13 @@ pub(crate) fn inventory_bound<
         depth: u64,
     ) -> Result<()> {
         if depth > inventory.budget.limits.depth {
-            return Err(Error::limit("JSON inventory depth"));
+            return Err(exceeded(
+                "depth",
+                "JSON inventory depth",
+                depth,
+                inventory.budget.limits.depth,
+                Quantity::Levels,
+            ));
         }
         let role = match n.kind {
             Kind::Null => "null",
@@ -370,7 +376,15 @@ pub fn compare(
     sublimits.memory_bytes = limits
         .memory_bytes
         .checked_sub(a.storage_bytes())
-        .ok_or_else(|| Error::limit("comparison storage"))?;
+        .ok_or_else(|| {
+            exceeded(
+                "memory_bytes",
+                "comparison storage",
+                a.storage_bytes(),
+                limits.memory_bytes,
+                Quantity::Bytes,
+            )
+        })?;
     let b = Document::parse_with_cancel(right, &sublimits, cancel)?;
     if policy.trivia == EquivalencePolicyTrivia::Significant && left != right {
         return Ok(false);

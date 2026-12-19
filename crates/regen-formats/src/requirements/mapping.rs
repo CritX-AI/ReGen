@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `regen.requirements-mapping/1` and `regen.records-mapping/1`: names that differ between the formats and the values a
+//! `regen.requirements-mapping/1` and `regen.records-mapping/2`: names that differ between the formats and the values a
 //! target demands and the source does not hold.
 //! Declared by the contract package; implemented by work package E, which owns this module.
 //!
@@ -11,7 +11,7 @@ use crate::json::{Document, Kind, Member, Node};
 use regen_core::{Error, Result, contracts::Limits};
 
 pub const FORMAT: &str = "regen.requirements-mapping/1";
-pub const RECORDS_FORMAT: &str = "regen.records-mapping/1";
+pub const RECORDS_FORMAT: &str = "regen.records-mapping/2";
 pub const TABLE_FORMAT: &str = "regen.records-mapping/2";
 mod table;
 pub(crate) use table::{EmptyId, Table};
@@ -524,7 +524,7 @@ impl Set {
             .map_or("", |(name, _)| name.as_str())
     }
 }
-/// `regen.records-mapping/1`.
+/// `regen.records-mapping/2`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Records {
     pub sets: Vec<Set>,
@@ -724,10 +724,14 @@ impl Reader {
 }
 impl Records {
     pub fn parse(bytes: &[u8], limits: &Limits) -> Result<Self> {
-        Self::read(bytes, limits, RECORDS_FORMAT)
+        Self::read(bytes, limits, false)
     }
-    pub(crate) fn read(bytes: &[u8], limits: &Limits, format: &str) -> Result<Self> {
-        let is_table = format == TABLE_FORMAT;
+    pub(crate) fn read(bytes: &[u8], limits: &Limits, is_table: bool) -> Result<Self> {
+        let format = if is_table {
+            TABLE_FORMAT
+        } else {
+            RECORDS_FORMAT
+        };
         let reader = Reader {
             code: RECORDS_INVALID,
         };
@@ -743,11 +747,14 @@ impl Records {
             }),
         )?;
         let supplied = root.get("format").and_then(|node| node.string().ok());
-        if supplied != Some(format) {
+        // The table contract already uses /2. Its closed shape excludes minted.
+        // Reversible /2 mappings always declare minted, even if the object is empty.
+        let legacy = !is_table && supplied == Some("regen.records-mapping/1");
+        if !legacy && (supplied != Some(format) || !is_table && root.get("minted").is_none()) {
             return reader.bad(
                 root,
                 if supplied == Some(TABLE_FORMAT) {
-                    format!("{TABLE_FORMAT} belongs to json-table-to-requirements, a forward-only conversion with no inverse")
+                    format!("{TABLE_FORMAT} without minted belongs to json-table-to-requirements, a forward-only conversion with no inverse")
                 } else {
                     format!("the mapping of a record conversion is a {format} document")
                 },

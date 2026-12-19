@@ -1,5 +1,5 @@
 {
- "format": "regen.adapter-rules/1",
+ "format": "regen.adapter-rules/2",
  "id": "sysml-json-to-reqif",
  "source": "sysml20-api-20250201-elements",
  "target": "reqif12-xsd20110401-utf8",

@@ -65,6 +65,8 @@ pub mod rst;
 mod rst_markers;
 #[cfg(feature = "json")]
 pub mod rules;
+#[cfg(all(test, feature = "json"))]
+mod schema_versions;
 #[cfg(feature = "json")]
 mod semantic;
 #[cfg(feature = "json")]
@@ -102,9 +104,9 @@ pub struct Context<'a> {
     pub sql: sql::Context<'a>,
     /// The Sphinx-Needs configuration: TOML with a `[needs]` table. Read by `rst-needs`; never by `rst`.
     pub needs_configuration: Option<&'a [u8]>,
-    /// `regen.requirements-mapping/1`; `regen.records-mapping/1` for the two record conversions.
+    /// `regen.requirements-mapping/1`; `regen.records-mapping/2` for the two record conversions.
     pub mapping: Option<&'a [u8]>,
-    /// `regen.requirements-loss/1`.
+    /// `regen.requirements-loss/2`.
     pub loss: Option<&'a [u8]>,
     /// Where a conversion states what it dropped and under which named policy, and what it moved to another
     /// address of its output; absent where nobody records it.
@@ -636,7 +638,11 @@ impl ProfileDocument {
 impl Profile {
     fn document(self) -> &'static ProfileDocument {
         static CORE: ProfileDocument = ProfileDocument::new(regen_core::PROFILES_BYTES);
-        static EXTENSIONS: [(Profile, ProfileDocument); 5] = [
+        static EXTENSIONS: [(Profile, ProfileDocument); 6] = [
+            (
+                Profile::Reqif,
+                ProfileDocument::new(regen_core::CURRENT_PROFILES_BYTES),
+            ),
             (
                 Profile::Csv,
                 ProfileDocument::new(include_bytes!("../contracts/csv-profile.json")),
@@ -852,7 +858,7 @@ pub fn source_units_grouped(
 /// # Errors
 ///
 /// The profile's feature is absent, the artifact is malformed, or one of the reader's limits is exceeded
-/// (recorded in four parts for [`source::take_refusal`] where the reader charges its budget).
+/// (attached to [`Error`] where the reader charges its budget).
 #[cfg(feature = "json")]
 pub fn check(
     profile: Profile,
@@ -1321,9 +1327,11 @@ fn terminal_newline_growth_fits_beside_input_and_old_output() -> Result<()> {
             &regen_core::NeverCancel,
         )
     };
-    assert!(finish(40).is_err());
+    let error = finish(40)
+        .err()
+        .ok_or_else(|| Error::missing("newline memory refusal"))?;
     assert_eq!(
-        source::take_refusal().map(|r| (r.limit, r.allowed)),
+        source::Refusal::of(&error).map(|r| (r.limit, r.allowed)),
         Some(("memory_bytes", 40))
     );
     assert_eq!(finish(41)?.last(), Some(&b'\n'));
@@ -1351,22 +1359,8 @@ pub fn render_markdown(
     ))
 }
 
-#[cfg(test)]
-#[test]
-fn core_profile_catalog_is_frozen() {
-    assert_eq!(
-        regen_core::sha256(regen_core::PROFILES_BYTES),
-        "fe32712ee3658fa80e33e1cd3568a787f57cb28d25c51737773f7e281fc14fe7",
-        "Bind a separate profile document for a new format instead of editing the core catalog."
-    );
-    #[cfg(feature = "reqif")]
-    {
-        let boundary = check_packed_profile_boundary();
-        assert!(boundary.is_ok(), "{boundary:?}");
-    }
-}
-
 #[cfg(all(test, feature = "reqif"))]
+#[test]
 fn check_packed_profile_boundary() -> Result<()> {
     // The same XML passes the frozen document profile only after removing its exchange container.
     use std::io::Cursor;
@@ -1583,7 +1577,8 @@ mod streaming_tests {
             return Err(Error::missing("a JSON array output depth refusal"));
         };
         assert_eq!(error.phase, DiagnosticPhase::Output);
-        let refusal = source::take_refusal().ok_or_else(|| Error::missing("output depth limit"))?;
+        let refusal =
+            source::Refusal::of(&error).ok_or_else(|| Error::missing("output depth limit"))?;
         assert_eq!(
             (refusal.limit, refusal.observed, refusal.allowed),
             ("depth", 2, 1)

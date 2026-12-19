@@ -271,7 +271,7 @@
       light.setProperty('--light-y', `${Math.round((event.clientY - box.top) / box.height * 100)}%`);
     }, () => { light.cssText = ''; });
   }
-  // Repeat only on a visible single line. Pointer movement takes over the seam. The machine face
+  // Repeat only on a visible single line. The machine face
   // comes from generated content; the reading text stays the only text node.
   const leadTitle = documentation && document.querySelector('[data-lead-title]');
   const glyphs = leadTitle && leadTitle.querySelector('.lead-machine > [data-machine]');
@@ -279,7 +279,7 @@
     const title = rule('[data-lead-title]');
     const text = document.createRange();
     text.selectNodeContents(leadTitle.firstElementChild);
-    let ready = false, visible = false, fitted = false, passing = false, timer, scrub;
+    let ready = false, visible = false, fitted = false, passing = false, timer;
     const mask = 'linear-gradient(to right, black var(--seam-at), transparent 0)';
     const reveal = () => {
       title.setProperty('--reading-mask', mask);
@@ -295,7 +295,7 @@
     };
     const sweep = () => {
       timer = undefined;
-      if (!visible || !fitted || scrub || !active()) return;
+      if (!visible || !fitted || !active()) return;
       passing = true;
       reveal();
       title.setProperty('--seam-pass', 'lead-seam-pass');
@@ -304,8 +304,6 @@
       clearTimeout(timer);
       timer = undefined;
       fitted = passing = false;
-      scrub?.cancel();
-      scrub = undefined;
       title.cssText = '';
     };
     const fit = () => {
@@ -342,28 +340,6 @@
       // 2.8 seconds of travel, 0.5 seconds of lead-in, 3.7 seconds at rest.
       timer = setTimeout(sweep, 3700);
     });
-    // Scrub one paused animation on the heading. Rewriting the page's
-    // stylesheet for every mouse position also invalidates the header art.
-    const release = () => {
-      if (!scrub) return;
-      scrub.cancel();
-      scrub = undefined;
-      if (visible && fitted && active()) timer = setTimeout(sweep, 3700);
-    };
-    follow(leadTitle, event => {
-      if (!visible || !fitted) return;
-      if (!scrub) {
-        clearTimeout(timer);
-        timer = undefined;
-        if (passing) rest();
-        scrub = leadTitle.animate(['0%', '100%'].map(at => ({
-          '--seam-at': at, '--machine-display': 'block', '--seam-display': 'block', '--reading-mask': mask
-        })), {duration:100, fill:'both'});
-        scrub.pause();
-      }
-      const box = leadTitle.getBoundingClientRect();
-      scrub.currentTime = Math.min(100, Math.max(0, (event.clientX - box.left) / box.width * 100));
-    }, release);
     addEventListener('resize', fit);
     document.fonts?.addEventListener('loadingdone', fit);
     (document.fonts?.ready ?? Promise.resolve()).then(() => { ready = true; fit(); });

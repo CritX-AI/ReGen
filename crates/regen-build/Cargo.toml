@@ -19,7 +19,7 @@ path = "src/lib.rs"
 [features]
 default = []
 json = ["dep:regen-formats", "regen-formats/json"]
-executable = []
+executable = ["rustix/event", "rustix/process"]
 
 [dependencies]
 regen-core.workspace = true

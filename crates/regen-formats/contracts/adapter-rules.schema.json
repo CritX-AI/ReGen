@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:regen:formats:adapter-rules:1",
+  "$id": "urn:regen:formats:adapter-rules:2",
   "title": "ReGen adapter rule table",
-  "description": "The /1 shape may change between releases. The general rules of one checked adapter, as data: what every kind of source unit becomes in the target format, whatever the input. A table is a declaration for readers and tools, never a second implementation. Compiled tables are held to their conversions by the tests named under held_by; whether those ran is a release receipt and never a member of this document. Native validation additionally refuses conflicting rules: two carried rules with the same source and target, rules that share a source without a condition on each, and a refusal code declared twice.",
+  "description": "The general rules of one checked adapter, as data: what every kind of source unit becomes in the target format, whatever the input. A table is a declaration for readers and tools, never a second implementation. Compiled tables are held to their conversions by the tests named under held_by; whether those ran is a release receipt and never a member of this document. Native validation additionally refuses conflicting rules: two carried rules with the same source and target, rules that share a source without a condition on each, and a refusal code declared twice.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "source", "target", "rules"],
   "properties": {
-    "format": {"const": "regen.adapter-rules/1"},
+    "format": {"const": "regen.adapter-rules/2"},
     "id": {"type": "string", "minLength": 1, "maxLength": 64, "description": "The conversion mode this table describes."},
     "source": {"type": "string", "minLength": 1, "maxLength": 64, "description": "Profile id of the source format."},
     "target": {"type": "string", "minLength": 1, "maxLength": 64},

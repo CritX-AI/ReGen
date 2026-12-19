@@ -56,7 +56,7 @@ fn package_outline_and_captured_elements_share_the_json_budget() -> Test {
     let memory = bytes.len() as u64 * 4;
     let error = read(memory).err().ok_or("missing projection refusal")?;
     assert_eq!(error.code, "limit_exceeded");
-    let refusal = regen_formats::source::take_refusal().ok_or("missing budget")?;
+    let refusal = regen_formats::source::Refusal::of(&error).ok_or("missing budget")?;
     assert_eq!((refusal.limit, refusal.allowed), ("memory_bytes", memory));
     assert_eq!(read(memory * 4)?.documents.len(), 1);
     Ok(())

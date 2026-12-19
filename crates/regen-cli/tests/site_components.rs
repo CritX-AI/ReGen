@@ -491,7 +491,8 @@ fn guide_shell_retains_named_tasks_tables_and_authored_order()
     p.write("site/two.md", "# Next\n")?;
     p.write("kit/panel.html",r#"<!doctype html><html><head><title>{{ page.title }}</title>{% for href in library_stylesheets %}<link rel="stylesheet" href="{{ href }}">{% endfor %}</head><body><nav>{% for row in navigation %}{{ row.title }}{% endfor %}</nav><main class="kit">{{ page.data.body | safe }}</main></body></html>"#)?;
     p.check(KIT, Some("limits.markdown_bytes"))?;
-    for level in ["summary", "complete"] {
+    let mut baseline = None;
+    for level in ["none", "summary", "complete"] {
         if level == "complete" && !cfg!(feature = "evidence-zip") {
             continue;
         }
@@ -506,6 +507,17 @@ fn guide_shell_retains_named_tasks_tables_and_authored_order()
             ],
             None,
         )?;
+        let notice = fs::read_to_string(p.output("footer-notices/notices/index.html"))?;
+        assert!(
+            notice.contains(r#"<pre class="verbatim-file-box"><code>Original terms</code></pre>"#)
+        );
+        assert!(notice.contains("libraries/kit/notices/NOTICE.txt"));
+        assert!(notice.contains("<code>kit/NOTICE.txt</code>"));
+        if let Some(expected) = &baseline {
+            assert_eq!(&notice, expected, "notice changed with --evidence {level}");
+        } else {
+            baseline = Some(notice);
+        }
     }
     let html = fs::read_to_string(p.output("index.html"))?;
     let group = fs::read_dir(p.output("assets"))?
@@ -524,6 +536,46 @@ fn guide_shell_retains_named_tasks_tables_and_authored_order()
         assert!(html.contains(term), "{html}");
     }
     assert!(html.contains("<nav>First chapterAnother chapter"), "{html}");
+    Ok(())
+}
+#[cfg(feature = "documentation")]
+#[test]
+fn guide_footer_notices_follow_the_shell_when_importing_terminess() -> std::io::Result<()> {
+    let p = Project::new()?;
+    let mut project =
+        json!({"kind":"guide","template":"text.tera","libraries":{"kit":null,"regen-docs":null}});
+    p.write("site/text.tera", "Plain edition")?;
+    p.write("site/one.md", "# Guide\n")?;
+    p.write(
+        "site/site.json",
+        json!({
+            "format":"regen.guide-selection/1","use_components":["regen-docs/terminess"],
+            "pages":[{"source":"one.md","title":"Guide","slug":"","id":"guide"}],
+            "supplementary_roots":[],"excluded_components":[]
+        })
+        .to_string(),
+    )?;
+    let libraries = &[
+        "--library",
+        "kit=kit",
+        "--library",
+        concat!(
+            "regen-docs=",
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../libraries/regen-docs"
+        ),
+    ];
+    p.project(project.clone())?;
+    p.check(libraries, None)?;
+    assert!(!p.output("footer-notices").exists());
+
+    project["shell"] = json!("kit");
+    p.project(project)?;
+    p.write("kit/panel.html", r#"<!doctype html><html><head><title>{{ page.title }}</title></head><body>{{ page.data.body | safe }}</body></html>"#)?;
+    p.check(libraries, None)?;
+    assert_eq!(fs::read_dir(p.output("footer-notices"))?.count(), 1);
+    let notice = fs::read_to_string(p.output("footer-notices/notices/index.html"))?;
+    assert!(notice.contains("Original terms") && notice.contains("kit/NOTICE.txt"));
     Ok(())
 }
 #[cfg(feature = "watch-http")]
@@ -704,5 +756,94 @@ fn wasm_component_projects_edits_and_rejects_tampering() -> Result<(), Box<dyn s
     p.check(KIT, Some("model_mismatch"))?;
     p.write("kit/book.json", "{}")?;
     p.check(KIT, Some("missing field"))?;
+    Ok(())
+}
+
+#[cfg(feature = "diagram")]
+#[test]
+fn ordered_steps_feed_a_site_without_writing_intermediates()
+-> Result<(), Box<dyn std::error::Error>> {
+    let p = Project::new()?;
+    let mut config = Project::config();
+    config["assets"] = json!([{"resource":"argument.svg","destination":"assets/argument.svg"}]);
+    p.write("site/site.json", config.to_string())?;
+    for (name, bytes) in [
+        (
+            "system",
+            include_str!("../../../examples/diagrams/gsn/system.json"),
+        ),
+        (
+            "sensor",
+            include_str!("../../../examples/diagrams/gsn/sensor.json"),
+        ),
+        (
+            "set",
+            include_str!("../../../examples/diagrams/gsn/set.json"),
+        ),
+    ] {
+        p.write(&format!("site/{name}.json"), bytes)?;
+    }
+    let gsn = json!({"kind":"gsn","input":"set.json","sources":{"system/case.json":"system.json","sensor/case.json":"sensor.json"},"output":"stage/book.json"});
+    let svg = json!({"kind":"diagram","input":"stage/book.json","view":"sensor-v1","output":"stage/argument.svg"});
+    p.project(json!({"resources":{"argument.svg":"stage/argument.svg"},"steps":[gsn,svg]}))?;
+    p.check(
+        &["--library", "kit=kit", "--verify", "--evidence", "summary"],
+        None,
+    )?;
+    let figure = fs::read_to_string(p.output("assets/argument.svg"))?;
+    assert!(figure.contains("<svg"));
+    assert!(!p.0.join("site/stage").exists());
+    for (bad, message) in [
+        (
+            json!({"kind":"diagram","input":"../bad","output":"a.svg"}),
+            "portable project path",
+        ),
+        (
+            json!({"kind":"diagram","input":"system.json","output":"page.json"}),
+            "hide an existing path",
+        ),
+        (
+            json!({"kind":"diagram","input":"stage/book.json","output":".regen/a.svg"}),
+            "outside .regen",
+        ),
+        (
+            json!({"kind":"exec","input":"site.json","output":"file"}),
+            "step kind",
+        ),
+    ] {
+        p.project(json!({"steps":[bad]}))?;
+        p.check(KIT, Some(message))?;
+        assert_eq!(fs::read_to_string(p.output("assets/argument.svg"))?, figure);
+    }
+    Ok(())
+}
+
+#[cfg(feature = "documentation")]
+#[test]
+fn guide_steps_and_groups_reach_the_reader() -> Result<(), Box<dyn std::error::Error>> {
+    let p = Project::new()?;
+    p.project(
+        json!({"kind":"guide","template":"text.tera","libraries":{},"steps":[
+            {"kind":"diagram","input":"checkout.json","output":"figures/checkout.svg"}
+        ]}),
+    )?;
+    p.write(
+        "site/checkout.json",
+        include_str!("../../../examples/documentation/checkout.json"),
+    )?;
+    p.write("site/text.tera", "Plain edition")?;
+    p.write(
+        "site/one.md",
+        "# Orders\n\n![Checkout](figures/checkout.svg)\n",
+    )?;
+    let mut selection = json!({"format":"regen.guide-selection/1","pages":[{"source":"one.md","title":"Orders","slug":"","id":"home"}],"supplementary_roots":[],"excluded_components":[],"groups":[{"id":"orders","label":"Order processing","pages":["home"]}]});
+    p.write("site/site.json", selection.to_string())?;
+    p.check(&["--evidence", "summary"], None)?;
+    let html = fs::read_to_string(p.output("index.html"))?;
+    assert!(html.contains("Order processing") && html.contains("checkout.svg"));
+    assert!(!p.0.join("site/figures").exists());
+    selection["groups"][0]["pages"] = json!(["absent"]);
+    p.write("site/site.json", selection.to_string())?;
+    p.check(&[], Some("selected page IDs"))?;
     Ok(())
 }

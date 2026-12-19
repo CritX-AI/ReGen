@@ -56,7 +56,7 @@ def smoke(binary, profile, version, *, command=None):
         operations = capabilities["operations"]
         mappings = next(op["mappings"] for op in operations if op["id"] == "regen.map")
         if mappings != {"clippy-jsonl": profile != "minimal", "sarif": profile != "minimal",
-                        "junit": profile in ("optional", "all")}:
+                        "junit": profile != "minimal"}:
             raise RuntimeError(f"unexpected {profile} report mappings: {mappings}")
     source = b'{"title":"generic public fixture","value":false}\r\n'
     output = json.loads(invoke(["source-index", "--format", "json", "--json"], source))
@@ -148,6 +148,13 @@ def clean_environment():
     return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")
             and not any(word in key.upper() for word in ("TOKEN", "SECRET", "PASSWORD", "CREDENTIAL", "AUTH"))
             and key not in {"DOCKER_CONFIG", "CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS"}}
+
+
+def qualification_environment():
+    environment = clean_environment()
+    for name, default in (("REGEN_UPSTREAM_DIR", ".regen-upstream"), ("REGEN_ENGINES_DIR", ".regen-engines")):
+        environment[name] = str(Path(environment.get(name) or ROOT / default).resolve())
+    return environment
 
 
 def native_target(target):
@@ -259,7 +266,11 @@ class Evidence:
                 if len(counts) != command.count("--test") or not all(counts):
                     code = "agreement_target_without_tests"
         bounded = raw[:1024 * 1024].decode("utf-8", errors="replace")
-        for path in sorted({str(ROOT), str(Path.home()), tempfile.gettempdir(), os.environ.get("CARGO_HOME", "")}, key=len, reverse=True):
+        roots = {str(ROOT), str(Path.home()), tempfile.gettempdir(), os.environ.get("CARGO_HOME", "")}
+        for name_key in ("REGEN_UPSTREAM_DIR", "REGEN_ENGINES_DIR"):
+            if value := (environment if environment is not None else os.environ).get(name_key):
+                roots.update((value, Path(value).as_posix()))
+        for path in sorted(roots, key=len, reverse=True):
             if path:
                 bounded = bounded.replace(path, "<local-root>")
         (self.output / f"{name}.txt").write_text(bounded, encoding="utf-8")
@@ -300,18 +311,19 @@ def engine_checks(target, output, features=None):
     evidence.value["qualification_boundary"] = {
         "scope": "Docutils, Sphinx with Sphinx-Needs, the strictdoc reqif parser, xmllint with the ReqIF schema and the SysML v2 Pilot Implementation, "
                  "as pinned in crates/regen-formats/tests/engines/engines.json; the test targets " + ", ".join(suites),
-        "material": "not in the repository; scripts/reference_engines.py prepare --offline re-verifies every pinned artifact of every environment before a test runs",
+        "material": "Offline preflight verifies the engine environments and the docutils, sphinx-needs, reqif and reqif-tools materializations.",
         "network": "not_used; a missing or changed environment fails this operation instead of skipping an engine",
         "independence": "per engine, as docs/agents/qualification.md states it; an engine's output is an observation on the given inputs, not a verdict on the format",
         "host_tools": "xmllint (libxml2) and a Java 21 runtime are the host's; their versions are in each environment's ENGINE.json",
     }
-    environment = clean_environment()
-    for name in ("REGEN_ENGINES_DIR", "REGEN_UPSTREAM_DIR"):
-        environment.pop(name, None)
+    environment = qualification_environment()
     # The tests run the engines through the same interpreter that verified the environments.
     environment["REGEN_ENGINE_PYTHON"] = sys.executable
     cargo = ["cargo", f"+{TOOLCHAIN}", "test", "--offline", "--locked", "--target", target]
     evidence.run("environments", [sys.executable, ROOT / "scripts/reference_engines.py", "prepare", "--offline"], environment, timeout=600)
+    evidence.run("materialization", [sys.executable, ROOT / "scripts/materialize_upstream.py", "--offline",
+                                     "--suite", "docutils", "--suite", "sphinx-needs", "--suite", "reqif", "--suite", "reqif-tools"],
+                 environment, timeout=300)
     selection = ["--features", features] if features else ["--all-features"]
     evidence.value["cargo_features"] = features or "all"
     evidence.run("engine-agreement", [*cargo, "-p", "regen-formats", *selection, *[part for suite in suites for part in ("--test", suite)], "--",
@@ -326,21 +338,17 @@ def conformance_checks(target, output):
     evidence = Evidence(output, target, "upstream-conformance")
     evidence.value["qualification_boundary"] = {
         "scope": "JSONTestSuite, yaml-test-suite, toml-test, csv-spectrum, the W3C XML Conformance Test Suite, CommonMark 0.31.2 and the html5lib tree-construction corpus, as pinned in tests/upstream/sources.json; "
-                 "the requirements suites, including the Systems Modeling API schemas, pinned in tests/upstream-requirements/sources.json, one test target a suite; "
-                 "for esbuild and sass-spec only that every selected statement and member is in the pinned material",
-        "native_asset_cases": "not_run_here; explicit instrumented esbuild and Dart Sass worker registrations required",
+                 "the requirements suites, including the Systems Modeling API schemas, pinned in tests/upstream-requirements/sources.json, one test target a suite.",
         "material": "not in the repository; scripts/materialize_upstream.py --offline re-verifies every pinned file before the suites run",
         "network": "not_used; a missing or changed materialization fails this operation instead of skipping a suite",
-        "held_oracles": "yaml_held_upstream_oracles_strict stays excluded; it is expected to fail until the two held oracles are resolved",
+        "held_oracles": "The two physical EOF results must match their pinned JSON and differ from the original upstream oracles.",
     }
-    # The suites read the default materialization that the first step verifies.
-    environment = clean_environment()
-    environment.pop("REGEN_UPSTREAM_DIR", None)
+    environment = qualification_environment()
     cargo = ["cargo", f"+{TOOLCHAIN}", "test", "--offline", "--locked", "--target", target]
     evidence.run("materialization", [sys.executable, ROOT / "scripts/materialize_upstream.py", "--offline"], environment, timeout=300)
     evidence.run("optional-formats", [*cargo, "-p", "regen-formats", "-p", "regen-render", "-p", "regen-cli", "--features", PREVIEW_FEATURES, "--all-targets"], environment)
     evidence.run("formats-suites", [*cargo, "-p", "regen-formats", "--all-features", "--test", "upstream", "--test", "upstream_xml", "--",
-                                    "--ignored", "--skip", "yaml_held_upstream_oracles_strict", "--nocapture", "--test-threads=1"], environment)
+                                    "--ignored", "--nocapture", "--test-threads=1"], environment)
     # One test target a suite of the requirements formats, as the format packages add them.
     suites = requirement_suites()
     evidence.value["requirements_suites"] = suites or "none_present"
@@ -350,9 +358,6 @@ def conformance_checks(target, output):
     evidence.run("render-suites", [*cargo, "-p", "regen-render", "--no-default-features", "--features", "html,html-convert",
                                    "--test", "upstream_commonmark", "--test", "upstream_html", "--",
                                    "--ignored", "--nocapture", "--test-threads=1"], environment)
-    # Worker-free: the selected esbuild statements and Sass members against their pins.
-    evidence.run("assets-pins", [*cargo, "-p", "regen-assets", "--features", "native", "--test", "upstream_native", "--",
-                                 "--ignored", "pinned", "--test-threads=1"], environment)
     evidence.value["status"] = "passed"
     json_file(output / "CHECKS.json", evidence.value)
 

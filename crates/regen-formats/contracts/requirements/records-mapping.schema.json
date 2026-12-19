@@ -1,17 +1,18 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "urn:regen:formats:records-mapping:1",
+ "$id": "urn:regen:formats:reversible-records-mapping:2",
  "title": "ReGen records mapping",
- "description": "How a project's own JSON records become the requirements view and back: which array holds records, which member is the identifier, the text, an attribute of which kind, a link of which type and direction, and which members are excluded. A member the mapping does not name refuses the conversion.",
+ "description": "How a project's own JSON records become the requirements view and back: which array holds records, which member is the identifier, the text, an attribute of which kind, a link of which type and direction, and which members are excluded. A member the mapping does not name refuses the conversion. Declare minted as an empty object when the inverse creates no types. Forward-only table mappings omit minted.",
  "type": "object",
  "additionalProperties": false,
  "required": [
   "format",
-  "sets"
+  "sets",
+  "minted"
  ],
  "properties": {
   "format": {
-   "const": "regen.records-mapping/1"
+   "const": "regen.records-mapping/2"
   },
   "sets": {
    "type": "array",

@@ -124,8 +124,6 @@ pub(crate) enum Simple {
     Id,
     /// `LOCAL-REF`, a restriction of `xsd:IDREF`.
     LocalRef,
-    /// `GLOBAL-REF`, a restriction of `xsd:string`.
-    GlobalRef,
 }
 pub(crate) struct Attribute {
     pub name: &'static str,
@@ -747,7 +745,7 @@ pub(crate) const TYPES: &[Complex] = &[
             c(
                 "SOURCE-SPECIFICATION",
                 true,
-                C::Choice(1, false, &[("SPECIFICATION-REF", M::Ref(S::GlobalRef))]),
+                C::Choice(1, false, &[("SPECIFICATION-REF", M::Ref(S::LocalRef))]),
             ),
             c(
                 "SPEC-RELATIONS",
@@ -757,7 +755,7 @@ pub(crate) const TYPES: &[Complex] = &[
             c(
                 "TARGET-SPECIFICATION",
                 true,
-                C::Choice(1, false, &[("SPECIFICATION-REF", M::Ref(S::GlobalRef))]),
+                C::Choice(1, false, &[("SPECIFICATION-REF", M::Ref(S::LocalRef))]),
             ),
             c(
                 "TYPE",
@@ -1145,12 +1143,12 @@ pub(crate) const TYPES: &[Complex] = &[
             c(
                 "SOURCE",
                 true,
-                C::Choice(1, false, &[("SPEC-OBJECT-REF", M::Ref(S::GlobalRef))]),
+                C::Choice(1, false, &[("SPEC-OBJECT-REF", M::Ref(S::LocalRef))]),
             ),
             c(
                 "TARGET",
                 true,
-                C::Choice(1, false, &[("SPEC-OBJECT-REF", M::Ref(S::GlobalRef))]),
+                C::Choice(1, false, &[("SPEC-OBJECT-REF", M::Ref(S::LocalRef))]),
             ),
             c(
                 "TYPE",
@@ -1559,7 +1557,7 @@ pub(crate) fn simple(kind: Simple, value: &str, at: usize) -> Result<()> {
         }
     };
     match kind {
-        Simple::String | Simple::GlobalRef => Ok(()),
+        Simple::String => Ok(()),
         Simple::Boolean => of(lexical::boolean(value).is_some(), "xsd:boolean"),
         Simple::Integer => of(lexical::integer(value).is_some(), "xsd:integer"),
         Simple::Double => of(lexical::double(value).is_some(), "xsd:double"),

@@ -252,7 +252,7 @@ fn invoke_transform(
             comparator: None,
             extractor: &operation,
             expected_relation: None,
-            isolation: EvaluationPolicyIsolation::ConfinedProcess,
+            isolation: EvaluationPolicyIsolation::TrustedInProcess,
             payload_disclosure_required: &Bool(false),
         };
         let media = MediaProfile {
@@ -378,7 +378,7 @@ fn number(log: &str, prefix: &str) -> Test<u64> {
 }
 
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn streaming_copy_reserves_output_capacity_and_bounds_memory() -> Test {
     if let Ok(count) = std::env::var(CHILD_COUNT) {
         let (host, provider) = run("streaming-copy", count.parse()?, 2, Disposition::Completed)?;
@@ -419,7 +419,7 @@ fn streaming_copy_reserves_output_capacity_and_bounds_memory() -> Test {
 }
 
 #[test]
-#[ignore = "requires explicit parent fixture preparation and native isolation"]
+#[ignore = "requires explicit parent fixture preparation and native supervision"]
 fn streaming_copy_refuses_impossible_duplex_and_discards_aborted_output() -> Test {
     run("streaming-copy", 1, 1, Disposition::LimitExceeded)?;
     run("nonstreaming-output", 1, 1, Disposition::ProtocolError)?;

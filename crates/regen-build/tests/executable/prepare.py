@@ -18,10 +18,11 @@ import struct
 import sys
 import time
 
-MODES = ["identity", "values", "major", "feature", "nonce", "minimum", "missing-output", "early-exit", "nonzero", "duplicate-offset", "overlength", "oversize", "duplicate-key", "banner", "zero-credit", "blocked-output", "noncooperating-child", "escape", "undeclared", "environment", "environment-cleared", "network", "unicode-span", "unicode-split", "unicode-digest", "early-output", "trailing", "no-eof", "reject"]
+TARGET = "linux-" + os.uname().machine
+MODES = ["identity", "values", "major", "feature", "nonce", "minimum", "missing-output", "early-exit", "nonzero", "duplicate-offset", "overlength", "oversize", "duplicate-key", "banner", "zero-credit", "blocked-output", "noncooperating-child", "environment", "environment-cleared", "unicode-span", "unicode-split", "unicode-digest", "early-output", "trailing", "no-eof", "reject"]
 MODES.append("provider-minima")
 MODES.append("cli-json")
-MODES += ["inherited-fd", "config-invalid", "config-malformed", "config-unsupported",
+MODES += ["config-invalid", "config-malformed", "config-unsupported",
     "provenance-valid", "provenance-invocation", "provenance-operation",
     "provenance-artifact", "provenance-digest", "provenance-range", "provenance-unit"]
 MODES.append("unicode-crlf")
@@ -160,7 +161,7 @@ for mode in MODES:
     descriptor = {"format":"regen.adapter/1","id":"fixture-identity","version":"1.0.0",
         "package_sha256":package,"contract_major":2 if mode == "common-v2" else 1,"minor_min":0,"minor_max":0,
         "operations":[operation],"license_expression":"Apache-2.0","notices":[],
-        "dependencies":[],"targets":["linux-x86_64"]}
+        "dependencies":[],"targets":[TARGET]}
     descriptor_path = out / (mode + ".descriptor.json")
     descriptor_bytes = encode(descriptor)
     descriptor_path.write_bytes(descriptor_bytes)
@@ -173,7 +174,7 @@ for mode in MODES:
         members.append({"path":str(path),"kind":kind,"bytes":len(raw),"sha256":digest(raw)})
     registration = {"format":"regen.local-executable/2","adapter_id":"fixture-identity","executable":str(launcher),
         "argv":["PYTHONHOME=" + str(home),str(interpreter),"-X","utf8","-P","-s","-S","-B",str(out / "adapter.py"),mode,str(descriptor_path)],"descriptor_sha256":digest(descriptor_bytes),
-        "target":"linux-x86_64","isolation":"linux-landlock-seccomp/2","address_space_bytes":268435456,"members":members}
+        "target":TARGET,"isolation":"linux-process-group-trusted/1","address_space_bytes":268435456,"members":members}
     (out / (mode + ".registration.json")).write_bytes(encode(registration))
 (out / "catalog.json").write_bytes(encode([{"adapter_id":"unregistered-fixture","descriptor_sha256":"0" * 64,
     "package_sha256":"1" * 64,"publisher":"fixture-only","signature":"unverified-fixture-signature","qualification":"not_run"}]))

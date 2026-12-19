@@ -289,9 +289,9 @@ pub fn adapter(id: &str, source: Profile, target: Profile) -> Option<&'static Ad
         .find(|adapter| adapter.id == id && adapter.source == source && adapter.target == target)
 }
 
-pub const FORMAT: &str = "regen.adapter-rules/1";
+pub const FORMAT: &str = "regen.adapter-rules/2";
 pub const SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/adapter-rules.schema.json");
-/// A rule table as closed data (`regen.adapter-rules/1`): the serialization of
+/// A rule table as closed data (`regen.adapter-rules/2`): the serialization of
 /// an [`Adapter`] with a format tag, and the shape a candidate table is supplied in.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -482,7 +482,7 @@ impl Table {
             .map_err(|error| bad(format!("not a closed {FORMAT} document: {error}")))?;
         let short =
             |text: &str, maximum: usize| !text.is_empty() && text.chars().count() <= maximum;
-        if table.format != FORMAT {
+        if !matches!(table.format.as_str(), FORMAT | "regen.adapter-rules/1") {
             return Err(bad(format!("format must be {FORMAT}")));
         }
         if !short(&table.id, 64)
@@ -1510,11 +1510,11 @@ mod tests {
         assert_eq!(refused.conflicts()[0].code, "duplicate_refusal");
         // Supplied tables are closed data.
         for broken in [
-            r#"{"format":"regen.adapter-rules/1","id":"x","source":"a","target":"b","rules":[],"extra":1}"#,
-            r#"{"format":"regen.adapter-rules/1","id":"x","source":"a","target":"b","rules":[]}"#,
-            r#"{"format":"regen.adapter-rules/1","id":"x","source":"a","target":"b","rules":[{"universe":"values","source":null,"when":"","effect":{"kind":"excluded"}}]}"#,
-            r#"{"format":"regen.adapter-rules/1","id":"x","source":"a","target":"b","rules":[{"universe":"syntax","source":null,"when":"","effect":{"kind":"dropped"}}]}"#,
-            r#"{"format":"regen.adapter-rules/2","id":"x","source":"a","target":"b","rules":[{"universe":"syntax","source":null,"when":"","effect":{"kind":"excluded"}}]}"#,
+            r#"{"format":"regen.adapter-rules/2","id":"x","source":"a","target":"b","rules":[],"extra":1}"#,
+            r#"{"format":"regen.adapter-rules/2","id":"x","source":"a","target":"b","rules":[]}"#,
+            r#"{"format":"regen.adapter-rules/2","id":"x","source":"a","target":"b","rules":[{"universe":"values","source":null,"when":"","effect":{"kind":"excluded"}}]}"#,
+            r#"{"format":"regen.adapter-rules/2","id":"x","source":"a","target":"b","rules":[{"universe":"syntax","source":null,"when":"","effect":{"kind":"dropped"}}]}"#,
+            r#"{"format":"regen.adapter-rules/3","id":"x","source":"a","target":"b","rules":[{"universe":"syntax","source":null,"when":"","effect":{"kind":"excluded"}}]}"#,
         ] {
             assert_eq!(
                 Table::parse(broken.as_bytes()).unwrap_err().code,

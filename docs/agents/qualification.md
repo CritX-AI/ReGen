@@ -3,7 +3,7 @@
 
 > **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-Choose checks by the behavior that changed. For a local fix, pair a successful consumer task with a consequential refusal. For a release, match the observations to the shipped configurations and the claims in [ReGen’s assurance case](../qualification.md#read-the-assurance-case). The case links the 2.1 claims to test sources, measurements and open challenges. See [Building assurance cases](../assurance-cases.md) for notation and cross-case links.
+Choose checks by the behavior that changed. For a local fix, pair a successful consumer task with a consequential refusal. For a release, match the observations to the shipped configurations and the claims in [ReGen’s assurance case](../qualification.md#read-the-assurance-case). The case binds each 2.1 claim to fixtures and test sources by digest. See [Building assurance cases](../assurance-cases.md) for notation and cross-case links.
 
 ## Select the smallest useful check
 
@@ -13,7 +13,7 @@ Use `cargo nextest run` with the affected packages and test targets for local Ru
 
 ## Current status
 
-ReGen 2.1 pins Rust 1.100.1 for source builds. The [hosted workflow](../../.github/workflows/ci.yml) selects the following systems. For [G26](../qualification.md#doc-diagram-1-view-argument-G22-node-G26), record hosted and native results at the release commit for each shipped feature selection, including skipped tests and their reasons.
+ReGen 2.1 pins Rust 1.100.1 for source builds. The [hosted workflow](../../.github/workflows/ci.yml) selects the following systems. Record hosted and native results at the release commit for each shipped feature selection, including skipped tests and their reasons.
 
 | Target | Hosted configuration | Native release check |
 | --- | --- | --- |
@@ -21,9 +21,9 @@ ReGen 2.1 pins Rust 1.100.1 for source builds. The [hosted workflow](../../.gith
 | `x86_64-pc-windows-msvc` | Windows Server 2025 x64 build 26100 | Windows 11 x64 build 26200 or later, outside the hosted workflow |
 | `aarch64-apple-darwin` | macOS 27 on Apple silicon | macOS 27 on Apple silicon |
 
-The [measurement packet](../../examples/transformations/README.md#measurement-files) contains one companion ZIP for each of 22 measurements. Match the producer version and SHA-256 in each manifest to the [build record](../../examples/transformations/measurement-build.json). A match identifies the producer; it does not close the platform matrix.
+Linux CI runs [measurement verification](../../examples/transformations/README.md#measurement-verification) in scratch. To repeat it, run `python3 -B examples/transformations/measurements.py --binary "$REGEN"`. The check matches each of the 22 complete records to its metrics and to the version and executable SHA-256 in `regen capabilities`. It also compares the 11 figure downloads byte for byte.
 
-Use the [CI results](https://github.com/CritX-AI/ReGen/actions/workflows/ci.yml) for the commit you are testing. See [supported paths](../qualification.md#supported-user-paths) and [qualification limits](../qualification.md#included-without-full-qualification) for the current scope.
+Use the [CI results](https://github.com/CritX-AI/ReGen/actions/workflows/ci.yml) for the commit you are testing. See [supported paths](../qualification.md#supported-user-paths) and [qualification limits](../qualification.md#scope-and-assumptions) for the current scope.
 
 ### Supported user paths
 
@@ -62,7 +62,7 @@ A demonstrated integrity, authorization, recovery or incorrect-output defect on 
 
 Keep the original architecture and case inventories as the comparison baseline, including the full denominators, failures and unrun cells. Deferral changes scheduling and advertised scope. It never turns `not_run` into `pass` or removes a failed row from an existing report.
 
-A feature may ship without full qualification. Check [the limits of qualification](../qualification.md#included-without-full-qualification) and the [Changelog](../../CHANGELOG.md) for subsequent changes. If a supported user path starts to require the feature, run its positive, refusal and recovery cases.
+A feature may ship without full qualification. Check [the limits of qualification](../qualification.md#scope-and-assumptions) and the [Changelog](../../CHANGELOG.md) for subsequent changes. If a supported user path starts to require the feature, run its positive, refusal and recovery cases.
 
 The table describes gaps in the available evidence, not approved exceptions. For example, a link check on the guide alone does not cover the full API assembly.
 
@@ -72,7 +72,7 @@ The table describes gaps in the available evidence, not approved exceptions. For
 | Other native targets and feature combinations | Native checks cover the supported matrix, not every Cargo selection. | An untested combination can build or behave differently. | A native runner is enrolled for a new target or a new feature profile is offered. Cross-compilation alone does not count. |
 | Browser, device and screenshot combinations | Reader checks select desktop and narrow layouts, keyboard use and resource closure. | Layout or navigation may fail in an untested browser. | A browser is advertised, an interaction changes, or a compatibility defect is reported. |
 | Authenticated services, external engines and database integrations | Local checks exercise individual components, not each deployed combination. | A runtime join may mishandle access, mutate state incorrectly or misread data. | A supported workflow first calls that runtime, or its service, engine or database version changes. |
-| Studio models and resource packs | Native and WebAssembly checks exercise selected models and resources. | The two runtimes can disagree on a different pack. | A representative pack becomes available or a consumer selects a new model or pack. |
+| Pure browser models and resource packs | Native and WebAssembly checks exercise selected models and resources. | The two runtimes can disagree on a different pack. | A representative pack becomes available or a consumer selects a new model or pack. |
 | Longer fuzz, load and fault campaigns | Routine checks cover finite size, depth, time and interruption cases. | A larger or longer run may crash or exhaust resources. | A size or depth limit changes, or a user reports a fault the finite checks missed. |
 | Broader proofs and preservation relations | The reconstruction check compares only the declared relation. | A reversible conversion can still map a value incorrectly. | A release claims a preservation property beyond the declared reconstruction relation. |
 | Full API assembly and native rebuilds on each prose edit | A guide render and link check exercise edited pages directly. | The API reference or package contents can go stale between releases. | Before each release, or when a public API or package changes. |
@@ -189,10 +189,8 @@ Use the generated product for these checks. A hand-built demonstration page skip
 - Exercise each advertised diagram family and actual consumer topologies. Keep counterexamples for fan-in clearance, rank-order crossings, nested views and complete populations.
 - Native geometry stays inside its declared world; reader fit/zoom inside page's local viewport.
 - Real browser: minimap selection, keyboard source/return, scoped history, combined display options, restored artifact filters; narrow, no-script, print and reduced-motion reading. Navigation must not create review declarations or mutate palette exports.
-- Studio: reprepare both native and WASM products after source/schema changes; require their exact initial agreement; then exercise reader-camera retention during appearance/palette updates and explicit import/export through assembled workbench.
-- Maintained browser entrypoints (real generated pages and models): `crates/regen-render/tests/viewport.browser.mjs`, `crates/regen-render/tests/coverage.browser.mjs`, `crates/regen-render/tests/terms.browser.run.mjs`, `examples/diagram-studio/tests/local-studio.browser.mjs`.
+- Maintained browser entrypoints (real generated pages and models): `crates/regen-render/tests/viewport.browser.mjs`, `crates/regen-render/tests/coverage.browser.mjs`, `crates/regen-render/tests/terms.browser.run.mjs`.
 - Term help: `node --test crates/regen-render/tests/terms/component.test.mjs` checks the browser matcher against the vectors the Rust matcher computes (`cargo test -p regen-render --features terms --test terms` refuses stale vectors); `node crates/regen-render/tests/terms.browser.run.mjs STAGE/guide [SCREENSHOTS]` checks the modes on the built glossary example. Both run by hand: [Glossaries and term help](glossary.md#checks).
-- Run the Studio browser module by hand against an assembled Studio served on localhost with its matching native/WASM model package. Open the architecture sample for the camera and selection checks. `diagramCameraBarRegression(page)` and `diagramTypedTitleRegression(page)` take the driving page itself: they click and type with real input, so run them from the driver after `diagramCameraRegression` and before `diagramWorkbenchRegression`.
 
 ### Embedded viewport in Firefox and Chromium
 
@@ -242,13 +240,12 @@ Use generated scenes to distinguish the controls available for a full trace, a s
 
 Generate the native guide. The adapter renders every selected page, reconciles source downloads and the archive, and checks local HTML, SVG and CSS links, fragments and resource boundaries before exposing the output. See [Documentation producer](documentation.md) for inventories, prerequisites and ceilings.
 
-Before assembling a release guide, build the CLI with all features to record the seven project figures and `document-engine`. The projects use optional conversions, including ReqIF, RST, SysML, CSV and XML. Then rebuild at the same path with default features: the committed agent index lists the capabilities of that build.
+Before assembling a release guide, build the default CLI (which includes ReqIF, RST, SysML, CSV, and XML in 2.1.1), record the seven project figures and `document-engine`, check the committed agent index, and assemble the guide:
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/target"
-cargo build --locked --offline --release --all-features -p regen-cli
-python3 scripts/record_guide_cases.py --binary "$CARGO_TARGET_DIR/release/regen"
 cargo build --locked --offline --release -p regen-cli
+python3 scripts/record_guide_cases.py --binary "$CARGO_TARGET_DIR/release/regen"
 python3 scripts/agent_index.py check --regen "$CARGO_TARGET_DIR/release/regen"
 python3 scripts/documentation.py --profile guide --output /tmp/regen-guide
 ```
@@ -280,7 +277,7 @@ cargo +1.100.1 test --locked --offline -p regen-cli --no-default-features \
 python3 -m unittest discover -s scripts -p test_documentation.py
 ```
 
-Before the Rust builds, CI runs `test_run_evidence`, `test_check_guide_pages`, `test_release`, `test_release_workflow` and two workflow-selection tests in `test_native_ci`. After building the default CLI, `regen-python` runs `test_documentation_cache`, `test_documentation`, `test_documentation_notices`, `test_asset_sources` and `test_measurement_packet`. Windows omits the cache and asset-source modules. The other Python modules run by hand. The hosted Linux job is configured to run all twelve groups of `examples/transformations/run.py` and check each file named by the measurements. On Windows and macOS the runner is manual. The local hook installed by `python3 scripts/pre_commit.py --install` checks formatting, lint sites on Linux x86_64, Python, workspace and doc tests, and the default CLI smoke test.
+Before the Rust builds, CI runs `test_run_evidence`, `test_check_guide_pages`, `test_release`, `test_release_workflow` and two workflow-selection tests in `test_native_ci`. After building the default CLI, `regen-python` runs `test_documentation_cache`, `test_documentation`, `test_documentation_notices` and `test_measurement_packet`. Windows omits the cache module. The other Python modules run by hand. The hosted Linux job runs all twelve groups of `examples/transformations/run.py`, then verifies the measurements with the same executable. On Windows and macOS the runner is manual. The local hook installed by `python3 scripts/pre_commit.py --install` checks formatting, lint sites on Linux x86_64, Python, workspace and doc tests, and the default CLI smoke test.
 
 #### Inspect the guide in a browser
 
@@ -334,14 +331,14 @@ Use this table to identify where a check runs. For a manual activity, retain the
 | Dependencies | Native suite checks: Audit locked dependencies | `cargo deny --locked check bans licenses sources` checks the locked all-feature graph against `deny.toml`. The advisories command runs cargo-audit against the pinned RustSec database and records the lock digest and database revision in `CHECKS.json`. |
 | Rust formatting | Native suite checks: Formatting and recorded lint sites | `cargo fmt --all -- --check` on the toolchain in `rust-toolchain.toml`. |
 | Rust lints | Native suite checks: Formatting and recorded lint sites | `python ci/lint-sites.py --base REV` compares Linux x86_64 Clippy sites across four builds. [Review the added sites](#review-recorded-lint-sites) even when totals hold. |
-| Native suite | Native suite checks on each hosted system; `library-msrv` on Linux | Every hosted system runs `regen-default`, `regen-minimal`, `regen-optional-formats` and `regen-full`. An empty nextest selection fails. Default and minimal also run doc tests, build a release CLI and exercise it inline. On Linux, `library-msrv` builds eight libraries and the nine forks as roots with Rust 1.98.1, and the CLI and `regen-assets` with 1.100.0. |
+| Native suite | Native suite checks on each hosted system; `library-msrv` on Linux | Every hosted system runs `regen-default`, `regen-minimal`, `regen-optional-formats` and `regen-full`. An empty nextest selection fails. Default and minimal also run doc tests, build a release CLI and exercise it inline. On Linux, `library-msrv` builds eight libraries and the nine forks as roots with Rust 1.98.1, and the CLI with 1.100.0. |
 | Native portable | Native archive installation | Build, unpack and install the full CLI at the same commit on Linux x86_64, Windows 11 x64 and macOS on Apple silicon. Hosted Windows Server does not establish a Windows 11 result. |
 | Native extended | Native suite checks: First-use examples, `regen-node`, `regen-python`; `regen-embedded` on Linux | Each platform checks guide sources, release contracts and Node components before building the Rust profiles. The Python product tests run after the default CLI build. A separate Linux job checks the guide, extensions and browsers in parallel with the native profiles. Chromium covers native full-screen double clicks and timed double taps. Firefox covers the full-window layer. CI warns about skipped cases and names any missing Chromium-only scenario. For release use results from the exact release commit. |
 | Kani | Not applicable | No Kani harness ships in this workspace. No bounded-proof result is claimed. |
 | Lean build and Lean–Rust agreement | Not applicable | No Lean model or corresponding model-to-Rust agreement set ships in ReGen. |
 | Fuzzing | By hand before a release; no workflow runs it. | On Linux x86_64, run the [parser campaign](#run-the-parser-campaign) for 3,600 seconds per target. An interrupted or short run does not meet the default budget. |
 | Editor and browser extensions | Native suite checks on Linux | Build the shared WebAssembly reader, VSIX, Chromium ZIP and unsigned Firefox ZIP. Exercise the reader and pairing with the packaged editor. Compare the Firefox ZIP with the submitted digest. Linux sealing also checks the signed XPI. |
-| GSN completeness | Native suite checks: Build and check the guide with Diagram Studio | The guide build checks the structure of [ReGen’s own case](../qualification.md#read-the-assurance-case) and compares each solution’s citation with the SHA-256 of the file at that path in the source archive. A missing file or a different digest stops the build. A match does not establish the claim. See [the scope of the assurance case](assurance.md#scope-of-the-assurance-case). |
+| GSN completeness | Native suite checks: Build and check the self-hosted guide | The guide build checks the structure of [ReGen’s own case](../qualification.md#read-the-assurance-case) and compares each solution’s citation with the SHA-256 of the file at that path in the source archive. A missing file or a different digest stops the build. A match does not establish the claim. See [the scope of the assurance case](assurance.md#scope-of-the-assurance-case). |
 | Upstream suites | By hand before a release; no workflow runs it. | `python3 scripts/native_ci.py conformance --target TARGET --output NEW_DIR` |
 | Reference engines | By hand before a release; no workflow runs it. | `python3 scripts/native_ci.py engines --target TARGET --output NEW_DIR` |
 | Process fixtures | By hand before a release; no workflow runs it. | `python3 scripts/native_ci.py process --target TARGET --output NEW_DIR` |

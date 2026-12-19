@@ -46,13 +46,21 @@ fn quantity(
 
 pub const CAPTURE_LIMITATION: &str = "component checks and opened-file before/after metadata; descriptor-relative no-follow opens are not implemented; hostile concurrent ancestor/file replacement races are not excluded; exclusive root custody required";
 
-/// Observe the installed file named by the OS for this process, not the launcher link.
+/// Bind the running process to its first successful observation of the installed
+/// executable. A launcher link resolves to its target. Each caller's limit still applies.
 ///
 /// # Errors
 /// Returns an error if the executable cannot be located, resolved or captured within `maximum`.
 pub fn observe_running_package(maximum: u64) -> Result<crate::PackageIdentity> {
     static EXECUTABLE: std::sync::LazyLock<Result<PathBuf>> =
         std::sync::LazyLock::new(|| resolve_executable(std::env::current_exe()));
+    static PACKAGE: std::sync::OnceLock<crate::PackageIdentity> = std::sync::OnceLock::new();
+    if let Some(package) = PACKAGE.get() {
+        if package.len() > maximum {
+            return Err(Error::limit("implementation package bytes"));
+        }
+        return Ok(package.clone());
+    }
     let executable = EXECUTABLE.as_ref().map_err(Clone::clone)?;
     let parent = executable
         .parent()
@@ -61,7 +69,8 @@ pub fn observe_running_package(maximum: u64) -> Result<crate::PackageIdentity> {
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| Error::invalid("application_identity", "executable name is not UTF-8"))?;
-    HostRoot::authorize(parent)?.observe_package(name, maximum, &NeverCancel)
+    let observed = HostRoot::authorize(parent)?.observe_package(name, maximum, &NeverCancel)?;
+    Ok(PACKAGE.get_or_init(|| observed).clone())
 }
 
 fn resolve_executable(launcher: std::io::Result<PathBuf>) -> Result<PathBuf> {
@@ -279,61 +288,18 @@ impl HostRoot {
         let native = name.replace('\\', "/");
         #[cfg(windows)]
         let name = native.as_str();
-        validate_physical_path(name, cfg!(unix))?;
-        #[cfg(unix)]
-        let file = {
-            use rustix::fs::{Mode, OFlags, open, openat};
-            let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
-            let mut fd = open(&self.root, flags | OFlags::DIRECTORY, Mode::empty())
-                .map_err(|error| io_error(error.into()))?;
-            let mut parts = name.split('/').peekable();
-            while let Some(part) = parts.next() {
-                let flags = if parts.peek().is_some() {
-                    flags | OFlags::DIRECTORY
-                } else {
-                    flags
-                };
-                fd = openat(&fd, part, flags, Mode::empty())
-                    .map_err(|error| io_error(error.into()))?;
-            }
-            File::from(fd)
-        };
-        #[cfg(not(unix))]
-        let file = {
-            let path = self.resolve(name, false)?;
-            let observed = fs::symlink_metadata(&path).map_err(io_error)?;
-            if !observed.is_file() {
-                return Err(Error::invalid("host_type", "expected a regular file"));
-            }
-            let mut options = File::options();
-            options.read(true);
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::OpenOptionsExt;
-                options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
-            }
-            let file = options.open(path).map_err(io_error)?;
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::MetadataExt;
-                if file.metadata().map_err(io_error)?.file_attributes() & 0x400 != 0 {
-                    return Err(Error::invalid(
-                        "symlink",
-                        "host paths may not traverse reparse points",
-                    ));
-                }
-            }
-            check_source(
-                name,
-                &observed,
-                &file.metadata().map_err(io_error)?,
-                "while opening",
-            )?;
-            file
-        };
-        if !file.metadata().map_err(io_error)?.is_file() {
+        let path = self.resolve_path(name, false, cfg!(unix))?;
+        let observed = fs::symlink_metadata(&path).map_err(io_error)?;
+        if !observed.is_file() {
             return Err(Error::invalid("host_type", "expected a regular file"));
         }
+        let file = File::open(path).map_err(io_error)?;
+        check_source(
+            name,
+            &observed,
+            &file.metadata().map_err(io_error)?,
+            "while opening",
+        )?;
         Ok(file)
     }
     /// Recheck a streamed source against the metadata from its initial open.
@@ -788,16 +754,13 @@ impl HostRoot {
             .file_name()
             .and_then(|s| s.to_str())
             .ok_or_else(|| Error::invalid("output", "invalid output name"))?;
-        if output
-            .split('/')
-            .any(|part| part.eq_ignore_ascii_case(".copies.lock"))
-            || [".copies", ".copies.lock", ".pages"]
-                .iter()
-                .any(|suffix| name.to_ascii_lowercase().ends_with(suffix))
+        if [".copies", ".pages"]
+            .iter()
+            .any(|suffix| name.to_ascii_lowercase().ends_with(suffix))
         {
             return Err(Error::invalid(
                 "output",
-                "choose an output name not ending in .copies, .copies.lock or .pages",
+                "choose an output name not ending in .copies or .pages",
             ));
         }
         let prefix = output.rsplit_once('/').map_or("", |(p, _)| p);
@@ -857,7 +820,7 @@ impl HostRoot {
         )
     }
 
-    /// Convert into a buffered private file and install the single destination under the output lock.
+    /// Convert into a buffered private file and install the single destination.
     /// The file is limited by the output filesystem, not the evaluator's byte spool.
     /// A successful install closes its recovery journal after verifying the installed bytes.
     ///
@@ -920,7 +883,6 @@ impl HostRoot {
         limits.validate()?;
         destination_key(destination)?;
         let layout = self.layout(output)?;
-        let _lock = self.existing_copy_lock(&layout)?;
         layout.require_clear()?;
         let space = StreamSpace::for_output(&layout, available)?;
         let length = bytes.len() as u64;
@@ -1049,11 +1011,6 @@ impl HostRoot {
             limits,
         )?;
         let layout = self.install_layout(output, generation)?;
-        let _copy_lock = if staged.is_none() {
-            self.existing_copy_lock(&layout)?
-        } else {
-            None
-        };
         let (after, total) = request.entries(copies)?;
         let old_copies = request.previous_index()?;
         let before = snapshot_optional(&layout.output_path, limits, &old_copies, cancel)
@@ -1782,8 +1739,7 @@ impl<'a> Install<'a> {
             })?;
         }
         hooks.at(InstallPoint::AfterStageSync).map_err(io_error)?;
-        // Check the synchronized candidate at the commit boundary as well:
-        // writers do not participate in the installer's advisory lock.
+        // Recheck the synchronized candidate before committing it.
         moves::verify_remaining(
             &layout.stage_path,
             &journal.after,
@@ -1936,8 +1892,7 @@ impl InstallCandidate<'_> {
             let old_index = self.old_index(journal.before.as_deref().unwrap_or_default());
             let (mut new_index, adopted) =
                 self.stage_candidate(layout, journal, journal_bytes, hooks)?;
-            // Recheck every old byte immediately before commit. This is not CAS
-            // against a malicious concurrent writer; exclusive custody is required.
+            // Recheck the old tree before committing the replacement.
             if snapshot_optional(&layout.output_path, limits, &old_index, cancel)? != journal.before
             {
                 return Err(Error::invalid(
@@ -1962,12 +1917,6 @@ impl InstallCandidate<'_> {
                 request.move_old(layout, &mut new_index)?;
             }
             hooks.at(InstallPoint::BeforeNewRename).map_err(io_error)?;
-            #[cfg(target_os = "linux")]
-            let candidate = if journal.before.is_some() {
-                Some(File::open(&layout.stage_path).map_err(io_error)?)
-            } else {
-                None
-            };
             fs::rename(&layout.stage_path, &layout.output_path).map_err(io_error)?;
             moved = true;
             hooks.at(InstallPoint::AfterNewRename).map_err(io_error)?;
@@ -1992,11 +1941,10 @@ impl InstallCandidate<'_> {
                 }
                 Ok(entries)
             });
-            #[cfg(target_os = "linux")]
             if readback.is_err()
-                && let (Some(candidate), Some(old)) = (candidate, &journal.before)
+                && let Some(old) = &journal.before
             {
-                moved = !rollback_candidate(&candidate, layout, journal, old, limits)?;
+                moved = !rollback_candidate(layout, journal, old, limits)?;
             }
             let installed = readback?;
             sync_parent(&layout.output_path)?;
@@ -2214,9 +2162,7 @@ impl HostRoot {
     ) -> Result<InstallObservation> {
         limits.validate()?;
         let layout = self.layout(output)?;
-        let copy_lock = self.existing_copy_lock(&layout)?;
         if action == RecoveryAction::Cleanup
-            && copy_lock.is_some()
             && !layout.journal_path.try_exists().map_err(io_error)?
             && !layout.stage_path.try_exists().map_err(io_error)?
             && !layout.backup_path.try_exists().map_err(io_error)?
@@ -2225,7 +2171,7 @@ impl HostRoot {
                 .lock()
                 .map_err(|e| Error::limit(format!("poisoned installation custody: {e}")))?
                 .contains_key(output)
-            && self.remove_copy_workspace(&layout, copy_lock.as_ref(), limits)?
+            && self.remove_copy_workspace(&layout, limits)?
         {
             // Only private, unadopted slots existed. No installed tree was verified.
             return Ok(InstallObservation {
@@ -2457,7 +2403,7 @@ impl HostRoot {
                 }
             }
             if action == RecoveryAction::Cleanup {
-                self.remove_copy_workspace(&layout, copy_lock.as_ref(), limits)?;
+                self.remove_copy_workspace(&layout, limits)?;
                 fs::remove_file(&layout.journal_path).map_err(io_error)?;
                 journal_removed = true;
             }
@@ -3097,48 +3043,27 @@ fn read_output(
     Ok((file, after, digest))
 }
 
-#[cfg(target_os = "linux")]
+// Preserve the divergent candidate for inspection. If restoration fails,
+// the journal and backup remain available to recovery.
 fn rollback_candidate(
-    candidate: &File,
     layout: &Layout,
     journal: &Journal,
     old: &[FileEntry],
     limits: &Limits,
 ) -> Result<bool> {
-    use rustix::fs::{CWD, RenameFlags, renameat_with};
-    use std::os::unix::fs::MetadataExt;
-    let expected = candidate.metadata().map_err(io_error)?;
-    let current = fs::symlink_metadata(&layout.output_path).map_err(io_error)?;
-    if (expected.dev(), expected.ino()) != (current.dev(), current.ino()) {
+    let inspection = layout.journal_path.with_extension("divergent");
+    if !vacant(&inspection).map_err(io_error)? {
         return Ok(false);
     }
-    journal.return_installed_moves(layout, limits)?;
-    verify_snapshot(&layout.backup_path, old, limits, &NeverCancel)?;
-    renameat_with(
-        CWD,
-        &layout.backup_path,
-        CWD,
-        &layout.output_path,
-        RenameFlags::EXCHANGE,
-    )
-    .map_err(|error| io_error(error.into()))?;
-    // Nothing under the backup name may outlive rollback except the old tree.
-    for sequence in 0_u64.. {
-        let inspection = layout
-            .journal_path
-            .with_extension(format!("divergent-{}-{sequence}", std::process::id()));
-        match renameat_with(
-            CWD,
-            &layout.backup_path,
-            CWD,
-            inspection,
-            RenameFlags::NOREPLACE,
-        ) {
-            Ok(()) => break,
-            Err(rustix::io::Errno::EXIST) => (),
-            Err(error) => return Err(io_error(error.into())),
-        }
+    if !journal.moves.is_empty() {
+        #[cfg(target_os = "linux")]
+        journal.return_installed_moves(layout, limits)?;
+        #[cfg(not(target_os = "linux"))]
+        return Ok(false);
     }
+    verify_snapshot(&layout.backup_path, old, limits, &NeverCancel)?;
+    fs::rename(&layout.output_path, &inspection).map_err(io_error)?;
+    fs::rename(&layout.backup_path, &layout.output_path).map_err(io_error)?;
     sync_parent(&layout.output_path)?;
     Ok(true)
 }
@@ -3526,47 +3451,24 @@ fn prepare_journal(
     let mut file = File::create_new(&pending)?;
     let prepared = write(&mut file).and_then(|()| file.sync_all());
     drop(file);
-    let prepared =
-        prepared.and_then(|()| publish_journal(&pending, path, fs::hard_link(&pending, path)));
-    match prepared {
-        Ok(true) => fs::remove_file(&pending)?,
-        Ok(false) => (),
-        Err(error) => {
-            fs::remove_file(&pending)?;
-            return Err(error);
+    // With one writer the destination stays vacant between check and rename.
+    let published = prepared.and_then(|()| {
+        if !vacant(path)? {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
         }
+        fs::rename(&pending, path)
+    });
+    if published.is_err() {
+        fs::remove_file(pending)?;
     }
-    Ok(())
+    published
 }
-fn publish_journal(
-    pending: &Path,
-    path: &Path,
-    linked: std::io::Result<()>,
-) -> std::io::Result<bool> {
-    #[cfg(not(target_os = "linux"))]
-    let _ = (pending, path);
-    // Never replace another installer's journal. Some Linux filesystems can
-    // rename without replacement but do not implement hard links.
-    match linked {
-        Ok(()) => Ok(true),
-        #[cfg(target_os = "linux")]
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::Unsupported | std::io::ErrorKind::PermissionDenied
-            ) =>
-        {
-            rustix::fs::renameat_with(
-                rustix::fs::CWD,
-                pending,
-                rustix::fs::CWD,
-                path,
-                rustix::fs::RenameFlags::NOREPLACE,
-            )
-            .map(|()| false)
-            .map_err(Into::into)
-        }
-        Err(e) => Err(e),
+
+fn vacant(path: &Path) -> std::io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error),
     }
 }
 fn remove_snapshot_tree(root: &Path, expected: &[FileEntry], limits: &Limits) -> Result<()> {
@@ -3886,11 +3788,14 @@ fn launcher_links_observe_the_final_file() -> std::result::Result<(), Box<dyn st
 }
 
 #[test]
-fn observing_the_running_package_respects_the_callers_byte_limit() {
+fn observing_the_running_package_respects_the_callers_byte_limit() -> Result<()> {
+    let identity = observe_running_package(u64::MAX)?;
+    assert_eq!(observe_running_package(identity.len())?, identity);
     assert!(matches!(
         observe_running_package(0),
         Err(error) if error.disposition == regen_core::contracts::Disposition::LimitExceeded
     ));
+    Ok(())
 }
 
 #[cfg(test)]

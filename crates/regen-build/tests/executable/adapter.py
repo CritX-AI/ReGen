@@ -134,21 +134,6 @@ if MODE == "environment":
         "format": "regen.outputs/1", "request_id": rid, "entries": [], "inverse_mode": "primary_output_only",
         "disclosure_state": "unknown", "disclosures": [], "source_carrying_codec": False}, "reports": [], "diagnostics": []})
     sys.exit(0)
-if MODE in ("escape", "undeclared", "network"):
-    try:
-        if MODE == "network":
-            with socket.socket() as connection:
-                connection.connect(("127.0.0.1", 9))
-        else:
-            with open("../../secret" if MODE == "escape" else "/etc/passwd", "rb") as source:
-                source.read(1)
-    except (PermissionError, FileNotFoundError, OSError):
-        control(11, {"request_id": rid, "disposition": "dependency_incomplete", "outputs": {
-            "format": "regen.outputs/1", "request_id": rid, "entries": [], "inverse_mode": "primary_output_only",
-            "disclosure_state": "unknown", "disclosures": [], "source_carrying_codec": False}, "reports": [], "diagnostics": []})
-        sys.exit(0)
-    raise RuntimeError("ambient capability was not refused")
-
 def stream_copies():
     import resource
 
@@ -448,13 +433,6 @@ for index, declaration in enumerate(declarations):
         outputs.append({"artifact": artifact, "kind": declaration["kind"]})
         continue
     raw = primary or b""
-    if MODE == "inherited-fd":
-        try:
-            raw = os.read(int(raw), 64)
-        except OSError as error:
-            assert error.errno == 9
-            raw = b"closed"
-        phase("inherited-fd")
     if contextual_reports is not None:
         assert declaration["kind"] == "report"
         raw = contextual_reports[declaration["role"]]

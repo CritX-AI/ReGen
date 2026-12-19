@@ -119,10 +119,10 @@ fn the_loss_selection_and_the_mappings_are_closed_data() {
         Loss::default()
     );
     for broken in [
-        r#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"refuse"}"#,
-        r#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"refuse"}"#,
-        r#"{"format":"regen.requirements-loss/1","residue":"drop","text":"refuse","computed":"refuse"}"#,
-        r#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"refuse","computed":"refuse","more":1}"#,
+        r#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse"}"#,
+        r#"{"format":"regen.requirements-loss/3","residue":"exclude","text":"refuse","computed":"refuse"}"#,
+        r#"{"format":"regen.requirements-loss/2","residue":"drop","text":"refuse","computed":"refuse"}"#,
+        r#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"refuse","more":1}"#,
     ] {
         assert_eq!(
             code(Loss::parse(broken.as_bytes(), &limits)),
@@ -700,9 +700,9 @@ mod pairs {
     use regen_formats::requirements::view::{Content, Node, View};
     use std::collections::BTreeMap;
 
-    const EXCLUDE: &[u8] = br#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"refuse","computed":"refuse"}"#;
-    const REDUCE: &[u8] = br#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"reduce","computed":"authored-only"}"#;
-    const REFUSE: &[u8] = br#"{"format":"regen.requirements-loss/1","residue":"refuse","text":"refuse","computed":"refuse"}"#;
+    const EXCLUDE: &[u8] = br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"refuse"}"#;
+    const REDUCE: &[u8] = br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"reduce","computed":"authored-only"}"#;
+    const REFUSE: &[u8] = br#"{"format":"regen.requirements-loss/2","residue":"refuse","text":"refuse","computed":"refuse"}"#;
     /// The frozen mapping with the bounds ReqIF demands for the numbers a SysML file holds.
     const BOUNDED: &[u8] = br#"{"format":"regen.requirements-mapping/1","reqif":{"timestamp":"2026-11-11T09:00:00Z","source_tool":"hand-made example","title":"Door lock controller","string_max_length":4000,"integer_min":-9,"integer_max":9,"real_min":-1.5,"real_max":1e3,"real_accuracy":3},
         "sysml":{"types":{"req":"requirement","test":"verification","spec":"requirement"},"links":{"verifies":"verify"}}}"#;
@@ -2983,7 +2983,7 @@ mod pairs {
         )
         .unwrap_err();
         assert_eq!(error.code, "req_loss_unselected");
-        assert!(error.message.ends_with("write {\"format\":\"regen.requirements-loss/1\",\"residue\":\"exclude\",\"text\":\"refuse\",\"computed\":\"refuse\"} to a file and pass it with --loss FILE"), "{}", error.message);
+        assert!(error.message.ends_with("write {\"format\":\"regen.requirements-loss/2\",\"residue\":\"exclude\",\"text\":\"refuse\",\"computed\":\"refuse\"} to a file and pass it with --loss FILE"), "{}", error.message);
         for (fixture, into_rst, into_sysml) in [
             (
                 "reqif/unresolved-type.reqif",
@@ -3704,7 +3704,6 @@ fn sysml_admits_each_statement_before_building_its_links() -> Result<()> {
             ..limits()
         };
         let mut refused = BTreeSet::new();
-        let _ = regen_formats::source::take_refusal();
         // Walk only the charged boundaries of this small, valid transaction.
         for _ in 0..128 {
             match requirements::to_view(
@@ -3734,7 +3733,7 @@ fn sysml_admits_each_statement_before_building_its_links() -> Result<()> {
                     return Ok(view);
                 }
                 Err(error) => {
-                    let refusal = regen_formats::source::take_refusal().ok_or(error)?;
+                    let refusal = regen_formats::source::Refusal::of(&error).ok_or(error)?;
                     assert_eq!(refusal.limit, "memory_bytes", "{notation}");
                     assert_eq!(refusal.allowed, limits.memory_bytes, "{notation}");
                     assert!(refusal.observed > refusal.allowed, "{notation}");
@@ -3855,7 +3854,6 @@ fn sysml_admission_boundaries(
         memory_bytes: text.len() as u64,
         ..limits()
     };
-    let _ = regen_formats::source::take_refusal();
     for _ in 0..128 {
         match requirements::to_view(
             Profile::Sysml,
@@ -3869,7 +3867,7 @@ fn sysml_admission_boundaries(
                 return Ok(view);
             }
             Err(error) => {
-                let refusal = regen_formats::source::take_refusal().ok_or(error)?;
+                let refusal = regen_formats::source::Refusal::of(&error).ok_or(error)?;
                 assert_eq!(refusal.limit, "memory_bytes");
                 assert_eq!(refusal.allowed, limits.memory_bytes);
                 assert!(refusal.observed > refusal.allowed);
@@ -3960,9 +3958,14 @@ fn a_requirements_reader_charges_what_it_keeps_and_refuses_in_four_parts() -> Re
         let at = |memory: u64| {
             let mut limits = regen_formats::source::RunPath::Plain.limits(&limits());
             limits.memory_bytes = memory;
-            let _ = regen_formats::source::take_refusal();
             let result = requirements::to_view(profile, &bytes, &bound, &limits, &NeverCancel);
-            (result.is_ok(), regen_formats::source::take_refusal())
+            (
+                result.is_ok(),
+                result
+                    .as_ref()
+                    .err()
+                    .and_then(regen_formats::source::Refusal::of),
+            )
         };
         let (mut refused, mut admitted) = (bytes.len() as u64, 1u64 << 30);
         assert!(at(admitted).0, "{profile:?} at 1 GiB");
@@ -4021,14 +4024,13 @@ fn one_huge_scalar_is_refused_by_the_scalar_limit() -> Result<()> {
     ] {
         let mut limits = regen_formats::source::RunPath::Plain.limits(&limits());
         limits.memory_bytes = 1_000_000;
-        let _ = regen_formats::source::take_refusal();
         let Err(error) =
             requirements::to_view(profile, bytes.as_bytes(), &bound, &limits, &NeverCancel)
         else {
             return Err(regen_core::Error::missing("a refusal"));
         };
         assert_eq!(error.message, what, "{profile:?}");
-        let refusal = regen_formats::source::take_refusal()
+        let refusal = regen_formats::source::Refusal::of(&error)
             .ok_or_else(|| regen_core::Error::missing("a recorded refusal"))?;
         assert_eq!(
             (refusal.limit, refusal.allowed),
@@ -4046,7 +4048,6 @@ fn one_huge_scalar_is_refused_by_the_scalar_limit() -> Result<()> {
     let text = format!(".. req:: Big\n   :id: R0000001\n\n   {big}\n");
     let mut limits = regen_formats::source::RunPath::Plain.limits(&limits());
     limits.memory_bytes = 8_000_000;
-    let _ = regen_formats::source::take_refusal();
     let Err(error) = requirements::to_view(
         Profile::RstNeeds,
         text.as_bytes(),
@@ -4057,7 +4058,7 @@ fn one_huge_scalar_is_refused_by_the_scalar_limit() -> Result<()> {
         return Err(regen_core::Error::missing("a refusal"));
     };
     assert_eq!(error.message, "reStructuredText text block");
-    let refusal = regen_formats::source::take_refusal()
+    let refusal = regen_formats::source::Refusal::of(&error)
         .ok_or_else(|| regen_core::Error::missing("a recorded refusal"))?;
     assert_eq!(
         (refusal.limit, refusal.allowed),

@@ -92,7 +92,7 @@ EXAMPLES = {
                                      r'<code>/links/parent/TEMP\.1/TEMP\.2</code>', '<code>records_identifier</code>'),
     "decisions": ("json_toml_null", r"<th>Decision</th><th>Gives you</th><th>Costs you</th>",
                   'id="bound-the-work-per-view"', 'id="build-time-and-executable-size"'),
-    "qualification": (*DIAGRAM, 'id="read-the-assurance-case"', 'id="doc-diagram-1-view-argument-G2-node-Sn4"'),
+    "qualification": (*DIAGRAM, 'id="read-the-assurance-case"', 'id="doc-diagram-1-view-regen-v4-node-Sn3"'),
     "assurance-cases": (*DIAGRAM, 'id="argue-a-case"', 'id="follow-a-claim-into-another-case"'),
     "diagrams": (*DIAGRAM, 'id="write-a-book"',
                  *(rf'<a\s+id="{section}"\s+href="\.\./{slug}/index\.html#{section}"' for slug, section in (
@@ -217,6 +217,7 @@ def figure_mismatches(page, model, identity):
 def check_figures(root, record):
     paths = {case: ("examples/documentation/showcase/document-engine.json" if case == "document-engine"
                     else f"examples/{case}/showcase.json") for cases in PROJECTS.values() for case in cases}
+    paths.update(case="assurance-case.json", book="docs/data/diagram-data.json")
     inventory = json.loads((root / "SOURCE.json").read_bytes())["files"]
     models = {}
     with tarfile.open(root / "source.tar.gz", "r|gz") as archive:
@@ -229,6 +230,15 @@ def check_figures(root, record):
                 if hashlib.sha256(raw).hexdigest() != pin["sha256"]:
                     raise ValueError(f"{member.name}: retained model differs from its binding")
                 models[member.name] = json.loads(raw)
+    qualification = (root / "guide/qualification/index.html").read_text(encoding="utf-8")
+    expected = {node["id"] for node in models[paths["case"]]["nodes"]}
+    rendered = set()
+    for view in models[paths["book"]]["views"]:
+        for node in view["nodes"]:
+            if f'id="doc-diagram-1-view-{view["id"]}-node-{node["id"]}"' not in qualification:
+                raise ValueError(f'{view["id"]}: missing assurance node {node["id"]}')
+            rendered.add(node["id"])
+    record("assurance case", expected == rendered, f"{len(rendered)} distinct nodes in the rendered views")
     for slug, cases in PROJECTS.items():
         page = (root / "guide" / slug / "index.html").read_text(encoding="utf-8")
         sections = re.findall(r'<section class="regen-showcase" [^>]*id="([^"]+)" aria-label="([^"]+)"', page)

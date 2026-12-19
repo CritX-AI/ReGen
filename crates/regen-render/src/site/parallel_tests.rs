@@ -14,7 +14,7 @@ const TEMPLATE: &[u8] =
 <nav>{% for link in navigation %}<a href="{{ link.path }}">{{ link.title }}</a>{% endfor %}</nav>
 <main id="content"><h1>{{ page.title }}</h1><p>{{ page.description }}</p>
 {% for paragraph in shared.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
-{% if page.broken %}{{ page.broken.deeper }}{% endif %}
+{% if page.broken is defined and page.broken %}{{ page.broken.deeper }}{% endif %}
 <a href="{{ page.next }}#content">Next</a></main></body></html>"#;
 
 /// A failure planted on a page: one its worker meets while rendering, or one

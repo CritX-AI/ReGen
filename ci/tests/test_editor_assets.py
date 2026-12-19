@@ -15,9 +15,9 @@ class FirefoxHandoff(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.unsigned, self.signed = root / editor.UNSIGNED, root / editor.XPI
-        self.files = {'manifest.json': b'{"version":"2.1.0"}', 'content.js': b'const ready = true;'}
+        self.files = {'manifest.json': b'{"version":"2.1.3"}', 'content.js': b'const ready = true;'}
         self.pin(self.unsigned, self.files, 'UNSIGNED_SHA256')
-        self.files.update({'manifest.json': b'{ "version": "2.1.0" }\n', 'META-INF/mozilla.sf': b'signature metadata'})
+        self.files.update({'manifest.json': b'{ "version": "2.1.3" }\n', 'META-INF/mozilla.sf': b'signature metadata'})
 
     def pin(self, path, files, key):
         with ZipFile(path, 'w') as archive:
@@ -35,7 +35,7 @@ class FirefoxHandoff(unittest.TestCase):
 
     def test_separately_pinned_packages_must_describe_the_same_extension(self):
         for change in ({'content.js': b'const ready = false;'}, {'extra.js': b'new script'},
-                       {'manifest.json': b'{"version":"2.1.1"}'}):
+                       {'manifest.json': b'{"version":"2.1.4"}'}):
             with self.subTest(change=change):
                 self.pin(self.signed, self.files | change, 'XPI_SHA256')
                 with self.assertRaisesRegex(ValueError, 'signing changed'):

@@ -49,6 +49,8 @@ pub struct FormatProvider<'a> {
     /// source units applies. A plain provider refuses a declared record, inventory or tally instead of building
     /// one. The default is the evidence path, which is what every provider was before.
     pub path: RunPath,
+    /// The evaluation owns this slot across the disposition-only provider boundary.
+    pub refusal: Option<&'a std::cell::OnceCell<regen_core::LimitRefusal>>,
     /// The run's slot for what a plain check read ([`crate::Handoff`]): the check of the source artifact leaves its
     /// validated view there and the conversion of that artifact takes it. The embedding owns it for one run.
     pub handoff: Option<&'a crate::Handoff>,
@@ -84,6 +86,7 @@ impl<'a> FormatProvider<'a> {
             audit: None,
             complete_rows: false,
             tally: None,
+            refusal: None,
             path: RunPath::Evidence,
             handoff: None,
             #[cfg(feature = "html-convert")]
@@ -110,6 +113,7 @@ impl<'a> FormatProvider<'a> {
             audit: None,
             complete_rows: false,
             tally: None,
+            refusal: None,
             path: RunPath::Evidence,
             handoff: None,
             #[cfg(feature = "html-convert")]
@@ -684,7 +688,13 @@ impl<'a> FormatProvider<'a> {
                                 return Ok(());
                             }
                             if deep.len() as u64 >= run_limits.units {
-                                return Err(Error::limit("source unit population"));
+                                return Err(exceeded(
+                                    "units",
+                                    "source unit population",
+                                    deep.len() as u64 + 1,
+                                    run_limits.units,
+                                    Quantity::Records,
+                                ));
                             }
                             budget.push(&mut deep, depth > 2)?;
                             if matches!(event, Event::Open { .. }) {
@@ -821,6 +831,9 @@ impl<'a> FormatProvider<'a> {
                     || crate::is_requirements(self.profile)
                     || ((compact || self.tally.is_some())
                         && source.len() > crate::records::PER_UNIT_SOURCE_BYTES);
+                if let Some(tally) = self.tally {
+                    tally.grouped.set(grouped && !documents);
+                }
                 let recording = declarations
                     .iter()
                     .any(|report| matches!(report.role.as_str(), "dispositions" | "provenance"));
@@ -844,9 +857,14 @@ impl<'a> FormatProvider<'a> {
                     && (source.len() as u64).saturating_add(output.len() as u64)
                         > limits.memory_bytes / 8
                 {
-                    return Err(Error::limit(
+                    return Err(exceeded(
+                        "memory_bytes",
                         "simultaneous native mapping input/output storage",
-                    ));
+                        (source.len() as u64).saturating_add(output.len() as u64),
+                        limits.memory_bytes / 8,
+                        Quantity::Bytes,
+                    )
+                    .for_record());
                 }
                 let mut native_limits = *limits;
                 native_limits.memory_bytes /= 4;
@@ -858,7 +876,6 @@ impl<'a> FormatProvider<'a> {
                 if need_native {
                     collector();
                 }
-                let record_step = need_native.then(RecordStep::enter);
                 let source_model = if need_native {
                     crate::semantic::Model::parse_in(
                         source_profile,
@@ -866,7 +883,8 @@ impl<'a> FormatProvider<'a> {
                         &bound,
                         &native_limits,
                         context.cancellation,
-                    )?
+                    )
+                    .map_err(Error::for_record)?
                 } else {
                     None
                 };
@@ -877,7 +895,8 @@ impl<'a> FormatProvider<'a> {
                         &bound,
                         &native_limits,
                         context.cancellation,
-                    )?
+                    )
+                    .map_err(Error::for_record)?
                 } else {
                     None
                 };
@@ -917,7 +936,8 @@ impl<'a> FormatProvider<'a> {
                             |_| Ok(()),
                         )
                     })
-                    .transpose()?;
+                    .transpose()
+                    .map_err(Error::for_record)?;
                 let output_index = output_model_view
                     .filter(|_| !aligned)
                     .map(|model| {
@@ -931,8 +951,8 @@ impl<'a> FormatProvider<'a> {
                             |_| Ok(()),
                         )
                     })
-                    .transpose()?;
-                drop(record_step);
+                    .transpose()
+                    .map_err(Error::for_record)?;
                 let decisions = decisions::Decisions::new(
                     &exclusions,
                     &conversion,
@@ -1615,6 +1635,9 @@ impl OperationProvider for FormatProvider<'_> {
         match self.execute(context, sink, &mut error_source) {
             Ok(()) => Disposition::Completed,
             Err(error) => {
+                if let (Some(slot), Some(charge)) = (self.refusal, error.refusal.as_deref()) {
+                    let _ = slot.set(*charge);
+                }
                 let span = diagnostic_span(context, error_source, self.profile, &error);
                 let spans = span.as_ref().map(|span| [span]);
                 let diagnostic = Diagnostic {
@@ -1805,7 +1828,18 @@ fn read(
 ) -> Result<Vec<u8>> {
     regen_core::validate_artifact(artifact)?;
     if artifact.bytes > maximum || artifact.bytes > context.invocation.limits.memory_bytes / 4 {
-        return Err(Error::limit("format captured input storage"));
+        let memory = context.invocation.limits.memory_bytes / 4;
+        return Err(exceeded(
+            if memory < maximum {
+                "memory_bytes"
+            } else {
+                "input_resource_bytes"
+            },
+            "format captured input storage",
+            artifact.bytes,
+            maximum.min(memory),
+            Quantity::Bytes,
+        ));
     }
     let length = usize::try_from(artifact.bytes)
         .map_err(|_| Error::limit("format platform input length"))?;
@@ -1867,7 +1901,13 @@ fn declarations(context: &InvocationContext<'_>) -> Result<Vec<Declaration>> {
             continue;
         }
         if declarations.len() as u64 >= context.invocation.limits.outputs {
-            return Err(Error::limit("format output declarations"));
+            return Err(exceeded(
+                "outputs",
+                "format output declarations",
+                declarations.len() as u64 + 1,
+                context.invocation.limits.outputs,
+                Quantity::Records,
+            ));
         }
         let bytes = read(
             context,
@@ -1991,11 +2031,17 @@ impl<'a, 's> Report<'a, 's> {
         self.rows = true;
         self.json(value)
     }
-    fn byte_limit(&self) -> Error {
+    fn byte_limit(&self, observed: u64) -> Error {
         if let Some(overflow) = self.overflow {
             overflow.store(true, Ordering::Relaxed);
         }
-        Error::limit("format report bytes")
+        exceeded(
+            "report_bytes",
+            "format report bytes",
+            observed,
+            self.maximum,
+            Quantity::Bytes,
+        )
     }
     fn write(&mut self, bytes: &[u8]) -> Result<()> {
         check_cancel(self.cancel)?;
@@ -2003,7 +2049,7 @@ impl<'a, 's> Report<'a, 's> {
             .written
             .checked_add(bytes.len() as u64)
             .filter(|n| *n <= self.maximum)
-            .ok_or_else(|| self.byte_limit())?;
+            .ok_or_else(|| self.byte_limit(self.written.saturating_add(bytes.len() as u64)))?;
         self.scratch.extend_from_slice(bytes);
         self.drain(false)
     }
@@ -2022,12 +2068,13 @@ impl<'a, 's> Report<'a, 's> {
         struct Capped<'a> {
             bytes: &'a mut Vec<u8>,
             maximum: u64,
-            exceeded: bool,
+            exceeded: Option<u64>,
         }
         impl std::io::Write for Capped<'_> {
             fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                if (self.bytes.len() as u64).saturating_add(bytes.len() as u64) > self.maximum {
-                    self.exceeded = true;
+                let observed = (self.bytes.len() as u64).saturating_add(bytes.len() as u64);
+                if observed > self.maximum {
+                    self.exceeded = Some(observed);
                     return Err(std::io::Error::other("format report write failed"));
                 }
                 self.bytes.extend_from_slice(bytes);
@@ -2045,16 +2092,17 @@ impl<'a, 's> Report<'a, 's> {
         let mut writer = Capped {
             bytes: &mut self.scratch,
             maximum: self.maximum - self.written + before as u64,
-            exceeded: false,
+            exceeded: None,
         };
         let result = serde_json::to_writer(&mut writer, value);
-        let exceeded = writer.exceeded;
+        if let Some(observed) = writer.exceeded {
+            return Err(self.byte_limit((self.written - before as u64).saturating_add(observed)));
+        }
         match result {
             Ok(()) => {
                 self.written += (self.scratch.len() - before) as u64;
                 self.drain(false)
             }
-            Err(_) if exceeded => Err(self.byte_limit()),
             Err(error) => Err(Error::new(
                 Disposition::ProviderError,
                 "format_report_json",
@@ -2071,7 +2119,8 @@ impl<'a, 's> Report<'a, 's> {
 }
 fn bounded_json(value: &impl Serialize, maximum: u64) -> Result<Vec<u8>> {
     let mut out = regen_core::BoundedBytes::new(maximum);
-    serde_json::to_writer(&mut out, value).map_err(|e| Error::limit(e.to_string()))?;
+    serde_json::to_writer(&mut out, value)
+        .map_err(|_serialization| out.write_error("control_bytes", "format control bytes"))?;
     Ok(out.into_bytes())
 }
 

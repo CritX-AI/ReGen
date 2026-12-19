@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The assembly's primary page is another native site product over the same computed case.
 use super::*;
+use regen_render::diagram;
 
 pub(super) struct Landing {
     pub products: Vec<site::Product>,
@@ -59,7 +60,7 @@ pub(super) fn assembly_links(stage: &Path) -> Result<Vec<(&'static str, &'static
     Ok(present)
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the independent inputs of the landing page"
 )]
@@ -67,11 +68,11 @@ pub(super) fn render(
     template: &[u8],
     case: &documentation_showcase::Case,
     format_matrix: &str,
+    palette: &diagram::palette::Palette,
     pages: &[Page],
     guide: &[site::Product],
     evidence: Records,
     stage: &Path,
-    diagram_studio: bool,
     public_url: Option<&str>,
     selection: &site::Generation,
     live: bool,
@@ -117,9 +118,6 @@ pub(super) fn render(
         })
         .map(|page| json!({"title":page.title,"href":format!("guide/{}",route(page))}))
         .collect::<Vec<_>>();
-    if diagram_studio {
-        external.push("guide/studio/index.html".to_owned());
-    }
     let mut entries = Vec::with_capacity(guide.len());
     let mut mounts = Vec::with_capacity(guide.len());
     let mut exchange = BTreeMap::new();
@@ -161,6 +159,18 @@ pub(super) fn render(
             "original":{"destination":product.destination,"artifact":product.artifact},
             "mounted":{"destination":destination,"artifact":artifact}}));
         entries.push(json!({"destination":destination,"artifact":artifact,"fragments":fragments}));
+    }
+    // Partial guides omit the exchange panel along with the format matrix.
+    let preview;
+    if !format_matrix.is_empty() {
+        let source = exchange
+            .get("regen")
+            .ok_or_else(|| Error::missing("review.json"))?;
+        let book = diagram::decode(source.as_bytes(), limits, cancellation)?;
+        preview = diagram::render_inline_preview(&book, palette, limits, cancellation)?;
+        let preview = std::str::from_utf8(&preview)
+            .map_err(|error| Error::invalid("docs_landing", error.to_string()))?;
+        exchange.insert("preview", preview);
     }
     // The mount bindings are kept with the landing's inputs, beside the
     // guide's records; the page itself links content only.

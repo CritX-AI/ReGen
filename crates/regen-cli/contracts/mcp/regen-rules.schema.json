@@ -16,11 +16,11 @@
     },
     "candidate": {
       "$ref": "#/$defs/artifact",
-      "description": "A table to analyse (regen.adapter-rules/1), without from and to."
+      "description": "A table to analyse (regen.adapter-rules/2), without from and to."
     },
     "source_model": {
       "$ref": "#/$defs/artifact",
-      "description": "regen.format-model/1"
+      "description": "regen.format-model/2"
     },
     "target_model": {
       "$ref": "#/$defs/artifact"

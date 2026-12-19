@@ -76,7 +76,13 @@ impl Builder {
             .at(span.map_or(0, |span| span.start)));
         };
         if self.nodes.len() as u64 >= self.maximum {
-            return Err(Error::limit("requirements typed-value population"));
+            return Err(crate::source::exceeded(
+                "units",
+                "requirements typed-value population",
+                self.nodes.len() as u64 + 1,
+                self.maximum,
+                regen_core::Quantity::Records,
+            ));
         }
         self.nodes
             .try_reserve(1)
@@ -156,7 +162,13 @@ impl Builder {
     }
     fn meta(&mut self, parent: usize, at: At, value: &Residue, depth: u64) -> Result<()> {
         if depth > 64 {
-            return Err(Error::limit("requirements residue depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "requirements residue depth",
+                depth,
+                64,
+                regen_core::Quantity::Levels,
+            ));
         }
         match value {
             Residue::Map(members) => self.meta_map(parent, at, members, None, depth)?,
@@ -217,7 +229,13 @@ impl Builder {
         depth: u64,
     ) -> Result<()> {
         if depth > 64 {
-            return Err(Error::limit("requirements text depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "requirements text depth",
+                depth,
+                64,
+                regen_core::Quantity::Levels,
+            ));
         }
         let list = self.push(Some(parent), at, suffix, span, None, None)?;
         for (ordinal, node) in nodes.iter().enumerate() {
@@ -315,7 +333,13 @@ impl Builder {
     }
     fn outline(&mut self, parent: usize, at: At, nodes: &[Outline], depth: u64) -> Result<()> {
         if depth > 64 {
-            return Err(Error::limit("requirements outline depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "requirements outline depth",
+                depth,
+                64,
+                regen_core::Quantity::Levels,
+            ));
         }
         let list = self.push(Some(parent), at, "outline", None, None, None)?;
         for (ordinal, node) in nodes.iter().enumerate() {

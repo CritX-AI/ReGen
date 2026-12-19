@@ -1,0 +1,3 @@
+```regen-matrix
+{{ data | json_encode() }}
+```

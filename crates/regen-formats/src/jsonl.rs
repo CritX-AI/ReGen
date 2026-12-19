@@ -568,9 +568,7 @@ impl<'a> Document<'a> {
                 .at(start));
             }
             let previous = budget.charged() - bytes.len() as u64;
-            let aggregate = |error| {
-                crate::source::retained_records_error(error, previous, bytes.len() as u64, limits)
-            };
+            let aggregate = |error| crate::source::retained_records_error(error, previous);
             let mut independent;
             let record_budget = if budgeted {
                 &mut budget
@@ -835,7 +833,11 @@ fn direct_streams_use_the_selected_memory_allowance() {
     let refused = |result: Result<Streamed>| {
         assert!(result.is_err());
         assert_eq!(
-            crate::source::take_refusal().map(|r| (r.limit, r.allowed)),
+            result
+                .as_ref()
+                .err()
+                .and_then(Refusal::of)
+                .map(|r| (r.limit, r.allowed)),
             Some(("memory_bytes", limits.memory_bytes))
         );
     };

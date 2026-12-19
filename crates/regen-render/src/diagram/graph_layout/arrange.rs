@@ -1757,15 +1757,21 @@ fn arrange<'a>(
                     content: snap(high.1 + dy),
                 });
             }
-            Err(Fault {
-                route,
-                label,
-                error,
-            }) => {
+            Err(Fault { route, error }) => {
                 if error.disposition != regen_core::contracts::Disposition::InvalidInput {
                     return Err(error);
                 }
-                let between = route.map(|index| ends[index]).map(|(from, to)| {
+                let label = matches!(route, Some((_, true)));
+                let endpoints = match route {
+                    Some((index, _)) => {
+                        let Some(&pair) = ends.get(index) else {
+                            return Err(error);
+                        };
+                        Some(pair)
+                    }
+                    None => None,
+                };
+                let between = endpoints.map(|(from, to)| {
                     (
                         placement.band[from],
                         placement.band[to],
@@ -1775,7 +1781,7 @@ fn arrange<'a>(
                 });
                 // A refused route first tries another way of leaving and entering;
                 // once those are spent, and for a refused label, it gets room.
-                if let (Some(index), false) = (route, label) {
+                if let Some((index, false)) = route {
                     tune.turns[index] += 1;
                     if tune.turns[index] < 3 {
                         last = Some(error);

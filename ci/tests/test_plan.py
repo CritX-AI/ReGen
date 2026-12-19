@@ -29,6 +29,8 @@ class Plan(unittest.TestCase):
         crates = release.plan(release.ROOT, ws['package']['version'])
         names = [c.name for c in crates]
         self.assertEqual(names[-1], 'regen-cli')
+        self.assertEqual(len(names), 18)
+        self.assertTrue({'regen-host', 'regen-db'} <= set(names))
         members = [release.manifest(release.ROOT / p)['package'] for p in ws['members']]
         expected = {m['name'] for m in members if m.get('publish') is not False}
         packages = (release.manifest(m.parent)["package"] for m in (release.ROOT / 'vendor').rglob('Cargo.toml'))
@@ -222,7 +224,7 @@ class Sealing(unittest.TestCase):
         signed = packages / 'owner-return.xpi'
         for path in (unsigned, signed):
             with zipfile.ZipFile(path, 'w') as bundle:
-                bundle.writestr('manifest.json', b'{"version":"2.1.0"}')
+                bundle.writestr('manifest.json', b'{"version":"2.1.3"}')
                 if path == signed:
                     bundle.writestr('META-INF/signature', b'return')
         self.enterContext(patch.object(editor_assets, 'build', return_value=packages))
@@ -289,8 +291,8 @@ class Sealing(unittest.TestCase):
                     host.assert_called_with(target)
             inventory = inv.load_sealed(directory / 'sealed', None)
             self.assertEqual(inventory.commit, fixture.commit)
-            expected = [*sorted(support.ARCHIVES), 'critx.regen-2.1.2.vsix', 'regen-dev-inspector-chromium-2.1.0.zip',
-                        'regen-dev-inspector-firefox-2.1.0.xpi', 'SHA256SUMS']
+            expected = [*sorted(support.ARCHIVES), 'critx.regen-2.1.3.vsix', 'regen-dev-inspector-chromium-2.1.3.zip',
+                        'regen-dev-inspector-firefox-2.1.3.xpi', 'SHA256SUMS']
             self.assertEqual([c.id for c in inventory.children if c.kind == 'release-asset'],
                              [f'asset:{name}' for name in expected])
             self.assertEqual((directory / 'sealed' / editor_assets.XPI).read_bytes(), signed.read_bytes())
@@ -412,6 +414,29 @@ class DispatchInputs(unittest.TestCase):
         self.assertEqual(dispatch.children, ('release-draft', 'asset:x'))
         self.assertEqual((dispatch.bundle_release, dispatch.bundle_asset), ('12', '34'))
         self.assertEqual(dispatch.expires, datetime(2099, 1, 1, tzinfo=timezone.utc))
+
+    def test_optional_publication_inputs(self):
+        required = {k: v for k, v in self.BASE.items() if k not in ('draft', 'rebuild')}
+        expected = inv.parse_dispatch(self.BASE)
+        for optional in ({}, {'draft': None}, {'rebuild': None}, {'draft': None, 'rebuild': None},
+                         {'draft': '', 'rebuild': ''}):
+            with self.subTest(optional=optional):
+                self.assertEqual(inv.parse_dispatch(required | optional), expected)
+        resume = dict(required, children='asset:x', draft='45', rebuild='regen-a-1.0.0.crate')
+        dispatch = inv.parse_dispatch(resume)
+        self.assertEqual((dispatch.release, dispatch.rebuild), ('45', ('regen-a-1.0.0.crate',)))
+        with self.assertRaisesRegex(ValueError, 'give the id'):
+            inv.parse_dispatch(dict(required, children='asset:x'))
+
+    def test_only_optional_strings_can_default(self):
+        for key in ('inventory_sha256', 'bundle', 'expires', 'children'):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'lacks input'):
+                inv.parse_dispatch({k: v for k, v in self.BASE.items() if k != key})
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'object of strings'):
+                inv.parse_dispatch(self.BASE | {key: None})
+        for key in ('draft', 'rebuild'):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'object of strings'):
+                inv.parse_dispatch(self.BASE | {key: False})
 
     def test_refuses_each_malformed_input(self):
         for change, reason in [

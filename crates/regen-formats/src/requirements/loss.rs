@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `regen.requirements-loss/1`: the loss selection of a run and the named policies it records.
+//! `regen.requirements-loss/2`: the loss selection of a run and the named policies it records.
 //! Declared by the contract package; implemented by work package E, which owns this module.
 //!
 //! A conversion between two requirements formats drops a unit only under a named policy. Three of the
@@ -9,7 +9,7 @@
 use crate::Context;
 use regen_core::{Error, Result, contracts::Limits};
 
-pub const FORMAT: &str = "regen.requirements-loss/1";
+pub const FORMAT: &str = "regen.requirements-loss/2";
 /// Spelling: comments, prefixes, attribute order, white space, adornments, wrapping, notes, the place of a statement. Always.
 pub const NORMALIZATION: &str = "normalization-loss";
 /// What only the source format has, and opaque units outside items. `residue: exclude`.
@@ -53,7 +53,7 @@ impl Loss {
         let bad = || {
             Error::invalid(
                 "requirements_loss",
-                "the loss selection is a regen.requirements-loss/1 document: residue exclude or refuse, text refuse or reduce, computed refuse or authored-only",
+                "the loss selection is a regen.requirements-loss/2 document: residue exclude or refuse, text refuse or reduce, computed refuse or authored-only",
             )
         };
         let document = crate::json::Document::parse(bytes, limits)?;
@@ -68,7 +68,7 @@ impl Loss {
             member("computed"),
         ) {
             (
-                Some(FORMAT),
+                Some(FORMAT | "regen.requirements-loss/1"),
                 Some(residue @ ("exclude" | "refuse")),
                 Some(text @ ("refuse" | "reduce")),
                 Some(computed @ ("refuse" | "authored-only")),

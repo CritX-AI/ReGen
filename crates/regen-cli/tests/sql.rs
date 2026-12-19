@@ -81,8 +81,19 @@ fn missing_sort_directory_refuses_before_installation() -> std::io::Result<()> {
     assert!(!output.status.success());
     assert_ne!(output.status.code(), Some(8), "{report}");
     assert_eq!(
-        report.pointer("/provider_diagnostics/0/diagnostics/0/code"),
+        report.pointer("/diagnostics/0/code"),
         Some(&serde_json::json!("sort_directory")),
+        "{report}"
+    );
+    assert!(report.get("provider_diagnostics").is_none(), "{report}");
+    let message = report
+        .pointer("/diagnostics/0/message")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    assert!(
+        message.contains("TMPDIR")
+            && message.contains("TEMP")
+            && message.contains(missing.to_string_lossy().as_ref()),
         "{report}"
     );
     assert_eq!(

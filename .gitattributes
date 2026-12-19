@@ -2,3 +2,9 @@
 extensions/regen-inspector/** text eol=lf
 extensions/regen-db/tests/dumps/*.sql -text
 .github/workflows/release.yml text eol=lf
+# Preserve original license texts, exported artwork and generated diagrams byte for byte.
+libraries/regen-docs/**/*-OFL.txt -text -whitespace
+libraries/regen-docs/font-notices.txt -text -whitespace
+libraries/regen-docs/newbrand/*.svg -text -whitespace
+examples/documentation/*.svg -text -whitespace
+examples/documentation/exchange/review.svg -text -whitespace

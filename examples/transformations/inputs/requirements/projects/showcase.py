@@ -8,7 +8,7 @@ import shutil
 import subprocess
 
 LIBRARY = Path(__file__).resolve().parents[3]
-REPLACE = 'Use examples/transformations/measurements.py to replace the retained records and packet together.'
+REPLACE = 'Use examples/transformations/measurements.py --update-showcases to refresh the guide metrics.'
 
 
 def outside_library(path):
@@ -154,27 +154,9 @@ def documents(directory, binary, scratch, *, replay=False):
                           source=trace['layers'][i]['label'], target=caption, unit='units', rules=rules))
     def encode(value):
         return (json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n').encode()
-    trace_bytes = None
-    if replay:
-        retained_bytes = (directory / 'showcase-trace.json').read_bytes()
-        retained = json.loads(retained_bytes)
-        if retained['format'] == 'regen.element-trace/1' and trace['format'] == 'regen.element-trace/2':
-            # A 2.1 trace is the retained 2.0 trace without the format records its steps were read from,
-            # which the run's record keeps instead: compare it with that form, and keep the retained file.
-            expected = dict(retained, format='regen.element-trace/2', steps=[
-                dict(step, evidence=[e for e in step['evidence'] if e['role'] not in ('dispositions', 'provenance', 'inventory')])
-                for step in retained['steps']])
-            if trace != expected:
-                raise ValueError(f'{directory.name}: the trace differs from the retained one')
-            trace_bytes = retained_bytes
-        else:
-            # The provenance sidecars bind the executable. Compare all their other fields
-            # across builds, and compare the manifest with the digest of the retained trace.
-            for actual, kept in matching_rows(trace['steps'], retained['steps']):
-                for a, b in matching_rows(actual['evidence'], kept['evidence']):
-                    if a['role'] == b['role'] == 'provenance':
-                        a['sha256'] = b['sha256']
-    trace_bytes = trace_bytes or encode(trace)
+    trace_bytes = encode(trace)
+    if replay and trace_bytes != (directory / 'showcase-trace.json').read_bytes():
+        raise ValueError(f'{directory.name}: the trace differs from the retained one')
     artifact('element-trace', 'Element trace', 'showcase-trace.json', 'trace', 'application/json', trace_bytes)
     manifest = dict(format='regen.static-showcase/1', title=title, summary=trace['summary'], artifacts=artifacts,
                     relations=relations, views=views, explore={'trace':'element-trace'}, notes=[])
@@ -241,18 +223,6 @@ def format_chain(library, project, binary, scratch, *, output=None):
         keep(name, data)
 
 
-def product(record):
-    """A retained 2.0 record (regen.transformation-metrics/1) in the form 2.1 delivers (/2): the same transformation
-    without the executable, the evidence of the format records the numbers were read from and their retained size."""
-    if record.get('format') != 'regen.transformation-metrics/1':
-        return record
-    record = dict(record, format='regen.transformation-metrics/2')
-    record.pop('implementation', None)
-    record['evidence'] = [item for item in record['evidence'] if item['role'] not in ('dispositions', 'provenance', 'inventory')]
-    record['metrics'] = [metric for metric in record['metrics'] if metric['id'] != 'size.record_bytes']
-    return record
-
-
 def backing(document):
     """The digest of the dispositions record a 2.0 record or trace step names, None where it names none."""
     return next((e['sha256'] for e in document.get('evidence', []) if e['role'] == 'dispositions'), None)
@@ -260,7 +230,7 @@ def backing(document):
 
 def same_measurement(actual, retained):
     if actual.get('format') == 'regen.transformation-metrics/2':
-        return actual == product(retained)
+        return actual == retained
     # An executable binds its own bytes, directly and through the provenance and inventory.
     if actual['implementation']['package_sha256'] != retained['implementation']['package_sha256']:
         for record in (actual, retained):

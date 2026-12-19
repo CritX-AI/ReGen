@@ -1,5 +1,5 @@
 {
- "format": "regen.adapter-rules/1",
+ "format": "regen.adapter-rules/2",
  "id": "sysml-to-json-checked",
  "source": "sysml20-textual-requirements",
  "target": "json-rfc8259-unique-utf8",

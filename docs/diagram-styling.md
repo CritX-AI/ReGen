@@ -42,12 +42,12 @@ In `architecture`, `data_flow`, `high_level`, `tree` and `dependency_graph` view
 
 | Role | Meaning | Guide color and outline |
 | --- | --- | --- |
-| Input (`input`) | A document or rule you supply | Oxide brown, solid |
+| Input (`input`) | A document or rule you supply | Oxide orange, solid |
 | Work (`backend`, the default) | A processing step | Cobalt blue, solid |
-| Stored (`store`) | A result you keep | Forest green, rounded |
-| Outside (`external`) | A participant outside the system | Deep violet, dashed |
-| Interface (`boundary`) | A point of contact, marked with a shield | Carmine red, dashed |
-| Optional (`optional`) | A part you can omit, marked with four open corners | Lilac stone, dashed |
+| Stored (`store`) | A result you keep | Ice cyan, rounded |
+| Outside (`external`) | A participant outside the system | Steel slate, dashed |
+| Interface (`boundary`) | A point of contact, marked with a shield | Signal amber, dashed |
+| Optional (`optional`) | A part you can omit, marked with four open corners | Gunmetal blue, dashed |
 
 ### Choose an appearance
 
@@ -123,6 +123,10 @@ Set `by` to `selection` to highlight one element or `vicinity` to color by dista
 ## Reuse a palette
 
 To reuse `review.json` with another diagram, set `view` to `null` and pass the file to `--config`. Each diagram then opens at its own root.
+
+For this guide’s colors, replace the `palette` object in your configuration with the contents of [diagram-palette.json](../examples/documentation/diagram-palette.json).
+
+To use the guide’s diagram controls and surfaces on your site, [bind the reader library](agents/component-libraries.md#select-components) as `regen-docs` and add `"use_components": ["regen-docs/diagram-cobalt-oxide"]` to the site configuration. Load the library stylesheets after `regen-viewport.css` and `regen-diagram.css`, then set `data-diagram-style="cobalt-oxide"` on `<html>` or a container around the diagrams. The diagram component and `regen-docs/reader` both require `regen-docs/terminess`, which supplies Terminess Nerd Font Mono.
 
 ## Print or export a view
 

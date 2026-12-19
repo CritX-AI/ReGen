@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 use super::linux;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use super::macos as linux;
@@ -18,7 +21,7 @@ use regen_core::{
     contracts::{ArtifactRef, Disposition, Limits, Operation, ResourceKind},
 };
 use serde_json::{Value, json};
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 use std::os::fd::AsRawFd;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -1546,24 +1549,33 @@ pub(super) fn invoke(
             if !stdin_closed {
                 s.schedule()?;
             }
-            let mut fds = [
-                linux::PollFd {
-                    fd: stdout.as_raw_fd(),
-                    events: linux::IN,
-                    revents: 0,
-                },
-                linux::PollFd {
-                    fd: stderr.as_raw_fd(),
-                    events: linux::IN,
-                    revents: 0,
-                },
-                linux::PollFd {
-                    fd: stdin.as_raw_fd(),
-                    events: if s.queue.is_empty() { 0 } else { linux::OUT },
-                    revents: 0,
-                },
-            ];
-            linux::wait(&mut fds)?;
+            #[cfg(target_os = "linux")]
+            linux::wait(
+                Some(&stdout),
+                (!stderr_eof).then_some(&stderr),
+                (!s.queue.is_empty()).then_some(&stdin),
+            )?;
+            #[cfg(not(target_os = "linux"))]
+            {
+                let mut fds = [
+                    linux::PollFd {
+                        fd: stdout.as_raw_fd(),
+                        events: linux::IN,
+                        revents: 0,
+                    },
+                    linux::PollFd {
+                        fd: stderr.as_raw_fd(),
+                        events: linux::IN,
+                        revents: 0,
+                    },
+                    linux::PollFd {
+                        fd: stdin.as_raw_fd(),
+                        events: if s.queue.is_empty() { 0 } else { linux::OUT },
+                        revents: 0,
+                    },
+                ];
+                linux::wait(&mut fds)?;
+            }
             decoder.read(&mut stdout, &mut s, &mut buffer)?;
             if s.terminal.is_some() || stdin_closed {
                 s.queue.clear();

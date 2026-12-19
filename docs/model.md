@@ -7,13 +7,11 @@ Follow requirement `RT-SW-001` from a Sphinx-Needs specification through a ReqIF
 {"producer":"specification-to-model","layout":"stack"}
 ```
 
-Select a step to inspect its loss policies. Check the [requirements profiles](agents/formats.md#requirements-formats) and [qualification limits](qualification.md#included-without-full-qualification), then verify the interpretation in the receiving tool ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)).
+Select a step to inspect its loss policies. Check the [requirements profiles](agents/formats.md#requirements-formats) and [qualification limits](qualification.md#scope-and-assumptions), then verify the interpretation in the receiving tool ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)).
 
 ## Take the example
 
-Enable `reqif,rst,sysml-json`. Run `cargo build --locked --release -p regen-cli --features reqif,rst,sysml-json` for the [checkout build](start.md#install) or `cargo install --locked regen-cli --features reqif,rst,sysml-json` for an installed copy.
-
-Copy the example from a ReGen checkout without an existing `gate/` directory:
+Use the default `regen-cli` build, which includes `reqif`, `rst`, `sysml`, and `sysml-json` ([install ReGen](start.md#install)). Copy the example from a ReGen checkout without an existing `gate/` directory:
 
 ```sh
 cp -r examples/transformations/inputs/requirements/projects/medical gate
@@ -144,7 +142,7 @@ Measure again if you change the specification, mapping or loss policy.
 
 ## Write the API elements
 
-If the receiving tool expects a Systems Modeling API element array, enable `sysml-json` and convert the checked model:
+If the receiving tool expects a Systems Modeling API element array, convert the checked model with `sysml-json` (included in the default build):
 
 ```shell
 regen convert --from sysml --to sysml-json --input acquisition-gate.sysml --output api-model

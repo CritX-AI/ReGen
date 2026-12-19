@@ -368,7 +368,13 @@ fn markdown(text: &str, limits: &Limits, cancel: &dyn Cancellation) -> Result<Ve
             Event::End(TagEnd::TableRow) => {
                 if reading {
                     if rows.len() as u64 >= limits.units {
-                        return Err(Error::limit("requirement rows exceed units"));
+                        return Err(source::exceeded(
+                            "units",
+                            "requirement rows exceed units",
+                            rows.len() as u64 + 1,
+                            limits.units,
+                            regen_core::Quantity::Records,
+                        ));
                     }
                     // Vendor columns are not part of this record. Do not clone their names per row.
                     rows.push(

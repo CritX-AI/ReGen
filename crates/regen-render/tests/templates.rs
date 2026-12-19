@@ -2544,24 +2544,396 @@ fn svg_use_reference_requires_explicit_trust_and_safe_resource_url() {
     }
 }
 
-#[test]
-fn guide_shell_escapes_feature_names_in_badge_text_and_attributes()
--> Result<(), Box<dyn std::error::Error>> {
+fn guide_shell(library: bool) -> Result<(String, tera::Context), Box<dyn std::error::Error>> {
     let source = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../examples/documentation/page.html"),
+            .join("../../libraries/regen-docs/templates/page.html"),
     )?;
     let assets: BTreeMap<_, _> = source
-        .split("assets['")
+        .split("skin['")
         .skip(1)
         .filter_map(|tail| tail.split_once("']").map(|(name, _)| (name, name)))
+        .chain(
+            [
+                "site.css",
+                "docs.css",
+                "newbrand/brand-tokens.css",
+                "regen-fonts.css",
+                "regen-syntax.css",
+                "presentation.js",
+            ]
+            .map(|s| (s, s)),
+        )
         .collect();
-    let context = tera::Context::from_serialize(serde_json::json!({
+    let mut context = tera::Context::from_serialize(serde_json::json!({
         "assets":assets,"translation_id":"sample","site_root":"","language":{"code":"en","direction":"ltr"},
-        "shared":{"regen_brand":true,"crates":[]},"navigation":[],"project":{"title":"Guide"},
+        "shared":{"regen_brand":true,"crates":[],"groups":[]},"navigation":[],"project":{"title":"Guide"},
         "page":{"description":"Sample","title":"Sample","data":{"body":"","contents":[],"features":["a\"<b"],
         "source_url":"","source":"","source_bytes":0,"source_sha256":"","source_artifact":"","normalized_resource":"","planned_route":""}}
     }))?;
+    if library {
+        context.insert("shared", &serde_json::json!({"regen_brand":false}));
+        context.insert("assets", &serde_json::json!({}));
+        context.insert(
+            "libraries",
+            &serde_json::json!({"regen-docs":{"assets":assets}}),
+        );
+        context.insert("library_stylesheets", &serde_json::json!([]));
+        context.insert("library_scripts", &serde_json::json!([]));
+    }
+    Ok((source, context))
+}
+
+#[test]
+fn guide_shells_default_to_critx_icons_unless_overridden() -> Result<(), Box<dyn std::error::Error>>
+{
+    let skill = include_str!("../../../libraries/regen-docs/templates/skill.html");
+    let defaults = [
+        r#"<link rel="icon" href="newbrand/favicon.ico" sizes="32x32">"#,
+        r#"<link rel="icon" type="image/svg+xml" sizes="any" href="newbrand/r1-tile.svg">"#,
+        r#"<link rel="apple-touch-icon" sizes="180x180" href="newbrand/touch.png">"#,
+    ];
+    let custom = [r#"<link rel="icon" href="custom.svg">"#];
+    for library in [false, true] {
+        let (page, mut context) = guide_shell(library)?;
+        for (shared, expected) in [
+            (
+                serde_json::json!({"regen_brand":false}),
+                defaults.as_slice(),
+            ),
+            (
+                serde_json::json!({"regen_brand":false,"favicon":"custom.svg"}),
+                custom.as_slice(),
+            ),
+        ] {
+            context.insert("shared", &shared);
+            for (name, source) in [("page", page.as_str()), ("skill", skill)] {
+                let html = tera::Tera::one_off(source, &context, true)?;
+                let head = html.split_once("<head>").ok_or("missing head")?.1;
+                let head = head
+                    .split_once("</head>")
+                    .ok_or("unclosed head")?
+                    .0
+                    .replace("&#x2F;", "/");
+                let icons: Vec<_> = head
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| line.starts_with("<link ") && line.contains("icon\""))
+                    .collect();
+                assert_eq!(icons, expected, "{name}, library={library}");
+                assert!(!head.contains("og:") && !head.contains("twitter:"));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn guide_shells_link_nested_project_titles_to_home() -> Result<(), Box<dyn std::error::Error>> {
+    let (page, mut context) = guide_shell(true)?;
+    let skill = include_str!("../../../libraries/regen-docs/templates/skill.html");
+    context.insert("site_root", "../");
+    for (name, source) in [("page", page.as_str()), ("skill", skill)] {
+        let html = tera::Tera::one_off(source, &context, true)?;
+        assert!(
+            html.replace("&#x2F;", "/")
+                .contains(r#"<a class="site-title" href="../index.html">Guide</a>"#),
+            "{name}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn guide_shells_omit_repeated_project_titles() -> Result<(), Box<dyn std::error::Error>> {
+    let (page, mut context) = guide_shell(false)?;
+    let skill = include_str!("../../../libraries/regen-docs/templates/skill.html");
+    let guide = include_str!("../src/site/guide.html");
+    // The full starter imports report macros and scripts from the generated site.
+    let starter_title = include_str!("../../regen-cli/starters/site/page.html")
+        .split_once("<title>")
+        .and_then(|(_, rest)| rest.split_once("</title>"))
+        .ok_or("starter title")?
+        .0;
+    context.insert("project", &serde_json::json!({"title":"CritX CERT"}));
+    let mut record = context.get("page").ok_or("page")?.clone();
+    for (title, expected) in [
+        ("critx cert", "CritX CERT"),
+        ("  CritX CERT  ", "CritX CERT"),
+        ("Security policy", "CritX CERT: Security policy"),
+    ] {
+        *record.get_mut("title").ok_or("page title")? = title.into();
+        context.insert("page", &record);
+        assert_eq!(
+            tera::Tera::one_off(starter_title, &context, true)?,
+            expected,
+            "starter: {title}"
+        );
+        for (name, source) in [("page", page.as_str()), ("skill", skill), ("guide", guide)] {
+            let html = tera::Tera::one_off(source, &context, true)?;
+            assert!(
+                html.contains(&format!("<title>{expected}</title>")),
+                "{name}: {title}"
+            );
+            if name != "guide" {
+                for tag in [r#"property="og:title""#, r#"name="twitter:title""#] {
+                    let meta = format!(r#"<meta {tag} content="{expected}">"#);
+                    assert!(html.contains(&meta), "{name}: {meta}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn guide_and_skill_shells_load_the_diagram_skin_after_native_styles()
+-> Result<(), Box<dyn std::error::Error>> {
+    let skill = include_str!("../../../libraries/regen-docs/templates/skill.html");
+    let skin = "diagram-cobalt-oxide.css";
+    let common = [
+        "regen-viewport.css",
+        "regen-diagram.css",
+        "regen-matrix.css",
+        "regen-showcase.css",
+    ];
+    let check_order = |html: &str, extra: Option<&str>| -> Result<(), Box<dyn std::error::Error>> {
+        let (before, after) = html.split_once(skin).ok_or("diagram skin")?;
+        for css in ["docs.css"].into_iter().chain(common).chain(extra) {
+            assert!(before.contains(css), "{css}");
+        }
+        assert!(!after.contains(skin));
+        Ok(())
+    };
+    let exploration = "regen-exploration.css";
+    for library in [false, true] {
+        let (page, mut context) = guide_shell(library)?;
+        let mut assets = context.get("assets").ok_or("assets")?.clone();
+        let urls = assets.as_object_mut().ok_or("asset URLs")?;
+        for css in common.into_iter().chain([exploration]) {
+            urls.insert(css.into(), css.into());
+        }
+        if library {
+            context.insert(
+                "library_stylesheets",
+                &["lib/docs.css", "lib/diagram-cobalt-oxide.css"],
+            );
+        } else {
+            urls.insert(skin.into(), skin.into());
+        }
+        context.insert("assets", &assets);
+        for source in [page.as_str(), skill] {
+            let html = tera::Tera::one_off(source, &context, true)?;
+            check_order(&html, Some(exploration))?;
+        }
+    }
+    let landing = include_str!("../../../libraries/regen-docs/templates/landing.html");
+    let context = tera::Context::from_serialize(serde_json::json!({
+        "shared": {},
+        "page": {"title": "ReGen", "description": "Sample", "data": {
+            "format_matrix": "Matrix", "showcase": "", "assembly_links": [],
+            "exchange": {"mermaid": "", "plantuml": "", "regen": ""}
+        }}
+    }))?;
+    check_order(&tera::Tera::one_off(landing, &context, true)?, None)
+}
+
+#[test]
+fn library_shell_groups_chapters_and_keeps_unplanned_pages()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (source, mut context) = guide_shell(true)?;
+    context.insert(
+        "navigation",
+        &serde_json::json!([
+            {"id":"extra","path":"extra.html","title":"Appendix"},
+            {"id":"sample","path":"sample.html","title":"Build"},
+            {"id":"intro","path":"intro.html","title":"Introduction"}
+        ]),
+    );
+    let flat = tera::Tera::one_off(&source, &context, true)?;
+    assert!(flat.contains(">Guides and reference</p>"));
+    context.insert(
+        "shared",
+        &serde_json::json!({"regen_brand":false,"groups":[]}),
+    );
+    let empty_groups = tera::Tera::one_off(&source, &context, true)?;
+    assert!(empty_groups.contains(">Guides and reference</p>"));
+    context.insert(
+        "shared",
+        &serde_json::json!({"regen_brand":false,"groups":[
+            {"id":"overview","label":"Overview","icon":"","pages":["intro"]},
+            {"id":"implementation","label":"Implementation","icon":"terminal","pages":["sample"]}
+        ]}),
+    );
+    let html = tera::Tera::one_off(&source, &context, true)?;
+    let root = html.split_once("<html ").ok_or("missing html")?.1;
+    assert!(
+        root.split_once('>')
+            .ok_or("missing tag end")?
+            .0
+            .contains(r#"data-guide-group="implementation""#)
+    );
+    assert!(html.contains(r#"<p class="nav-group" id="nav-overview" data-icon="book" data-guide-group="overview">Overview</p>"#));
+    assert!(
+        html.contains(
+            r#"<span class="badge group-place" data-icon="terminal">Implementation</span>"#
+        )
+    );
+    assert!(html.contains(r#"<a href="sample.html" aria-current="page">Build</a>"#));
+    let (groups, more) = html
+        .split_once(">More guides</p>")
+        .ok_or("missing More guides")?;
+    assert!(groups.contains(">Introduction</a>"));
+    assert!(!groups.contains(">Appendix</a>"));
+    assert!(more.contains(">Appendix</a>"));
+    assert!(!more.contains(">Build</a>"));
+    Ok(())
+}
+
+#[test]
+fn footer_notices_stay_out_of_guide_navigation() -> Result<(), Box<dyn std::error::Error>> {
+    let (page, mut context) = guide_shell(true)?;
+    let skill = include_str!("../../../libraries/regen-docs/templates/skill.html");
+    context.insert("translation_id", "footer-notice-notices");
+    let mut record = context.get("page").ok_or("page")?.clone();
+    let data = record
+        .get_mut("data")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or("data")?;
+    data.insert("verbatim_file".into(), true.into());
+    data.insert(
+        "contents".into(),
+        serde_json::json!([{"id":"verbatim-notice","level":1,"title":"Notices","source_start":0,"source_end":0}]),
+    );
+    context.insert("page", &record);
+    context.insert(
+        "navigation",
+        &serde_json::json!([
+            {"id":"intro","path":"intro.html","title":"Introduction"},
+            {"id":"agent-text","path":"all.txt","title":"Agent text"},
+            {"id":"footer-notice-notices","path":"notice.html","title":"Notices"}
+        ]),
+    );
+    for groups in [
+        serde_json::json!([]),
+        serde_json::json!([{"id":"start","label":"Start","pages":["intro"]}]),
+    ] {
+        context.insert(
+            "shared",
+            &serde_json::json!({"regen_brand":false,"groups":groups,
+                "footer_notices":[{"id":"footer-notice-notices","title":"Notices","source":"NOTICE.txt"}]}),
+        );
+        for template in [page.as_str(), skill] {
+            let html = tera::Tera::one_off(template, &context, true)?;
+            let nav = html
+                .split_once(r#"<nav aria-label="Documentation">"#)
+                .and_then(|(_, tail)| tail.split_once("</nav>"))
+                .ok_or("missing navigation")?
+                .0;
+            assert!(nav.contains(">Introduction</a>"));
+            assert!(!nav.contains("aria-current") && !nav.contains("More guides"));
+            assert!(!nav.contains("notice.html") && !nav.contains("all.txt"));
+            let stages = html
+                .split_once(r#"id="regen-documentation-source-path""#)
+                .and_then(|(_, tail)| tail.split_once("</ol>"))
+                .ok_or("missing source path")?
+                .0;
+            assert!(stages.contains("<summary>UTF-8 text → verbatim page</summary>"));
+            assert!(stages.contains("without Markdown parsing; no heading byte ranges apply."));
+            assert!(!stages.contains("Markdown → normalized page"));
+            assert!(!stages.contains("#verbatim-notice"));
+            let footer = html.split_once("<footer>").ok_or("missing footer")?.1;
+            assert!(footer.contains(r#"<a href="notice.html" aria-current="page">Notices</a>"#));
+            assert!(!footer.contains("NOTICE.txt"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn library_shell_links_the_terminess_license_in_the_footer()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (source, context) = guide_shell(true)?;
+    let html = tera::Tera::one_off(&source, &context, true)?;
+    let footer = html.split_once("<footer>").ok_or("missing footer")?.1;
+    let footer = footer.split_once("</footer>").ok_or("unclosed footer")?.0;
+    assert!(footer.trim().starts_with(r#"<p class="footer-notices">"#));
+    assert!(footer.contains(r#"href="newbrand&#x2F;NOTICE.txt">Notices</a>"#));
+    assert!(footer.contains(">IBM Plex Sans license</a>"));
+    assert!(footer.contains(r#"href="font-notices.txt">Font notices</a>"#));
+    assert!(!footer.contains("Original component terms"));
+    assert!(footer.contains(r#"href="fonts&#x2F;terminess-OFL.txt">Terminess license</a>"#));
+    Ok(())
+}
+
+#[test]
+fn library_shells_mark_external_guide_links_and_omit_empty_license_links()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (page, mut context) = guide_shell(true)?;
+    let skill = include_str!("../../../libraries/regen-docs/templates/skill.html");
+    let mut record = context.get("page").ok_or("page")?.clone();
+    *record.pointer_mut("/data/body").ok_or("page body")? =
+        r#"<a href="https://regen.critx.ai/guide/build/">Build</a>"#.into();
+    context.insert("page", &record);
+    let mut libraries = context.get("libraries").ok_or("libraries")?.clone();
+    libraries
+        .pointer_mut("/regen-docs/assets")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or("library assets")?
+        .insert("fonts/terminess-OFL.txt".into(), "".into());
+    context.insert("libraries", &libraries);
+    for source in [page.as_str(), skill] {
+        let html = tera::Tera::one_off(source, &context, true)?;
+        assert!(
+            html.contains(
+                r#"<a rel="external" href="https://regen.critx.ai/guide/build/">Build</a>"#
+            )
+        );
+        assert!(!html.contains(">Terminess license</a>"));
+    }
+    Ok(())
+}
+
+#[test]
+fn skill_shell_escapes_metadata_and_keeps_the_article_for_markdown()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = include_str!("../../../libraries/regen-docs/templates/skill.html");
+    for library in [false, true] {
+        let (_, mut context) = guide_shell(library)?;
+        let mut page = context.get("page").ok_or("page")?.clone();
+        let data = page
+            .get_mut("data")
+            .and_then(serde_json::Value::as_object_mut)
+            .ok_or("data")?;
+        data.insert("body".into(), "<h1>Build</h1>".into());
+        data.insert("skill".into(), serde_json::json!({
+            "name":"build<test>", "description":"Inspect <script> & files", "license":"MIT & BSD"
+        }));
+        context.insert("page", &page);
+        let html = tera::Tera::one_off(source, &context, true)?;
+        let (header, _) = html
+            .split_once(r#"<article class="cx-flow"><h1>Build</h1></article>"#)
+            .ok_or("authored article")?;
+        for expected in [
+            r#"data-icon="terminal">Agent skill</span>"#,
+            r#"<code class="skill-id">build&lt;test&gt;</code>"#,
+            r#"<span class="badge skill-license">MIT &amp; BSD</span>"#,
+            r#"<p class="skill-description">Inspect &lt;script&gt; &amp; files</p>"#,
+            ">Source file</span>",
+            ">Source path</span>",
+        ] {
+            assert!(header.contains(expected), "{expected}");
+        }
+        assert_eq!(html.contains(r#"<p class="footer-notices">"#), library);
+        assert_eq!(html.contains(">Terminess license</a>"), library);
+    }
+    Ok(())
+}
+
+#[test]
+fn guide_shell_escapes_feature_names_in_badge_text_and_attributes()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (source, context) = guide_shell(false)?;
     let html = tera::Tera::one_off(&source, &context, true)?;
     for escaped in [
         "data-feature=\"a&quot;&lt;b\"",

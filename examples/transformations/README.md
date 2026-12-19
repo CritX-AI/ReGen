@@ -57,7 +57,7 @@ python3 examples/transformations/run.py --binary "$REGEN" \
 ```
 
 For the same binary, add the four transformation-metrics cases (`regen measure`,
-contract `regen.transformation-metrics/1`):
+contract `regen.transformation-metrics/2`):
 
 ```sh
 python3 examples/transformations/run.py --binary "$REGEN" \
@@ -67,7 +67,7 @@ python3 examples/transformations/run.py --binary "$REGEN" \
 The six `candidate` cases measure a candidate adapter for a format ReGen cannot
 read. [`candidate/ini_to_json.py`](candidate/ini_to_json.py) is that candidate: a
 script outside the product that converts INI to JSON and writes its own element
-list (`regen.element-list/1`) and rule trace (`regen.rule-trace/1`). Its outputs
+list (`regen.element-list/1`) and rule trace (`regen.rule-trace/2`). Its outputs
 are kept under [`inputs/ini/`](inputs/ini/) beside the authored model, rule table
 and reference, and the first two cases run the script again and compare. The
 default binary is enough; `candidate-mcp` repeats one measurement through
@@ -123,13 +123,17 @@ outputs can be reinstalled through the normal CLI, but the runner itself always
 uses a new scratch child. Installation/recovery diagnostics remain authoritative;
 the runner does not clean a recovery journal or retry a failed installation.
 
-### Measurement files
+### Measurement verification
 
-`measurement-files.tar.xz` holds one `regen-evidence.zip` for each of the 22 measurements. To place the ZIPs beside their `regen-metrics.json` files, run `tar -xJf examples/transformations/measurement-files.tar.xz -C examples/transformations` in a disposable copy of the repository. Use `regen evidence list FILE` to find a member and `regen evidence read FILE PATH` to read it. To verify the packet without unpacking it into your checkout, run `python3 -B examples/transformations/measurements.py --verify --binary "$REGEN"` with a 2.1 reader built with `evidence-zip`.
+From the repository root, run the same check as Linux CI with the default build.
 
-The 22 records were measured on 2026-12-16 on Linux x86_64 with a build of commit 03af16b (Rust 1.100.1). In each companion's `manifest.json`, `producer.version` and `producer.sha256` match `reported_version` and `executable_sha256` in the [build record](measurement-build.json).
+```sh
+python3 -B examples/transformations/measurements.py --binary "$REGEN"
+```
 
-To regenerate the examples, run `python3 -B examples/transformations/measurements.py --binary "$REGEN" --commit "$BUILD_COMMIT" --rust-version "$BUILD_RUST_VERSION"` from the repository root. Supply the executable’s source commit and compiler version. The command replaces the 22 records, packet, showcase files and build record. It updates this page and the citations in the guide’s assurance diagram. The separate `assurance-case.json` and guide indexes are independent of this command. Keep the expected outputs independent of the measurement.
+The script measures all four requirements projects and both directions of the CSV, XML and HTML examples in a temporary directory. It checks the 22 expected paths, packs the complete records within 4 MiB and opens each ZIP with `regen evidence read`. Each ZIP must contain the measured `regen-metrics.json` bytes. Its manifest must identify the version and executable SHA-256 reported by `regen capabilities`.
+
+The script compares the 11 measurement downloads used by the guide figures byte for byte and removes its temporary files. Use `--work-dir DIR` to choose their parent. The default `--check` leaves the checkout unchanged. For an intentional change to the figures, `--update-showcases` replaces only those 11 downloads after the complete records pass.
 
 ## Cases and intended results
 

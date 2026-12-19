@@ -79,10 +79,23 @@ impl Writer<'_> {
             );
         }
         self.fields += fields.len() as u64;
-        if self.fields > self.limits.units
-            || self.fields.saturating_mul(192) > self.limits.memory_bytes
-        {
-            return Err(Error::limit("SysML JSON output members"));
+        if self.fields > self.limits.units {
+            return Err(crate::source::exceeded(
+                "units",
+                "SysML JSON output members",
+                self.fields,
+                self.limits.units,
+                regen_core::Quantity::Records,
+            ));
+        }
+        if self.fields.saturating_mul(192) > self.limits.memory_bytes {
+            return Err(crate::source::exceeded(
+                "memory_bytes",
+                "SysML JSON output members",
+                self.fields.saturating_mul(192),
+                self.limits.memory_bytes,
+                regen_core::Quantity::Bytes,
+            ));
         }
         fields.insert("@id".into(), id.clone().into());
         fields.insert("@type".into(), class.into());
@@ -264,7 +277,13 @@ impl Writer<'_> {
     }
     fn node(&mut self, n: &Node, parent: Option<&str>, path: &str, depth: u64) -> Result<()> {
         if depth > self.limits.depth {
-            return Err(Error::limit("SysML JSON outline depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "SysML JSON outline depth",
+                depth,
+                self.limits.depth,
+                regen_core::Quantity::Levels,
+            ));
         }
         let (id, p, residue) = match &n.content {
             Content::Item(key) => {
@@ -426,7 +445,15 @@ pub(super) fn generate(view: &View, limits: &Limits, cancel: &dyn Cancellation) 
             .saturating_sub(w.fields.saturating_mul(192)),
     );
     let mut output = regen_core::BoundedBytes::new(budget);
-    serde_json::to_writer(&mut output, &w.data)
-        .map_err(|error| Error::limit(format!("SysML JSON output bytes: {error}")))?;
+    serde_json::to_writer(&mut output, &w.data).map_err(|_serialization| {
+        output.write_error(
+            if budget == limits.output_bytes {
+                "output_bytes"
+            } else {
+                "memory_bytes"
+            },
+            "SysML JSON output bytes",
+        )
+    })?;
     Ok(output.into_bytes())
 }

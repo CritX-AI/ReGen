@@ -33,12 +33,12 @@ rejects zero and values above the bootstrap ceilings. `ByteLedger` and
 `ByteLease` account for the logical bytes you select, not process RSS or
 machine-wide disk usage.
 
-`TRANSFORMATION_METRICS_SCHEMA_BYTES` (`regen.transformation-metrics/1` and
-`regen.transformation-metrics-set/1`) and `ELEMENT_TRACE_SCHEMA_BYTES`
-(`regen.element-trace/1`) define the closed metrics and trace schemas.
+`TRANSFORMATION_METRICS_SCHEMA_BYTES` (`regen.transformation-metrics/1` and `/2`,
+`regen.transformation-metrics-set/1` and `/2`) and `ELEMENT_TRACE_SCHEMA_BYTES`
+(`regen.element-trace/1` and `/2`) define the closed metrics and trace schemas.
 See `contracts/fixtures/measure/` for validated examples and
-[transformation metrics](../../docs/agents/metrics.md) for field definitions.
-`regen-formats` computes the records. The `/1` shapes may change between releases.
+[transformation metrics](../../docs/agents/metrics.md) for field definitions;
+`regen-formats` computes the records, and these schemas may still change between releases.
 
 `graph` validates typed capability/artifact/domain graph data. A graph describes
 supplied occurrences and findings; it neither executes dependencies nor grants

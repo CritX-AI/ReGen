@@ -747,7 +747,7 @@ fn packed_pairs_cases_and_chains_bind_the_xml_on_cli_and_mcp() -> Fallible {
     dir.write(
         "cases.json",
         &serde_json::to_vec(&json!({
-            "format":"regen.measure-cases/1", "title":"Packed pairs",
+            "format":"regen.measure-cases/2", "title":"Packed pairs",
             "cases":[{"id":"paired","input":PACKED,"candidate":CANDIDATE,
                       "reference":CANDIDATE,"inverse_candidate":PACKED}]
         }))?,
@@ -1001,7 +1001,7 @@ fn summary_counts_reqif_units_and_installs_copies() -> Fallible {
             &json!({"path":path,"bytes":bytes.len(),"sha256":regen_core::sha256(&bytes)})
         );
         let summary: Value = serde_json::from_slice(&bytes)?;
-        assert_eq!(at(&summary, "/format"), &json!("regen.run-summary/1"));
+        assert_eq!(at(&summary, "/format"), &json!("regen.run-summary/2"));
         summaries.push(summary);
     }
     let [plain, packed] = summaries.as_slice() else {
@@ -1130,5 +1130,27 @@ fn disk_refusal_preserves_the_entire_previous_output() -> Fallible {
     assert!(message.contains("free space or quota"), "{message}");
     assert_eq!(disk.files("out")?, before);
     disk.no_recovery("out");
+    Ok(())
+}
+
+#[test]
+fn roundtrip_refuses_packed_input_before_xml_parsing() -> Fallible {
+    let directory = Directory::new()?;
+    directory.nested_exchange()?;
+    refuses(
+        directory.run(&[
+            "roundtrip",
+            "--from",
+            "reqif",
+            "--via",
+            "json",
+            "--input",
+            PACKED,
+            "--output",
+            "out",
+        ])?,
+        3,
+        "chain_packed",
+    )?;
     Ok(())
 }

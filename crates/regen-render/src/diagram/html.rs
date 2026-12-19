@@ -445,8 +445,7 @@ pub(super) fn fragment(
         if let Some((context, background)) = preview {
             image = Some(preview_image(
                 book,
-                context,
-                background,
+                Some((context, background)),
                 colors,
                 &drawing,
                 &presentation.resolve(&view.id),
@@ -775,10 +774,9 @@ fn font_styles(out: &mut Text) -> Result<()> {
     Ok(())
 }
 
-fn preview_image(
+pub(super) fn preview_image(
     book: &Book,
-    context: &PreviewContext,
-    background: Background,
+    standalone: Option<(&PreviewContext, Background)>,
     colors: &palette::CompiledPalette,
     drawing: &canvas::Drawing,
     options: &crate::viewport::Presentation,
@@ -791,22 +789,27 @@ fn preview_image(
         .as_u64()
         .ok_or_else(|| invalid("native preview height"))?;
     let mut out = Text::new(limits.output_bytes.min(limits.memory_bytes / 32));
-    out.raw(&format!("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\" data-rgd-appearance=\""))?;
-    out.raw(if context.appearance == Appearance::Dark {
-        "dark"
-    } else {
-        "light"
-    })?;
-    out.raw("\" aria-label=\"")?;
+    out.raw(&format!("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\""))?;
+    if let Some((context, _)) = standalone {
+        out.raw(if context.appearance == Appearance::Dark {
+            " data-rgd-appearance=\"dark\""
+        } else {
+            " data-rgd-appearance=\"light\""
+        })?;
+    }
+    out.raw(" aria-label=\"")?;
     out.escaped(&book.title)?;
     out.raw("\"><desc>")?;
     out.escaped(&book.description)?;
-    out.raw("</desc><style>")?;
-    font_styles(&mut out)?;
-    out.escaped(COMPONENT_CSS)?;
-    out.escaped(crate::viewport::COMPONENT_CSS)?;
-    out.raw("</style>")?;
-    background.write_svg(&mut out, "var(--rgd-paper)")?;
+    out.raw("</desc>")?;
+    if let Some((_, background)) = standalone {
+        out.raw("<style>")?;
+        font_styles(&mut out)?;
+        out.escaped(COMPONENT_CSS)?;
+        out.escaped(crate::viewport::COMPONENT_CSS)?;
+        out.raw("</style>")?;
+        background.write_svg(&mut out, "var(--rgd-paper)")?;
+    }
     out.raw("<g class=\"rgd-book\" data-rgd-preview=\"\" id=\"")?;
     out.escaped(&book.id)?;
     out.raw("\" data-rgv-labels=\"")?;

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="critx-r1-symbol-silver-title critx-r1-symbol-silver-description"><title id="critx-r1-symbol-silver-title">R1 symbol, silver</title><desc id="critx-r1-symbol-silver-description">Transparent canonical R1 symbol. The opposing terminal cuts, masked joints and C/X spacing are identical across materials. Preserve the aspect ratio. Static CritX.ai R1 identity artwork.</desc>
+  
+  <defs>
+    <mask id="critx-r1-symbol-silver-joints" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="128" height="128" mask-type="luminance">
+      <rect width="128" height="128" fill="white"/>
+      <path d="M0 64H128 M71.302944 14L87.302944 30 M87.302944 98L71.302944 114" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="square"/>
+    </mask>
+    <linearGradient id="critx-r1-symbol-silver-metal" gradientUnits="userSpaceOnUse" x1="24" y1="14" x2="100" y2="114">
+      <stop offset="0" stop-color="#e0e5eb" />
+      <stop offset="0.48" stop-color="#c3cbd5" />
+      <stop offset="1" stop-color="#aeb9c6" />
+    </linearGradient>
+  </defs>
+  <g mask="url(#critx-r1-symbol-silver-joints)">
+    
+    <path d="M34 14H69.605887L85.605887 30H42L30 42V63.6H14V34Z" fill="url(#critx-r1-symbol-silver-metal)" />
+    
+    
+    
+  </g>
+  <g mask="url(#critx-r1-symbol-silver-joints)">
+    
+    <path d="M73 14H106L108 16V28L106 30H89Z" fill="url(#critx-r1-symbol-silver-metal)" />
+    <g><path d="M58 41H75L83 52.151515L91 41H108L91.786957 63.6H74.213043Z" fill="url(#critx-r1-symbol-silver-metal)" /></g>
+    
+    
+  </g>
+  <g mask="url(#critx-r1-symbol-silver-joints)">
+    
+    <path d="M89 98H106L108 100V112L106 114H73Z" fill="url(#critx-r1-symbol-silver-metal)" />
+    <g><path d="M74.213043 64.4H91.786957L108 87H91L83 75.848485L75 87H58Z" fill="url(#critx-r1-symbol-silver-metal)" /></g>
+    
+    
+  </g>
+  <g mask="url(#critx-r1-symbol-silver-joints)">
+    
+    <path d="M14 64.4H30V86L42 98H85.605887L69.605887 114H34L14 94Z" fill="url(#critx-r1-symbol-silver-metal)" />
+    
+    
+    
+  </g>
+</svg>

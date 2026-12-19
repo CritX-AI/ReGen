@@ -11,6 +11,41 @@ struct Producer {
     #[serde(default, deserialize_with = "present_digest")]
     sha256: Option<String>,
 }
+impl super::Summary {
+    /// Disclose how a conversion counted lexical and syntax units in a summary.
+    /// The version 1 encoder also serves operations that do not group those units.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the input is invalid or the updated summary exceeds its byte limit.
+    pub fn with_lexical_grouping(bytes: &[u8], active: bool) -> Result<Vec<u8>> {
+        operation(bytes)?;
+        let mut document: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(bytes).map_err(|e| invalid(&e.to_string()))?;
+        document.insert("format".into(), "regen.run-summary/2".into());
+        document.insert(
+            "lexical_grouping".into(),
+            serde_json::json!({"active": active, "threshold_bytes": Self::LEXICAL_THRESHOLD_BYTES}),
+        );
+        super::summary_bytes(&document)
+    }
+    pub const LEXICAL_THRESHOLD_BYTES: usize = 131_072;
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Grouping {
+    #[serde(rename = "active")]
+    _active: bool,
+    threshold_bytes: usize,
+}
+
+fn present_grouping<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Grouping>, D::Error> {
+    Grouping::deserialize(d).map(Some)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Document {
@@ -20,6 +55,8 @@ struct Document {
     evidence: String,
     format: String,
     inputs: Files,
+    #[serde(default, deserialize_with = "present_grouping")]
+    lexical_grouping: Option<Grouping>,
     operation: String,
     outputs: Files,
     per_element: String,
@@ -116,7 +153,13 @@ pub(super) fn operation(bytes: &[u8]) -> Result<String> {
     if doc.basis != "producer"
         || doc.checks != "not_recorded"
         || doc.evidence != "summary"
-        || doc.format != "regen.run-summary/1"
+        || !match (doc.format.as_str(), doc.lexical_grouping) {
+            ("regen.run-summary/1", None) => true,
+            ("regen.run-summary/2", Some(grouping)) => {
+                grouping.threshold_bytes == super::Summary::LEXICAL_THRESHOLD_BYTES
+            }
+            _ => false,
+        }
         || doc.per_element != "not_recorded"
         || options(&doc.operation).is_none()
         || !doc

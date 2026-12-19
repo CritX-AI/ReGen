@@ -31,7 +31,6 @@ The checkout pins Rust **1.100.1** and uses edition **2024**. Dependencies point
 | [`regen-host`](../../crates/regen-host/README.md) | Explicit filesystem custody, bounded stores, native model reads, expected-head transactions | Domain decisions, effect scheduling |
 | [`regen-render`](../../crates/regen-render/README.md) | Feature-selected HTML, Tera, site routes/composition, graph presentation, source navigation, inert rendering | Persistence, an HTTP service, external static copying |
 | [`regen-dev`](../../crates/regen-dev/README.md) | Source navigation, watch/build coordination, native model transport, browser/editor glue | A second model implementation in JavaScript |
-| [`regen-assets`](../../extensions/regen-assets/README.md) | External asset-provider registration, control-CSS admission | Being a dependency of the minimal JSON pipeline |
 | [`regen-db`](../../extensions/regen-db/README.md) | Database-provider adapter, typed transfer boundaries | A generic row JSON IR |
 
 The consumer owns authentication, the business model and execution authority. ReGen embeds its schemas and profile catalog, so runtime lookup needs neither a checkout nor a network connection. See [Crates and interfaces](crates.md) for each package's contracts and tests.
@@ -44,7 +43,7 @@ Use the [crate dependency table](crates.md) for an embedded build and the [CLI f
 | --- | --- |
 | JSON/text pipeline | `regen-core`, `regen-build` with `json`, the JSON format route |
 | Opaque compiled provider | `regen-build` without JSON |
-| YAML, TOML, JSONL, Markdown/frontmatter, HTML/Tera, site, assets, graph, store, watch, HTTP, executable transport | Each only when needed |
+| YAML, TOML, JSONL, CSV, XML/XHTML, SQL, requirements, Markdown/frontmatter, HTML/Tera, site, graph, diagram, store, watch, HTTP, executable transport | Each only when needed |
 
 `regen-build --no-default-features` does not depend on `regen-formats`. JSON carries control and report metadata; the operation chooses the payload's [intermediate representation](../intermediate-representations.md). The CLI enables `json` and registers JSON providers in the same registry as compiled providers for opaque or custom data.
 
@@ -83,7 +82,7 @@ Use the task to identify the interface, then check what you must preserve when p
 | Watch or couple a browser view | `regen-dev` | Last-good generations, bounded loopback transport, stop/recovery; not remote hosting |
 | Share a pure native/WASM model | `regen-state` | Exact model/schema/ABI identity; written conformance is not observed parity |
 | Persist native current state | `regen-host` | Expected Head, original request, custody/transaction, same-request reconciliation |
-| Admit assets or typed DB artifacts | `regen-assets`, `regen-db` | Original native references, policies, codec/capture/verification semantics |
+| Admit typed DB artifacts | `regen-db` | Original native references, policies, codec/capture/verification semantics |
 | Build an offline manual/API/source bundle | [Documentation producer](documentation.md) | Workspace package APIs, exact sources, notices, separate native and final inventories |
 
 In the complete documentation bundle, open **Package API reference** and follow a package to its module, item and rustdoc source. For example, open `assurance` in `regen_build` for `evaluate_bound`, or `site` in `regen_render` for `plan_outputs` and `render`. Private items in all-feature docs explain the architecture; they carry no stability promise and do not describe a minimal binary.

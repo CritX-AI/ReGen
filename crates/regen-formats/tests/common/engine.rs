@@ -7,7 +7,6 @@
 //! reference artifact with its record. The record's `origin` is what a measurement states as
 //! `--reference-origin`; the engine's independence from ReGen's own reader is stated per engine in
 //! `docs/agents/qualification.md`.
-#![allow(dead_code)]
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -44,11 +43,44 @@ impl Reference {
 /// Run a prepared engine on `input` with further arguments of `scripts/reference_engines.py run`
 /// (`--needs-config FILE`, `--show NAME`). Panics with the command's own refusal where the engine is not
 /// prepared or wrote no reference.
+#[expect(
+    clippy::panic,
+    reason = "J-TEST: required fixtures must pass the reference engine"
+)]
 pub fn run(engine: &str, input: &Path, arguments: &[&str]) -> Reference {
+    try_run(engine, input, arguments)
+        .unwrap_or_else(|Rejected(message)| panic!("{engine}: {message}"))
+}
+
+#[derive(Debug)]
+pub struct Rejected(pub String);
+
+#[expect(
+    clippy::panic,
+    reason = "J-TEST: a broken engine must fail the test, even for refusal cases"
+)]
+pub fn verdict(engine: &str, code: Option<i32>, message: &str) -> Result<(), Rejected> {
+    match code {
+        Some(0) => Ok(()),
+        Some(65) => Err(Rejected(message.to_owned())),
+        _ => panic!("{engine}: reference engine failed ({code:?}): {message}"),
+    }
+}
+
+/// Return only explicit specimen refusals. Broken environments and malformed results fail the test.
+#[expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    reason = "J-TEST: the prepared engine must run and write both the artifact and its JSON record"
+)]
+pub fn try_run(engine: &str, input: &Path, arguments: &[&str]) -> Result<Reference, Rejected> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let directory = std::env::temp_dir().join(format!(
         "regen-engine-test-{}-{engine}-{}",
         std::process::id(),
-        input.file_name().unwrap().to_string_lossy()
+        NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
@@ -63,11 +95,14 @@ pub fn run(engine: &str, input: &Path, arguments: &[&str]) -> Reference {
         .args(arguments)
         .output()
         .expect("python3 runs the engine command");
-    assert!(
-        done.status.success(),
-        "{engine}: {}",
-        String::from_utf8_lossy(&done.stderr)
-    );
+    if !done.status.success() {
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+    verdict(
+        engine,
+        done.status.code(),
+        &String::from_utf8_lossy(&done.stderr),
+    )?;
     let reference = Reference {
         bytes: std::fs::read(&result).unwrap(),
         record: serde_json::from_slice(
@@ -77,10 +112,10 @@ pub fn run(engine: &str, input: &Path, arguments: &[&str]) -> Reference {
     };
     let _ = std::fs::remove_dir_all(&directory);
     assert_eq!(reference.record["engine"], engine);
-    reference
+    Ok(reference)
 }
 /// A changed copy of a fixture, for a case the engine must answer differently.
-pub fn changed(name: &str, change: impl FnOnce(String) -> String) -> PathBuf {
+pub fn changed<F: FnOnce(String) -> String>(name: &str, change: F) -> PathBuf {
     // A fixture in a subdirectory (`sysml/lock.sysml`) keeps its file name and extension.
     let path = std::env::temp_dir().join(format!(
         "regen-engine-test-{}-{}",
@@ -94,3 +129,12 @@ pub fn changed(name: &str, change: impl FnOnce(String) -> String) -> PathBuf {
     .unwrap();
     path
 }
+
+// Each integration test compiles this module separately and uses a subset of its API.
+const _: () = {
+    let _ = PREPARED;
+    let _ = changed::<fn(String) -> String>;
+    let _ = Reference::json;
+    let _ = Reference::text;
+    let _ = Reference::origin;
+};

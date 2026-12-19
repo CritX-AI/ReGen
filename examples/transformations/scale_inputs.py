@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Stream one reproducible engineering workload to stdout (UTF-8). See docs/workload-size.md."""
+"""Stream one reproducible engineering workload to stdout (UTF-8). See docs/agents/workload-size.md."""
 import argparse
 import base64
 import csv

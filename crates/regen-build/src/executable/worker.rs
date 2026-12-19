@@ -287,12 +287,18 @@ impl<'a> RawInvocation<'a> {
 }
 
 #[cfg(any(
-    all(target_os = "linux", target_arch = "x86_64"),
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
     all(target_os = "macos", target_arch = "aarch64"),
     all(target_os = "windows", target_arch = "x86_64")
 ))]
 mod native {
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
     use super::super::linux as platform;
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     use super::super::macos as platform;
@@ -301,7 +307,7 @@ mod native {
     use super::*;
     #[cfg(windows)]
     use platform::AsRawFd;
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
     use std::os::fd::AsRawFd;
     use std::{
         io::{self, Read, Write},
@@ -482,32 +488,41 @@ mod native {
                     check(session.started, session.limits, session.cancel)?;
                     return Ok(());
                 }
-                let mut fds = [
-                    platform::PollFd {
-                        fd: if observation.stdout_eof {
-                            -1
-                        } else {
-                            stdout.as_raw_fd()
+                #[cfg(target_os = "linux")]
+                platform::wait(
+                    (!observation.stdout_eof).then_some(&stdout),
+                    (!observation.stderr_eof).then_some(&stderr),
+                    stdin.as_ref(),
+                )?;
+                #[cfg(not(target_os = "linux"))]
+                {
+                    let mut fds = [
+                        platform::PollFd {
+                            fd: if observation.stdout_eof {
+                                -1
+                            } else {
+                                stdout.as_raw_fd()
+                            },
+                            events: platform::IN,
+                            revents: 0,
                         },
-                        events: platform::IN,
-                        revents: 0,
-                    },
-                    platform::PollFd {
-                        fd: if observation.stderr_eof {
-                            -1
-                        } else {
-                            stderr.as_raw_fd()
+                        platform::PollFd {
+                            fd: if observation.stderr_eof {
+                                -1
+                            } else {
+                                stderr.as_raw_fd()
+                            },
+                            events: platform::IN,
+                            revents: 0,
                         },
-                        events: platform::IN,
-                        revents: 0,
-                    },
-                    platform::PollFd {
-                        fd: stdin.as_ref().map_or(-1, |port| port.as_raw_fd()),
-                        events: platform::OUT,
-                        revents: 0,
-                    },
-                ];
-                platform::wait(&mut fds)?;
+                        platform::PollFd {
+                            fd: stdin.as_ref().map_or(-1, |port| port.as_raw_fd()),
+                            events: platform::OUT,
+                            revents: 0,
+                        },
+                    ];
+                    platform::wait(&mut fds)?;
+                }
             }
         })();
         let stopped = child.stop(observation);
@@ -526,7 +541,10 @@ mod native {
     }
 }
 #[cfg(not(any(
-    all(target_os = "linux", target_arch = "x86_64"),
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
     all(target_os = "macos", target_arch = "aarch64"),
     all(target_os = "windows", target_arch = "x86_64")
 )))]

@@ -334,6 +334,13 @@ fn the_record_is_what_the_build_does() {
         })
     {
         assert_eq!(
+            operation.get("records"),
+            Some(&serde_json::json!([
+                "regen.conversion-receipt/2",
+                "regen.conversion/2"
+            ]))
+        );
+        assert_eq!(
             (
                 items(
                     &operation.get("evidence").cloned().unwrap_or_default(),

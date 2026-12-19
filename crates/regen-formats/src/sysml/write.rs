@@ -273,7 +273,13 @@ impl<'v> Writer<'v> {
         depth: u64,
     ) -> Result<()> {
         if depth > self.limits.depth {
-            return Err(Error::limit("SysML outline depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "SysML outline depth",
+                depth,
+                self.limits.depth,
+                regen_core::Quantity::Levels,
+            ));
         }
         for node in nodes {
             check_cancel(self.cancel)?;

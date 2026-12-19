@@ -259,10 +259,22 @@ impl Trace {
         layers: Vec<Layer>,
         steps: Vec<Step>,
     ) -> Result<Self> {
-        if layers.is_empty() || layers.len() > 16 || steps.is_empty() || steps.len() > 16 {
-            return Err(Error::limit(
-                "an element trace holds 1 to 16 layers and 1 to 16 steps",
-            ));
+        for (budget, count) in [("layers", layers.len()), ("steps", steps.len())] {
+            if count == 0 {
+                return Err(Error::invalid(
+                    "trace_listing",
+                    "a trace needs both layers and steps",
+                ));
+            }
+            if count > 16 {
+                return Err(crate::source::exceeded(
+                    budget,
+                    "an element trace holds 1 to 16 layers and 1 to 16 steps",
+                    count as u64,
+                    16,
+                    regen_core::Quantity::Records,
+                ));
+            }
         }
         let (listed, total) = layers.iter().fold((0, 0), |sum, layer| {
             (
@@ -360,24 +372,33 @@ pub fn reduce(trace: &Trace, maximum: usize, per_stratum: u64) -> Result<Trace> 
             "per_stratum must be between 1 and 4096",
         ));
     }
-    let fits = |trace: &Trace| {
+    let excess = |trace: &Trace| {
         trace
             .layers
             .iter()
-            .all(|layer| layer.elements.len() <= maximum && layer.groups.len() <= MAX_GROUPS)
-            && trace.steps.iter().all(|step| {
-                step.links.len() <= MAX_LINKS
-                    && step
-                        .bundles
-                        .as_ref()
-                        .is_none_or(|bundles| bundles.len() <= MAX_BUNDLES)
-                    && step.ends.len() <= MAX_ENDS
-                    && step.starts.len() <= MAX_STARTS
+            .flat_map(|layer| {
+                [
+                    ("max_elements", layer.elements.len(), maximum),
+                    ("groups", layer.groups.len(), MAX_GROUPS),
+                ]
             })
+            .chain(trace.steps.iter().flat_map(|step| {
+                [
+                    ("links", step.links.len(), MAX_LINKS),
+                    (
+                        "bundles",
+                        step.bundles.as_ref().map_or(0, Vec::len),
+                        MAX_BUNDLES,
+                    ),
+                    ("ends", step.ends.len(), MAX_ENDS),
+                    ("starts", step.starts.len(), MAX_STARTS),
+                ]
+            }))
+            .find(|(_, count, limit)| count > limit)
     };
-    if fits(trace) {
+    let Some(mut charge) = excess(trace) else {
         return Ok(trace.clone());
-    }
+    };
     let depths: Vec<Vec<usize>> = trace
         .layers
         .iter()
@@ -408,12 +429,17 @@ pub fn reduce(trace: &Trace, maximum: usize, per_stratum: u64) -> Result<Trace> 
             continue;
         }
         let reduced = attempt(trace, &depths, depth, per_stratum)?;
-        if fits(&reduced) {
+        let Some(refused) = excess(&reduced) else {
             return Ok(reduced);
-        }
+        };
+        charge = refused;
     }
-    Err(Error::limit(
+    Err(crate::source::exceeded(
+        charge.0,
         "the listing budget is too small for this trace",
+        charge.1 as u64,
+        charge.2 as u64,
+        regen_core::Quantity::Records,
     ))
 }
 fn attempt(trace: &Trace, depths: &[Vec<usize>], depth: usize, per_stratum: u64) -> Result<Trace> {

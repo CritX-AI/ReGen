@@ -34,5 +34,5 @@ Compare visible vectors, revisions and downloaded SVG with the [model output](re
 
 ## Related skills
 
-- `regen-diagrams`: editing diagram sources and palettes in Diagram Studio. https://github.com/CritX-AI/ReGen
+- `regen-diagrams`: drawing native diagrams, exchanging Mermaid and PlantUML, and tracing GSN cases. https://github.com/CritX-AI/ReGen
 - `regen-documentation`: building sites, reports and guides with ReGen. https://github.com/CritX-AI/ReGen

@@ -297,7 +297,13 @@ impl<'a> Writer<'a> {
     }
     fn blocks(&mut self, nodes: &[TextNode], indent: usize, depth: u64) -> Result<()> {
         if depth > 64 {
-            return Err(Error::limit("reStructuredText nesting depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "reStructuredText nesting depth",
+                depth,
+                64,
+                regen_core::Quantity::Levels,
+            ));
         }
         // What the block before was: two bullet lists in a row take different bullets, and a quote after a list a smaller indentation, or each would read as part of the other.
         let (mut before, mut bullet) = ("", '-');
@@ -960,7 +966,13 @@ impl<'a> Writer<'a> {
     }
     fn outline(&mut self, nodes: &[Node], level: usize, depth: u64) -> Result<()> {
         if depth > 64 {
-            return Err(Error::limit("requirements outline depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "requirements outline depth",
+                depth,
+                64,
+                regen_core::Quantity::Levels,
+            ));
         }
         for node in nodes {
             if !node.residue.is_empty() {

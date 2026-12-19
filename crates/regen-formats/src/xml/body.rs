@@ -212,12 +212,26 @@ impl StreamOut<'_> {
             return Ok(());
         };
         let mut order = [first; super::MAX_ATTRIBUTES];
-        let order = order
-            .get_mut(..attributes.len())
-            .ok_or_else(|| Error::limit("use at most 64 attributes on an XHTML element").at(at))?;
+        let order = order.get_mut(..attributes.len()).ok_or_else(|| {
+            crate::source::exceeded(
+                "attributes_per_element",
+                "use at most 64 attributes on an XHTML element",
+                65,
+                64,
+                regen_core::Quantity::Fields,
+            )
+            .at(at)
+        })?;
         for (slot, attr) in order.iter_mut().zip(attributes) {
             if attr.1.len() > super::MAX_NAME_BYTES {
-                return Err(Error::limit("use XHTML attribute names of at most 256 bytes").at(at));
+                return Err(crate::source::exceeded(
+                    "name_bytes",
+                    "use XHTML attribute names of at most 256 bytes",
+                    257,
+                    256,
+                    regen_core::Quantity::Bytes,
+                )
+                .at(at));
             }
             *slot = attr;
         }
@@ -317,7 +331,15 @@ impl StreamOut<'_> {
             .checked_sub(len)
             .and_then(|held| self.budget.limits.memory_bytes.checked_sub(held))
             .filter(|&room| room > 0)
-            .ok_or_else(|| Error::limit("markup read-back storage"))?;
+            .ok_or_else(|| {
+                crate::source::exceeded(
+                    "memory_bytes",
+                    "markup read-back storage",
+                    self.budget.charged().saturating_sub(len).saturating_add(1),
+                    self.budget.limits.memory_bytes,
+                    regen_core::Quantity::Bytes,
+                )
+            })?;
         // Parser bounds must be positive even for an empty HTML fragment.
         Ok(Limits {
             stream_bytes: len.max(1),

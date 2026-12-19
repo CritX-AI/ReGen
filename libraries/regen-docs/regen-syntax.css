@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Token palette of regen_render::syntax, shared by every host that shows highlighted code:
+   the ReGen guide and showcases. A host sets seven colours;
+   each falls back to the surrounding text colour, so an unstyled host reads as plain code.
+     --tk-structure, --tk-structure-ink  keys, keywords, tags (pure and near-ink step)
+     --tk-value, --tk-value-ink          numbers, literals, strings
+     --tk-glue                           punctuation, comments, prompts
+     --tk-plain                          commands, operators
+     --tk-quiet                          paths, output
+   Tokens are classed by position, so the same word reads by its role. Hue is never the
+   only cue: keys, keywords, commands and literals strike twice, comments and attributes
+   slant, paths and sections are ruled, errors wave. */
+pre :is(.tk-key, .tk-kw, .tk-tag, .tk-flag, .tk-section) { color: var(--tk-structure, currentColor); }
+pre :is(.tk-type, .tk-attr) { color: var(--tk-structure-ink, currentColor); }
+pre :is(.tk-num, .tk-lit, .tk-esc, .tk-var, .tk-err) { color: var(--tk-value, currentColor); }
+pre .tk-str { color: var(--tk-value-ink, currentColor); }
+pre :is(.tk-fn, .tk-op) { color: var(--tk-plain, currentColor); }
+pre :is(.tk-path, .tk-out) { color: var(--tk-quiet, currentColor); }
+pre :is(.tk-punct, .tk-comment, .tk-prompt) { color: var(--tk-glue, currentColor); }
+pre :is(.tk-key, .tk-kw, .tk-tag, .tk-fn, .tk-lit, .tk-esc, .tk-section, .tk-err) { font-weight: 700; }
+pre :is(.tk-comment, .tk-attr, .tk-var) { font-style: italic; }
+pre .tk-path { text-decoration: underline dotted 1px; text-underline-offset: .25em; }
+pre .tk-section { text-decoration: underline solid 1px; text-underline-offset: .25em; }
+pre .tk-err { text-decoration: underline wavy 1px; text-underline-offset: .25em; }
+pre .tk-prompt { -webkit-user-select: none; user-select: none; }
+@media (forced-colors: active) {
+  pre :is(.tk-key, .tk-kw, .tk-tag, .tk-flag, .tk-section, .tk-type, .tk-attr, .tk-num, .tk-lit, .tk-esc, .tk-var, .tk-err, .tk-str, .tk-fn, .tk-op, .tk-path, .tk-out, .tk-punct, .tk-comment, .tk-prompt) { color: CanvasText; }
+}

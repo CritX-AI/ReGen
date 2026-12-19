@@ -187,7 +187,7 @@ Select a step to see which [crates](glossary.md#crate) handle the bytes and wher
       ]},
       "size": "fit",
       "nodes": [
-        {"id":"declare","label":"Declare kinds and rules","technical":"regen model --check, regen rules --check","group":"you","stage":"declare","description":"Before code: the kinds of thing your format holds (regen.format-model/1) and what each becomes in the target (regen.adapter-rules/1): carried, refused with a code, or excluded. regen-formats reads both. A table whose rules conflict, or that leaves a kind without a rule, is reported before you write the converter.","data":{"kind":"component","role":"input"}},
+        {"id":"declare","label":"Declare kinds and rules","technical":"regen model --check, regen rules --check","group":"you","stage":"declare","description":"Before code: the kinds of thing your format holds (regen.format-model/2) and what each becomes in the target (regen.adapter-rules/2): carried, refused with a code, or excluded. regen-formats reads both. A table whose rules conflict, or that leaves a kind without a rule, is reported before you write the converter.","data":{"kind":"component","role":"input"}},
         {"id":"run","label":"Run your converter","technical":"your own process","group":"converter","stage":"run","description":"ReGen neither loads nor starts it. You hand over its output as the candidate, with a list of its elements when ReGen cannot read the format.","data":{"kind":"component","role":"external"}},
         {"id":"measure","label":"Measure the pair","technical":"regen measure --candidate","group":"formats","stage":"measure","focal":true,"description":"The counts of a built-in conversion, for your output. A number taken from your own list is marked declared; one the host read itself is marked host. regen mcp, in the default build, serves the same records as tools to an agent."},
         {"id":"register","label":"Join the provider registry","technical":"ProviderRegistry","group":"build","stage":"register","description":"A finished converter is compiled in behind the OperationProvider trait, or registered as a local executable with the executable feature. Either way you register it by name; ReGen searches for nothing.","data":{"kind":"component","role":"boundary"}}
@@ -313,14 +313,14 @@ The release archives and image contain the full build. For a smaller build, chec
 
 | Task | Crates at work | Build features | Result or constraint |
 | --- | --- | --- | --- |
-| Convert and measure | cli, build, formats | JSON always; `yaml`, `toml`, `jsonl` in the default build | `convert` writes the result; `measure` writes metrics. Evidence is optional. |
-| Trace a value | cli, build, formats, render | `diagram` for `explore.html`, in the default build | The explorer takes its counts from the records. |
-| Check a JSON round trip through TOML | cli, build, formats | `toml` | A failed comparison installs nothing new. |
-| Add a format | your converter, cli, formats, build | Default build for `regen mcp`; `executable` for a local executable adapter | Measure against named totals, without an overall score. Register the provider explicitly; ReGen does not search for it. |
-| Build a site or report | cli, build, render, dev | `site`; `watch-http` for the preview | Every file is named; a broken save keeps the last good page |
-| [Draw and exchange diagrams](diagrams.md) | cli, build, render | `diagram`; `diagram-png` for PNG | Native JSON, Mermaid and PlantUML subsets, HTML, images and editable figures |
-| Write a guide | cli, render, build, dev | `documentation` | A guide is a site: one renderer, one installer |
-| [Edit from the browser](edit-from-browser.md) | cli, render, dev | Default CLI and the local browser and desktop extensions | Only the editor needs the private catalog. A selection opens the source without writing it. |
+| Convert and measure | cli, build, formats (plus db for `sql`) | All format profiles ship in the default build; `--no-default-features` keeps JSON only | `convert` writes the result; `measure` writes metrics. Evidence is optional. |
+| Trace a value | cli, build, formats, render | `diagram` for `explore.html`, `graph` for `regen graph` (both default) | The explorer takes its counts from the records. |
+| Check a JSON round trip through TOML | cli, build, formats | `toml` (default) | A failed comparison installs nothing new. |
+| Add a format | your converter, cli, formats, build | Default build for `regen mcp`; `--features executable` for a local executable adapter | Measure against named totals without an overall score; register the provider explicitly. |
+| Build a site or report | cli, build, render, dev | `site` and `watch-http` (both default) | Every file is named; a broken save keeps the last good page. |
+| [Draw and exchange diagrams](diagrams.md) | cli, build, render | `diagram` and `diagram-png` (both default) | Native JSON, Mermaid and PlantUML subsets, HTML, images, and editable figures. |
+| Write a guide | cli, render, build, dev | `documentation` (default) | A guide is a site: one renderer, one installer. |
+| [Edit from the browser](edit-from-browser.md) | cli, render, dev | Default CLI plus the local browser and desktop extensions | Only the editor needs the private catalog; selection opens source without modifying it. |
 
 If an interrupted install leaves a receipt, use the [recovery instructions](agents/installation.md#recover-actions) before writing another output.
 

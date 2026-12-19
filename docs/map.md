@@ -64,5 +64,5 @@ You can explore the examples in this guide without installing anything. To run t
 
 ## For coding agents and integrators
 
-- [Tuning size limits](workload-size.md): find the budget that stopped a job and decide whether to raise it or split the work.
+- [Tuning size limits](agents/workload-size.md): find the budget that stopped a job and decide whether to raise it or split the work.
 - [Agents: start here](agents/README.md): find the CLI, MCP and library contracts by task.

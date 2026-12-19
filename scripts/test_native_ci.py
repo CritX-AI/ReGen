@@ -13,7 +13,10 @@ import tomllib
 import unittest
 from unittest.mock import patch
 
-import native_ci
+if __package__:
+    from . import native_ci
+else:
+    import native_ci
 
 
 class PublicEvidence(unittest.TestCase):
@@ -86,6 +89,13 @@ class PublicEvidence(unittest.TestCase):
         text = (evidence.output / "failure.txt").read_text()
         self.assertIn("<local-root>", text)
         self.assertNotIn(str(Path.home()), text)
+
+    def test_evidence_redacts_both_configured_roots(self):
+        evidence = native_ci.Evidence(self.root / "evidence", "unit-test", "fixture")
+        environment = native_ci.qualification_environment()
+        environment.update(REGEN_UPSTREAM_DIR=str(self.root / "inputs"), REGEN_ENGINES_DIR=str(self.root / "readers"))
+        evidence.run("paths", [sys.executable, "-c", "import os; print(os.environ['REGEN_UPSTREAM_DIR'], os.environ['REGEN_ENGINES_DIR'])"], environment)
+        self.assertEqual((evidence.output / "paths.txt").read_text().strip(), "<local-root> <local-root>")
 
     def test_empty_agreement_target_fails_even_after_another_target_passes(self):
         evidence = native_ci.Evidence(self.root / "evidence", "not-native", "fixture")
@@ -204,7 +214,7 @@ class UpstreamConformance(unittest.TestCase):
         self.failing = None
         self.enterContext(patch.object(native_ci, "native_target", return_value="host: unit-test\n"))
         self.enterContext(patch.object(native_ci.Evidence, "run", self.record))
-        self.enterContext(patch.dict(os.environ, {"REGEN_UPSTREAM_DIR": str(self.root / "elsewhere"), "REGEN_ENGINES_DIR": str(self.root / "engines-elsewhere")}))
+        self.enterContext(patch.dict(os.environ, {"REGEN_UPSTREAM_DIR": str(self.root / "unused/../elsewhere"), "REGEN_ENGINES_DIR": str(self.root / "unused/../engines-elsewhere")}))
         self.suites = patch.object(native_ci, "requirement_suites", return_value=[])
         self.found = self.suites.start()
         self.addCleanup(patch.stopall)
@@ -214,13 +224,17 @@ class UpstreamConformance(unittest.TestCase):
         if name == self.failing:
             raise RuntimeError(f"native check {name} failed")
 
-    def test_suites_run_ignored_tests_only_after_offline_verification_of_the_default_materialization(self):
+    def assert_roots(self, used):
+        self.assertEqual(used["REGEN_UPSTREAM_DIR"], str(self.root.resolve() / "elsewhere"))
+        self.assertEqual(used["REGEN_ENGINES_DIR"], str(self.root.resolve() / "engines-elsewhere"))
+
+    def test_suites_run_ignored_tests_only_after_offline_verification_of_the_configured_materialization(self):
         native_ci.conformance_checks("unit-test-target", self.root / "evidence")
-        self.assertEqual([name for name, _, _ in self.steps], ["materialization", "optional-formats", "formats-suites", "render-suites", "assets-pins"])
+        self.assertEqual([name for name, _, _ in self.steps], ["materialization", "optional-formats", "formats-suites", "render-suites"])
         verify = self.steps[0][1]
         self.assertEqual(verify[1:], [str(native_ci.ROOT / "scripts/materialize_upstream.py"), "--offline"])
         for _, command, environment in self.steps:
-            self.assertNotIn("REGEN_UPSTREAM_DIR", environment)
+            self.assert_roots(environment)
         for name, command, _ in self.steps[1:]:
             self.assertEqual(command[2:5], ["test", "--offline", "--locked"])
             if name == "optional-formats":
@@ -231,10 +245,7 @@ class UpstreamConformance(unittest.TestCase):
             self.assertNotIn("--include-ignored", command)
         formats = self.steps[2][1]
         self.assertIn("upstream_xml", [formats[i + 1] for i, arg in enumerate(formats) if arg == "--test"])
-        self.assertEqual(formats[formats.index("--skip") + 1], "yaml_held_upstream_oracles_strict")
-        # Only the worker-free asset tests: the native cases need explicit registrations.
-        assets = self.steps[-1][1]
-        self.assertEqual(assets[assets.index("--ignored") + 1], "pinned")
+        self.assertNotIn("--skip", formats)
         receipt = json.loads((self.root / "evidence/CHECKS.json").read_text())
         self.assertEqual((receipt["status"], receipt["profile"]), ("passed", "upstream-conformance"))
         self.assertTrue(receipt["qualification_boundary"]["network"].startswith("not_used"))
@@ -242,7 +253,7 @@ class UpstreamConformance(unittest.TestCase):
     def test_each_requirements_suite_is_a_test_target_of_its_own_and_runs_with_the_others(self):
         self.found.return_value = ["upstream_reqif", "upstream_sysml"]
         native_ci.conformance_checks("unit-test-target", self.root / "evidence")
-        self.assertEqual([name for name, _, _ in self.steps], ["materialization", "optional-formats", "formats-suites", "requirements-suites", "render-suites", "assets-pins"])
+        self.assertEqual([name for name, _, _ in self.steps], ["materialization", "optional-formats", "formats-suites", "requirements-suites", "render-suites"])
         command = self.steps[3][1]
         self.assertEqual([command[at + 1] for at, part in enumerate(command) if part == "--test"], ["upstream_reqif", "upstream_sysml"])
         self.assertIn("--ignored", command)
@@ -256,17 +267,21 @@ class UpstreamConformance(unittest.TestCase):
         self.assertEqual(native_ci.engine_suites()[0], "engines")
         self.suites.start()
 
-    def test_engine_agreement_runs_only_after_offline_verification_of_the_default_environments(self):
+    def test_engine_agreement_runs_only_after_offline_verification_of_the_configured_environments(self):
         native_ci.engine_checks("unit-test-target", self.root / "evidence")
-        self.assertEqual([name for name, _, _ in self.steps], ["environments", "engine-agreement"])
+        self.assertEqual([name for name, _, _ in self.steps], ["environments", "materialization", "engine-agreement"])
         self.assertEqual(self.steps[0][1][1:], [str(native_ci.ROOT / "scripts/reference_engines.py"), "prepare", "--offline"])
-        command, environment = self.steps[1][1], self.steps[1][2]
+        self.assertEqual(self.steps[1][1][1:], [str(native_ci.ROOT / "scripts/materialize_upstream.py"), "--offline",
+                         "--suite", "docutils", "--suite", "sphinx-needs", "--suite", "reqif", "--suite", "reqif-tools"])
+        command, environment = self.steps[2][1], self.steps[2][2]
+        for suite in ("reqif_engines", "reqif_tools_engines"):
+            self.assertIn(suite, command)
         self.assertEqual(command[2:5], ["test", "--offline", "--locked"])
         self.assertEqual(command[command.index("--test") + 1], "engines")
         self.assertIn("--ignored", command)
         self.assertNotIn("--include-ignored", command)
         for _, _, used in self.steps:
-            self.assertNotIn("REGEN_ENGINES_DIR", used)
+            self.assert_roots(used)
         self.assertEqual(environment["REGEN_ENGINE_PYTHON"], sys.executable)
         receipt = json.loads((self.root / "evidence/CHECKS.json").read_text())
         self.assertEqual((receipt["status"], receipt["profile"]), ("passed", "reference-engines"))

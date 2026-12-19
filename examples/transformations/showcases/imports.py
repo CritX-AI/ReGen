@@ -90,7 +90,7 @@ def report_trace(directory, artifacts, record, report):
                 ended=len(ends), started=0), evidence=[dict(role='provenance', id='findings.json',
                 bytes=artifacts[2]['bytes'], sha256=artifacts[2]['sha256'])])
     total = len(source) + len(target)
-    return dict(format='regen.element-trace/1', title='From report to findings',
+    return dict(format='regen.element-trace/2', title='From report to findings',
                 summary=f'{len(carried)} of {len(source)} report elements supply fields. Select a field to find its source.',
                 layers=layers, steps=[step], listing=dict(mode='complete', method='all', elements_listed=total,
                 elements_total=total, links_listed=len(links), links_total=len(links)))

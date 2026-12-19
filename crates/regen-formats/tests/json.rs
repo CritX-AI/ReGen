@@ -293,17 +293,15 @@ fn a_plain_parse_counts_no_values_against_the_unit_ceiling() -> regen_core::Resu
 
 #[test]
 fn each_refusal_of_the_parser_names_its_limit_and_both_quantities() {
-    use regen_formats::source::take_refusal;
     let input = format!("[{}0]", "[0],".repeat(10_000));
     let mut limits = plain();
     limits.memory_bytes = 64 * 1024;
-    let _ = take_refusal();
     let error = refused(Document::parse(input.as_bytes(), &limits));
     assert_eq!(
         (error.disposition, error.message.as_str()),
         (Disposition::LimitExceeded, "JSON view storage")
     );
-    let refusal = take_refusal();
+    let refusal = regen_formats::source::Refusal::of(&error);
     assert_eq!(
         refusal.map(|refusal| (refusal.limit, refusal.allowed)),
         Some(("memory_bytes", 64 * 1024))
@@ -315,7 +313,11 @@ fn each_refusal_of_the_parser_names_its_limit_and_both_quantities() {
     let error = refused(Document::parse(b"[[[[0]]]]", &limits));
     assert_eq!(error.message, "JSON depth");
     assert_eq!(
-        take_refusal().map(|refusal| (refusal.limit, refusal.observed, refusal.allowed)),
+        regen_formats::source::Refusal::of(&error).map(|refusal| (
+            refusal.limit,
+            refusal.observed,
+            refusal.allowed
+        )),
         Some(("depth", 4, 3))
     );
     assert!(Document::parse(b"[[[0]]]", &limits).is_ok());
@@ -325,7 +327,7 @@ fn each_refusal_of_the_parser_names_its_limit_and_both_quantities() {
     let error = refused(Document::parse(b"null", &limits));
     assert_eq!(error.message, "JSON input bytes");
     assert_eq!(
-        take_refusal().map(|refusal| (
+        regen_formats::source::Refusal::of(&error).map(|refusal| (
             refusal.limit,
             refusal.observed,
             refusal.allowed,
@@ -343,7 +345,8 @@ fn each_refusal_of_the_parser_names_its_limit_and_both_quantities() {
     ));
     assert_eq!(error.message, "serialized output bytes");
     assert_eq!(
-        take_refusal().map(|r| (r.limit, r.observed, r.allowed, r.exact)),
+        regen_formats::source::Refusal::of(&error)
+            .map(|r| (r.limit, r.observed, r.allowed, r.exact)),
         Some(("output_bytes", 4, 3, false))
     );
 }

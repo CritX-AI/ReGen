@@ -4,7 +4,7 @@
 
 Usage: python3 tests/import_upstream.py ARCHIVE_DIRECTORY NEW_OUTPUT_DIRECTORY
 The archive directory contains json.tar.gz, yaml.tar.gz, toml.tar.gz,
-commonmark.tar.gz and yaml-license, from the URLs in ARCHIVES below.
+commonmark.tar.gz, csv-spectrum.tar.gz, xml.tar.gz and yaml-license, from the URLs in ARCHIVES below.
 
 The output directory receives pins only: sources.json, NOTICE and, per suite,
 cases.json (ReGen-authored selection, profile metadata and digest bindings) and
@@ -29,12 +29,15 @@ SOURCES = {
     "yaml": ("yaml/yaml-test-suite", "6ad3d2c62885d82fc349026c136ef560838fdf3d", "797af50e3f9321f9fd40f8457f8f12f56108c1580653456dca2064cd3c298a8a", "MIT"),
     "toml": ("toml-lang/toml-test", "08ed8697864548b3cdb4b8decbf496bef47e1c82", "2293a0b80a673c6dcc5c74eceb930d99f8396d2adf42afd61f26dd4fae6e144d", "MIT"),
     "commonmark": ("commonmark/commonmark-spec", "9103e341a973013013bb1a80e13567007c5cef6f", "ff2a2dfbda6132fb6ae619f09e22a783f652a9f439eb413e13bc7d2154fa8e63", "CC-BY-SA-4.0"),
+    "csv-spectrum": ("max-mapper/csv-spectrum", "d30e80f8b99d2eecb3778f1d7b9ed1cb425502ec", "5b8ddb407b11fc44cf363041a5372c003adc801f13078a279ba726e81850a7ed", "BSD-2-Clause"),
+    "xml": ("https://www.w3.org/XML/Test/", "20130923", "9b61db9f5dbffa545f4b8d78422167083a8568c59bd1129f94138f936cf6fc1f", "Collection terms in the original W3C suite; XMLTEST terms in readme.html and IBM terms in ibm_oasis_readme.txt."),
 }
 # The YAML data branch carries no license file; its MIT notice is the same
 # project's main source at this exact revision.
 YAML_LICENSE_REVISION = "da267a5c4782e7361e82889e76c0dc7df0e1e870"
 YAML_LICENSE_SHA256 = "c9562189164244554a69ab3f29d2d93ed9492c165723aaaa5fffc932cdbbfc85"
 ARCHIVES = {name: f"https://codeload.github.com/{repo}/tar.gz/{rev}" for name, (repo, rev, _, _) in SOURCES.items()}
+ARCHIVES["xml"] = "https://www.w3.org/XML/Test/xmlts20130923.tar.gz"
 ARCHIVES["yaml-license"] = f"https://raw.githubusercontent.com/yaml/yaml-test-suite/{YAML_LICENSE_REVISION}/License"
 # A tag is recorded only where the upstream tag archive names the pinned commit
 # in its git archive header: toml-test v2.1.0 and commonmark-spec 0.31.2 do.
@@ -63,6 +66,16 @@ DETAILS = {
                        "Changes made by materialization: the 652 example pairs are extracted from spec.txt with the visible "
                        "arrow U+2192 decoded to TAB, as in the upstream test extractor. No candidate-produced HTML.",
         "selection": "LICENSE and spec.txt; the Markdown and expected-HTML bodies of all 652 examples are derived from spec.txt.",
+    },
+    "csv-spectrum": {
+        "name": "csv-spectrum",
+        "attribution": "Max Ogden; package.json declares BSD-2-Clause.",
+        "selection": "All twelve CSV files and their JSON expectations; package.json for the licence declaration.",
+    },
+    "xml": {
+        "name": "W3C XML Conformance Test Suite",
+        "attribution": "Copyright (C) 1998 James Clark; the W3C suite also includes Sun Microsystems, Fuji Xerox, OASIS/NIST, IBM and Edinburgh contributors. Individual files retain their notices.",
+        "selection": "Mandatory namespace-enabled XML 1.0 Fifth Edition and Namespaces 1.0 cases whose document entity determines well-formedness without reading an external resource. Internal subsets, incompatible encodings and references to externally declared entities are counted separately as boundary controls. The case manifest accounts for the remaining catalog entries by collection and reason.",
     },
 }
 # Every pinned input is selected. Restrictions are authored from upstream
@@ -150,22 +163,115 @@ software is selected.
 
 A profile-specific rejection is not an upstream language failure; unselected
 YAML cases are not reported as passing.
+
+csv-spectrum, commit d30e80f8b99d2eecb3778f1d7b9ed1cb425502ec: Max Ogden; package.json declares BSD-2-Clause. No corpus file is distributed here.
+xml: W3C XML Conformance Test Suite, release 20130923. XMLTEST: Copyright (C) 1998 James Clark;
+the materialized readme.html permits internal use and modification, and redistribution only of the
+unmodified xmltest.zip. The University of Edinburgh test cases retain their contributors' terms.
+The Sun, OASIS/NIST, Fuji Xerox and IBM collections retain the notices in their
+original files and catalogs; ibm_oasis_readme.txt is materialized with the IBM cases.
+Only paths, digests and case classifications are carried here.
+Source: https://www.w3.org/XML/Test/xmlts20130923.tar.gz
 """
+XML_POPULATION = "All mandatory, namespace-enabled XML 1.0 Fifth Edition and Namespaces 1.0 cases with a UTF-8 document entity whose well-formedness can be decided without reading a DTD or external entity. Invalid means invalid against a DTD, not necessarily malformed. Separately counted negative controls stop at an internal subset, encoding boundary, or reference to an entity declared only externally. Optional-error and other-edition cases have no mandatory outcome here."
+
+
+def csv_cases(members, get, bind):
+    cases = []
+    for path in sorted(p for p in members("csv-spectrum") if p.startswith("csvs/") and p.endswith(".csv")):
+        stem = Path(path).stem
+        oracle = f"json/{stem}.json"
+        source = {"upstream_expectation": "JSON records"}
+        if stem == "location_coordinates":
+            source["profile_restriction"] = "csv_quote: a quote occurs in an unquoted coordinate field"
+        cases.append({"id": "csv-spectrum/" + stem, "profile": "csv-rfc4180-header-utf8",
+                      "input": bind("csv-spectrum/" + path, get("csv-spectrum", path), path),
+                      "oracle": bind("csv-spectrum/" + oracle, get("csv-spectrum", oracle), oracle),
+                      "expected_disposition": "invalid_input" if "profile_restriction" in source else "completed", "source": source})
+    if len(cases) != 12:
+        raise ValueError("csv-spectrum case population differs")
+    return cases, {"population": "every csvs/*.csv and corresponding json/*.json",
+                   "upstream_cases": len(cases), "selected_cases": len(cases), "not_selected": []}
+
+
+def xml_cases(get, bind):
+    """Walk the pinned entity declarations in order. Never expand a DTD or resolve a URI."""
+    overrides = json.loads(Path(__file__).with_name("xml_outcomes.json").read_text(encoding="utf-8"))
+    cases, collections = [], {}
+
+    def record(member):
+        return bind("xml/" + member.removeprefix("xmltest/"), get("xml", member), member, "xmlts")
+
+    for member in ("testcases.dtd", "xmltest/canonxml.html", "ibm/ibm_oasis_readme.txt", "xmlconf.xml"):
+        record(member)
+    catalogs = re.findall(rb'<!ENTITY\s+\S+\s+SYSTEM\s+"([^"]+)"', get("xml", "xmlconf.xml"))
+    for catalog in catalogs:
+        path = catalog.decode("ascii")
+        record(path)
+        collection = path.rsplit("/", 1)[0]
+        counts = collections.setdefault(collection, {})
+        # These catalogs include fragments with multiple roots. Only read TEST start tags.
+        data = re.sub(rb"<!--.*?-->", b"", get("xml", path), flags=re.S)
+        for tag in re.findall(rb"<TEST\s+([^>]+)>", data):
+            attrs = dict(re.findall(r"""(\w+)\s*=\s*["']([^"']+)["']""", tag.decode("ascii")))
+            ident, kind = attrs["ID"], attrs["TYPE"]
+            member = collection + "/" + attrs["URI"]
+            if ("5" not in attrs.get("EDITION", "5").split() or "1.0" not in attrs.get("VERSION", "1.0").split()
+                    or attrs.get("RECOMMENDATION") in {"NS1.1", "XML1.1"}):
+                reason = "different edition or recommendation"
+            elif attrs.get("NAMESPACE") == "no":
+                reason = "namespace processing disabled"
+            elif kind == "error":
+                reason = "no mandatory outcome"
+            else:
+                document = get("xml", member)
+                subset = re.search(rb"<!DOCTYPE[^>]*\[", re.sub(rb"<\?.*?\?>", b"", document, flags=re.S))
+                # The profile stops before reading an internal subset. Some malformed
+                # documents fail earlier. Those diagnostics are authored by case ID.
+                default = ("xml_internal_subset" if subset else "xml_syntax") if kind == "not-wf" else "accepted"
+                expected = overrides["diagnostics"].get(ident, default)
+                if ident in overrides["external_faults"]:
+                    reason = "external entity fault"
+                elif kind != "not-wf" and document.startswith((b"\xff\xfe", b"\xfe\xff")):
+                    reason = "other encoding"
+                elif kind != "not-wf" and subset:
+                    reason = "internal subset"
+                else:
+                    if kind != "not-wf":
+                        reason = "read" if expected == "accepted" else "external entity boundary"
+                    elif expected in ("utf8", "xml_encoding"):
+                        reason = "encoding boundary"
+                    else:
+                        reason = "subset boundary" if expected == "xml_internal_subset" else "well-formedness"
+                    case = {"id": ident, "collection": collection, "input": record(member), "upstream": kind, "expected": expected}
+                    if expected == "accepted" and "OUTPUT" in attrs:
+                        case["output"] = record(collection + "/" + attrs["OUTPUT"])
+                        case["oracle"] = overrides["oracles"][ident]
+                        if case["oracle"] == "external-default-attribute":
+                            case["default_attribute"] = overrides["default_attribute"][ident]
+                    if ident in overrides["reason"]:
+                        case["reason"] = overrides["reason"][ident]
+                        if ident in ("not-wf-sa-052", "ibm-not-wf-P26-ibm26n01.xml"):  # Preserve the original field order.
+                            case = {"id": ident, "reason": case["reason"], **case}
+                    cases.append(case)
+            counts[reason] = counts.get(reason, 0) + 1
+    if len(cases) != 1137 or len({case["id"] for case in cases}) != len(cases):
+        raise ValueError("XML case population differs")
+    return cases, {"selected_cases": len(cases), "population": XML_POPULATION, "collections": collections}
 
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def main():
-    if len(sys.argv) != 3:
-        raise SystemExit(__doc__)
-    origin, output = map(Path, sys.argv[1:])
+def import_pins(origin, output):
     if output.exists():
         raise SystemExit("Output must be new; refusing to overwrite existing pins")
     archives, sizes = {}, {}
     for name, (_, _, digest, _) in SOURCES.items():
         archive = origin / (name + ".tar.gz")
+        if archive.stat().st_size > 64 * 1024 * 1024:
+            raise ValueError(f"{name}: archive above the size bound")
         data = archive.read_bytes()
         if sha(data) != digest:
             raise ValueError(f"{name}: archive differs from pinned supplied bytes")
@@ -180,8 +286,8 @@ def main():
     def get(suite, relative):
         root = archives[suite].getmembers()[0].name.split("/")[0]
         member = archives[suite].getmember(root + "/" + relative)
-        if not member.isreg():
-            raise ValueError(f"{suite}: selected member is not a regular file: {relative}")
+        if not member.isreg() or member.size > 16 * 1024 * 1024:
+            raise ValueError(f"{suite}: selected member is not a bounded regular file: {relative}")
         return archives[suite].extractfile(member).read()
 
     def members(suite):
@@ -206,7 +312,9 @@ def main():
         dump(suite + "/cases.json", {"format": "regen.case-manifest/1", "case_matching": matching, "cases": cases})
 
     licenses = {name: bind(name + "/LICENSE", license_bytes, None, "license") if name == "yaml"
-                else bind(name + "/LICENSE", get(name, "LICENSE"), "LICENSE") for name in SOURCES}
+                else bind(name + "/LICENSE", get(name, "LICENSE"), "LICENSE") for name in SOURCES if name not in ("xml", "csv-spectrum")}
+    licenses["csv-spectrum"] = bind("csv-spectrum/package.json", get("csv-spectrum", "package.json"), "package.json")
+    licenses["xml"] = bind("xml/readme.html", get("xml", "xmltest/readme.html"), "xmltest/readme.html", "xmlts")
 
     cases = []
     paths = sorted(p for p in members("json") if p.startswith("test_parsing/") and p.endswith(".json"))
@@ -301,14 +409,18 @@ def main():
     manifest("commonmark", cases, {"population": "all 652 official CommonMark 0.31.2 spec examples", "upstream_cases": 652,
                                     "selected_cases": 652, "not_selected": [], "comparison": "regen-render/tests/upstream_commonmark.rs compares original and normalized Markdown HTML to the materialized official expected HTML using existing html5ever tree semantics; original oracle bytes are pinned by digest."})
 
+    manifest("csv-spectrum", *csv_cases(members, get, bind))
+    manifest("xml", *xml_cases(get, bind))
+
     suites = []
     for name, (repo, rev, digest, license_id) in SOURCES.items():
-        pinned = [{"id": "source", "kind": "tar.gz", "url": ARCHIVES[name], "bytes": sizes[name], "sha256": digest}]
+        pinned = [{"id": "xmlts" if name == "xml" else "source", "kind": "tar.gz", "url": ARCHIVES[name], "bytes": sizes[name], "sha256": digest}]
         if name == "yaml":
             pinned.append({"id": "license", "kind": "file", "url": ARCHIVES["yaml-license"],
                            "bytes": len(license_bytes), "sha256": YAML_LICENSE_SHA256})
         details = DETAILS[name]
-        suites.append({"suite": name, "name": details["name"], "repository": "https://github.com/" + repo, "revision": rev,
+        suites.append({"suite": name, "name": details["name"],
+                       **({"repository": repo, "release": rev} if name == "xml" else {"repository": "https://github.com/" + repo, "revision": rev}),
                        **({"tag": details["tag"]} if "tag" in details else {}),
                        "license": license_id, "attribution": details["attribution"], "license_file": licenses[name],
                        "archives": pinned, "selection": details["selection"],
@@ -316,16 +428,30 @@ def main():
         entries = sorted(files[name], key=lambda entry: entry["path"])
         if len({entry["path"] for entry in entries}) != len(entries):
             raise ValueError(f"{name}: a materialized path is bound twice")
+        if name in ("csv-spectrum", "xml"):
+            dump(name + "/files.json", {"format": "regen.upstream-files/1", "suite": name, "count": len(entries),
+                                        "bytes": sum(entry["bytes"] for entry in entries), "files": entries})
+            continue
         # One entry per line: a reviewable digest manifest, still plain JSON.
         lines = ",\n".join("    " + json.dumps(entry, ensure_ascii=False) for entry in entries)
         header = json.dumps({"format": "regen.upstream-files/1", "suite": name, "count": len(entries),
                              "bytes": sum(entry["bytes"] for entry in entries)}, ensure_ascii=False, indent=2)[:-2]
         write(name + "/files.json", (header + ',\n  "files": [\n' + lines + "\n  ]\n}\n").encode())
-    dump("sources.json", {"format": "regen.upstream-pins/1", "materializer": "scripts/materialize_upstream.py", "suites": suites})
+    sources = json.dumps({"format": "regen.upstream-pins/1", "materializer": "scripts/materialize_upstream.py", "suites": suites},
+                         ensure_ascii=False, indent=2)
+    # The original XML entry keeps the two digest bindings on single lines.
+    xml = next(pin for pin in suites if pin["suite"] == "xml")
+    for key in ("license_file", "archives"):
+        value = xml[key]
+        expanded = json.dumps(value, indent=2).replace("\n", "\n      ")
+        sources = sources.replace(expanded, json.dumps(value, separators=(",", ":")))
+    write("sources.json", (sources + "\n").encode())
     write("NOTICE", NOTICE.encode())
     for archive in archives.values():
         archive.close()
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__)
+    import_pins(*map(Path, sys.argv[1:]))

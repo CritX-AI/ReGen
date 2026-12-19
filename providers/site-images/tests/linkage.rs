@@ -26,10 +26,14 @@ const DIAGRAM_PNG: [&str; 6] = [
 fn the_regen_program_links_none_of_the_helper() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let overlay = root.join(".dd-12/.cargo/config.toml");
-    for features in [
-        &[][..],
-        &["--features", "diagram-png"][..],
-        &["--all-features"][..],
+    for (features, png) in [
+        (&[][..], true),
+        (&["--no-default-features"][..], false),
+        (
+            &["--no-default-features", "--features", "diagram-png"][..],
+            true,
+        ),
+        (&["--all-features"][..], true),
     ] {
         let mut command = Command::new(env!("CARGO"));
         command.current_dir(&root);
@@ -72,7 +76,7 @@ fn the_regen_program_links_none_of_the_helper() -> Result<(), Box<dyn std::error
         for name in DIAGRAM_PNG {
             assert_eq!(
                 packages.contains(name),
-                !features.is_empty(),
+                png,
                 "regen-cli {features:?}: {name}"
             );
         }

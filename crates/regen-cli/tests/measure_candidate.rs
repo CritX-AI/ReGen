@@ -793,9 +793,9 @@ fn supplied_output_is_measured_independently_of_the_checked_conversion()
 }
 
 #[test]
-fn a_set_of_candidate_cases_freezes_each_supplied_list() {
+fn a_set_of_candidate_cases_freezes_each_supplied_list() -> serde_json::Result<()> {
     let directory = Directory::new();
-    directory.write("cases.json", br#"{"format":"regen.measure-cases/1","title":"INI to JSON","reference_origin":"authored","cases":[
+    directory.write("cases.json", br#"{"format":"regen.measure-cases/2","title":"INI to JSON","reference_origin":"authored","cases":[
         {"id":"service","input":"service.ini","candidate":"service.json","input_elements":"service.elements.json","rule_trace":"service.rule-trace.json","reference":"service.reference.json","expect":{"outcome":"completed"}},
         {"id":"limits","input":"limits.ini","candidate":"limits.json","input_elements":"limits.elements.json","rule_trace":"limits.rule-trace.json","expect":{"outcome":"completed"}},
         {"id":"gone","input":"gone.ini","candidate":"limits.json","input_elements":"limits.elements.json","expect":{"outcome":"completed"}}]}"#);
@@ -812,7 +812,14 @@ fn a_set_of_candidate_cases_freezes_each_supplied_list() {
         "ini.model.json",
         "--json",
     ];
-    success(directory.run("measure", &[&options[..], &["--output", "set"]].concat()));
+    let incomplete = |output: Output| -> serde_json::Result<()> {
+        assert_eq!(output.status.code(), Some(4), "{output:?}");
+        let receipt: Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(receipt.get("expectations_held"), Some(&json!(false)));
+        assert_eq!(receipt.pointer("/population/missing"), Some(&json!(1)));
+        Ok(())
+    };
+    incomplete(directory.run("measure", &[&options[..], &["--output", "set"]].concat()))?;
     let set = holds(directory.json("set/regen-metrics-set.json"));
     // Counted by hand: the two inputs fire all 11 rules between them; the missing case stays in every denominator.
     assert_eq!(
@@ -857,7 +864,7 @@ fn a_set_of_candidate_cases_freezes_each_supplied_list() {
         .as_str()
         .unwrap()
         .to_owned();
-    success(
+    incomplete(
         directory.run(
             "measure",
             &[
@@ -866,7 +873,7 @@ fn a_set_of_candidate_cases_freezes_each_supplied_list() {
             ]
             .concat(),
         ),
-    );
+    )?;
     assert_eq!(
         directory.read("again/regen-metrics-set.json"),
         directory.read("set/regen-metrics-set.json")
@@ -888,7 +895,7 @@ fn a_set_of_candidate_cases_freezes_each_supplied_list() {
     );
     assert!(!directory.exists("changed"));
     // Without a trace on any case the set says that rule exercise is unsupported, not that no rule fired.
-    directory.write("plain.json", br#"{"format":"regen.measure-cases/1","title":"INI to JSON","cases":[{"id":"service","input":"service.ini","candidate":"service.json","input_elements":"service.elements.json"}]}"#);
+    directory.write("plain.json", br#"{"format":"regen.measure-cases/2","title":"INI to JSON","cases":[{"id":"service","input":"service.ini","candidate":"service.json","input_elements":"service.elements.json"}]}"#);
     success(directory.run(
         "measure",
         &[
@@ -916,7 +923,7 @@ fn a_set_of_candidate_cases_freezes_each_supplied_list() {
         "unsupported"
     );
     // A case of a format this build cannot read names its candidate and its list.
-    directory.write("bare.json", br#"{"format":"regen.measure-cases/1","title":"INI to JSON","cases":[{"id":"service","input":"service.ini"}]}"#);
+    directory.write("bare.json", br#"{"format":"regen.measure-cases/2","title":"INI to JSON","cases":[{"id":"service","input":"service.ini"}]}"#);
     failure(
         directory.run(
             "measure",
@@ -935,7 +942,7 @@ fn a_set_of_candidate_cases_freezes_each_supplied_list() {
         2,
         "measure_cases",
     );
-    directory.write("unlisted.json", br#"{"format":"regen.measure-cases/1","title":"INI to JSON","cases":[{"id":"service","input":"service.ini","candidate":"service.json"}]}"#);
+    directory.write("unlisted.json", br#"{"format":"regen.measure-cases/2","title":"INI to JSON","cases":[{"id":"service","input":"service.ini","candidate":"service.json"}]}"#);
     failure(
         directory.run(
             "measure",
@@ -954,6 +961,7 @@ fn a_set_of_candidate_cases_freezes_each_supplied_list() {
         3,
         "format_unreadable",
     );
+    Ok(())
 }
 
 #[test]

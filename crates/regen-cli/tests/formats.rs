@@ -1284,7 +1284,7 @@ fn measure_preserves_files_named_by_case_manifest() -> std::io::Result<()> {
         let mut case = BTreeMap::from([("id", "checked"), ("input", "safe.json")]);
         case.insert("candidate", "safe.json");
         case.insert(field, path);
-        let manifest = json!({"format": "regen.measure-cases/1", "title": "overlap",
+        let manifest = json!({"format": "regen.measure-cases/2", "title": "overlap",
             "cases": [{"id": "safe", "input": "safe.json"}, case]});
         directory.write("cases.json", manifest.to_string().as_bytes());
         let result = directory.run(
@@ -1740,4 +1740,162 @@ fn plain_conversions_of_markup_charge_what_they_build_and_refuse_nesting_in_four
         );
         assert!(!dir.0.join("out").exists());
     }
+}
+
+#[cfg(all(feature = "site", feature = "evidence-zip"))]
+#[test]
+fn template_decisions_are_exact_and_missing_conditions_refuse_at_every_level() -> std::io::Result<()>
+{
+    for level in ["none", "summary", "complete"] {
+        let directory = Directory::new();
+        directory.write("site.json", br#"{"format":"regen.site-config/1","site_id":"decisions",
+            "site":{"title":"Decisions","base_url":"https://example.org","default_language":"en"},
+            "languages":[{"code":"en","name":"English","direction":"ltr","data":"empty.json"}],
+            "pages":[{"translation_id":"home","language":"en","slug":"","template":"page.html","data":"page.json"}],
+            "shared":"empty.json","root_context":"empty.json","assets":[],"mode":"offline","adapted_origins":[]}"#);
+        directory.write("empty.json", b"{}");
+        directory.write(
+            "page.json",
+            br#"{"title":"Test","description":"","data":{"k":true,"max":18446744073709551615,"min":-9223372036854775808}}"#,
+        );
+        let run = |body: &str| {
+            directory.write("page.html", format!("<!doctype html><html><head><title>Test</title></head><body>{body}</body></html>").as_bytes());
+            directory.run(
+                "site",
+                &[
+                    "--config",
+                    "site.json",
+                    "--output",
+                    "out",
+                    "--evidence",
+                    level,
+                    "--json",
+                ],
+            )
+        };
+        for (body, status, diagnostic) in [
+            ("{% if hold %}HOLD{% else %}PUBLISH{% endif %}", 3, "hold"),
+            ("{% if not hold %}PUBLISH{% endif %}", 3, "hold"),
+            (
+                "{% if true and page.data.hold %}PUBLISH{% endif %}",
+                3,
+                "hold",
+            ),
+            (
+                "{% if page.title | split(pat=hold) %}HOLD{% endif %}",
+                3,
+                "hold",
+            ),
+            ("{% if range(end=hold) %}HOLD{% endif %}", 3, "hold"),
+            (
+                "{% if page.data.max is divisibleby(hold) %}HOLD{% endif %}",
+                3,
+                "hold",
+            ),
+            ("{% if page.data[hold] %}HOLD{% endif %}", 3, "hold"),
+            ("{{ page.data[hold] }}", 2, "hold"),
+            ("{{ hold }}", 2, "hold"),
+            ("{{ 1 / 0 }}", 2, "Division by zero"),
+            ("{{ 1 / 0.0 }}", 2, "Division by zero"),
+            ("{{ 1 % 0 }}", 2, "Modulo by zero"),
+            ("{{ 1 % 0.0 }}", 2, "Modulo by zero"),
+        ] {
+            let output = run(body);
+            assert_eq!(output.status.code(), Some(status), "{level} {body}");
+            assert!(!directory.0.join("out/index.html").exists());
+            let details = String::from_utf8_lossy(&output.stdout);
+            assert!(details.contains(diagnostic), "{details}");
+        }
+        success(run(concat!(
+            "{% if 9007199254740993 == 9007199254740992 %}wrong{% else %}distinct{% endif %}",
+            "{% if page.data.max is odd and page.data.max / 1 == page.data.max %} exact{% endif %}",
+            " {{ page.data.min % -1 }}",
+            "{% if hold is undefined and page.data.k is defined and 'k' in page.data and hold | default(value=true) %} guarded{% endif %}"
+        )));
+        let html = fs::read_to_string(directory.0.join("out/index.html"))?;
+        assert!(html.contains("distinct exact 0 guarded"), "{level} {html}");
+    }
+    Ok(())
+}
+
+#[test]
+fn summary_discloses_grouping_above_the_last_per_unit_byte()
+-> Result<(), Box<dyn std::error::Error>> {
+    for size in [131_072, 131_073] {
+        let directory = Directory::new();
+        directory.write("input", format!("\"{}\"", "x".repeat(size - 2)).as_bytes());
+        let report = success(directory.run(
+            "normalize",
+            &[
+                "--format",
+                "json",
+                "--input",
+                "input",
+                "--evidence",
+                "summary",
+                "--output",
+                "out",
+                "--json",
+            ],
+        ));
+        assert_eq!(
+            report.get("format"),
+            Some(&json!("regen.conversion-receipt/2"))
+        );
+        let bytes = fs::read(directory.0.join("out/regen-summary.json"))?;
+        assert_eq!(
+            regen_core::evidence::Summary::operation(&bytes)?,
+            "regen.normalize"
+        );
+        let summary: Value = serde_json::from_slice(&bytes)?;
+        assert_eq!(
+            summary.get("lexical_grouping"),
+            Some(&json!({"active":size>131_072,"threshold_bytes":131_072}))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[cfg(all(feature = "toml", feature = "evidence-zip"))]
+fn a_depth_charge_survives_each_provider_and_evidence_path() -> serde_json::Result<()> {
+    let dir = Directory::new();
+    dir.write(
+        "deep.json",
+        format!("{}0{}", "[".repeat(70), "]".repeat(70)).as_bytes(),
+    );
+    for (command, options) in [
+        ("convert", &["--to", "json", "--evidence", "none"][..]),
+        ("convert", &["--to", "json", "--evidence", "summary"]),
+        ("convert", &["--to", "json", "--evidence", "complete"]),
+        ("measure", &["--to", "json"]),
+        ("trace", &["--to", "json"]),
+        ("roundtrip", &["--via", "toml"]),
+    ] {
+        let mut args = vec!["--from", "json", "--input", "deep.json", "--json"];
+        if command != "trace" {
+            args.extend(["--output", "out"]);
+        }
+        args.extend(options);
+        let output = dir.run(command, &args);
+        let document: Value = serde_json::from_slice(&output.stdout)?;
+        let message = document
+            .pointer("/diagnostics/0/message")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        assert_eq!(
+            output.status.code(),
+            Some(5),
+            "{command} {options:?}: {document}"
+        );
+        assert!(
+            message.contains("Limit depth")
+                && message.contains("more than 64 levels needed")
+                && message.contains("64 levels allowed")
+                && message.contains("reduce the nesting")
+                && !message.contains("--capacity large"),
+            "{command} {options:?}: {document}"
+        );
+    }
+    Ok(())
 }

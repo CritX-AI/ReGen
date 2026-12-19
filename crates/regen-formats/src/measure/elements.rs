@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Elements a caller supplies for an artifact this build cannot read
 //! (`regen.element-list/1`), and a candidate's own account of which rule it
-//! applied (`regen.rule-trace/1`). Both are declarations: the host checks what
+//! applied (`regen.rule-trace/2`). Both are declarations: the host checks what
 //! bytes and tables let it check, says what it could not, and never words a
 //! number that rests on them as its own finding.
 //!
@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 
 pub const FORMAT: &str = "regen.element-list/1";
 pub const SCHEMA_BYTES: &[u8] = include_bytes!("../../contracts/element-list.schema.json");
-pub const RULE_TRACE_FORMAT: &str = "regen.rule-trace/1";
+pub const RULE_TRACE_FORMAT: &str = "regen.rule-trace/2";
 pub const RULE_TRACE_SCHEMA_BYTES: &[u8] = include_bytes!("../../contracts/rule-trace.schema.json");
 /// At most this many supplied elements a list; a larger artifact is measured in parts.
 pub const MAX_ELEMENTS: usize = 65_536;
@@ -430,8 +430,10 @@ impl RuleTrace {
                 "not a closed {RULE_TRACE_FORMAT} document: {error}"
             ))
         })?;
-        if trace.format != RULE_TRACE_FORMAT
-            || trace.table_sha256.len() != 64
+        if !matches!(
+            trace.format.as_str(),
+            RULE_TRACE_FORMAT | "regen.rule-trace/1"
+        ) || trace.table_sha256.len() != 64
             || trace.supplied_by.is_empty()
             || trace.supplied_by.chars().count() > 96
             || trace.claims.len() > MAX_ELEMENTS

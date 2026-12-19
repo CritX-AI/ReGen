@@ -183,18 +183,16 @@ export async function guideMotion(browser, guide) {
     const repeat = await heading.evaluate(h => h.getAnimations().find(a => a.animationName === 'lead-seam-pass').startTime);
     assert.ok(repeat - start >= 6000 && repeat - start <= 8000, 'repeat the visible pass in 6–8 seconds');
     assert.deepEqual(await geometry(), running, 'the alternate font must stay out of layout');
-    // Interrupt a live pass, then let the pointer move both ways across the line.
+    // Moving across the title must leave the automatic pass and header art alone.
     const begin = await stream.evaluate(n => n.getAnimations()[0].startTime);
     const phase = await stream.evaluate(n => getComputedStyle(n).strokeDashoffset);
     const lineBox = await heading.boundingBox();
     for (const fraction of [.2, .8, .35]) {
       const x = lineBox.x + lineBox.width * fraction;
       await page.mouse.move(x, lineBox.y + lineBox.height / 2, {steps: 6});
-      await page.waitForFunction(expected => {
-        const h = document.querySelector('[data-lead-title]');
-        return Math.abs(parseFloat(getComputedStyle(h).getPropertyValue('--seam-at')) - expected) < 1 &&
-          getComputedStyle(h.firstElementChild).maskImage !== 'none';
-      }, fraction * 100);
+      assert.ok(await heading.evaluate(h => h.getAnimations().every(a =>
+        a.animationName === 'lead-seam-pass' && a.playState === 'running')));
+      assert.deepEqual(await geometry(), running);
       assert.equal(await stream.evaluate(n => n.getAnimations()[0].startTime), begin);
       assert.equal(await plate(), 'running');
     }

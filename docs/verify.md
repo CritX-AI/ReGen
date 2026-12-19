@@ -121,6 +121,8 @@ Check the [round-trip routes and relations](agents/cli.md#roundtrip) and use `re
 }
 ```
 
+The [round-trip diagram](../examples/documentation/round-trip.svg) shows the file order. Its [diagram source](../examples/documentation/round-trip.json) names the forward and inverse formats.
+
 ## Leave values out on purpose
 
 From a ReGen checkout with an existing `target/` directory, use `regen project` to copy selected fields and record the rest as excluded:
@@ -153,4 +155,4 @@ In PowerShell, `$m = Get-Content -Raw measured/regen-metrics.json | ConvertFrom-
 
 Resolve any file mismatch before checking the [metrics](agents/metrics.md). Compare values, including the integer digit for digit. Keep the judgment with the files. An [offline review page](../crates/regen-render/README.md#review-pages) can show notes beside the lines they address.
 
-For tests that compare measured counts with independently derived counts for the landing example, see Sn4 under [G9 in the assurance case](qualification.md#doc-diagram-1-view-argument-G2-node-Sn4). To use a separate inverse or a domain-specific comparator in your application, see [assurance experiments](agents/assurance.md#when-an-experiment-is-needed).
+For the expected JSON-to-TOML counts, see [Sn3 in the assurance case](qualification.md#doc-diagram-1-view-regen-v4-node-Sn3). To use a separate inverse or a domain-specific comparator in your application, see [assurance experiments](agents/assurance.md#when-an-experiment-is-needed).

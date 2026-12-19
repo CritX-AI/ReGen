@@ -24,8 +24,6 @@ PIN_ROOTS = {
         f"{suite}/{name}" for suite in FORMAT_SUITES for name in ("cases.json", "files.json")},
     "crates/regen-render/tests/upstream": {"NOTICE", "sources.json", "tera-selection.json", "html5lib/manifest.json",
                                            "html5lib/files.json", "html5lib/divergences.json"},
-    "extensions/regen-assets/conformance/tests/upstream": {"NOTICE", "sources.json", "esbuild-cases.json", "manifest.json",
-                                                           "esbuild/files.json", "sass-spec/files.json"},
     "crates/regen-formats/source-provenance": {"manifest.json", "regenerate.py", "eof-block-scalar.patch"},
     "crates/regen-render/source-provenance": {"manifest.json", "regenerate.py", "instrumentation.patch"},
     # Git attributes pin the patch and manifest line endings.
@@ -51,10 +49,10 @@ class RepositoryPins(unittest.TestCase):
         suites = upstream.load_pins(ROOT)
         # The requirements suites have their own pin file; two of them await the owner's review and may be dropped.
         requirements = {"reqif": 69, "reqif-tools": 21, "sphinx-needs": 505, "docutils": 74, "sysml": 407, "sysml-api": 33}
-        self.assertEqual(set(suites) - set(requirements), {*FORMAT_SUITES, "html5lib", "esbuild", "sass-spec", "crates"})
+        self.assertEqual(set(suites) - set(requirements), {*FORMAT_SUITES, "html5lib", "crates"})
         self.assertLessEqual({"reqif", "sphinx-needs", "docutils"}, set(suites))
         self.assertEqual({name: len(suite["files"]) for name, suite in suites.items()},
-                         {"json": 320, "yaml": 1888, "toml": 897, "commonmark": 1306, "xml": 1196, "csv-spectrum": 25, "html5lib": 61, "esbuild": 3, "sass-spec": 4, "crates": 11,
+                         {"json": 320, "yaml": 1888, "toml": 897, "commonmark": 1306, "xml": 1196, "csv-spectrum": 25, "html5lib": 61, "crates": 11,
                           **{name: count for name, count in requirements.items() if name in suites}})
         for name, count in FORMAT_SUITES.items():
             pinned = {entry["path"]: (entry["bytes"], entry["sha256"]) for entry in suites[name]["files"]}
@@ -70,16 +68,6 @@ class RepositoryPins(unittest.TestCase):
         selected = {entry["path"]: (entry["bytes"], entry["sha256"]) for entry in html["files"]}
         self.assertEqual(material, selected)
         self.assertEqual(sum(entry["cases"] for entry in html["files"]), html["case_count"])
-        assets = ROOT / "extensions/regen-assets/conformance/tests/upstream"
-        pinned = {entry["path"]: entry["sha256"] for name in ("esbuild", "sass-spec") for entry in suites[name]["files"]}
-        cases = json.loads((assets / "esbuild-cases.json").read_bytes())
-        self.assertEqual(len(cases), 24)
-        for case in cases:
-            # Line references and digests only: no upstream statement, input or expected output.
-            self.assertEqual(set(case) & {"upstream_statement", "input", "expected_output"}, set())
-            self.assertEqual(pinned["esbuild/" + case["source"]], case["source_sha256"])
-        archives = json.loads((assets / "manifest.json").read_bytes())["sass_archives"]
-        self.assertEqual([pinned[archive["materialized"]] for archive in archives], [archive["sha256"] for archive in archives])
 
     def test_pin_directories_hold_pins_only(self):
         for directory, allowed in PIN_ROOTS.items():
@@ -106,8 +94,7 @@ class RepositoryPins(unittest.TestCase):
         self.assertEqual(upstream.default_output(ROOT), ROOT / upstream.OUTPUT)
 
     def test_notices_state_each_suite_license_and_revision(self):
-        for directory in ("crates/regen-formats/tests/upstream", "crates/regen-formats/tests/upstream-requirements", "crates/regen-render/tests/upstream",
-                          "extensions/regen-assets/conformance/tests/upstream"):
+        for directory in ("crates/regen-formats/tests/upstream", "crates/regen-formats/tests/upstream-requirements", "crates/regen-render/tests/upstream"):
             notice = " ".join((ROOT / directory / "NOTICE").read_text(encoding="utf-8").split())
             for pin in json.loads((ROOT / directory / "sources.json").read_bytes())["suites"]:
                 self.assertIn(pin.get("revision") or "release " + pin["release"], notice, pin["suite"])

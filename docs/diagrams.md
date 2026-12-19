@@ -13,6 +13,8 @@ regen diagram --input orders.json --output orders
 
 For a new diagram, [install ReGen](start.md) and save this as `orders.json` in a working directory. `root` names the opening view. Its nodes describe the steps and its edges connect them by ID.
 
+Download the [order flow](../examples/documentation/checkout.json) or its [SVG rendering](../examples/documentation/checkout.svg).
+
 This example uses a flowchart for the payment decision. To show a different relationship, [choose a layout](diagram-layouts.md#choose-a-layout). For claims and evidence, [argue a case](assurance-cases.md#argue-a-case) in Goal Structuring Notation or [follow a claim into another case](assurance-cases.md#follow-a-claim-into-another-case) with `regen gsn`.
 
 ```json
@@ -184,7 +186,7 @@ regen diagram --from plantuml --input uml/diagram.puml --to regen --output nativ
 regen diagram --input native/diagram-data.json --to svg --output vector
 ```
 
-Open `vector/view-1-diagram/figure.svg` and compare it with the [SVG rendering](../examples/documentation/exchange/review.svg). Check both destinations, not just the number of arrows. The generated JSON spells out defaults that the linked example omits.
+Open `vector/view-1-diagram/figure.svg` and compare both destinations with the [SVG rendering](../examples/documentation/exchange/review.svg), which uses the [guide palette](diagram-styling.md#reuse-a-palette) on dark paper. The generated JSON spells out defaults that the linked example omits.
 
 To take an edit back to Mermaid, change `Approved?` to `Reviewed?` in `native/diagram-data.json`. Export the edited model and read the PlantUML result back:
 
@@ -269,7 +271,7 @@ Open `dependencies/diagram.mmd` to edit the graph. Check `diagram-exchange.json`
 {
   "title": "Exchange by diagram type",
   "rows": {"label":"Diagram type","items":["Architecture","Flowchart","State machine","Tree","High-level platform","Data flow","Dependencies","Kanban","Deployment","UML classes","Database schema","Architecture delta","Loop","Exploded assembly","Assurance case"]},
-  "columns": {"label":"Format and operation","code":true,"items":["Mermaid read","Mermaid write","PlantUML read","PlantUML write"],"hints":{"Mermaid read":"Import a `Mermaid` source into ReGen","Mermaid write":"Export one ReGen view to `Mermaid`","PlantUML read":"Import a `PlantUML` source into ReGen","PlantUML write":"Export one ReGen view to `PlantUML`"}},
+  "columns": {"label":"Format and operation","items":["Mermaid read","Mermaid write","PlantUML read","PlantUML write"],"hints":{"Mermaid read":"Import a `Mermaid` source into ReGen","Mermaid write":"Export one ReGen view to `Mermaid`","PlantUML read":"Import a `PlantUML` source into ReGen","PlantUML write":"Export one ReGen view to `PlantUML`"}},
   "legend": [["E","Editable subset"],["T","Topology export only"],["A","Related notation only"],["-","No exchange"]],
   "cells": {
     "Architecture": "EEEE",
@@ -325,7 +327,7 @@ regen diagram --input orders.json --to svg --output vector
 regen diagram --input orders.json --to png --output bitmap
 ```
 
-The default build includes SVG. For PNG use the full build or add `--features diagram-png`. Each `view-N-ID` directory contains `figure.svg` or `figure.png`. Pass `--view ID` to export just one view.
+The default build includes both SVG and PNG (`diagram` and `diagram-png`). Each `view-N-ID` directory contains `figure.svg` or `figure.png`; pass `--view ID` to export one view.
 
 Both images have transparent backgrounds. Use `appearance` to [match the label colors to the page](diagram-styling.md#set-the-appearance-and-colors). For an opaque canvas, [set `background` to `paper`](diagram-styling.md#print-or-export-a-view).
 

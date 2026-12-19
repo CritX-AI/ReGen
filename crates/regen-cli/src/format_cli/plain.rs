@@ -87,8 +87,6 @@ impl Product<'_> {
             },
             ..ctx
         };
-        let _ = regen_formats::source::take_refusal();
-        let _ = regen_formats::source::take_refused_admission();
         let mut completed = false;
         #[cfg(feature = "imports")]
         let interrupt = interrupt::command()?;
@@ -280,8 +278,6 @@ pub(crate) fn refusal(
     limits: &Limits,
     stage: Option<(usize, &Route)>,
 ) -> (Error, Value) {
-    let refusal = regen_formats::source::take_refusal();
-    let admission = regen_formats::source::take_refused_admission();
     let phase = if error.offset.is_some() {
         "input"
     } else {
@@ -306,8 +302,9 @@ pub(crate) fn refusal(
     )
     .in_phase(regen_core::contracts::DiagnosticPhase::Operation);
     if error.disposition == Disposition::LimitExceeded
-        && let Some(prefix) = plain_refusal(limits, &error.message, refusal, admission)
+        && let Some(prefix) = refusal_message(limits, &error)
     {
+        cause.refusal = error.refusal;
         cause.message.insert_str(0, &prefix);
     }
     if let Some((index, route)) = stage {

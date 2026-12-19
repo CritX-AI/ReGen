@@ -12,10 +12,12 @@ regen --version
 `--locked` selects the dependency versions in the package lockfile.
 Without a compiler, [install the full executable with cargo-binstall or run the container](https://regen.critx.ai/guide/start/#install-a-prebuilt-executable).
 
-For ReqIF, Sphinx-Needs and SysML v2, use `cargo install --locked regen-cli --features reqif,rst,sysml-json`.
-For XML trees and XHTML, add `--features xhtml` (or `xml` for XML/JSON only).
-The reader does not fetch or apply a DTD. The
-[ReGen guide](https://regen.critx.ai/guide/start/) has worked conversions and reports.
+The 2.1.1 default installation includes every format profile (JSON, YAML, TOML,
+JSON Lines, CSV, CommonMark, HTML fragments, front matter, XML, XHTML, SQL dumps,
+ReqIF, Sphinx-Needs, and SysML v2 text and API arrays), sites, reports, guides,
+graphs, diagrams with SVG and PNG export, and `regen mcp`. Only `executable` sits
+outside the default build. XML readers never fetch or apply a DTD; see the
+[ReGen guide](https://regen.critx.ai/guide/start/) for worked conversions and reports.
 
 ## Start a local project
 
@@ -94,9 +96,10 @@ Keep exclusive control of the physical root; see the native host capture
 limitations. Symlinks, sources outside the root, unknown or duplicate controls
 and overlapping source and output paths cause rejection before any write.
 
-A `regen.project/2` project can also set `evidence`, `libraries`, `shell` and
-`limits`. Bind an external component library with `--library ui=PATH` and
-override one budget with `--limit KEY=VALUE`.
+A `regen.project/2` project can also set `evidence`, `libraries`, `shell`,
+`limits`, and declarative `steps` (for `gsn` and `diagram` generation before site
+or guide assembly). Bind an external component library with `--library ui=PATH`
+and override one budget with `--limit KEY=VALUE`.
 
 For a guide, name the original JSON files in `resources`. The template reads
 them as `shared.NAME`; an include naming the same file reads the same captured
@@ -179,8 +182,10 @@ regen measure --from json --to toml --input source.json --output measured --inve
 ```
 
 `measure` installs `regen-metrics.json`. Use `convert` to keep the converted
-file or `--evidence complete` to retain the measured stages in a ZIP. Like
-`convert`, `measure` exits 3 on a refused input and installs nothing.
+file or `--evidence complete` to retain the measured stages in a ZIP. On a single
+input, `measure` exits 3 on refusal and installs nothing; with `--cases`, a
+missing case, failed measurement, or unsatisfied `expect` predicate still installs
+the set and member records and exits 4.
 
 Read the result line for counts of values, names and containers carried and
 how many retained their value, class, place, order or spelling. It also reports
@@ -221,9 +226,9 @@ and [Commands, MCP tools and skills](https://regen.critx.ai/guide/agent-interfac
 
 ## Minimal offline command
 
-Install with `--no-default-features` for the minimal JSON tool. This leaves out
-sites, reports, guide tools, YAML, TOML, JSON Lines, the Markdown formats,
-`requirement-set`, `map` and `regen mcp`.
+Install with `--no-default-features` for the minimal JSON tool. This omits
+non-JSON formats, sites, reports, graphs, diagrams, guide tools, `requirement-set`,
+`map`, `evidence-zip`, and `regen mcp`.
 
 To build it offline, run these commands from the workspace root with the pinned
 compiler and locked dependencies already installed:
@@ -240,20 +245,23 @@ only a selected string and writes its exact decoded UTF-8 bytes. `--json` expose
 full native evaluation/installation observations; ordinary output names the
 installed path. Unknown and duplicate arguments reject.
 
-## Select optional commands explicitly
+## Feature flags for custom builds
+
+The default build enables every feature below except `executable`; combine
+`--no-default-features --features ...` when building a smaller binary:
 
 | Feature | Adds |
 | --- | --- |
-| `jsonl`, `yaml`, `toml`, `markdown`, `frontmatter` | Explicit format normalization/conversion routes |
-| `site` | `render` for an ordinary JSON object/template and `site` for explicit page/locale/routing composition |
-| `graph` | Read-only graph presentation over supplied data |
-| `watch` | Explicit document/site source watch using the same native renderers |
-| `watch-http` | Output-only loopback preview; only `preview` implicitly starts a listener |
-| `executable` | Explicit local worker registration/transport commands |
-| `diagram` | `diagram`; also `measure --explore` |
-| `imports` | `requirement-set` and `map` (enabled by default); `reqif`, `rst` and `sysml` add their specification readers |
-| `mcp` | `regen mcp`: the operations of `regen capabilities` as ten MCP tools; in the default build; adds no dependency |
-| `documentation` | `documentation` for prepared native guide assembly and `docs-dev` for original-source development; selects site/HTTP and the separately labelled Markdown adapter |
+| `jsonl`, `yaml`, `toml`, `csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json` | Explicit format normalization and conversion routes (all enabled by default) |
+| `site`, `scss` | `render` for an ordinary JSON object/template, `site` for page/locale/routing composition, and Sass compilation |
+| `graph` | Read-only graph presentation over supplied data (`regen graph`) |
+| `watch`, `watch-http` | Document/site source watch and output-only loopback preview (`preview`, `watch --http`, `inspect`) |
+| `diagram`, `diagram-png` | `regen diagram`, `regen gsn`, `measure --explore`, and PNG export |
+| `imports` | `requirement-set` and `map` (specification and report imports) |
+| `evidence-zip` | Complete run archives (`--evidence complete` and `regen evidence`) |
+| `mcp` | `regen mcp`: the operations of `regen capabilities` as ten MCP tools; adds no dependency |
+| `documentation`, `highlight`, `fonts` | `documentation`, `docs-dev`, syntax highlighting, and bundled machine-text fonts |
+| `executable` | Local executable adapter registration and transport (`executable-*`, `catalog`); outside the default build |
 
 All crate features and what they enable: [Feature sets and builds](https://regen.critx.ai/guide/agent-features/).
 

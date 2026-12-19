@@ -1,0 +1,345 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Opt in on the document or a wrapper. Keep the reader's layout, hit areas,
+   native palette assignments and separate text view. */
+:is([data-diagram-style="cobalt-oxide"], :root[data-identity="regen"]) {
+  /* A custom shell can load this component without the ReGen page theme.
+     Keep its colors local to the instrument, including the detached key. */
+  &:not(:root.cx-brand[data-identity="regen"]) :is(.rgd-slot, .rgd-book, .rgv-workspace,
+    .regen-showcase, .regen-matrix, .rge-exploration) {
+    --cx-code: "Terminess Nerd Font Mono", ui-monospace, monospace;
+    --cx-content: "IBM Plex Sans", system-ui, sans-serif;
+    @media screen and (forced-colors: none) {
+      color-scheme: light dark;
+      --void: light-dark(#f5f7fa, #181c23);
+      --surface: light-dark(#eef2fa, #1e2430);
+      --raised: light-dark(#e6edf9, #242c3c);
+      --ink: light-dark(#181c23, #f5f7fa);
+      --cx-muted-ink: light-dark(#5e6b84, #8c98b1);
+      --line: light-dark(#aec0e3, #42557b);
+      --line-strong: light-dark(#7888a6, #677796);
+      --cobalt: light-dark(#4069b8, #7ca5f4);
+      --oxide: light-dark(#a9513a, #e78f78);
+      --on-bright: light-dark(#f5f7fa, #080b0f);
+      &:is([data-theme="dark"] *, [data-rgd-appearance="dark"] *) { color-scheme: dark; }
+      &:is([data-theme="light"] *, [data-rgd-appearance="light"] *) { color-scheme: light; }
+    }
+  }
+
+  :is(.rgd-slot, .rgd-book, .rgv-workspace, .regen-showcase) {
+    --rgd-name-font: var(--cx-content);
+    --rgd-prose-font: var(--cx-content);
+    --rgd-mono-font: var(--cx-code);
+    --rgd-paper: var(--void);
+    --rgd-paper-2: var(--surface);
+    --rgd-surface: var(--surface);
+    --rgd-ink: var(--ink);
+    --rgd-muted: var(--cx-muted-ink);
+    --rgd-soft: var(--cx-muted-ink);
+    --rgd-rule: var(--line);
+    --rgd-rule-solid: var(--line-strong);
+    --rgd-accent: var(--cobalt);
+    --rgd-accent-tint: var(--raised);
+    --rgd-link: var(--oxide);
+    --rgd-on-accent: var(--on-bright);
+    font-synthesis: none;
+  }
+
+  :is(.regen-showcase, .regen-matrix, .rge-exploration) {
+    font-family: var(--cx-content);
+    color: var(--ink);
+  }
+  .regen-showcase {
+    --rgs-held: var(--cobalt);
+    --rgs-refused: var(--oxide);
+    --rgs-failed: light-dark(#b42318, #ff6b6b);
+    --rgs-caution: var(--oxide);
+    --rgs-unchecked: var(--cx-muted-ink);
+  }
+  .rgx-dialog {
+    --rgx-signal: var(--cobalt);
+    --rgx-warm: var(--oxide);
+  }
+  .regen-matrix {
+    --rgm-blue: var(--cobalt);
+    --rgm-orange: var(--oxide);
+    --rgm-neutral: var(--ink);
+    --rgm-edge: var(--line);
+    --rgm-plane: var(--surface);
+    --rgm-accent: var(--cobalt);
+  }
+  .rge-exploration[class] {
+    --rge-ink: var(--ink);
+    --rge-paper: var(--surface);
+    --rge-muted: var(--cx-muted-ink);
+    --rge-rule: var(--line-strong);
+    --rge-accent: var(--cobalt);
+    --rge-focus: var(--oxide);
+  }
+
+  /* Keep the native label advances and preserve the store outline in both keys. */
+  .rgd-svg .rgd-name { font: 600 12px var(--cx-content); letter-spacing: 0; }
+  .rgd-svg .rgd-group { font: 600 14px var(--cx-content); letter-spacing: 0; fill: var(--rgd-accent); }
+  .rgd-svg :is(.rgd-technical, .rgd-label) { font: 400 11px var(--cx-code); letter-spacing: 0; }
+  .rgd-svg rect:is(.rgd-box:not(.rgd-store, .rgd-gsn), .rgd-zone, .rgd-surface, .rgd-terminal, .rgd-label-mask) { rx: 0; ry: 0; }
+  .rgd-svg rect.rgd-store { rx: 4px; ry: 4px; }
+  /* Keep arrowheads legible where SVG markers cannot inherit the edge stroke. */
+  @supports not (fill: context-stroke) {
+    .rgd-svg marker [stroke="context-stroke"] { stroke: var(--rgd-muted); }
+    .rgd-svg marker [fill="context-stroke"] { fill: var(--rgd-muted); }
+  }
+  .rgd-role-key svg[data-outline="round"] { border-radius: 4px; }
+  .rgd-role-key svg:not([data-outline="round"]), .rgd-color-sample { border-radius: 0; }
+
+  .rgd-book .rgd-frame > .rgd-location :is(.rgd-title, .rgd-view-picker > summary),
+  .rgd-focus-cue .rgd-focus-heading > strong, .rgd-map .rgd-map-bar strong {
+    font: 600 1rem/1.25 var(--cx-content);
+    letter-spacing: 0;
+    border-radius: 0;
+  }
+  /* Two lines fit in the title slot without moving the view picker. */
+  @container rgd-slot (max-width: 35rem) {
+    .rgd-location .rgd-title-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      font: 600 .875rem/1.15rem var(--cx-content);
+    }
+  }
+  .rgd-role-key, .rgd-color-key, .rgd-book .rgd-color-key > summary,
+  .rgd-case-outline .rgd-case-meta strong, .rgd-case-key [data-rgd-paint] span, .rgd-tool-tip {
+    font: 400 .875rem/1.25rem var(--cx-content);
+    letter-spacing: 0;
+  }
+  .rgd-case-outline .rgd-case-meta strong { font-weight: 600; }
+  .rgv-tools output {
+    font: 500 .875rem/1.25rem var(--cx-content);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rgd-book > .rgd-frame, .rgv-workspace, .rgd-scroll, .rgv-minimap,
+  .rgv-workspace[data-rgv-dock-x] > .rgv-context-row,
+  .rgd-book :is(.rgd-focus-cue li, .rgd-focus-next a, .rgd-about-key, .rgd-key-panel,
+    .rgd-about-panel, .rgd-tool-tip, .rgd-case-meta strong, .rgd-case-meta b,
+    .rgd-case-key button, .rgd-case-key b, .rgd-case-key span, .rgd-case-branches button,
+    .rgd-map button, .rgd-map input, .rgd-map select, .rgd-map-up, .rgv-options select) {
+    border-radius: 0;
+  }
+  .rgd-book .rgd-frame > .rgd-location :is(.rgd-up, .rgd-key, .rg-full-control, .rgd-case-modes > button),
+  .rgd-book .rgv-workspace[data-rgv-frame] > .rg-full-control,
+  .rgd-book .rgv-workspace[data-rgv-frame] > .rgd-more > summary,
+  .rgv-workspace .rgv-tools :is(button, select, .rgv-icon, .rgd-about),
+  .rgd-focus-actions button, .rgd-source-records > button, .rgd-case-branches > button,
+  .rgd-map-bar select, .rgd-map-find input, .rgd-map-bar .rgd-map-up, .rgv-minimap {
+    border: 1px solid var(--rgd-rule-solid);
+    border-radius: 0;
+    &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) { border-color: var(--rgd-accent); }
+  }
+
+  /* Keep tabular counts in prose and reserve monospace for pointers, digests and code. */
+  .rgx-share {
+    font: 500 12px/1.35 var(--cx-content);
+    font-variant-numeric: tabular-nums;
+  }
+  .rgx-stage .fc-tile, .rgs-parts td { font-variant-numeric: tabular-nums; }
+  .rgs-parts td:first-child, .rgs-digest, .rgs-record pre, .rgs-record code,
+  .regen-matrix code { font-family: var(--cx-code); }
+  .rgs-count, .rgs-legend, .rgx-dialog :is(.rgx-bar button, .rgx-badge, .rgx-chip, select),
+  .rgm-scroll :is([scope="rowgroup"], [scope="colgroup"]) { font-size: .875rem; }
+  .rgs-result-title, .rgm-key, .rgm-tip strong { font-size: 1rem; }
+  .rge-exploration [data-rge-heading] { font-family: var(--cx-content); }
+
+  .rgs-flow, .rgs-frame:not(.rgs-over *), .rgs-over, .rgs-sheet, .rgm-scroll, .rgm-tip {
+    border: 1px solid var(--line-strong);
+    border-radius: 0;
+  }
+  .rgs-result, .rgs-record pre, .regen-showcase button, .rg-full-control,
+  .regen-showcase .rgx-dialog button,
+  .rgx-dialog, .rgx-card, .rgx-metric-tip, .rgx-meter, .rgx-cluster, .rgx-text-cluster,
+  .rgx-dialog :is(select, input), .rge-exploration :is(button, select, .rge-anchor) {
+    border-radius: 0;
+  }
+  .rgs-chip rect, .rgs-model > rect, .rgs-row, .rgs-pill, .rgs-verb > rect:first-child,
+  .rgs-bar, .rgs-bar-part, .rgs-meter rect, .rgx-board rect.rgx-shape { rx: 0; ry: 0; }
+
+  @media screen and (forced-colors: none) {
+    .rgd-book, .rgv-workspace, .regen-showcase {
+      --rgd-stripe: linear-gradient(90deg, var(--cobalt), var(--line-strong) 50%, var(--oxide));
+    }
+    .rgd-book > .rgd-frame, .rgv-workspace:not(.rgd-frame *) {
+      border: 1px solid var(--line-strong);
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        height: 2px;
+        z-index: 1;
+        pointer-events: none;
+        background: var(--rgd-stripe);
+      }
+    }
+    .rgd-scroll:not(.rgv-viewport) { border: 1px solid var(--line); }
+    .rgv-viewport, .rgd-scroll, .rgs-flow, .rgx-stage, .rgx-board-scroll {
+      --rgd-blue-pool: light-dark(color-mix(in srgb, var(--cobalt) 4%, transparent), color-mix(in srgb, var(--cobalt) 7%, transparent));
+      --rgd-orange-pool: light-dark(color-mix(in srgb, var(--oxide) 4%, transparent), color-mix(in srgb, var(--oxide) 6%, transparent));
+      --rgd-canvas:
+        radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--cobalt) 15%, transparent) 1px, transparent 0) 0 0 / 20px 20px,
+        radial-gradient(ellipse at top left, var(--rgd-blue-pool), transparent 55%),
+        radial-gradient(ellipse at bottom right, var(--rgd-orange-pool), transparent 55%) var(--void);
+      background: var(--rgd-canvas);
+    }
+    /* A background layer stays at the frame edge while the drawing scrolls. */
+    .rgs-flow, .rgs-over, .rgs-sheet {
+      background: var(--rgd-stripe) top / 100% 2px no-repeat, var(--rgd-canvas, var(--void));
+    }
+    .rgs-chip rect, .rgs-model > rect, .rgs-row {
+      fill: var(--surface);
+      stroke: var(--rgs-outline, var(--line-strong));
+    }
+    .regen-showcase .rgs-pill, .regen-showcase .rgs-verb > rect:first-child {
+      fill: var(--void);
+      stroke: var(--rgs-outline, var(--line-strong));
+    }
+    /* Recede in muted ink. Fading the whole group also dims its outcome icon. */
+    .regen-showcase[data-rgs-focused] :is(.rgs-chip, .rgs-edge):not([data-rgs-lit]),
+    .rgs-level[data-rgs-picked] .rgs-rule:not([aria-current]) {
+      opacity: 1;
+      --rgs-ink: var(--cx-muted-ink);
+    }
+    :is(.rgs-chip, .rgs-edge, .rgs-rule):is(:hover, :focus-visible) { --rgs-outline: var(--cobalt); }
+    :is(.rgs-chip, .rgs-edge, .rgs-rule)[aria-current] { --rgs-outline: var(--oxide); }
+    .rgs-result[aria-current] .rgs-result-title { text-decoration-color: var(--oxide); }
+
+    /* The explorer loads its own sheet when a showcase has a coverage scene.
+       Keep the drawing's hit areas and the tab list's selection rule intact. */
+    .regen-showcase .rgs-switch button, .rgx-dialog .rgx-bar button:not([role="tab"]),
+    .rgx-dialog :is(.rgx-badge, .rgx-chip, select, input:not([type="range"])),
+    .rgx-card, .rge-exploration .rg-full-control {
+      border: 1px solid var(--line-strong);
+    }
+    .regen-showcase button:not(.rgs-result), .rgx-dialog :is(input, select), .rge-exploration select {
+      &:is(:hover, :focus-visible):not(:disabled) { border-color: var(--cobalt); }
+    }
+    .regen-showcase :is(.rgs-switch, .rgx-dialog) button[aria-pressed="true"] {
+      border-color: var(--oxide);
+      box-shadow: inset 0 0 0 1px var(--oxide);
+    }
+    .rgx-card:has(.rgx-verb:is(:hover, :focus-visible)) { border-color: var(--cobalt); }
+    .rgx-meter > span { background: var(--rgx-signal); }
+
+    .rgm-scroll tbody tr:is(:hover, :focus-within) > :not([scope="rowgroup"]) { background: var(--raised); }
+    .rgm-scroll td:is(:hover, [data-detail], :focus-visible) {
+      outline: 2px solid var(--oxide);
+      outline-offset: -2px;
+    }
+
+    /* Leave ::after for the reader's keyboard focus ring. */
+    .rgv-pane::before {
+      content: "";
+      position: absolute;
+      inset: 6px;
+      z-index: 1;
+      pointer-events: none;
+      --tick: linear-gradient(var(--line-strong) 0 0);
+      background:
+        var(--tick) top left, var(--tick) top right, var(--tick) bottom left, var(--tick) bottom right,
+        var(--tick) top left, var(--tick) top right, var(--tick) bottom left, var(--tick) bottom right;
+      background-size: 8px 1px, 8px 1px, 8px 1px, 8px 1px, 1px 8px, 1px 8px, 1px 8px, 1px 8px;
+      background-repeat: no-repeat;
+    }
+    .rgv-minimap { background: var(--void); }
+    .rgv-minimap .rgv-map-frame { stroke: var(--cobalt); fill: var(--cobalt); }
+    .rgv-minimap .rgv-map-routes line { stroke: var(--oxide); }
+
+    /* Lift the computed outline against the tinted canvas without replacing
+       a node's assigned hue or the corresponding swatch. */
+    [data-rgd-paint] { --rgd-signal-stroke: color-mix(in srgb, var(--rgd-paint-stroke) 85%, var(--ink)); }
+    .rgd-svg [data-node][data-rgd-paint]:not([data-selected]) :is([data-role="bounds"], [data-role="silhouette"]),
+    .rgd-svg [data-edge][data-rgd-paint]:not([data-selected]),
+    .rgd-svg [data-edge][data-rgd-paint]:not([data-selected]) path,
+    .rgd-role-key svg { stroke: var(--rgd-signal-stroke); }
+    .rgd-role-key svg { border-color: var(--rgd-signal-stroke); }
+    .rgd-color-sample { background: var(--rgd-signal-stroke); }
+    .rgd-svg [data-edge-label][data-rgd-paint] text { fill: var(--rgd-signal-stroke); }
+    /* The reader increases stroke width on hover and selection. Case nodes
+       keep the stroke assigned to their GSN kind. */
+    .rgd-svg:not(.rgd-case-frame *) {
+      --rgd-selected-stroke: var(--oxide);
+      [data-node]:hover:not([data-selected]) :is([data-role="bounds"], [data-role="silhouette"]) {
+        stroke: var(--cobalt);
+      }
+    }
+  }
+
+  @media print, (forced-colors: active) {
+    .rgd-frame::before, .rgv-workspace::before, .rgv-pane::before,
+    .rgv-viewport, .rgd-scroll { background-image: none; }
+  }
+
+  @media print {
+    :is(.regen-showcase, .regen-matrix, .rge-exploration) {
+      color-scheme: light;
+      --void: #fff; --surface: #fff; --raised: #fff;
+      --ink: #111; --cx-muted-ink: #333;
+      --line: #999; --line-strong: #666;
+      --cobalt: #1d4b9e; --oxide: #8f3d27; --on-bright: #fff;
+      background: var(--void);
+    }
+    :is(.rgd-slot, .rgd-book, .rgv-workspace) {
+      color-scheme: light;
+      --rgd-paper: #fff;
+      --rgd-paper-2: #f5f7fa;
+      --rgd-surface: #f5f7fa;
+      --rgd-ink: #111;
+      --rgd-muted: #333;
+      --rgd-soft: #444;
+      --rgd-rule: #999;
+      --rgd-rule-solid: #666;
+      --rgd-accent: #1d4b9e;
+      --rgd-accent-tint: #eef2fa;
+      --rgd-link: #8f3d27;
+      --rgd-on-accent: #fff;
+    }
+  }
+
+  @media (forced-colors: active) {
+    :is(.regen-showcase, .regen-matrix, .rge-exploration) {
+      --void: Canvas; --surface: Canvas; --raised: Canvas;
+      --ink: CanvasText; --cx-muted-ink: CanvasText;
+      --line: CanvasText; --line-strong: ButtonText;
+      --cobalt: Highlight; --oxide: LinkText; --on-bright: HighlightText;
+      background: Canvas;
+    }
+    .regen-showcase { --rgs-failed: CanvasText; }
+    .rge-exploration[class] { --rge-accent: LinkText; --rge-focus: Highlight; }
+    .rgm-scroll td:is(:hover, [data-detail], :focus-visible),
+    .regen-showcase :focus-visible { outline-color: Highlight; }
+    .regen-showcase .rgx-dialog button[aria-pressed="true"] { border-color: Highlight; }
+    :is(.rgd-slot, .rgd-book, .rgv-workspace) {
+      --rgd-paper: Canvas;
+      --rgd-paper-2: Canvas;
+      --rgd-surface: Canvas;
+      --rgd-ink: CanvasText;
+      --rgd-muted: CanvasText;
+      --rgd-soft: CanvasText;
+      --rgd-rule: CanvasText;
+      --rgd-rule-solid: ButtonText;
+      --rgd-accent: Highlight;
+      --rgd-accent-tint: Canvas;
+      --rgd-link: LinkText;
+      --rgd-on-accent: HighlightText;
+    }
+    /* Override the per-book palette, including explicit dark theme rules. */
+    [data-rgd-paint] {
+      --rgd-paint-fill: Canvas !important;
+      --rgd-paint-stroke: CanvasText !important;
+      --rgd-paint-text: CanvasText !important;
+      --rgd-paint-label: CanvasText !important;
+    }
+    .rgd-frame, .rgd-location, .rgv-workspace, .rgv-tools, .rgd-scroll { border-color: CanvasText; }
+    .rgd-book :focus-visible, .rgv-workspace :focus-visible,
+    .rgd-case-outline [data-case-match] .rgd-case-row { outline-color: Highlight; }
+  }
+}
