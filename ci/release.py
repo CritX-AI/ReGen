@@ -190,7 +190,8 @@ def fork_changes(root, crates, version, work, cargo=None):
     tags = release_tags(root, version)
     carried = {tag: released_forks(root, tag) for tag in tags}
     rows = []
-    for crate in (c for c in crates if c.vendor):
+    forks = [c for c in crates if c.vendor]
+    for crate in forks:
         now = None
         releases, differing = [], []
         for tag in tags:
@@ -205,6 +206,18 @@ def fork_changes(root, crates, version, work, cargo=None):
                                          stdout=subprocess.PIPE, stdin=subprocess.DEVNULL).stdout
                 with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
                     tar.extractall(tree, filter='data')
+                # The archive omits the original workspace's vendor exclusions.
+                (tree / 'Cargo.toml').write_text('[workspace]\nexclude = ["vendor"]\n')
+                # Cargo continues past excluded paths. Give standalone forks a local workspace.
+                vendor = tree / 'vendor'
+                members = []
+                for fork in forks:
+                    old, path = carried[tag].get(fork.name, (None, None))
+                    if old == fork.version and 'workspace' not in manifest(tree / path):
+                        members.append((tree / path).relative_to(vendor).as_posix())
+                if members:
+                    with (vendor / 'Cargo.toml').open('x') as out:
+                        out.write(f'[workspace]\nresolver = "3"\nmembers = {json.dumps(members)}\n')
             if now is None:
                 now = packaged(crate.path, work, f'{crate.name}-now', cargo)
             if packaged(tree / directory, work, f'{crate.name}-{tag}', cargo) != now:

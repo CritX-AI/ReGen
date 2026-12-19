@@ -91,7 +91,7 @@ class Plan(unittest.TestCase):
             release.shutil.rmtree(root)
         (root / 'src').mkdir(parents=True)
         (root / 'Cargo.toml').write_text(f'[package]\nname="regen-vendor-fork"\nversion="{version}"\nedition="2021"\n'
-                                         'include=["src", "Cargo.toml"]\n[workspace]\n')
+                                         'include=["src", "Cargo.toml"]\n')
         (root / 'src/lib.rs').write_text(code)
         (root / 'NOTES.md').write_text(notes)
         if extra:
@@ -113,8 +113,16 @@ class Plan(unittest.TestCase):
         self.released = []
         self.git('init', '-q')
         (self.tmp / '.gitignore').write_text('.work/\n')
-        self.fork('vendor/x/fork', '1.0.0-regen.1', 'pub fn one() {}\n')
+        crate = self.fork('vendor/x/fork', '1.0.0-regen.1', 'pub fn one() {}\n')
         self.release('1.0.0')
+        return crate
+
+    def test_released_fork_inside_workspace_output(self):
+        (self.tmp / 'Cargo.toml').write_text('[workspace]\nexclude = ["vendor/x"]\n')
+        crate = self.history()
+        work = self.tmp / 'crate-archives/evidence'
+        _, rows = release.check_forks(self.tmp, [crate], '1.0.1', work)
+        self.assertEqual(rows, [(crate, ['v1.0.0'], [])])
 
     def test_a_released_fork_version_keeps_its_packaged_files(self):
         self.history()

@@ -108,6 +108,7 @@ class CrateSeal(unittest.TestCase):
         self.refused('offline registry inputs differ from the cited fetch')
 
     def test_failed_install_keeps_every_archive_private(self):
+        self.output = self.root / 'crate-archives'
         with self.assertRaises(subprocess.CalledProcessError) as error:
             release_seal.seal(self.root, support.VERSION, self.output, True, self.prior)
         self.assertEqual(error.exception.returncode, 29)
@@ -123,7 +124,9 @@ class CrateSeal(unittest.TestCase):
         self.assertEqual(list(self.output.glob('*.crate')), [])
 
     def test_private_settings_apply_to_every_command_including_fork_checks(self):
+        self.output = self.root / 'crate-archives'
         receipt = self.seal()
+        self.assertEqual(release.manifest(self.output / 'evidence')['workspace']['exclude'], ['released', 'cargo-home'])
         self.assertEqual(receipt['sealed'], {name: support.sha256(data) for name, data in self.files.items()})
         for name, data in self.files.items():
             self.assertEqual((self.output / name).read_bytes(), data)
