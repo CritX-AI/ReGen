@@ -552,7 +552,7 @@ jobs:
           with open(sys.argv[1], encoding="utf-8") as f:
               suites = json.load(f)["rust-suites"]
           required = {f"regen-formats::{name}" for name in "csv reqif xml xml_profiles report_map_junit rst rst_needs needs_json needs_config id_pattern sysml sysml_json requirements requirements_view requirements_contracts".split()}
-          required.update(("regen-formats", "regen-cli::mcp", "regen-cli::mcp_parity", "regen-cli::requirements_cases", "regen-cli::measure", "regen-render::html_conversion", "regen-render::upstream_commonmark"))
+          required.update(("regen-formats", "regen-cli::bin/regen", "regen-cli::mcp", "regen-cli::mcp_parity", "regen-cli::requirements_cases", "regen-cli::measure", "regen-render::html_conversion", "regen-render::upstream_commonmark"))
           runnable = {name for name, s in suites.items() if any(not t["ignored"] for t in s["testcases"].values())}
           if missing := sorted(required - runnable):
               sys.exit(f"No runnable test for {', '.join(missing)}")
@@ -562,8 +562,9 @@ jobs:
               "regen-formats::requirements": ("the_tables_of_this_build_are_their_twins",),
               "regen-formats::requirements_view": ("a_view_outside_its_model_or_ambiguous_in_its_addresses_is_refused",),
               "regen-formats::requirements_contracts": ("models_are_closed_data_and_equal_the_compiled_kinds",),
-              "regen-cli::mcp": ("served::junit_example_matches_cli_and_mcp",),
-              "regen-cli::mcp_parity": ("document_profiles_match_on_both_transports", "every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does"),
+              "regen-cli::bin/regen": ("testing::mcp::served::junit_example_matches_cli_and_mcp", "testing::mcp_parity::document_profiles_match_on_both_transports", "testing::mcp_parity::every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does"),
+              "regen-cli::mcp": ("invalid_server_options_do_not_start_stdio",),
+              "regen-cli::mcp_parity": ("malformed_source_on_both_stdio_transports",),
               "regen-cli::measure": ("xml_tables_agree_with_measured_values_and_inversion", "xml_comment_links_its_source_bytes_to_the_exchange_string", "sysml_json_tables_agree_with_the_project_conversions", "rules_and_model_print_what_this_build_declares"),
           }.items():
               tests = [name for name, case in suites[suite]["testcases"].items() if not case["ignored"]]
