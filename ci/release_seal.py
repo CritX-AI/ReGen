@@ -65,6 +65,8 @@ def seal(root, version, output, install, offline_from=None):
     work = output / 'evidence'
     home, overlay = work / 'cargo-home', work / 'overlay'
     home.mkdir(parents=True)
+    # Keep extracted packages independent when the seal sits inside the source workspace.
+    (work / 'Cargo.toml').write_text('[workspace]\nexclude = ["released", "cargo-home"]\n')
     overlay.mkdir()
     target, pending = work / 'target', work / 'checked'
     pending.mkdir()
@@ -74,7 +76,7 @@ def seal(root, version, output, install, offline_from=None):
     env = {k: os.environ[k] for k in ('PATH', 'TMPDIR', 'SYSTEMROOT', 'TEMP', 'TMP') if k in os.environ}
     env.update(HOME=str(work), CARGO_HOME=str(home), RUSTUP_TOOLCHAIN=pin,
                RUSTUP_HOME=os.environ.get('RUSTUP_HOME', str(Path.home() / '.rustup')))
-    settings_file = work / 'cargo.toml'
+    settings_file = work / 'cargo-config.toml'
     build = {'target-dir': str(target), 'build-dir': str(work / 'build'),
              'rustc-wrapper': '', 'rustc-workspace-wrapper': ''}
     registry = {'protocol': 'sparse', 'index': 'sparse+https://index.crates.io/'}
