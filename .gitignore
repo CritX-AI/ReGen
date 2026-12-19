@@ -31,3 +31,5 @@ node_modules/
 **/.regen-stage-*/
 **/.regen-old-*/
 **/.regen-recovery-*.json
+/public/
+/.regen/

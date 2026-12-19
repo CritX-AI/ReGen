@@ -1040,7 +1040,7 @@ fn what_the_example_projects_need() {
         "",
         r#"{"item":"R1"}"#,
     );
-    let loss = br#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"refuse","computed":"refuse"}"#;
+    let loss = br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"refuse"}"#;
     let excluded = Sysml::from_json(
         foreign.as_bytes(),
         &Context {

@@ -64,19 +64,19 @@ pub(crate) struct Retention {
 /// A fixed range of native invocation observations. Later registry calls cannot
 /// change its membership; taking registry observations moves custody, not bytes.
 #[derive(Clone, Default)]
-pub struct ProviderDiagnostics {
-    retention: Option<Rc<RefCell<Retention>>>,
+pub struct ProviderDiagnostics(Option<Rc<Snapshot>>);
+
+struct Snapshot {
+    retention: Rc<RefCell<Retention>>,
     range: Range<usize>,
 }
 impl From<ProviderDiagnosticObservation> for ProviderDiagnostics {
     fn from(observation: ProviderDiagnosticObservation) -> Self {
-        Self {
-            retention: Some(Rc::new(RefCell::new(Retention {
-                records: vec![observation],
-                ..Retention::default()
-            }))),
-            range: 0..1,
-        }
+        let retention = Rc::new(RefCell::new(Retention {
+            records: vec![observation],
+            ..Retention::default()
+        }));
+        snapshot(&retention, 0)
     }
 }
 impl ProviderDiagnostics {
@@ -84,13 +84,19 @@ impl ProviderDiagnostics {
         &self,
         use_records: impl FnOnce(&[ProviderDiagnosticObservation]) -> T,
     ) -> T {
-        match &self.retention {
-            Some(retention) => use_records(&retention.borrow().records[self.range.clone()]),
+        match &self.0 {
+            Some(snapshot) => {
+                // Retention only appends, so both offsets captured by snapshot remain valid.
+                let retention = snapshot.retention.borrow();
+                let (prefix, _) = retention.records.split_at(snapshot.range.end);
+                let (_, records) = prefix.split_at(snapshot.range.start);
+                use_records(records)
+            }
             None => use_records(&[]),
         }
     }
     pub fn is_empty(&self) -> bool {
-        self.range.is_empty()
+        self.0.is_none()
     }
     pub fn report_json(&self, maximum: u64) -> Result<Vec<u8>> {
         bounded_json(self, maximum)
@@ -109,10 +115,7 @@ impl Serialize for ProviderDiagnostics {
 impl ProviderRegistry<'_> {
     /// Inspect unconsumed diagnostic/failure observations, not silent success telemetry.
     pub fn provider_diagnostics(&self) -> ProviderDiagnostics {
-        ProviderDiagnostics {
-            retention: Some(self.diagnostics.borrow().clone()),
-            range: 0..self.diagnostics.borrow().borrow().records.len(),
-        }
+        snapshot(&self.diagnostics.borrow(), 0)
     }
     /// Move all unconsumed observations out of the registry. A caller retaining
     /// the returned handle owns that storage; future invocations use a new pool.
@@ -125,10 +128,14 @@ impl ProviderRegistry<'_> {
 }
 
 pub(crate) fn snapshot(retention: &Rc<RefCell<Retention>>, start: usize) -> ProviderDiagnostics {
-    ProviderDiagnostics {
-        retention: Some(retention.clone()),
-        range: start..retention.borrow().records.len(),
+    let range = start..len(retention);
+    if range.is_empty() {
+        return ProviderDiagnostics::default();
     }
+    ProviderDiagnostics(Some(Rc::new(Snapshot {
+        retention: retention.clone(),
+        range,
+    })))
 }
 pub(crate) fn len(retention: &Rc<RefCell<Retention>>) -> usize {
     retention.borrow().records.len()

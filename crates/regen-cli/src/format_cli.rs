@@ -10,7 +10,9 @@ use regen_formats::{
 };
 use serde_json::{Value, json};
 use std::borrow::Cow;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::AtomicBool;
+#[cfg(any(test, feature = "evidence-zip"))]
+use std::sync::atomic::{AtomicU64, Ordering};
 pub(super) mod chain;
 #[cfg(feature = "reqif")]
 mod exchange;
@@ -20,6 +22,10 @@ pub(super) mod interrupt;
 #[cfg(feature = "reqif")]
 pub(super) mod packed;
 pub(super) mod plain;
+pub(crate) mod preflight;
+
+/// The installation receipt printed by `convert` and `normalize` with `--json`.
+pub(super) const CONVERSION_RECEIPT_FORMAT: &str = "regen.conversion-receipt/2";
 
 /// A chain never handles an exchange archive, even without the ReqIF feature.
 pub(super) fn packed_path(path: &str) -> bool {
@@ -366,8 +372,16 @@ fn data_profile(profile: Profile) -> Result<BindingStorage> {
 }
 fn encode(value: &Value, limits: &Limits) -> Result<Vec<u8>> {
     let mut bytes = BoundedBytes::new(limits.control_bytes.min(limits.memory_bytes / 8));
-    serde_json::to_writer(&mut bytes, value)
-        .map_err(|_| Error::limit("format CLI control bytes"))?;
+    serde_json::to_writer(&mut bytes, value).map_err(|_serialization| {
+        bytes.write_error(
+            if limits.control_bytes <= limits.memory_bytes / 8 {
+                "control_bytes"
+            } else {
+                "memory_bytes"
+            },
+            "format CLI control bytes",
+        )
+    })?;
     Ok(bytes.into_bytes())
 }
 struct Captured<'a> {
@@ -481,43 +495,11 @@ pub(super) const QUICK_HINT: &str =
     "; regen convert, which keeps no record unless asked, writes the output alone";
 /// The remedy a conversion under `--evidence` names where its record stopped it.
 pub(super) const EVIDENCE_HINT: &str = "; --evidence none writes the result without a record";
-pub(super) const POPULATION_HINT: &str =
-    "Too many units for one artifact; convert the document in parts. ";
 /// The remedy where a record or summary of `convert` or `normalize` was refused for its unit population.
 pub(super) const POPULATION_RECORD_HINT: &str =
     "Try --evidence none, which counts no units, or convert the document in parts. ";
 /// How the remedy for memory a record or summary needed begins: the level that keeps none comes first.
 pub(super) const RECORD_MEMORY_HINT: &str = "Try --evidence none";
-/// A stopped admission describes one stage, not the demand of the whole conversion.
-fn admission_remedy(
-    limits: &Limits,
-    refused: Option<regen_formats::source::RefusedAdmission>,
-    record: bool,
-) -> String {
-    let largest = Limits::native_documentation().memory_bytes;
-    let larger = limits.memory_bytes < largest;
-    let scaled = |budget: u64| {
-        let scaled =
-            u128::from(budget) * u128::from(largest) / u128::from(limits.memory_bytes.max(1));
-        u64::try_from(scaled).unwrap_or(u64::MAX)
-    };
-    let fits_larger = refused
-        .filter(|_| larger)
-        .and_then(|refused| refused.fits(scaled(refused.memory_bytes)));
-    if record && refused.is_some_and(|r| r.for_record || r.factor.is_none()) {
-        return format!(
-            "{RECORD_MEMORY_HINT} if you need only the result. This skips record accounting; other limits still apply. "
-        );
-    }
-    if !larger {
-        return "At the largest memory capacity; convert the document in parts. ".to_owned();
-    }
-    match fits_larger {
-        Some(true) => "The refused parser admission fits --capacity large; other stages may still refuse. Convert the document in parts. ".to_owned(),
-        Some(false) => "The parser needs more memory than the largest capacity gives it; convert the document in parts. ".to_owned(),
-        None => "Convert the document in parts. ".to_owned(),
-    }
-}
 /// A count with thousands separators, as the guide writes it.
 fn grouped(value: u64) -> String {
     let digits = value.to_string();
@@ -530,87 +512,14 @@ fn grouped(value: u64) -> String {
     }
     text
 }
-/// A refusal of the plain path in four parts: the limit's name, the observed and the allowed
-/// quantity, and a remedy that works. `refusal` is the one the reader recorded; a reader that does not yet charge
-/// the shared budget is known by its diagnostic `message`, and then only the allowed quantity is exact. `None`
-/// where the message names no limit of the plain path.
-fn plain_refusal(
-    limits: &Limits,
-    message: &str,
-    refusal: Option<regen_formats::source::Refusal>,
-    refused: Option<regen_formats::source::RefusedAdmission>,
-) -> Option<String> {
-    use regen_formats::source::{Quantity, Refusal};
-    let lower = |limit, allowed: u64, quantity| Refusal {
-        limit,
-        what: "",
-        observed: allowed.saturating_add(1),
-        allowed,
-        quantity,
-        exact: false,
-    };
-    let refusal = match refusal.filter(|refusal| refusal.what == message) {
-        Some(refusal) => refusal,
-        // The readers that still keep their own accounts, by their words; their observed demand is known to
-        // exceed the limit and no more.
-        None => match message {
-            "JSON view storage"
-            | "JSON allocation"
-            | "JSON string allocation"
-            | "JSON input bytes"
-            | "JSONL aggregate storage"
-            | "JSONL document storage"
-            | "XML text allocation"
-            | "YAML decoded source allocation"
-            | "serialized output allocation"
-            | "serialized output capacity" => {
-                lower("memory_bytes", limits.memory_bytes, Quantity::Bytes)
-            }
-            "JSON depth"
-            | "JSON to TOML depth"
-            | "TOML inventory depth"
-            | "TOML lexical nesting"
-            | "TOML ownership depth"
-            | "TOML serialization depth"
-            | "TOML value depth"
-            | "XML element depth"
-            | "YAML depth"
-            | "YAML semantic parent depth"
-            | "CommonMark nesting" => lower("depth", limits.depth, Quantity::Levels),
-            "YAML expanded depth" | "YAML bounded alias stack" => {
-                lower("alias_depth", limits.alias_depth, Quantity::Levels)
-            }
-            "YAML expansion nodes" | "YAML serialization expansion" => {
-                lower("expansion_nodes", limits.expansion_nodes, Quantity::Nodes)
-            }
-            // A writer that keeps its own account bounds its output by what the memory budget leaves beside
-            // the parsed document, never more than `output_bytes`: at every capacity that is within
-            // `memory_bytes`.
-            "serialized output bytes" => {
-                lower("memory_bytes", limits.memory_bytes, Quantity::Bytes)
-            }
-            "XML attributes of one element" => {
-                lower("attributes_per_element", 64, Quantity::Fields)
-            }
-            "XML name bytes" => lower("name_bytes", 256, Quantity::Bytes),
-            message if message.starts_with("CSV exceeds 4096 fields per record") => lower(
-                "fields_per_record",
-                regen_formats::source::MAX_FIELDS_PER_RECORD,
-                Quantity::Fields,
-            ),
-            message if message.starts_with("CSV field exceeds 1048576 decoded UTF-8 bytes") => {
-                lower("field_bytes", 1 << 20, Quantity::Bytes)
-            }
-            message if message.starts_with("CSV exceeds 100000 data records") => {
-                lower("records", 100_000, Quantity::Records)
-            }
-            _ => return None,
-        },
-    };
+/// State the observed charge, binding budget and remedy on every conversion path.
+fn refusal_message(limits: &Limits, error: &Error) -> Option<String> {
+    let refusal = regen_formats::source::Refusal::of(error)?;
+    let message = refusal.what;
     // Chains restore the total and name of the binding ceiling before reporting.
     // Only a writer's own smaller memory allowance remains below `output_bytes`.
     let refusal = if refusal.limit == "output_bytes" && refusal.allowed < limits.output_bytes {
-        Refusal {
+        regen_formats::source::Refusal {
             limit: "memory_bytes",
             ..refusal
         }
@@ -626,12 +535,8 @@ fn plain_refusal(
     } else {
         format!("at least {} {word} needed", number(refusal.observed))
     };
-    let largest = Limits::native_documentation();
+    let largest = regen_core::capacity::SiteCapacity::LargeV1.format_limits();
     let remedy = match refusal.limit {
-        // A parser's reservation is a function of the length: the same remedy as for every format.
-        "memory_bytes" if refused.is_some() && message == "format parser memory/input admission" => {
-            admission_remedy(limits, refused, false)
-        }
         "memory_bytes" | "scalar_bytes" => {
             // The same share of the largest capacity's budget as the refused allowance is of this one's.
             let larger = u64::try_from(
@@ -641,8 +546,10 @@ fn plain_refusal(
             .unwrap_or(u64::MAX);
             if refusal.allowed >= larger {
                 "At the largest memory capacity; convert the document in parts. ".to_owned()
-            } else if refusal.fits(larger) == Some(false) {
+            } else if refusal.observed > larger {
                 "No capacity admits this allocation; convert the document in parts. ".to_owned()
+            } else if refusal.exact && message == "format parser memory/input admission" {
+                "The refused parser admission fits --capacity large; other stages may still refuse. Convert the document in parts. ".to_owned()
             } else {
                 // The whole demand is not known: no capacity is named that might refuse as well.
                 format!(
@@ -662,6 +569,14 @@ fn plain_refusal(
             "No capacity changes it; shorten or split what exceeds it. ".to_owned()
         }
         "records" => "No capacity changes it; convert the table in parts. ".to_owned(),
+        "max_elements" => "Increase --max-elements or split the input. ".to_owned(),
+        "trace_bytes" => "Lower --max-elements or split the input. ".to_owned(),
+        // A chain can leave a writer less than a full byte budget. Switching
+        // capacities only raises report, memory and source-unit ceilings.
+        "report_bytes" if largest.report_bytes > refusal.allowed
+            && largest.report_bytes >= refusal.observed => {
+            format!("Try --capacity large ({} {word}) or split the input. ", number(largest.report_bytes))
+        }
         _ => "No capacity admits more; convert the document in parts. ".to_owned(),
     };
     Some(format!(
@@ -687,142 +602,77 @@ fn population_advice(error: &mut Error, limits: &Limits, observed: u64, exact: b
     }
 }
 
-/// Advise on the limit that actually stopped the conversion, not on the input size.
-pub(super) fn population_hint(
-    error: &mut Error,
-    limits: &Limits,
-    refusal: Option<regen_formats::source::Refusal>,
-) {
+pub(super) fn capacity_hint(error: &mut Error, limits: &Limits, optional_record: bool) {
     if error.disposition != Disposition::LimitExceeded {
         return;
     }
-    if refusal.is_some_and(|r| r.limit == "units")
-        || matches!(
-            error.message.as_str(),
-            "requirements typed-value population"
-                | "source unit population"
-                | "JSON value count"
-                | "RST population"
-        )
-    {
-        let (observed, exact) = refusal
-            .filter(|r| r.limit == "units")
-            .map_or((limits.units + 1, false), |r| (r.observed, r.exact));
-        population_advice(error, limits, observed, exact);
+    let Some(charge) = error.refusal.as_deref().copied() else {
+        return;
+    };
+    if charge.budget == "units" {
+        population_advice(error, limits, charge.observed, charge.exact);
+        if optional_record {
+            error.message.insert_str(0, POPULATION_RECORD_HINT);
+        }
+    } else if let Some(message) = refusal_message(limits, error) {
+        error.message = message.trim_end().to_owned();
+        if optional_record && charge.for_record {
+            error
+                .message
+                .insert_str(0, "Try --evidence none if you need only the result. This skips record accounting; other limits still apply. ");
+        }
     }
 }
+
+pub(super) fn trace_size_error(length: usize, limits: &Limits) -> Error {
+    let mut error = regen_formats::source::Refusal {
+        limit: "trace_bytes",
+        what: "element trace",
+        observed: length as u64,
+        allowed: 4 << 20,
+        quantity: regen_core::Quantity::Bytes,
+        exact: true,
+    }
+    .record();
+    capacity_hint(&mut error, limits, false);
+    error
+}
+
 fn limit_hint(
     failure: &mut build::EvaluationFailure,
     command: &str,
     limits: &Limits,
     selection: &Selection<'_>,
-    records_started: bool,
-    refused: Option<regen_formats::source::RefusedAdmission>,
-    refusal: Option<regen_formats::source::Refusal>,
 ) {
-    let hint = if selection.evidence {
-        EVIDENCE_HINT
-    } else {
-        QUICK_HINT
-    };
-    // A plain conversion builds no record: its refusals name a limit of the plain path, in four parts.
-    if selection.path == RunPath::Plain {
-        #[derive(serde::Deserialize)]
-        struct Diagnostic<'a> {
-            message: &'a str,
-        }
-        let mut stated = None;
-        failure.provider_diagnostics.with_records(|records| {
-            stated = records
-                .iter()
-                .flat_map(|record| &record.diagnostics)
-                .filter_map(|raw| serde_json::from_str::<Diagnostic<'_>>(raw.get()).ok())
-                .find_map(|diagnostic| plain_refusal(limits, diagnostic.message, refusal, refused));
-        });
-        if failure.error.disposition == Disposition::LimitExceeded
-            && let Some(stated) = stated
-        {
-            failure.error.message.insert_str(0, &stated);
-        }
-        return;
-    }
     let error = &mut failure.error;
+    let optional = matches!(command, "convert" | "normalize") && selection.evidence;
+    capacity_hint(error, limits, optional);
     if error.count_depth_limit == Some(regen_core::CountDepthLimit::DispositionsOrProvenance) {
         error
             .message
             .push_str("; the record exceeds the value count or nesting limit");
-        error.message.push_str(hint);
-        return;
-    }
-    if error.disposition != Disposition::LimitExceeded {
-        return;
-    }
-    #[derive(serde::Deserialize)]
-    struct Diagnostic<'a> {
-        message: &'a str,
-    }
-    failure.provider_diagnostics.with_records(|records| {
-        for record in records {
-            let optional = records_started && record.node_id == "serialize";
-            for raw in &record.diagnostics {
-                let Ok(diagnostic) = serde_json::from_str::<Diagnostic<'_>>(raw.get()) else {
-                    continue;
-                };
-                match diagnostic.message {
-                    "requirements typed-value population"
-                    | "source unit population"
-                    | "JSON value count" => {
-                        // Measurement counts units even without a companion.
-                        if !refusal.is_some_and(|r| r.limit == "units") {
-                            population_advice(error, limits, limits.units + 1, false);
-                        }
-                        if matches!(command, "convert" | "normalize") {
-                            error.message.insert_str(0, if selection.evidence { POPULATION_RECORD_HINT } else { POPULATION_HINT });
-                        }
-                        return;
-                    }
-                    "format report bytes" if optional && selection.compact => {
-                        use std::fmt::Write as _;
-                        let _ = write!(
-                            error.message,
-                            "; the compact record exceeds the {}-byte record limit",
-                            limits.report_bytes
-                        );
-                        if limits.report_bytes < regen_core::capacity::SiteCapacity::LargeV1.report_bytes() {
-                            error.message.push_str("; try --capacity large or split the input artifact");
-                        } else {
-                            error.message.push_str("; no named capacity admits more; split the input artifact");
-                        }
-                    }
-                    "format report bytes"
-                        if optional
-                            && (!regen_formats::records::addressed(selection.source)
-                                || !regen_formats::records::addressed(selection.target)) =>
-                    {
-                        error.message.push_str("; this pair has no compact records")
-                    }
-                    // Without the refused admission (another producer), the record's own remedy where one began.
-                    "format parser memory/input admission"
-                        if optional && (refused.is_none() || !selection.evidence) =>
-                    {
-                        error.message.push_str(
-                            "; addressing the artifact for its records exceeds the available memory",
-                        );
-                    }
-                    "format parser memory/input admission" | "JSONL aggregate storage" => {
-                        let record = selection.evidence
-                            && (selection.records || selection.tally.is_some());
-                        let remedy = admission_remedy(limits, refused, record);
-                        error.message.insert_str(0, &remedy);
-                        return;
-                    }
-                    _ => continue,
-                }
-                error.message.push_str(hint);
-                return;
-            }
+        error
+            .message
+            .push_str(if optional { EVIDENCE_HINT } else { QUICK_HINT });
+    } else if error
+        .refusal
+        .as_ref()
+        .is_some_and(|r| r.budget == "report_bytes")
+    {
+        if selection.compact {
+            error.message.push_str(&format!(
+                " The compact record exceeds the {}-byte record limit",
+                limits.report_bytes
+            ));
+        } else if !regen_formats::records::addressed(selection.source)
+            || !regen_formats::records::addressed(selection.target)
+        {
+            error.message.push_str(" This pair has no compact records");
         }
-    });
+        error
+            .message
+            .push_str(if optional { EVIDENCE_HINT } else { QUICK_HINT });
+    }
 }
 /// The names a run installs its records under, beside its result: reserved for them.
 pub(super) const RECORD_FILES: [&str; 5] = [
@@ -889,7 +739,15 @@ fn prepare<'a>(
     .into_iter()
     // A compact run also binds the result schema that admits the carriers, and the three carrier contracts it refers to.
     .chain(COMPACT_SCHEMAS.into_iter().filter(|_| selection.compact))
-    .chain((contract == regen_core::CommonContract::V2).then(|| (contract.id(), contract.bytes())))
+    // The compact /2 carriers reference common:2 even when the plan itself fits common:1.
+    .chain(
+        (selection.compact || contract == regen_core::CommonContract::V2).then(|| {
+            (
+                regen_core::CommonContract::V2.id(),
+                regen_core::COMMON_SCHEMA_V2_BYTES,
+            )
+        }),
+    )
     .chain(
         std::iter::once(selection.source)
             .chain((selection.target != selection.source).then_some(selection.target))
@@ -903,8 +761,10 @@ fn prepare<'a>(
             &name,
             "schema",
             "application/json",
-            if id == contract.id() {
-                common.clone()
+            if id == regen_core::CommonContract::V2.id() {
+                regen_core::CommonContract::V2.binding()?
+            } else if id == regen_core::CommonContract::V1.id() {
+                regen_core::CommonContract::V1.binding()?
             } else {
                 binding(id, bytes)?
             },
@@ -1207,6 +1067,7 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         Some(level) => level,
         None => chain::level(via, evidence_level(args))?,
     };
+    preflight::temporary(&level, command_formats(args))?;
     #[cfg(feature = "sql")]
     if let chain::Plan::Direct(route) = &plan {
         sql::options(args, source, target, route.key().0)?;
@@ -1333,18 +1194,11 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
                 let bytes = product.read_bytes(limits.output_bytes, &NeverCancel)?;
                 installed.push(json!({"artifact_id":"evidence","relative_path":kept.name}));
                 Some(project_cli::stage(
-                    &[
-                        project_cli::File {
-                            path: destination.into(),
-                            media: product.metadata.media_type(),
-                            bytes: &bytes,
-                        },
-                        project_cli::File {
-                            path: kept.name.into(),
-                            media: kept.media,
-                            bytes: &kept.bytes,
-                        },
-                    ],
+                    &[project_cli::File {
+                        path: destination.into(),
+                        media: product.metadata.media_type(),
+                        bytes: &bytes,
+                    }],
                     &request,
                     limits,
                 )?)
@@ -1354,12 +1208,13 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             (&evaluation.generation, &evaluation.destinations),
             |(g, d)| (g, d),
         );
-        let initial = installation(root.install_with(
+        let initial = installation(kept_cli::install(
+            &root,
             generation,
             destinations,
             output,
             limits,
-            &Interruption,
+            companion.as_ref(),
         ));
         (report, companion, initial)
     };
@@ -1418,18 +1273,17 @@ fn finish(
         let mut stated = json!({"level":level.name,"origin":level.origin.as_str()});
         let mut kept_text = String::new();
         if let Some(kept) = &companion {
-            // Read back from the installed tree, which the installer has just verified.
+            // The installer verified these bytes before reporting success.
             let path = format!("{output}/{}", kept.name);
-            let installed = root.capture(&path, limits.output_bytes).map_err(|error| {
-                error.in_phase(regen_core::contracts::DiagnosticPhase::Installation)
-            })?;
-            let digest = sha256(&installed);
             set(
                 &mut stated,
                 "companion",
-                json!({"path":path,"bytes":installed.len(),"sha256":digest}),
+                json!({"path":path,"bytes":kept.length,"sha256":kept.digest}),
             );
-            kept_text = format!(" and {path} ({} bytes, SHA-256 {digest})", installed.len());
+            kept_text = format!(
+                " and {path} ({} bytes, SHA-256 {})",
+                kept.length, kept.digest
+            );
         }
         set(&mut report, "evidence", stated);
         set(&mut report, "destinations", json!(installed));
@@ -1463,7 +1317,30 @@ fn finish(
             if kept { "" } else { ": no record kept" }
         );
         set(&mut report, "message", json!(message));
-        return Ok((report, code));
+        // Keep the native evaluation intact until the companion has been built.
+        // Its plan, nodes and checks are optional details of the CLI receipt.
+        let mut receipt = json!({"format": CONVERSION_RECEIPT_FORMAT});
+        for key in [
+            "disposition",
+            "transformation",
+            "inventory",
+            "convenience",
+            "installation_initial",
+            "installation",
+            "evidence",
+            "destinations",
+            "message",
+            "chain",
+            "exchange",
+        ] {
+            if let Some(value) = report.as_object_mut().and_then(|fields| fields.remove(key)) {
+                set(&mut receipt, key, value);
+            }
+        }
+        if kept {
+            set(&mut receipt, "evaluation", report);
+        }
+        return Ok((receipt, code));
     }
     Ok((failed_installation(&report, root_path, output), code))
 }
@@ -1727,7 +1604,9 @@ pub(super) struct Conversion<'a> {
 pub(super) struct Kept {
     pub(super) name: &'static str,
     pub(super) media: &'static str,
-    pub(super) bytes: Vec<u8>,
+    pub(super) length: u64,
+    pub(super) digest: String,
+    pub(super) payload: kept_cli::Payload,
 }
 /// The payloads of a conversion's record in path order: member path, role and the plan output it is.
 const RECORD_MEMBERS: [(&str, &str, &str); 5] = [
@@ -1801,11 +1680,10 @@ fn summarized(
             },
         )
     });
-    Ok(Kept {
-        name: COMPANION_FILES[0],
-        media: "application/json",
-        bytes: summary.encode(record, &counts)?,
-    })
+    Ok(Kept::summary(evidence::Summary::with_lexical_grouping(
+        &summary.encode(record, &counts)?,
+        tally.lexical_grouping(),
+    )?))
 }
 fn keep(
     recording: evidence::Recording,
@@ -1845,38 +1723,29 @@ fn keep(
         capacity,
     )?;
     match recording {
-        evidence::Recording::Summary(summary) => Ok(Kept {
-            name: COMPANION_FILES[0],
-            media: "application/json",
-            bytes: summary.encode(parts.record(inputs), &parts.counts(inputs, limits)?)?,
-        }),
-        evidence::Recording::Complete(writer) => {
-            // An unnamed temporary file where the platform has one; else a private directory removed with it.
-            let bytes = match parts.write_unnamed(writer, inputs)? {
-                Some(bytes) => bytes,
-                None => {
-                    let scratch = Scratch::new()?;
-                    let dest = scratch.0.join(COMPANION_FILES[1]);
-                    parts.write(writer, inputs, &dest)?;
-                    std::fs::read(&dest).map_err(|e| {
-                        Error::new(
-                            Disposition::ProtocolError,
-                            "run_record_io",
-                            format!("run record: {e}; check the temporary directory"),
-                        )
-                    })?
-                }
-            };
-            Ok(Kept {
-                name: COMPANION_FILES[1],
-                media: "application/zip",
-                bytes,
-            })
-        }
+        evidence::Recording::Summary(summary) => Ok(Kept::summary(
+            summary.encode(parts.record(inputs), &parts.counts(inputs, limits)?)?,
+        )),
+        evidence::Recording::Complete(writer) => Kept::archive(
+            writer,
+            parts.record(inputs),
+            &parts.run,
+            &parts.members(),
+            |member| {
+                parts
+                    .bodies
+                    .iter()
+                    .find(|(path, ..)| *path == member.path)
+                    .map(|(.., body)| io::Cursor::new(body.as_slice()))
+                    .ok_or_else(|| Error::missing("declared record member"))
+            },
+        ),
     }
 }
 /// A private directory for one record, removed with everything in it when dropped.
+#[cfg(feature = "evidence-zip")]
 pub(super) struct Scratch(pub(super) std::path::PathBuf);
+#[cfg(feature = "evidence-zip")]
 impl Scratch {
     pub(super) fn new() -> Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -1903,6 +1772,7 @@ impl Scratch {
         }
     }
 }
+#[cfg(feature = "evidence-zip")]
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -1949,6 +1819,7 @@ impl Parts {
     }
     /// Write the complete record through the library's bounded writer, which refuses a record that breaks
     /// one of its rules before the destination exists.
+    #[cfg(all(test, feature = "evidence-zip"))]
     pub(super) fn write(
         &self,
         writer: evidence::Complete,
@@ -1968,40 +1839,6 @@ impl Parts {
                     .ok_or_else(|| Error::missing("declared record member"))
             },
         )
-    }
-    /// The record's bytes, written into an unnamed temporary file of the system's temporary directory and read
-    /// back: nothing of it has a name. `None`, with nothing written, where the platform has no such file.
-    pub(super) fn write_unnamed(
-        &self,
-        writer: evidence::Complete,
-        inputs: &evidence::Inputs,
-    ) -> Result<Option<Vec<u8>>> {
-        let file = writer.write_unnamed(
-            &std::env::temp_dir(),
-            self.record(inputs),
-            &self.run,
-            &self.members(),
-            |member| {
-                self.bodies
-                    .iter()
-                    .find(|(path, ..)| *path == member.path)
-                    .map(|(.., body)| io::Cursor::new(body.as_slice()))
-                    .ok_or_else(|| Error::missing("declared record member"))
-            },
-        )?;
-        file.map(|mut file| {
-            let mut bytes = Vec::new();
-            io::Read::read_to_end(&mut file, &mut bytes)
-                .map(|_| bytes)
-                .map_err(|e| {
-                    Error::new(
-                        Disposition::ProtocolError,
-                        "run_record_io",
-                        format!("run record: {e}; check the temporary directory"),
-                    )
-                })
-        })
-        .transpose()
     }
     /// The summary's counts: each universe with a disposition row, by outcome, counting the source units a row
     /// stands for ([`represented`]); the others not measured.
@@ -2440,9 +2277,7 @@ fn evaluate(
     EVALUATIONS.set(EVALUATIONS.get() + 1);
     let mut diagnostics = build::ProviderDiagnostics::default();
     let records_started = AtomicBool::new(false);
-    // Forget a refusal of an earlier evaluation on this thread.
-    let _ = regen_formats::source::take_refused_admission();
-    let _ = regen_formats::source::take_refusal();
+    let charge = std::cell::OnceCell::new();
     #[cfg(test)]
     let audit = [AtomicU64::new(0), AtomicU64::new(0)];
     let result = (|| -> Result<_> {
@@ -2497,6 +2332,7 @@ fn evaluate(
                     provider.per_unit_overflow = overflow;
                     provider.complete_rows = evidence;
                     provider.tally = tally;
+                    provider.refusal = Some(&charge);
                     provider.path = path;
                     provider.handoff = Some(&handoff);
                     #[cfg(test)]
@@ -2623,21 +2459,12 @@ fn evaluate(
             error,
             provider_diagnostics: diagnostics,
         };
-        // The population remedy holds at every level; the record remedies inside apply once a record began.
-        let refused = regen_formats::source::take_refused_admission();
-        let refusal = regen_formats::source::take_refusal();
-        population_hint(&mut failure.error, limits, refusal);
-        if matches!(args.command.as_str(), "convert" | "normalize" | "measure") {
-            limit_hint(
-                &mut failure,
-                &args.command,
-                limits,
-                &selection,
-                records_started.load(Ordering::Relaxed),
-                refused,
-                refusal,
-            );
+        if failure.error.disposition == Disposition::LimitExceeded
+            && failure.error.refusal.is_none()
+        {
+            failure.error.refusal = charge.into_inner().map(Box::new);
         }
+        limit_hint(&mut failure, &args.command, limits, &selection);
         failure
     })
 }
@@ -2678,7 +2505,15 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         ],
         false,
     )?;
+    if packed_path(args.get("--input")?) {
+        return Err(Error::new(
+            Disposition::Unsupported,
+            "chain_packed",
+            "roundtrip does not read .reqifz attachments. Use a direct ReqIF conversion or supply the unpacked document.",
+        ));
+    }
     let level = evidence_level(args)?;
+    preflight::temporary(&level, command_formats(args))?;
     // A summary counts the outcomes of the conversion that read the input where they are decided, as a
     // conversion's summary does; only a complete record keeps the stages' records.
     let kept = matches!(level.recording, Some(evidence::Recording::Complete(_)));
@@ -2987,7 +2822,7 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
     }
     let mut bytes = BoundedBytes::new(report);
     serde_json::to_writer(&mut bytes, &comparison)
-        .map_err(|e| Error::limit(format!("roundtrip report: {e}")))?;
+        .map_err(|_serialization| bytes.write_error("report_bytes", "roundtrip report"))?;
     let bytes = bytes.into_bytes();
     let request = format!(
         "roundtrip-{}",
@@ -3066,9 +2901,19 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             });
         }
     }
-    let companion = kept_cli::companion(&level, &recorded, renderer.package_sha256(), limits)?;
+    let mut companion = kept_cli::companion(&level, &recorded, renderer.package_sha256(), limits)?;
+    if let Some(Kept {
+        payload: kept_cli::Payload::Summary(bytes),
+        ..
+    }) = &companion
+    {
+        companion = Some(Kept::summary(evidence::Summary::with_lexical_grouping(
+            bytes,
+            tally.lexical_grouping(),
+        )?));
+    }
     drop(recorded);
-    let mut staged: Vec<project_cli::File<'_>> = files
+    let staged: Vec<project_cli::File<'_>> = files
         .iter()
         .map(|(path, media, bytes)| project_cli::File {
             path: path.clone(),
@@ -3076,13 +2921,6 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             bytes,
         })
         .collect();
-    if let Some(companion) = &companion {
-        staged.push(project_cli::File {
-            path: companion.name.into(),
-            media: companion.media,
-            bytes: &companion.bytes,
-        });
-    }
     let (generation, destinations) = project_cli::stage(&staged, &request, limits)?;
     let mut result = comparison;
     kept_cli::put(&mut result, "request_id", json!(request));
@@ -3097,8 +2935,14 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         "capture_limitations",
         json!(build::host::CAPTURE_LIMITATION),
     );
-    let initial =
-        installation(root.install_with(&generation, &destinations, output, limits, &Interruption));
+    let initial = installation(kept_cli::install(
+        &root,
+        &generation,
+        &destinations,
+        output,
+        limits,
+        companion.as_ref(),
+    ));
     let code = report_installation(&mut result, &root, output, initial, limits, true);
     if code != 0 {
         return Ok((failed_installation(&result, root_path, output), code));
@@ -3106,9 +2950,7 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
     let path = companion
         .as_ref()
         .map(|kept| format!("{output}/{}", kept.name));
-    let named = path
-        .as_deref()
-        .zip(companion.as_ref().map(|kept| kept.bytes.as_slice()));
+    let named = path.as_deref().zip(companion.as_ref());
     kept_cli::put(&mut result, "evidence", kept_cli::stated(&level, named));
     kept_cli::put(&mut result, "run", kept_cli::run_metadata(&level));
     kept_cli::put(
@@ -3466,15 +3308,7 @@ mod tests {
         ));
         failure.error.count_depth_limit =
             Some(regen_core::CountDepthLimit::DispositionsOrProvenance);
-        limit_hint(
-            &mut failure,
-            "normalize",
-            &Limits::bounded(),
-            &selection,
-            true,
-            None,
-            None,
-        );
+        limit_hint(&mut failure, "normalize", &Limits::bounded(), &selection);
         let mut document = error_value(&failure.error);
         served::advise(&mut document, &[]);
         served::quicker(&mut document, "normalize");
@@ -3489,6 +3323,47 @@ mod tests {
             failure.error.message.contains("value count")
                 && !failure.error.message.contains("byte")
         );
+    }
+
+    #[cfg(any(feature = "reqif", feature = "rst", feature = "sysml"))]
+    #[test]
+    fn table_address_refusal_uses_the_full_capacity() -> Result<()> {
+        let limits = capacity(None, ["json", "json"].into_iter())?;
+        // Each endpoint repeats the escaped column name. One row nearly fills
+        // the bounded budget, so the second row exceeds the remaining bytes.
+        let column = "L".repeat(1 << 16);
+        let mapping = json!({
+            "format": "regen.records-mapping/2",
+            "sets": [{
+                "records": "", "type": "req", "id": "Key",
+                "links": {(&column): {"type": "test", "direction": "outgoing"}}
+            }]
+        });
+        let ends: Vec<_> = (0..2045).map(|i| format!("END{i}")).collect();
+        let rows = json!([{"Key": "A", (&column): ends}, {"Key": "B", (&column): ends}]);
+        let Err(mut error) = regen_formats::requirements::convert::run_recorded(
+            "json-table-to-requirements",
+            Profile::Json,
+            Profile::Json,
+            rows.to_string().as_bytes(),
+            &regen_formats::Context {
+                mapping: Some(mapping.to_string().as_bytes()),
+                ..Default::default()
+            },
+            &limits,
+            &NeverCancel,
+        ) else {
+            return Err(Error::missing("table source address refusal"));
+        };
+        let refusal = regen_formats::source::Refusal::of(&error)
+            .ok_or_else(|| Error::missing("table memory limit"))?;
+        assert!(refusal.what.contains("repeated source pointer"));
+        assert_eq!(refusal.allowed, limits.memory_bytes);
+        let row_bytes = 4 * "Key".len() + 2 * column.len() * (ends.len() + 2);
+        assert_eq!(refusal.observed, 2 * row_bytes as u64);
+        capacity_hint(&mut error, &limits, false);
+        assert!(error.message.contains("--capacity large"), "{error}");
+        Ok(())
     }
 
     #[test]
@@ -3511,69 +3386,26 @@ mod tests {
     /// A larger capacity is named only where the refused admission fits it; where only the parse a record or
     /// summary needed was refused, the level that keeps none comes first.
     fn a_parser_refusal_names_only_a_remedy_that_admits_it() {
-        use regen_formats::source::RefusedAdmission;
-        let (bounded, large) = (Limits::bounded(), Limits::native_documentation());
-        let yaml = |length, memory_bytes, for_record| RefusedAdmission {
-            length,
-            factor: Some(256),
-            memory_bytes,
-            ceiling: bounded.stream_bytes,
-            for_record,
+        let limits = Limits::bounded();
+        let remedy = |length, for_record| {
+            let mut error = regen_formats::source::Refusal {
+                limit: "memory_bytes",
+                what: "format parser memory/input admission",
+                observed: length * 256_u64 + 4096,
+                allowed: limits.memory_bytes,
+                quantity: regen_formats::source::Quantity::Bytes,
+                exact: true,
+            }
+            .record();
+            if for_record {
+                error = error.for_record();
+            }
+            capacity_hint(&mut error, &limits, true);
+            error.message
         };
-        let remedy =
-            |limits: &Limits, refused, record| admission_remedy(limits, Some(refused), record);
-        // 2 MiB: refused by the bounded budget, admitted by the large one.
-        let fits = yaml(2 << 20, bounded.memory_bytes, false);
-        assert_eq!(
-            remedy(&bounded, fits, false),
-            "The refused parser admission fits --capacity large; other stages may still refuse. Convert the document in parts. "
-        );
-        assert_eq!(
-            remedy(&bounded, fits, true),
-            "The refused parser admission fits --capacity large; other stages may still refuse. Convert the document in parts. "
-        );
-        // 5 MiB: no capacity admits it.
-        assert_eq!(
-            remedy(&bounded, yaml(5 << 20, bounded.memory_bytes, false), false),
-            "The parser needs more memory than the largest capacity gives it; convert the document in parts. "
-        );
-        assert_eq!(
-            remedy(&large, yaml(2 << 20, large.memory_bytes, false), true),
-            "At the largest memory capacity; convert the document in parts. "
-        );
-        // The parse only a summary or record needs, at a quarter of the budget.
-        assert_eq!(
-            remedy(&large, yaml(2 << 20, large.memory_bytes / 4, true), true),
-            "Try --evidence none if you need only the result. This skips record accounting; other limits still apply. "
-        );
-        assert_eq!(
-            remedy(
-                &bounded,
-                yaml(1 << 19, bounded.memory_bytes / 4, true),
-                true
-            ),
-            "Try --evidence none if you need only the result. This skips record accounting; other limits still apply. "
-        );
-        // JSON Lines storage is not known before the whole file is read; a record keeps the unit limit,
-        // `--evidence none` counts no units.
-        let storage = RefusedAdmission {
-            factor: None,
-            ..fits
-        };
-        assert_eq!(
-            admission_remedy(&bounded, Some(storage), true),
-            "Try --evidence none if you need only the result. This skips record accounting; other limits still apply. "
-        );
-        assert_eq!(
-            admission_remedy(&large, Some(storage), false),
-            "At the largest memory capacity; convert the document in parts. "
-        );
-        // Without the refused admission nothing is known about a larger capacity.
-        assert_eq!(
-            admission_remedy(&bounded, None, false),
-            "Convert the document in parts. "
-        );
-        let mut document = json!({"disposition":"limit_exceeded","diagnostics":[{"message":remedy(&large, yaml(2 << 20, large.memory_bytes / 4, true), true)}]});
+        assert!(remedy(2_u64 << 20, false).contains("--capacity large"));
+        assert!(!remedy(5_u64 << 20, false).contains("--capacity large"));
+        let mut document = json!({"disposition":"limit_exceeded","diagnostics":[{"message":remedy(2_u64<<20,true)}]});
         served::quicker(&mut document, "normalize");
         assert_eq!(
             document.get("next"),

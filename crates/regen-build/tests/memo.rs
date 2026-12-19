@@ -77,7 +77,7 @@ impl OperationProvider for Echo<'_> {
     }
 }
 fn with_echo_descriptor<T>(
-    package: &regen_build::PackageIdentity,
+    fixture: &Fixture,
     use_descriptor: impl FnOnce(&AdapterDescriptor<'_>) -> T,
 ) -> T {
     let profile_id = Id("json-rfc8259-unique-utf8");
@@ -99,7 +99,17 @@ fn with_echo_descriptor<T>(
         media_type: "application/json",
         profile: &profile,
     };
-    let media_refs = [&media];
+    // Both profiles use the same schema. The operation can select either without
+    // changing the input artifact, output declaration or provider descriptor.
+    let alternate = Binding {
+        id: &Id("echo-json"),
+        ..profile
+    };
+    let other = MediaProfile {
+        profile: &alternate,
+        ..media
+    };
+    let media_refs = [&media, &other];
     let limits = Limits::bounded();
     let streaming = Bool(false);
     let transform = OperationDescriptor {
@@ -115,14 +125,15 @@ fn with_echo_descriptor<T>(
         streaming: &streaming,
     };
     let operations = [&transform];
-    let id = Id("undeclared-echo");
-    let digest = Digest(package.sha256());
+    let id = Id(fixture.echo_id);
+    let adapter_version = Version(fixture.echo_version);
+    let digest = Digest(fixture.echo_package.sha256());
     let target = Id("compiled-pure");
     let targets = [&target];
     use_descriptor(&AdapterDescriptor {
         format: AdapterDescriptorFormat,
         id: &id,
-        version: &version,
+        version: &adapter_version,
         package_sha256: &digest,
         contract_major: AdapterDescriptorContractMajor,
         minor_min: AdapterDescriptorMinorMin,
@@ -156,6 +167,7 @@ impl Default for Inputs {
 }
 #[derive(Clone)]
 struct Host {
+    request: &'static str,
     executable: String,
     features: Vec<String>,
     toolchain: Option<String>,
@@ -165,6 +177,7 @@ struct Host {
 impl Default for Host {
     fn default() -> Self {
         Self {
+            request: "memo-regression",
             executable: "1".repeat(64),
             features: vec!["json".into()],
             toolchain: Some("rustc 1.100.0\ncargo 1.100.0\nrustdoc 1.100.0\n".into()),
@@ -182,10 +195,57 @@ struct Built {
     outcomes: BTreeMap<String, NodeOutcome>,
     evaluation: regen_build::Evaluation,
 }
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+impl Built {
+    fn installed(&self) -> TestResult<BTreeMap<PathBuf, Vec<u8>>> {
+        fn tree(root: &Path) -> std::io::Result<BTreeMap<PathBuf, Vec<u8>>> {
+            let mut files = BTreeMap::new();
+            for entry in fs::read_dir(root)? {
+                let entry = entry?;
+                let name = PathBuf::from(entry.file_name());
+                if entry.file_type()?.is_dir() {
+                    files.extend(
+                        tree(&entry.path())?
+                            .into_iter()
+                            .map(|(p, b)| (name.join(p), b)),
+                    );
+                } else {
+                    files.insert(name, fs::read(entry.path())?);
+                }
+            }
+            Ok(files)
+        }
+        let directory = Directory::new();
+        let host = HostRoot::authorize(&directory.0)?;
+        let installed = host.install(
+            &self.evaluation.generation,
+            &self.evaluation.destinations,
+            "out",
+            &Limits::bounded(),
+        )?;
+        assert_eq!(installed.outcome, InstallOutcome::New);
+        let files = tree(&directory.0.join("out"))?;
+        assert_eq!(files.len(), self.evaluation.destinations.len());
+        Ok(files)
+    }
+}
+
+type Plan = (Value, Vec<(ArtifactStorage, Vec<u8>)>);
+
+#[derive(Clone)]
 struct Fixture {
     package: regen_build::PackageIdentity,
     descriptor: Vec<u8>,
-    echo_descriptor: Vec<u8>,
+    echo_id: &'static str,
+    echo_version: &'static str,
+    echo_package: regen_build::PackageIdentity,
+    echo_runtime: Vec<u8>,
+    echo_profile: &'static str,
+    echo_resource: &'static str,
+    echo_max_outputs: u64,
+    echo_policy_suffix: &'static [u8],
     runtime: Vec<u8>,
 }
 impl Fixture {
@@ -203,28 +263,36 @@ impl Fixture {
             regen_build::descriptor_json(d, Limits::bounded().control_bytes)
         })
         .unwrap();
-        let echo_descriptor = with_echo_descriptor(&package, |d| {
-            regen_build::descriptor_json(d, Limits::bounded().control_bytes)
-        })
-        .unwrap();
         let runtime =
             serde_json::to_vec(&json!({"compiled_test_executable_sha256":package.sha256()}))
                 .unwrap();
         Self {
+            echo_id: "undeclared-echo",
+            echo_version: "1.0.0",
+            echo_package: package.clone(),
+            echo_runtime: runtime.clone(),
+            echo_profile: "json-rfc8259-unique-utf8",
+            echo_resource: "outputs/output.json",
+            echo_max_outputs: 1,
+            echo_policy_suffix: b"",
             package,
             descriptor,
-            echo_descriptor,
             runtime,
         }
     }
-    fn implementation(&self, adapter: &str, descriptor: &[u8]) -> Value {
-        json!({"adapter_id":adapter,"version":if adapter == "regen-build" {env!("CARGO_PKG_VERSION")} else {"1.0.0"},
-            "package_sha256":self.package.sha256(),"descriptor_sha256":sha256(descriptor),
-            "runtime_closure":{"sha256":sha256(&self.runtime),"bytes":self.runtime.len()}})
+    fn implementation(identity: &ExecutionIdentity<'_>) -> Value {
+        json!({"adapter_id":identity.adapter_id,"version":identity.version,
+            "package_sha256":identity.package.sha256(),"descriptor_sha256":sha256(identity.descriptor),
+            "runtime_closure":{"sha256":sha256(identity.runtime_closure),"bytes":identity.runtime_closure.len()}})
     }
     /// Nodes a (input → a-out), b (a-out → b-out, after a) and c (other → c-out),
     /// optionally d (an echo of an undeclared host value).
-    fn plan(&self, inputs: &Inputs) -> (Value, Vec<(ArtifactStorage, Vec<u8>)>) {
+    fn plan(
+        &self,
+        inputs: &Inputs,
+        identity: &ExecutionIdentity<'_>,
+        echo: &ExecutionIdentity<'_>,
+    ) -> regen_core::Result<Plan> {
         let profile =
             BindingStorage::new("json-rfc8259-unique-utf8", "1.0.0", PROFILES_SHA256).unwrap();
         let common =
@@ -282,8 +350,7 @@ impl Fixture {
         let metadata = |artifacts: &[(ArtifactStorage, Vec<u8>)], id: &str| {
             serde_json::to_value(&artifacts.iter().find(|(m, _)| m.id() == id).unwrap().0).unwrap()
         };
-        let json_implementation = self.implementation("regen-build", &self.descriptor);
-        let echo_implementation = self.implementation("undeclared-echo", &self.echo_descriptor);
+        let json_implementation = Self::implementation(identity);
         let node = |name: &str,
                     kind: &str,
                     implementation: &Value,
@@ -295,7 +362,7 @@ impl Fixture {
                 "resources":{"format":"regen.resources/1","resolution":"portable-relative-exact/1","resources":[
                     {"logical_id":"schema/common.json","artifact":metadata(&artifacts, "common"),"kind":"schema","base":null},
                     {"logical_id":"schema/profiles.json","artifact":metadata(&artifacts, "profiles"),"kind":"schema","base":null},
-                    {"logical_id":"outputs/output.json","artifact":metadata(&artifacts, &format!("{name}-declaration")),"kind":"data","base":null},
+                    {"logical_id":if name == "d" { self.echo_resource } else { "outputs/output.json" },"artifact":metadata(&artifacts, &format!("{name}-declaration")),"kind":"data","base":null},
                     {"logical_id":"config/parser.json","artifact":metadata(&artifacts, "parser-config"),"kind":"data","base":null}],
                     "closure_sha256":"0".repeat(64)},
                 "outputs":[{"role":"primary","kind":"primary_required","minimum":1,"maximum":1,"media_profiles":[{"media_type":"application/json","profile":profile}]}],
@@ -312,7 +379,14 @@ impl Fixture {
             json!({"artifact_id":"c-out","relative_path":"c.json"}),
         ];
         if inputs.echo {
-            nodes.push(node("d", "adapter", &echo_implementation, "other", &[]));
+            let mut d = node("d", "adapter", &Self::implementation(echo), "other", &[]);
+            *d.pointer_mut("/operation/profile/id")
+                .ok_or_else(|| regen_core::Error::invalid("fixture", "missing echo profile"))? =
+                self.echo_profile.into();
+            *d.pointer_mut("/outputs/0/maximum").ok_or_else(|| {
+                regen_core::Error::invalid("fixture", "missing echo output maximum")
+            })? = self.echo_max_outputs.into();
+            nodes.push(d);
             destinations.push(json!({"artifact_id":"d-out","relative_path":"d.json"}));
         }
         let mut plan = json!({"format":"regen.build-plan/1","inputs":[metadata(&artifacts, "input"), metadata(&artifacts, "other")],
@@ -332,6 +406,10 @@ impl Fixture {
         .unwrap();
         for node in plan["nodes"].as_array_mut().unwrap() {
             let name = node["id"].as_str().unwrap().to_owned();
+            let mut policy = policy.clone();
+            if name == "d" {
+                policy.extend_from_slice(self.echo_policy_suffix);
+            }
             for (id, role, path, bytes) in [
                 (
                     format!("{name}-policy"),
@@ -373,7 +451,7 @@ impl Fixture {
         {
             node["resources"]["closure_sha256"] = closure.into();
         }
-        (plan, artifacts)
+        Ok((plan, artifacts))
     }
     fn build(
         &self,
@@ -383,13 +461,6 @@ impl Fixture {
         value: &Cell<u32>,
         calls: &Cell<u32>,
     ) -> Built {
-        let (plan, artifacts) = self.plan(inputs);
-        let bytes = serde_json::to_vec(&plan).unwrap();
-        let document = Document::parse(&bytes, &Limits::bounded()).unwrap();
-        let mut reader = BorrowedReader::default();
-        for (m, b) in &artifacts {
-            reader.insert(m, b).unwrap();
-        }
         let identity = ExecutionIdentity {
             adapter_id: "regen-build",
             version: env!("CARGO_PKG_VERSION"),
@@ -397,14 +468,23 @@ impl Fixture {
             descriptor: &self.descriptor,
             runtime_closure: &self.runtime,
         };
-        let echo_identity = ExecutionIdentity {
-            adapter_id: "undeclared-echo",
-            version: "1.0.0",
-            package: &self.package,
-            descriptor: &self.echo_descriptor,
-            runtime_closure: &self.runtime,
-        };
-        let evaluation = with_echo_descriptor(&self.package, |descriptor| {
+        let evaluation = with_echo_descriptor(self, |descriptor| {
+            let echo_descriptor =
+                regen_build::descriptor_json(descriptor, Limits::bounded().control_bytes)?;
+            let echo_identity = ExecutionIdentity {
+                adapter_id: self.echo_id,
+                version: self.echo_version,
+                package: &self.echo_package,
+                descriptor: &echo_descriptor,
+                runtime_closure: &self.echo_runtime,
+            };
+            let (plan, artifacts) = self.plan(inputs, &identity, &echo_identity)?;
+            let bytes = serde_json::to_vec(&plan).unwrap();
+            let document = Document::parse(&bytes, &Limits::bounded()).unwrap();
+            let mut reader = BorrowedReader::default();
+            for (m, b) in &artifacts {
+                reader.insert(m, b).unwrap();
+            }
             let echo = Echo {
                 descriptor,
                 value,
@@ -450,7 +530,7 @@ impl Fixture {
                             registry.set_memo(selected);
                         }
                         let mut evaluation =
-                            evaluate(plan, "memo-regression", &reader, registry, &NeverCancel)?;
+                            evaluate(plan, host.request, &reader, registry, &NeverCancel)?;
                         for provider in providers {
                             for observation in &mut evaluation.nodes {
                                 if observation.node_id == provider.node_id() {
@@ -619,7 +699,7 @@ fn unchanged_rebuild_reuses_every_node_and_rewrites_no_installed_file() {
 }
 
 #[test]
-fn each_declared_input_class_recreates_exactly_its_dependents() {
+fn each_declared_input_class_recreates_exactly_its_dependents() -> TestResult {
     let fixture = Fixture::new();
     let (value, calls) = (Cell::new(0), Cell::new(0));
     let changed_input = Inputs {
@@ -636,7 +716,27 @@ fn each_declared_input_class_recreates_exactly_its_dependents() {
         limits,
         ..Inputs::default()
     };
-    let cases: [(&str, Inputs, Host, &[&'static str], &str); 7] = [
+    let cases: [(&str, Inputs, Host, &[&'static str], &str); 9] = [
+        (
+            "request",
+            Inputs::default(),
+            Host {
+                request: "new-request",
+                ..Host::default()
+            },
+            &["a", "b", "c"],
+            "request_id",
+        ),
+        (
+            "other input",
+            Inputs {
+                other: br#"{"name":"other","size":4}"#.to_vec(),
+                ..Inputs::default()
+            },
+            Host::default(),
+            &["c"],
+            "inputs",
+        ),
         (
             "input bytes",
             changed_input,
@@ -736,16 +836,83 @@ fn each_declared_input_class_recreates_exactly_its_dependents() {
         let cold = fixture.build(&inputs, Some(&fresh.0.join("memo")), &host, &value, &calls);
         assert_eq!(recreated(&cold), all, "{class}");
         assert_eq!(changed.outputs, cold.outputs, "{class}");
-        assert_eq!(
-            fixture.build(&inputs, None, &host, &value, &calls).outputs,
-            cold.outputs,
-            "{class}"
-        );
+        let plain = fixture.build(&inputs, None, &host, &value, &calls);
+        let installed = changed.installed()?;
+        assert_eq!(installed, cold.installed()?, "{class}");
+        assert_eq!(installed, plain.installed()?, "{class}");
         // Repeating the changed build now reuses everything.
         let again = fixture.build(&inputs, Some(&store), &host, &value, &calls);
         assert_eq!(reused(&again), all, "{class}");
         assert_eq!(again.outputs, cold.outputs, "{class}");
     }
+    Ok(())
+}
+
+#[test]
+fn each_changed_adapter_binding_reexecutes_only_its_provider_and_installs_the_cold_tree()
+-> TestResult {
+    type Change<'a> = &'a dyn Fn(&mut Fixture);
+    let fixture = Fixture::new();
+    let inputs = Inputs {
+        echo: true,
+        ..Inputs::default()
+    };
+    let host = Host {
+        declare_echo: true,
+        ..Host::default()
+    };
+    let other_package =
+        regen_build::PackageIdentity::from_bytes(b"other package", 64, &NeverCancel)?;
+    let cases: [(&str, &str, Change<'_>); 8] = [
+        ("policy bytes", "policy_sha256", &|f| {
+            f.echo_policy_suffix = b"\n";
+        }),
+        ("adapter", "implementation", &|f| f.echo_id = "another-echo"),
+        ("version", "implementation", &|f| f.echo_version = "1.0.1"),
+        ("package", "implementation", &|f| {
+            f.echo_package = other_package.clone();
+        }),
+        ("runtime", "implementation", &|f| f.echo_runtime.push(b' ')),
+        ("profile", "operation", &|f| f.echo_profile = "echo-json"),
+        ("resource", "resources_sha256", &|f| {
+            f.echo_resource = "outputs/other.json";
+        }),
+        ("output cardinality", "expected_outputs", &|f| {
+            f.echo_max_outputs = 2;
+        }),
+    ];
+    for (class, field, change) in cases {
+        let directory = Directory::new();
+        let store = directory.0.join("memo");
+        let (value, calls) = (Cell::new(0), Cell::new(0));
+        let build =
+            |f: &Fixture, store: Option<&Path>| f.build(&inputs, store, &host, &value, &calls);
+        build(&fixture, Some(&store));
+        let warm = build(&fixture, Some(&store));
+        assert_eq!(reused(&warm), set(&["a", "b", "c", "d"]), "{class}");
+        assert_eq!(calls.get(), 1, "{class}");
+
+        let mut changed = fixture.clone();
+        change(&mut changed);
+        let rebuilt = build(&changed, Some(&store));
+        assert_eq!(recreated(&rebuilt), set(&["d"]), "{class}");
+        assert_eq!(reused(&rebuilt), set(&["a", "b", "c"]), "{class}");
+        assert_eq!(calls.get(), 2, "{class}");
+        let miss = rebuilt.outcomes.get("d").ok_or("missing echo outcome")?;
+        assert_eq!(miss.reason, "no_entry", "{class}");
+        assert!(
+            miss.changed.iter().any(|name| name == field),
+            "{class}: {miss:?}"
+        );
+        let installed = rebuilt.installed()?;
+        assert_eq!(installed, build(&changed, None).installed()?, "{class}");
+        assert_eq!(
+            installed,
+            build(&changed, Some(&directory.0.join("fresh"))).installed()?,
+            "{class}"
+        );
+    }
+    Ok(())
 }
 
 #[test]

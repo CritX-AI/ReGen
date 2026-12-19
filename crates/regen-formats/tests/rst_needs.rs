@@ -627,11 +627,11 @@ fn what_a_build_would_compute_is_carried_and_refuses_a_conversion_out() {
         with(None),
         ("rst_needs_config_computed", Disposition::Unsupported)
     );
-    assert_eq!(with(Some(br#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"refuse","computed":"refuse"}"#)).0, "rst_needs_config_computed");
-    assert_eq!(with(Some(br#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"refuse","computed":"authored-only"}"#)).0, "completed");
+    assert_eq!(with(Some(br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"refuse"}"#)).0, "rst_needs_config_computed");
+    assert_eq!(with(Some(br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"authored-only"}"#)).0, "completed");
     assert_eq!(
         with(Some(
-            br#"{"format":"regen.requirements-loss/1","residue":"exclude"}"#
+            br#"{"format":"regen.requirements-loss/2","residue":"exclude"}"#
         )),
         ("requirements_loss", Disposition::InvalidInput)
     );
@@ -891,7 +891,7 @@ fn tables_agree_with_the_conversions() {
     );
     // A member of another format is excluded only where the run selects it (format-residue-loss).
     let foreign = r#"{"items":{"A1":{"type":"req","title":"T","reqif":{"x":"y"}}},"documents":[{"outline":[{"item":"A1"}]}]}"#;
-    let excluding = Context { loss: Some(br#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"refuse","computed":"refuse"}"#), ..context() };
+    let excluding = Context { loss: Some(br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"refuse"}"#), ..context() };
     assert_eq!(
         text(RstNeeds::from_json(foreign.as_bytes(), &excluding, &limits(), &NeverCancel).unwrap()),
         ".. req:: T\n   :id: A1\n"

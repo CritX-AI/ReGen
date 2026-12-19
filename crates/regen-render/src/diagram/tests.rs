@@ -651,7 +651,8 @@ fn large_books_refuse_before_product_delivery_when_complete_html_exceeds_its_adm
 }
 
 #[test]
-fn palette_override_preserves_exact_source_and_static_preview_has_no_active_content() {
+fn palette_override_preserves_exact_source_and_static_preview_has_no_active_content()
+-> Result<(), Box<dyn std::error::Error>> {
     let limits = Limits::bounded();
     let data = include_bytes!("../../../../examples/diagrams/palette-mappings.json");
     let mut configuration: Config = serde_json::from_slice(&config()).unwrap();
@@ -660,6 +661,15 @@ fn palette_override_preserves_exact_source_and_static_preview_has_no_active_cont
     selected.design = palette::Design::Literal {
         colors: vec!["#385f86".into()],
     };
+    let book = decode(data, &limits, &NeverCancel)?;
+    let inline = render_inline_preview(&book, &selected, &limits, &NeverCancel)?;
+    let inline = std::str::from_utf8(&inline)?;
+    assert!(inline.contains(r#"<g class="rgd-node"#));
+    assert!(inline.contains(r#":root[data-theme="dark"]"#));
+    assert!(inline.contains("#385F86"));
+    for standalone in ["<a ", "data:font/", " data-rgd-appearance="] {
+        assert!(!inline.contains(standalone), "{standalone}");
+    }
     configuration.palette = Some(selected);
     let bytes = serde_json::to_vec(&configuration).unwrap();
     let (captured_config, captured_source) = captures(data, &bytes);
@@ -758,6 +768,7 @@ fn palette_override_preserves_exact_source_and_static_preview_has_no_active_cont
         id: "missing".into(),
     });
     assert!(render_view_preview(data, &configuration, &invalid, &limits, &NeverCancel).is_err());
+    Ok(())
 }
 
 #[test]
@@ -1285,21 +1296,21 @@ fn the_shipped_case_and_the_guide_fences_conform_to_the_published_schema() {
     let case: Value = serde_json::from_slice(CASE).unwrap();
     conforms(&schema, &schema, &case, "").unwrap();
     let mut cases = 0;
-    for (page, text) in [
+    for (page, books) in [
         (
             "docs/diagrams.md",
-            include_str!("../../../../docs/diagrams.md"),
+            fences(include_str!("../../../../docs/diagrams.md")),
         ),
         (
             "docs/assurance-cases.md",
-            include_str!("../../../../docs/assurance-cases.md"),
+            fences(include_str!("../../../../docs/assurance-cases.md")),
         ),
         (
-            "docs/qualification.md",
-            include_str!("../../../../docs/qualification.md"),
+            "docs/data/diagram-data.json",
+            vec![include_str!("../../../../docs/data/diagram-data.json")],
         ),
     ] {
-        for (index, fence) in fences(text).into_iter().enumerate() {
+        for (index, fence) in books.into_iter().enumerate() {
             let book: Value = serde_json::from_str(fence).unwrap();
             conforms(&schema, &schema, &book, &format!("{page} fence {index}")).unwrap();
             cases += usize::from(
@@ -2301,9 +2312,8 @@ fn assurance_case_draws_each_core_and_modular_element_in_its_standard_shape() {
 }
 
 #[test]
-fn the_defeated_cross_keeps_its_distance_from_a_challenge_on_a_short_segment() {
-    // A relation of one 10-pixel segment: its mark is the middle, the cross
-    // stands a full offset further along, clear of an arrowhead at the mark.
+fn the_defeated_cross_stops_at_the_end_of_a_short_segment() -> std::result::Result<(), &'static str>
+{
     for points in [
         vec![
             canvas::Point { x: 40.0, y: 20.0 },
@@ -2321,15 +2331,18 @@ fn the_defeated_cross_keeps_its_distance_from_a_challenge_on_a_short_segment() {
     ] {
         let (mark, cross) = (routing::mark_point(&points), routing::cross_point(&points));
         let apart = (mark.x - cross.x).abs() + (mark.y - cross.y).abs();
-        assert!(
-            apart >= routing::CROSS_OFFSET - 0.01,
-            "cross {apart} px from the mark on {points:?}"
-        );
+        let [a, b] = points.first_chunk().ok_or("missing first segment")?;
+        assert!((a.x.min(b.x)..=a.x.max(b.x)).contains(&cross.x));
+        assert!((a.y.min(b.y)..=a.y.max(b.y)).contains(&cross.y));
+        let half = f64::midpoint((a.x - b.x).abs(), (a.y - b.y).abs());
+        assert!((apart - half.min(routing::CROSS_OFFSET)).abs() < 1e-9);
     }
+    Ok(())
 }
 
 #[test]
-fn a_redrawn_book_mounts_and_unmounts_without_leaving_window_listeners() {
+fn a_redrawn_book_mounts_and_unmounts_without_leaving_window_listeners()
+-> std::result::Result<(), &'static str> {
     // A live page replaces a book in place: it mounts the new book through the public
     // API and unmounts the old one, whose window and document listeners end with it.
     assert!(
@@ -2338,24 +2351,36 @@ fn a_redrawn_book_mounts_and_unmounts_without_leaving_window_listeners() {
     assert!(COMPONENT_JS.contains(
         "function unmount(book) { lifetimes.get(book)?.abort(); lifetimes.delete(book); }"
     ));
-    for line in COMPONENT_JS
-        .lines()
-        .filter(|line| line.contains("addEventListener("))
-    {
-        let trimmed = line.trim_start();
-        let scoped = [
-            "book.", "button.", "input.", "map.", "item.", "anchor.", "link.", "picker.",
-        ]
-        .iter()
-        .any(|owner| trimmed.contains(&format!("{owner}addEventListener")));
-        let loading = trimmed.contains("'DOMContentLoaded'");
-        if !scoped && !loading {
-            assert!(
-                trimmed.contains("signal"),
-                "a window or document listener without the book's lifetime: {trimmed}"
-            );
+    assert!(COMPONENT_JS.contains("const lifetime = new AbortController(), signal = lifetime.signal; lifetimes.set(book, lifetime);"));
+    // Read through the callback (including nested calls) to the options argument.
+    // Abort handlers belong to the controller itself. Only startup predates a book.
+    for (i, name) in COMPONENT_JS.match_indices("addEventListener(") {
+        let tail = &COMPONENT_JS[i + name.len()..];
+        let mut depth = 1;
+        let end = tail
+            .find(|c| {
+                match c {
+                    '(' | '{' | '[' => depth += 1,
+                    ')' | '}' | ']' => depth -= 1,
+                    _ => {}
+                }
+                depth == 0
+            })
+            .ok_or("incomplete listener call")?;
+        let call = &tail[..end];
+        if call.starts_with("'DOMContentLoaded'") || call.starts_with("'abort'") {
+            continue;
         }
+        let (_, options) = call.rsplit_once('{').ok_or("missing listener options")?;
+        assert!(
+            options
+                .trim_end_matches('}')
+                .split(',')
+                .any(|key| key.trim() == "signal"),
+            "listener without the book's lifetime: {call}"
+        );
     }
+    Ok(())
 }
 
 /// Claim points (GSN 1:5): on the SupportedBy relationship from a Goal to its
@@ -2541,16 +2566,17 @@ fn assurance_case_refuses_a_claim_point_off_the_relations_and_elements_gsn_admit
 fn a_defeat_cross_stays_on_a_vertical_or_horizontal_segment() {
     let at = |x: f64, y: f64| canvas::Point { x, y };
     for (points, mark) in [
-        (vec![at(100.0, 0.0), at(100.0, 200.0)], at(100.0, 100.0)),
-        (vec![at(0.0, 50.0), at(300.0, 50.0)], at(150.0, 50.0)),
-        (vec![at(40.0, 300.0), at(40.0, 20.0)], at(40.0, 160.0)),
+        ([at(100.0, 0.0), at(100.0, 200.0)], at(100.0, 100.0)),
+        ([at(0.0, 50.0), at(300.0, 50.0)], at(150.0, 50.0)),
+        ([at(40.0, 300.0), at(40.0, 20.0)], at(40.0, 160.0)),
     ] {
         assert_eq!(routing::mark_point(&points), mark);
         let cross = routing::cross_point(&points);
-        let on_segment = (points[0].x == points[1].x && cross.x == points[0].x)
-            || (points[0].y == points[1].y && cross.y == points[0].y);
+        let [a, b] = points;
+        // Each segment is axis-aligned, so one interval contains a single coordinate.
         assert!(
-            on_segment,
+            (a.x.min(b.x)..=a.x.max(b.x)).contains(&cross.x)
+                && (a.y.min(b.y)..=a.y.max(b.y)).contains(&cross.y),
             "the cross {cross:?} stands on the segment {points:?}"
         );
         assert!(

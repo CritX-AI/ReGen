@@ -5,9 +5,16 @@ use std::{
     time::Duration,
 };
 unsafe extern "C" {
-    fn fork() -> i32;
-    fn getppid() -> i32;
-    fn syscall(number: i64, ...) -> i64;
+    fn getrlimit(resource: i32, limit: *mut Rlimit) -> i32;
+    fn mmap(
+        address: *mut u8,
+        size: usize,
+        protection: i32,
+        flags: i32,
+        fd: i32,
+        offset: i64,
+    ) -> *mut u8;
+    fn munmap(address: *mut u8, size: usize) -> i32;
 }
 #[repr(C)]
 #[derive(Default)]
@@ -17,35 +24,45 @@ struct Rlimit {
 }
 fn check_limit(resource: i32, expected: u64) {
     let mut limit = Rlimit::default();
-    assert_eq!(unsafe { syscall(97, resource, &mut limit as *mut Rlimit) }, 0);
+    // SAFETY: Rlimit has the Linux 64-bit C layout and lives through the call.
+    assert_eq!(unsafe { getrlimit(resource, &mut limit) }, 0);
     assert_eq!(limit.current, expected);
     assert_eq!(limit.maximum, expected);
 }
 fn mapping(bytes: usize, writable: bool, succeeds: bool) {
-    // Linux x86-64 mmap/munmap, private anonymous reservation. PROT_NONE
-    // separates address reservation from private writable data admission.
+    // SAFETY: request a fresh private anonymous mapping at a kernel-chosen address.
+    // PROT_NONE separates address reservation from writable data admission.
     let address = unsafe {
-        syscall(
-            9,
-            std::ptr::null::<u8>(),
+        mmap(
+            std::ptr::null_mut(),
             bytes,
             if writable { 3i32 } else { 0i32 },
             0x22i32,
             -1i32,
-            0usize,
+            0,
         )
     };
     if succeeds {
-        assert_ne!(address, -1, "mapping refused: {}", std::io::Error::last_os_error());
+        assert_ne!(
+            address as isize,
+            -1,
+            "mapping refused: {}",
+            std::io::Error::last_os_error()
+        );
         if writable {
+            // SAFETY: both bytes lie inside the successful nonempty writable mapping.
             unsafe {
-                (address as *mut u8).write_volatile(7);
-                (address as *mut u8).add(bytes - 1).write_volatile(9);
+                address.write_volatile(7);
+                address.add(bytes - 1).write_volatile(9);
             }
         }
-        assert_eq!(unsafe { syscall(11, address as *mut u8, bytes) }, 0);
+        // SAFETY: release the original range exactly once after its last use.
+        assert_eq!(unsafe { munmap(address, bytes) }, 0);
     } else {
-        assert_eq!(address, -1, "mapping crossed selected kernel boundary");
+        assert_eq!(
+            address as isize, -1,
+            "mapping crossed selected kernel boundary"
+        );
         assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(12));
     }
 }
@@ -66,56 +83,20 @@ fn main() {
             std::process::exit(7);
         }
         Some("descendant") => {
-            // Single-threaded fixture; fork inherits the already-confined
-            // process group and pipes without the denied clone3 spawn path.
-            let pid = unsafe { fork() };
-            assert!(pid >= 0, "fork failed");
-            if pid == 0 {
-                std::thread::sleep(Duration::from_secs(30));
-                return;
-            }
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("hold")
+                .spawn()
+                .unwrap();
+            let pid = child.id();
             writeln!(std::io::stdout(), "{pid}").unwrap();
             std::io::stdout().flush().unwrap();
             // The root exits before the inherited pipe reaches EOF.
         }
         Some("introspection") => {
             assert_eq!(std::thread::spawn(|| 2 + 3).join().unwrap(), 5);
-            let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
-            assert!(maps.contains(std::env::current_exe().unwrap().to_str().unwrap()));
-            assert!(maps.contains("[stack]"));
-            let parent = unsafe { getppid() };
-            for path in [
-                format!("/proc/{parent}/maps"),
-                "/proc/self/mem".into(),
-                "/proc/version".into(),
-            ] {
-                assert_eq!(
-                    std::fs::File::open(path).unwrap_err().kind(),
-                    std::io::ErrorKind::PermissionDenied
-                );
-            }
-            assert_eq!(unsafe { syscall(435, std::ptr::null::<u8>(), 0usize) }, -1);
-            assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(38));
-            let child = unsafe { syscall(56, 0x10000000u64 | 17, 0usize, 0usize, 0usize, 0usize) };
-            if child == 0 {
-                std::process::exit(81);
-            }
-            assert_eq!(child, -1);
-            assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(1));
-            assert_eq!(
-                std::fs::File::open("/etc/passwd").unwrap_err().kind(),
-                std::io::ErrorKind::PermissionDenied
-            );
-            assert_eq!(
-                std::net::TcpListener::bind("127.0.0.1:0").unwrap_err().kind(),
-                std::io::ErrorKind::PermissionDenied
-            );
-            for number in [109i64, 112i64] {
-                assert_eq!(unsafe { syscall(number, 0i32, 0i32) }, -1);
-                assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(1));
-            }
+            assert_eq!(std::env::vars_os().count(), 0);
             std::io::stdout()
-                .write_all(b"root-maps-only;threads;namespace-denied")
+                .write_all(b"threads;empty-environment")
                 .unwrap();
         }
         Some(mode @ ("memory-small-as" | "memory-large-as")) => {
@@ -136,7 +117,9 @@ fn main() {
             check_limit(9, 2_147_483_648);
             check_limit(2, private_data);
             mapping(201_326_592, true, private_data == 268_435_456);
-            std::io::stdout().write_all(b"effective-private-data-enforced").unwrap();
+            std::io::stdout()
+                .write_all(b"effective-private-data-enforced")
+                .unwrap();
         }
         Some("hold") => std::thread::sleep(Duration::from_secs(30)),
         Some("flood") => {

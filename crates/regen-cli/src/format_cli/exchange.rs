@@ -329,15 +329,7 @@ impl<'a> Exchange<'a> {
             }
         }
         let companion = companion
-            .map(|kept| {
-                stage.stage_stream(
-                    kept.name,
-                    kept.name,
-                    Some(kept.bytes.len() as u64),
-                    cancel,
-                    |out| out.write_all(&kept.bytes).map_err(file_error),
-                )
-            })
+            .map(|kept| kept.stage(&mut stage, cancel))
             .transpose()?;
         self.verify(root)?;
         let observation = stage.install_streams(cancel, &Interruption, &|| self.verify(root))?;

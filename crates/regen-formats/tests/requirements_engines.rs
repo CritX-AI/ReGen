@@ -15,7 +15,7 @@ use regen_formats::{Context, Profile, requirements};
 use serde_json::Value;
 use std::path::PathBuf;
 
-const EXCLUDE: &[u8] = br#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"reduce","computed":"refuse"}"#;
+const EXCLUDE: &[u8] = br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"reduce","computed":"refuse"}"#;
 fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(engine::fixture(name)).unwrap()
 }

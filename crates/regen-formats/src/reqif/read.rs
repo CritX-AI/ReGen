@@ -633,14 +633,12 @@ impl<'d, 'a> Reader<'d, 'a> {
         }
         Ok(())
     }
-    /// Every `LOCAL-REF` of the content that names no element of the document. The source and target of a relation
-    /// and of a relation group are `GLOBAL-REF`s, which may name an element of another document, and are not counted.
+    /// Collect every missing local target before checking its required kind.
     fn unresolved(&mut self, content: usize) -> Result<()> {
         let mut pending = vec![content];
         let document = self.document;
         while let Some(index) = pending.pop() {
             check_cancel(self.cancel)?;
-            let holder = document.element(index).local;
             for child in document
                 .element(index)
                 .children
@@ -657,12 +655,6 @@ impl<'d, 'a> Reader<'d, 'a> {
                 }
                 if !element.local.ends_with("-REF") {
                     pending.push(child);
-                    continue;
-                }
-                if matches!(
-                    holder,
-                    "SOURCE" | "TARGET" | "SOURCE-SPECIFICATION" | "TARGET-SPECIFICATION"
-                ) {
                     continue;
                 }
                 let (text, span) = self.content(child);
@@ -717,13 +709,12 @@ impl<'d, 'a> Reader<'d, 'a> {
             at,
         )
     }
-    /// A `GLOBAL-REF`: carried as written; where it names an element of this document, that element is of the kind expected.
-    fn global(&self, reference: usize, expected: Target) -> Result<Spanned<String>> {
-        let (text, span) = self.content(reference);
-        match self.targets.get(text) {
-            Some(found) if *found != expected => Err(self.mismatch(reference, *found, span.start)),
-            _ => Ok(Spanned::new(text.to_owned(), span)),
+    fn endpoint(&self, reference: usize, expected: Target) -> Result<Spanned<String>> {
+        let (found, identifier) = self.local(reference)?;
+        if found != expected && found != Target::Missing {
+            return Err(self.mismatch(reference, found, self.element(reference).span.start));
         }
+        Ok(identifier)
     }
     /// The one reference a wrapper such as `TYPE` holds.
     fn held(&self, index: usize, wrapper: &str) -> Result<usize> {
@@ -1272,8 +1263,8 @@ impl<'d, 'a> Reader<'d, 'a> {
             check_cancel(self.cancel)?;
             let (owner, kind) = self.spec_type(element, Class::Relation)?;
             let (source, target) = (
-                self.global(self.held(element, "SOURCE")?, Target::Object)?,
-                self.global(self.held(element, "TARGET")?, Target::Object)?,
+                self.endpoint(self.held(element, "SOURCE")?, Target::Object)?,
+                self.endpoint(self.held(element, "TARGET")?, Target::Object)?,
             );
             // The view identifies a link by type, source and target.
             if !seen.insert((
@@ -1306,7 +1297,13 @@ impl<'d, 'a> Reader<'d, 'a> {
     }
     fn outline(&self, nodes: Vec<usize>, depth: u64) -> Result<Vec<Outline>> {
         if depth > xml::MAX_DEPTH {
-            return Err(Error::limit("ReqIF hierarchy depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "ReqIF hierarchy depth",
+                depth,
+                xml::MAX_DEPTH,
+                regen_core::Quantity::Levels,
+            ));
         }
         let mut outline = Vec::new();
         for element in nodes {
@@ -1399,7 +1396,7 @@ impl<'d, 'a> Reader<'d, 'a> {
             ] {
                 own.push(fixed(
                     name,
-                    string(self.global(self.held(element, wrapper)?, Target::Specification)?),
+                    string(self.endpoint(self.held(element, wrapper)?, Target::Specification)?),
                 ));
             }
             let mut relations = Vec::new();

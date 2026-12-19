@@ -19,7 +19,7 @@ Follow the arrows from a caller to its dependencies. Dashed arrows require a fea
   "views": [
     {
       "id": "workspace",
-      "title": "Ten registry crates in three sets",
+      "title": "Nine registry crates in three sets",
       "description": "An arrow reads depends on. Dashed: only with a feature. The overview omits some transitive paths.",
       "layout": {"kind":"architecture","direction":"down","groups":[
         {"id":"linked","label":"Linked into regen","description":"The crates the regen executable is built from."},
@@ -36,13 +36,13 @@ Follow the arrows from a caller to its dependencies. Dashed arrows require a fea
         {"id":"core","label":"regen-core","technical":"identities and contracts","group":"linked","child":"core","description":"Byte identities, frozen borrowed contracts, limits, the provider trait and the embedded schemas. Every crate depends on it."},
         {"id":"host","label":"regen-host","technical":"current-state storage","group":"embed","child":"host","description":"Expected-head transactions over a memory, file or SQLite store, with native authentication observations."},
         {"id":"state","label":"regen-state","technical":"pure state models","group":"embed","child":"state","description":"A pure reducer, validator and projector with one model source for native code and WebAssembly."},
-        {"id":"extensions","label":"Two extensions","technical":"assets, db","group":"ext","child":"extensions","description":"regen-assets and regen-db."}
+        {"id":"db","label":"regen-db","technical":"typed database snapshots","group":"ext","child":"db","description":"A typed snapshot codec and a schema and row comparator."}
       ],
       "edges": [
         {"id":"cli-dev","from":"cli","to":"dev","relation":"dependency"},
         {"id":"cli-render","from":"cli","to":"render","relation":"dependency","optional":true,"description":"With site, graph, diagram, html-convert, highlight or fonts."},
         {"id":"cli-state","from":"cli","to":"state","relation":"dependency","optional":true,"description":"With site, including the default build."},
-        {"id":"cli-db","from":"cli","to":"extensions","relation":"dependency","optional":true,"description":"The sql feature selects regen-db only."},
+        {"id":"cli-db","from":"cli","to":"db","relation":"dependency","optional":true,"description":"The sql feature selects regen-db only."},
         {"id":"dev-build","from":"dev","to":"build","relation":"dependency"},
         {"id":"build-core","from":"build","to":"core","relation":"dependency"},
         {"id":"build-formats","from":"build","to":"formats","relation":"dependency","optional":true,"description":"With the json feature, which regen-cli always selects."},
@@ -51,27 +51,6 @@ Follow the arrows from a caller to its dependencies. Dashed arrows require a fea
         {"id":"host-state","from":"host","to":"state","relation":"dependency"},
         {"id":"state-render","from":"state","to":"render","relation":"dependency","optional":true,"description":"With four-part or diagram-palette."},
         {"id":"state-formats","from":"state","to":"formats","relation":"dependency"}
-      ]
-    },
-    {
-      "id": "extensions",
-      "title": "The two extension crates",
-      "description": "Both depend on regen-core. The sql feature links regen-db into regen.",
-      "layout": {"kind":"architecture","direction":"down","groups":[
-        {"id":"ext","label":"Extensions"},
-        {"id":"base","label":"Workspace crates they use"}
-      ]},
-      "size": "fit",
-      "nodes": [
-        {"id":"assets","label":"regen-assets","technical":"asset providers","group":"ext","child":"assets","description":"Opaque copy, and CSS, JavaScript and Sass transforms through engines you supply."},
-        {"id":"db","label":"regen-db","technical":"typed database snapshots","group":"ext","child":"db","description":"A typed snapshot codec and a schema and row comparator. No SQL driver."},
-        {"id":"build","label":"regen-build","technical":"executable","group":"base","child":"build","description":"With its executable feature."},
-        {"id":"formats","label":"regen-formats","technical":"json","group":"base","child":"formats","description":"With its json feature."}
-      ],
-      "edges": [
-        {"id":"assets-build","from":"assets","to":"build","relation":"dependency","optional":true,"description":"With the native feature."},
-        {"id":"assets-formats","from":"assets","to":"formats","relation":"dependency"},
-        {"id":"db-formats","from":"db","to":"formats","relation":"dependency","optional":true,"description":"With the source-extraction feature."}
       ]
     },
     {
@@ -90,7 +69,7 @@ Follow the arrows from a caller to its dependencies. Dashed arrows require a fea
         {"id":"limits","label":"Ceilings and cancellation","technical":"Limits, Cancellation","description":"Limits::bounded() gives the ceilings; validate() rejects zero and anything above them. A caller selects smaller bounds.","data":{"kind":"component","role":"input"}},
         {"id":"io","label":"Read and write by handle","technical":"ArtifactReader, OutputSink","description":"A provider reads bounded ranges from supplied handles and writes declared streams. BorrowedReader serves immutable slices. No provider chooses a path.","data":{"kind":"component","role":"boundary"}},
         {"id":"provider","label":"The provider trait","technical":"OperationProvider","description":"Two methods: descriptor() and invoke(context, sink). InvocationContext carries the frozen invocation, a reader and a cancellation.","data":{"kind":"component","role":"boundary"}},
-        {"id":"capacity","label":"Named capacities","technical":"capacity::SiteCapacity","group":"apart","description":"bounded and large for site and documentation generation, the renderers and the format commands, and the modes full, dev and quick. Each capacity selects a set of Limits; capacity::admitting names the one that admits a refused input."},
+        {"id":"capacity","label":"Named capacities","technical":"capacity::SiteCapacity","group":"apart","description":"bounded and large for site and documentation generation, the renderers and the format commands, alongside the evidence levels none, summary and complete. Each capacity selects a set of Limits; capacity::admitting names the one that admits a refused input."},
         {"id":"graph","label":"Typed graph data","technical":"graph::Graph","group":"apart","description":"Validates capability, artifact and domain graph data. A graph describes supplied occurrences; it runs and grants nothing."}
       ],
       "edges": [
@@ -280,26 +259,6 @@ Follow the arrows from a caller to its dependencies. Dashed arrows require a fea
       ]
     },
     {
-      "id": "assets",
-      "title": "regen-assets: asset providers",
-      "description": "Opaque copy without a feature. Engines for CSS, JavaScript and Sass are yours to supply.",
-      "layout": {"kind":"architecture","direction":"down"},
-      "size": "fit",
-      "nodes": [
-        {"id":"language","label":"Select the language","technical":"Language","description":"Copy, Css, Javascript, Scss or Sass, chosen by the constructor and never from a file name.","data":{"kind":"component","role":"input"}},
-        {"id":"inventory","label":"Plan an inventory","technical":"inventory::Config","description":"FilePlan and ResourcePlan declare every file and prerequisite; source_units lists the source inventory.","data":{"kind":"component","role":"input"}},
-        {"id":"engine","label":"Bring an engine","technical":"Engine, EngineSession","description":"The two traits a CSS, JavaScript or Sass engine implements. Copy needs none.","data":{"kind":"component","role":"boundary"}},
-        {"id":"provider","label":"The asset provider","technical":"AssetProvider::new","focal":true,"description":"AssetProvider::new(descriptor, language, engine) is an ordinary OperationProvider for a regen-build registry.","data":{"kind":"component","role":"boundary"}},
-        {"id":"native","label":"Native engine host","technical":"native::NativeEngine","description":"Feature native. Runs pinned esbuild and Dart Sass workers through regen-build's executable host. Nothing is downloaded or built."}
-      ],
-      "edges": [
-        {"id":"language-provider","from":"language","to":"provider","label":"SELECTS"},
-        {"id":"inventory-provider","from":"inventory","to":"provider","description":"The provider's configuration."},
-        {"id":"engine-provider","from":"engine","to":"provider","description":"The engine evaluates CSS, JavaScript and Sass."},
-        {"id":"native-engine","from":"native","to":"engine","label":"IMPLEMENTS","optional":true}
-      ]
-    },
-    {
       "id": "db",
       "title": "regen-db: typed database snapshots",
       "description": "A codec and a comparator. It opens no database.",
@@ -333,19 +292,18 @@ Use [Feature sets and builds](features.md) to identify the features your command
 | `regen-formats` | Always, with `json`; each further format by feature | Library |
 | `regen-build` | Always, with `json`; `executable` by feature | Library |
 | `regen-dev` | Always, with `editor`; `refresh`, `http` and `inspection` by feature | Library |
-| `regen-render` | With `site` (default), `graph`, `diagram`, `html-convert`, `highlight` or `fonts` | Library |
+| `regen-render` | In the default build (`site`, `graph`, `diagram`, `html-convert`, `highlight`, `fonts`) | Library |
 | `regen-cli` | Is the executable | Binary `regen` |
-| `regen-state` | With `site` (default) | Library, also built as a WebAssembly module (`rlib`, `cdylib`) |
+| `regen-state` | In the default build (`site`) | Library, also built as a WebAssembly module (`rlib`, `cdylib`) |
 | `regen-host` | Never | Library |
-| `regen-assets` | Never | Library |
-| `regen-db` | With `sql` | Library |
+| `regen-db` | In the default build (`sql`) | Library |
 | `regen-site-images` | Never | Standalone helper binary and library, built from a checkout |
 
 `cargo tree --offline --locked -e normal -p regen-cli` lists the closure of a build; add `--no-default-features` or `--features NAMES` for another one.
 
 ### Vendored forks
 
-These forks sit outside the workspace. The ten publishable crates use the versions listed below.
+These forks sit outside the workspace. The nine publishable crates use the versions listed below.
 
 | Package | Version | Selected by |
 | --- | --- | --- |
@@ -357,7 +315,7 @@ These forks sit outside the workspace. The ten publishable crates use the versio
 | `regen-vendor-pest-derive` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
 | `regen-vendor-pest-generator` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
 | `regen-vendor-pest-meta` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
-| `regen-vendor-tera` | `1.20.1-regen.3` | `regen-render/tera` via Tera |
+| `regen-vendor-tera` | `1.20.1-regen.4` | `regen-render/tera` via Tera |
 
 `regen-site-images` and its two forks, `regen-vendor-image` and `regen-vendor-zune-jpeg`, are built from the checkout only. See the [site image helper](../../providers/site-images/README.md).
 
@@ -370,14 +328,13 @@ Each row lists the direct dependencies in a crate's manifest, excluding developm
 | Crate | Always depends on | With a feature | Used by |
 | --- | --- | --- | --- |
 | `regen-core` | No ReGen crate | None | Every crate |
-| `regen-formats` | core | None | build (`json`), render, dev (`editor`, `inspection`, `ordinary`), cli, state, host, assets, db (`source-extraction`) |
-| `regen-build` | core | formats (`json`) | dev, cli, assets (`native`) |
+| `regen-formats` | core | None | build (`json`), render, dev (`editor`, `inspection`, `ordinary`), cli, state, host, db (`source-extraction`) |
+| `regen-build` | core | formats (`json`) | dev, cli |
 | `regen-render` | core, formats | None | cli (`site`, `graph`, `diagram`, `html-convert`, `highlight`, `fonts`), state (`four-part`, `diagram-palette`) |
 | `regen-dev` | core, build | formats (`editor`, `inspection`, `ordinary`) | cli |
 | `regen-cli` | core, formats, build, dev | render, state (`site`), db (`sql`) | Nothing |
 | `regen-state` | core, formats | render (`four-part`, `diagram-palette`) | host, cli (`site`) |
 | `regen-host` | core, state, formats | None | None |
-| `regen-assets` | core, formats | build (`native`) | None |
 | `regen-db` | core | formats (`source-extraction`) | cli (`sql`) |
 
 ## Crate by crate
@@ -391,7 +348,7 @@ The tables pair the entry points in each crate's `src/lib.rs` or executable with
 | Role | Byte identities and the frozen contracts every crate shares |
 | Call | `sha256`, `StreamHasher`; `ArtifactStorage::{capture, verify}`, `BindingStorage`; traits `OperationProvider`, `ArtifactReader`, `OutputSink`, `Cancellation`; `InvocationContext`, `BorrowedReader`, `BoundedBytes`, `ByteLedger`; `Limits::{bounded, validate}`; `coordinates`; modules `contracts`, `graph`, `capacity`, `unit_identity` |
 | Owns | `crates/regen-core/contracts/`: `common.schema.json` (`common:1`) and `common-v2.schema.json` (`common:2`), `profiles.json`, `empty-inventories.schema.json`, the compact carrier schemas, `transformation-metrics.schema.json` and `element-trace.schema.json` |
-| Features | None |
+| Features | `evidence-zip` |
 | Tests | `crates/regen-core/tests/`: `graph.rs`, `limits.rs`, `measure_contracts.rs` |
 | Page | [`regen-core`](../../crates/regen-core/README.md) |
 
@@ -445,7 +402,7 @@ The tables pair the entry points in each crate's `src/lib.rs` or executable with
 | --- | --- |
 | Role | The executable `regen`: feature selection and composition of the crates above. No library target |
 | Call | The commands in the [CLI contract](cli.md); `regen mcp`, in the default build: [Commands, MCP tools and skills](interfaces.md) |
-| Owns | `crates/regen-cli/contracts/mcp/`: the ten closed tool input schemas; `crates/regen-cli/starters/`: the site and report starter projects that `regen init` writes |
+| Owns | `crates/regen-cli/contracts/conversion-receipt.schema.json` (`regen.conversion-receipt/2`), `crates/regen-cli/contracts/mcp/` (the ten closed tool input schemas), and `crates/regen-cli/starters/` (the site and report starter projects that `regen init` writes) |
 | Features | The product features: [the `regen` executable](features.md#the-regen-executable) |
 | Tests | `crates/regen-cli/tests/`: `simple.rs`, `formats.rs`, `measure.rs`, `measure_candidate.rs`, `compact_records.rs`, `capabilities.rs`, `views.rs`, `trace_chain.rs`, `mcp.rs`, `mcp_parity.rs`, `skills.rs`, `site.rs`, `projects.rs`, `graph.rs`, `offline.rs`; unit tests in `src/*_tests.rs` |
 | Page | [`regen-cli`](../../crates/regen-cli/README.md) |
@@ -472,17 +429,6 @@ The tables pair the entry points in each crate's `src/lib.rs` or executable with
 | Tests | `crates/regen-host/tests/`: `current_state.rs`, `engine.rs` |
 | Page | [`regen-host`](../../crates/regen-host/README.md) |
 
-### `regen-assets`
-
-| | |
-| --- | --- |
-| Role | Asset providers: opaque copy, and CSS, JavaScript and Sass transforms through engines you supply |
-| Call | `AssetProvider::new(descriptor, language, engine)`; `Language`; traits `Engine`, `EngineSession`; `inventory::{Config, source_units}`; with `native`: `native::NativeEngine` |
-| Owns | `extensions/regen-assets/contracts/`: `config.schema.json`, `result.schema.json`, `source-loss.json` |
-| Features | `native`: [features](features.md#extensions) |
-| Tests | `extensions/regen-assets/tests/`: `inventory.rs`, `provider.rs`, `ordinary_host.rs`, `native.rs`, `upstream_native.rs`, `upstream_pins.rs`; `conformance/` holds the grammar seeds |
-| Page | [`regen-assets`](../../extensions/regen-assets/README.md) |
-
 ### `regen-db`
 
 | | |
@@ -490,7 +436,7 @@ The tables pair the entry points in each crate's `src/lib.rs` or executable with
 | Role | A typed database snapshot codec and a schema and row comparator. It opens no database |
 | Call | `provider::{CodecProvider, ComparatorProvider}`; `codec::{encode_table, decode_table, logical_inventory, verify_package}`; `compare::{schemas, rows}`; `table_id`, `logical_digest`; the profile ids `PG`, `SQLITE`, `COMMON`; with `source-extraction`: `provider::SourceExtractor` |
 | Owns | `extensions/regen-db/contracts/`: `config`, `result` and `validator-config` schemas, `profiles.json`, `codec-spec.md`. The wire shapes are the `Db*` definitions of the `regen-core` common schema |
-| Features | `common-relational`, `source-extraction`: [features](features.md#extensions) |
+| Features | `common-relational`, `source-extraction`, `sql-sqlite`, `sql-pg`: [features](features.md#extensions) |
 | Tests | `extensions/regen-db/tests/`: `codec.rs`, `policy.rs`, `provider.rs` |
 | Page | [`regen-db`](../../extensions/regen-db/README.md) |
 

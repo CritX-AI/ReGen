@@ -1,0 +1,127 @@
+/* Documentation color and spacing tokens. Apply .cx-brand to the document root.
+   Material balance: mineral (default), fluorite or verdigris.
+   Foundation, interaction feedback and protocol labels are separate roles. */
+:root.cx-brand {
+  color-scheme: dark;
+  --void: #101216;
+  --surface: #191d20;
+  --raised: #26262f;
+  --anthracite: #171b20;
+  --silver: #ccdbe7;
+  --ink: #f5f7fa;
+  --cx-muted-ink: #bdb9c9;
+  --dim: #a29aaf;
+  --line: #42414c;
+  --line-strong: #817889;
+  --focus: #e3beff;
+  --on-bright: #101216;
+  --fluorite-ink: #d2a7ef;
+  --fluorite-bright: #c18ae7;
+  --fluorite-plane: #2d2537;
+  --verdigris-ink: #92d8cf;
+  --verdigris-bright: #70c6be;
+  --verdigris-plane: #203431;
+  --mineral-ink: #ceb7f3;
+  --mineral-bright: #b997f2;
+  --mineral-plane: #292630;
+  --action: var(--verdigris-bright);
+  --action-hover: #9eddd3;
+  --action-ink: #101216;
+  --success-ink: #90ddbb;
+  --success-bright: #67cfa7;
+  --success-plane: color-mix(in srgb, var(--success-bright) 8%, var(--surface));
+  --success-line: #4f977b;
+  --warning-ink: #ffb49a;
+  --warning-bright: #f28a66;
+  --warning-plane: color-mix(in srgb, var(--warning-bright) 8%, var(--surface));
+  --warning-line: #b1745c;
+  --info-ink: #aac4ff;
+  --info-bright: #739ff5;
+  --info-plane: color-mix(in srgb, var(--info-bright) 8%, var(--surface));
+  --info-line: #5f82c8;
+  --error-ink: #f5a1b6;
+  --error-bright: #e57389;
+  --error-plane: color-mix(in srgb, var(--error-bright) 8%, var(--surface));
+  --error-line: #b3667b;
+  --stone-ink: #d6bddd;
+  --stone-plane: color-mix(in srgb, var(--stone-ink) 7%, var(--surface));
+  --pewter-ink: #b6d6d0;
+  --pewter-plane: color-mix(in srgb, var(--pewter-ink) 7%, var(--surface));
+  --contract-ink: #ffb49a;
+  --contract-line: #f28a66;
+  --artifact-ink: #90ddbb;
+  --artifact-line: #67cfa7;
+  --review-ink: #f5a1b6;
+  --review-line: #e57389;
+  --ambient-opacity: .9;
+  --context-ink: var(--mineral-ink);
+  --context-bright: var(--mineral-bright);
+  --context-hue: var(--fluorite-bright);
+  --context-plane: color-mix(in srgb, var(--context-ink) 5%, var(--surface));
+  --context-hover: color-mix(in srgb, var(--context-ink) 9%, var(--surface));
+  --context-rule: color-mix(in srgb, var(--context-ink) 30%, var(--surface));
+  --context-secondary: color-mix(in srgb, var(--context-ink) 22%, var(--ink));
+  --gradient-mineral: linear-gradient(122deg, color-mix(in srgb, var(--fluorite-bright) 24%, var(--surface)), var(--mineral-plane) 46%, color-mix(in srgb, var(--verdigris-bright) 23%, var(--surface)));
+  --gradient-fluorite: radial-gradient(ellipse at 22% 20%, color-mix(in srgb, var(--fluorite-bright) 34%, transparent), transparent 72%), linear-gradient(130deg, var(--fluorite-plane), var(--void));
+  --gradient-verdigris: radial-gradient(ellipse at 78% 82%, color-mix(in srgb, var(--verdigris-bright) 28%, transparent), transparent 72%), linear-gradient(130deg, var(--void), var(--verdigris-plane));
+  --gradient-seam: linear-gradient(110deg, var(--fluorite-bright), var(--silver) 48%, var(--verdigris-bright));
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --radius-control: 3px;
+  --radius-panel: 6px;
+  /* Decorative glass is independent of the control / panel shape policy. */
+  --radius-glass: 10px;
+  --glass-veil-alpha: 56%;
+  --glass-veil-blur: 6px;
+  --glass-veil: color-mix(in srgb, var(--void) var(--glass-veil-alpha), transparent);
+}
+/* Shape is inherited; a local data-ui-shape starts an explicit box override. */
+:root.cx-brand[data-ui-shape="rounded"], [data-ui-shape="rounded"] { --radius-control: 3px; --radius-panel: 6px; }
+:root.cx-brand[data-ui-shape="etched"], [data-ui-shape="etched"] { --radius-control: 0px; --radius-panel: 0px; }
+:root.cx-brand[data-context="fluorite"] { --context-ink: var(--fluorite-ink); --context-bright: var(--fluorite-bright); --context-hue: var(--fluorite-bright); }
+:root.cx-brand[data-context="verdigris"] { --context-ink: var(--verdigris-ink); --context-bright: var(--verdigris-bright); --context-hue: var(--verdigris-bright); }
+:root.cx-brand[data-theme="light"] {
+  color-scheme: light;
+  --void: #ecebf0;
+  --surface: #f5f3f7;
+  --raised: #e4e1ea;
+  --ink: #21222b;
+  --cx-muted-ink: #575364;
+  --dim: #60576f;
+  --line: #c1bcc9;
+  --line-strong: #7f748b;
+  --focus: #6c3689;
+  --on-bright: #ffffff;
+  --fluorite-ink: #6b3585;
+  --fluorite-bright: #7b3f98;
+  --fluorite-plane: #e8dfed;
+  --verdigris-ink: #225f59;
+  --verdigris-bright: #286e65;
+  --verdigris-plane: #dceae5;
+  --mineral-ink: #5e447f;
+  --mineral-bright: #704f94;
+  --mineral-plane: #e6e0ec;
+  --action-hover: #1d5a53;
+  --action-ink: #ffffff;
+  --success-ink: #216346;
+  --success-bright: #2b7553;
+  --success-line: #55846a;
+  --warning-ink: #8b4124;
+  --warning-bright: #a34c2b;
+  --warning-line: #ab7159;
+  --info-ink: #2b519b;
+  --info-bright: #365fba;
+  --info-line: #6b82b4;
+  --error-ink: #8f3150;
+  --error-bright: #aa3c60;
+  --error-line: #b36c83;
+  --stone-ink: #68496e;
+  --pewter-ink: #345f58;
+  --contract-ink: #8b4124;
+  --contract-line: #a34c2b;
+  --artifact-ink: #216346;
+  --artifact-line: #2b7553;
+  --review-ink: #8f3150;
+  --review-line: #aa3c60;
+  --gradient-seam: linear-gradient(110deg, var(--fluorite-bright), var(--line-strong) 48%, var(--verdigris-bright));
+  --ambient-opacity: .38;
+}

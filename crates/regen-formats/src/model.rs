@@ -8,7 +8,7 @@
 use crate::Profile;
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT: &str = "regen.format-model/1";
+pub const FORMAT: &str = "regen.format-model/2";
 pub const SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/format-model.schema.json");
 /// The closed class vocabulary of `regen.transformation-metrics/1`.
 pub const CLASSES: [&str; 11] = [
@@ -176,7 +176,7 @@ impl Model {
         let model: Self = serde_json::from_slice(bytes).map_err(|error| {
             regen_core::Error::invalid(
                 "format_model",
-                format!("not a closed regen.format-model/1 document: {error}"),
+                format!("not a closed regen.format-model/2 document: {error}"),
             )
         })?;
         model.validate()?;
@@ -184,7 +184,7 @@ impl Model {
     }
     pub fn validate(&self) -> regen_core::Result<()> {
         let bad = |message: String| Err(regen_core::Error::invalid("format_model", message));
-        if self.format != FORMAT {
+        if !matches!(self.format.as_str(), FORMAT | "regen.format-model/1") {
             return bad(format!("format must be {FORMAT}"));
         }
         if self.profile.is_empty()
@@ -342,10 +342,10 @@ mod tests {
         );
         assert!(declared(Profile::CommonMark).is_none());
         for broken in [
-            r#"{"format":"regen.format-model/1","profile":"x","kinds":[{"kind":"a","class":"map","universe":"typed_values"}],"extra":1}"#,
-            r#"{"format":"regen.format-model/1","profile":"x","kinds":[{"kind":"a","class":"blob","universe":"typed_values"}]}"#,
-            r#"{"format":"regen.format-model/1","profile":"x","kinds":[{"kind":"a","class":"map","universe":"typed_values"},{"kind":"a","class":"map","universe":"typed_values"}]}"#,
-            r#"{"format":"regen.format-model/2","profile":"x","kinds":[{"kind":"a","class":"map","universe":"typed_values"}]}"#,
+            r#"{"format":"regen.format-model/2","profile":"x","kinds":[{"kind":"a","class":"map","universe":"typed_values"}],"extra":1}"#,
+            r#"{"format":"regen.format-model/2","profile":"x","kinds":[{"kind":"a","class":"blob","universe":"typed_values"}]}"#,
+            r#"{"format":"regen.format-model/2","profile":"x","kinds":[{"kind":"a","class":"map","universe":"typed_values"},{"kind":"a","class":"map","universe":"typed_values"}]}"#,
+            r#"{"format":"regen.format-model/3","profile":"x","kinds":[{"kind":"a","class":"map","universe":"typed_values"}]}"#,
         ] {
             assert_eq!(
                 Model::parse(broken.as_bytes()).unwrap_err().code,

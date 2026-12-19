@@ -1,5 +1,5 @@
 {
- "format": "regen.adapter-rules/1",
+ "format": "regen.adapter-rules/2",
  "id": "jsonl-table-to-requirements",
  "source": "jsonl-utf8-any-value",
  "target": "json-rfc8259-unique-utf8",

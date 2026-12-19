@@ -67,7 +67,6 @@ jobs:
             for lib in core formats build render dev state host db; do
               cargo +1.98.1 --config .cargo/overlay.toml build --locked --offline -p "regen-$lib" --lib $features
             done
-            cargo +1.100.0 --config .cargo/overlay.toml build --locked --offline -p regen-assets --lib $features
             cargo +1.100.0 --config .cargo/overlay.toml build --locked --offline -p regen-cli --bin regen $features
           done
       - name: Build the packaged forks as roots at their minimum Rust version
@@ -298,7 +297,7 @@ jobs:
                  crates/regen-state/examples/browser crates/regen-state/tests
                  examples/logo-studio
                  crates/regen-render/src/exploration crates/regen-render/src/diagram
-                 examples/diagram-studio)
+                 libraries/regen-docs)
           entries=(crates/regen-dev/src/client.js crates/regen-dev/tests/client.test.cjs
                    crates/regen-cli/src/documentation_search.js crates/regen-render/tests/guide-appearance.browser.mjs
                    crates/regen-render/tests/embedded.browser.test.mjs crates/regen-render/tests/viewport.browser.mjs
@@ -359,7 +358,7 @@ jobs:
           if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
           packages=(-p regen-core -p regen-formats -p regen-build -p regen-cli
                     -p regen-state -p regen-host -p regen-render -p regen-dev
-                    -p regen-assets -p regen-db)
+                    -p regen-db)
           base=(--locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target")
           binary="$RUNNER_TEMP/target/$TARGET/release/regen"
           if [[ $RUNNER_OS == Windows ]]; then binary+=.exe; fi
@@ -405,7 +404,7 @@ jobs:
 
               operations = json.loads(invoke("capabilities"))["operations"]
               mappings = next(op["mappings"] for op in operations if op["id"] == "regen.map")
-              assert mappings == {"clippy-jsonl": profile != "minimal", "sarif": profile != "minimal", "junit": False}
+              assert mappings == {"clippy-jsonl": profile != "minimal", "sarif": profile != "minimal", "junit": profile != "minimal"}
               invoke("--help")
               assert invoke("--version").decode().strip() == f"regen {version}"
               source = b'{"title":"generic public fixture","value":false}\r\n'
@@ -516,11 +515,10 @@ jobs:
           sys.path.insert(0, "scripts")
           modules = [
               "test_documentation_cache", "test_documentation", "test_documentation_notices",
-              "test_asset_sources", "test_measurement_packet",
+              "test_measurement_packet",
           ]
           if sys.platform == "win32":
               modules.remove("test_documentation_cache")
-              modules.remove("test_asset_sources")
 
           class GuardLoader(unittest.TestLoader):
               def getTestCaseNames(self, case):
@@ -532,18 +530,7 @@ jobs:
 
           suite = GuardLoader().loadTestsFromNames(modules)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          allowed_skip = (
-              "test_asset_sources.SourceCustody."
-              "test_unreadable_directory_cannot_hide_unexpected_population"
-              if getattr(os, "geteuid", lambda: -1)() == 0 else None
-          )
-          unexpected_skips = False
-          for test, _ in result.skipped:
-              if test.id() == allowed_skip:
-                  print(f"Accepted root-only skip: {allowed_skip}")
-              else:
-                  unexpected_skips = True
-          sys.exit(not result.wasSuccessful() or not result.testsRun or unexpected_skips)
+          sys.exit(not result.wasSuccessful() or not result.testsRun or bool(result.skipped))
           PY
       - name: regen-minimal
         if: *rust-suite-ready
@@ -610,6 +597,7 @@ jobs:
             --group core --group formats --group csv --group html-convert --group xml --group measure \
             --group candidate --group candidate-mcp --group site --group graph \
             --group requirements-projects --group sysml-json --graph-input "$RUNNER_TEMP/example-graph/input-0.json"
+          TMPDIR="$RUNNER_TEMP" python -B examples/transformations/measurements.py --binary "$bin/regen" --work-dir "$RUNNER_TEMP"
       - name: First-use examples
         if: *rust-suite-ready
         working-directory: ${{ env.PRODUCT }}
@@ -644,30 +632,15 @@ jobs:
       - name: Fetch the native and WebAssembly build inputs
         working-directory: ${{ env.PRODUCT }}
         run: cargo fetch --locked
-      - name: Build and check the guide with Diagram Studio
+      - name: Build and check the self-hosted guide
         if: &linux-web ${{ !cancelled() && runner.os == 'Linux' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' && steps.node.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
         run: |
           export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
-          model=(--release --locked --offline -p regen-state --no-default-features)
-          cargo build "${model[@]}" --features diagram-palette --example model_native
-          RUSTFLAGS='-C panic=abort' cargo build "${model[@]}" --features builtin-model-wasm,diagram-palette \
-            --lib --target wasm32-unknown-unknown
-          # Bind mounts belong to the runner, not the container user. Stage
-          # just the observer's inputs beneath a private, owned ancestor.
-          studio=$(mktemp -d /root/regen-studio.XXXXXXXX)
-          trap 'rm -rf -- "$studio"' EXIT
-          umask 022
-          install -m 700 "$CARGO_TARGET_DIR/release/examples/model_native" "$studio/model_native"
-          install -m 600 "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/regen_state.wasm" "$studio/model.wasm"
-          for source in Cargo.lock examples/diagrams/{graph,structured,spatial}/*.json examples/diagrams/palette-mappings.json; do
-            install -Dm 600 "$source" "$studio/$source"
-          done
-          { rustc -vV; cargo -V; } > "$studio/toolchain.txt"
-          "$studio/model_native" prepare-diagram-palette \
-            "$studio" "$studio/toolchain.txt" "$studio/model.wasm" "$RUNNER_TEMP/diagram-model"
-          python -B scripts/documentation.py --profile guide --diagram-model-bundle "$RUNNER_TEMP/diagram-model" \
-            --output "$RUNNER_TEMP/guide"
+          cargo build --locked --offline -p regen-cli --bin regen
+          export REGEN_BIN="$CARGO_TARGET_DIR/debug/regen"
+          "$REGEN_BIN" run --root . --capacity large
+          python -B scripts/documentation.py --profile guide --output "$RUNNER_TEMP/guide"
           python -B scripts/check_guide_pages.py "$RUNNER_TEMP/guide"
       - name: Build and test editor and browser packages
         if: *linux-web

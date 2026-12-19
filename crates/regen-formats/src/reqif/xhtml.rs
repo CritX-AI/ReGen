@@ -327,7 +327,13 @@ fn element(
     };
     let (name, at) = (tag.value.as_str(), span.as_ref());
     if depth > crate::xml::MAX_DEPTH {
-        return Err(Error::limit("XHTML depth"));
+        return Err(crate::source::exceeded(
+            "depth",
+            "XHTML depth",
+            depth,
+            crate::xml::MAX_DEPTH,
+            regen_core::Quantity::Levels,
+        ));
     }
     let Some(content) = model(name) else {
         return Err(fail(
@@ -475,7 +481,13 @@ fn node(
 ) -> Result<TextNode> {
     let element = document.element(index);
     if depth > crate::xml::MAX_DEPTH {
-        return Err(Error::limit("XHTML depth"));
+        return Err(crate::source::exceeded(
+            "depth",
+            "XHTML depth",
+            depth,
+            crate::xml::MAX_DEPTH,
+            regen_core::Quantity::Levels,
+        ));
     }
     if Some(element.namespace) != xhtml {
         return Err(refuse(

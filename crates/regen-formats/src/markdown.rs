@@ -703,10 +703,12 @@ fn rendered_bytes_must_fit_beside_the_live_source_tree() -> Result<()> {
     let available = limits.memory_bytes - parser_tree_bytes(source) as u64;
     assert_eq!(render(available - 64)?, b"<p>calibration</p>\n");
     let result = render(available - 12);
-    assert!(matches!((result, take_refusal()), (Err(e), Some(r))
+    assert!(
+        matches!((&result, result.as_ref().err().and_then(Refusal::of)), (Err(e), Some(r))
         if e.code == "limit_exceeded" && e.message == r.what
             && r.limit == "memory_bytes" && r.allowed == limits.memory_bytes
-            && r.observed > r.allowed));
+            && r.observed > r.allowed)
+    );
     Ok(())
 }
 

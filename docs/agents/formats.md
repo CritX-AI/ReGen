@@ -26,7 +26,7 @@ Run `regen capabilities` to see which profiles and conversions your executable p
 | `xml` | `json` | none; bounded XML reader |
 | `xhtml` | `xml` | none; built-in XHTML 1.0 entity sets |
 
-- Features outside the default build: [XML and XHTML](#xml-and-xhtml).
+- XML and XHTML profiles (included in the default build): [XML and XHTML](#xml-and-xhtml).
 - Optional features `requirements`, `reqif`, `rst`, `sysml` and `sysml-json` (`requirements` is the shared view): [feature table](features.md#regen-formats). Their profiles, conversions, limits and evidence: [Requirements formats](#requirements-formats).
 - `serde`, `serde_json`: shared workspace pins. Digests and notices come from supplied bytes, not version strings.
 - CLI build selections and `format_feature` (exit 3; *observed* for `commonmark`, `yaml-frontmatter`, `toml-frontmatter`): [CLI contract](cli.md#feature-selection). Unknown format name: usage error, exit 2 (*observed*).
@@ -203,11 +203,11 @@ Use the following schemas for [transformation metrics](metrics.md):
 
 | Schema | ID and bytes | Content |
 | --- | --- | --- |
-| [`adapter-rules.schema.json`](../../crates/regen-formats/contracts/adapter-rules.schema.json) | `urn:regen:formats:adapter-rules:1` (`rules::SCHEMA_BYTES`) | Rule table as data |
-| [`format-model.schema.json`](../../crates/regen-formats/contracts/format-model.schema.json) | `urn:regen:formats:format-model:1` (`model::SCHEMA_BYTES`) | Typed-value kinds and classes for one profile |
-| [`measure-cases.schema.json`](../../crates/regen-formats/contracts/measure-cases.schema.json) | `urn:regen:formats:measure-cases:1` (`measure::CASES_SCHEMA_BYTES`) | Frozen population for `regen measure --cases` |
+| [`adapter-rules.schema.json`](../../crates/regen-formats/contracts/adapter-rules.schema.json) | `urn:regen:formats:adapter-rules:2` (`rules::SCHEMA_BYTES`) | Rule table as data |
+| [`format-model.schema.json`](../../crates/regen-formats/contracts/format-model.schema.json) | `urn:regen:formats:format-model:2` (`model::SCHEMA_BYTES`) | Typed-value kinds and classes for one profile |
+| [`measure-cases.schema.json`](../../crates/regen-formats/contracts/measure-cases.schema.json) | `urn:regen:formats:measure-cases:2` (`measure::CASES_SCHEMA_BYTES`) | Frozen population for `regen measure --cases` |
 | [`element-list.schema.json`](../../crates/regen-formats/contracts/element-list.schema.json) | `urn:regen:formats:element-list:1` (`measure::elements::SCHEMA_BYTES`) | Caller's list of typed values for an artifact this build cannot read |
-| [`rule-trace.schema.json`](../../crates/regen-formats/contracts/rule-trace.schema.json) | `urn:regen:formats:rule-trace:1` (`measure::elements::RULE_TRACE_SCHEMA_BYTES`) | Candidate's account of the rule each element followed |
+| [`rule-trace.schema.json`](../../crates/regen-formats/contracts/rule-trace.schema.json) | `urn:regen:formats:rule-trace:2` (`measure::elements::RULE_TRACE_SCHEMA_BYTES`) | Candidate's account of the rule each element followed |
 
 ### Operations and declared reports
 
@@ -290,7 +290,7 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 | XML to XHTML, XHTML to XML | `xml-to-xhtml-checked`, `xhtml-to-xml-checked` | Document refusals and `xhtml_root` |
 | HTML to XHTML, XHTML to HTML | `html-to-xhtml-checked`, `xhtml-to-html-checked` | [Body and document constraints](#html-fragments-and-xhtml-documents) |
 | Requirements formats, among themselves and to and from JSON | [Requirements conversions](#requirements-conversions) | The codes listed there. |
-| Any other pair | none | `conversion_profile`. No direct pair connects JSON Lines with YAML or TOML, or a Markdown or front-matter profile with any different default profile. For JSON Lines and YAML, give `convert` the intermediate `--via json`. JSON Lines and TOML have no route: TOML needs a table at the root, not an array. |
+| Any other pair | none | `conversion_profile`. No direct pair connects JSON Lines with YAML or TOML, or a front-matter profile (`yaml-frontmatter`, `toml-frontmatter`) with another profile. For JSON Lines and YAML, give `convert` the intermediate `--via json`. JSON Lines and TOML have no route: TOML needs a table at the root, not an array. |
 
 ### Rule tables and declared inverses
 
@@ -314,6 +314,7 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 | `html-to-xhtml-checked` | Body text, element names and attribute values | `xhtml-to-html-checked`: `document-values` for the fragment | Computed |
 | `xhtml-to-html-checked` | Supported body occurrences; document framing is outside the relation | none | Computed |
 
+- `regen roundtrip` requires conversions in both directions plus, outside requirements profiles, a forward adapter that declares the reverse mode as its inverse: CommonMark via HTML and HTML via XHTML work with `document-values`, whereas TOML via JSON, HTML via CommonMark, and XHTML via HTML exit 3 with `roundtrip_profile`. Packed `.reqifz` inputs exit 3 with `chain_packed`; use direct conversion to keep attachments or supply an unpacked `.reqif` file for `roundtrip`.
 - A table states what every kind of source unit becomes: carried to a target kind, refused with a code, or excluded. It is a description for readers and tools; conversions do not consult it. `rules::tests::tables_agree_with_the_conversions_on_the_example_corpus` and `rules::tests::round_trip_relations_hold_as_declared` hold the compiled tables to the conversions (authored tests; [qualification](qualification.md)).
 - Format models are declared for `json` (8 kinds), `toml` (15 kinds), `yaml` and `jsonl` (9 kinds each), `csv` (5 kinds with its feature), `html` (with `html-convert`), `xml` and `xhtml` (12 kinds each with their features), and the six requirements profiles with their features. YAML occurrence and alias ordinals identify units, not additional kinds.
 - The markup kinds of CommonMark apply only when it is read beside HTML. `regen model --format commonmark` declares no standalone model. In the CLI the HTML reader is composed into the provider; a library embedding supplies `regen_render::html::conversion::READER` in its context and provider. The format crate never depends on the render crate.
@@ -579,7 +580,7 @@ The default build can [normalize and index](../convert.md#markdown-with-front-ma
 
 ReqIF, reStructuredText with Sphinx-Needs, `needs.json` and SysML v2 share a requirements view. A requirement keeps one address across formats, so you can measure the supported conversions element by element.
 
-Build with `--features reqif,rst,sysml-json` ([feature sets](features.md)). Run these examples from `examples/transformations/inputs/requirements/`. [`requirements_pages.rs`](../../crates/regen-cli/tests/requirements_pages.rs) runs each command with the built binary and compares its output with the quotation (`…` elides).
+The 2.1.1 default build includes `reqif`, `rst`, `sysml`, and `sysml-json` ([feature sets](features.md)). Run these examples from `examples/transformations/inputs/requirements/`. [`requirements_pages.rs`](../../crates/regen-cli/tests/requirements_pages.rs) runs each command with the built binary and compares its output with the quotation (`…` elides).
 
 ```sh
 regen capabilities --select formats
@@ -615,8 +616,8 @@ regen capabilities --select formats
 | Option | MCP argument | Document | Read by |
 | --- | --- | --- | --- |
 | `--needs-config FILE` | `needs_config` | TOML with a `[needs]` table: the file Sphinx-Needs loads with `needs_from_toml` | `rst-needs`, `needs-json`; never `rst` |
-| `--mapping FILE` | `mapping` | `regen.requirements-mapping/1` ([schema](../../crates/regen-formats/contracts/requirements/requirements-mapping.schema.json)); `regen.records-mapping/1` for record conversions, `regen.records-mapping/2` for [table imports](../intermediate-representations.md) | Conversions between formats |
-| `--loss FILE` | `loss` | `regen.requirements-loss/1` ([schema](../../crates/regen-formats/contracts/requirements/requirements-loss.schema.json)) | Conversions between formats |
+| `--mapping FILE` | `mapping` | `regen.requirements-mapping/1` ([schema](../../crates/regen-formats/contracts/requirements/requirements-mapping.schema.json)); `regen.records-mapping/2` for reversible record conversions (`minted` required even when empty; `/1` accepted on read for compatibility; [schema](../../crates/regen-formats/contracts/requirements/records-mapping.schema.json)) and forward-only [table imports](../intermediate-representations.md) (`minted` omitted; [schema](../../crates/regen-formats/contracts/requirements/table-mapping.schema.json)) | Conversions between formats |
+| `--loss FILE` | `loss` | `regen.requirements-loss/2` ([schema](../../crates/regen-formats/contracts/requirements/requirements-loss.schema.json)) | Conversions between formats |
 
 - `convert`, `normalize`, `roundtrip`, `measure` and `trace` take all three; each is captured and bound into the invocation by digest. A profile that reads no resource ignores it. `regen capabilities --select resources` lists them.
 
@@ -649,7 +650,7 @@ The closed loss document requires all three members: `residue` `exclude|refuse`,
 ### ReqIF
 
 - Reads one XML 1.0 document in UTF-8 (a BOM accepted) whose root is `REQ-IF` in the namespace `http://www.omg.org/spec/ReqIF/20110401/reqif.xsd`, `REQ-IF-VERSION` `1.0`, with every complex type of `reqif.xsd`. A file valid against the schema is read unless it is unsafe or exceeds a limit.
-- With the `reqif` feature, the CLI commands `convert`, `normalize`, `measure`, and `trace` read a `.reqifz` input as a ZIP exchange. Exactly one regular file must end in `.reqif` (case-insensitive). For `reqifz_multiple_documents`, extract the named component you intend to convert. Names must be portable and distinct without regard to ASCII case. Encrypted members, links and special files are refused.
+- With the `reqif` feature, the CLI commands `convert`, `normalize`, `measure`, and `trace` read a `.reqifz` input as a ZIP exchange; chained `--via` conversions and `roundtrip` refuse packed `.reqifz` inputs with `chain_packed` (exit 3). Exactly one regular file must end in `.reqif` (case-insensitive). For `reqifz_multiple_documents`, extract the named component you intend to convert. Names must be portable and distinct without regard to ASCII case. Encrypted members, links and special files are refused.
 - The evaluator sees the XML member. Unit addresses, spans and artifact digests refer to those bytes, not ZIP offsets. `convert` and `normalize` stream other regular members as opaque copies and install them with the result. Their paths, sizes and SHA-256 digests are in the command's `exchange` report. A plain `.reqif` never opens sibling attachments. Inline `data:` URIs remain XML attribute text.
 - MCP `regen_measure`, `regen_measure_set`, and `regen_trace` accept rooted `.reqifz` files for artifacts declared as ReqIF. MCP `regen_convert` returns `next.action: use_cli` for a `.reqifz` source; use the CLI to install the result and its attachments together.
 
@@ -896,7 +897,7 @@ The engine test converts exports with `residue: exclude` (`format-residue-loss`)
 - From ReqIF or Sphinx-Needs into SysML no conversion declares an inverse: rich text, enumerations, dates and the types the mapping leaves out do not return. `--inverse` there answers `inverse_undeclared`.
 - `reqif-to-rst-needs` restores a ReqIF file to the byte exactly where its identifiers, definitions and timestamps follow the derivation the writer uses (`ot.TYPE`, `ad.TYPE.NAME`, `rel.TYPE.SOURCE.TARGET`, the mapping's timestamp). The identifiers of a file another tool wrote do not return through RST.
 - `reqif-to-needs-config` writes the `[needs]` TOML from the ReqIF definitions: types, fields with their schema and enumerations, link types.
-- The record conversions turn a project's own JSON into the view and back under `regen.records-mapping/1` ([schema](../../crates/regen-formats/contracts/requirements/records-mapping.schema.json)): which array holds records, which member is the identifier, the text, each attribute's kind, each link's type and direction, what is excluded. A member the mapping does not name is `records_member_unmapped`.
+- The record conversions turn a project's own JSON into the view and back under `regen.records-mapping/2` ([schema](../../crates/regen-formats/contracts/requirements/records-mapping.schema.json); `minted` required even when empty, and `/1` accepted on read for compatibility): which array holds records, which member is the identifier, the text, each attribute's kind, each link's type and direction, and what is excluded. Forward-only table imports (`*-table-to-requirements`) also use `regen.records-mapping/2` ([schema](../../crates/regen-formats/contracts/requirements/table-mapping.schema.json)) with `minted` omitted. A member the mapping does not name is `records_member_unmapped`.
 
 ```sh
 regen convert --from json --to json --conversion json-records-to-requirements \
@@ -989,7 +990,7 @@ regen measure --from reqif --to sysml --input projects/satellite/satellite.reqif
 ### Requirements limits
 
 - A measurement or evidence record admits 1,000,000 units per artifact at `bounded` and 4,000,000 at `large`: typed values and the groups of leaves and syntax. A population refusal names the capacity that fits the observed count or advises splitting the artifact.
-- Commands naming a requirements format already default to `--capacity large` (64 MiB per report, 1 GiB accounted memory). Use `--evidence none` for the product without a companion. `roundtrip` still writes its comparison. See [Tuning size limits](../workload-size.md).
+- Commands naming a requirements format already default to `--capacity large` (64 MiB per report, 1 GiB accounted memory). Use `--evidence none` for the product without a companion. `roundtrip` still writes its comparison. See [Tuning size limits](workload-size.md).
 - [ReqIF archives](#reqif) require an exchange-aware command. Markdown content in `needs.json` is not read. You cannot select a version other than `current_version`, a TOML table other than `[needs]` or `identity: foreign-id`.
 
 ### Requirements evidence
@@ -1124,7 +1125,7 @@ Two pinned oracles conflict with the physical-break contract and the normative p
 
 [`scripts/materialize_upstream.py`](../../scripts/materialize_upstream.py): the one command that reproduces the pinned material, and the only place that uses the network ([Commands](#commands)). Standard library only.
 
-- Suites: `json`, `yaml`, `toml`, `commonmark` (this crate), `html5lib` ([`regen-render`](../../crates/regen-render/README.md)), `esbuild`, `sass-spec` ([`regen-assets`](../../extensions/regen-assets/README.md#bounded-upstream-native-fixtures)), `crates` (the unmodified registry archives behind the vendored forks).
+- Suites: `json`, `yaml`, `toml`, `commonmark` (this crate), `html5lib` ([`regen-render`](../../crates/regen-render/README.md)), `crates` (the unmodified registry archives behind the vendored forks).
 - Per suite: downloads each pinned archive from its recorded HTTPS URL with a fixed user agent and no credentials, cookies or redirects; verifies size and SHA-256 before opening it; reads only the selected regular members; derives the CommonMark example pairs from `spec.txt`; verifies every file against `files.json` in a new staging directory; moves the suite into place only when complete. Nothing from an archive is executed.
 - Output: `.regen-upstream/<suite>/` at the repository root, or `REGEN_UPSTREAM_DIR`. Ignored by git and by every source inventory and archive.
 - Any mismatch or unavailable pin: nonzero exit, no partial suite, other suites unaffected.
@@ -1239,7 +1240,7 @@ Set `junit_line_base = "none"` to keep outcomes without mapping positions. No so
 
 | JUnit refusal | CLI exit | What to do |
 | --- | --- | --- |
-| `imports_unavailable`, `xml_unavailable` | 3 | Enable `imports` (default) and `xml`. |
+| `imports_unavailable`, `xml_unavailable` | 3 | Enable `imports` and `xml` (both default). |
 | `mapping_junit_root`, `mapping_junit_parent`, `mapping_missing_member` | 2 | Supply an unqualified suite root and place each named case directly in its suite. |
 | `mapping_grammar` | 2 | Set the line base; omit `locations` and `regions` for a JUnit source. Use `junit_implicit_pass` only with value `"passed"`, JUnit source and dialect, and an `outcome` slot selecting `kind:string`. |
 | `mapping_source_missing`, `host_path`, `symlink` | 2 | Bind the exact reported file to a regular file inside the root. |
@@ -1286,8 +1287,6 @@ Use each linked inventory for integration details, pins, cases and commands:
 - **HTML** (`regen-render`, `html`): [WHATWG tree construction](https://html.spec.whatwg.org/multipage/parsing.html) through pinned html5ever; fixtures [html5lib-tests](https://github.com/html5lib/html5lib-tests), [WPT HTML parsing](https://github.com/web-platform-tests/wpt/tree/master/html/syntax/parsing); [`regen-render`](../../crates/regen-render/README.md). CommonMark HTML-byte checks here are not tree-construction conformance or browser, layout or script tests.
 - **Tera** (`regen-render`, `tera`, composed by `site`): Tera 1.20.1; upstream source tests retained in `vendor/regen-render/tera/src/{parser,renderer}/tests`; expectations from [Tera upstream](https://github.com/Keats/tera), not Jinja compatibility fixtures; [`regen-render`](../../crates/regen-render/README.md). Unsafe-insertion and non-exact binary64-context rejections are profile boundaries; no official Tera language corpus, no all-tests compatibility.
 - **Output contexts** (`regen-render::encode`: HTML-text, JSON-document, CSS-string, JavaScript-string and module, plain-text): contextual encoders, not CSS or JS parsers; RFC 8259 for JSON document values, [CSS Syntax](https://www.w3.org/TR/css-syntax-3/) and [ECMAScript](https://tc39.es/ecma262/) for string escaping and module grammar. No grammar corpora: no WPT CSS parser run, no [Test262](https://github.com/tc39/test262) runtime conformance; authored encoding and security tests apply.
-- **CSS and JavaScript asset transforms** (`extensions/regen-assets`): native esbuild; [`regen-assets`](../../extensions/regen-assets/README.md). Broader suites: [esbuild's parser and bundler tests](https://github.com/evanw/esbuild/tree/main/internal), CSS WPT, Test262 only for independently declared applicable subsets. Format-only Rust tests here resolve no native executable closures; a transform worker implements no Test262 runtime semantics.
-- **SCSS and indented Sass asset transforms** (`extensions/regen-assets`): native Dart Sass plus CSS/esbuild worker; fixtures [sass-spec](https://github.com/sass/sass-spec) with options, expected CSS and errors; [`regen-assets`](../../extensions/regen-assets/README.md). Sass module and import filesystem semantics are outside the four corpora; CSS or Markdown do not cover Sass.
 - **Opaque asset copy**: byte custody, not a grammar; no conformance corpus. Byte identity and declared operation checks apply.
 
 ## Commands

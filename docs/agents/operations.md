@@ -223,7 +223,7 @@ The key is the SHA-256 of a compact `regen.memo-key/1` record. It binds the node
 
 ### Reuse guide and landing page renders
 
-`regen documentation --memo-cache DIR` caches the guide and landing page renders. Markdown normalization still runs. The `regen.documentation-guide-key/1` key binds the executable containing the renderer and the inputs the host passes it: configuration bytes, closure blobs, generation record, evidence selection, features, brand and Studio switches, pages, font base URL (`--font-base-url`), present assembly links and showcase model.
+`regen documentation --memo-cache DIR` caches the guide and landing page renders. Markdown normalization still runs. The `regen.documentation-guide-key/1` key binds the executable containing the renderer and the inputs the host passes it: configuration bytes, closure blobs, generation record, evidence selection, features, brand switch, pages, font base URL (`--font-base-url`), present assembly links, and showcase model.
 
 Keep `DIR` separate from the stage and prepared input root. It must not contain the source or renderer root or any page source. A directory elsewhere below the source root is allowed; the assembler uses `target/`.
 

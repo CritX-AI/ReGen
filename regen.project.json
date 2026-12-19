@@ -1,0 +1,15 @@
+{
+  "format": "regen.project/2",
+  "kind": "guide",
+  "config": "docs/guide-pages.json",
+  "input": null,
+  "template": "libraries/regen-docs/templates/agents.txt",
+  "libraries": {"regen-docs": "libraries/regen-docs"},
+  "shell": "regen-docs",
+  "resources": {
+    "navigation": "docs/guide-navigation.json",
+    "palette": "examples/documentation/diagram-palette.json"
+  },
+  "evidence": "none",
+  "output": "public"
+}

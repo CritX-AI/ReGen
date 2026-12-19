@@ -1,5 +1,5 @@
 {
- "format": "regen.adapter-rules/1",
+ "format": "regen.adapter-rules/2",
  "id": "rst-needs-to-sysml",
  "source": "rst-sphinx-needs92",
  "target": "sysml20-textual-requirements",

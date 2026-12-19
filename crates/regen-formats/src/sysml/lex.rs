@@ -430,7 +430,14 @@ pub fn lex<'a>(
             match byte {
                 b'(' | b'[' | b'{' => {
                     if open.len() as u64 >= limits.depth {
-                        return Err(Error::limit("SysML bracket depth").at(start));
+                        return Err(crate::source::exceeded(
+                            "depth",
+                            "SysML bracket depth",
+                            open.len() as u64 + 1,
+                            limits.depth,
+                            regen_core::Quantity::Levels,
+                        )
+                        .at(start));
                     }
                     open.push(index);
                 }

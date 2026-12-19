@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/regen-core", "crates/regen-formats", "crates/regen-build", "crates/regen-cli", "crates/regen-state", "crates/regen-host", "crates/regen-render", "crates/regen-dev", "extensions/regen-assets", "extensions/regen-db", "providers/site-images", "tests/regen-allocation-tests"]
+members = ["crates/regen-core", "crates/regen-formats", "crates/regen-build", "crates/regen-cli", "crates/regen-state", "crates/regen-host", "crates/regen-render", "crates/regen-dev", "extensions/regen-db", "providers/site-images", "tests/regen-allocation-tests"]
 default-members = ["crates/regen-cli"]
 exclude = ["vendor/regen-render", "vendor/regen-formats", "vendor/site-images", "providers/site-images/tests/alloc-meter"]
 
 [workspace.package]
-version = "2.1.0"
+version = "2.1.1"
 edition = "2024"
 rust-version = "1.100.0"
 license = "Apache-2.0"
@@ -14,15 +14,14 @@ homepage = "https://regen.critx.ai/"
 
 [workspace.dependencies]
 regex = "1"
-regen-core = { path = "crates/regen-core", version = "=2.1.0", default-features = false }
-regen-formats = { path = "crates/regen-formats", version = "=2.1.0", default-features = false }
-regen-build = { path = "crates/regen-build", version = "=2.1.0", default-features = false }
-regen-state = { path = "crates/regen-state", version = "=2.1.0", default-features = false }
-regen-host = { path = "crates/regen-host", version = "=2.1.0", default-features = false }
-regen-render = { path = "crates/regen-render", version = "=2.1.0", default-features = false }
-regen-dev = { path = "crates/regen-dev", version = "=2.1.0", default-features = false }
-regen-assets = { path = "extensions/regen-assets", version = "=2.1.0", default-features = false }
-regen-db = { path = "extensions/regen-db", version = "=2.1.0", default-features = false }
+regen-core = { path = "crates/regen-core", version = "=2.1.1", default-features = false }
+regen-formats = { path = "crates/regen-formats", version = "=2.1.1", default-features = false }
+regen-build = { path = "crates/regen-build", version = "=2.1.1", default-features = false }
+regen-state = { path = "crates/regen-state", version = "=2.1.1", default-features = false }
+regen-host = { path = "crates/regen-host", version = "=2.1.1", default-features = false }
+regen-render = { path = "crates/regen-render", version = "=2.1.1", default-features = false }
+regen-dev = { path = "crates/regen-dev", version = "=2.1.1", default-features = false }
+regen-db = { path = "extensions/regen-db", version = "=2.1.1", default-features = false }
 serde = { version = "=1.0.230", features = ["derive"] }
 # Re-encoded measurement records and generation descriptors are digested in member order.
 serde_json = { version = "=1.0.157", features = ["arbitrary_precision", "raw_value", "preserve_order"] }
@@ -41,7 +40,13 @@ pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["h
 incremental = false
 
 [profile.test]
+opt-level = 1
 incremental = false
+debug = "line-tables-only"
+
+# Corpus tests repeatedly parse, compress and hash full records and executables.
+[profile.test.package."*"]
+opt-level = 2
 
 [profile.release]
 incremental = false

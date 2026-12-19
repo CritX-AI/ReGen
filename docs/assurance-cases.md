@@ -161,6 +161,6 @@ Open `temperature/trace.json`. In each case’s `mapping`, match the case ID and
 
 The command does not read the plan, run the comparison or infer a new status for the parent.
 
-The [trace](agents/diagrams.md#case-trace) reports `evidence: "not_checked"` and `completeness: "not_assessed"`. Zero omitted elements means the drawing accounts for the supplied argument. A reviewer still has to check the cited bytes, decide whether the evidence is adequate and assess remaining defeaters. Rendering a case grants no acceptance or release authority.
+The [trace](agents/diagrams.md#case-trace) reports `evidence: "not_checked"` and `completeness: "not_assessed"`. Zero omitted elements means the drawing accounts for the supplied argument; a reviewer still checks the cited bytes, evaluates evidence adequacy, and resolves remaining defeaters ([evidence boundaries](agents/evidence.md)).
 
-Keep the set and originals for revision. `temperature/diagram-data.json` contains the focused views, not the combined map. For another worked argument with retained records and unresolved claims, [read ReGen’s assurance case](qualification.md#read-the-assurance-case).
+Keep the set and originals for revision. `temperature/diagram-data.json` contains the focused views, not the combined map. For a worked argument with a shared solution and digest-bound test sources, [read ReGen’s assurance case](qualification.md#read-the-assurance-case).

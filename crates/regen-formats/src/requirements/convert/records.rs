@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The two record conversions (design 5.5): a project's own JSON records into the requirements view and
-//! back, under a `regen.records-mapping/1` resource. Nothing is guessed from a member's name: the mapping
+//! back, under a `regen.records-mapping/2` resource. Nothing is guessed from a member's name: the mapping
 //! says which array holds records and what each member of a record is.
 //!
 //! Into the view. A record is an item keyed by its identifier member; a text member is one paragraph of
@@ -465,11 +465,12 @@ fn outside(
 fn read_sets<'m>(
     root: &Node<'_>,
     profile: crate::Profile,
-    mut address_bytes: u64,
+    ceiling: u64,
     mapping: &'m Records,
     cancel: &dyn Cancellation,
     mut losses: Option<&mut Losses>,
 ) -> Result<Builder<'m>> {
+    let mut used = 0;
     let mut builder = Builder {
         view: View::default(),
         known: BTreeMap::new(),
@@ -525,11 +526,7 @@ fn read_sets<'m>(
         if let Some(table) = &set.table {
             if losses.is_some() {
                 table::reserve_source_addresses(
-                    &address,
-                    records,
-                    set,
-                    &mut address_bytes,
-                    cancel,
+                    &address, records, set, &mut used, ceiling, cancel,
                 )?;
             }
             table::rows(

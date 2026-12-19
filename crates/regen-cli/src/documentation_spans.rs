@@ -251,7 +251,7 @@ impl Guide {
                     .ok_or_else(|| invalid("missing native content owner"))?;
                 let (pointer, base) = match origin.pointer.as_deref() {
                     Some("/data/body") => ("/data/body", source.body_start),
-                    Some("/data/studio_opening") => ("/data/studio_opening", 0),
+                    Some("/data/map_opening") => ("/data/map_opening", 0),
                     _ => continue,
                 };
                 if origin.span.artifact_id != source.normalized || origin.span.sha256 != *digest {

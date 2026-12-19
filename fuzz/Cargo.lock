@@ -442,7 +442,7 @@ dependencies = [
 
 [[package]]
 name = "regen-core"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "flate2",
  "rustix",
@@ -455,7 +455,7 @@ dependencies = [
 
 [[package]]
 name = "regen-db"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "regen-core",
  "serde",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "regen-formats"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "flate2",
  "pulldown-cmark",
@@ -489,11 +489,13 @@ dependencies = [
  "regen-formats",
  "regen-render",
  "regen-vendor-html5ever",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
 name = "regen-render"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "pulldown-cmark",
  "regen-core",

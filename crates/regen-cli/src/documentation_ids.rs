@@ -2,8 +2,8 @@
 //! Index only declared definition includes. Consume the same Markdown once at
 //! the declared page, so forward links cannot outlive or switch their targets.
 use super::{
-    Adapter, Error, Event, Include, InputRoot, Limits, Page, Result, Tag, TagEnd, Value,
-    markdown_events, relative, route, table_markdown,
+    Adapter, Error, Event, Include, InputRoot, Limits, Options, Page, Result, Tag, TagEnd, Value,
+    markdown_events, options, relative, route, table_markdown,
 };
 use regen_render::terms::Identifiers;
 use serde::{Deserialize, Serialize};
@@ -54,9 +54,10 @@ fn invalid(name: &str, message: impl std::fmt::Display) -> Error {
 pub(super) fn events(
     source: &str,
     limit: u64,
+    parser_options: Options,
     definitions: bool,
 ) -> impl Iterator<Item = Result<(Event<'_>, std::ops::Range<usize>)>> {
-    let mut input = markdown_events(source, limit).peekable();
+    let mut input = markdown_events(source, limit, parser_options).peekable();
     std::iter::from_fn(move || {
         let first = input.next()?;
         if !definitions || !matches!(input.peek(), Some(Ok((Event::Text(_), _)))) {
@@ -139,12 +140,14 @@ impl Index {
     }
 
     fn collect(&mut self, name: &str, kind: Kind, source: &str, limits: &Limits) -> Result<Marks> {
-        let (markdown, _) = table_markdown(source, limits.units)?;
+        let (markdown, _) = table_markdown(source, limits.units, options())?;
         let mut marks = Marks::new();
         let mut first = false;
         let mut leading = false;
         let mut links = 0usize;
-        let mut input = events(&markdown, limits.units, true).enumerate().peekable();
+        let mut input = events(&markdown, limits.units, options(), true)
+            .enumerate()
+            .peekable();
         while let Some((n, item)) = input.next() {
             let (event, span) = item?;
             match &event {

@@ -43,11 +43,11 @@ To use the [captured report](../examples/report-mapping/count.sarif) instead, co
 
 The [mapped output](../examples/report-mapping/count-expected.json) on stdout has three rows, with rule IDs `unreadVariable` and `unusedVariable`, levels, messages and source locations. Equal start and end columns mark a point, not the extent of the variable name.
 
-cppcheck’s SARIF omits findings without a call stack and reports XML severity `style` as `warning`. The findings establish neither completion of analysis nor compliance with a coding standard.
+cppcheck’s SARIF output omits findings without a call stack and maps XML severity `style` to `warning`; see [Evidence and authority](agents/evidence.md) for interpretation boundaries.
 
 ## Read a test outcome
 
-For [JUnit](../examples/report-mapping/junit-expected.json), enable `xml` and read `rows[].case.outcome`. Each direct `failure`, `error` or `skipped` child has its own row and field span. A case without a reported location gets no invented range.
+For [JUnit](../examples/report-mapping/junit-expected.json) (supported in the default build via `xml`), read `rows[].case.outcome`. Each direct `failure`, `error`, or `skipped` child produces its own row and field span; a case without a reported location keeps no invented range.
 
 A missing outcome alone is not a pass. The [shipped mapping](../examples/report-mapping/junit.toml) sets `junit_implicit_pass = "passed"` and infers a pass only when:
 
@@ -56,4 +56,4 @@ A missing outcome alone is not a pass. The [shipped mapping](../examples/report-
 
 For an inferred pass, `case.outcome_basis` names the convention and `row.bytes` covers the case. There is no `fields.outcome` span. If inference fails, `row.ambiguous_outcome_at` identifies the ambiguity. Omit the key to preserve earlier records.
 
-A reported pass does not establish that the test exercised the requirement. See the [mapping reference](agents/formats.md#mapping-a-tool-report) for source files, line numbering, limits and what a report can establish.
+See the [mapping reference](agents/formats.md#mapping-a-tool-report) for source bindings, line numbering, and limits, and [Evidence and authority](agents/evidence.md) for what a mapped report establishes.

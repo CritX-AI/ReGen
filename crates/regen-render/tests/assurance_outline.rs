@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-#![cfg(feature = "diagram")]
+#[cfg(feature = "diagram")]
 use regen_core::{NeverCancel, contracts::Limits};
+#[cfg(feature = "diagram")]
 use regen_render::{
     diagram,
     html::{self, DomNode, NodeValue, ParsePolicy},
 };
+#[cfg(feature = "diagram")]
 use std::collections::{BTreeMap, BTreeSet};
 
 type Checked = Result<(), Box<dyn std::error::Error>>;
+#[cfg(feature = "diagram")]
 fn attr<'a>(node: &'a DomNode, name: &str) -> Option<&'a str> {
     let NodeValue::Element { attributes, .. } = &node.value else {
         return None;
@@ -17,12 +20,14 @@ fn attr<'a>(node: &'a DomNode, name: &str) -> Option<&'a str> {
         .find(|(_, key, _)| key == name)
         .map(|(_, _, value)| value.as_str())
 }
+#[cfg(feature = "diagram")]
 fn words(node: &DomNode) -> String {
     if let NodeValue::Text { text } = &node.value {
         return text.clone();
     }
     node.children.iter().map(words).collect()
 }
+#[cfg(feature = "diagram")]
 #[derive(Default)]
 struct Reading<'a> {
     rows: BTreeMap<&'a str, &'a DomNode>,
@@ -33,6 +38,7 @@ struct Reading<'a> {
     key: BTreeMap<&'a str, &'a str>,
     glyphs: BTreeMap<&'a str, String>,
 }
+#[cfg(feature = "diagram")]
 impl<'a> Reading<'a> {
     fn visit(&mut self, n: &'a DomNode, parent: Option<&'a str>) {
         let id = attr(n, "data-case-node");
@@ -80,6 +86,7 @@ impl<'a> Reading<'a> {
         }
     }
 }
+#[cfg(feature = "diagram")]
 fn check(source: &str) -> Checked {
     let limits = Limits::bounded();
     let book = diagram::decode(source.as_bytes(), &limits, &NeverCancel)?;
@@ -171,21 +178,48 @@ fn check(source: &str) -> Checked {
     }
     Ok(())
 }
+
+fn guide_cases() -> Result<Vec<&'static str>, Box<dyn std::error::Error>> {
+    let markdown = include_str!("../../../docs/assurance-cases.md");
+    let mut cases = Vec::new();
+    for fence in markdown.split("```regen-diagram\n").skip(1) {
+        cases.push(fence.split_once("\n```").ok_or("unclosed fence")?.0);
+    }
+    assert!(!cases.is_empty(), "missing assurance-cases.md example");
+    cases.push(include_str!("../../../docs/data/diagram-data.json"));
+    Ok(cases)
+}
+
+#[test]
+fn guide_cases_have_outline_views() -> Checked {
+    for source in guide_cases()? {
+        let book: serde_json::Value = serde_json::from_str(source)?;
+        let views = book
+            .get("views")
+            .and_then(|v| v.as_array())
+            .filter(|views| !views.is_empty())
+            .ok_or("guide case requires at least one view")?;
+        for view in views {
+            assert_eq!(
+                view.pointer("/layout/kind").and_then(|v| v.as_str()),
+                Some("assurance_case")
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "diagram")]
 #[test]
 fn case_rows_keep_statements_bindings_and_relations_across_views() -> Checked {
     for source in [
         include_str!("../../../examples/diagrams/graph/assurance-case-complete.json"),
         include_str!("../../../examples/diagrams/graph/assurance-case.json"),
-    ] {
+    ]
+    .into_iter()
+    .chain(guide_cases()?)
+    {
         check(source)?;
-    }
-    for markdown in [
-        include_str!("../../../docs/qualification.md"),
-        include_str!("../../../docs/assurance-cases.md"),
-    ] {
-        for fence in markdown.split("```regen-diagram\n").skip(1) {
-            check(fence.split_once("\n```").ok_or("unclosed fence")?.0)?;
-        }
     }
     Ok(())
 }

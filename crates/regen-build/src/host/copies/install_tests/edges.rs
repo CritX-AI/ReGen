@@ -249,8 +249,7 @@ fn full_disk_quota_and_private_paths_refuse_without_adoption() -> Test {
         ".regen-stage-out/0",
         ".regen-old-out/a",
         ".regen-stage-out.copies/0",
-        ".regen-stage-out.copies.lock",
-        ".regen/locks/copies/out/.copies.lock",
+        ".regen/cache/site/out/copies.sha256",
         ".regen-recovery-out.json",
     ] {
         let mut stage = host.stage_copies("out", &limits)?;
@@ -264,8 +263,6 @@ fn full_disk_quota_and_private_paths_refuse_without_adoption() -> Test {
         );
     }
     assert!(host.stage_copies("out.copies", &limits).is_err());
-    assert!(host.stage_copies("out.copies.lock", &limits).is_err());
-    assert!(host.stage_copies("out/.copies.lock/sub", &limits).is_err());
     let workspace = root.0.join(".regen-stage-out.copies");
     let mut abandoned = host.stage_copies("out", &limits)?;
     abandoned.stage_file("src", "src", "dest", &NeverCancel)?;
@@ -354,91 +351,33 @@ fn interrupted_move_can_finish_or_restore_without_a_second_copy() -> Test {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
-fn a_duplicate_descriptor_cannot_extend_finished_recovery_ownership() -> Test {
-    let root = Root::new()?;
-    let host = HostRoot::authorize(&root.0)?;
-    let limits = Limits::bounded();
-    drop(host.stage_copies("out", &limits)?);
-    let owner = host
-        .existing_copy_lock(&host.layout("out")?)?
-        .ok_or("missing lock")?;
-    let inherited = owner.0.try_clone()?;
-    assert!(host.stage_copies("out", &limits).is_err());
-    drop(owner);
-    let next = host.stage_copies("out", &limits)?;
-    drop(inherited);
-    assert!(host.stage_copies("out", &limits).is_err());
-    drop(next);
-    Ok(())
-}
-
-#[test]
-fn copy_locks_live_under_regen_without_prefix_or_separator_collisions() -> Test {
+fn nested_and_dashed_outputs_stage_separately_without_persistent_locks() -> Test {
     let root = Root::new()?;
     let host = HostRoot::authorize(&root.0)?;
     let limits = Limits::bounded();
     fs::create_dir(root.0.join("public"))?;
     fs::create_dir(root.0.join("a"))?;
-
-    let public_lock = host.stage_copies("public", &limits)?;
-    let preview_lock = host.stage_copies("public/current", &limits)?;
-    let nested_lock = host.stage_copies("a/b", &limits)?;
-    let dashed_lock = host.stage_copies("a-b", &limits)?;
-
-    // Each output holds its own lock under .regen/locks/copies/<output>/.copies.lock.
-    assert!(host.stage_copies("public", &limits).is_err());
-    assert!(host.stage_copies("public/current", &limits).is_err());
-    assert!(host.stage_copies("a/b", &limits).is_err());
-    assert!(host.stage_copies("a-b", &limits).is_err());
-
-    for rel in [
-        ".regen/locks/copies/public/.copies.lock",
-        ".regen/locks/copies/public/current/.copies.lock",
-        ".regen/locks/copies/a/b/.copies.lock",
-        ".regen/locks/copies/a-b/.copies.lock",
-    ] {
-        assert!(root.0.join(rel).is_file(), "missing lock at {rel}");
-    }
-    assert!(!root.0.join(".regen-stage-public.copies.lock").exists());
-    assert!(
-        !root
-            .0
-            .join("public/.regen-stage-current.copies.lock")
-            .exists()
-    );
-    assert!(!root.0.join("a/.regen-stage-b.copies.lock").exists());
-    assert!(!root.0.join(".regen-stage-a-b.copies.lock").exists());
-
-    drop((public_lock, preview_lock, nested_lock, dashed_lock));
-    // Re-acquiring succeeds using the persistent inodes.
-    drop(host.stage_copies("public", &limits)?);
-    drop(host.stage_copies("public/current", &limits)?);
+    let stages = ["public", "public/current", "a/b", "a-b"]
+        .map(|output| host.stage_copies(output, &limits))
+        .into_iter()
+        .collect::<regen_core::Result<Vec<_>>>()?;
+    let directories: Vec<_> = stages.iter().map(|stage| stage.directory.clone()).collect();
+    assert!(directories.iter().all(|dir| dir.is_dir()));
+    drop(stages);
+    assert!(directories.iter().all(|dir| !dir.exists()));
+    assert!(!root.0.join(".regen/locks").exists());
     Ok(())
 }
 
 #[cfg(unix)]
 #[test]
-fn copy_lock_refuses_symlinks_in_regen_ancestry_and_leaf() -> Test {
-    use std::os::unix::fs::symlink;
-
+fn copy_workspace_refuses_a_symlink() -> Test {
     let outside = Root::new()?;
     let root = Root::new()?;
     let host = HostRoot::authorize(&root.0)?;
-    let limits = Limits::bounded();
-    fs::create_dir_all(root.0.join(".regen/locks"))?;
-    symlink(&outside.0, root.0.join(".regen/locks/copies"))?;
-    assert!(host.stage_copies("out", &limits).is_err());
-    assert!(!outside.0.join("out").exists());
-
-    let root = Root::new()?;
-    let host = HostRoot::authorize(&root.0)?;
-    fs::create_dir_all(root.0.join(".regen/locks/copies/out"))?;
-    let target = outside.0.join("escape.lock");
-    fs::write(&target, b"regen.copy-workspace/1\n")?;
-    symlink(&target, root.0.join(".regen/locks/copies/out/.copies.lock"))?;
-    assert!(host.stage_copies("out", &limits).is_err());
-    assert!(host.existing_copy_lock(&host.layout("out")?).is_err());
+    std::os::unix::fs::symlink(&outside.0, root.0.join(".regen-stage-out.copies"))?;
+    assert!(host.stage_copies("out", &Limits::bounded()).is_err());
+    assert_eq!(fs::read_dir(&outside.0)?.count(), 0);
     Ok(())
 }

@@ -111,10 +111,11 @@
   function observe(document,Observer=MutationObserver,onChange){
     const dirty=new WeakSet(),replaced=new WeakSet(),changedParents=new WeakSet();
     const attributes=new WeakSet(),textChanges=new WeakSet(),structure=new WeakSet(),copies=new Map(),copyOwners=new WeakMap();
-    let loading=document.readyState==="loading",isolated=null,total=0,retained=0,overflow=false;
+    let loading=document.readyState==="loading",isolated=null,editing=null,total=0,retained=0,overflow=false;
     function exhaust(){overflow=true;observer.disconnect();onChange?.();}
     function moved(node){let depth=0;for(let parent=node;parent;parent=parent.parentNode)if(depth++>64||replaced.has(parent))return true;return false;}
     function external(record){
+      if(editing && editing.contains(record.target))return false;
       if(record.target===isolated)return false;if(record.type!=="childList")return true;
       for(const node of record.addedNodes)if(node!==isolated)return true;
       for(const node of record.removedNodes)if(node!==isolated)return true;
@@ -181,6 +182,14 @@
     const ready=()=>{flush();loading=false;};
     document.addEventListener("DOMContentLoaded",ready,{once:true});
     return {
+      // Keep observing the rest of the document while a cloned subtree is
+      // editable. Drain both boundaries before changing the exclusion.
+      pause(node){flush();editing=node;},
+      resume(changed=false){
+        flush();
+        if(changed && editing){dirty.add(editing);structure.add(editing);}
+        editing=null;
+      },
       flush,isolate(node){isolated=node;},owner(node){flush();return overflow?null:copyOwners.get(node);},
       continuation(owner,original,clicked){
         flush();const copy=copies.get(owner);

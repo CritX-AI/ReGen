@@ -341,6 +341,12 @@ def check_rebuild_key(version: str, key: str) -> None:
 def parse_dispatch(inputs):
     common = {'version', 'mode', 'commit', 'workflow_sha256', 'correlation'}
     publication = {'inventory_sha256', 'bundle', 'draft', 'expires', 'children', 'rebuild'}
+    # GitHub can omit an unset optional string or send it as JSON null.
+    if isinstance(inputs, dict):
+        inputs = inputs.copy()
+        for key in ('draft', 'rebuild'):
+            if inputs.get(key) is None:
+                inputs[key] = ''
     if not isinstance(inputs, dict) or not all(isinstance(v, str) for v in inputs.values()):
         raise ValueError('dispatch inputs must be an object of strings')
     unknown = inputs.keys() - common - publication

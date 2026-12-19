@@ -637,7 +637,13 @@ impl<'s> Parser<'s, '_, '_> {
         self.budget.depth(depth, "JSON depth")?;
         self.count += 1;
         if self.count > self.limits.units {
-            return Err(Error::limit("JSON value count"));
+            return Err(crate::source::exceeded(
+                "units",
+                "JSON value count",
+                self.count,
+                self.limits.units,
+                Quantity::Records,
+            ));
         }
         // Container backing capacities, decoded strings and the scratch stacks are charged before
         // allocation; scalar lexemes stay borrowed.
@@ -759,7 +765,13 @@ impl<'s> Parser<'s, '_, '_> {
         self.budget.depth(depth, "JSON depth")?;
         self.count += 1;
         if self.count > self.limits.units {
-            return Err(Error::limit("JSON value count"));
+            return Err(crate::source::exceeded(
+                "units",
+                "JSON value count",
+                self.count,
+                self.limits.units,
+                Quantity::Records,
+            ));
         }
         let start = self.at;
         let before = out.len();
@@ -1072,7 +1084,13 @@ fn append(out: &mut Vec<u8>, data: &[u8], maximum: u64) -> Result<()> {
         out.try_reserve_exact(capacity - out.len())
             .map_err(|_| Error::limit("serialized output allocation"))?;
         if out.capacity() as u64 > maximum {
-            return Err(Error::limit("serialized output capacity"));
+            return Err(crate::source::exceeded(
+                "output_bytes",
+                "serialized output capacity",
+                out.capacity() as u64,
+                maximum,
+                Quantity::Bytes,
+            ));
         }
     }
     out.extend_from_slice(data);
@@ -1087,8 +1105,7 @@ pub fn write_string(out: &mut Vec<u8>, value: &str, maximum: u64) -> Result<()> 
     }
     impl std::io::Write for Writer<'_> {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            append(self.out, bytes, self.maximum)
-                .map_err(|e| std::io::Error::other(e.to_string()))?;
+            append(self.out, bytes, self.maximum).map_err(std::io::Error::other)?;
             Ok(bytes.len())
         }
         fn flush(&mut self) -> std::io::Result<()> {
@@ -1096,11 +1113,9 @@ pub fn write_string(out: &mut Vec<u8>, value: &str, maximum: u64) -> Result<()> 
         }
     }
     serde_json::to_writer(&mut Writer { out, maximum }, value).map_err(|e| {
-        if e.is_io() {
-            Error::limit("serialized output bytes")
-        } else {
-            Error::invalid("json_string", e.to_string())
-        }
+        std::io::Error::from(e)
+            .downcast::<Error>()
+            .unwrap_or_else(|error| Error::invalid("json_string", error.to_string()))
     })
 }
 

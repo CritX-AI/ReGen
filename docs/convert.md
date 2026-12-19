@@ -21,52 +21,8 @@ Find the source row and target column. Hover over a cell, tap it or move to it w
 
 For [Mermaid and PlantUML](diagrams.md#support-matrix), use `regen diagram`. For Markdown headers, see [front matter](#markdown-with-front-matter).
 
-```regen-matrix
-{
-  "title": "ReGen format support",
-  "rows": {"label":"Source","code":true,"items":["json","yaml","toml","jsonl","csv","commonmark","html","xhtml","xml","sql-pg","sql-sqlite","reqif","rst","rst-needs","needs-json","sysml","sysml-json"],"groups":[["General data",3],["Records",2],["Markup",4],["SQL dumps",2],["Requirements",6]],"hints":{"json":"`JSON`: built in","yaml":"Default feature: `yaml`","toml":"Default feature: `toml`","jsonl":"Default feature: `jsonl`","csv":"Enable `csv`","commonmark":"Default build or `markdown`","html":"Enable `html-convert`","xhtml":"Enable `xhtml` (includes `xml`)","xml":"Feature: `xml` (included in `xhtml`)","sql-pg":"Enable `sql`","sql-sqlite":"Enable `sql`","reqif":"Enable `reqif`","rst":"Enable `rst`","rst-needs":"Enable `rst`","needs-json":"Enable `rst`","sysml":"Enable `sysml`","sysml-json":"Enable `sysml-json` (includes `sysml`)"}},
-  "columns": {"label":"Target","code":true,"items":["json","yaml","toml","jsonl","csv","commonmark","html","xhtml","xml","sql-pg","sql-sqlite","reqif","rst","rst-needs","needs-json","sysml","sysml-json"],"groups":[["General data",3],["Records",2],["Markup",4],["SQL dumps",2],["Requirements",6]],"hints":{"json":"`JSON`: built in","yaml":"Default feature: `yaml`","toml":"Default feature: `toml`","jsonl":"Default feature: `jsonl`","csv":"Enable `csv`","commonmark":"Default build or `markdown`","html":"Enable `html-convert`","xhtml":"Enable `xhtml` (includes `xml`)","xml":"Feature: `xml` (included in `xhtml`)","sql-pg":"Enable `sql`","sql-sqlite":"Enable `sql`","reqif":"Enable `reqif`","rst":"Enable `rst`","rst-needs":"Enable `rst`","needs-json":"Enable `rst`","sysml":"Enable `sysml`","sysml-json":"Enable `sysml-json` (includes `sysml`)"}},
-  "legend": [["D","Direct"],["C","Chain"],["N","Normalize"],["-","No listed route"]],
-  "symbols": {"D":"right","C":"right-filled","N":"align-middle","-":"dash"},
-  "cells": {
-    "json": "NDDDCCCCDDDDDDCDD",
-    "yaml": "DNDCCCCCCCCCCCCCC",
-    "toml": "DDN--CCCC--CCCCCC",
-    "jsonl": "DC-ND------------",
-    "csv": "DC-DN------------",
-    "commonmark": "CCC--NDCC--------",
-    "html": "CCC--D-DC--------",
-    "xhtml": "CCC--CDND--------",
-    "xml": "DCC--CCDN--------",
-    "sql-pg": "DCD------ND------",
-    "sql-sqlite": "DCD------DN------",
-    "reqif": "DCD--------N-DCDD",
-    "rst": "DCC---------N----",
-    "rst-needs": "DCC--------D-NDDD",
-    "needs-json": "CCC----------DNCC",
-    "sysml": "DCC--------D-DCND",
-    "sysml-json": "DCC--------D-DCDN"
-  },
-  "hints": {
-    "json": {"jsonl":"One array preserves the order of the records","csv":"`--via jsonl`. Ordered records with matching keys and string cells","commonmark":"`--via xml,xhtml,html`. Enable `html-convert` and `xhtml`. Ordered `XML` tree of an `XHTML` document. Only Markdown-compatible elements and attributes","html":"`--via xml,xhtml`. Enable `xhtml`. Ordered `XML` tree of an `XHTML` document","xhtml":"`--via xml`. Ordered `XML` tree with an `XHTML` root","xml":"Ordered `XML` tree with namespaces","sql-pg":"Typed dump, not an array of rows","sql-sqlite":"Typed dump, not an array of rows","reqif":"Use the `JSON` requirements view","rst":"Use the `JSON` requirements view","rst-needs":"Use the `JSON` requirements view","needs-json":"`--via rst-needs`. Use the `JSON` requirements view. Check `--needs-config`","sysml":"Use the `JSON` requirements view","sysml-json":"Use the `JSON` requirements view"},
-    "yaml": {"jsonl":"`--via json`. One array preserves the order of the records","csv":"`--via json,jsonl`. Ordered records with matching keys and string cells","commonmark":"`--via json,xml,xhtml,html`. Enable `html-convert` and `xhtml`. Ordered `XML` tree of an `XHTML` document. Only Markdown-compatible elements and attributes","html":"`--via json,xml,xhtml`. Enable `xhtml`. Ordered `XML` tree of an `XHTML` document","xhtml":"`--via json,xml`. Ordered `XML` tree with an `XHTML` root","xml":"`--via json`. Ordered `XML` tree with namespaces","sql-pg":"`--via json`. Typed dump, not an array of rows","sql-sqlite":"`--via json`. Typed dump, not an array of rows","reqif":"`--via json`. Use the `JSON` requirements view","rst":"`--via json`. Use the `JSON` requirements view","rst-needs":"`--via json`. Use the `JSON` requirements view","needs-json":"`--via json,rst-needs`. Use the `JSON` requirements view. Check `--needs-config`","sysml":"`--via json`. Use the `JSON` requirements view","sysml-json":"`--via json`. Use the `JSON` requirements view"},
-    "toml": {"commonmark":"`--via json,xml,xhtml,html`. Enable `html-convert` and `xhtml`. Ordered `XML` tree of an `XHTML` document. Only Markdown-compatible elements and attributes","html":"`--via json,xml,xhtml`. Enable `xhtml`. Ordered `XML` tree of an `XHTML` document","xhtml":"`--via json,xml`. Ordered `XML` tree with an `XHTML` root","xml":"`--via json`. Ordered `XML` tree with namespaces","reqif":"`--via json`. Use the `JSON` requirements view","rst":"`--via json`. Use the `JSON` requirements view","rst-needs":"`--via json`. Use the `JSON` requirements view","needs-json":"`--via json,rst-needs`. Use the `JSON` requirements view. Check `--needs-config`","sysml":"`--via json`. Use the `JSON` requirements view","sysml-json":"`--via json`. Use the `JSON` requirements view"},
-    "jsonl": {"json":"One array preserves the order of the records","yaml":"`--via json`. One array preserves the order of the records","csv":"Ordered records with matching keys and string cells"},
-    "csv": {"json":"One array preserves the order of the records","yaml":"`--via json`. One array preserves the order of the records"},
-    "commonmark": {"json":"`--via html,xhtml,xml`. Enable `html-convert` and `xhtml`. Writes the ordered `XML` tree, including the `XHTML` wrapper","yaml":"`--via html,xhtml,xml,json`. Enable `html-convert` and `xhtml`. Writes the ordered `XML` tree, including the `XHTML` wrapper","toml":"`--via html,xhtml,xml,json`. Enable `html-convert` and `xhtml`. Writes the ordered `XML` tree, including the `XHTML` wrapper","xhtml":"`--via html`. Enable `html-convert`. Wraps the fragment in an `XHTML` document","xml":"`--via html,xhtml`. Enable `html-convert` and `xhtml`. Wraps the fragment in an `XHTML` document"},
-    "html": {"json":"`--via xhtml,xml`. Enable `xhtml`. Writes the ordered `XML` tree, including the `XHTML` wrapper","yaml":"`--via xhtml,xml,json`. Enable `xhtml`. Writes the ordered `XML` tree, including the `XHTML` wrapper","toml":"`--via xhtml,xml,json`. Enable `xhtml`. Writes the ordered `XML` tree, including the `XHTML` wrapper","xhtml":"Wraps the fragment in an `XHTML` document","xml":"`--via xhtml`. Enable `xhtml`. Wraps the fragment in an `XHTML` document"},
-    "xhtml": {"json":"`--via xml`. Ordered `XML` tree with namespaces","yaml":"`--via xml,json`. Ordered `XML` tree with namespaces","toml":"`--via xml,json`. Ordered `XML` tree with namespaces","commonmark":"`--via html`. Enable `html-convert`. Only the body can carry content. Only Markdown-compatible elements and attributes","html":"Only the body can carry content"},
-    "xml": {"json":"Ordered `XML` tree with namespaces","yaml":"`--via json`. Ordered `XML` tree with namespaces","toml":"`--via json`. Ordered `XML` tree with namespaces","commonmark":"`--via xhtml,html`. Enable `html-convert` and `xhtml`. Requires an `XHTML` root and a representable body. Only Markdown-compatible elements and attributes","html":"`--via xhtml`. Enable `xhtml`. Requires an `XHTML` root and a representable body","xhtml":"Requires an `XHTML` root"},
-    "sql-pg": {"yaml":"`--via json`","toml":"Table mapping only"},
-    "sql-sqlite": {"yaml":"`--via json`","toml":"Table mapping only"},
-    "reqif": {"json":"Use the `JSON` requirements view","yaml":"`--via json`. Use the `JSON` requirements view","toml":"Also enable `rst`. `--conversion reqif-to-needs-config` writes configuration only","needs-json":"`--via rst-needs`. Check `--needs-config`"},
-    "rst": {"json":"Use the `JSON` requirements view","yaml":"`--via json`. Use the `JSON` requirements view","toml":"`--via json`. Use the `JSON` requirements view"},
-    "rst-needs": {"json":"Use the `JSON` requirements view","yaml":"`--via json`. Use the `JSON` requirements view","toml":"`--via json`. Use the `JSON` requirements view","needs-json":"Check `--needs-config`"},
-    "needs-json": {"json":"`--via rst-needs`. Use the `JSON` requirements view. Check `--needs-config`","yaml":"`--via rst-needs,json`. Use the `JSON` requirements view. Check `--needs-config`","toml":"`--via rst-needs,json`. Use the `JSON` requirements view. Check `--needs-config`","rst-needs":"Check `--needs-config`","sysml":"`--via rst-needs`. Check `--needs-config`","sysml-json":"`--via rst-needs`. Check `--needs-config`"},
-    "sysml": {"json":"Use the `JSON` requirements view","yaml":"`--via json`. Use the `JSON` requirements view","toml":"`--via json`. Use the `JSON` requirements view","needs-json":"`--via rst-needs`. Check `--needs-config`"},
-    "sysml-json": {"json":"Use the `JSON` requirements view","yaml":"`--via json`. Use the `JSON` requirements view","toml":"`--via json`. Use the `JSON` requirements view","needs-json":"`--via rst-needs`. Check `--needs-config`"}
-  }
-}
+```regen-include
+format-matrix
 ```
 
 Check which routes your build offers with `regen capabilities --select conversions --select chains`. Choose the command for the cell:
@@ -90,7 +46,7 @@ regen source-index --format yaml-frontmatter < post.md
 
 ### Features and named conversions
 
-Enable the [CLI features](agents/features.md#the-regen-executable) for the entire route. For example, `sysml-json` includes textual SysML support, but `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
+The default CLI includes every route in the matrix. For a smaller build, select the [CLI features](agents/features.md#the-regen-executable) for the entire route. For example, `sysml-json` includes textual SysML support, but `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
 
 Some pairs have several modes. Add `--conversion MODE` to select one:
 
@@ -113,7 +69,7 @@ regen convert --from yaml --via json --to jsonl --input rows/result.yaml --outpu
 
 The return trip requires a YAML sequence at the root. A mapping cannot become JSON Lines by this route. TOML requires a root table, so the array cannot carry JSON Lines to TOML.
 
-For SysML v2, the same intermediate format must carry a different structure. Enable `sysml` alongside the default features. Start with [lock.sysml](../examples/transformations/inputs/requirements/lock.sysml) and run:
+For SysML v2, the same intermediate format must carry a different structure. Start with [lock.sysml](../examples/transformations/inputs/requirements/lock.sysml) and run:
 
 ```sh
 regen convert --from sysml --via json --to yaml --input lock.sysml --output model
@@ -144,7 +100,7 @@ The second step reads the first step’s output. Inspect [the trace](trace.md#fi
 
 ### Convert markup through XHTML
 
-With `html-convert` and `xhtml` enabled, a Markdown note can become an XML document. Save this as `note.md`:
+The default build includes `html-convert` and `xhtml`, so you can convert a Markdown note to an XML document directly. Save this as `note.md`:
 
 ```markdown
 # Clock
@@ -163,7 +119,7 @@ For HTML to XML, use `--via xhtml`. For HTML to XHTML, omit `--via`. Supply a [b
 
 JSON, YAML and TOML carry an [ordered XML tree](agents/formats.md#xml-and-xhtml), including namespaces and the document wrapper. Neither `title: Clock` nor `<clock unit="ms">1</clock>` describes an XHTML page. Use a [template](site.md) to choose how to present the data.
 
-CommonMark passes raw HTML and link destinations through without sanitizing them. Review untrusted markup before opening the page ([RG-AoU-2](assumptions.md#ID-RG-AoU-2)). With `html-convert`, try `regen measure --from commonmark --to html --input examples/transformations/inputs/article.md --output measured --inverse --trace --explore`. Select the heading, link or fenced code block to see the Markdown bytes and the HTML tag. The inverse refuses content the Markdown writer cannot restore.
+CommonMark passes raw HTML and link destinations through unsanitized, so review untrusted markup before opening it ([RG-AoU-2](assumptions.md#ID-RG-AoU-2)). Run `regen measure --from commonmark --to html --input examples/transformations/inputs/article.md --output measured --inverse --trace --explore`, then select a heading, link, or fenced code block to inspect the Markdown bytes beside the HTML tag; the inverse refuses content the Markdown writer cannot restore.
 
 ## Check the result
 
@@ -179,7 +135,7 @@ First compare the values. The YAML and TOML writers use compact output with quot
 
 For a [byte comparison](verify.md#keep-a-verdict), decide which spelling matters. `--preformat native` compares the reconstruction with ReGen’s normal form:
 
-- With `--features csv`, `regen roundtrip --from csv --via jsonl --preformat native --relation bytes --input tests.csv --output checked` compares the reconstructed table with normalized CSV. Original quote choices, the BOM and record endings are not reconstructed.
+- For CSV, `regen roundtrip --from csv --via jsonl --preformat native --relation bytes --input tests.csv --output checked` compares the reconstructed table against normalized CSV; original quote choices, the BOM, and record endings do not return.
 - For [`note.xml`](../examples/transformations/inputs/note.xml), `regen roundtrip --from xml --via json --preformat native --relation bytes --input note.xml --output trip` compares ReGen’s XML normal form, neither the original spelling nor W3C Canonical XML. The [JSON tree model](agents/formats.md#xml-and-xhtml) specifies the names, attributes and children.
 
 ReGen keeps external document type declarations without reading them. A processor that loads the DTD may add attributes or interpret their values differently.
@@ -220,7 +176,7 @@ Add `--evidence complete` to the opening command to write `regen-evidence.zip` b
 
 ### Check a packed ReqIF exchange
 
-`--from` and `--to` select formats. For ReqIF, the `.reqifz` extension selects a packed exchange. With `reqif`, converting `project.reqifz` to JSON installs the converted document and its bundled files together. A plain `.reqif` carries references only. ReGen does not search for or copy neighboring files.
+`--from` and `--to` select formats; for ReqIF, a `.reqifz` extension selects a packed exchange. Converting `project.reqifz` to JSON installs the converted document and its bundled attachments together, whereas a plain `.reqif` keeps references as text without searching for or copying neighboring files.
 
 Normalization writes `result.reqifz`; set `--destination result.reqif` for unpacked XML and attachments. See the [packed exchange commands](agents/formats.md#reqif).
 
@@ -289,7 +245,7 @@ JSON Lines to JSON collects the records in order. In the other direction each el
 
 With `--output` and no evidence record, CSV and JSON Lines inputs stream to CSV, JSON Lines or a JSON array. The command keeps the current record and any header in memory and writes to a private file on the output filesystem. A malformed final row or a full disk leaves the previous result untouched. Named conversions from a table to requirements still need the table in memory.
 
-If a file exceeds a size, nesting or record limit, see [Tuning size limits](workload-size.md) to identify the bound and decide whether to raise it or split the input.
+If a file exceeds a size, nesting or record limit, see [Tuning size limits](agents/workload-size.md) to identify the bound and decide whether to raise it or split the input.
 
 ## Read a refusal
 

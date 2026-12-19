@@ -1,0 +1,172 @@
+[
+  {
+    "id": "transform",
+    "label": "Transform",
+    "icon": "flow-data",
+    "track": "guide",
+    "pages": [
+      "home",
+      "map",
+      "start",
+      "convert",
+      "assumptions"
+    ]
+  },
+  {
+    "id": "check",
+    "label": "Check and trace",
+    "icon": "flag",
+    "track": "guide",
+    "pages": [
+      "verify",
+      "trace",
+      "report-mapping"
+    ]
+  },
+  {
+    "id": "diagrams",
+    "label": "Diagrams",
+    "icon": "cube",
+    "track": "guide",
+    "pages": [
+      "diagrams",
+      "diagram-layouts",
+      "diagram-styling"
+    ]
+  },
+  {
+    "id": "requirements",
+    "label": "Requirements",
+    "icon": "list-checked",
+    "track": "guide",
+    "pages": [
+      "requirement-set",
+      "requirements",
+      "model",
+      "assurance-cases"
+    ]
+  },
+  {
+    "id": "build",
+    "label": "Site Rendering",
+    "icon": "document",
+    "track": "guide",
+    "pages": [
+      "site",
+      "report",
+      "documentation",
+      "edit-from-browser"
+    ]
+  },
+  {
+    "id": "inside",
+    "label": "Inside ReGen",
+    "icon": "table-of-contents",
+    "track": "guide",
+    "pages": [
+      "architecture",
+      "intermediate-representations",
+      "crates",
+      "features",
+      "format-profiles",
+      "metrics",
+      "adapters",
+      "decisions",
+      "qualification"
+    ]
+  },
+  {
+    "id": "lookup",
+    "label": "Look up",
+    "icon": "book",
+    "track": "guide",
+    "pages": [
+      "reference",
+      "changelog",
+      "glossary",
+      "license"
+    ]
+  },
+  {
+    "id": "ways",
+    "label": "Ways in",
+    "icon": "terminal",
+    "track": "agent",
+    "pages": [
+      "agent",
+      "agent-interfaces",
+      "agent-cli",
+      "agent-mcp",
+      "agent-installation",
+      "agent-operations",
+      "agent-workload-size"
+    ]
+  },
+  {
+    "id": "format",
+    "label": "Formats and measurement",
+    "icon": "terminal",
+    "track": "agent",
+    "pages": [
+      "agent-formats",
+      "agent-metrics",
+      "agent-evidence",
+      "agent-run-record",
+      "agent-assurance",
+      "agent-adapters"
+    ]
+  },
+  {
+    "id": "figure",
+    "label": "Pages and figures",
+    "icon": "terminal",
+    "track": "agent",
+    "pages": [
+      "agent-documentation",
+      "agent-component-libraries",
+      "agent-diagrams",
+      "agent-exploration",
+      "agent-glossary"
+    ]
+  },
+  {
+    "id": "workspace",
+    "label": "Workspace",
+    "icon": "terminal",
+    "track": "agent",
+    "pages": [
+      "agent-architecture",
+      "agent-crates",
+      "agent-features",
+      "agent-qualification"
+    ]
+  },
+  {
+    "id": "package",
+    "label": "Packages",
+    "icon": "terminal",
+    "track": "package",
+    "pages": [
+      "crate-regen-core",
+      "crate-regen-formats",
+      "crate-regen-build",
+      "crate-regen-cli",
+      "crate-regen-state",
+      "crate-regen-host",
+      "crate-regen-render",
+      "crate-regen-dev",
+      "crate-regen-db",
+      "crate-regen-site-images"
+    ]
+  },
+  {
+    "id": "note",
+    "label": "Source notes",
+    "icon": "terminal",
+    "track": "note",
+    "pages": [
+      "source-examples-transformations-readme",
+      "source-examples-build-report-readme"
+    ]
+  }
+]

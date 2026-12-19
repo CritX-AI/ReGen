@@ -95,6 +95,10 @@ From `README.md`, link to `[the guide](docs/guide.md)`. ReGen rewrites links to 
 
 Use `mailto:` for email and `./` to require a file. A reference such as `[hi]: diagram@2x.png` resolves locally first. See the [Markdown profile](agents/documentation.md#markdown-adapter-profile) for supported media and missing-file rules.
 
+Select an agent’s [`SKILL.md`](agents/documentation.md#render-a-skill-page) like any other chapter. The ReGen reader displays the name, license and description above the article and keeps the frontmatter out of the page outline.
+
+To let readers expand optional instructions, put `<details>` and `<summary>Show instructions</summary>` on consecutive lines. Leave a blank line on each side of the Markdown instructions, then close with `</details>`. Use plain text in the summary and omit attributes on both tags.
+
 ### Read an incomplete excerpt
 
 ReGen refuses missing files by default. In 2.1, add `"missing_links": "placeholder"` to the selection to show absent images and attachments as labels and addresses. The guide marks incomplete pages and editions; `regen run --json` lists each occurrence. Restore the files before publication.
@@ -221,9 +225,9 @@ ReGen rejects automatic terms whose page contexts provably overlap. If it cannot
 
 ## Publish
 
-Before sharing, check the rendered pages and the files they link to. The guide omits HTML comments and displays other raw HTML as text. Use local files for SVG images so both the renderer and presentation controller can read them. Keep offline links inside the guide's inventory. For links to sibling manuals, build a routed collection at its declared prefix.
+Before sharing, check the rendered pages and the files they link to. The guide renders balanced disclosures, omits HTML comments and displays other raw HTML as text. Use local files for SVG images so both the renderer and presentation controller can read them. Keep offline links inside the guide's inventory. For links to sibling manuals, build a routed collection at its declared prefix.
 
-For a guide with a public address, set `public_url` in `docs/guide-pages.json` to the site's root URL, ending in `/`. The ReGen guide uses that address for its shared links and their preview image. Leave it out for a local build.
+For a guide with a public address, set `public_url` in `docs/guide-pages.json` to the site's root URL, ending in `/`. For a standalone guide, the sitemap starts at that address. The ReGen assembly mounts its guide under `guide/`. Leave it out for a local build.
 
 ### Assemble the ReGen guide
 

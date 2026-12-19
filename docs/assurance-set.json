@@ -1,0 +1,12 @@
+{
+  "format": "critx.assurance-set/1",
+  "root": "regen",
+  "cases": [
+    {
+      "id": "regen",
+      "key": "regen",
+      "byte_len": 15863,
+      "sha256": "cdbf3761d0058a324f11a563577b3c474de774dfb9b88e22585204cb7fbe7b41"
+    }
+  ]
+}

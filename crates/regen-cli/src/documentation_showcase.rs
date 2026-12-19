@@ -14,6 +14,12 @@ pub(super) struct Case {
     // External payloads move into the ordinary native asset closure once.
     captures: BTreeMap<String, Vec<u8>>,
 }
+// Published 2.1.0 also reads these kept examples. Keep their producer
+// identity intact and check all captured input and model digests below.
+fn supported_record(version: &Value) -> bool {
+    version == "2.1.0" || version == env!("CARGO_PKG_VERSION")
+}
+
 const PROJECT_RECORD: &str = "examples/documentation/showcase/projects.json";
 
 fn verify_project(
@@ -36,7 +42,7 @@ fn verify_project(
     regen_formats::json::Document::parse(&raw, limits)?;
     let record: Value = serde_json::from_slice(&raw).map_err(|e| stale(&e.to_string()))?;
     if record["format"] != "regen.documentation-project-cases/1"
-        || record["regen_version"] != env!("CARGO_PKG_VERSION")
+        || !record.get("regen_version").is_some_and(supported_record)
         || !record["executable_sha256"]
             .as_str()
             .is_some_and(regen_core::valid_digest)
@@ -301,11 +307,17 @@ fn share_schema_controls(report: &mut Value, shared: &mut BTreeMap<String, Value
                 "captured native schema digest mismatch",
             ));
         }
-        let captured = std::mem::take(control);
+        let mut captured = std::mem::take(control);
+        // Keep the historical catalog at its canonical path, with the original digest.
+        if digest == sha256(regen_core::PROFILES_BYTES) {
+            captured = json!({"artifact":captured.get("artifact"), "source_path":"crates/regen-core/contracts/profiles-v1.json"});
+        }
         *control = json!({"artifact":captured["artifact"],
             "content_reference":{"artifact_id":"shared-schemas","pointer":format!("/controls/{digest}")}});
         if let Some(original) = shared.get(&digest) {
-            if original["content_utf8"] != captured["content_utf8"] {
+            if original.get("content_utf8") != captured.get("content_utf8")
+                || original.get("source_path") != captured.get("source_path")
+            {
                 return Err(Error::invalid(
                     "docs_schema",
                     "conflicting bytes for shared native schema",
@@ -699,7 +711,7 @@ impl Case {
         if field("format") != CASE_FORMAT || field("producer") != "document-engine" {
             return Err(stale(format!("is not a {CASE_FORMAT} record")));
         }
-        if field("regen_version") != env!("CARGO_PKG_VERSION") {
+        if !supported_record(field("regen_version")) {
             return Err(stale(format!(
                 "was measured by ReGen {}, not {}",
                 field("regen_version"),
@@ -830,7 +842,7 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
     let (formatted, _, format_records) = stage(
         &mut artifacts,
         "preformat",
-        ["formatted", "output", "Formatted JSON"],
+        ["formatted", "output", "Normalized JSON"],
         &format,
         &format_report,
         limits,
@@ -1320,7 +1332,7 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
     );
     let mut format_check = stage_check(
         &formatting.record,
-        "All values kept",
+        "Normalization keeps values unchanged",
         "kept",
         if format_bytes {
             "no byte changed"
@@ -1332,11 +1344,11 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
         "preformat-dispositions",
         vec![
             fact(
-                "Original and formatted bytes",
+                "Original and normalized bytes",
                 format!("{} and {}", source.len(), formatted.len()),
             ),
             fact("Spelling units excluded", loss(&formatting.record)),
-            fact("Stable when formatted again", yes(stable)),
+            fact("Stable when normalized again", yes(stable)),
         ],
     );
     if !format_values {
@@ -1394,9 +1406,9 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
     let mut render_check = render_check(&render.coverage, &render.measured.record);
     // Compare decides reversibility from the actual bytes and values; full coverage alone does not.
     let mut compare = json!({"outcome":if values_equal { "held" } else { "failed" },"title":"Round trip reversible",
-        "summary":if bytes_equal { format!("The rebuilt JSON equals the formatted input byte for byte; the original {}.",
-                if original_bytes { "does too" } else if original_values { "differs only in the spelling that formatting normalized" } else { "holds different values" }) }
-            else if !values_equal { "The rebuilt JSON holds different values than the formatted input, so this round trip is one-way.".to_owned() }
+        "summary":if bytes_equal { format!("The rebuilt JSON equals the normalized input byte for byte; the original {}.",
+                if original_bytes { "does too" } else if original_values { "differs only in the spelling that normalization rewrote" } else { "holds different values" }) }
+            else if !values_equal { "The rebuilt JSON holds different values than the normalized input, so this round trip is one-way.".to_owned() }
             else { format!("Every value returns in order, but the bytes differ: {}.", spaces.map_or_else(|| "JSON spelling beyond added spaces".to_owned(), |count| format!("{count} added spaces and nothing else"))) },
         "evidence":"checks","reversible":reversibility(bytes_equal, values_equal),
         "facts":[{"label":"Relation","value":"json-values"},{"label":"Values equal","value":yes(values_equal)},{"label":"Bytes identical","value":yes(bytes_equal)},
@@ -1437,9 +1449,9 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
     for stage in [
         views::Stage {
             id: "format",
-            verb: "Format",
+            verb: "Normalize",
             adapter: same,
-            names: ["Original JSON", "Formatted JSON"],
+            names: ["Original JSON", "Normalized JSON"],
             dispositions: &format_records,
             json: &source,
             json_is_source: true,
@@ -1450,7 +1462,7 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
             id: "convert",
             verb: "Convert",
             adapter: forward_rules,
-            names: ["Formatted JSON", "TOML"],
+            names: ["Normalized JSON", "TOML"],
             dispositions: &forward_records,
             json: &formatted,
             json_is_source: true,
@@ -1483,7 +1495,7 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
     )?);
     drill.push(views::compare_view(
         ["compare", "Compare", "rules-comparison"],
-        ["Formatted JSON", "Rebuilt JSON"],
+        ["Normalized JSON", "Rebuilt JSON"],
         &formatted,
         &reconstructed,
         limits,
@@ -1652,7 +1664,7 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
     Case::capture(json!({"format":"regen.static-showcase/1","title":TITLE,
     "summary":"Follow each value from JSON to TOML and back, then see which values reach the HTML report. The examples show where TOML refuses JSON null and which value the template omits. For each completed transformation, see which values it carried and whether it can be reversed. Explore traceability and coverage in detail, optionally in fullscreen view.",
     "artifacts":artifacts,"views":drill,"explore":{"trace":"element-trace","metrics":"metrics"},"relations":[
-        {"from":"input","to":"formatted","label":"Format","check":format_check},
+        {"from":"input","to":"formatted","label":"Normalize","check":format_check},
         {"from":"formatted","to":"forward-result","label":"Convert","check":convert},
         {"from":"forward-result","to":"inverse-result","label":"Reconstruct","check":reconstruct},
         {"from":"inverse-result","to":"report","label":"Render","check":render_check},
@@ -1662,9 +1674,9 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
         {"from":"formatted","to":"checks","label":"Compare","check":compare},
         {"from":"inverse-result","to":"checks","label":"Compare"}
     ],"notes":[
-        "The format, conversion and reconstruction stages use the same native providers, evaluator and captured configurations as regen normalize, convert and roundtrip. Every count here is read from one metrics record and one element trace, computed from the retained records by the library behind regen measure: each row counts the scalar values a step carried, with names and containers beside them in its sentence. A count is an observation about these inputs, not a property of the adapter. Their evaluation records retain the build plan, controls, output inventory, loss dispositions and provenance. Schema controls reference the shared-schemas record by content digest and JSON pointer; their exact original bytes are retained once.",
-        "Formatting first makes the round trip reproducible to the byte: the JSON format's own writer rewrites the input, and the stage records what it normalized. Conversions into JSON write through that same writer, so a reconstruction with the same values has the same bytes. The original bytes stay retained under their own digest. regen roundtrip offers the same step as --preformat native.",
-        "The comparison decides reversibility, which coverage alone cannot. It checks the reconstruction against the formatted input: byte identity first, then the selected JSON relation, where exact numeric lexemes and member order matter and JSON syntax, spacing and escape spelling do not. The same two results against the original input are kept as facts. A false comparison remains a visible result, not a claim of reversibility.",
+        "The normalization, conversion and reconstruction stages use the same native providers, evaluator and captured configurations as regen normalize, convert and roundtrip. Every count here is read from one metrics record and one element trace, computed from the retained records by the library behind regen measure: each row counts the scalar values a step carried, with names and containers beside them in its sentence. A count is an observation about these inputs, not a property of the adapter. Their evaluation records retain the build plan, controls, output inventory, loss dispositions and provenance. Schema controls reference the shared-schemas record by content digest and JSON pointer. For the frozen profile catalog, source_path identifies the original file in the source tree.",
+        "Normalizing first makes the round trip reproducible to the byte: the JSON format's own writer rewrites the input, and the stage records what it normalized. Conversions into JSON write through that same writer, so a reconstruction with the same values has the same bytes. The original bytes stay retained under their own digest. regen roundtrip offers the same step as --preformat native.",
+        "The comparison decides reversibility, which coverage alone cannot. It checks the reconstruction against the normalized input: byte identity first, then the selected JSON relation, where exact numeric lexemes and member order matter and JSON syntax, spacing and escape spelling do not. The same two results against the original input are kept as facts. A false comparison remains a visible result, not a claim of reversibility.",
         "TOML cannot represent JSON null. The separate negative example retains its actual unsupported disposition and produces no substitute target. Other format support depends on implemented adapters and the selected build features.",
         "The report is another A-to-B application: reconstructed JSON plus an explicit template closure produces HTML. Its coverage comes from the template engine's own observations: a scalar value is carried when an output expression that read it wrote report bytes. The coverage map lists every value with its report byte ranges, or the reason it is absent. Each range is read back and compared with the value; the report counts as reversible only when every value passes. Member names and JSON syntax are outside this measure because the template supplies labels and markup. The report has no declared inverse or domain-validation result. The native text-only reading projection retains its own source lineage and losses.",
         "SHA-256 values identify retained bytes. Native format-validity observations and the selected comparison do not establish independent semantic qualification, Domain Acceptance or permission to deploy. Browser switches only show generated artifacts."

@@ -275,7 +275,11 @@ impl<'r> Copier<'r> {
             } else {
                 derive::selected(plan, &config.minify)
             };
-            if let Some(bytes) = components.assets.get(&plan.resource) {
+            if let Some(bytes) = components
+                .assets
+                .get(&plan.resource)
+                .or_else(|| args.rendering.staged.files.get(&plan.source))
+            {
                 let binding = stage.stage_stream(
                     &plan.resource,
                     &destination,
@@ -452,7 +456,11 @@ impl<'r> Copier<'r> {
                 attempt.observe(binding, complete, &mut processing);
             }
             // The component plan binds the original files, before Sass or asset derivation.
-            if verify && slot < plain_slots && !components.assets.contains_key(&plan.resource) {
+            if verify
+                && slot < plain_slots
+                && !components.assets.contains_key(&plan.resource)
+                && !args.rendering.staged.files.contains_key(&plan.source)
+            {
                 let mut input = binding.clone();
                 if let Some(attempt) = &plan.derive {
                     input.length = attempt.input.bytes;

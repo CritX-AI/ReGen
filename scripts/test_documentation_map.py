@@ -54,11 +54,11 @@ class MapOrder(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(RuntimeError, 'station in its group'):
                             check_map_order(stage, rows)
-            studio = stage / 'guide/studio/index.html'
-            studio.parent.mkdir()
-            studio.write_text('<h1>Diagram Studio</h1>', encoding='utf-8')
+            extra = stage / 'guide/extra/index.html'
+            extra.parent.mkdir()
+            extra.write_text('<h1>Extra tool</h1>', encoding='utf-8')
             self.assertEqual(check_reading_order(stage, pages), rows)
-            tool = '<ul class="guide-tools"><li><a href="studio/index.html">Open Diagram Studio</a></li></ul>'
+            tool = '<ul class="guide-tools"><li><a href="extra/index.html">Open Extra tool</a></li></ul>'
             index.write_text(guide.replace('</nav>', tool + '</nav>'), encoding='utf-8')
             with self.assertRaisesRegex(RuntimeError, 'only reader pages'):
                 check_reading_order(stage, pages)

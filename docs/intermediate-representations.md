@@ -29,7 +29,7 @@ Save the column roles as `mapping.json`. Here `existing` requires a row for each
 }
 ```
 
-Use a [build with `csv` and `rst`](agents/features.md#named-builds) and two dedicated output directories. Each successful command replaces its directory.
+Using the default build (which includes `csv` and `rst`) and two dedicated output directories, run both conversions; each successful command replaces its directory:
 
 ```sh
 regen convert --from csv --to json --input readings.csv --output rows --evidence none
@@ -88,6 +88,6 @@ For the restored table, compare the [counts](metrics.md) with the two rows you e
 regen measure --from csv --to json --input readings.csv --output measured --time 3
 ```
 
-`regen-timing.json` times repeated evaluations, not the plain file command or its installation. Measurement accounts for elements even with `--evidence none`. For end-to-end time and peak resident memory, run the intended command with representative row widths, links and evidence settings. Compare the [file-backed measurements](workload-size.md#file-backed-conversion-measurements) only with like workloads.
+`regen-timing.json` times repeated evaluations, not the plain file command or its installation. Measurement accounts for elements even with `--evidence none`. For end-to-end time and peak resident memory, run the intended command with representative row widths, links and evidence settings. Compare the [file-backed measurements](agents/workload-size.md#file-backed-conversion-measurements) only with like workloads.
 
 When [adding an adapter](adapters.md#choose-the-boundary), test two inputs that differ in one required observation. If the reader erases that difference, [revise the representation or restrict the profile](agents/adapters.md#choose-an-intermediate-representation) before optimizing the writer.

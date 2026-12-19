@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Feature sets: choose a build
 
-Use the default build for sites, reports, Markdown guides, SVG diagrams and common data conversions. Add features for specific [format profiles](formats.md) or PNG, or use the [full build](start.md#install-from-an-archive) in the archives and container.
+The default CLI includes every [format profile](formats.md), sites, reports, Markdown guides and diagrams with SVG and PNG export. The [full build](start.md#install-from-an-archive) also includes executable adapters.
 
 ## Compare build options
 
@@ -22,11 +22,11 @@ For a smaller executable, start with the tasks you need. For example, a conversi
       "layout": {"kind":"architecture","direction":"right","groups":[{"id":"small","label":"Smaller builds"},{"id":"default","label":"Default"},{"id":"large","label":"Additions"}]},
       "size": "fit",
       "nodes": [
-        {"id":"default","label":"Default","technical":"no flags","child":"default","description":"180 packages. Sites, reports, imports, guides and regen mcp: cargo build --locked --release -p regen-cli","group":"default","focal":true},
+        {"id":"default","label":"Default","technical":"no flags","child":"default","description":"221 packages. All formats, sites, reports, imports, guides and regen mcp.","group":"default","focal":true},
         {"id":"minimal","label":"Minimal","technical":"--no-default-features","child":"minimal","description":"32 packages. JSON only, with the reshaping and expert commands.","group":"small"},
         {"id":"conversion","label":"Conversion only","technical":"--no-default-features --features yaml,toml,jsonl","child":"conversion","description":"57 packages. JSON, YAML and TOML convert in either direction, as do JSON Lines and JSON arrays. Use roundtrip for pairs with a declared inverse.","group":"small"},
-        {"id":"docs","label":"Documentation tools","technical":"--no-default-features --features documentation","child":"docs","description":"140 packages. docs-dev, documentation, inspect and with them site, render, run, preview, watch, diagram and TOML.","group":"small"},
-        {"id":"more","label":"Additions","technical":"--features …","child":"more","description":"Add formats, output targets or commands to the default build.","group":"large"}
+        {"id":"docs","label":"Documentation tools","technical":"--no-default-features --features documentation","child":"docs","description":"140 packages. Includes docs-dev, documentation, inspect, site, render, run, preview, watch, diagram and TOML.","group":"small"},
+        {"id":"more","label":"Additions","technical":"--features …","child":"more","description":"Inspect the format features and the executable adapter option.","group":"large"}
       ],
       "edges": [
         {"id":"minimal-conversion","from":"minimal","to":"conversion"},
@@ -38,7 +38,7 @@ For a smaller executable, start with the tasks you need. For example, a conversi
     {
       "id": "default",
       "title": "Default: no flags",
-      "description": "180 packages. Sites, reports, imports, guides and regen mcp: cargo build --locked --release -p regen-cli An arrow reads selects.",
+      "description": "221 packages. All formats, sites, reports, imports, guides and regen mcp. An arrow reads selects.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"},{"id":"pages","label":"Pages and figures"},{"id":"run","label":"Serve and extend"}]},
       "size": "fit",
       "nodes": [
@@ -95,7 +95,7 @@ For a smaller executable, start with the tasks you need. For example, a conversi
     {
       "id": "docs",
       "title": "--no-default-features --features documentation",
-      "description": "140 packages. docs-dev, documentation, inspect and with them site, render, run, preview, watch, diagram and TOML. An arrow reads selects.",
+      "description": "140 packages. Includes docs-dev, documentation, inspect, site, render, run, preview, watch, diagram and TOML. An arrow reads selects.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"},{"id":"pages","label":"Pages and figures"},{"id":"run","label":"Serve and extend"}]},
       "size": "fit",
       "nodes": [
@@ -119,8 +119,8 @@ For a smaller executable, start with the tasks you need. For example, a conversi
     },
     {
       "id": "more",
-      "title": "Additions: --features …",
-      "description": "The diagram-png feature adds 40 packages for raster output. The sql feature adds regen-db. The other options use packages already in the default build.",
+      "title": "Formats, figures and adapters",
+      "description": "The default build includes all the features shown here except executable. To run local adapters, add --features executable.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"},{"id":"pages","label":"Pages and figures"},{"id":"run","label":"Serve and extend"}]},
       "size": "fit",
       "nodes": [
@@ -140,7 +140,7 @@ For a smaller executable, start with the tasks you need. For example, a conversi
     {
       "id": "requirements",
       "title": "Requirements formats",
-      "description": "Add --features NAME to the install or build command.",
+      "description": "These formats ship by default. In a smaller build, select the features you need by name.",
       "layout": {"kind":"architecture","direction":"down"},
       "size": "fit",
       "nodes": [
@@ -155,21 +155,20 @@ For a smaller executable, start with the tasks you need. For example, a conversi
 }
 ```
 
-Page badges identify the additions used by the examples: blue for formats, green for pages and figures, and rust for executable adapters. Select a badge to see what the feature enables.
+A feature badge links to the build option an example needs beyond the default installation.
 
 ## Select features with Cargo
 
-Install with `cargo install --locked regen-cli`, or build from a checkout with `cargo build --locked --release -p regen-cli`. Both use the dependency versions tested for this release. Add the same flags to either command:
+Install with `cargo install --locked regen-cli`, or build from a checkout with `cargo build --locked --release -p regen-cli`. Both use the dependency versions tested for this release. Add the same flags to either command. The counts include `regen-cli` and its normal dependencies in the ReGen 2.1.1 lockfile on Linux x86_64.
 
 | Build | Flags | Packages |
 | --- | --- | --- |
-| Default | nothing | 180 |
+| Default | None | 221 |
+| With executable adapters | `--features executable` | 221 |
 | Full | `--all-features` | 221 |
-| Default with PNG | `--features diagram-png` | 220 |
 | Minimal | `--no-default-features` | 32 |
 | Conversion only | `--no-default-features --features yaml,toml,jsonl` | 57 |
 | Documentation tools | `--no-default-features --features documentation` | 140 |
-| Default with additions | `--features executable,graph,csv,html-convert,xml,xhtml,reqif,rst,sysml,sysml-json`, any subset | 180 |
 
 A missing feature stops the command and tells you what to add. For example, if you see `graph_unavailable`, rebuild with `--features graph`.
 
@@ -178,4 +177,4 @@ A missing feature stops the command and tells you what to add. For example, if y
 - `site` renders templates and supports [component libraries](agents/component-libraries.md), exact `files`, content addresses and `minify`. A `documentation`-only build needs `scss` for Sass shells. The default CLI includes it. Install [`regen-site-images`](../providers/site-images/README.md) separately for responsive JPEG and PNG.
 - `xml` exchanges XML with its JSON tree. `xhtml` includes `xml` and adds named entities. Neither fetches schemas or installs a DTD. Add `html-convert` for CommonMark and HTML or combine it with `xhtml` for [HTML fragment exchange](convert.md#convert-markup-through-xhtml). Guides need neither.
 - `sql` streams SQL dumps. `toml` reads TOML 1.1. `sysml-json` includes textual SysML and [API element arrays](agents/formats.md#sysml-v2-element-arrays).
-- `evidence-zip` adds complete records and their reader. Plain conversion and summaries work without it. See [Tuning size limits](workload-size.md) for budgets and [Feature sets and builds](agents/features.md) for crate dependencies.
+- `evidence-zip` adds complete records and their reader. Plain conversion and summaries work without it. See [Tuning size limits](agents/workload-size.md) for budgets and [Feature sets and builds](agents/features.md) for crate dependencies.

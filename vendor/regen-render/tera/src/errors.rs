@@ -8,6 +8,13 @@ use std::fmt;
 pub enum ErrorKind {
     /// Generic error
     Msg(String),
+    /// A failed context lookup, distinguished from malformed expressions.
+    MissingVariable {
+        /// Diagnostic with the original path and template name.
+        message: String,
+        /// Whether the lookup failed while evaluating an if or elif condition.
+        in_condition: bool,
+    },
     /// A loop was found while looking up the inheritance chain
     CircularExtend {
         /// Name of the template with the loop
@@ -69,7 +76,9 @@ pub struct Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self.kind {
-            ErrorKind::Msg(ref message) => write!(f, "{}", message),
+            ErrorKind::Msg(ref message) | ErrorKind::MissingVariable { ref message, .. } => {
+                f.write_str(message)
+            }
             ErrorKind::CircularExtend {
                 ref tpl,
                 ref inheritance_chain,
@@ -133,6 +142,30 @@ impl Error {
             source: None,
         }
     }
+    pub(crate) fn missing_variable(message: String) -> Self {
+        Self {
+            kind: ErrorKind::MissingVariable {
+                message,
+                in_condition: false,
+            },
+            source: None,
+        }
+    }
+
+    pub(crate) fn in_condition(mut self) -> Self {
+        let mut cause = Some(&mut self);
+        while let Some(error) = cause {
+            if let ErrorKind::MissingVariable { in_condition, .. } = &mut error.kind {
+                *in_condition = true;
+            }
+            cause = error
+                .source
+                .as_deref_mut()
+                .and_then(|e| e.downcast_mut::<Self>());
+        }
+        self
+    }
+
     /// Preserve resource failure independently of diagnostic wording.
     pub fn resource_limit(reason: &'static str) -> Self {
         Self {

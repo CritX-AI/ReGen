@@ -44,7 +44,7 @@
     {"id": "rules", "arguments": ["rules", "--from", "json", "--to", "toml", "--detail", "summary"], "run_in": ".", "exit": 0,
      "expect": {"/format": "regen.view/1", "/record/tables/0/id": "json-to-toml-checked", "/record/tables/0/rules": 16}},
     {"id": "model", "arguments": ["model", "--format", "toml"], "run_in": ".", "exit": 0,
-     "expect": {"/model/format": "regen.format-model/1", "/model/profile": "toml11"}},
+     "expect": {"/model/format": "regen.format-model/2", "/model/profile": "toml11"}},
     {"id": "measure", "arguments": ["measure", "--from", "json", "--to", "toml", "--input", "input.json", "--output", "measured", "--inverse"],
      "scratch": "measure", "copy": {"input.json": "examples/transformations/inputs/toml-compatible.json"}, "exit": 0,
      "prints": ["Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same value, 8 of 8 same class, 8 of 8 same place, 1 of 1 in order, 6 of 6 same spelling; 71 units not carried; restored: bytes; 9 of 16 rules exercised. Installed measured/regen-metrics.json."],

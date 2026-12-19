@@ -63,7 +63,7 @@ Exports are static transparent SVG with escaped text and no script, URL fetch, e
 ## Reuse
 
 - `crates/regen-state/src/logo.rs` owns the model; `contracts/logo/` holds its exact schemas and numeric policy.
-- `crates/regen-state/browser/local-studio.mjs` composes the existing model worker, observed-byte admission and result framing. Logo and Diagram Studio select their own package format and model identity; the client does not implement geometry, palette or snapshot rules.
+- `crates/regen-state/browser/local-studio.mjs` composes the existing model worker, observed-byte admission, and result framing. Each browser workbench selects its own package format and model identity; the client does not implement geometry, palette, or snapshot rules.
 - `crates/regen-dev/browser/view-tailoring.mjs` is dependency-free, presentation-only navigation/filter/density/detail behavior. `mountViewTailoring` accepts a DOM root and optional initial state/change callback; `dispose` removes its listeners. Optional native `details[data-view-disclosure]` groups start collapsed at 800px and below, open on wider layouts, and preserve their child controls/drafts. It performs no storage, network or model operation and does not replace a product's tab/lens controller.
 - `brand-pack.mjs` selects a finite named resource list. It does not search the input directory.
 - The [Logo Studio skill](skills/regen-logo-studio/SKILL.md) belongs to this example. Copy its directory from `examples/logo-studio/skills/` to install it separately. The assembled Studio includes it under `skills/` beside the adapter and transformation-verification skills.

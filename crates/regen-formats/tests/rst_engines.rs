@@ -10,9 +10,8 @@
 //!
 //! On files of other authors, the pinned upstream sources (`python3 scripts/materialize_upstream.py` as well): every
 //! Docutils source the reader reads is compared with Docutils by the same block sequence, and every Sphinx-Needs
-//! source is built alone as the root document, under the `ubproject.toml` of its project or the need types
-//! most of the test projects declare, and compared with the exchange conversion. No `conf.py` is run: a project that configures
-//! there is compared under what its TOML states. The receipts are counts with their causes.
+//! test project is built with its static inputs. Documentation pages are built separately.
+//! The configuration is data. The runner writes its own conf.py.
 #![cfg(feature = "rst")]
 #[path = "common/engine.rs"]
 mod engine;
@@ -345,49 +344,24 @@ fn pinned(suite: &str, profile: &str) -> Vec<(String, PathBuf)> {
     manifest["cases"].as_array().unwrap().iter().filter(|case| case["profile"] == profile).filter_map(|case| case["input"]["path"].as_str()).filter(|path| path.ends_with(".rst"))
         .map(|path| { assert!(root.join(path).is_file(), "{path}: not materialized; run python3 scripts/materialize_upstream.py --suite {suite}"); (path.to_owned(), root.join(path)) }).collect()
 }
-/// An engine run that may write no reference: the engine's own refusal instead of a panic.
-fn attempt(name: &str, input: &Path, arguments: &[&str]) -> Result<engine::Reference, String> {
-    let directory =
-        std::env::temp_dir().join(format!("regen-engine-pinned-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&directory);
-    std::fs::create_dir_all(&directory).unwrap();
-    let python = std::env::var("REGEN_ENGINE_PYTHON").unwrap_or_else(|_| "python3".to_owned());
-    let done = std::process::Command::new(python)
-        .arg(engine::repository().join("scripts/reference_engines.py"))
-        .args(["run", name])
-        .arg(input)
-        .arg("--result")
-        .arg(directory.join("reference"))
-        .args(arguments)
-        .output()
-        .expect("python3 runs the engine command");
-    let result = if done.status.success() {
-        Ok(engine::Reference {
-            bytes: std::fs::read(directory.join("reference")).unwrap(),
-            record: serde_json::from_slice(
-                &std::fs::read(directory.join("reference.engine.json")).unwrap(),
-            )
-            .unwrap(),
-        })
-    } else {
-        Err(String::from_utf8_lossy(&done.stderr).trim().to_owned())
-    };
-    let _ = std::fs::remove_dir_all(&directory);
-    result
-}
-fn print_receipt(title: &str, receipt: &BTreeMap<String, Vec<String>>) {
+#[expect(
+    clippy::unwrap_used,
+    reason = "J-TEST: the pinned per-source outcomes must be valid JSON"
+)]
+fn check_receipt(title: &str, receipt: &BTreeMap<String, Vec<String>>, fixture: &str) {
+    let mut expected: BTreeMap<String, String> = serde_json::from_str(fixture).unwrap();
     println!("{title}");
     for (answer, files) in receipt {
-        println!(
-            "  {}: {answer}{}",
-            files.len(),
-            if answer.starts_with("agreed") {
-                String::new()
-            } else {
-                format!(" {files:?}")
-            }
-        );
+        println!("  {}: {answer}", files.len());
+        for path in files {
+            assert_eq!(
+                expected.remove(path).as_deref(),
+                Some(answer.as_str()),
+                "{path}"
+            );
+        }
     }
+    assert!(expected.is_empty(), "missing files: {expected:?}");
 }
 
 #[test]
@@ -580,34 +554,28 @@ fn a_sphinx_needs_build_describes_the_needs_as_the_exchange_conversion_writes_th
     );
 }
 
-/// Observed on 2026-11-11 with Docutils 0.23 over the 72 pinned Docutils sources the reader reads. Not comparable: where the
-/// engine's `--no-raw` or `--no-file-insertion` makes a directive an error or a warning.
-const DOCUTILS_PINNED: &[(&str, usize)] = &[
-    ("agreed", 58),
-    ("agreed, the docinfo left out", 11),
-    ("not comparable: Docutils reports an error in the file", 2),
-    (
-        "not comparable: the engine disables file insertion and raw",
-        1,
-    ),
-];
 #[test]
 #[ignore = "reference engines and upstream suites are pinned, not installed: run python3 scripts/reference_engines.py prepare and python3 scripts/materialize_upstream.py --suite docutils, then this test with --ignored"]
 fn docutils_delimits_the_blocks_of_the_pinned_sources_as_the_reader_does() {
     let mut receipt: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (path, file) in pinned("docutils", "rst-docutils023-blocks") {
-        let Ok(view) = RstNeeds::to_view(
+        let view = match RstNeeds::to_view(
             &std::fs::read(&file).unwrap(),
             &Context::default(),
             &limits(),
             &NeverCancel,
-        ) else {
-            continue;
+        ) {
+            Ok(view) => view,
+            Err(error) => {
+                let answer = format!("ReGen refusal: {}", error.code);
+                receipt.entry(answer).or_default().push(path);
+                continue;
+            }
         };
-        let answer = match attempt("docutils", &file, &[]) {
+        let answer = match engine::try_run("docutils", &file, &[]) {
             Err(refusal) => format!(
                 "not comparable: Docutils wrote no doctree ({})",
-                refusal.lines().next().unwrap_or("")
+                refusal.0.lines().next().unwrap_or("")
             ),
             Ok(reference) => {
                 // The DocInfo transform turns a field list that opens the document into bibliographic elements, and an abstract or a
@@ -663,87 +631,57 @@ fn docutils_delimits_the_blocks_of_the_pinned_sources_as_the_reader_does() {
         };
         receipt.entry(answer).or_default().push(path);
     }
-    print_receipt("docutils, pinned sources that read:", &receipt);
-    assert_eq!(
-        receipt
-            .iter()
-            .map(|(answer, files)| (answer.as_str(), files.len()))
-            .collect::<Vec<_>>(),
-        DOCUTILS_PINNED
+    check_receipt(
+        "Docutils by source:",
+        &receipt,
+        include_str!("docutils_outcomes.json"),
     );
 }
-/// One pinned source against a build of it alone: `agreed`, or the first cause the exchange file differs or cannot be compared.
-fn against_a_build(file: &Path, toml: &Path) -> String {
-    let (source, configuration) = (std::fs::read(file).unwrap(), std::fs::read(toml).unwrap());
+/// Compare one source with the records attributed to its docname in the project build.
+#[expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "J-TEST: successful conversions and builds must contain the versioned needs records under comparison"
+)]
+fn against_a_build(
+    file: &Path,
+    configuration: &[u8],
+    built: Option<&serde_json::Value>,
+    docname: &str,
+) -> String {
+    let source = std::fs::read(file).unwrap();
     let context = Context {
-        needs_configuration: Some(&configuration),
+        needs_configuration: Some(configuration),
         ..Context::default()
     };
     let ours = needs_json::from_rst_needs(&source, &context, &limits(), &NeverCancel);
-    if let Err(error) = &ours
-        && error.code.starts_with("sphinx_needs_config")
-    {
-        return format!(
-            "not comparable: the project's TOML is refused ({})",
-            error.code
-        );
-    }
-    let built = attempt(
-        "sphinx-needs",
-        file,
-        &["--needs-config", toml.to_str().unwrap()],
-    );
     let (ours, built) = match (ours, built) {
-        (Err(error), Err(_)) => {
-            return format!("agreed: refused ({}) where the build fails", error.code);
+        (Err(error), None) => return format!("joint refusal: {}", error.code),
+        (Err(error), Some(_)) if error.code.starts_with("sphinx_needs_config") => {
+            return format!("incomparable: {}", error.code);
         }
-        (Err(error), Ok(reference)) => {
-            let warned = reference.record["messages"].as_array().is_some_and(|list| {
-                list.iter().any(|line| {
-                    line.as_str()
-                        .is_some_and(|line| line.contains("WARNING") || line.contains("ERROR"))
-                })
-            });
-            return format!(
-                "refused ({}) where the build {}",
-                error.code,
-                if warned { "warns" } else { "is silent" }
-            );
-        }
-        (Ok(_), Err(refusal)) => {
-            println!(
-                "  {}: the build fails: {}",
-                file.display(),
-                refusal.lines().next().unwrap_or("")
-            );
-            return "differing: read where the build fails".to_owned();
-        }
-        (Ok(ours), Ok(reference)) => (ours, reference),
+        (Err(error), Some(_)) => return format!("ReGen refusal after Sphinx pass: {}", error.code),
+        (Ok(_), None) => return "incomparable: Sphinx refusal".into(),
+        (Ok(ours), Some(reference)) => (ours, reference),
     };
-    let (built_json, written): (serde_json::Value, serde_json::Value) =
-        (built.json(), serde_json::from_slice(&ours).unwrap());
-    let version = built_json["current_version"]
-        .as_str()
-        .unwrap_or("")
-        .to_owned();
-    let empty = serde_json::Map::new();
-    let (theirs, ours) = (
-        built_json["versions"][&version]["needs"]
-            .as_object()
-            .unwrap_or(&empty),
-        written["versions"][""]["needs"]
-            .as_object()
-            .unwrap_or(&empty),
-    );
-    if theirs.keys().collect::<Vec<_>>() != ours.keys().collect::<Vec<_>>() {
+    let written: serde_json::Value = serde_json::from_slice(&ours).unwrap();
+    let version = built["current_version"].as_str().unwrap();
+    let records = built["versions"][version]["needs"].as_object().unwrap();
+    let theirs: serde_json::Map<_, _> = records
+        .iter()
+        .filter(|(_, need)| need["docname"].as_str() == Some(docname))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    let ours = written["versions"][""]["needs"].as_object().unwrap();
+    if !theirs.keys().eq(ours.keys()) {
         return format!(
-            "differing: {} needs here and {} in the build",
+            "value difference: IDs ({} here, {} in build)",
             ours.len(),
             theirs.len()
         );
     }
     if ours.is_empty() {
-        return "agreed: no need on either side".to_owned();
+        return "zero needs".into();
     }
     for (id, record) in ours {
         for (field, value) in record.as_object().unwrap() {
@@ -753,7 +691,7 @@ fn against_a_build(file: &Path, toml: &Path) -> String {
             if field == "content" {
                 let read = |content: &serde_json::Value| {
                     rst::to_json_checked(
-                        content.as_str().unwrap_or("").as_bytes(),
+                        content.as_str()?.as_bytes(),
                         &context,
                         &limits(),
                         &NeverCancel,
@@ -772,138 +710,127 @@ fn against_a_build(file: &Path, toml: &Path) -> String {
                         })
                     });
                     return if holds {
-                        "differing: the build keeps a nested need in the content of the need that holds it".to_owned()
+                        "value difference: the build keeps a nested need in the content of the need that holds it".to_owned()
                     } else {
-                        "differing: a content".to_owned()
+                        "value difference: a content".to_owned()
                     };
                 }
             } else if &theirs[id][field] != value {
-                return format!("differing: the field {field}");
+                return format!("value difference: the field {field}");
             }
         }
     }
-    "agreed: the same needs and fields".to_owned()
+    "non-empty match".to_owned()
 }
-/// Observed on 2026-11-11 with Sphinx 9.2.0 and Sphinx-Needs 9.2.0 over the 289 pinned Sphinx-Needs sources, each built alone. Causes:
-/// the build failing is `doc_schema_example`, whose project TOML names files beside it; a nested need is kept in its parent's content by a
-/// build and is a record of its own here (`outline-loss`); the four refused TOMLs use keys the configuration reader does not know; a
-/// missing id is one a build computes from a hash; an unknown option is one the project declares in `conf.py`, which is never run.
-const SPHINX_NEEDS_PINNED: &[(&str, usize)] = &[
-    ("agreed: no need on either side", 47),
-    (
-        "agreed: refused (rst_needs_computed_directive) where the build fails",
-        1,
-    ),
-    (
-        "agreed: refused (rst_needs_config_computed) where the build fails [project TOML]",
-        2,
-    ),
-    ("agreed: the same needs and fields", 80),
-    ("differing: read where the build fails [project TOML]", 1),
-    (
-        "differing: the build keeps a nested need in the content of the need that holds it",
-        2,
-    ),
-    (
-        "not comparable: the project's TOML is refused (sphinx_needs_config) [project TOML]",
-        4,
-    ),
-    (
-        "refused (rst_directive_ambiguous) where the build is silent",
-        1,
-    ),
-    ("refused (rst_directive_ambiguous) where the build warns", 5),
-    (
-        "refused (rst_needs_computed_directive) where the build is silent",
-        4,
-    ),
-    (
-        "refused (rst_needs_computed_directive) where the build warns",
-        20,
-    ),
-    (
-        "refused (rst_needs_computed_directive) where the build warns [project TOML]",
-        1,
-    ),
-    (
-        "refused (rst_needs_config_computed) where the build is silent [project TOML]",
-        6,
-    ),
-    (
-        "refused (rst_needs_config_computed) where the build warns [project TOML]",
-        44,
-    ),
-    ("refused (rst_needs_dynamic_value) where the build warns", 4),
-    (
-        "refused (rst_needs_dynamic_value) where the build warns [project TOML]",
-        2,
-    ),
-    ("refused (rst_needs_template) where the build is silent", 1),
-    ("refused (rst_needs_template) where the build warns", 1),
-    (
-        "refused (rst_syntax_unsupported) where the build is silent",
-        1,
-    ),
-    ("refused (rst_syntax_unsupported) where the build warns", 4),
-    (
-        "refused (sphinx_needs_id_duplicate) where the build is silent",
-        1,
-    ),
-    (
-        "refused (sphinx_needs_id_duplicate) where the build warns",
-        1,
-    ),
-    (
-        "refused (sphinx_needs_id_missing) where the build is silent",
-        16,
-    ),
-    (
-        "refused (sphinx_needs_id_missing) where the build warns",
-        11,
-    ),
-    ("refused (sphinx_needs_option) where the build warns", 25),
-    ("refused (sphinx_needs_value) where the build warns", 4),
-];
+
+#[expect(
+    clippy::unwrap_used,
+    reason = "J-TEST: every project group must have a pinned source, configuration digest and readable build inputs"
+)]
+fn compare_project(name: &str, files: &[(String, PathBuf)]) -> Vec<(String, String)> {
+    let first = &files.first().unwrap().1;
+    let project = Path::new(name).extension().is_none_or(|ext| ext != "rst");
+    let (toml, reference) = if project {
+        let digests: serde_json::Value =
+            serde_json::from_str(include_str!("sphinx_projects.json")).unwrap();
+        if digests.get(name).unwrap().is_null() {
+            return files
+                .iter()
+                .map(|(path, _)| (path.clone(), "incomparable: non-TOML configuration".into()))
+                .collect();
+        }
+        let output =
+            std::env::temp_dir().join(format!("regen-needs-{}-{name}.toml", std::process::id()));
+        let _ = std::fs::remove_file(&output);
+        let reference = engine::try_run(
+            "sphinx-needs",
+            first,
+            &["--needs-project", output.to_str().unwrap()],
+        );
+        let config = std::fs::read(&output).unwrap();
+        std::fs::remove_file(output).unwrap();
+        (config, reference)
+    } else {
+        // Documentation pages are individual examples outside doc_test.
+        let toml = first
+            .ancestors()
+            .find(|dir| dir.ends_with("docs"))
+            .unwrap()
+            .join("ubproject.toml");
+        (
+            std::fs::read(&toml).unwrap(),
+            engine::try_run(
+                "sphinx-needs",
+                first,
+                &["--needs-config", toml.to_str().unwrap()],
+            ),
+        )
+    };
+    let built = reference
+        .map(|output| output.json())
+        .map_err(|error| eprintln!("{name}: {}", error.0))
+        .ok();
+    files
+        .iter()
+        .map(|(path, file)| {
+            let docname = if project {
+                path.split_once("/doc_test/")
+                    .unwrap()
+                    .1
+                    .split_once('/')
+                    .unwrap()
+                    .1
+                    .strip_suffix(".rst")
+                    .unwrap()
+            } else {
+                "index"
+            };
+            let answer = against_a_build(file, &toml, built.as_ref(), docname);
+            (path.clone(), answer)
+        })
+        .collect()
+}
+
 #[test]
-#[ignore = "reference engines and upstream suites are pinned, not installed: run python3 scripts/reference_engines.py prepare and python3 scripts/materialize_upstream.py --suite sphinx-needs, then this test with --ignored"]
+#[ignore = "requires prepared sphinx-needs and the materialized sphinx-needs suite"]
+#[expect(
+    clippy::unwrap_used,
+    reason = "J-TEST: doc_test paths must name a project and a failed worker must fail the suite"
+)]
 fn a_sphinx_needs_build_of_each_pinned_source_describes_the_needs_as_the_exchange_conversion_does()
 {
-    let default = std::env::temp_dir().join(format!(
-        "regen-engine-pinned-{}-default.toml",
-        std::process::id()
-    ));
-    // The need types most of the pinned test projects declare in their `conf.py` (read as text, never run), with their identifier pattern.
-    std::fs::write(&default, "[needs]\nid_regex = \"^[A-Za-z0-9_]\"\n[needs.types.story]\ntitle = \"User Story\"\nprefix = \"US_\"\n[needs.types.spec]\ntitle = \"Specification\"\nprefix = \"SP_\"\n[needs.types.impl]\ntitle = \"Implementation\"\nprefix = \"IM_\"\n[needs.types.test]\ntitle = \"Test Case\"\nprefix = \"TC_\"\n[needs.types.req]\ntitle = \"Requirement\"\nprefix = \"R_\"\n").unwrap();
-    let mut receipt: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut groups = BTreeMap::<String, Vec<_>>::new();
     for (path, file) in pinned("sphinx-needs", "rst-sphinx-needs92") {
-        // The project's own TOML where it has one beside or above the file, inside its project; the types above otherwise.
-        let own = file
-            .ancestors()
-            .skip(1)
-            .take_while(|directory| {
-                !directory.ends_with("doc_test") && !directory.ends_with("packages")
-            })
-            .map(|directory| directory.join("ubproject.toml"))
-            .find(|toml| toml.is_file());
-        let answer = against_a_build(&file, own.as_deref().unwrap_or(&default));
-        receipt
-            .entry(format!(
-                "{answer}{}",
-                if own.is_some() { " [project TOML]" } else { "" }
-            ))
+        let name = path
+            .split_once("/doc_test/")
+            .map_or(path.as_str(), |(_, rest)| rest.split_once('/').unwrap().0);
+        groups
+            .entry(name.to_owned())
             .or_default()
-            .push(
-                path.rsplit_once("sphinx-needs/")
-                    .map_or(path.clone(), |(_, rest)| rest.to_owned()),
-            );
+            .push((path, file));
     }
-    let _ = std::fs::remove_file(&default);
-    print_receipt("sphinx-needs, pinned sources each built alone:", &receipt);
-    assert_eq!(
-        receipt
-            .iter()
-            .map(|(answer, files)| (answer.as_str(), files.len()))
-            .collect::<Vec<_>>(),
-        SPHINX_NEEDS_PINNED
+    // One build per project, with bounded parallelism for independent builds.
+    let groups: Vec<_> = groups.into_iter().collect();
+    let mut receipt: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..4)
+            .map(|offset| {
+                let jobs = groups.iter().skip(offset).step_by(4);
+                scope.spawn(move || {
+                    jobs.flat_map(|(name, files)| compare_project(name, files))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        for worker in workers {
+            for (path, answer) in worker.join().unwrap() {
+                receipt.entry(answer).or_default().push(path);
+            }
+        }
+    });
+    check_receipt(
+        "Sphinx-Needs by source:",
+        &receipt,
+        include_str!("sphinx_needs_outcomes.json"),
     );
 }

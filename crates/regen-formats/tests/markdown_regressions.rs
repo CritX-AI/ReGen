@@ -479,7 +479,10 @@ fn streamed_writers_report_depth_scalar_and_output_limits() {
                     true,
                 )
             };
-            let refusal = regen_formats::source::take_refusal();
+            let refusal = result
+                .as_ref()
+                .err()
+                .and_then(regen_formats::source::Refusal::of);
             assert!(
                 matches!((&result, refusal), (Err(e), Some(r))
                     if e.code == "limit_exceeded" && e.message == r.what
@@ -506,7 +509,10 @@ fn nesting_is_refused_at_its_limit_with_its_four_parts() {
         Some(("limit_exceeded", "CommonMark nesting", Some(128)))
     );
     assert_eq!(
-        regen_formats::source::take_refusal().map(|r| (r.limit, r.observed, r.allowed)),
+        error
+            .as_ref()
+            .and_then(regen_formats::source::Refusal::of)
+            .map(|r| (r.limit, r.observed, r.allowed)),
         Some(("depth", 65, 64))
     );
 }
@@ -532,7 +538,7 @@ fn a_parser_tree_beyond_the_budget_is_refused_before_it_is_built() {
         error.as_ref().map(|e| (e.code, e.message.as_str())),
         Some(("limit_exceeded", "CommonMark parser tree"))
     );
-    let refusal = regen_formats::source::take_refusal();
+    let refusal = error.as_ref().and_then(regen_formats::source::Refusal::of);
     assert!(
         refusal.is_some_and(|r| r.limit == "memory_bytes" && r.observed > r.allowed),
         "{refusal:?}"

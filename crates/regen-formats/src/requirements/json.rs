@@ -16,7 +16,7 @@ use super::view::{
 };
 use crate::json::{Document as Json, Kind, Node, write_string};
 use crate::source::{append, check_cancel};
-use regen_core::{Cancellation, Error, Result, contracts::Limits};
+use regen_core::{Cancellation, Result, contracts::Limits};
 
 struct Out {
     bytes: Vec<u8>,
@@ -68,7 +68,13 @@ impl Out {
     }
     fn residue(&mut self, value: &Residue, depth: u64) -> Result<()> {
         if depth > 64 {
-            return Err(Error::limit("requirements residue depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "requirements residue depth",
+                depth,
+                64,
+                regen_core::Quantity::Levels,
+            ));
         }
         match value {
             Residue::Map(members) => self.members(members, depth),
@@ -100,7 +106,13 @@ impl Out {
     }
     fn text(&mut self, nodes: &Text, depth: u64) -> Result<()> {
         if depth > 64 {
-            return Err(Error::limit("requirements text depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "requirements text depth",
+                depth,
+                64,
+                regen_core::Quantity::Levels,
+            ));
         }
         self.raw(b"[")?;
         for (ordinal, node) in nodes.iter().enumerate() {
@@ -148,7 +160,13 @@ impl Out {
     }
     fn outline(&mut self, nodes: &[Outline], name: &str, depth: u64) -> Result<()> {
         if depth > 64 {
-            return Err(Error::limit("requirements outline depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "requirements outline depth",
+                depth,
+                64,
+                regen_core::Quantity::Levels,
+            ));
         }
         self.raw(b"[")?;
         for (ordinal, node) in nodes.iter().enumerate() {

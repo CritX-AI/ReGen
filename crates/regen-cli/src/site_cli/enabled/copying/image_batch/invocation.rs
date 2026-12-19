@@ -544,7 +544,11 @@ fn dispatch(
         comparator: None,
         extractor: &extractor,
         expected_relation: None,
-        isolation: EvaluationPolicyIsolation::ConfinedProcess,
+        isolation: if regen_build::executable::ISOLATION_ENFORCED {
+            EvaluationPolicyIsolation::ConfinedProcess
+        } else {
+            EvaluationPolicyIsolation::TrustedInProcess
+        },
         payload_disclosure_required: &Bool(false),
     };
     let invocation = Invocation {

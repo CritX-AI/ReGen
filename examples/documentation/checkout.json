@@ -1,0 +1,81 @@
+{
+  "format": "regen.diagram/1",
+  "id": "checkout",
+  "title": "Order processing",
+  "description": "Order processing",
+  "root": "diagram",
+  "views": [
+    {
+      "id": "diagram",
+      "title": "Order processing",
+      "description": "Order processing",
+      "size": "fit",
+      "layout": {
+        "kind": "flowchart",
+        "direction": "right"
+      },
+      "nodes": [
+        {
+          "id": "n0",
+          "label": "Cart",
+          "data": {
+            "kind": "start"
+          }
+        },
+        {
+          "id": "n1",
+          "label": "Paid?",
+          "data": {
+            "kind": "decision"
+          }
+        },
+        {
+          "id": "n2",
+          "label": "Ship",
+          "data": {
+            "kind": "step"
+          }
+        },
+        {
+          "id": "n3",
+          "label": "Ask again",
+          "data": {
+            "kind": "end"
+          }
+        },
+        {
+          "id": "n4",
+          "label": "Delivered",
+          "data": {
+            "kind": "end"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e0",
+          "from": "n0",
+          "to": "n1"
+        },
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "label": "yes"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n3",
+          "label": "no"
+        },
+        {
+          "id": "e3",
+          "from": "n2",
+          "to": "n4"
+        }
+      ],
+      "notes": []
+    }
+  ]
+}

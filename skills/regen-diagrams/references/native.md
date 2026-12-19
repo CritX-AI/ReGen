@@ -42,4 +42,4 @@ Save this as `paper.json`:
 {"format":"regen.diagram-config/1","theme":"critx-ai-2026","appearance":"light","background":"paper","view":null}
 ```
 
-Run `regen diagram --input review.json --config paper.json --to svg --output vector`. Use `appearance: "system"` (default), `"light"` or `"dark"`. For static images, `system` uses light colors. `background` applies to SVG and PNG: `transparent` by default, `paper` for an opaque canvas. Use a view ID instead of `null` to select one view. An explicit configuration palette overrides the diagram palette. See [Studio](studio.md) for palette precedence and export.
+Run `regen diagram --input review.json --config paper.json --to svg --output vector`. Use `appearance: "system"` (default), `"light"` or `"dark"`. For static images, `system` uses light colors. `background` applies to SVG and PNG: `transparent` by default, `paper` for an opaque canvas. Use a view ID instead of `null` to select one view. An explicit configuration palette overrides the diagram palette.

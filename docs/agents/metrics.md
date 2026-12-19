@@ -27,7 +27,7 @@ Report each metric with its three declarations. For a share, include the denomin
 - Further members: `id`, `question` (`quality`, `effectivity`, `efficiency`), `relation`, `from` (the records and bytes the number was computed from), `anchor` (`step`, `adapter`, `layers`, `rule`, `kind`, `group`), `reason`, and up to 64 `parts` (`key`, `value`, `of`, `state`, `rule`, `note`). The value above a shortened breakdown stays exact.
 - The catalogue has 45 IDs. Each metric answers one question; the records hold no composite score, index or weighted sum.
 - Two runs on one input installed byte-identical `regen-metrics.json` files (*observed*). Timing depends on the environment and appears only in `regen-timing.json`, which `--time` installs beside the record.
-- A metric is a development signal. It is never qualification, Domain Acceptance or permission to publish. See [what a metric establishes](#what-a-metric-establishes).
+- For record scope and authority boundaries, see [Evidence and authority](evidence.md) and [what a metric establishes](#what-a-metric-establishes).
 
 In the build with `--features xml`, the [namespaced note](../../examples/transformations/inputs/note.xml) gave these *observed* counts: it carries 27 of 27 typed values to JSON, including the document type, namespace declaration, comment and processing instruction. The reverse carries 24 of 64 JSON units to XML. The other 40 are named exclusions: the exchange tree has wrappers, arrays and keys, and the XML normal form omits the comment and instruction.
 
@@ -53,11 +53,11 @@ Prints one JSON document, `regen.rule-tables/1`, on stdout and installs nothing;
 
 - No option: every rule table this build holds (*observed* in the default build: the `same-profile` tables for JSON, YAML, TOML and JSON Lines and the eight checked data conversions; additional tables depend on the enabled features) and `without_table[]`, the checked conversions that run without one.
 - `--from FORMAT --to FORMAT`: one conversion; both or neither (`usage`, exit 2). A conversion without a table: `rule_table_undeclared`, exit 3.
-- `--check TABLE.json`: analyses a supplied `regen.adapter-rules/1` document of at most 1,048,576 bytes and adds `checked` and `accepted`. The table names its own `source` and `target`, so `--from` and `--to` are refused (`usage`). `--source-model` and `--target-model` supply `regen.format-model/1` documents; without them the build's declared model for the named profile applies. A table of a format this build cannot parse is analysed the same way (*observed* with a five-kind draft model: `table.source_kinds` 4 of 5, one kind `unaddressed`).
+- `--check TABLE.json`: analyses a supplied `regen.adapter-rules/2` document of at most 1,048,576 bytes and adds `checked` and `accepted`. The table names its own `source` and `target`, so `--from` and `--to` are refused (`usage`). `--source-model` and `--target-model` supply `regen.format-model/2` documents; without them the build's declared model for the named profile applies. A table of a format this build cannot parse is analysed the same way (*observed* with a five-kind draft model: `table.source_kinds` 4 of 5, one kind `unaddressed`).
 
 #### Table contents and conflicts
 
-- `tables[]`: `table` (the `regen.adapter-rules/1` document), `sha256` of its canonical bytes, `metrics[]` (the four `table.*` metrics and `spec.constructs_ruled`), `conflicts[]`, `caveats[]`.
+- `tables[]`: `table` (the `regen.adapter-rules/2` document), `sha256` of its canonical bytes, `metrics[]` (the four `table.*` metrics and `spec.constructs_ruled`), `conflicts[]`, `caveats[]`.
 - Conflicts (`code`, `rules`, `message`): `duplicate_carried` (two carried rules with one source and target), `duplicate_refusal` (one code declared twice), `duplicate_excluded`, `condition_missing` (rules share a source and one has no `when`). With a conflict the analysis is still printed, `accepted` is `false`, stderr carries `regen: rule_conflict: <code>: <message>` and the exit is 2 (*observed*).
 - A table is closed data: 1 to 64 rules; `id`, `source`, `target` of at most 64 characters; universes `typed_values`, `syntax`, `lexical_trivia`, `source_bytes`; type paths of at most 8 parts of 32 characters; `when` of at most 32 characters; at most 4 `held_by` entries. Anything else: `rule_table`, exit 2. A missing file: `host_io`, exit 7.
 - A rule: `universe`, `source` (type path, or `null` for every unit of the universe), `when`, `effect` (`{"kind":"mapped","target":[…]}`, `{"kind":"excluded"}`, `{"kind":"refused","code":"…"}`). `round_trip` declares the inverse and the relation expected for preformatted and other input; `held_by` names the tests that hold a compiled table to its conversion. Whether those tests ran is a release receipt, outside the table.
@@ -69,7 +69,7 @@ regen model --format FORMAT
 regen model --check MODEL.json [--elements LIST.json --input FILE] [--root DIR]
 ```
 
-`--format` prints `{"model": …, "conversions": […]}` on stdout and installs nothing. `model` is `regen.format-model/1`: `profile` and `kinds[]` (`kind`, `class`, `universe`). `conversions[]` lists the rule tables that read or write the profile: `id`, `reads`, `writes`, `refusals[]`.
+`--format` prints `{"model": …, "conversions": […]}` on stdout and installs nothing. `model` is `regen.format-model/2`: `profile` and `kinds[]` (`kind`, `class`, `universe`). `conversions[]` lists the rule tables that read or write the profile: `id`, `reads`, `writes`, `refusals[]`.
 
 - Declared models (*observed*): `json` (8 kinds), `toml` (15 kinds), `yaml` and `jsonl` (9 kinds each). A format not compiled in: `format_feature`, exit 3. An unknown name or any other flag: `usage`, exit 2.
 - Classes: `document`, `map`, `sequence`, `name`, `string`, `number`, `boolean`, `null`, `datetime`, `markup`, `other`. A kind is the typed-value type path joined by `/` (`json/number`, `toml/inline-table`); the empty path is `document`.
@@ -176,9 +176,9 @@ Convert: 4 of 5 values, 6 of 7 names, 3 of 3 containers carried; 10 of 10 same v
 #### Bind the candidate's declarations
 
 - `--input-elements LIST.json`, `--candidate-elements LIST.json`: the [element list](#supplied-elements-and-rule-traces) of a side this build cannot read. A named format without its list: `format_unreadable`, exit 3. A list for a format this build reads: `usage`.
-- `--rules TABLE.json`: the candidate's own `regen.adapter-rules/1` table. Adds the four `table.*` metrics to the record and makes the table the one rules are read against; its `source` and `target` must be the pair's (`rule_table`), and conflicting rules stop the command (`rule_conflict`).
+- `--rules TABLE.json`: the candidate's own `regen.adapter-rules/2` table. Adds the four `table.*` metrics to the record and makes the table the one rules are read against; its `source` and `target` must be the pair's (`rule_table`), and conflicting rules stop the command (`rule_conflict`).
 - `--rule-trace TRACE.json` (needs `--rules`): the candidate's own account of the rule each source element followed. `exercise.rules` is then computed from the claims that fit, with `checked_by: producer` and caveat `producer_asserted_mapping`. Without a trace `exercise.rules` is `unsupported` for a supplied table: the host does not guess which rule an element followed.
-- `--source-model FILE`, `--target-model FILE`: `regen.format-model/1` for a side this build declares no model for; a listed side must conform to it (`element_list`). A model for a format this build declares one for: `format_model`.
+- `--source-model FILE`, `--target-model FILE`: `regen.format-model/2` for a side this build declares no model for; a listed side must conform to it (`element_list`). A model for a format this build declares one for: `format_model`.
 - `--inverse-candidate FILE`: the candidate's own reconstruction of the input, recorded as input `reconstruction` with role `side_input`. Adds `roundtrip.source_restored` and `roundtrip.grade` with the reason that the host ran no inverse and cannot tell that the reconstruction was computed from the output. For a source this build cannot read the comparison is in bytes: `pass` where equal, `unknown` where they differ (*observed*). Exclusive with `--inverse`.
 - These seven options belong to a supplied `--candidate` (`usage` otherwise). A failure of the caller's own material (`element_list`, `rule_trace`, `rule_table`, `rule_conflict`, `format_model`) stops the command with exit 2; it is never counted as an outcome of the pair.
 - `--trace` and `--explore` work as for any pair. A listed layer is labelled `Input: elements supplied by …`, and the step's `scope.reason` says no parser of this build read the artifact.
@@ -210,7 +210,7 @@ regen measure --from json --to toml --cases cases.json --output m-set --inverse
 Measured 4 cases with json-to-toml-checked: 2 completed, 1 refused, 0 invalid, 0 failed, 0 held, 1 missing. Installed m-set/regen-metrics-set.json and one record per measured case. Evidence none from the default: no record kept.
 ```
 
-`CASES.json` is `regen.measure-cases/1` ([schema](../../crates/regen-formats/contracts/measure-cases.schema.json)): `title` (at most 80 characters), optional `reference_origin`, and 1 to 256 `cases`.
+`CASES.json` is `regen.measure-cases/2` ([schema](../../crates/regen-formats/contracts/measure-cases.schema.json); readers also accept `/1`): `title` (at most 80 characters), optional `reference_origin`, and 1 to 256 `cases`.
 
 | Case member | Meaning |
 | --- | --- |
@@ -227,7 +227,7 @@ Measured 4 cases with json-to-toml-checked: 2 completed, 1 refused, 0 invalid, 0
 
 Before execution, ReGen computes `population.manifest_sha256` over one line per case. Each line contains the tab-separated `id`, source digest (or `missing`) and reference digest (or `-`), followed by `source_elements:` and the list digest for a supplied source list. Changing the list changes the digest (*observed*).
 
-`--expect-population SHA256` refuses a different population: `population_changed`, exit 2, nothing measured (*observed* after removing one case). By contrast, a refused, invalid, held or missing case counts as an outcome and the command exits 0. The case stays in the denominator of `acceptance.inputs`.
+`--expect-population SHA256` refuses a different population (`population_changed`, exit 2, nothing measured; *observed* after removing one case). Refused, invalid, held, and missing cases stay in the denominator of `acceptance.inputs`; when every case satisfies its `expect` predicate and none is missing or failed to measure, the command exits 0. If any case is missing, fails to measure, or violates its `expect` predicate, the command still installs the set and member records and exits 4 (and `regen_measure_set` returns the records with `isError: true`).
 
 #### Set options and delivered records
 
@@ -358,7 +358,7 @@ When the host cannot read a format, supply the artifact's elements. To measure e
 
 ### Rule trace claims
 
-`regen.rule-trace/1` ([schema](../../crates/regen-formats/contracts/rule-trace.schema.json), `measure::elements::RULE_TRACE_SCHEMA_BYTES`): the candidate's own account of the rule it applied.
+`regen.rule-trace/2` ([schema](../../crates/regen-formats/contracts/rule-trace.schema.json), `measure::elements::RULE_TRACE_SCHEMA_BYTES`): the candidate's own account of the rule it applied.
 
 | Member | Content |
 | --- | --- |

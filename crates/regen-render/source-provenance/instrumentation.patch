@@ -8882,7 +8882,7 @@ index b365b67..0000000
 - "syn",
 -]
 diff --git a/original/tera/Cargo.toml b/instrumented/tera/Cargo.toml
-index 357e9e7..fd1c712 100644
+index 357e9e7..42ced66 100644
 --- a/original/tera/Cargo.toml
 +++ b/instrumented/tera/Cargo.toml
 @@ -11,9 +11,9 @@
@@ -8894,7 +8894,7 @@ index 357e9e7..fd1c712 100644
 -version = "1.20.1"
 +rust-version = "1.98.1"
 +name = "regen-vendor-tera"
-+version = "1.20.1-regen.3"
++version = "1.20.1-regen.4"
  authors = ["Vincent Prouillet <hello@prouilletvincent.com>"]
  build = false
  include = [
@@ -8941,7 +8941,7 @@ index 357e9e7..fd1c712 100644
 +
 +[workspace]
 diff --git a/original/tera/README.md b/instrumented/tera/README.md
-index d614a01..92e04d3 100644
+index d614a01..7bc74c8 100644
 --- a/original/tera/README.md
 +++ b/instrumented/tera/README.md
 @@ -1,5 +1,11 @@
@@ -8951,7 +8951,7 @@ index d614a01..92e04d3 100644
  
 +> ReGen fork of Tera 1.20.1 (MIT): bounds parsing and rendering and observes
 +> the expressions and source positions used to produce output.
-+> See `source-provenance/instrumentation.patch` in regen-render 2.1.0.
++> See `source-provenance/instrumentation.patch` in regen-render 2.1.1.
 +
  [![Actions Status](https://github.com/Keats/tera/workflows/ci/badge.svg)](https://github.com/Keats/tera/actions)
  [![Crates.io](https://img.shields.io/crates/v/tera.svg)](https://crates.io/crates/tera)
@@ -9736,10 +9736,19 @@ index 9c8a1e6..aee8eb0 100644
      }
  }
 diff --git a/original/tera/src/builtins/testers.rs b/instrumented/tera/src/builtins/testers.rs
-index 146a063..555b6e6 100644
+index 146a063..05fd089 100644
 --- a/original/tera/src/builtins/testers.rs
 +++ b/instrumented/tera/src/builtins/testers.rs
-@@ -108,7 +108,9 @@ pub fn odd(value: Option<&Value>, params: &[Value]) -> Result<bool> {
+@@ -105,10 +105,18 @@ pub fn number(value: Option<&Value>, params: &[Value]) -> Result<bool> {
+ pub fn odd(value: Option<&Value>, params: &[Value]) -> Result<bool> {
+     number_args_allowed("odd", 0, params.len())?;
+     value_defined("odd", value)?;
++    if let Some(i) = value.and_then(Value::as_i64) {
++        return Ok(i & 1 != 0);
++    }
++    if let Some(i) = value.and_then(Value::as_u64) {
++        return Ok(i & 1 != 0);
++    }
  
      match value.and_then(|v| v.to_number().ok()) {
          Some(f) => Ok(f % 2.0 != 0.0),
@@ -9750,7 +9759,7 @@ index 146a063..555b6e6 100644
      }
  }
  
-@@ -133,9 +135,9 @@ pub fn divisible_by(value: Option<&Value>, params: &[Value]) -> Result<bool> {
+@@ -133,9 +141,9 @@ pub fn divisible_by(value: Option<&Value>, params: &[Value]) -> Result<bool> {
                  "Tester `divisibleby` was called with a parameter that isn't a number",
              )),
          },
@@ -9763,7 +9772,7 @@ index 146a063..555b6e6 100644
      }
  }
  
-@@ -192,7 +194,9 @@ pub fn containing(value: Option<&Value>, params: &[Value]) -> Result<bool> {
+@@ -192,7 +200,9 @@ pub fn containing(value: Option<&Value>, params: &[Value]) -> Result<bool> {
              let needle = extract_string("containing", "with a parameter", params.first())?;
              Ok(v.contains_key(needle))
          }
@@ -9774,7 +9783,7 @@ index 146a063..555b6e6 100644
      }
  }
  
-@@ -285,20 +289,25 @@ mod tests {
+@@ -285,20 +295,25 @@ mod tests {
              &[to_value("hello").unwrap()],
          )
          .unwrap());
@@ -9810,7 +9819,7 @@ index 146a063..555b6e6 100644
      }
  
      #[test]
-@@ -307,12 +316,32 @@ mod tests {
+@@ -307,12 +322,32 @@ mod tests {
          map.insert("hey", 1);
  
          let tests = vec![
@@ -9848,7 +9857,7 @@ index 146a063..555b6e6 100644
          ];
  
          for (container, needle, expected) in tests {
-@@ -341,8 +370,10 @@ mod tests {
+@@ -341,8 +376,10 @@ mod tests {
              assert_eq!(matching(Some(&container), &[needle]).unwrap(), expected);
          }
  
@@ -9942,10 +9951,24 @@ index 5a874ca..112d758 100644
          assert_eq!(context, expected);
      }
 diff --git a/original/tera/src/errors.rs b/instrumented/tera/src/errors.rs
-index 61faaad..3ae79e9 100644
+index 61faaad..eb59cc4 100644
 --- a/original/tera/src/errors.rs
 +++ b/instrumented/tera/src/errors.rs
-@@ -42,6 +42,8 @@ pub enum ErrorKind {
+@@ -8,6 +8,13 @@ use std::fmt;
+ pub enum ErrorKind {
+     /// Generic error
+     Msg(String),
++    /// A failed context lookup, distinguished from malformed expressions.
++    MissingVariable {
++        /// Diagnostic with the original path and template name.
++        message: String,
++        /// Whether the lookup failed while evaluating an if or elif condition.
++        in_condition: bool,
++    },
+     /// A loop was found while looking up the inheritance chain
+     CircularExtend {
+         /// Name of the template with the loop
+@@ -42,6 +49,8 @@ pub enum ErrorKind {
      CallTest(String),
      /// An IO error occured
      Io(std::io::ErrorKind),
@@ -9954,11 +9977,15 @@ index 61faaad..3ae79e9 100644
      /// UTF-8 conversion error
      ///
      /// This should not occur unless invalid UTF8 chars are rendered
-@@ -68,12 +70,18 @@ impl fmt::Display for Error {
+@@ -67,13 +76,21 @@ pub struct Error {
+ impl fmt::Display for Error {
      fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
          match self.kind {
-             ErrorKind::Msg(ref message) => write!(f, "{}", message),
+-            ErrorKind::Msg(ref message) => write!(f, "{}", message),
 -            ErrorKind::CircularExtend { ref tpl, ref inheritance_chain } => write!(
++            ErrorKind::Msg(ref message) | ErrorKind::MissingVariable { ref message, .. } => {
++                f.write_str(message)
++            }
 +            ErrorKind::CircularExtend {
 +                ref tpl,
 +                ref inheritance_chain,
@@ -9975,7 +10002,7 @@ index 61faaad..3ae79e9 100644
                  f,
                  "Template '{}' is inheriting from '{}', which doesn't exist or isn't loaded.",
                  current, parent
-@@ -90,10 +98,19 @@ impl fmt::Display for Error {
+@@ -90,10 +107,19 @@ impl fmt::Display for Error {
              ErrorKind::CallFilter(ref name) => write!(f, "Filter call '{}' failed", name),
              ErrorKind::CallTest(ref name) => write!(f, "Test call '{}' failed", name),
              ErrorKind::Io(ref io_error) => {
@@ -9997,7 +10024,7 @@ index 61faaad..3ae79e9 100644
              }
              ErrorKind::__Nonexhaustive => write!(f, "Nonexhaustive"),
          }
-@@ -102,20 +119,35 @@ impl fmt::Display for Error {
+@@ -102,20 +128,59 @@ impl fmt::Display for Error {
  
  impl StdError for Error {
      fn source(&self) -> Option<&(dyn StdError + 'static)> {
@@ -10017,6 +10044,30 @@ index 61faaad..3ae79e9 100644
 +            source: None,
 +        }
 +    }
++    pub(crate) fn missing_variable(message: String) -> Self {
++        Self {
++            kind: ErrorKind::MissingVariable {
++                message,
++                in_condition: false,
++            },
++            source: None,
++        }
++    }
++
++    pub(crate) fn in_condition(mut self) -> Self {
++        let mut cause = Some(&mut self);
++        while let Some(error) = cause {
++            if let ErrorKind::MissingVariable { in_condition, .. } = &mut error.kind {
++                *in_condition = true;
++            }
++            cause = error
++                .source
++                .as_deref_mut()
++                .and_then(|e| e.downcast_mut::<Self>());
++        }
++        self
++    }
++
 +    /// Preserve resource failure independently of diagnostic wording.
 +    pub fn resource_limit(reason: &'static str) -> Self {
 +        Self {
@@ -10036,7 +10087,7 @@ index 61faaad..3ae79e9 100644
              source: None,
          }
      }
-@@ -133,27 +165,42 @@ impl Error {
+@@ -133,27 +198,42 @@ impl Error {
  
      /// Creates a template not found error
      pub fn template_not_found(tpl: impl ToString) -> Self {
@@ -10084,7 +10135,7 @@ index 61faaad..3ae79e9 100644
      }
  
      /// Creates an error wrapping a failed function call.
-@@ -161,7 +208,10 @@ impl Error {
+@@ -161,7 +241,10 @@ impl Error {
          name: impl ToString,
          source: impl Into<Box<dyn StdError + Send + Sync>>,
      ) -> Self {
@@ -10096,7 +10147,7 @@ index 61faaad..3ae79e9 100644
      }
  
      /// Creates an error wrapping a failed filter call.
-@@ -169,7 +219,10 @@ impl Error {
+@@ -169,7 +252,10 @@ impl Error {
          name: impl ToString,
          source: impl Into<Box<dyn StdError + Send + Sync>>,
      ) -> Self {
@@ -10108,7 +10159,7 @@ index 61faaad..3ae79e9 100644
      }
  
      /// Creates an error wrapping a failed test call.
-@@ -177,27 +230,42 @@ impl Error {
+@@ -177,27 +263,42 @@ impl Error {
          name: impl ToString,
          source: impl Into<Box<dyn StdError + Send + Sync>>,
      ) -> Self {
@@ -13926,11 +13977,12 @@ index 3f01e15..440b706 100644
 +    }
  }
 diff --git a/original/tera/src/renderer/processor.rs b/instrumented/tera/src/renderer/processor.rs
-index 56c6c48..339f194 100644
+index 56c6c48..cdaf60f 100644
 --- a/original/tera/src/renderer/processor.rs
 +++ b/instrumented/tera/src/renderer/processor.rs
-@@ -1,8 +1,9 @@
+@@ -1,11 +1,13 @@
  use std::borrow::Cow;
++use std::cmp::Ordering;
  use std::collections::HashMap;
 +use std::convert::TryFrom;
  use std::io::Write;
@@ -13939,8 +13991,12 @@ index 56c6c48..339f194 100644
 +use serde_json::{Number, Value};
  
  use crate::context::{ValueRender, ValueTruthy};
- use crate::errors::{Error, Result};
-@@ -14,12 +15,47 @@ use crate::renderer::square_brackets::pull_out_square_bracket;
+-use crate::errors::{Error, Result};
++use crate::errors::{Error, ErrorKind, Result};
+ use crate::parser::ast::*;
+ use crate::renderer::call_stack::CallStack;
+ use crate::renderer::for_loop::ForLoop;
+@@ -14,12 +16,111 @@ use crate::renderer::square_brackets::pull_out_square_bracket;
  use crate::renderer::stack_frame::{FrameContext, FrameType, Val};
  use crate::template::Template;
  use crate::tera::Tera;
@@ -13948,6 +14004,70 @@ index 56c6c48..339f194 100644
 +use crate::utils::render_to_string_bounded as render_to_string;
  use crate::Context;
  
++fn integer(n: &Number) -> Option<i128> {
++    n.as_i64()
++        .map(i128::from)
++        .or_else(|| n.as_u64().map(i128::from))
++}
++
++fn compare_numbers(left: &Number, right: &Number) -> Result<Ordering> {
++    // All JSON integers are strictly inside i128. A finite float outside i128
++    // saturates beyond either integer bound. Only a tied truncation needs its fraction.
++    fn mixed(i: i128, f: f64) -> Ordering {
++        i.cmp(&(f as i128)).then_with(|| {
++            if f.fract() > 0.0 {
++                Ordering::Less
++            } else if f.fract() < 0.0 {
++                Ordering::Greater
++            } else {
++                Ordering::Equal
++            }
++        })
++    }
++    let float = |n: &Number| n.as_f64().ok_or_else(|| Error::msg("Invalid number"));
++    match (integer(left), integer(right)) {
++        (Some(l), Some(r)) => Ok(l.cmp(&r)),
++        (Some(l), None) => Ok(mixed(l, float(right)?)),
++        (None, Some(r)) => Ok(mixed(r, float(left)?).reverse()),
++        (None, None) => float(left)?
++            .partial_cmp(&float(right)?)
++            .ok_or_else(|| Error::msg("Comparison to NaN")),
++    }
++}
++
++fn divide(left: &Number, right: &Number) -> Result<Number> {
++    if integer(right) == Some(0) || right.as_f64() == Some(0.0) {
++        return Err(Error::msg("Division by zero"));
++    }
++    if let (Some(l), Some(r)) = (integer(left), integer(right)) {
++        if l % r == 0 {
++            return Number::from_i128(l / r)
++                .ok_or_else(|| Error::msg("Integer quotient outside JSON integer range"));
++        }
++    }
++    let float = |n: &Number| n.as_f64().ok_or_else(|| Error::msg("Invalid number"));
++    let quotient = float(left)? / float(right)?;
++    if quotient.fract() == 0.0 {
++        if let Some(number) = Number::from_i128(quotient as i128) {
++            return Ok(number);
++        }
++    }
++    Number::from_f64(quotient).ok_or_else(|| Error::msg("Nonfinite quotient"))
++}
++
++fn modulo(left: &Number, right: &Number) -> Result<Number> {
++    if right.as_f64() == Some(0.0) {
++        return Err(Error::msg("Modulo by zero"));
++    }
++    if let (Some(l), Some(r)) = (integer(left), integer(right)) {
++        // Widen both 64-bit operands before taking even i64::MIN % -1.
++        return Number::from_i128(l % r)
++            .ok_or_else(|| Error::msg("Integer remainder outside JSON integer range"));
++    }
++    let float = |n: &Number| n.as_f64().ok_or_else(|| Error::msg("Invalid number"));
++    Number::from_f64(float(left)? % float(right)?).ok_or_else(|| Error::msg("Nonfinite remainder"))
++}
++
  /// Special string indicating request to dump context
  static MAGICAL_DUMP_VAR: &str = "__tera_context";
  
@@ -13989,7 +14109,41 @@ index 56c6c48..339f194 100644
  /// This will convert a Tera variable to a json pointer if it is possible by replacing
  /// the index with their evaluated stringified value
  fn evaluate_sub_variables(key: &str, call_stack: &CallStack) -> Result<String> {
-@@ -116,6 +152,7 @@ pub struct Processor<'a> {
+@@ -30,10 +131,11 @@ fn evaluate_sub_variables(key: &str, call_stack: &CallStack) -> Result<String> {
+         // Translate from variable name to variable value
+         match process_path(sub_var.as_ref(), call_stack) {
+             Err(e) => {
+-                return Err(Error::msg(format!(
+-                    "Variable {} can not be evaluated because: {}",
+-                    key, e
+-                )));
++                let message = format!("Variable {} can not be evaluated because: {}", key, e);
++                return Err(match e.kind {
++                    ErrorKind::MissingVariable { .. } => Error::missing_variable(message),
++                    _ => Error::msg(message),
++                });
+             }
+             Ok(post_var) => {
+                 let post_var_as_str = match *post_var {
+@@ -75,7 +177,7 @@ fn process_path<'a>(path: &str, call_stack: &CallStack<'a>) -> Result<Val<'a>> {
+     if !path.contains('[') {
+         match call_stack.lookup(path) {
+             Some(v) => Ok(v),
+-            None => Err(Error::msg(format!(
++            None => Err(Error::missing_variable(format!(
+                 "Variable `{}` not found in context while rendering '{}'",
+                 path,
+                 call_stack.active_template().name
+@@ -86,7 +188,7 @@ fn process_path<'a>(path: &str, call_stack: &CallStack<'a>) -> Result<Val<'a>> {
+ 
+         match call_stack.lookup(&full_path) {
+             Some(v) => Ok(v),
+-            None => Err(Error::msg(format!(
++            None => Err(Error::missing_variable(format!(
+                 "Variable `{}` not found in context while rendering '{}': \
+                  the evaluated version was `{}`. Maybe the index is out of bounds?",
+                 path,
+@@ -116,6 +218,7 @@ pub struct Processor<'a> {
      /// definitions and for which block
      /// Vec<(block name, tpl_name, level)>
      blocks: Vec<(&'a str, &'a str, usize)>,
@@ -13997,7 +14151,7 @@ index 56c6c48..339f194 100644
  }
  
  impl<'a> Processor<'a> {
-@@ -144,9 +181,16 @@ impl<'a> Processor<'a> {
+@@ -144,9 +247,16 @@ impl<'a> Processor<'a> {
              macros: MacroCollection::from_original_template(template, tera),
              should_escape,
              blocks: Vec::new(),
@@ -14014,7 +14168,16 @@ index 56c6c48..339f194 100644
      fn render_body(&mut self, body: &'a [Node], write: &mut impl Write) -> Result<()> {
          for n in body {
              self.render_node(n, write)?;
-@@ -281,7 +325,8 @@ impl<'a> Processor<'a> {
+@@ -247,7 +357,7 @@ impl<'a> Processor<'a> {
+ 
+     fn render_if_node(&mut self, if_node: &'a If, write: &mut impl Write) -> Result<()> {
+         for (_, expr, body) in &if_node.conditions {
+-            if self.eval_as_bool(expr)? {
++            if self.eval_as_bool(expr).map_err(Error::in_condition)? {
+                 return self.render_body(body, write);
+             }
+         }
+@@ -281,7 +391,8 @@ impl<'a> Processor<'a> {
          // Can we find this one block in these definitions? If so render it
          if let Some(block_def) = blocks_definitions.get(&block.name) {
              let (_, Block { ref body, .. }) = block_def[0];
@@ -14024,7 +14187,7 @@ index 56c6c48..339f194 100644
              return self.render_body(body, write);
          }
  
-@@ -298,7 +343,9 @@ impl<'a> Processor<'a> {
+@@ -298,7 +409,9 @@ impl<'a> Processor<'a> {
          if let Some(default_expr) = expr.filters[0].args.get("value") {
              self.eval_expression(default_expr)
          } else {
@@ -14035,7 +14198,7 @@ index 56c6c48..339f194 100644
          }
      }
  
-@@ -337,13 +384,28 @@ impl<'a> Processor<'a> {
+@@ -337,13 +450,28 @@ impl<'a> Processor<'a> {
      }
  
      fn eval_expression(&mut self, expr: &'a Expr) -> Result<Val<'a>> {
@@ -14065,7 +14228,7 @@ index 56c6c48..339f194 100644
                  }
                  Cow::Owned(Value::Array(values))
              }
-@@ -353,39 +415,48 @@ impl<'a> Processor<'a> {
+@@ -353,41 +481,50 @@ impl<'a> Processor<'a> {
                  Cow::Owned(Value::String(val.to_string()))
              }
              ExprVal::StringConcat(ref str_concat) => {
@@ -14133,15 +14296,33 @@ index 56c6c48..339f194 100644
                  Cow::Owned(Value::String(res))
              }
              ExprVal::Int(val) => Cow::Owned(Value::Number(val.into())),
-             ExprVal::Float(val) => Cow::Owned(Value::Number(Number::from_f64(val).unwrap())),
+-            ExprVal::Float(val) => Cow::Owned(Value::Number(Number::from_f64(val).unwrap())),
++            ExprVal::Float(val) => Cow::Owned(Value::Number(
++                Number::from_f64(val).ok_or_else(|| Error::msg("Nonfinite number"))?,
++            )),
              ExprVal::Bool(val) => Cow::Owned(Value::Bool(val)),
              ExprVal::Ident(ref ident) => {
 -                needs_escape = ident != MAGICAL_DUMP_VAR;
+-                // Negated idents are special cased as `not undefined_ident` should not
+-                // error but instead be falsy values
 +                needs_escape = true;
-                 // Negated idents are special cased as `not undefined_ident` should not
-                 // error but instead be falsy values
                  match self.lookup_ident(ident) {
-@@ -414,6 +485,8 @@ impl<'a> Processor<'a> {
+                     Ok(val) => {
+                         if val.is_null() && expr.has_default_filter() {
+@@ -400,11 +537,7 @@ impl<'a> Processor<'a> {
+                         if expr.has_default_filter() {
+                             self.get_default_value(expr)?
+                         } else {
+-                            if !expr.negated {
+-                                return Err(e);
+-                            }
+-                            // A negative undefined ident is !false so truthy
+-                            return Ok(Cow::Owned(Value::Bool(true)));
++                            return Err(e);
+                         }
+                     }
+                 }
+@@ -414,6 +547,8 @@ impl<'a> Processor<'a> {
              }
              ExprVal::MacroCall(ref macro_call) => {
                  let val = render_to_string(
@@ -14150,7 +14331,12 @@ index 56c6c48..339f194 100644
                      || format!("macro {}", macro_call.name),
                      |w| self.eval_macro_call(macro_call, w),
                  )?;
-@@ -428,11 +501,17 @@ impl<'a> Processor<'a> {
+@@ -424,15 +559,21 @@ impl<'a> Processor<'a> {
+             ExprVal::Math(_) => match self.eval_as_number(&expr.val) {
+                 Ok(Some(n)) => Cow::Owned(Value::Number(n)),
+                 Ok(None) => Cow::Owned(Value::String("NaN".to_owned())),
+-                Err(e) => return Err(Error::msg(e)),
++                Err(e) => return Err(e),
              },
          };
  
@@ -14168,7 +14354,7 @@ index 56c6c48..339f194 100644
          }
  
          // Lastly, we need to check if the expression is negated, thus turning it into a bool
-@@ -440,11 +519,31 @@ impl<'a> Processor<'a> {
+@@ -440,11 +581,31 @@ impl<'a> Processor<'a> {
              return Ok(Cow::Owned(Value::Bool(!res.is_truthy())));
          }
  
@@ -14205,7 +14391,7 @@ index 56c6c48..339f194 100644
          }
  
          Ok(res)
-@@ -462,7 +561,8 @@ impl<'a> Processor<'a> {
+@@ -462,7 +623,8 @@ impl<'a> Processor<'a> {
      /// Evaluate a set tag and add the value to the right context
      fn eval_set(&mut self, set: &'a Set) -> Result<()> {
          let assigned_value = self.safe_eval_expression(&set.value)?;
@@ -14215,7 +14401,7 @@ index 56c6c48..339f194 100644
          Ok(())
      }
  
-@@ -472,13 +572,22 @@ impl<'a> Processor<'a> {
+@@ -472,13 +634,22 @@ impl<'a> Processor<'a> {
  
          let mut tester_args = vec![];
          for arg in &test.args {
@@ -14242,7 +14428,7 @@ index 56c6c48..339f194 100644
          if test.negated {
              Ok(!result)
          } else {
-@@ -497,14 +606,29 @@ impl<'a> Processor<'a> {
+@@ -497,14 +668,29 @@ impl<'a> Processor<'a> {
          let err_wrap = |e| Error::call_function(&function_call.name, e);
  
          let mut args = HashMap::with_capacity(function_call.args.len());
@@ -14276,7 +14462,7 @@ index 56c6c48..339f194 100644
      }
  
      fn eval_macro_call(&mut self, macro_call: &'a MacroCall, write: &mut impl Write) -> Result<()> {
-@@ -521,25 +645,43 @@ impl<'a> Processor<'a> {
+@@ -521,25 +707,43 @@ impl<'a> Processor<'a> {
              &macro_call.namespace[..],
              &macro_call.name[..],
          )?;
@@ -14334,7 +14520,7 @@ index 56c6c48..339f194 100644
  
          self.call_stack.push_macro_frame(
              &macro_call.namespace,
-@@ -567,19 +709,52 @@ impl<'a> Processor<'a> {
+@@ -567,19 +771,52 @@ impl<'a> Processor<'a> {
          let err_wrap = |e| Error::call_filter(&fn_call.name, e);
  
          let mut args = HashMap::with_capacity(fn_call.args.len());
@@ -14392,7 +14578,79 @@ index 56c6c48..339f194 100644
                  match *operator {
                      LogicOperator::Or => self.eval_as_bool(lhs)? || self.eval_as_bool(rhs)?,
                      LogicOperator::And => self.eval_as_bool(lhs)? && self.eval_as_bool(rhs)?,
-@@ -666,8 +841,12 @@ impl<'a> Processor<'a> {
+@@ -593,55 +830,34 @@ impl<'a> Processor<'a> {
+                             (Some(nl), Some(nr)) => (nl, nr),
+                             _ => return Err(Error::msg("Comparison to NaN")),
+                         };
+-
++                        let order = compare_numbers(&ll, &rr)?;
+                         match *operator {
+-                            LogicOperator::Gte => ll.as_f64().unwrap() >= rr.as_f64().unwrap(),
+-                            LogicOperator::Gt => ll.as_f64().unwrap() > rr.as_f64().unwrap(),
+-                            LogicOperator::Lte => ll.as_f64().unwrap() <= rr.as_f64().unwrap(),
+-                            LogicOperator::Lt => ll.as_f64().unwrap() < rr.as_f64().unwrap(),
++                            LogicOperator::Gte => order.is_ge(),
++                            LogicOperator::Gt => order.is_gt(),
++                            LogicOperator::Lte => order.is_le(),
++                            LogicOperator::Lt => order.is_lt(),
+                             _ => unreachable!(),
+                         }
+                     }
+                     LogicOperator::Eq | LogicOperator::NotEq => {
+-                        let mut lhs_val = self.eval_expression(lhs)?;
+-                        let mut rhs_val = self.eval_expression(rhs)?;
+-
+-                        // Monomorphize number vals.
+-                        if lhs_val.is_number() || rhs_val.is_number() {
+-                            // We're not implementing JS so can't compare things of different types
+-                            if !lhs_val.is_number() || !rhs_val.is_number() {
+-                                return Ok(false);
++                        let left = self.eval_expression(lhs)?;
++                        let right = self.eval_expression(rhs)?;
++                        match (&*left, &*right) {
++                            (Value::Number(l), Value::Number(r)) => {
++                                compare_numbers(l, r)?.is_eq() == (*operator == LogicOperator::Eq)
+                             }
+-
+-                            lhs_val = Cow::Owned(Value::Number(
+-                                Number::from_f64(lhs_val.as_f64().unwrap()).unwrap(),
+-                            ));
+-                            rhs_val = Cow::Owned(Value::Number(
+-                                Number::from_f64(rhs_val.as_f64().unwrap()).unwrap(),
+-                            ));
+-                        }
+-
+-                        match *operator {
+-                            LogicOperator::Eq => *lhs_val == *rhs_val,
+-                            LogicOperator::NotEq => *lhs_val != *rhs_val,
+-                            _ => unreachable!(),
++                            // Tera treats both comparisons across numeric domains as false.
++                            (Value::Number(_), _) | (_, Value::Number(_)) => false,
++                            _ => (left == right) == (*operator == LogicOperator::Eq),
+                         }
+                     }
+                 }
+             }
+-            ExprVal::Ident(_) => {
+-                let mut res = self
+-                    .eval_expression(bool_expr)
+-                    .unwrap_or(Cow::Owned(Value::Bool(false)))
+-                    .is_truthy();
+-                if bool_expr.negated {
+-                    res = !res;
+-                }
+-                res
+-            }
++            // eval_expression already applies negation, after any default.
++            ExprVal::Ident(_) => return Ok(self.eval_expression(bool_expr)?.is_truthy()),
+             ExprVal::Math(_) | ExprVal::Int(_) | ExprVal::Float(_) => {
+                 match self.eval_as_number(&bool_expr.val)? {
+-                    Some(n) => n.as_f64().unwrap() != 0.0,
++                    Some(n) => Value::Number(n).is_truthy(),
+                     None => false,
+                 }
+             }
+@@ -666,8 +882,12 @@ impl<'a> Processor<'a> {
                  !res.as_str().unwrap().is_empty()
              }
              ExprVal::MacroCall(ref macro_call) => {
@@ -14407,7 +14665,7 @@ index 56c6c48..339f194 100644
                  !buf.is_empty()
              }
              _ => unreachable!("unimplemented logic operation for {:?}", bool_expr),
-@@ -686,11 +865,19 @@ impl<'a> Processor<'a> {
+@@ -686,11 +906,19 @@ impl<'a> Processor<'a> {
          if !expr.filters.is_empty() {
              match *self.eval_expression(expr)? {
                  Value::Number(ref s) => Ok(Some(s.clone())),
@@ -14430,13 +14688,17 @@ index 56c6c48..339f194 100644
              self.eval_as_number(&expr.val)
          }
      }
-@@ -715,9 +902,15 @@ impl<'a> Processor<'a> {
+@@ -714,10 +942,18 @@ impl<'a> Processor<'a> {
+                 }
              }
              ExprVal::Int(val) => Some(Number::from(val)),
-             ExprVal::Float(val) => Some(Number::from_f64(val).unwrap()),
+-            ExprVal::Float(val) => Some(Number::from_f64(val).unwrap()),
 -            ExprVal::Math(MathExpr { ref lhs, ref rhs, ref operator }) => {
 -                let (l, r) = match (self.eval_expr_as_number(lhs)?, self.eval_expr_as_number(rhs)?)
 -                {
++            ExprVal::Float(val) => {
++                Some(Number::from_f64(val).ok_or_else(|| Error::msg("Nonfinite number"))?)
++            }
 +            ExprVal::Math(MathExpr {
 +                ref lhs,
 +                ref rhs,
@@ -14449,7 +14711,62 @@ index 56c6c48..339f194 100644
                      (Some(l), Some(r)) => (l, r),
                      _ => return Ok(None),
                  };
-@@ -880,10 +1073,16 @@ impl<'a> Processor<'a> {
+@@ -757,18 +993,7 @@ impl<'a> Processor<'a> {
+                             Number::from_f64(ll * rr)
+                         }
+                     }
+-                    MathOperator::Div => {
+-                        let ll = l.as_f64().unwrap();
+-                        let rr = r.as_f64().unwrap();
+-                        let res = ll / rr;
+-                        if res.is_nan() {
+-                            None
+-                        } else if res.round() == res && res.is_finite() {
+-                            Some(Number::from(res as i64))
+-                        } else {
+-                            Number::from_f64(res)
+-                        }
+-                    }
++                    MathOperator::Div => Some(divide(&l, &r)?),
+                     MathOperator::Add => {
+                         if l.is_i64() && r.is_i64() {
+                             let ll = l.as_i64().unwrap();
+@@ -835,33 +1060,7 @@ impl<'a> Processor<'a> {
+                             Some(Number::from_f64(ll - rr).unwrap())
+                         }
+                     }
+-                    MathOperator::Modulo => {
+-                        if l.is_i64() && r.is_i64() {
+-                            let ll = l.as_i64().unwrap();
+-                            let rr = r.as_i64().unwrap();
+-                            if rr == 0 {
+-                                return Err(Error::msg(format!(
+-                                    "Tried to do a modulo by zero: {:?}/{:?}",
+-                                    lhs, rhs
+-                                )));
+-                            }
+-                            Some(Number::from(ll % rr))
+-                        } else if l.is_u64() && r.is_u64() {
+-                            let ll = l.as_u64().unwrap();
+-                            let rr = r.as_u64().unwrap();
+-                            if rr == 0 {
+-                                return Err(Error::msg(format!(
+-                                    "Tried to do a modulo by zero: {:?}/{:?}",
+-                                    lhs, rhs
+-                                )));
+-                            }
+-                            Some(Number::from(ll % rr))
+-                        } else {
+-                            let ll = l.as_f64().unwrap();
+-                            let rr = r.as_f64().unwrap();
+-                            Number::from_f64(ll % rr)
+-                        }
+-                    }
++                    MathOperator::Modulo => Some(modulo(&l, &r)?),
+                 }
+             }
+             ExprVal::FunctionCall(ref fn_call) => {
+@@ -880,10 +1079,16 @@ impl<'a> Processor<'a> {
                  }
              }
              ExprVal::String(ref val) => {
@@ -14468,7 +14785,7 @@ index 56c6c48..339f194 100644
              }
              ExprVal::StringConcat(ref val) => {
                  return Err(Error::msg(format!(
-@@ -892,7 +1091,10 @@ impl<'a> Processor<'a> {
+@@ -892,7 +1097,10 @@ impl<'a> Processor<'a> {
                  )));
              }
              ExprVal::Test(ref test) => {
@@ -14480,7 +14797,7 @@ index 56c6c48..339f194 100644
              }
              _ => unreachable!("unimplemented math expression for {:?}", expr),
          };
-@@ -939,13 +1141,7 @@ impl<'a> Processor<'a> {
+@@ -939,13 +1147,7 @@ impl<'a> Processor<'a> {
      fn lookup_ident(&self, key: &str) -> Result<Val<'a>> {
          // Magical variable that just dumps the context
          if key == MAGICAL_DUMP_VAR {
@@ -14495,7 +14812,7 @@ index 56c6c48..339f194 100644
          }
  
          process_path(key, &self.call_stack)
-@@ -954,14 +1150,48 @@ impl<'a> Processor<'a> {
+@@ -954,14 +1156,48 @@ impl<'a> Processor<'a> {
      /// Process the given node, appending the string result to the buffer
      /// if it is possible
      fn render_node(&mut self, node: &'a Node, write: &mut impl Write) -> Result<()> {
@@ -14545,7 +14862,7 @@ index 56c6c48..339f194 100644
                      || format!("filter {}", filter.name),
                      |w| self.render_body(body, w),
                  )?;
-@@ -1036,8 +1266,11 @@ impl<'a> Processor<'a> {
+@@ -1036,8 +1272,11 @@ impl<'a> Processor<'a> {
  
          // which template are we in?
          if let Some(&(name, _template, ref level)) = self.blocks.last() {
@@ -14617,10 +14934,52 @@ index 59a2a0a..0a6a60c 100644
      }
  }
 diff --git a/original/tera/src/renderer/tests/basic.rs b/instrumented/tera/src/renderer/tests/basic.rs
-index ca621be..3e2afde 100644
+index ca621be..d17ffae 100644
 --- a/original/tera/src/renderer/tests/basic.rs
 +++ b/instrumented/tera/src/renderer/tests/basic.rs
-@@ -588,21 +588,6 @@ fn render_for() {
+@@ -56,7 +56,7 @@ fn render_variable_block_lit_expr() {
+         ("{{ (2 + 1) * 2 }}", "6"),
+         ("{{ 2 * 4 % 8 }}", "0"),
+         ("{{ 2.8 * 2 | round }}", "6"),
+-        ("{{ 1 / 0 }}", "NaN"),
++        ("{{ 0 / 1 }}", "0"),
+         ("{{ true and 10 }}", "true"),
+         ("{{ true and not 10 }}", "false"),
+         ("{{ not true }}", "false"),
+@@ -166,7 +166,6 @@ fn render_variable_block_logic_expr() {
+         ("{{ numbers | length - 2 == 1 }}", "true"),
+         ("{{ not name }}", "false"),
+         ("{{ not true }}", "false"),
+-        ("{{ not undefined }}", "true"),
+         ("{{ name == 'john' }}", "true"),
+         ("{{ name != 'john' }}", "false"),
+         ("{{ name == 'john' | capitalize }}", "false"),
+@@ -349,10 +348,9 @@ fn add_set_values_in_context() {
+         ("{% set i = range(end=3) %}{{ i }}", "[0, 1, 2]"),
+         ("{% set i = admin or true %}{{ i }}", "true"),
+         ("{% set i = admin and num > 0 %}{{ i }}", "true"),
+-        ("{% set i = 0 / 0 %}{{ i }}", "NaN"),
+         ("{% set i = [1,2] %}{{ i }}", "[1, 2]"),
+     ];
+-
++    assert!(render_template("{% set i = 0 / 0 %}{{ i }}", &context).is_err());
+     for (input, expected) in inputs {
+         println!("{:?} -> {:?}", input, expected);
+         assert_eq!(render_template(input, &context).unwrap(), expected);
+@@ -448,12 +446,8 @@ fn render_if_elif_else() {
+         // some not conditions
+         ("{% if not is_false %}a{% endif %}", "a"),
+         ("{% if not is_true %}a{% endif %}", ""),
+-        ("{% if undefined %}a{% endif %}", ""),
+-        ("{% if not undefined %}a{% endif %}", "a"),
+         ("{% if not is_false and is_true %}a{% endif %}", "a"),
+         ("{% if not is_false or numbers | length > 0 %}a{% endif %}", "a"),
+-        // doesn't panic with NaN results
+-        ("{% if 0 / 0 %}a{% endif %}", ""),
+         // if and else
+         ("{% if is_true %}Admin{% else %}User{% endif %}", "Admin"),
+         ("{% if is_false %}Admin{% else %}User{% endif %}", "User"),
+@@ -588,21 +582,6 @@ fn render_for() {
      }
  }
  
@@ -14642,7 +15001,7 @@ index ca621be..3e2afde 100644
  
  // https://github.com/Keats/tera/issues/185
  #[test]
-@@ -793,30 +778,6 @@ fn does_render_owned_for_loop_with_objects_string_keys() {
+@@ -793,30 +772,6 @@ fn does_render_owned_for_loop_with_objects_string_keys() {
      assert_eq!(render_template(tpl, &context).unwrap(), expected);
  }
  
@@ -14673,6 +15032,55 @@ index ca621be..3e2afde 100644
  
  #[test]
  fn render_magic_variable_macro_doesnt_leak() {
+@@ -990,3 +945,48 @@ fn safe_function_works() {
+     let res = tera.render("test.html", &Context::new());
+     assert_eq!(res.unwrap(), "<div>Hello</div>");
+ }
++
++#[test]
++fn exact_integer_conditions_and_division() {
++    let mut context = Context::new();
++    context.insert("max", &u64::MAX);
++    context.insert("min", &i64::MIN);
++    context.insert("large", &9007199254740993_u64);
++    for (input, expected) in [
++        ("{{ large > 9007199254740992.0 }}", "true"),
++        ("{{ 9007199254740992.0 < large }}", "true"),
++        ("{{ large != 9007199254740992 }}", "true"),
++        ("{{ 1 >= 1.5 }}", "false"),
++        ("{{ -1 <= -1.5 }}", "false"),
++        ("{{ 1 == 1.0 }}", "true"),
++        (
++            "{{ 1 == '1' }}{{ 1 != '1' }}{{ 1 != true }}",
++            "falsefalsefalse",
++        ),
++        ("{{ max / 1 }}", "18446744073709551615"),
++        ("{{ min / -1 }}", "9223372036854775808"),
++        (
++            "{{ large is odd }}{{ max is even }}{{ min is even }}",
++            "truefalsetrue",
++        ),
++        ("{% if not 0 and max and min %}yes{% endif %}", "yes"),
++    ] {
++        assert_eq!(
++            render_template(input, &context).unwrap(),
++            expected,
++            "{}",
++            input
++        );
++    }
++    for input in [
++        "{{ 1 / 0 }}",
++        "{{ 1 / 0.0 }}",
++        "{% if 0 / 0 %}a{% endif %}",
++        "{{ not undefined }}",
++        "{% if not undefined %}a{% endif %}",
++        "{% if missing.child %}a{% endif %}",
++        "{% if true and missing %}a{% endif %}",
++    ] {
++        assert!(render_template(input, &context).is_err(), "{}", input);
++    }
++}
 diff --git a/original/tera/src/renderer/tests/errors.rs b/instrumented/tera/src/renderer/tests/errors.rs
 index 1a0a670..53a7951 100644
 --- a/original/tera/src/renderer/tests/errors.rs

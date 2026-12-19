@@ -50,7 +50,7 @@ const PAGES: [(&str, Option<&str>, &str, usize); 6] = [
 ];
 /// The model and specification example: the page whose commands measure it, and the pages that restate its counts.
 const MODEL_PAGE: &str = "docs/model.md";
-const MODEL_RESTATED: [&str; 2] = ["README.md", "examples/documentation/landing.html"];
+const MODEL_RESTATED: [&str; 2] = ["README.md", "libraries/regen-docs/templates/landing.html"];
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// A directory the commands of one page write under, removed at the end.
@@ -1125,7 +1125,7 @@ fn every_measuring_example_of_the_other_pages_runs_at_the_three_levels()
         if name == "docs/agents/metrics.md" {
             std::fs::write(directory.join("s.yaml"), "n: 1\n")?;
             std::fs::write(directory.join("s.toml"), "n = 1\n")?;
-            std::fs::write(directory.join("cases.json"), br#"{"format":"regen.measure-cases/1","title":"Example","cases":[{"id":"one","input":"inputs/toml-compatible.json"}]}"#)?;
+            std::fs::write(directory.join("cases.json"), br#"{"format":"regen.measure-cases/2","title":"Example","cases":[{"id":"one","input":"inputs/toml-compatible.json"}]}"#)?;
         }
         let text = std::fs::read_to_string(root.join(name))?;
         for (info, block) in blocks(&text) {

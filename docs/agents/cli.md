@@ -38,7 +38,7 @@ For pointer commands, `render` and `site`, the generated output maximum is `min(
 
 The [prebuilt executable and container](../start.md#install-a-prebuilt-executable) have every CLI feature. Run `regen capabilities` to inspect the installed build.
 
-`cargo install --locked regen-cli` installs the default `regen` command with the dependency versions tested for this release. Add `--no-default-features` for a minimal build or `--features reqif,rst,sysml-json` for the requirements formats. The checkout builds below write `target/debug/regen`.
+`cargo install --locked regen-cli` installs the default `regen` command with the dependency versions tested for this release. Add `--no-default-features` for a minimal build or `--features executable` for the local adapter commands. The checkout builds below write `target/debug/regen`.
 
 ```sh
 cargo +1.100.1 build --locked --offline -p regen-cli --bin regen
@@ -58,9 +58,9 @@ cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --features jsonl,yaml,toml,markdown,frontmatter --bin regen
 ```
 
-- Default: site rendering, loopback preview, YAML, TOML, JSONL, the MCP server.
-- Minimal (`regen-cli --no-default-features`), library defaults: no `regen-render` or HTML/site dependency.
-- Formats: `markdown` gives `commonmark`; `frontmatter` selects the parsers for `yaml-frontmatter` and `toml-frontmatter` (already in the default build); curated formats group `yaml,toml,jsonl`; the formats of the default build: third block. [Profiles](formats.md#profiles).
+- Default: all format profiles (`yaml`, `toml`, `jsonl`, `csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json`), site rendering, Sass compilation, loopback preview, documentation, `graph`, `diagram`, `diagram-png`, `highlight`, `fonts`, `imports`, `evidence-zip`, and `mcp`. Only `executable` sits outside the default build.
+- Minimal (`regen-cli --no-default-features`), library defaults: JSON only, with no `regen-render` or HTML/site dependency.
+- Formats in smaller builds: `markdown` adds `commonmark`; `frontmatter` selects the parsers for `yaml-frontmatter` and `toml-frontmatter`; the third block above builds JSON, YAML, TOML, JSON Lines, and Markdown without sites or diagrams. [Profiles](formats.md#profiles).
 - `watch-http` adds `watch` and the bounded loopback HTTP server.
 - `graph = ["dep:regen-render", "regen-render/graph"]`: graph renderer and its HTML parser, not site/Tera composition.
 - No capability, dependency or provider is acquired or discovered at run time and no private checkout is read: rebuild to change available commands. Network transports need explicit selection.
@@ -85,7 +85,7 @@ These refusals return exit 3 before source capture or installation:
 
 - Source build: the checkout pins Rust 1.100.1 (edition 2024). Run from the repository root with a native linker and locked cached Cargo dependencies; `--offline` installs nothing missing.
 - Compiler cache: workspace `dev`, `test`, `release` profiles disable incremental compilation so wrappers such as sccache reuse eligible compilations; wrapper and cache location are host Cargo settings, not repository paths; Cargo links binaries normally.
-- *Observed* binary has `site`, `preview`, `watch` with `--http`, `yaml`, `toml`, `jsonl`, `roundtrip`, `diagram`; the default build also reads `commonmark`, `yaml-frontmatter` and `toml-frontmatter`. Add `graph` to render a graph.
+- The default binary includes every format profile, `site`, `scss`, `preview`, `watch` with `--http`, `roundtrip`, `graph`, `diagram`, `diagram-png`, `documentation`, `imports`, `evidence-zip`, and `mcp`; add `--features executable` for local executable adapters.
 
 ## Roots, paths and output replacement
 
@@ -109,7 +109,7 @@ An installing command replaces the complete `--output` directory, never individu
 ## Output channels
 
 - Successful installation: stdout names the installed path and any explicit non-dot root, for example `Installed o/result.json (under --root "rr")`.
-- Success with `--json`: stdout one JSON document: complete evaluation ([observed fields](operations.md#evaluation-result)), closure, inventory, command-specific report, `installation_initial` (install observation), `installation` (final completion observation).
+- Success with `--json`: stdout carries one JSON document with `installation_initial` (install observation), `installation` (final completion observation), and command-specific fields; most installing commands also include `inventory`, whereas `diagram --json` and `gsn --json` omit it (`destinations` and `files` list their outputs instead). Read each command's output contract for its exact fields: for `convert` and `normalize` ([`regen.conversion-receipt/2`](../../crates/regen-cli/contracts/conversion-receipt.schema.json)), `inventory` and `installation` appear at every evidence level (including `none`), while `evaluation` (containing `evaluation.closure`, [observed fields](operations.md#evaluation-result)) and `evidence.companion` appear only at `summary` and `complete`; for other commands, see [`regen.measure/2`](metrics.md#inputs-and-output-channels), [`regen.roundtrip/2`](#read-the-roundtrip-record), [`regen.diagram-publication/1`](#diagram), [`regen.gsn-publication/1`](#gsn), or [evaluation results](operations.md#evaluation-result).
 - Refusal before installation: stdout stays empty and stderr gives `regen: <code>: <message>`. Provider diagnostics name the request, node, stage and cause. With `--json`, read the failure document on stdout instead. If the command reports retained state, inspect it with `regen recover --root "ROOT" --output "DIR" --action observe --json` before choosing a recovery action.
 - Exit 8 (*observed*): stdout, with stderr empty, `Installation needs attention: <code>: <message>. Outputs may be old or uncertain. …`; with `--json` the full result with `installation.error` set.
 - Expert commands return JSON on success even without `--json`. Add `--json` for structured refusals.
@@ -119,7 +119,7 @@ An installing command replaces the complete `--output` directory, never individu
 
 A failure message escapes control characters and fits in 400 characters. Human output shows up to eight provider diagnostics per batch and eight discarded compactions per build, then reports how many more it omitted. Use the structured locations and codes rather than parsing the prose.
 
-On a size refusal, follow the diagnostic's link to [Tuning size limits](../workload-size.md). Check the reported quantity and allowance before changing a setting. For a fixed ceiling, reduce the input, split the work or request a smaller result. The link leaves the `next` action intact. MCP repeats the same record as text and structured content; read either copy.
+On a size refusal, follow the diagnostic's link to [Tuning size limits](workload-size.md). Check the reported quantity and allowance before changing a setting. For a fixed ceiling, reduce the input, split the work or request a smaller result. The link leaves the `next` action intact. MCP repeats the same record as text and structured content; read either copy.
 
 If stdout fails, the result may be incomplete even if files were installed. Check the destination before repeating an operation. The CLI reports output failure with exit 7; a broken MCP transport ends the server with exit 2. Ordinary MCP input EOF lets admitted requests finish and exits 0.
 
@@ -138,7 +138,7 @@ For commands that install files, the exit code and human status reflect the fina
 - 0, complete/new: completed, synchronized, clean installation or verification; `completed`
 - 2, invalid/usage; `invalid_input` (*observed*)
 - 3, unsupported: format, pair, value or absent feature; `unsupported` (*observed*)
-- 4, dependency incomplete, for example an undeclared template prerequisite; `dependency_incomplete` (*observed*)
+- 4, dependency incomplete or unsatisfied case set: an undeclared template prerequisite, or a `measure --cases` run with missing cases, failed measurements, or unsatisfied `expect` predicates (`dependency_incomplete` or installed set records) (*observed*)
 - 5, limit exceeded; `limit_exceeded` (*observed* for `measure --trace` with a listing budget too small for the trace)
 - 6, cancelled
 - 7, host/provider failure: other host, protocol or report failure; `provider_error` (*observed*)
@@ -166,7 +166,7 @@ Unless stated: refused before installation, nothing installed, prior output byte
 | 3 | [Chained conversion](#chained-conversion) | `chain_evidence`, `chain_packed` |
 | 3 | [Diagram](#diagram) | `diagram_exchange_unsupported` |
 | 3 | [Run records](#run-record-commands) | `unpack_unavailable` (stated in sources) |
-| 3 | [Roundtrip](#roundtrip) | `roundtrip_profile`, `roundtrip_forward_only` |
+| 3 | [Roundtrip](#roundtrip) | `roundtrip_profile`, `roundtrip_forward_only`, `chain_packed` |
 | 3 | [Measure](#measure-rules-and-model) | `rule_table_undeclared`, `format_model_undeclared`, `inverse_undeclared`, `format_unreadable` |
 | 4 | [Render](#render-and-site), [GSN](#gsn), [inventory](#inventory-verification) | `dependency_incomplete` |
 | 5 | [Measure](#measure-rules-and-model), [run records](#run-record-commands) | `limit_exceeded` |
@@ -397,15 +397,15 @@ cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
 
 ### Select a direct conversion
 
-Always specify `FORMAT`. File names and extensions never select a format or front matter. `regen capabilities` lists the formats a build reads: `json`, `yaml`, `toml`, `jsonl`, `commonmark`, `yaml-frontmatter`, `toml-frontmatter`, the table and HTML formats `csv` and `html`, and the requirements formats `reqif`, `rst`, `rst-needs`, `needs-json`, `sysml`, `sysml-json` when enabled.
+Always specify `FORMAT`; file names and extensions never select a format or front matter. Run `regen capabilities` to list the formats compiled into your build; all format profiles in [Format profiles and providers](formats.md) are enabled in the 2.1.1 default build.
 
-- `convert` accepts JSON, YAML and TOML in either direction, JSON arrays to and from JSON Lines, and the same profile (*observed:* equal `--from` and `--to` completes). Features outside the default build add the conversions that `capabilities` lists under `conversions`. Every other direct pair returns `conversion_profile`. Use `--conversion MODE` when the two formats alone do not select a declared conversion.
-- With `xml` or `xhtml`, the additional format names are `xml` and, for an `xhtml` build, `xhtml`. Their default result names are `result.xml` and `result.xhtml`. `select` and `extract-text` still use JSON pointers on JSON, not XPath on XML. Convert XML to its JSON tree first to use those operations.
-- Enable `html-convert,xhtml` to exchange `html` body fragments and `xhtml` documents. To convert `commonmark` to `xml`, add `--via html,xhtml`. Use `--via xhtml,html` in reverse. The XML must already contain a representable XHTML document.
+- `convert` accepts every direct pair listed under `conversions` in `regen capabilities`, plus same-profile conversion (*observed:* equal `--from` and `--to` completes). Any other direct pair returns `conversion_profile`; use `--conversion MODE` when the two formats alone do not select a single conversion.
+- For `xml` and `xhtml` (default files `result.xml` and `result.xhtml`), `select` and `extract-text` still use JSON Pointers on JSON rather than XPath on XML; convert XML to its JSON tree first to use those operations.
+- Exchange `html` body fragments and `xhtml` documents directly, or convert `commonmark` to `xml` with `--via html,xhtml` and back with `--via xhtml,html` (the XML must already hold a representable XHTML document).
 
 ### Convert SQL dumps and budget scratch space
 
-With feature `sql`, `sql-pg` and `sql-sqlite` read plain-text dumps. Dump to JSON defaults to `sql-to-json-typed`, the typed form `regen.db.typed-dump/1`. Use `--conversion sql-to-json-rows` for table arrays and `--to toml` (`sql-to-toml-mapping`) for their mapping. Convert those rows back with `--conversion json-rows-to-sql --mapping tables.toml`; no other dump conversion takes `--mapping`. The reader counts omitted inline `DEFAULT` and `CHECK` clauses (`default_clause`, `check_clause`). Use `--strict` to refuse omissions.
+`sql-pg` and `sql-sqlite` (enabled in the default build via `sql`) read plain-text dumps. Dump to JSON defaults to `sql-to-json-typed`, the typed form `regen.db.typed-dump/1`. Use `--conversion sql-to-json-rows` for table arrays and `--to toml` (`sql-to-toml-mapping`) for their mapping. Convert those rows back with `--conversion json-rows-to-sql --mapping tables.toml`; no other dump conversion takes `--mapping`. The reader counts omitted inline `DEFAULT` and `CHECK` clauses (`default_clause`, `check_clause`). Use `--strict` to refuse omissions.
 
 The command streams rows and sorts them in a new directory `regen-sort-PID-SUFFIX` under the system's temporary directory (`TMPDIR`; `TMP` or `TEMP` on Windows). The directory is owner-only on Unix and follows the temporary directory's access rules on Windows. The sort uses at most 2 GiB. ReGen removes the directory on success or refusal, including a failure to make it private. A cleanup failure names the path. A directory left by a killed run does not affect the next run.
 
@@ -428,7 +428,7 @@ The first setting in `--evidence`, `REGEN_EVIDENCE`, `none` wins. ReGen ignores 
 - `summary` adds `regen-summary.json`: counts of source units by outcome, input and output digests and producer information, without parser bindings or per-unit rows.
 - `complete` adds `regen-evidence.zip`: inventory, dispositions and provenance (compact rows for a pair that supports them), with the parser's implementation, descriptor and runtime closure. Use `regen evidence read` to read its parts. See [The run record](run-record.md).
 
-Only after successful installation does the result name the level, its origin and, at `summary` and `complete`, the companion's path, length and SHA-256.
+With `--json`, `convert` and `normalize` print [`regen.conversion-receipt/2`](../../crates/regen-cli/contracts/conversion-receipt.schema.json) only after successful installation: `inventory`, `installation_initial`, `installation`, `evidence.level`, and `evidence.origin` appear at every evidence level (including `none`), whereas `evaluation` (containing `evaluation.closure`) and `evidence.companion` (`path`, `bytes`, `sha256`) appear only at `summary` and `complete`.
 
 - `--records` and `--mode` were removed from these two commands in 2.1. Every spelling and value is refused with `removed_option` (`invalid_input`, exit 2) and `next` `{"action":"replace_option","option":…,"replacement":…,"command":…}`, naming the level that replaces it: `--mode quick` by `--evidence none`, any other `--mode` and every `--records` by `--evidence complete`.
 - `--capacity bounded` allows 16 MiB per record and 256 MiB of accounted memory; `large` allows 64 MiB and 1 GiB. A command that names a requirements format starts `large`, any other `bounded`.
@@ -470,7 +470,7 @@ regen roundtrip --from FORMAT --via FORMAT --input FILE --output DIR
 
 `roundtrip` reconstructs from the actual forward output and checks the selected relation before installing the two outputs and `regen-roundtrip.json` (`regen.roundtrip/2`) together. The evidence level changes the companion, not these three files. `--records` and `--mode` are refused with the level that replaces them. Sources: `--help` and observation.
 
-- Select a pair with a declared inverse: JSON via TOML, YAML or JSON Lines; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON. With `csv` enabled, ReGen also checks CSV via JSON Lines and JSON Lines via CSV. With `html-convert` and `xhtml`, HTML via XHTML compares `document-values` for the body fragment. The reverse route has no declared inverse. See [conversion matrix](formats.md#conversion-matrix). With the requirements features, a requirements format can also go through another with a conversion each way. An unsupported route gives `roundtrip_profile`. The `--evidence`, `--capacity` and resource options work as in `convert`.
+- Select a pair with conversions in both directions plus, outside requirements profiles, a forward adapter declaring the reverse mode as its inverse: JSON via TOML, YAML, JSON Lines, or XML; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON or CSV; CSV via JSON Lines; CommonMark via HTML or HTML via XHTML (`document-values`; the reverse routes have no declared inverse); XML via JSON or XHTML; XHTML via XML; and requirements pairs with a conversion each way. See [conversion matrix](formats.md#conversion-matrix). An unsupported route gives `roundtrip_profile` (exit 3), and a packed `.reqifz` input gives `chain_packed` (exit 3; use direct conversion for attachments or supply an unpacked `.reqif` file). The `--evidence`, `--capacity` and resource options work as in `convert`.
 - `--conversion MODE` selects a particular forward conversion. The round trip uses its declared inverse. If none is declared, it uses the reverse conversion only when the unnamed round trip for that format pair uses the same forward conversion. If there is no applicable inverse, `roundtrip_forward_only` returns a `next.command` for `regen convert` with `--json`.
 - `--relation`: source values or `bytes`. The default is `document-values` for CommonMark and HTML. For data, XML, XHTML and requirements profiles, append `-values` to the source name, for example `json-values`, `xml-values` or `rst-needs-values`. A relation other than the source relation or `bytes` gives `roundtrip_relation`. `json-values`: member order significant, numbers compared as exact lexemes; JSON formatting and string escape spelling ignored (*observed:* `{"a":"\u007f"}` passes). `bytes`: reconstruction byte-identical to the compared input.
 - `--preformat`: `native` or `none` (*observed*); else `roundtrip_preformat`; omitted means no preformat stage. `native` first writes the input through its source writer (`formatted.EXT`), keeps and identifies the original bytes, and compares the reconstruction with the formatted input. A byte comparison still requires identical reconstructed bytes. HTML has no normalizer. With `--from html`, omit `--preformat native` or the command returns `roundtrip_preformat` (exit 3).
@@ -543,12 +543,12 @@ regen measure --from json --to toml --input examples/transformations/inputs/toml
 
 ### Check a model, rule table or candidate
 
-- `rules`: prints the rule tables this build holds with their table metrics (`regen.rule-tables/1`). `--check` analyzes a supplied `regen.adapter-rules/1` table against format models. If rules conflict, the command prints the analysis and exits 2.
-- `model`: prints a `regen.format-model/1` and the conversions that read or write the profile; `--check` reads a supplied model and holds a supplied element list to it (`regen.format-model-check/1`).
-- `measure` with `--candidate` measures any pair without running anything: a checked conversion, two formats this build reads, or a format it cannot read, named by `[a-z0-9][a-z0-9-]{0,31}` and measured from a supplied element list (`regen.element-list/1`). `--rules` and `--rule-trace` supply the candidate's own rule table and its account of the rule each element followed (`regen.rule-trace/1`); `--inverse-candidate` its own reconstruction. Numbers over a supplied list are stated as declared.
+- `rules`: prints the rule tables this build holds with their table metrics (`regen.rule-tables/1`). `--check` analyzes a supplied `regen.adapter-rules/2` table against format models. If rules conflict, the command prints the analysis and exits 2.
+- `model`: prints a `regen.format-model/2` and the conversions that read or write the profile; `--check` reads a supplied model and holds a supplied element list to it (`regen.format-model-check/1`).
+- `measure` with `--candidate` measures any pair without running anything: a checked conversion, two formats this build reads, or a format it cannot read, named by `[a-z0-9][a-z0-9-]{0,31}` and measured from a supplied element list (`regen.element-list/1`). `--rules` and `--rule-trace` supply the candidate's own rule table and its account of the rule each element followed (`regen.rule-trace/2`); `--inverse-candidate` its own reconstruction. Numbers over a supplied list are stated as declared.
 - `measure`: runs the compiled conversion, or measures a supplied `--candidate`, and installs `regen-metrics.json` (`regen.transformation-metrics/2`) at every level; `--cases` measures a frozen set into `regen-metrics-set.json` (`regen.transformation-metrics-set/2`) and `members/ID.metrics.json`; `--trace` adds `regen-trace.json` (`regen.element-trace/2`); `--explore` adds `explore.html`. `--evidence`, `--capacity` and the resource files act as on [`convert`](#normalize-and-convert): `summary` adds `regen-summary.json`, `complete` adds `regen-evidence.zip` with every conversion the run completed in its own stage, its converted file included. The converted file is not installed. `--records` and `--mode` are refused with the level that replaces them. `--conversion MODE` names the conversion where the two formats do not select one.
 - `measure`, `roundtrip` and `trace` read compact records at every size and level: their products are the same bytes at `none`, `summary` and `complete`.
-- A refused input behaves as `convert`: exit 3, nothing installed, prior output unchanged; with `--json` the failure document carries the refusal's metrics record. A refused case inside `--cases` is a counted outcome and the command exits 0.
+- A refused input behaves as `convert`: exit 3, nothing installed, prior output unchanged; with `--json` the failure document carries the refusal's metrics record. Inside `--cases`, a refused case is a counted outcome; when every case meets its `expect` predicate and none is missing or failed to measure, the command exits 0. When a case is missing, a measurement fails, or an `expect` predicate does not hold, the command still installs the set and member records and exits 4.
 
 ### Trace elements and select a view
 
@@ -557,7 +557,7 @@ regen measure --from json --to toml --input examples/transformations/inputs/toml
 The trace (`regen.element-trace/2`) goes to standard output at every level, including in a pipe. At `--evidence summary` or `complete`, ReGen first installs the companion under `--output DIR` (the current directory by default). It replaces only a trace companion there. If another file has that name, the command refuses and prints nothing. `measure --trace` installs the trace of one transformation beside its metrics.
 
 - `--detail summary` prints the record without its long parts (`regen.view/1`): every number with its denominator, basis, scope and checker, every caveat, the digest of the full record under `cite`, what was left out under `omitted`, and the parts to ask for under `more`. `--select PART` (repeatable, at most 16) prints named parts: `metric:ID`, `metric:PREFIX.`, `address:PREFIX`, `kind:KIND`, `ended`, `table:ID`, `member:ID` or a member name; a selector the record does not answer is `view_select`, exit 2. With either, `measure` prints the view of the record it installed. Default: `full`, the record.
-- Every option, installed file, refusal, the metric catalogue and the record contracts: [transformation metrics](metrics.md). The `/1` record shapes may change between releases.
+- Every option, installed file, refusal, the metric catalogue and the record contracts: [transformation metrics](metrics.md). The measurement and trace schemas may still change between releases.
 
 ## Capabilities and MCP
 
@@ -635,6 +635,7 @@ cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
 ### Resolve overrides, dependencies and asset names
 
 - Source JSON: never wrapped, normalized or reserialized through a generic value. Admitted: unique-key UTF-8 JSON objects, exactly representable Tera values (precise large integers included). Rejected, never coerced or filled: unsupported shapes, duplicate keys, lossy numeric conversion, missing referenced variables (`tera`: template rendering failed).
+- A missing variable in a bare, negated or nested `if` condition stops rendering with exit 3 (`unsupported`). Test optional values with `{% if hold is defined and hold %}`. Direct interpolation of a missing value, such as `{{ hold }}`, returns exit 2 (`invalid_input`).
 - Site `--source NAME=FILE`: overrides one logical resource's default file. `FILE` is root-relative, not config-relative: `--source en/home.json=alternate/home.json` replaces only that source.
 - Template closure: includes, imports, parents are never scanned, downloaded or loaded from an ambient directory, and no alternate Tera parser guesses a target. Declare each with an extra `--source` under the exact logical name the template uses: `--source partials/nav.html=templates/nav.html`. `dependency_incomplete` (*observed*): one lies outside the declared closure; admission names the missing logical target or candidate group with `--source` guidance.
 - Logical names: portable exact-path rules. `render_resource`: `--source` names `document.json`, `document.html` or anything under `regen-cli-controls/` (reserved for generated controls). Resource artifact IDs: `source-<sha256(logical_name_utf8)>`.
@@ -1016,11 +1017,11 @@ Retain the result's nested `inventory` object as a root-authorized JSON file (`I
 
 ## Authored regression coverage
 
-**Check it.** `cargo test -p regen-cli --features graph --tests` exercises the cases below.
+**Check it.** `cargo test --locked --offline -p regen-cli --features graph --tests` runs the integration targets below; `cargo test --locked --offline -p regen-cli --bin regen -- testing::mcp testing::skills` runs the full in-process MCP, parity, and skill matrices under `crates/regen-cli/tests/in_process/`.
 
 - `render`, `site` ([`site.rs`](../../crates/regen-cli/tests/site.rs)): direct context, lookup spans, HTML and link semantics, exact values, template closure and prerequisites, multilingual routes, opaque assets and media conflicts, inventory receipts, payload determinism, path-independent requests, overrides, retained journals, overlaps, invalid data, ungranted safe/environment use, deployed, root-context, static-inventory and lineage semantics, human output, absent feature.
 - `graph` ([`graph.rs`](../../crates/regen-cli/tests/graph.rs)): raw copies, receipts, equal-content occurrences, hidden prerequisites, failed/unknown findings, repeat installs, retained journals, rejections preserving prior output.
-- `rules`, `model`, `measure` ([`measure.rs`](../../crates/regen-cli/tests/measure.rs)), compact records ([`compact_records.rs`](../../crates/regen-cli/tests/compact_records.rs)), `capabilities` ([`capabilities.rs`](../../crates/regen-cli/tests/capabilities.rs)), `--detail` and `--select` ([`views.rs`](../../crates/regen-cli/tests/views.rs)), `trace --steps` ([`trace_chain.rs`](../../crates/regen-cli/tests/trace_chain.rs)) and `mcp` ([`mcp.rs`](../../crates/regen-cli/tests/mcp.rs), [`mcp_parity.rs`](../../crates/regen-cli/tests/mcp_parity.rs)): [transformation metrics](metrics.md#authored-regression-coverage), [MCP server](mcp.md#authored-regression-coverage). The commands the skills and [Commands, MCP tools and skills](interfaces.md) name: [`skills.rs`](../../crates/regen-cli/tests/skills.rs).
+- `rules`, `model`, `measure` ([`measure.rs`](../../crates/regen-cli/tests/measure.rs)), compact records ([`compact_records.rs`](../../crates/regen-cli/tests/compact_records.rs)), `capabilities` ([`capabilities.rs`](../../crates/regen-cli/tests/capabilities.rs)), `--detail` and `--select` ([`views.rs`](../../crates/regen-cli/tests/views.rs)), `trace --steps` ([`trace_chain.rs`](../../crates/regen-cli/tests/trace_chain.rs)) and `mcp` ([`in_process/mcp.rs`](../../crates/regen-cli/tests/in_process/mcp.rs), [`in_process/mcp_parity.rs`](../../crates/regen-cli/tests/in_process/mcp_parity.rs); stdio boundary checks in [`mcp.rs`](../../crates/regen-cli/tests/mcp.rs), [`mcp_parity.rs`](../../crates/regen-cli/tests/mcp_parity.rs)): [transformation metrics](metrics.md#authored-regression-coverage), [MCP server](mcp.md#authored-regression-coverage). The commands the skills and [Commands, MCP tools and skills](interfaces.md) name: [`in_process/skills.rs`](../../crates/regen-cli/tests/in_process/skills.rs) (and [`skills.rs`](../../crates/regen-cli/tests/skills.rs) for the binary format table).
 
 ## Container mounts and users
 

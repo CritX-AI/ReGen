@@ -3,7 +3,7 @@
 //!
 //! Each profile reads its file into one [`view::View`]: items by identifier, links by type, source and
 //! target, documents with an outline. What only one format has is residue under a member named after
-//! it. The `/1` contracts may change and lie in `contracts/requirements/`: the view, the two
+//! it. The contracts are in `contracts/requirements/`: the view, the two
 //! mappings, the loss selection, the conversion modes, the four format models and the rule tables.
 //!
 //! Work packages. The contract package owns this file, `view.rs`, `kinds.rs`, `tree.rs` and `json.rs`. A format package owns

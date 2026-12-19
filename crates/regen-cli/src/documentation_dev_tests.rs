@@ -322,9 +322,12 @@ fn copy_reference_shell(source: &Path) -> std::result::Result<(), Box<dyn std::e
         &mut BTreeMap::new(),
         &InputRoot::authorize(renderer, &inputs)?,
         &Limits::bounded(),
-        true,
-        None,
-        true,
+        ReferenceShellOptions {
+            glossary: true,
+            font_base: None,
+            regen_brand: true,
+            has_skills: false,
+        },
     )?;
     for path in inputs
         .sources()?
@@ -334,6 +337,7 @@ fn copy_reference_shell(source: &Path) -> std::result::Result<(), Box<dyn std::e
         .chain(
             [
                 "examples/documentation/diagram-palette.json",
+                "docs/guide-navigation.json",
                 "crates/regen-render/src/terms/component.css",
                 "crates/regen-render/src/terms/component.js",
             ]
@@ -356,11 +360,11 @@ fn copy_reference_shell(source: &Path) -> std::result::Result<(), Box<dyn std::e
 fn precision_shell(source: &Path) -> std::result::Result<(), Box<dyn std::error::Error>> {
     copy_reference_shell(source)?;
     fs::write(
-        source.join("examples/documentation/page.html"),
+        source.join("libraries/regen-docs/templates/page.html"),
         concat!(
             r#"<!doctype html><html lang="en"><head><title>Guide</title></head><body>"#,
             r#"<main title="{{ page.title }}">{{ page.description }}"#,
-            "{% if page.data.studio_opening %}<section>{{ page.data.studio_opening | safe }}</section>{% endif %}",
+            "{% if page.data.map_opening %}<section>{{ page.data.map_opening | safe }}</section>{% endif %}",
             r#"<article>{% if translation_id == "copy" %}{{ page.data.body | replace(from="before", to="after") | safe }}"#,
             "{% else %}{{ page.data.body | safe }}{% endif %}</article></main></body></html>"
         ),
@@ -450,7 +454,7 @@ fn live_map_keeps_article_origins_separate_from_stations_and_sidebar()
         &fs::read(root.join(report))?,
         &site::SiteCapacity::DOCUMENTATION.limits(),
     )?;
-    let template = fs::read_to_string(source.join("examples/documentation/page.html"))?;
+    let template = fs::read_to_string(source.join("libraries/regen-docs/templates/page.html"))?;
     verify_map_origins(&decoded, markdown, map, &template)?;
 
     for malformed in [
@@ -521,7 +525,7 @@ fn verify_map_origins(
         .get("ranges")
         .and_then(Value::as_array)
         .ok_or("article ranges")?;
-    let opening = "/data/studio_opening";
+    let opening = "/data/map_opening";
     let body = "/data/body";
     let expected = [
         ("h1", opening, "# Choose a task on the map\r\n"),
@@ -554,7 +558,7 @@ fn verify_map_origins(
             .ok_or("article target")?;
         assert_eq!(target.get("tag"), Some(&json!(tag)));
         let expression = if pointer == opening {
-            "{{ page.data.studio_opening | safe }}"
+            "{{ page.data.map_opening | safe }}"
         } else {
             "{{ page.data.body | safe }}"
         };
@@ -616,10 +620,6 @@ fn live_catalog_joins_authored_markdown_to_the_verified_native_page()
         ]))?,
     )?;
     fs::write(
-        inputs.join("diagram-studio-inventory.json"),
-        br#"{"format":"regen.site-static-inventory/1","entries":[]}"#,
-    )?;
-    fs::write(
         inputs.join(SETTINGS),
         encode(&json!({
             "format":SETTINGS_FORMAT,"missing_links":"placeholder","includes":{"piece":{"source":"part.md"}}
@@ -654,11 +654,10 @@ fn live_catalog_joins_authored_markdown_to_the_verified_native_page()
         .get("markdown")
         .and_then(Value::as_array)
         .ok_or("private ranges")?;
-    let [studio, glossary, home] = pages.as_slice() else {
+    let [diagrams, glossary, home] = pages.as_slice() else {
         return Err("untraced or transformed page in catalog".into());
     };
     let body = "/data/body";
-    let opening = "/data/studio_opening";
     // The independently counted half-open UTF-8 offsets include the original
     // CRLFs. Equal links, text nodes between siblings, and the table wrapper
     // all affect which source a user opens.
@@ -681,16 +680,16 @@ fn live_catalog_joins_authored_markdown_to_the_verified_native_page()
         })
     );
     assert_eq!(
-        studio,
+        diagrams,
         &json!({
             "destination":"diagrams/index.html","source_artifact":format!("docs-{}",sha256(b"original/diagrams.md")),
             "ranges":[
-                ["1.1.0.1.0","h1",opening,0,9],["1.1.0.1.2","pre",opening,11,35],
-                ["1.1.0.1.2.0","code",opening,11,35],["1.1.0.2.1","p",body,39,93],
-                ["1.1.0.2.1.1","em",body,45,60],["1.1.0.2.1.1.1","strong",body,51,59],
-                ["1.1.0.2.1.3","a",body,62,90],["1.1.0.2.1.3.0","img",body,63,81],
-                ["1.1.0.2.3","ul",body,95,107],["1.1.0.2.3.1","li",body,95,107],
-                ["1.1.0.2.3.1.0","input",body,97,100]
+                ["1.1.0.1.0","h1",body,0,9],["1.1.0.1.2","pre",body,11,35],
+                ["1.1.0.1.2.0","code",body,11,35],["1.1.0.1.4","p",body,39,93],
+                ["1.1.0.1.4.1","em",body,45,60],["1.1.0.1.4.1.1","strong",body,51,59],
+                ["1.1.0.1.4.3","a",body,62,90],["1.1.0.1.4.3.0","img",body,63,81],
+                ["1.1.0.1.6","ul",body,95,107],["1.1.0.1.6.1","li",body,95,107],
+                ["1.1.0.1.6.1.0","input",body,97,100]
             ]
         })
     );
@@ -1270,7 +1269,7 @@ fn development_session_inspects_sources_only_on_request_under_one_selected_capac
             .and_then(Value::as_u64)
             .and_then(|n| usize::try_from(n).ok())
     };
-    let template = fs::read(renderer.join("examples/documentation/page.html"))?;
+    let template = fs::read(renderer.join("libraries/regen-docs/templates/page.html"))?;
     assert_eq!(
         template.get(offset("start").ok_or("start")?..offset("end").ok_or("end")?),
         Some(b"{{ page.data.body | safe }}".as_slice())
@@ -1579,7 +1578,9 @@ fn a_derived_selection_names_its_title_and_includes_and_an_include_edit_rebuilds
     assert!(session.rebuild(&mut builder, &output, &cancel).unwrap());
     let home = page(&session);
     assert!(
-        home.contains("<p class=\"site-title\">Development guidelines</p>"),
+        home.contains(
+            r#"<a class="site-title" href=".&#x2F;index.html">Development guidelines</a>"#
+        ),
         "{home}"
     );
     assert!(
@@ -1630,4 +1631,105 @@ fn discovery_without_diagram_layout_finds_the_same_sources_in_this_guide() {
     let skipped = discover(false);
     assert!(laid_out.0.len() > 100, "{} sources", laid_out.0.len());
     assert_eq!(skipped, laid_out);
+}
+
+#[test]
+fn live_skill_catalog_keeps_original_utf8_ranges_and_clean_contents()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let sample = concat!(
+        "---\r\nname: build\r\ndescription: >\r\n  Build a café\r\n  from source.\r\n",
+        "license: MIT\r\nmetadata:\r\n  version: '2'\r\n---\r\n\r\n",
+        "# Guide 𝛂\r\n\r\n## Steps\r\n\r\n",
+        "<details>\r\n\r\n<summary>Read more</summary>\r\n\r\n",
+        "Read [steps](#steps).\r\n\r\n</details>\r\n\r\nAfter.\r\n"
+    );
+    let (dir, [source, inputs, output, renderer]) =
+        super::super::tests::generic_consumer("# Home\n", &[("tools/SKILL.md", sample.as_bytes())]);
+    fs::create_dir(dir.0.join("stage/generations"))?;
+    fs::write(
+        dir.0.join("inputs/pages.json"),
+        encode(&json!([
+            {"source":"README.md","title":"Home","slug":"","id":"home"},
+            {"source":"tools/SKILL.md","title":"Build","slug":"build","id":"build"}
+        ]))?,
+    )?;
+    let output = Path::new(&output);
+    let mut builder = GuideBuilder::new(
+        Path::new(&source),
+        Some(Path::new(&inputs)),
+        Some(Path::new(&renderer)),
+        None,
+        "skill",
+        output,
+    )?
+    .select(generation(None, Records::Complete)?, Records::Complete);
+    let session = service::Session::development("skill", service::Limits::documentation())?
+        .with_diagnostics(|error| eprintln!("{error:?}"));
+    assert!(session.rebuild(&mut builder, output, &regen_dev::watch::Cancel::default())?);
+    let root = output
+        .join("generations")
+        .join(session.status()?.generation.ok_or("generation")?);
+    let html = fs::read_to_string(root.join("guide/build/index.html"))?;
+    assert!(html.contains(r#"<meta name="description" content="Build a café from source.">"#));
+    assert!(html.contains(r#"<code class="skill-id">build</code>"#));
+    assert!(html.contains(r#"<article class="cx-flow"><h1 id="guide-𝛂">"#));
+    assert!(html.contains(r##"<a href="#steps">Steps</a>"##));
+    assert!(html.contains(r#"<details class="guide-disclosure"><summary>Read more</summary>"#));
+    assert!(!html.contains("name: build"));
+    let page: Value =
+        serde_json::from_slice(&fs::read(root.join("native-inputs/pages/build.json"))?)?;
+    assert_eq!(page.pointer("/data/skill/version"), Some(&json!("2")));
+    let headings = page
+        .pointer("/data/contents")
+        .and_then(Value::as_array)
+        .ok_or("contents")?;
+    assert_eq!(headings.len(), 2);
+    let catalog: Value = serde_json::from_slice(&fs::read(output.join("editor-session.json"))?)?;
+    assert_eq!(
+        catalog.get("format"),
+        Some(&json!("regen.editor-session/3"))
+    );
+    assert!(
+        catalog
+            .get("sources")
+            .and_then(Value::as_array)
+            .ok_or("sources")?
+            .iter()
+            .any(|s| s["path"] == "libraries/regen-docs/templates/skill.html")
+    );
+    assert_eq!(
+        catalog.pointer("/markdown/0/destination"),
+        Some(&json!("build/index.html"))
+    );
+    let ranges = catalog
+        .pointer("/markdown/0/ranges")
+        .and_then(Value::as_array)
+        .ok_or("ranges")?;
+    let after = ranges.last().ok_or("last paragraph")?;
+    assert_eq!(after[1], "p");
+    assert_eq!(after[3], sample.find("After.").ok_or("after")?);
+    assert_eq!(after[4], sample.len());
+    let opening = "<details>\r\n\r\n<summary>Read more</summary>\r\n";
+    for (tag, text) in [
+        ("h1", "# Guide 𝛂\r\n"),
+        ("h2", "## Steps\r\n"),
+        ("details", opening),
+        ("summary", opening),
+        ("p", "Read [steps](#steps).\r\n"),
+        ("a", "[steps](#steps)"),
+    ] {
+        let start = sample.find(text).ok_or("authored span")?;
+        let row = ranges.iter().find(|r| r[1] == tag).ok_or(tag)?;
+        assert_eq!(row[2], "/data/body");
+        assert_eq!(row[3], start);
+        assert_eq!(row[4], start + text.len());
+        if tag.starts_with('h') {
+            let heading = headings
+                .iter()
+                .find(|h| h["source_start"] == start)
+                .ok_or("heading range")?;
+            assert_eq!(heading["source_end"], row[4]);
+        }
+    }
+    Ok(())
 }

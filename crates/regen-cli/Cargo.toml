@@ -32,7 +32,7 @@ harness = false
 required-features = ["site"]
 
 [features]
-default = ["site", "scss", "watch-http", "documentation", "yaml", "toml", "jsonl", "mcp", "imports", "evidence-zip"]
+default = ["site", "scss", "watch-http", "documentation", "yaml", "toml", "jsonl", "mcp", "imports", "evidence-zip", "csv", "markdown", "html-convert", "frontmatter", "xml", "xhtml", "sql", "reqif", "rst", "sysml", "sysml-json", "graph", "diagram", "diagram-png", "highlight", "fonts"]
 executable = ["regen-build/executable"]
 jsonl = ["regen-formats/jsonl"]
 csv = ["jsonl", "regen-formats/csv"]
@@ -45,7 +45,7 @@ frontmatter = ["regen-formats/frontmatter"]
 xml = ["regen-formats/xml"]
 sql = ["dep:regen-db", "regen-db/sql-pg", "regen-db/sql-sqlite", "regen-formats/sql", "toml", "dep:toml"]
 xhtml = ["xml", "regen-formats/xhtml"]
-# The requirements formats. Not in the default build.
+# The requirements formats.
 reqif = ["regen-formats/reqif"]
 rst = ["regen-formats/rst"]
 sysml = ["regen-formats/sysml"]
@@ -88,6 +88,7 @@ toml = { workspace = true, optional = true }
 [dev-dependencies]
 regex.workspace = true
 serde.workspace = true
+toml.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

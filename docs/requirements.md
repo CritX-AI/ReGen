@@ -12,7 +12,7 @@ Select a step for its counts or choose **Explore**, then **Element trace**, to f
 
 ## Take the example
 
-[Install](start.md#install) with `cargo install --locked regen-cli --features reqif,rst,sysml-json`. Start in a ReGen checkout without an existing `satellite/` directory:
+[Install `regen-cli`](start.md#install); the 2.1.1 default build includes `reqif`, `rst`, `sysml`, and `sysml-json`. Start in a ReGen checkout without an existing `satellite/` directory:
 
 ```sh
 cp -r examples/transformations/inputs/requirements/projects/satellite satellite
@@ -115,7 +115,7 @@ cat loss.json
 
 ```text
 {
- "format": "regen.requirements-loss/1",
+ "format": "regen.requirements-loss/2",
  "residue": "exclude",
  "text": "refuse",
  "computed": "refuse"
@@ -239,8 +239,8 @@ regen convert --from sysml --to sysml-json --input satellite.sysml --output api-
 Installed api-model/result.sysml.json. Evidence none from the default: no record kept.
 ```
 
-### Inspect the retained measurements
+### Compare verification targets
 
-Use the [measurement files](../examples/transformations/README.md#measurement-files) to compare your exchange with the retained run. Match the input and mapping digests before comparing the verification links. A different mapping can change which links appear even when the input is identical.
+Run the [measurement check](../examples/transformations/README.md#measurement-verification) from the repository root to reproduce the project measurements in scratch. For your own exchange, match the input, mapping and loss rules before comparing each verification case with its target requirement. A changed mapping can redirect a link without changing the count.
 
-See [requirements profiles](agents/formats.md#requirements-formats) for accepted inputs and limits, and [qualification limits](qualification.md#included-without-full-qualification) before relying on an exchange.
+See [requirements profiles](agents/formats.md#requirements-formats) for accepted inputs and limits, and [qualification limits](qualification.md#scope-and-assumptions) before relying on an exchange.

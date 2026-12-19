@@ -1,0 +1,5 @@
+ReGen guide
+{% for group in shared.navigation %}
+{{ group.label }}
+{% for id in group.pages %}  {{ id }}
+{% endfor %}{% endfor %}

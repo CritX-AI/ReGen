@@ -154,8 +154,8 @@ pub fn register(
         "executable": helper.to_str().ok_or("path")?,
         "argv": [descriptor_path.to_str().ok_or("path")?, "--workers", workers.to_string()],
         "descriptor_sha256": sha256(&descriptor_bytes),
-        "target": "linux-x86_64",
-        "isolation": "linux-landlock-seccomp/2",
+        "target": regen_build::executable::TARGET,
+        "isolation": regen_build::executable::ISOLATION,
         "address_space_bytes": 4_294_967_296u64,
         "members": members,
     });
@@ -399,7 +399,7 @@ pub fn run(helper: &Path, scratch: &Path, batch: &Batch) -> Result<Observed, Fai
                                 comparator: None,
                                 extractor: &extractor,
                                 expected_relation: None,
-                                isolation: EvaluationPolicyIsolation::ConfinedProcess,
+                                isolation: EvaluationPolicyIsolation::TrustedInProcess,
                                 payload_disclosure_required: &disclosure,
                             };
                             let request = Id("site-images-batch");

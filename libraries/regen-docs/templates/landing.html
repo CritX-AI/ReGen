@@ -1,0 +1,810 @@
+<!doctype html>
+<!-- Template: Apache-2.0. Header artwork: see NOTICE. -->
+<html
+  lang="en"
+  class="cx-brand cx-type"
+  data-context="mineral"
+  data-identity="regen"
+  data-diagram-style="cobalt-oxide"
+  data-documentation-reading
+  data-theme="dark"
+>
+  <head>
+    <meta name="color-scheme" content="dark" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="{{ page.description }}" />
+    <title>{{ page.title }}</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ReGen" />
+    <meta property="og:title" content="{{ page.title }}" />
+    <meta name="twitter:title" content="{{ page.title }}" />
+    <meta property="og:description" content="{{ page.description }}" />
+    <meta name="twitter:description" content="{{ page.description }}" />
+    {% if shared.public_url is defined and shared.public_url %}
+    <link rel="canonical" href="{{ canonical_url }}" />
+    {% endif %}
+    <meta
+      property="og:url"
+      content="{% if shared.public_url is defined and shared.public_url %}{{ canonical_url }}{% else %}index.html{% endif %}"
+    />
+    <meta
+      property="og:image"
+      content="{% if shared.public_url is defined and shared.public_url %}{{ shared.public_url }}{% endif %}guide/assets/newbrand/social-preview.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="ReGen between streams of blue and copper particles"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="guide/assets/newbrand/favicon.ico" sizes="32x32" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      sizes="any"
+      href="guide/assets/newbrand/r1-tile.svg"
+    />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="guide/assets/newbrand/touch.png"
+    />
+    <link rel="stylesheet" href="guide/assets/regen-fonts.css" />
+    <link rel="stylesheet" href="guide/assets/site.css" />
+    <link rel="stylesheet" href="guide/assets/newbrand/brand-tokens.css" />
+    <link rel="stylesheet" href="guide/assets/docs.css" />
+    <link rel="stylesheet" href="guide/assets/regen-syntax.css" />
+    <link rel="stylesheet" href="guide/assets/regen-viewport.css" />
+    <link rel="stylesheet" href="guide/assets/regen-diagram.css" />
+    <link rel="stylesheet" href="guide/assets/regen-showcase.css" />
+    <script src="guide/assets/presentation.js" defer></script>
+    <script src="guide/assets/regen-viewport.js" defer></script>
+    <script src="guide/assets/regen-diagram.js" defer></script>
+    {% if page.data.format_matrix is defined and page.data.format_matrix %}
+    <link rel="stylesheet" href="guide/assets/regen-matrix.css" />
+    <script src="guide/assets/regen-matrix.js" defer></script>
+    {% endif %}
+    <link rel="stylesheet" href="guide/assets/diagram-cobalt-oxide.css" />
+    <script src="guide/assets/regen-showcase.js" defer></script>
+  </head>
+  <body class="cx-ui">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <header class="site-header lead-plate" data-regen-motion="lead">
+      <div class="transform-field" aria-hidden="true">
+        <img
+          src="guide/assets/transformation-field.webp"
+          alt=""
+          width="2560"
+          height="512"
+        />
+        <svg
+          viewBox="0 0 1600 320"
+          preserveAspectRatio="none"
+          focusable="false"
+          fill="none"
+          stroke-linecap="round"
+        >
+          <g class="stream-input">
+            <path
+              pathLength="1000"
+              d="M0 68C60 98 120 133 180 159 240 185 300 225 360 223 420 221 480 160 540 150 600 140 660 161 720 166"
+            />
+            <path
+              pathLength="1000"
+              d="M0 143C60 167 120 195 180 201 240 207 300 196 360 192 420 188 480 167 540 162 600 156 660 164 720 166"
+            />
+            <path
+              pathLength="1000"
+              d="M0 280C60 248 120 216 180 185 240 154 300 95 360 93 420 91 480 166 540 175 600 184 660 157 720 148"
+            />
+            <path
+              pathLength="1000"
+              d="M0 351C60 288 120 196 180 143 240 90 300 43 360 55 420 66 480 182 540 195 600 209 660 163 720 148"
+            />
+            <path
+              pathLength="1000"
+              d="M0 168C60 151 120 117 180 118 240 119 300 160 360 174 420 188 480 203 540 199 600 195 660 167 720 151"
+            />
+            <path
+              pathLength="1000"
+              d="M0 240C60 214 120 180 180 166 240 151 300 153 360 153 420 152 480 167 540 168 600 168 660 157 720 151"
+            />
+          </g>
+          <g class="stream-output">
+            <path
+              pathLength="1000"
+              d="M1600 243C1540 209 1480 166 1420 141 1360 116 1300 92 1240 96 1180 100 1120 154 1060 164 1000 174 940 157 880 154"
+            />
+            <path
+              pathLength="1000"
+              d="M1600 178C1540 153 1480 120 1420 110 1360 101 1300 116 1240 119 1180 123 1120 136 1060 144 1000 151 940 151 880 154"
+            />
+            <path
+              pathLength="1000"
+              d="M1600 74C1540 84 1480 81 1420 104 1360 127 1300 203 1240 210 1180 217 1120 151 1060 145 1000 139 940 166 880 176"
+            />
+            <path
+              pathLength="1000"
+              d="M1600 44C1540 68 1480 88 1420 123 1360 158 1300 243 1240 243 1180 244 1120 142 1060 131 1000 119 940 161 880 176"
+            />
+            <path
+              pathLength="1000"
+              d="M1600 184C1540 187 1480 200 1420 193 1360 186 1300 154 1240 142 1180 130 1120 116 1060 120 1000 124 940 152 880 168"
+            />
+            <path
+              pathLength="1000"
+              d="M1600 147C1540 169 1480 222 1420 222 1360 223 1300 155 1240 133 1180 110 1120 85 1060 90 1000 96 940 143 880 168"
+            />
+          </g>
+        </svg>
+      </div>
+      <a
+        class="btn corporate-mark"
+        href="https://critx.ai/"
+        aria-label="CritX.AI"
+      >
+        <img
+          class="brand-silver"
+          src="guide/assets/newbrand/r1.svg"
+          width="40"
+          height="40"
+          alt=""
+        />
+        <img
+          class="brand-paper"
+          src="guide/assets/newbrand/r1-paper.svg"
+          width="40"
+          height="40"
+          alt=""
+        />
+      </a>
+      <div class="documentation-brand documentation-brand--lead">
+        <a
+          class="brand-link"
+          href="index.html"
+          aria-label="ReGen documentation home"
+          ><span class="brand-lockup"
+            ><picture
+              ><source
+                media="print, (forced-colors: active)"
+                srcset="guide/assets/brand/regen-v3-mono.svg" />
+              <img
+                src="guide/assets/brand/regen-v3-logo.svg"
+                data-still-src="guide/assets/brand/regen-v3-logo.svg"
+                data-motion-src="guide/assets/brand/regen-v3-rendezvous.svg"
+                data-still-light-src="guide/assets/brand/regen-v3-logo-light.svg"
+                data-motion-light-src="guide/assets/brand/regen-v3-rendezvous-light.svg"
+                width="504"
+                height="174"
+                alt="ReGen" /></picture></span
+        ></a>
+      </div>
+      <a
+        class="btn repository-link"
+        data-icon="logo-github"
+        href="https://github.com/CritX-AI/ReGen"
+        aria-label="ReGen on GitHub"
+        title="ReGen on GitHub"
+      ></a>
+    </header>
+    <main id="content" class="documentation-landing" tabindex="-1">
+      <article class="cx-flow" data-rgs-layout="auto">
+        <div class="lead-stage">
+          <h1 class="lead-title" data-lead-title>
+            <span>Document transformation engine</span
+            ><span class="lead-machine" aria-hidden="true"
+              ><span data-machine="Document transformation engine"></span
+            ></span>
+          </h1>
+          <p class="type-lead">
+            Reproducible transformations between supported formats, with
+            baked-in traceability, coverage, and reversibility assessment.
+          </p>
+        </div>
+        {# Three quiet cards on the page's twelve columns, four each. Pictogram
+        and title share the first line of every card and the sentences start on
+        the second, so the three read across as well as down. #}
+        <ul class="lead-points" role="list">
+          <li>
+            <span
+              class="cx-pictogram-art"
+              data-art-paint="gradient"
+              data-icon="pictogram-conversion"
+              aria-hidden="true"
+            ></span>
+            <strong>Convert</strong>
+            <p>
+              <a href="guide/formats/index.html"
+                >JSON, YAML, TOML, XML, Markdown and more.</a
+              >
+              Adding formats just requires an
+              <a href="guide/adapters/index.html">adapter</a> implementation. {%
+              if page.data.format_matrix is defined and page.data.format_matrix %}<a href="#supported-formats"
+                >Overview of supported formats.</a
+              >{% endif %}
+            </p>
+          </li>
+          <li>
+            <span
+              class="cx-pictogram-art"
+              data-art-paint="gradient"
+              data-icon="pictogram-trace"
+              aria-hidden="true"
+            ></span>
+            <strong>Trace</strong>
+            <p>
+              <a href="guide/trace/index.html">Trace a value</a> through a
+              conversion and check
+              <a href="guide/verify/index.html#leave-values-out-on-purpose"
+                >declared loss</a
+              >. On a local site,
+              <a href="guide/edit-from-browser/index.html"
+                >open the source in VSCodium</a
+              >
+              from the browser for easy editing.
+            </p>
+          </li>
+          <li>
+            <span
+              class="cx-pictogram-art"
+              data-art-paint="gradient"
+              data-icon="pictogram-round-trip"
+              aria-hidden="true"
+            ></span>
+            <strong>Reconstruct</strong>
+            <p>
+              <a href="guide/verify/index.html"
+                >Rebuild the input from the output and compare</a
+              >, by value or byte for byte. Exact matches depend on selected
+              <a href="guide/verify/index.html#keep-a-verdict">relations</a> and
+              are subject to normalization.
+            </p>
+          </li>
+        </ul>
+        {{ page.data.showcase | safe }}
+        <h2 id="keep-exploring">Keep exploring</h2>
+        {# Each figure shows what its linked page produces. #}
+        <nav class="explore" aria-labelledby="keep-exploring">
+          <a
+            class="explore-entry explore-entry--wide"
+            href="guide/start/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true"
+              ><span class="fig-stack">
+                <span class="fig-pane" data-name="sh"
+                  ><span class="fig-code">
+                    <i class="q">$</i> <b>regen</b> convert
+                    <i class="k">--from</i> json <i class="k">--to</i> toml \<br />
+                    &nbsp;&nbsp;<i class="k">--input</i> input.json
+                    <i class="k">--output</i> out \<br />
+                    &nbsp;&nbsp;<i class="k">--evidence</i> complete
+                  </span></span
+                >
+                <span class="fig-pair">
+                  <span class="fig-pane" data-name="input.json"
+                    ><span class="fig-code">
+                      {<i class="k">"name"</i>: <i class="s">"Delta"</i>,<br />
+                      &nbsp;<i class="k">"number"</i>:
+                      <i class="n">9007199254740993</i>,<br />
+                      &nbsp;<i class="k">"enabled"</i>: <i class="n">false</i>}
+                    </span></span
+                  >
+                  <span class="fig-step"></span>
+                  <span class="fig-pane" data-name="out/result.toml"
+                    ><span class="fig-code">
+                      <i class="k">"name"</i> = <i class="s">"Delta"</i><br />
+                      <i class="k">"number"</i> =
+                      <i class="n">9007199254740993</i><br />
+                      <i class="k">"enabled"</i> = <i class="n">false</i>
+                    </span></span
+                  >
+                </span>
+                <span class="fig-records"><i>out/regen-evidence.zip</i></span>
+              </span></span
+            >
+            <span
+              class="explore-title"
+              data-guide-group="transform"
+              data-icon-end="flow-data"
+              >Getting started: installing ReGen</span
+            >
+            <span class="explore-note"
+              >Convert JSON to TOML without losing a digit. Add
+              <code>--evidence complete</code> to save the conversion record in
+              <code>regen-evidence.zip</code>.</span
+            >
+          </a>
+          <a class="explore-entry" href="guide/verify/index.html">
+            <span class="explore-figure" aria-hidden="true"
+              ><svg class="fig" viewBox="0 0 440 200" focusable="false">
+                <path class="e1" d="M142 46H296" />
+                <path class="a1" d="M300 46l-9-4.5v9z" />
+                <path class="e2" d="M364 66V154H166" />
+                <path class="a2" d="M162 154l9-4.5v9z" />
+                <path
+                  class="e0"
+                  d="M76 66V88M76 112V134"
+                  stroke-dasharray="2 4"
+                />
+                <rect class="c" x="12" y="28" width="128" height="36" rx="0" />
+                <text class="m" x="76" y="50" text-anchor="middle">
+                  formatted.json
+                </text>
+                <rect class="c" x="300" y="28" width="128" height="36" rx="0" />
+                <text class="m" x="364" y="50" text-anchor="middle">
+                  forward.toml
+                </text>
+                <rect class="c" x="12" y="136" width="148" height="36" rx="0" />
+                <text class="m" x="86" y="158" text-anchor="middle">
+                  reconstructed.json
+                </text>
+                <text class="m" x="220" y="36" text-anchor="middle">to TOML</text>
+                <text class="m q" x="220" y="66" text-anchor="middle">
+                  12 of 12 values
+                </text>
+                <text class="m" x="262" y="144" text-anchor="middle">and back</text>
+                <text class="m q" x="262" y="174" text-anchor="middle">
+                  12 of 12 values
+                </text>
+                <circle class="c" cx="76" cy="100" r="11" />
+                <path class="e" d="M71 97.5h10M71 102.5h10" />
+                <text class="m" x="96" y="104">same bytes</text>
+              </svg></span
+            >
+            <span
+              class="explore-title"
+              data-guide-group="check"
+              data-icon-end="flag"
+              >Check round trip, coverage and reversibility</span
+            >
+            <span class="explore-note"
+              >Convert there and back, count what was carried, compare the
+              bytes.</span
+            >
+          </a>
+          <a class="explore-entry" href="guide/trace/index.html">
+            <span class="explore-figure" aria-hidden="true">
+              <span class="fig-stack fig-trace">
+                <span class="fig-pane" data-name="out/result.toml">
+                  <span class="fig-offset">bytes 28–44</span>
+                  <span class="fig-code"
+                    ><i class="k">"number"</i> =
+                    <i class="trace-number">9007199254740993</i></span
+                  >
+                </span>
+                <span class="trace-route">explored/regen-trace.json</span>
+                <span class="fig-pane" data-name="input.json">
+                  <span class="fig-offset">bytes 29–45</span>
+                  <span class="fig-code"
+                    >{<i class="k">"name"</i>: <i class="s">"Delta"</i>,<br />
+                    &nbsp;<i class="k">"number"</i>:
+                    <i class="trace-number">9007199254740993</i>,<br />
+                    &nbsp;<i class="k">"enabled"</i>:
+                    <i class="n">false</i>}</span
+                  >
+                </span>
+              </span>
+            </span>
+            <span
+              class="explore-title"
+              data-guide-group="check"
+              data-icon-end="flag"
+              >Trace a result to its source</span
+            >
+            <span class="explore-note"
+              >Use <code>regen measure --trace</code> to follow the TOML integer
+              back to the digits in the JSON file.</span
+            >
+          </a>
+          <a
+            class="explore-entry explore-entry--wide"
+            href="guide/diagrams/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true"
+              ><span class="fig-pair fig-pair--diagram">
+                <span class="fig-pane" data-name="orders.json"
+                  ><span class="fig-code">
+                    <i class="k">"nodes"</i>: [<br />
+                    &nbsp;{<i class="k">"id"</i>: <i class="s">"cart"</i>,<br />
+                    &nbsp;&nbsp;<i class="k">"label"</i>:
+                    <i class="s">"Cart"</i>},<br />
+                    &nbsp;{<i class="k">"id"</i>: <i class="s">"paid"</i>,<br />
+                    &nbsp;&nbsp;<i class="k">"label"</i>:
+                    <i class="s">"Paid?"</i>},<br />
+                    &nbsp;{<i class="k">"id"</i>: <i class="s">"ship"</i>,<br />
+                    &nbsp;&nbsp;<i class="k">"label"</i>:
+                    <i class="s">"Ship"</i>}, …
+                  </span></span
+                >
+                <span class="fig-step"
+                  ><span class="fig-code"><b>regen</b> diagram</span></span
+                >
+                <svg class="fig" viewBox="0 0 320 160" focusable="false">
+                  <path class="e0" d="M80 37H116" />
+                  <path class="a0" d="M120 37l-9-4.5v9z" />
+                  <path class="e1" d="M196 37H232" />
+                  <path class="a1" d="M236 37l-9-4.5v9z" />
+                  <path class="e2" d="M158 54V104" />
+                  <path class="a2" d="M158 108l-4.5-9h9z" />
+                  <path class="e0" d="M272 54V104" />
+                  <path class="a0" d="M272 108l-4.5-9h9z" />
+                  <rect class="c" x="8" y="20" width="72" height="34" rx="0" />
+                  <text x="44" y="41" text-anchor="middle">Cart</text>
+                  <path class="c sel" d="M132 20h52l12 17-12 17h-52l-12-17z" />
+                  <text x="158" y="41" text-anchor="middle">Paid?</text>
+                  <rect
+                    class="c"
+                    x="236"
+                    y="20"
+                    width="72"
+                    height="34"
+                    rx="0"
+                  />
+                  <text x="272" y="41" text-anchor="middle">Ship</text>
+                  <rect
+                    class="c"
+                    x="112"
+                    y="108"
+                    width="92"
+                    height="34"
+                    rx="0"
+                  />
+                  <text x="158" y="129" text-anchor="middle">Ask again</text>
+                  <rect
+                    class="c"
+                    x="226"
+                    y="108"
+                    width="92"
+                    height="34"
+                    rx="0"
+                  />
+                  <text x="272" y="129" text-anchor="middle">Delivered</text>
+                  <text class="q" x="216" y="29" text-anchor="middle">yes</text>
+                  <text class="q" x="168" y="84">no</text>
+                </svg>
+              </span></span
+            >
+            <span
+              class="explore-title"
+              data-guide-group="diagrams"
+              data-icon-end="cube"
+              >Draw and exchange diagrams</span
+            >
+            <span class="explore-note"
+              >Exchange diagrams with Mermaid and PlantUML, or export a figure
+              for a page or paper.</span
+            >
+          </a>
+          {# The step counts come from docs/model.md, run and checked by
+          tests/requirements_pages.rs. #}
+          <a
+            class="explore-entry explore-entry--full"
+            href="guide/model/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true"
+              ><span class="fig-chain">
+                <span class="fig-pane" data-name="software-requirements.rst">
+                  <span class="fig-code">
+                    <i class="q">..</i> <b class="k">req</b><i class="q">::</i
+                    ><br />
+                    &nbsp;&nbsp;&nbsp;<i class="k">:id:</i>
+                    <i class="s">RT-SW-001</i><br />
+                    &nbsp;&nbsp;&nbsp;<i class="k">:scope:</i>
+                    <i class="s">software</i><br />
+                    &nbsp;&nbsp;&nbsp;<i class="k">:status:</i>
+                    <i class="s">proposed</i><br /><br />
+                    <span class="fig-indent"
+                      >Reject frame age above 2000 microseconds and timestamps
+                      in the future.</span
+                    >
+                  </span>
+                </span>
+                <span class="fig-step"
+                  ><span class="fig-code"
+                    >117 of 117 values<br />restored: bytes</span
+                  ></span
+                >
+                <span class="fig-pane" data-name="delivery.reqif">
+                  <span class="fig-code">
+                    &lt;<b class="k">SPEC-OBJECT</b>
+                    <i class="k">IDENTIFIER</i>=<i class="s">"RT-SW-001"</i>
+                    …&gt;<br />
+                    <span class="fig-indent"
+                      >…<br />&lt;<b class="k">xhtml:div</b>&gt;Reject frame age
+                      above 2000 microseconds and timestamps in the
+                      future.&lt;/<b class="k">xhtml:div</b>&gt;<br />…</span
+                    >
+                    &lt;/<b class="k">SPEC-OBJECT</b>&gt;
+                  </span>
+                </span>
+                <span class="fig-step"
+                  ><span class="fig-code"
+                    >110 of 392 values<br />848 units not carried</span
+                  ></span
+                >
+                <span class="fig-pane" data-name="acquisition-gate.sysml">
+                  <span class="fig-code">
+                    <b class="k">requirement</b>
+                    <i class="s">&lt;'RT-SW-001'&gt;</i> {<br />
+                    <span class="fig-indent"
+                      ><b class="k">doc</b> <i class="q">/*</i> Reject frame age
+                      above 2000 microseconds and timestamps in the future.
+                      <i class="q">*/</i><br />
+                      <b class="k">attribute</b> <i class="s">'scope'</i> =
+                      <i class="s">"software"</i>;<br />
+                      <b class="k">attribute</b> <i class="s">'status'</i> =
+                      <i class="s">"proposed"</i>;</span
+                    >
+                    }
+                  </span>
+                </span>
+              </span></span
+            >
+            <span
+              class="explore-title"
+              data-guide-group="requirements"
+              data-icon-end="list-checked"
+              >Turn a specification into a model</span
+            >
+            <span class="explore-note"
+              >Follow a requirement from a Sphinx-Needs specification through
+              ReqIF into a SysML v2 model.</span
+            >
+          </a>
+          <a
+            class="explore-entry explore-entry--half"
+            href="guide/site/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true">
+              <span class="fig-pair fig-pair--site">
+                <span class="fig-stack">
+                  <span class="fig-pane" data-name="page.html">
+                    <span class="fig-code"
+                      >&lt;<b class="k">header</b>&gt;&lt;<b class="k">nav</b>&gt;…&lt;/<b class="k">nav</b>&gt;&lt;/<b class="k">header</b>&gt;<br />
+                      &lt;<b class="k">h1</b>&gt;<i class="q">&#123;&#123;</i> <i class="s">page.title</i> <i class="q">&#125;&#125;</i>&lt;/<b class="k">h1</b>&gt;</span
+                    >
+                  </span>
+                  <span class="fig-pane" data-name="pages/">
+                    <span class="fig-code"
+                      ><i class="k">de/home.json</i><br /><i class="s">en/home.json</i></span
+                    >
+                  </span>
+                </span>
+                <span class="fig-step"
+                  ><span class="fig-code"><b>regen</b> site</span></span
+                >
+                <span class="fig-pages">
+                  <span class="fig-pane" data-name="de/index.html"></span>
+                  <span class="fig-pane" data-name="en/index.html">
+                    <span class="fig-code"
+                      >&lt;<b class="k">header</b>&gt;<br />
+                      &nbsp;&nbsp;&lt;<b class="k">nav</b>&gt;…&lt;/<b class="k">nav</b>&gt;<br />
+                      &lt;/<b class="k">header</b>&gt;<span class="fig-rendered"
+                        >&lt;<b class="k">h1</b>&gt;<i class="s">Home</i>&lt;/<b class="k">h1</b>&gt;</span
+                      ></span
+                    >
+                  </span>
+                </span>
+              </span>
+            </span>
+            <span
+              class="explore-title"
+              data-guide-group="build"
+              data-icon-end="document"
+              >Site rendering</span
+            >
+            <span class="explore-note"
+              >Build a multilingual site from one HTML template, page content
+              and shared assets.</span
+            >
+          </a>
+          <a
+            class="explore-entry explore-entry--half"
+            href="guide/edit-from-browser/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true">
+              <span class="fig-pair">
+                <span class="fig-pane" data-name="Rendered index.html">
+                  <span class="fig-code">
+                    <i class="q">Home / Guide</i>
+                    <span class="fig-inspected">
+                      Where to change<br />this page
+                      <svg width="14" height="18" viewBox="0 0 16 22" focusable="false">
+                        <path d="M1.5 1.5 15 15Q6 13 1.5 20.5Z" />
+                      </svg>
+                    </span>
+                    <i class="q">Edit from preview</i>
+                  </span>
+                </span>
+                <span class="fig-step"
+                  ><span class="fig-code">Ctrl+click</span></span
+                >
+                <span class="fig-pane" data-name="home.json">
+                  <span class="fig-code"
+                    >{<i class="k">"data"</i>: {<br />
+                    &nbsp;&nbsp;<i class="k">"heading"</i>:
+                    <span class="fig-source"><i class="s">"Where to change<br />&nbsp;&nbsp;&nbsp;this page"</i></span>
+                    }}</span
+                  >
+                </span>
+              </span>
+            </span>
+            <span
+              class="explore-title"
+              data-guide-group="build"
+              data-icon-end="search"
+              >Browser extension</span
+            >
+            <span class="explore-note"
+              >Ctrl+click a preview element to edit its content in VSCodium.
+              Alt+click opens the template.</span
+            >
+          </a>
+        </nav>
+        {% if page.data.format_matrix is defined and page.data.format_matrix %}
+        <h2 id="supported-formats">Supported formats</h2>
+        <p class="support-note">
+          The CLI supports all 17 profiles below and normalizes
+          <code>yaml-frontmatter</code> and <code>toml-frontmatter</code> by
+          default, while cell details list routes and feature flags for smaller builds.
+        </p>
+        <section class="landing-support" aria-labelledby="supported-formats">
+          <div class="landing-formats">
+            {{ page.data.format_matrix | safe }}
+          </div>
+          <div class="landing-diagrams">
+            <h3>Diagram support</h3>
+            <p>Compare the same review decision in three editable sources.</p>
+            <fieldset class="exchange-source" aria-label="Diagram source">
+              <div class="exchange-choices">
+                <label
+                  ><input
+                    id="show-mermaid"
+                    type="radio"
+                    name="notation"
+                    checked
+                  />Mermaid</label
+                >
+                <span aria-hidden="true">⇄</span>
+                <label
+                  ><input
+                    id="show-plantuml"
+                    type="radio"
+                    name="notation"
+                  />PlantUML</label
+                >
+                <span aria-hidden="true">⇄</span>
+                <label
+                  ><input
+                    id="show-regen"
+                    type="radio"
+                    name="notation"
+                  />ReGen</label
+                >
+              </div>
+              <div class="exchange-panel mermaid-source">
+                <pre><code tabindex="0" aria-label="Mermaid source">{{ page.data.exchange.mermaid }}</code></pre>
+                <a
+                  href="guide/assets/source/examples/documentation/exchange/review.mmd.txt"
+                  download="review.mmd"
+                  data-icon="download"
+                  >review.mmd</a
+                >
+              </div>
+              <div class="exchange-panel plantuml-source">
+                <pre><code tabindex="0" aria-label="PlantUML source">{{ page.data.exchange.plantuml }}</code></pre>
+                <a
+                  href="guide/assets/source/examples/documentation/exchange/review.puml.txt"
+                  download="review.puml"
+                  data-icon="download"
+                  >review.puml</a
+                >
+              </div>
+              <div class="exchange-panel regen-source">
+                <pre><code tabindex="0" aria-label="ReGen source">{{ page.data.exchange.regen }}</code></pre>
+                <a
+                  href="guide/assets/source/examples/documentation/exchange/review.json"
+                  download="review.json"
+                  data-icon="download"
+                  >review.json</a
+                >
+              </div>
+            </fieldset>
+            <a
+              class="exchange-output"
+              href="guide/assets/source/examples/documentation/exchange/review.svg"
+            >
+              <span class="trace-route">SVG rendering</span>
+              <span class="fig-pane exchange-preview" data-name="review.svg" role="img"
+                aria-label="An approved draft goes to Publish. Otherwise it goes to Revise.">
+                {% if page.data.exchange.preview is defined %}
+                {{ page.data.exchange.preview | safe }}
+                {% else %}
+                <img src="guide/assets/source/examples/documentation/exchange/review.svg" alt="" />
+                {% endif %}
+              </span>
+            </a>
+            <div class="exchange-resources">
+              <p class="render-targets">
+                Render to
+                <a href="guide/diagram-layouts/index.html">interactive HTML</a>,
+                <a
+                  href="guide/diagrams/index.html#export-a-vector-image-or-bitmap"
+                  >SVG or PNG</a
+                >, or
+                <a href="guide/diagrams/index.html#use-a-figure-in-a-paper"
+                  >TikZ or CeTZ</a
+                >.
+              </p>
+              <div class="exchange-links">
+                <a
+                  href="guide/diagrams/index.html#exchange-a-review-decision"
+                  data-icon-end="arrow-right"
+                  >Run the example</a
+                >
+                <a
+                  href="guide/diagrams/index.html#support-matrix"
+                  data-icon-end="arrow-right"
+                  >Support by diagram type</a
+                >
+              </div>
+            </div>
+          </div>
+        </section>
+        {% endif %}
+      </article>
+    </main>
+    <footer>
+      {# The foot's one quiet line: the exact sources behind this page in a
+      closed disclosure, and the page that states every license and notice. #}
+      <div class="foot-line">
+        <details class="foot-sources">
+          <summary data-icon="download">
+            Exact sources and native observations
+          </summary>
+          <ul role="list">
+            <li>
+              <a href="guide/assets/showcase/document-engine/manifest.json"
+                >Reusable generated artifact manifest</a
+              >
+            </li>
+            {# The guide's records exist only in an assembly built with
+            --evidence complete. #} {% if page.data.records is defined and page.data.records %}
+            <li>
+              <a href="guide/assets/source/README.md.txt"
+                >Original ReGen guide source</a
+              >
+              and <a href="guide/regen-site.json">native guide inventory</a>
+            </li>
+            <li>
+              <a href="adapter.json">Documentation adapter provenance</a> and
+              <a href="regen-site.json">native landing inventory</a>
+            </li>
+            <li>
+              <a href="native-inputs/landing/landing.json"
+                >Exact landing context</a
+              >,
+              <a href="native-inputs/landing/landing.html.txt"
+                >template source</a
+              >
+              and
+              <a href="native-inputs/landing/site.json">site configuration</a>
+            </li>
+            {% else %}
+            <li>
+              <a href="guide/assets/source/README.md.txt"
+                >Original ReGen guide source</a
+              >
+            </li>
+            {% endif %} {% for source in page.data.assembly_links %}
+            <li><a href="{{ source.href }}">{{ source.title }}</a></li>
+            {% endfor %}
+          </ul>
+        </details>
+        <a href="guide/license/index.html">Licenses and notices</a>
+      </div>
+    </footer>
+  </body>
+</html>

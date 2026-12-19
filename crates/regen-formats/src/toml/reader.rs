@@ -461,7 +461,14 @@ impl<'s> Reader<'s, '_, '_> {
             return Err(error);
         }
         if let Some(offset) = exceeded {
-            return Err(Error::limit("TOML lexical nesting").at(offset));
+            return Err(crate::source::exceeded(
+                "depth",
+                "TOML lexical nesting",
+                u64::from(depth) + 1,
+                u64::from(depth),
+                regen_core::Quantity::Levels,
+            )
+            .at(offset));
         }
         if let Some(e) = grammar {
             return Err(invalid(&e));
@@ -565,9 +572,16 @@ fn preflight(source: &str, budget: &Budget<'_>) -> Result<()> {
                 budget
                     .depth(depth as u64 + 1, "TOML lexical nesting")
                     .map_err(|e| e.at(at))?;
-                let frame = frames
-                    .get_mut(depth)
-                    .ok_or_else(|| Error::limit("TOML lexical nesting").at(at))?;
+                let frame = frames.get_mut(depth).ok_or_else(|| {
+                    crate::source::exceeded(
+                        "depth",
+                        "TOML lexical nesting",
+                        depth as u64 + 1,
+                        64,
+                        regen_core::Quantity::Levels,
+                    )
+                    .at(at)
+                })?;
                 *frame = if b == b'{' {
                     Frame::BeforeKey
                 } else {

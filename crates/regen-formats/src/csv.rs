@@ -86,7 +86,14 @@ fn field<'a>(source: &'a str, at: &mut usize, budget: &mut Budget<'_>) -> Result
         }
         size += 1;
         if size > MAX_FIELD_BYTES {
-            return Err(Error::limit("CSV field exceeds 1048576 decoded UTF-8 bytes").at(*at));
+            return Err(source::exceeded(
+                "field_bytes",
+                "CSV field exceeds 1048576 decoded UTF-8 bytes",
+                (size) as u64,
+                MAX_FIELD_BYTES as u64,
+                regen_core::Quantity::Bytes,
+            )
+            .at(*at));
         }
         *at += 1;
     }
@@ -180,7 +187,15 @@ impl<'a> Table<'a> {
                     return Err(budget
                         .fields(MAX_FIELDS as u64 + 1, "CSV exceeds 4096 fields per record")
                         .err()
-                        .unwrap_or_else(|| Error::limit("CSV exceeds 4096 fields per record"))
+                        .unwrap_or_else(|| {
+                            source::exceeded(
+                                "fields_per_record",
+                                "CSV exceeds 4096 fields per record",
+                                MAX_FIELDS as u64 + 1,
+                                MAX_FIELDS as u64,
+                                regen_core::Quantity::Fields,
+                            )
+                        })
                         .at(at));
                 }
                 if !header && row.len() == doc.header.len() {

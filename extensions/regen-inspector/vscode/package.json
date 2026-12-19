@@ -3,7 +3,7 @@
   "displayName": "ReGen Source Navigation",
   "description": "Open the source or template of a local ReGen preview in VSCodium.",
   "publisher": "critx",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "license": "MIT AND Apache-2.0",
   "repository": {
     "type": "git",

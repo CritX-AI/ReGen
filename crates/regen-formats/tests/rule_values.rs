@@ -132,7 +132,7 @@ fn a_rule_that_rewrites_its_value_is_a_mapped_rule() {
         json!({"kind":"mapped","target":["json","string"],"value":"kept"}),
         json!({"kind":"refused","code":"x","value":"rewritten"}),
     ] {
-        let broken = json!({"format":"regen.adapter-rules/1","id":"x","source":"a","target":"b","rules":[{"universe":"typed_values","source":null,"when":"","effect":effect}]});
+        let broken = json!({"format":"regen.adapter-rules/2","id":"x","source":"a","target":"b","rules":[{"universe":"typed_values","source":null,"when":"","effect":effect}]});
         assert!(
             check::conforms(&schema, &broken).is_err()
                 && Table::parse(&serde_json::to_vec(&broken).unwrap()).is_err(),

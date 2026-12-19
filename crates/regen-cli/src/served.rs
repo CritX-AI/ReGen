@@ -25,31 +25,52 @@ use serde_json::{Value, json};
 use std::cell::{OnceCell, RefCell};
 
 pub(super) const CONVERSION_FORMAT: &str = "regen.conversion/2";
-/// The companion of a conversion at `summary` or `complete`, returned beside the result as an inline resource:
-/// its name, media type and exact bytes.
-pub(super) struct Attachment {
-    pub(super) name: &'static str,
-    pub(super) media: &'static str,
-    pub(super) bytes: Vec<u8>,
-}
+pub(super) use format_cli::Kept as Attachment;
 impl Attachment {
-    /// The bytes the attachment takes in a result before the protocol repeats anything: the summary's text, the
-    /// record's base64.
-    pub(super) fn encoded_len(&self) -> usize {
-        if self.media == "application/json" {
-            self.bytes.len()
-        } else {
-            self.bytes.len().div_ceil(3) * 4
+    /// Count the encoded bytes before admitting the result to the MCP channel.
+    pub(super) fn encoded_len(&self) -> u64 {
+        match &self.payload {
+            kept_cli::Payload::Summary(_) => self.length,
+            #[cfg(feature = "evidence-zip")]
+            kept_cli::Payload::Archive { .. } => self.length.div_ceil(3) * 4,
         }
     }
-    /// The content item: an embedded resource, its text for the summary, its base64 for the record.
-    pub(super) fn item(&self) -> Value {
+
+    /// Encode only admitted replies. All but the last chunk end on a base64 group boundary.
+    pub(super) fn item(&self) -> Result<Value> {
         let uri = format!("regen:evidence/{}", self.name);
-        if self.media == "application/json" {
-            json!({"type":"resource","resource":{"uri":uri,"mimeType":self.media,"text":String::from_utf8_lossy(&self.bytes)}})
-        } else {
-            json!({"type":"resource","resource":{"uri":uri,"mimeType":self.media,"blob":encode64(&self.bytes)}})
-        }
+        let resource = match &self.payload {
+            kept_cli::Payload::Summary(bytes) => {
+                json!({"uri":uri,"mimeType":self.media,"text":String::from_utf8_lossy(bytes)})
+            }
+            #[cfg(feature = "evidence-zip")]
+            kept_cli::Payload::Archive { file, .. } => {
+                use std::io::Read;
+                let mut file = file;
+                let mut blob = String::new();
+                let mut remaining = self.length;
+                let mut buffer = [0; 3 * 4096];
+                while remaining > 0 {
+                    let count = usize::try_from(remaining)
+                        .unwrap_or(usize::MAX)
+                        .min(buffer.len());
+                    let (chunk, _) = buffer.split_at_mut(count);
+                    file.read_exact(chunk).map_err(|error| {
+                        Error::new(
+                            Disposition::ProtocolError,
+                            "run_record_io",
+                            format!(
+                                "reading the staged record: {error}; check the temporary directory"
+                            ),
+                        )
+                    })?;
+                    blob.push_str(&encode64(chunk));
+                    remaining -= count as u64;
+                }
+                json!({"uri":uri,"mimeType":self.media,"blob":blob})
+            }
+        };
+        Ok(json!({"type":"resource","resource":resource}))
     }
 }
 /// `REGEN_EVIDENCE` as the server found it when it started; read once.
@@ -422,6 +443,29 @@ pub(super) struct Call<'a> {
     /// The companion a conversion returns beside its result.
     pub(super) attachment: Option<Attachment>,
 }
+fn supplied_limit(limits: &Limits, observed: u64, maximum: u64, exact: bool) -> Error {
+    let budget = if maximum == limits.control_bytes {
+        "control_bytes"
+    } else if maximum == limits.input_resource_bytes {
+        "input_resource_bytes"
+    } else if maximum == limits.stream_bytes {
+        "stream_bytes"
+    } else {
+        "memory_bytes"
+    };
+    let mut error = regen_formats::source::Refusal {
+        limit: budget,
+        what: "supplied artifact",
+        observed,
+        allowed: maximum,
+        quantity: regen_core::Quantity::Bytes,
+        exact,
+    }
+    .record();
+    format_cli::capacity_hint(&mut error, limits, false);
+    error
+}
+
 impl Served for Call<'_> {
     fn capture(&self, name: &str, maximum: u64) -> Result<Vec<u8>> {
         let bytes = self
@@ -429,7 +473,12 @@ impl Served for Call<'_> {
             .get(name)
             .ok_or_else(|| Error::missing("the call supplied no such artifact"))?;
         if bytes.len() as u64 > maximum {
-            return Err(Error::limit("supplied artifact"));
+            return Err(supplied_limit(
+                self.limits,
+                bytes.len() as u64,
+                maximum,
+                true,
+            ));
         }
         Ok(bytes.clone())
     }
@@ -545,7 +594,10 @@ impl<'a> Call<'a> {
             return Err(Refused::new(
                 "artifact_count",
                 Disposition::LimitExceeded,
-                "a call supplies at most 256 artifacts",
+                format!(
+                    "Limit artifacts: {} supplied, {MAX_ARTIFACTS} allowed. Split the call or use the CLI.",
+                    self.artifacts
+                ),
             ));
         }
         let encoding = || {
@@ -555,11 +607,13 @@ impl<'a> Call<'a> {
                 "an artifact is exactly one of content and content_base64, canonical RFC 4648 with padding",
             )
         };
-        let limit = || {
+        let limit = |observed: usize| {
             Refused::new(
                 "artifact_limit",
                 Disposition::LimitExceeded,
-                "a supplied artifact holds at most 4 MiB",
+                format!(
+                    "Limit artifact_bytes: at least {observed} bytes supplied, {MAX_ARTIFACT} bytes allowed (4 MiB). Use the CLI."
+                ),
             )
         };
         #[cfg(feature = "reqif")]
@@ -576,16 +630,24 @@ impl<'a> Call<'a> {
             text(artifact, "file"),
         ) {
             (Some(content), None, None) if content.len() as u64 > maximum => {
-                return Err(Error::limit("supplied artifact").into());
+                return Err(
+                    supplied_limit(self.limits, content.len() as u64, maximum, true).into(),
+                );
             }
             (Some(content), None, None) => (name.to_owned(), content.as_bytes().to_vec()),
             (None, Some(encoded), None) if encoded.len() > MAX_ARTIFACT.div_ceil(3) * 4 => {
-                return Err(limit());
+                return Err(limit(encoded.len() / 4 * 3 - 2));
             }
             (None, Some(encoded), None)
                 if encoded.len() as u64 / 4 * 3 > maximum.saturating_add(2) =>
             {
-                return Err(Error::limit("supplied artifact").into());
+                return Err(supplied_limit(
+                    self.limits,
+                    encoded.len() as u64 / 4 * 3 - 2,
+                    maximum,
+                    false,
+                )
+                .into());
             }
             (None, Some(encoded), None) => (name.to_owned(), base64(encoded).ok_or_else(encoding)?),
             // A file is read under the root with the limits of the commands, and named as the commands name it.
@@ -612,10 +674,10 @@ impl<'a> Call<'a> {
             _ => return Err(encoding()),
         };
         if bytes.len() > MAX_ARTIFACT && artifact.get("file").is_none() {
-            return Err(limit());
+            return Err(limit(bytes.len()));
         }
         if bytes.len() as u64 > maximum {
-            return Err(Error::limit("supplied artifact").into());
+            return Err(supplied_limit(self.limits, bytes.len() as u64, maximum, true).into());
         }
         if !packed && text(artifact, "sha256").is_some_and(|stated| stated != sha256(&bytes)) {
             return Err(Refused::new(
@@ -660,15 +722,20 @@ impl<'a> Call<'a> {
     }
     /// Run the command these words spell, on the artifacts of the call.
     fn command(&self, words: Vec<String>) -> Result<(Value, u8)> {
-        measure_cli::serve(&Args::parse(words)?, self.limits, Some(self))
+        measure_cli::serve(&Args::parse(words)?, self.limits, Some(self)).map_err(|mut error| {
+            if error
+                .refusal
+                .as_ref()
+                .is_some_and(|r| r.what == error.message)
+            {
+                format_cli::capacity_hint(&mut error, self.limits, false);
+            }
+            error
+        })
     }
     /// Move the companion the command built to the call's attachment.
     fn attach(&mut self) {
-        self.attachment = self.companion.take().map(|kept| Attachment {
-            name: kept.name,
-            media: kept.media,
-            bytes: kept.bytes,
-        });
+        self.attachment = self.companion.take();
     }
     fn kept(&self, name: &str) -> std::result::Result<Vec<u8>, Refused> {
         let mut kept = self.kept.borrow_mut();
@@ -988,7 +1055,8 @@ pub(super) fn cases(arguments: &Value, call: &mut Call<'_>) -> Outcome {
     if set(arguments, "inverse") {
         words.push("--inverse".to_owned());
     }
-    call.command(words)
+    let (_, code) = call
+        .command(words)
         .map_err(|error| refused(error, arguments))?;
     call.attach();
     let set = call.kept("regen-metrics-set.json")?;
@@ -998,7 +1066,7 @@ pub(super) fn cases(arguments: &Value, call: &mut Call<'_>) -> Outcome {
     })
     .ok()
     .ok_or_else(internal)?;
-    Ok((reply, 0))
+    Ok((reply, code))
 }
 /// The set and every measured member's result, as `regen measure --cases` delivers them: `regen.mcp-measure-set/1`
 /// with the set and, in the set's order, each member with a record and that record byte for byte. What the tool
@@ -1079,6 +1147,7 @@ fn chain(
         .and_then(Value::as_u64)
         .map_or(trace::DEFAULT_MAX_ELEMENTS, |maximum| maximum as usize);
     let level = level(text(arguments, "evidence"))?;
+    format_cli::preflight::temporary(&level, stated(arguments))?;
     let mut words = words("measure", arguments, &[("--capacity", "capacity")]);
     for (flag, name, member) in RESOURCES {
         if let Some(served) = call.take(name, arguments.get(member))? {
@@ -1219,7 +1288,7 @@ fn chain(
             None => measure::conversion_in(subject, None, &context, limits, cancel),
         }
         .map_err(|mut error| {
-            format_cli::population_hint(&mut error, limits, regen_formats::source::take_refusal());
+            format_cli::capacity_hint(&mut error, limits, false);
             error
         })?;
         if index == 0 {
@@ -1239,13 +1308,14 @@ fn chain(
         layers,
         measured,
     )?;
-    let record = measure_cli::product::trace(&trace::reduce(
-        &complete,
-        maximum,
-        trace::DEFAULT_PER_STRATUM,
-    )?)?;
+    let record = measure_cli::product::trace(
+        &trace::reduce(&complete, maximum, trace::DEFAULT_PER_STRATUM).map_err(|mut error| {
+            format_cli::capacity_hint(&mut error, limits, false);
+            error
+        })?,
+    )?;
     if record.len() > 4 << 20 {
-        return Err(Error::limit("the element trace exceeds 4 MiB; lower max_elements").into());
+        return Err(format_cli::trace_size_error(record.len(), limits).into());
     }
     // The chain's record: the trace in bare `main`, each step that ran in its own layer.
     let mut recorded = kept_cli::Recorded {
@@ -1312,18 +1382,16 @@ fn chain(
     });
     let companion = producer.companion(&level, &recorded, limits)?;
     drop(recorded);
-    call.attachment = companion.map(|kept| Attachment {
-        name: kept.name,
-        media: kept.media,
-        bytes: kept.bytes,
-    });
+    call.attachment = companion;
     Ok(record)
 }
-fn inline_conversion_limit() -> Refused {
+fn inline_conversion_limit(observed: usize) -> Refused {
     Refused::new(
         "inline_limit",
         Disposition::LimitExceeded,
-        "the output exceeds 64 KiB and is not returned inline; the command installs it",
+        format!(
+            "Limit inline_bytes: at least {observed} bytes needed, {MAX_INLINE} bytes allowed (64 KiB). Use the CLI to install the output."
+        ),
     )
 }
 
@@ -1331,14 +1399,14 @@ fn inline_conversion_limit() -> Refused {
 #[derive(Default)]
 struct InlineConversion {
     bytes: Vec<u8>,
-    overflowed: bool,
+    overflowed: Option<usize>,
 }
 
 #[cfg(feature = "jsonl")]
 impl Write for InlineConversion {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         if bytes.len() > MAX_INLINE - self.bytes.len() {
-            self.overflowed = true;
+            self.overflowed = Some(self.bytes.len().saturating_add(bytes.len()));
             return Err(io::Error::other(
                 "conversion exceeds the inline output limit",
             ));
@@ -1402,7 +1470,7 @@ fn convert_chain(
             document: failure.document,
         })?;
     if product.bytes.len() > MAX_INLINE {
-        return Err(inline_conversion_limit());
+        return Err(inline_conversion_limit(product.bytes.len()));
     }
     let (from, to) = chain.endpoints();
     let digest = sha256(&product.bytes);
@@ -1465,6 +1533,7 @@ pub(super) fn convert(arguments: &Value, call: &mut Call<'_>) -> Outcome {
         }
         let plan = conversion_chain::select(source, target, text(arguments, "conversion"), via)?;
         let level = conversion_chain::level(via, level(text(arguments, "evidence")))?;
+        format_cli::preflight::temporary(&level, stated(arguments))?;
         let route = match plan {
             conversion_chain::Plan::Direct(route) => route,
             conversion_chain::Plan::Via(chain) => {
@@ -1511,8 +1580,6 @@ pub(super) fn convert(arguments: &Value, call: &mut Call<'_>) -> Outcome {
                 },
                 ..context
             };
-            let _ = regen_formats::source::take_refusal();
-            let _ = regen_formats::source::take_refused_admission();
             let refuse = |error| {
                 let (cause, document) = format_cli::plain::refusal(error, limits, None);
                 Refused {
@@ -1538,8 +1605,8 @@ pub(super) fn convert(arguments: &Value, call: &mut Call<'_>) -> Outcome {
                 let mut output = InlineConversion::default();
                 let converted =
                     route.convert(input.as_slice(), &mut output, true, limits, call.cancel);
-                if output.overflowed {
-                    return Err(inline_conversion_limit());
+                if let Some(observed) = output.overflowed {
+                    return Err(inline_conversion_limit(observed));
                 }
                 converted.map_err(refuse)?;
                 output.bytes
@@ -1582,12 +1649,12 @@ pub(super) fn convert(arguments: &Value, call: &mut Call<'_>) -> Outcome {
             (result, converted.companion)
         };
         if result.len() > MAX_INLINE {
-            return Err(inline_conversion_limit());
+            return Err(inline_conversion_limit(result.len()));
         }
         let output = inline_output(target, &result, &sha256(&result));
         let evidence = match &companion {
             Some(kept) => json!({"level":level.name,"origin":level.origin.as_str(),
-                "companion":{"id":kept.name,"media_type":kept.media,"bytes":kept.bytes.len(),"sha256":sha256(&kept.bytes)}}),
+                "companion":{"id":kept.name,"media_type":kept.media,"bytes":kept.length,"sha256":kept.digest}}),
             None => json!({"level":level.name,"origin":level.origin.as_str()}),
         };
         let head = json!({"format":CONVERSION_FORMAT,"conversion":mode,"from":from,"to":to,
@@ -1602,11 +1669,7 @@ pub(super) fn convert(arguments: &Value, call: &mut Call<'_>) -> Outcome {
             }
             (head, _) => head,
         };
-        call.attachment = companion.map(|kept| Attachment {
-            name: kept.name,
-            media: kept.media,
-            bytes: kept.bytes,
-        });
+        call.attachment = companion;
         encoded(&head)
     };
     run(call).map(|record| (record, 0)).map_err(|mut refused| {
@@ -1834,10 +1897,12 @@ fn frontend(args: &Args, run: fn(&Args) -> Result<(CliOutput, u8)>) -> Result<(C
                 if report["transformation"] == "not_accepted" {
                     return Ok(advised(report, code));
                 }
-                if code != 0 {
-                    return Ok((CliOutput::Json(report), code));
+                // A failed case-set expectation still installs the products behind the requested view.
+                if code == 0 || (code == 4 && plain.values.contains_key("--cases")) {
+                    Ok((CliOutput::Raw(prepared), code))
+                } else {
+                    Ok((CliOutput::Json(report), code))
                 }
-                Ok((CliOutput::Raw(prepared), code))
             }
             _ => Ok(match run(&plain)? {
                 installation @ (CliOutput::Json(_), 8) => installation,
@@ -1850,7 +1915,14 @@ fn frontend(args: &Args, run: fn(&Args) -> Result<(CliOutput, u8)>) -> Result<(C
             }),
         }
     };
-    attempt().or_else(|error| {
+    attempt().or_else(|mut error| {
+        if error
+            .refusal
+            .as_ref()
+            .is_some_and(|r| r.what == error.message)
+        {
+            format_cli::capacity_hint(&mut error, &format_cli::capacity_limits(args)?, false);
+        }
         if !args.json {
             return Err(error);
         }
@@ -1933,9 +2005,16 @@ mod tests {
                 assert_eq!(measure::passes() - before, 1);
                 assert!(producer.get().is_none());
                 assert_eq!(call.attachment.is_some(), level == "summary");
-                if let Some(summary) = call.attachment {
-                    assert!(summary.bytes.len() <= 4096);
-                    regen_core::evidence::Summary::operation(&summary.bytes)?;
+                match call.attachment.map(|summary| summary.payload) {
+                    Some(kept_cli::Payload::Summary(bytes)) => {
+                        assert!(bytes.len() <= 4096);
+                        regen_core::evidence::Summary::operation(&bytes)?;
+                    }
+                    #[cfg(feature = "evidence-zip")]
+                    Some(kept_cli::Payload::Archive { .. }) => {
+                        return Err(Error::missing("expected a summary"));
+                    }
+                    None => (),
                 }
             }
         }
@@ -2001,6 +2080,31 @@ mod tests {
             Some(&json!("JSON depth"))
         );
         assert_eq!(refused.code, 5);
+        for level in ["none", "summary", "complete"] {
+            if level == "complete" && !cfg!(feature = "evidence-zip") {
+                continue;
+            }
+            let mut args = args.clone();
+            args.as_object_mut()
+                .ok_or_else(|| Error::missing("conversion arguments"))?
+                .insert("evidence".into(), json!(level));
+            let failure = convert(
+                &args,
+                &mut Call::new(None, &producer, &limits, &NeverCancel),
+            )
+            .err()
+            .ok_or_else(|| Error::missing("expected a depth refusal"))?;
+            let message = failure
+                .document
+                .pointer("/diagnostics/0/message")
+                .ok_or_else(|| Error::missing("depth diagnostic"))?;
+            assert!(
+                message.as_str().is_some_and(|m| m.contains("Limit depth")
+                    && m.contains("64 levels allowed")
+                    && m.contains("reduce the nesting")),
+                "{level}: {message}"
+            );
+        }
         assert_eq!(refused.document.get("host_validation"), Some(&Value::Null));
         Ok(())
     }

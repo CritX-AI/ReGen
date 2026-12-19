@@ -8,7 +8,7 @@ Use `regen-site-images` to generate JPEG or PNG variants at the widths a site re
 
 ## Build the helper
 
-Build the helper from a ReGen checkout. The CLI never links the helper or its codec forks. The optional `diagram-png` feature uses the `png` crate to render diagrams independently. The helper is not published as a registry crate.
+Build the helper from a ReGen checkout. The CLI never links the helper or its codec forks; its default `diagram-png` feature uses the `png` crate to render diagrams independently. The helper is not published as a registry crate.
 
 ```sh
 cargo build --locked --release -p regen-site-images

@@ -889,9 +889,9 @@ fn the_contracts_hold_their_fixtures() {
         )
     );
     for broken in [
-        r#"{"format":"regen.rule-trace/1","table_sha256":"00","supplied_by":"x","claims":[]}"#,
-        r#"{"format":"regen.rule-trace/2","table_sha256":"0000000000000000000000000000000000000000000000000000000000000000","supplied_by":"x","claims":[]}"#,
-        r#"{"format":"regen.rule-trace/1","table_sha256":"0000000000000000000000000000000000000000000000000000000000000000","supplied_by":"x","claims":[{"address":"","role":"value","rule":0,"why":"x"}]}"#,
+        r#"{"format":"regen.rule-trace/2","table_sha256":"00","supplied_by":"x","claims":[]}"#,
+        r#"{"format":"regen.rule-trace/3","table_sha256":"0000000000000000000000000000000000000000000000000000000000000000","supplied_by":"x","claims":[]}"#,
+        r#"{"format":"regen.rule-trace/2","table_sha256":"0000000000000000000000000000000000000000000000000000000000000000","supplied_by":"x","claims":[{"address":"","role":"value","rule":0,"why":"x"}]}"#,
     ] {
         assert_eq!(
             RuleTrace::parse(broken.as_bytes())

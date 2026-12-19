@@ -871,10 +871,10 @@ fn pair_mode_gives_the_links_of_run_mode_on_the_same_bytes() {
 }
 #[cfg(feature = "toml")]
 #[test]
-fn cases_are_a_frozen_population_and_refusals_are_counted_outcomes() {
+fn cases_are_a_frozen_population_and_refusals_are_counted_outcomes() -> serde_json::Result<()> {
     let (directory, expected) = (Directory::new(), fixture("example.cases.metrics-set.json"));
     directory.landing();
-    directory.write("cases.json", br#"{"format":"regen.measure-cases/1","title":"JSON to TOML: one accepted input, one refused","cases":[
+    directory.write("cases.json", br#"{"format":"regen.measure-cases/2","title":"JSON to TOML: one accepted input, one refused","cases":[
         {"id":"convert","label":"Convert","input":"format/result.json","expect":{"outcome":"completed"}},
         {"id":"refuse-null","label":"Refuse null","input":"null.json","expect":{"outcome":"refused","code":"json_toml_null"}}]}"#);
     let population = expected["population"]["manifest_sha256"].as_str().unwrap();
@@ -896,6 +896,7 @@ fn cases_are_a_frozen_population_and_refusals_are_counted_outcomes() {
             "--json",
         ],
     ));
+    assert_eq!(report.get("expectations_held"), Some(&json!(true)));
     assert_eq!(report["population"], expected["population"]);
     assert_eq!(
         directory.files("set"),
@@ -1087,10 +1088,10 @@ fn cases_are_a_frozen_population_and_refusals_are_counted_outcomes() {
     );
     assert!(!directory.exists("other"));
     // A missing input stays in the denominator; a held case runs and is counted as held.
-    directory.write("more.json", br#"{"format":"regen.measure-cases/1","title":"Missing and held","cases":[
+    directory.write("more.json", br#"{"format":"regen.measure-cases/2","title":"Missing and held","cases":[
         {"id":"present","input":"format/result.json","expect":{"outcome":"completed"}},{"id":"gone","input":"absent.json","expect":{"outcome":"completed"}},
         {"id":"held","input":"null.json","hold":"expectation under review"}]}"#);
-    success(directory.run(
+    let failed = directory.run(
         "measure",
         &[
             "--from",
@@ -1103,7 +1104,29 @@ fn cases_are_a_frozen_population_and_refusals_are_counted_outcomes() {
             "more",
             "--json",
         ],
-    ));
+    );
+    assert_eq!(failed.status.code(), Some(4));
+    let receipt: Value = serde_json::from_slice(&failed.stdout)?;
+    assert_eq!(receipt.get("expectations_held"), Some(&json!(false)));
+    assert!(directory.exists("more/members/present.metrics.json"));
+    directory.write("wrong.json",br#"{"format":"regen.measure-cases/2","title":"Wrong code","cases":[{"id":"wrong","input":"null.json","expect":{"outcome":"refused","code":"wrong_code"}}]}"#);
+    let wrong = directory.run(
+        "measure",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "toml",
+            "--cases",
+            "wrong.json",
+            "--output",
+            "wrong",
+            "--json",
+        ],
+    );
+    assert_eq!(wrong.status.code(), Some(4));
+    assert!(directory.exists("wrong/regen-metrics-set.json"));
+    assert!(directory.exists("wrong/members/wrong.metrics.json"));
     let more = directory.json("more/regen-metrics-set.json");
     holds(&more);
     assert_eq!(
@@ -1131,9 +1154,9 @@ fn cases_are_a_frozen_population_and_refusals_are_counted_outcomes() {
         ((1, 3), (1, 2))
     );
     // Closed manifests: duplicate ids, unknown members and oversize sets are refused.
-    for (name, text) in [("twice.json", r#"{"format":"regen.measure-cases/1","title":"t","cases":[{"id":"a","input":"null.json"},{"id":"a","input":"null.json"}]}"#.to_owned()),
-        ("extra.json", r#"{"format":"regen.measure-cases/1","title":"t","cases":[{"id":"a","input":"null.json","command":"sh"}]}"#.to_owned()),
-        ("many.json", format!(r#"{{"format":"regen.measure-cases/1","title":"t","cases":[{}]}}"#, (0..257).map(|index| format!(r#"{{"id":"c{index}","input":"null.json"}}"#)).collect::<Vec<_>>().join(",")))] {
+    for (name, text) in [("twice.json", r#"{"format":"regen.measure-cases/2","title":"t","cases":[{"id":"a","input":"null.json"},{"id":"a","input":"null.json"}]}"#.to_owned()),
+        ("extra.json", r#"{"format":"regen.measure-cases/2","title":"t","cases":[{"id":"a","input":"null.json","command":"sh"}]}"#.to_owned()),
+        ("many.json", format!(r#"{{"format":"regen.measure-cases/2","title":"t","cases":[{}]}}"#, (0..257).map(|index| format!(r#"{{"id":"c{index}","input":"null.json"}}"#)).collect::<Vec<_>>().join(",")))] {
         directory.write(name, text.as_bytes());
         failure(directory.run("measure", &["--from", "json", "--to", "toml", "--cases", name, "--output", "other", "--json"]), 2, "measure_cases");
     }
@@ -1156,6 +1179,7 @@ fn cases_are_a_frozen_population_and_refusals_are_counted_outcomes() {
         2,
         "usage",
     );
+    Ok(())
 }
 #[cfg(feature = "toml")]
 #[test]
@@ -1245,7 +1269,7 @@ fn a_reference_adds_agreement_and_is_never_the_candidate() {
             .contains(&json!("reference_origin_not_stated"))
     );
     // In a set: references regenerated from the output on every case, with no origin, are flagged; one differing reference lifts the flag.
-    directory.write("copied.json", br#"{"format":"regen.measure-cases/1","title":"References","cases":[{"id":"one","input":"format/result.json","reference":"convert/result.toml"}]}"#);
+    directory.write("copied.json", br#"{"format":"regen.measure-cases/2","title":"References","cases":[{"id":"one","input":"format/result.json","reference":"convert/result.toml"}]}"#);
     success(directory.run(
         "measure",
         &[
@@ -1275,7 +1299,7 @@ fn a_reference_adds_agreement_and_is_never_the_candidate() {
         ),
         (Some("not_stated"), Some(1))
     );
-    directory.write("stated.json", br#"{"format":"regen.measure-cases/1","title":"References","reference_origin":"candidate","cases":[{"id":"one","input":"format/result.json","reference":"convert/result.toml"}]}"#);
+    directory.write("stated.json", br#"{"format":"regen.measure-cases/2","title":"References","reference_origin":"candidate","cases":[{"id":"one","input":"format/result.json","reference":"convert/result.toml"}]}"#);
     failure(
         directory.run(
             "measure",
@@ -1931,7 +1955,7 @@ fn rules_and_model_print_what_this_build_declares() {
         failure(yaml_rules, 3, "format_feature");
     }
     failure(directory.run("rules", &["--from", "json"]), 2, "usage");
-    directory.write("open.json", br#"{"format":"regen.adapter-rules/1","id":"x","source":"a","target":"b","rules":[{"universe":"syntax","source":null,"when":"","effect":{"kind":"excluded"}}],"run":"sh"}"#);
+    directory.write("open.json", br#"{"format":"regen.adapter-rules/2","id":"x","source":"a","target":"b","rules":[{"universe":"syntax","source":null,"when":"","effect":{"kind":"excluded"}}],"run":"sh"}"#);
     failure(
         directory.run("rules", &["--check", "open.json"]),
         2,
@@ -1955,7 +1979,7 @@ fn rules_and_model_print_what_this_build_declares() {
             of_json
         ),
         (
-            Some("regen.format-model/1"),
+            Some("regen.format-model/2"),
             8,
             1 + regen_formats::data_conversions()
                 .filter(|(_, a, b)| (*a == Json || *b == Json) && a.available() && b.available())
@@ -1987,7 +2011,7 @@ fn toml_rules_and_model_match_the_checked_conversion() {
             entry["table"]["rules"].as_array().unwrap().len(),
             entry["conflicts"].as_array().unwrap().len()
         ),
-        (1, Some("regen.adapter-rules/1"), 16, 0)
+        (1, Some("regen.adapter-rules/2"), 16, 0)
     );
     assert_eq!(
         entry["sha256"],
@@ -2703,5 +2727,100 @@ fn markup_trace_binds_repeated_labels_to_their_own_tags() -> Result<(), Box<dyn 
     if cfg!(feature = "diagram") {
         assert!(directory.exists("measured/explore.html"));
     }
+    Ok(())
+}
+
+#[cfg(all(feature = "reqif", feature = "sysml"))]
+#[test]
+fn medical_verifications_keep_their_reqif_targets_in_sysml()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::collections::BTreeSet;
+
+    let dir = Directory::new();
+    for name in ["delivery.reqif", "mapping.json", "loss.json"] {
+        dir.write(
+            name,
+            &file(&format!(
+                "examples/transformations/inputs/requirements/projects/medical/{name}"
+            )),
+        );
+    }
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "reqif",
+            "--to",
+            "sysml",
+            "--input",
+            "delivery.reqif",
+            "--mapping",
+            "mapping.json",
+            "--loss",
+            "loss.json",
+            "--output",
+            "out",
+            "--json",
+        ],
+    ));
+
+    // Read the fixture's SOURCE and TARGET references, independently of relation identifiers
+    // and of ReGen's requirements readers. The mapping excludes the run's passed links.
+    let reqif = String::from_utf8(dir.read("delivery.reqif"))?;
+    let endpoint = regex::Regex::new(r"<SPEC-OBJECT-REF>([^<]+)</SPEC-OBJECT-REF>")?;
+    let mut expected = BTreeSet::new();
+    let (_, relations) = reqif
+        .split_once("<SPEC-RELATIONS>")
+        .ok_or("missing relations")?;
+    let (relations, _) = relations
+        .split_once("</SPEC-RELATIONS>")
+        .ok_or("unfinished relations")?;
+    for relation in relations.split("<SPEC-RELATION ").skip(1) {
+        let (body, _) = relation
+            .split_once("</SPEC-RELATION>")
+            .ok_or("unfinished relation")?;
+        if body.contains("<SPEC-RELATION-TYPE-REF>rt.passed</SPEC-RELATION-TYPE-REF>") {
+            continue;
+        }
+        assert!(body.contains("<SPEC-RELATION-TYPE-REF>rt.verifies</SPEC-RELATION-TYPE-REF>"));
+        let (source, target) = body.split_once("<TARGET>").ok_or("missing target")?;
+        let (_, [case]) = endpoint.captures(source).ok_or("missing case")?.extract();
+        let (_, [requirement]) = endpoint
+            .captures(target)
+            .ok_or("missing requirement")?
+            .extract();
+        assert!(expected.insert((case, requirement)));
+    }
+    assert_eq!(expected.len(), 13);
+
+    let model = String::from_utf8(dir.read("out/result.sysml"))?;
+    let verification = regex::Regex::new(
+        r"verification <'([^']+)'>\s*\{\s*objective\s*\{\s*verify 'RT-SRS'::'([^']+)';",
+    )?;
+    fn links<'a>(model: &'a str, verification: &regex::Regex) -> BTreeSet<(&'a str, &'a str)> {
+        let pairs = verification
+            .captures_iter(model)
+            .map(|captures| {
+                let (_, [case, requirement]) = captures.extract();
+                (case, requirement)
+            })
+            .collect::<BTreeSet<_>>();
+        assert_eq!(model.matches("verify ").count(), pairs.len());
+        pairs
+    }
+    assert_eq!(links(&model, &verification), expected);
+    assert_eq!(
+        model.as_bytes(),
+        file(
+            "examples/transformations/inputs/requirements/projects/medical/acquisition-gate.sysml"
+        )
+    );
+
+    // Exchange just the targets, keeping every case, requirement and link count.
+    let swapped = model
+        .replace("::'RT-SW-001'", "::'temp'")
+        .replace("::'RT-SW-002'", "::'RT-SW-001'")
+        .replace("::'temp'", "::'RT-SW-002'");
+    assert_ne!(links(&swapped, &verification), expected);
     Ok(())
 }

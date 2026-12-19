@@ -15,6 +15,8 @@ struct Selection {
     #[serde(default)]
     missing_links: MissingLinks,
     pages: Vec<Page>,
+    #[serde(default)]
+    groups: Vec<Group>,
     supplementary_roots: Vec<String>,
     excluded_components: Vec<String>,
     #[serde(default)]
@@ -167,6 +169,7 @@ pub(super) fn select(
     source.virtual_file("pages.json", encode(&selection.pages)?)?;
     let mut settings = GuideSettings::new(selection.title, selection.includes);
     settings.excluded_components = selection.excluded_components;
+    settings.groups = selection.groups;
     settings.use_components = selection.use_components;
     settings.minify = selection.minify;
     settings.asset_addresses = selection.asset_addresses;
@@ -310,7 +313,7 @@ fn showcase_sources(captured: &[Captured], root: &str, catalog: &[u8]) -> Result
                     documentation_showcase::CASE_RECORD
                         | "crates/regen-render/src/showcase/component.css"
                         | "crates/regen-render/src/showcase/component.js"
-                        | "examples/documentation/docs.css"
+                        | "libraries/regen-docs/docs.css"
                 ))
         {
             files.insert(path, &input.sha256);
@@ -474,7 +477,7 @@ impl Builder for GuideBuilder {
                 format!("docs-{}", sha256(name.as_bytes())),
                 SourceLocator {
                     root: resource.id().into(),
-                    path: format!("examples/documentation/{name}"),
+                    path: format!("libraries/regen-docs/templates/{name}"),
                 },
             )
         };
@@ -514,6 +517,13 @@ impl Builder for GuideBuilder {
                 locators.extend(landing);
             }
             locators.extend([template("page.html")]);
+            let skill = template("skill.html");
+            if captured
+                .iter()
+                .any(|file| file.binding.root == skill.1.root && file.binding.path == skill.1.path)
+            {
+                locators.extend([skill]);
+            }
             catalog.encode(
                 &CatalogRequest {
                     session_id: &self.session,

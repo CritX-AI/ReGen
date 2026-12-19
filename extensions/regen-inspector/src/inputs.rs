@@ -99,7 +99,10 @@ impl Inputs {
             let value = page
                 .pointer(pointer)
                 .ok_or(Refusal("Unbound normalized input pointer"))?;
-            if matches!(pointer, "/data/body" | "/data/studio_opening") {
+            if matches!(
+                pointer,
+                "/data/body" | "/data/map_opening" | "/data/studio_opening"
+            ) {
                 let offset =
                     |n| usize::try_from(n).map_err(|_large| Refusal("Invalid normalized offset"));
                 let span = bytes

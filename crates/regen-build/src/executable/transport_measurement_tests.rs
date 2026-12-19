@@ -102,7 +102,7 @@ fn with_session(f: impl FnOnce(&mut Session<'_, '_>)) {
                 comparator: None,
                 extractor: &operation,
                 expected_relation: None,
-                isolation: EvaluationPolicyIsolation::ConfinedProcess,
+                isolation: EvaluationPolicyIsolation::TrustedInProcess,
                 payload_disclosure_required: &disclosure,
             };
             let resources = ResourceSet {

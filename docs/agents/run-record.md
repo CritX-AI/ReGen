@@ -3,7 +3,7 @@
 
 Choose `summary` to compare counts and digests, or `complete` to inspect individual decisions later. The default, `none`, keeps the requested artifact alone. See [Evidence and authority](evidence.md) for the scope of a transformation claim.
 
-ReGen 2.1.0 introduces these options and commands. Earlier versions refuse them.
+ReGen 2.1 introduces these options and commands; earlier versions refuse them.
 
 ## Names and levels
 
@@ -29,7 +29,7 @@ Choose a parent directory you control. `unpack` follows the parent path as named
 
 ## Summary
 
-[Summary schema](../../crates/regen-core/contracts/run-summary.schema.json): `regen.run-summary/1`. Writers emit RFC 8785 UTF-8. Readers also accept JSON whitespace and other field orders, without a BOM or duplicate fields. The entire document, including whitespace, is at most 4,096 bytes.
+[Summary schema](../../crates/regen-core/contracts/run-summary.schema.json) (`urn:regen:run-summary:2`): format conversions emit `regen.run-summary/2` with `lexical_grouping: {"active": bool, "threshold_bytes": 131072}` disclosing when inputs over 131,072 bytes group lexical trivia instead of enumerating each unit; other summaries use `regen.run-summary/1`. Writers emit RFC 8785 UTF-8; readers accept JSON whitespace and other field orders without a BOM or duplicate fields, up to 4,096 bytes.
 
 `regen_core::evidence::Summary::operation` reads the whole summary and returns its operation. `regen trace` uses the same reader before replacing a summary beside its output.
 
@@ -294,7 +294,7 @@ The archive, aggregate temporary spool and expanded total each have a separate m
 
 On overflow name the level, role, attempted size or count, limit and remedy (larger capacity if it fits, otherwise split the run). Leave previous output unchanged; do not trim witnesses or relax policy.
 
-The ZIP profile keeps those archive limits in 2.1. A site build also checks the aggregate encoded page reports and index before compression, and charges retained provenance separately. Its [versioned site capacity](../workload-size.md#size-a-site-build) sets the build's memory and file counts; a small ZIP on disk does not imply the complete build fits.
+The ZIP profile keeps those archive limits in 2.1. A site build also checks the aggregate encoded page reports and index before compression, and charges retained provenance separately. Its [versioned site capacity](workload-size.md#size-a-site-build) sets the build's memory and file counts; a small ZIP on disk does not imply the complete build fits.
 
 ### Expand compact rows within one stage
 
@@ -329,6 +329,6 @@ C01 wraps another frozen 2.0.0 observation with the same vocabulary, not a 2.1 e
 
 ## Exchange and claims
 
-ReGen defines `regen.run-summary/1`, `regen.run-evidence/1`, `regen.run/1` and `regen.project/2`; no shared record registry lists them. To pass a record to another program, send the file's exact bytes and name ReGen's reader for it; refer to the primary output through its `regen.outputs/1` inventory. Formats already registered, such as `regen.requirement-set/1`, are unchanged.
+ReGen defines `regen.run-summary/1`, `regen.run-summary/2`, `regen.run-evidence/1`, `regen.run/1`, and `regen.project/2`; no shared record registry lists them. To pass a record to another program, send the file's exact bytes and name ReGen's reader for it; refer to the primary output through its `regen.outputs/1` inventory. Formats already registered, such as `regen.requirement-set/1`, are unchanged.
 
 A successful ZIP integrity check establishes byte agreement, not a verified transformation. A transformation claim needs the named population, policy, checker, independence and actual results of that run. Nothing here establishes another application's interpretation, acceptance or authority to publish. A later replay is a different observation; it cannot supply missing history.

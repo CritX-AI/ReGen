@@ -5,7 +5,7 @@ To embed a converter, start with `regen-formats`. To run providers and install t
 
 ## Choose a crate
 
-Select a crate for its role, then open **Use** for a quickstart and examples. The diagram covers the CLI and nine libraries. The eleventh product [crate](glossary.md#crate), the optional [image provider](../providers/site-images/README.md), runs separately from `regen`.
+Select a crate for its role, then open **Use** for a quickstart and examples. The diagram covers the CLI and eight libraries. The tenth product [crate](glossary.md#crate), the optional [image provider](../providers/site-images/README.md), runs separately from `regen`.
 
 ```regen-diagram
 {
@@ -17,7 +17,7 @@ Select a crate for its role, then open **Use** for a quickstart and examples. Th
   "views": [
     {
       "id": "workspace",
-      "title": "The CLI and nine libraries",
+      "title": "The CLI and eight libraries",
       "description": "Arrows show selected dependencies. Dashed arrows require a feature. The separate image provider and test package are not shown.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"linked","label":"Command and providers","description":"The main CLI and provider crates."},{"id":"embed","label":"State and storage","description":"The site feature also links regen-state."},{"id":"ext","label":"Extensions","description":"The sql feature also links regen-db."}]},
       "size": "fit",
@@ -30,7 +30,7 @@ Select a crate for its role, then open **Use** for a quickstart and examples. Th
         {"id":"core","label":"regen-core","technical":"identities and contracts","group":"linked","child":"core","description":"Byte identities, frozen borrowed contracts, limits, the provider trait and the embedded schemas. Every crate depends on it."},
         {"id":"host","label":"regen-host","technical":"current-state storage","group":"embed","child":"host","description":"Expected-head transactions over a memory, file or SQLite store, with native authentication observations."},
         {"id":"state","label":"regen-state","technical":"pure state models","group":"embed","child":"state","description":"A pure reducer, validator and projector with one model source for native code and WebAssembly."},
-        {"id":"extensions","label":"Two extensions","technical":"assets, db","group":"ext","child":"extensions","description":"Embed regen-assets for asset providers or regen-db for snapshots and SQL dumps. The CLI uses regen-db with sql."}
+        {"id":"db","label":"regen-db","technical":"snapshots and SQL dumps","group":"ext","child":"db","description":"The CLI uses regen-db with sql."}
       ],
       "edges": [
         {"id":"cli-dev","from":"cli","to":"dev","relation":"dependency"},
@@ -58,7 +58,7 @@ Select a crate for its role, then open **Use** for a quickstart and examples. Th
         {"id":"cli-design","label":"Design","technical":"parse, compose, print","description":"Selects an operation and its inputs, then presents the result as text or structured data. The same tables name commands, help text and MCP tools."},
         {"id":"cli-limits","label":"Limits","technical":"rebuild to add","description":"A missing feature stops the command with exit 3 and names the feature to add. Give each installing command a dedicated output directory."},
         {"id":"cli-use","label":"Use","technical":"start, small, large","description":"How to start, and how the crate serves a small and a large project."},
-        {"id":"cli-quick","label":"Quickstart","technical":"cargo install --locked regen-cli","description":"Run cargo install --locked regen-cli to use the tested dependency versions, then regen --help. The default build includes sites, reports and regen mcp; the requirements formats are opt-in."},
+        {"id":"cli-quick","label":"Quickstart","technical":"cargo install --locked regen-cli","description":"Run cargo install --locked regen-cli to use the tested dependency versions, then regen --help. The 2.1.1 default build includes all format profiles, requirements adapters, graphs, diagrams, sites, reports, and regen mcp."},
         {"id":"cli-small","label":"In a small project","technical":"one command","description":"Run regen convert or regen run from a shell or a Makefile; nothing else to install."},
         {"id":"cli-large","label":"In a large project","technical":"pinned binary per pipeline","description":"Pin one build per pipeline and record its regen capabilities digest; give agents the same build through regen mcp and the skills."}
       ],
@@ -255,45 +255,6 @@ Select a crate for its role, then open **Use** for a quickstart and examples. Th
       ]
     },
     {
-      "id": "extensions",
-      "title": "Two extension crates",
-      "description": "Both depend on regen-core. The CLI links regen-db when you enable sql.",
-      "layout": {"kind":"architecture","direction":"down","groups":[{"id":"ext","label":"Extensions"}]},
-      "size": "fit",
-      "nodes": [
-        {"id":"assets","label":"regen-assets","technical":"CSS, JavaScript, Sass","group":"ext","child":"assets","description":"Asset providers: opaque copy, and CSS, JavaScript and Sass transforms through engines you supply."},
-        {"id":"db","label":"regen-db","technical":"snapshots and SQL dumps","group":"ext","child":"db","description":"Reads and writes typed snapshots and supported SQL dumps, and compares schemas and rows. It opens no database."}
-      ],
-      "edges": [
-      ]
-    },
-    {
-      "id": "assets",
-      "title": "regen-assets",
-      "description": "Purpose, design, limits; under Use a quickstart and use in small and large projects.",
-      "layout": {"kind":"tree","root":"assets","direction":"down"},
-      "size": "fit",
-      "nodes": [
-        {"id":"assets","label":"regen-assets","focal":true,"description":"Select a facet to read it; Use opens how to start and how it scales."},
-        {"id":"assets-purpose","label":"Purpose","technical":"assets as providers","description":"Copies assets byte for byte or transforms CSS, JavaScript and Sass as ordinary providers."},
-        {"id":"assets-design","label":"Design","technical":"engines you supply","description":"The copy route needs nothing; transforms run pinned esbuild and Dart Sass workers through the native feature."},
-        {"id":"assets-limits","label":"Limits","technical":"no downloads","description":"Installs and fetches no engine; you register the worker."},
-        {"id":"assets-use","label":"Use","technical":"start, small, large","description":"How to start, and how the crate serves a small and a large project."},
-        {"id":"assets-quick","label":"Quickstart","technical":"AssetProvider::new","description":"AssetProvider::new(descriptor, Language::Copy, None) and register it like any provider."},
-        {"id":"assets-small","label":"In a small project","technical":"copy assets","description":"Copy images and fonts into a site with their digests."},
-        {"id":"assets-large","label":"In a large project","technical":"pinned toolchains","description":"Transform styles and scripts with pinned engines and keep their source inventories."}
-      ],
-      "edges": [
-        {"id":"assets-purpose","from":"assets","to":"assets-purpose"},
-        {"id":"assets-design","from":"assets","to":"assets-design"},
-        {"id":"assets-limits","from":"assets","to":"assets-limits"},
-        {"id":"assets-use","from":"assets","to":"assets-use"},
-        {"id":"assets-use-quick","from":"assets-use","to":"assets-quick"},
-        {"id":"assets-use-small","from":"assets-use","to":"assets-small"},
-        {"id":"assets-use-large","from":"assets-use","to":"assets-large"}
-      ]
-    },
-    {
       "id": "db",
       "title": "regen-db",
       "description": "Purpose, design, limits; under Use a quickstart and use in small and large projects.",
@@ -327,11 +288,11 @@ The workspace also contains one test-only package, `regen-allocation-tests`. The
 
 ## Embed a library
 
-Each of the nine libraries is available as a registry dependency. Set `default-features = false` and name the features you need. For example, to convert between JSON and TOML:
+Each of the eight libraries is available as a registry dependency. Set `default-features = false` and name the features you need. For example, to convert between JSON and TOML:
 
 ```toml
 [dependencies]
-regen-formats = { version = "2.1.0", default-features = false, features = ["json", "toml"] }
+regen-formats = { version = "2.1.1", default-features = false, features = ["json", "toml"] }
 ```
 
 For a model that runs in the browser, see how the [Logo Studio example](../examples/logo-studio/README.md) uses `regen-state`. Build it locally and use its [`regen-logo-studio` skill](../examples/logo-studio/skills/regen-logo-studio/SKILL.md) to operate it.

@@ -33,7 +33,6 @@ pub(super) struct Declared<'a> {
     /// Whether the guide's records are rendered beside it.
     pub records: Records,
     pub regen_brand: bool,
-    pub diagram_studio: bool,
     pub pages: &'a [u8],
     /// Where pages load the machine-text face; it changes the rendered bytes.
     pub font_base: Option<&'a str>,
@@ -60,7 +59,6 @@ impl Declared<'_> {
                 "generation":self.generation.record(),
                 "evidence":self.records.name(),
                 "regen_brand":self.regen_brand,
-                "diagram_studio":self.diagram_studio,
                 "pages_sha256":sha256(self.pages),
                 "font_base":self.font_base,
                 "landing":landing,

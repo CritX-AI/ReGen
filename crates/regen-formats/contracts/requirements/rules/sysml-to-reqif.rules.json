@@ -1,5 +1,5 @@
 {
- "format": "regen.adapter-rules/1",
+ "format": "regen.adapter-rules/2",
  "id": "sysml-to-reqif",
  "source": "sysml20-textual-requirements",
  "target": "reqif12-xsd20110401-utf8",

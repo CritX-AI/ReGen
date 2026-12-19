@@ -99,7 +99,7 @@ A `claim_point` on `supported_by` or `in_context_of` carries an identifier of le
 
 - Supported-by ranks downward by longest path, so a Solution supporting two Goals is drawn once, below both. Arrangements keep the downward direction; narrow columns wrap a level.
 - Contextual elements share a row with the first element that names them, alternating right and left. The planner routes other `in_context_of` links to that row.
-- A challenging element without support of its own stands beside its target. If the target is a relation, the challenger stands beside its source element. The challenge line meets the midpoint of the relation's longest segment at a right angle, where a defeated relation carries its cross.
+- A challenging element without support of its own stands beside its target. If the target is a relation, the challenger stands beside its source element. The challenge line meets the midpoint of the relation's longest segment at a right angle; on a defeated relation, the defeat cross sits 14 px farther along that segment and clamps to the segment endpoint when the segment is at most 28 px long.
 - Relations are orthogonal and end on the drawn outline (circle, ellipse, slant, tab), not on the box around it.
 - Accessible name of an element: kind, identifier, label, then module, status and marks (`Defeated` among them) (`Solution Sn1: Layout test record. Status: Supported`).
 - Inspector: kind with status and marks, statement, description and evidence (path, SHA-256, kind). Under **Leads to** and **Comes from**, select a neighbor by its identifier and statement. The relation is named beside it. The page detail carries the same information in `data-rgd-statement`, `data-rgd-case-marks` (`data-rgd-status`) and `data-rgd-evidence`.
@@ -222,7 +222,7 @@ Import creates diagram `exchange` and view `diagram`. For graph and state exchan
 
 Each source or exported text is at most 1 MiB. Inputs have at most 4,096 lines of 4,096 bytes each, excluding line endings. Count at most nine nodes including boundaries, twelve edges and no more transitions than twice the node count. A node label has 1–80 Unicode scalar values and a supplied edge label has 1–14.
 
-Smaller caller budgets take precedence. The Rust API needs at least 65,536 workspace bytes and bounds each text by one thirty-second of `memory_bytes`. See [Tuning size limits](../workload-size.md). Malformed text yields `diagram_exchange`, unsupported constructs `diagram_exchange_unsupported`, and exhausted budgets `limit_exceeded`. Native validation retains its own codes.
+Smaller caller budgets take precedence. The Rust API needs at least 65,536 workspace bytes and bounds each text by one thirty-second of `memory_bytes`. See [Tuning size limits](workload-size.md). Malformed text yields `diagram_exchange`, unsupported constructs `diagram_exchange_unsupported`, and exhausted budgets `limit_exceeded`. Native validation retains its own codes.
 
 ### Decisions and terminators
 
@@ -363,18 +363,18 @@ Choose the current view's title in the top bar for **All views** and, from the t
 
 Only one menu or panel opens at a time. Pressing outside, selecting another control or moving focus out of the figure closes it without redirecting focus. Escape returns focus to its opener. In full screen, the first Escape closes an open menu or panel and the next exits. Firefox exits native full screen immediately and closes the panel too; in window-filling mode, the first Escape closes the panel.
 
-Controls normally measure 44 px. Below a frame width of 392 px, both bars keep their slots and order with 40 px icon targets, a 44 px title height and a 40 × 32 px minimap. Below 328 px, icon targets measure 36 px and the bottom bar omits the minimap. The same sizes apply to **Outline** and **Diagram** in an assurance case. Diagram Studio's preview uses the arrangement in the Studio guide.
+Controls normally measure 44 px. Below a frame width of 392 px, both bars keep their slots and order with 40 px icon targets, a 44 px title height and a 40 × 32 px minimap. Below 328 px, icon targets measure 36 px and the bottom bar omits the minimap. The same sizes apply to **Outline** and **Diagram** in an assurance case.
 
 ### Print and motion
 
 - Print: a diagram with only assurance-case views prints its full outline, including statements, statuses, evidence paths and full SHA-256 digests. Other diagrams print every drawing and its complete records.
-- Motion: a brief, interruptible outline cue marks the newly selected part or view; native geometry does not move. Reduced motion, or Studio's **Navigation motion** off, retains selection and path without animation. No autoplay.
+- Motion: a brief, interruptible outline cue marks the newly selected part or view; native geometry does not move. Reduced motion retains selection and path without animation. No autoplay.
 - Zoom preserves native world coordinates. Context descriptions remain selectable HTML.
 - Technical text: disclosed platform monospace fallback. Headings and prose: packaged CritX.AI faces.
 
 ## Palette mapping
 
-[Styling diagrams](../diagram-styling.md#set-the-appearance-and-colors) shows how to configure and [inspect a palette](../diagram-styling.md#read-the-colors). `regen diagram` and Diagram Studio use the same Triadic default. Choose **Color by** in the Studio and export a reusable configuration for `--config`. The browser runs the same Rust palette engine through WASM.
+[Styling diagrams](../diagram-styling.md#set-the-appearance-and-colors) shows how to configure and [inspect a palette](../diagram-styling.md#read-the-colors); `regen diagram` uses the Triadic default and reads an explicit palette from `--config`.
 
 Mapping sources:
 
@@ -402,30 +402,6 @@ Rules:
 - Computed clusters and layers are layout interpretations, not deployment evidence.
 
 Contracts: [`diagram-palette.schema.json`](../../crates/regen-render/contracts/diagram-palette.schema.json); [`diagram-palette.default.json`](../../crates/regen-render/contracts/diagram-palette.default.json); [`diagram-palette.numeric.json`](../../crates/regen-render/contracts/diagram-palette.numeric.json) (numeric policy: pins derivation, hashing, contrast and bounds); example [`palette-mappings.json`](../../examples/diagrams/palette-mappings.json) (metadata, all predicate families, precedence).
-
-## Studio
-
-**Diagram Studio** runs the same Rust renderer in the browser.
-
-Downloads:
-
-- Diagram source: exact admitted JSON for every view; reusable with `regen diagram`
-- Selected-view SVG: native image, with the current appearance and reading presentation
-- Selected-view static HTML: native document with complete source records
-- Palette config: native reusable configuration
-- Recoverable study: complete diagram and palette together, for explicit reimport
-
-Actions:
-
-- **Browse diagrams**: native light and dark preview cards for the fourteen diagram families in the Studio gallery and a palette-mapping example. **Open** a card to work with its source.
-- Replacing a changed diagram requires explicit confirmation; export first.
-- **Edit current view and selection**: the selected component's or relationship's text, the view size or a supported direction.
-- **Edit full diagram JSON**: topology, nested views, table columns, class members and other typed data.
-- **Apply** sends the complete source to Rust; refused input keeps the draft and last valid preview. **Restore** recovers the admitted source.
-- Pending source, field, rule or color drafts block exports until applied or restored.
-- Downloads never save back to the original file. Imports and edits stay in page memory until an explicit download; leaving or reloading can discard them.
-- Preview navigation and palette mappings are separate from source edits.
-- The workbench requires JavaScript and WebAssembly; card gallery, source downloads and prepared native preview stay readable without them.
 
 ## Embedding API
 
@@ -463,7 +439,7 @@ let fragment = regen_render::diagram::render_fragment(
 - `expanded`: an application host's canvas-height preference. Embedded readers retain their page footprint.
 - Resolution: native defaults, caller `defaults`, then caller `views[view_id]`. Omitted or null properties inherit. Unknown view ids are refused.
 - The initial unselected view still fits the container.
-- Reader controls override the resolved presentation for their view, independently of authored input and native color inspection. Reading never changes authored source, palette, revision, the captured context, Studio-authored state, exported source bytes, semantic metadata or native palette frames.
+- Reader controls override the resolved presentation for their view, independently of authored input and native color inspection. Reading never changes authored source, palette, revision, the captured context, exported source bytes, semantic metadata, or native palette frames.
 - Each fragment keeps the supplied context in an inert `data-rgv-context` template and the resolved options on each view.
 - Calling the explicit API: capture the context bytes in the owning adapter's configuration and resource identity.
 

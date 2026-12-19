@@ -278,9 +278,7 @@ impl Chain {
                 check_resources(from, to, context, &stage)?;
                 let produced =
                     crate::convert_plain(mode, from, to, &bytes, context, &stage, cancel, true)
-                        .inspect_err(|error| {
-                            source::bind_output(error, limit, allowed, available);
-                        })?;
+                        .map_err(|error| source::bind_output(error, limit, allowed, available))?;
                 // Also cover adapters that return a buffer directly (CSV).
                 let mut live = source::Budget::new(&stage, cancel, bytes.len() as u64)?;
                 live.charge_named(produced.capacity(), "retained chain output")?;
@@ -427,7 +425,7 @@ mod tests {
                 failure.inputs.last().map(|b| b.sha256.as_str()),
                 Some(regen_core::sha256(b"[1]\n").as_str())
             );
-            let refusal = source::take_refusal().ok_or("missing byte refusal")?;
+            let refusal = source::Refusal::of(&failure.error).ok_or("missing byte refusal")?;
             assert_eq!(refusal.limit, limit);
             assert_eq!(refusal.quantity, source::Quantity::Bytes);
             assert_eq!((refusal.observed, refusal.allowed), (allowed + 1, allowed));
@@ -460,7 +458,7 @@ mod tests {
                 .err()
                 .ok_or("accepted excess")?;
             assert_eq!(stop.step, step);
-            let r = source::take_refusal().ok_or("no refusal")?;
+            let r = source::Refusal::of(&stop.error).ok_or("no refusal")?;
             assert_eq!(r.what, stop.error.message);
             assert_eq!(r.quantity, source::Quantity::Bytes);
             Ok::<_, &'static str>((r.limit, r.observed, r.allowed, r.exact))

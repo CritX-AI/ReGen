@@ -39,8 +39,5 @@
     {"id": "missing-case", "features": ["diagram"], "arguments": ["gsn", "--input", "set.json", "--source", "system/case.json=system.json", "--output", "argument", "--json"],
      "scratch": "gsn", "exit": 4, "expect": {"/disposition": "dependency_incomplete"}, "writes": ["argument/trace.json"]}
   ],
-  "not_run": {
-    "Assemble Diagram Studio": "assembly needs a prepared native and WASM model bundle from the matching checkout",
-    "regen.serve": "inspection requires the assembled application and serves its inventory on loopback until stopped"
-  }
+  "not_run": {}
 }

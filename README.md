@@ -5,18 +5,16 @@
 ![ReGen](assets/brand/regen-v3-rendezvous.svg#gh-dark-mode-only)
 ![ReGen](assets/brand/regen-v3-rendezvous-light.svg#gh-light-mode-only)
 
-[![GitHub release](https://img.shields.io/github/v/release/CritX-AI/ReGen?label=GitHub&style=flat-square)](https://github.com/CritX-AI/ReGen/releases/latest)
-[![crates.io release](https://img.shields.io/crates/v/regen-cli?label=crates.io&style=flat-square)](https://crates.io/crates/regen-cli)
-[![GHCR container image](https://img.shields.io/badge/GHCR-container-blue?logo=github&style=flat-square)](https://github.com/orgs/CritX-AI/packages/container/package/regen)
-[![CI status](https://img.shields.io/github/actions/workflow/status/CritX-AI/ReGen/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/CritX-AI/ReGen/actions/workflows/ci.yml)
+[**GitHub release**](https://github.com/CritX-AI/ReGen/releases/latest)
+[**crates.io release**](https://crates.io/crates/regen-cli)
+[**GHCR container image**](https://github.com/orgs/CritX-AI/packages/container/package/regen)
+[**CI status**](https://github.com/CritX-AI/ReGen/actions/workflows/ci.yml)
 
-Conversion of data between different formats may be one of the most boring functionalities in engineering workflows; yet any minor fault in this process can remain unnoticed and propagate for a long time, rotting away key files and wreaking havoc.
+Format conversion looks routine, yet a silent coercion or dropped field can corrupt engineering artifacts long before anyone notices.
 
-**ReGen provides dependable transformations between arbitrary document formats**, enabling traceability and coverage details up to extreme detail; supporting environments of any criticality and providing you with the means to inspect and store transformation details down to the level you require.
+**ReGen converts structured documents, markup, specifications, and diagrams offline with explicit refusal and per-element traceability.** When a target format cannot represent a value, ReGen stops at the offending byte offset and leaves earlier output intact; when you need an audit trail, it records counts, digests, dispositions, and source byte ranges at the level you select.
 
-ReGen 2.1 also exchanges diagrams, traces requirements from a specification into a model and builds sites and reports. Run it offline from the command line or use the [ReGen guide](https://regen.critx.ai/) to explore a worked example.
-
-Run the examples in a scratch directory or a fresh checkout. They overwrite `input.json` and replace entire output directories, including `out/`, `trip/`, `measured/` and `explored/`. Keep other files outside them.
+Use the command line offline or explore worked examples in the [ReGen guide](https://regen.critx.ai/). Run the examples below in a scratch directory or a fresh checkout: they overwrite `input.json` and replace `out/`, `trip/`, `measured/`, and `explored/` completely, so keep other files outside those directories.
 
 ```sh
 regen convert --from json --to toml --input input.json --output out
@@ -42,7 +40,7 @@ cargo build --locked --release -p regen-cli
 $env:Path = "$PWD\target\release;$env:Path"
 ```
 
-The default build converts JSON, YAML and TOML in either direction, and JSON Lines to and from a JSON array. To convert JSON Lines to YAML, add `--via json` to pass the array between steps. Use `--via auto` to let ReGen [choose a supported route](https://regen.critx.ai/guide/convert/). No route connects JSON Lines to TOML: TOML needs a table at the root.
+The 2.1.1 default build converts JSON, YAML, TOML, JSON Lines, CSV, CommonMark, HTML fragments, XML, XHTML, SQL dumps, ReqIF, Sphinx-Needs, and SysML v2 (text and API element arrays). Add `--via json` to connect formats through a JSON array, or `--via auto` to let ReGen [choose an advertised route](https://regen.critx.ai/guide/convert/); no route connects JSON Lines to TOML because TOML requires a table at the root.
 
 Convert a file, then check the way back. The examples assume `REGEN_EVIDENCE` is unset.
 
@@ -120,7 +118,7 @@ Open `explored/explore.html` offline. Choose **Element trace**, then **Find an e
 
 The intermediate representation (IR) determines what ReGen can check. A plain CSV conversion can stream rows into a JSON array. To check that each requirement names an existing parent, ReGen needs the IDs from the whole table. [Compare both conversions](https://regen.critx.ai/guide/intermediate-representations/#compare-two-conversions-of-the-same-table) or run `regen capabilities --select conversions --select chains` to see the routes in your build.
 
-To add CSV, run `cargo build --locked --release -p regen-cli --features csv` in the checkout, or `cargo install --locked regen-cli --features csv` for a registry install. If `target/release` comes first on `PATH`, rebuild there. Choose the [features](https://regen.critx.ai/guide/features/) you need:
+The default CLI includes the following [format features](https://regen.critx.ai/guide/features/).
 
 - `csv` converts [tables](https://regen.critx.ai/guide/formats/#csv-tables) to JSON Lines or a JSON array. An identifier such as `007` stays text.
 - `xml` converts an XML document to and from its JSON tree. `xhtml` includes [XML and XHTML](https://regen.critx.ai/guide/agent-formats/#xml-and-xhtml). `html-convert` converts CommonMark to HTML and representable fragments back. Review raw HTML and links; ReGen does not sanitize them.
@@ -130,13 +128,13 @@ For other formats, [add an adapter](https://regen.critx.ai/guide/adapters/).
 
 ## Draw and exchange diagrams
 
-Use `regen diagram` to [render a diagram](https://regen.critx.ai/guide/diagrams/) as interactive HTML, SVG or an editable TikZ or CeTZ figure. Add `diagram-png` for PNG. ReGen reads and writes [Mermaid and PlantUML subsets](https://regen.critx.ai/guide/diagrams/#support-matrix) for directed graphs, decision flows, flat state machines and class diagrams.
+Use `regen diagram` to [render a diagram](https://regen.critx.ai/guide/diagrams/) as interactive HTML, SVG, PNG or an editable TikZ or CeTZ figure. ReGen reads and writes [Mermaid and PlantUML subsets](https://regen.critx.ai/guide/diagrams/#support-matrix) for directed graphs, decision flows, flat state machines and class diagrams.
 
 For the guide’s `pipeline.mmd`, run `regen diagram --from mermaid --input pipeline.mmd --to plantuml --output uml`. Omit `--to plantuml` and use a separate output directory for the offline HTML view.
 
 ## Turn a specification into a model
 
-Add `--features reqif,rst,sysml-json` to the build or install command for ReqIF, Sphinx-Needs and SysML v2 text and API element arrays. Check the [requirements profiles and limits](https://regen.critx.ai/guide/agent-formats/#requirements-formats).
+The default build reads ReqIF, Sphinx-Needs and SysML v2 text and API element arrays. Check the [requirements profiles and limits](https://regen.critx.ai/guide/agent-formats/#requirements-formats).
 
 This example exports a Sphinx-Needs specification to ReqIF for a supplier, builds a SysML v2 model from the exchange file and traces the values through both steps:
 
@@ -169,7 +167,7 @@ Open the printed address beside your editor. Compare the two pages side by side:
 
 Change `data.heading` in `home.json`, save and reload. Only the home page changes. Press Enter to stop the preview. [Set the site address](https://regen.critx.ai/guide/site/#share-it), run `regen run --root my-site` again and share only `my-site/public/`.
 
-For a [one-file report](https://regen.critx.ai/guide/report/), use `--kind report` in a new directory. To [import test results](https://regen.critx.ai/guide/report-mapping/), use the default build for Clippy or SARIF and add `xml` for JUnit XML.
+For a [one-file report](https://regen.critx.ai/guide/report/), use `--kind report` in a new directory. To [import test results](https://regen.critx.ai/guide/report-mapping/), use the default build for Clippy, SARIF and JUnit XML.
 
 ### Open a source from the browser
 
@@ -222,7 +220,7 @@ Start at [Agents: what to read](https://regen.critx.ai/guide/agent/) for exact c
 
 Copy the directories you need from `skills/`: [convert](skills/regen-convert/SKILL.md), [diagrams](skills/regen-diagrams/SKILL.md), [documentation](skills/regen-documentation/SKILL.md), [transformation verification](skills/regen-transformation-verification/SKILL.md) and [adapter engineering](skills/regen-adapter-engineering/SKILL.md). The [Logo Studio example](examples/logo-studio/README.md) has its own [local skill](examples/logo-studio/skills/regen-logo-studio/SKILL.md).
 
-The workspace has eleven product packages and one test package. Eight libraries build with Rust 1.98.1 or later. `regen-assets`, `regen-cli` and the standalone image provider require Rust 1.100.0. The checkout pins Rust 1.100.1. See [Crates: purpose, design and use](https://regen.critx.ai/guide/crates/).
+The workspace contains ten product packages (nine publishable crates plus the standalone image helper) and one unpublished test package; nine publishable vendored forks sit outside the workspace, making 18 published crates in total. Eight libraries build with Rust 1.98.1 or later; `regen-cli` and `regen-site-images` require Rust 1.100.0, and the checkout pins Rust 1.100.1. See [Crates: purpose, design and use](https://regen.critx.ai/guide/crates/).
 
 ## Status and license
 

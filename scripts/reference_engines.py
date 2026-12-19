@@ -4,7 +4,7 @@
 
 Usage: python3 scripts/reference_engines.py list
        python3 scripts/reference_engines.py prepare [--engine NAME]... [--output DIRECTORY] [--offline]
-       python3 scripts/reference_engines.py run ENGINE INPUT --result FILE [--needs-config TOML] [--show NAME]...
+       python3 scripts/reference_engines.py run ENGINE INPUT --result FILE [--needs-config TOML | --needs-project CONFIG_OUT] [--show NAME]...
 
 A reference engine is another implementation of a format: Docutils, Sphinx with Sphinx-Needs, the strictdoc
 `reqif` parser, xmllint with the normative ReqIF schema, the SysML v2 Pilot Implementation. The repository keeps
@@ -31,6 +31,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -55,8 +56,26 @@ NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,199}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 KINDS = {"python", "host-tool", "java"}
-CONF = ('project = "reference"\nextensions = ["sphinx_needs"]\nneeds_from_toml = "ubproject.toml"\nroot_doc = "index"\n'
+CONF = ('project = "reference"\nextensions = ["sphinx_needs"]\nneeds_from_toml = {configuration!r}\nroot_doc = {document!r}\n'
         'exclude_patterns = []\nneeds_build_json = True\n')
+
+
+# Only a specimen rejection crosses the runner boundary as EX_DATAERR.
+SPECIMEN_REJECTED = 65
+REQIF_READER = """
+import runpy, sys
+script = sys.argv.pop(1)
+reader = runpy.run_path(script)
+try:
+    reader["main"]()
+except KeyError as error:
+    # A fragment can reference a type absent from the parser's object model.
+    frame = error.__traceback__.tb_next
+    if frame.tb_next or frame.tb_frame.f_code is not reader["main"].__code__:
+        raise
+    print("unresolved ReqIF reference:", error, file=sys.stderr)
+    sys.exit(65)
+"""
 
 
 class Refusal(Exception):
@@ -275,6 +294,59 @@ def scrub(text, *places):
     return text
 
 
+def stage_project(source, project, resources):
+    """Stage only pinned data members of one doc_test project. Never copy a Python file."""
+    tests = ROOT / "crates/regen-formats/tests"
+    importer = runpy.run_path(str(tests / "import_upstream_requirements.py"))
+    root = Path(os.environ.get("REGEN_UPSTREAM_DIR") or ROOT / ".regen-upstream").resolve()
+    prefix = "sphinx-needs/" + importer["DOC_TEST"]
+    require(source.is_relative_to(root / prefix), "not a materialized doc_test source")
+    name = source.relative_to(root / prefix).parts[0]
+    prefix += name + "/"
+    manifest = json.loads(resources["project-manifest"].read_bytes())
+    files = {}
+    for entry in manifest["files"]:
+        if entry["path"].startswith(prefix):
+            path = root / entry["path"]
+            require(path.stat().st_size == entry["bytes"] <= MAX_OUTPUT, "project member size differs")
+            data = path.read_bytes()
+            require(sha256(data) == entry["sha256"], "project member digest differs")
+            relative = entry["path"].removeprefix(prefix)
+            files[relative] = data
+            if relative.endswith((".rst", ".json", ".toml")):
+                target = project / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+    require(source.relative_to(root / prefix).as_posix() in files and source.suffix == ".rst", "not a pinned project source")
+    configuration = importer["project_configuration"](files)
+    require(configuration is not None, "no static project configuration")
+    filename, data, root_doc = configuration
+    expected = json.loads((tests / "sphinx_projects.json").read_bytes())
+    require(sha256(data) == expected[name], "static project configuration differs from its pin")
+    (project / filename).write_bytes(data)
+    with resources["needs-configuration"].open("xb") as stream:
+        stream.write(data)
+    return filename, root_doc
+
+
+# The pinned projects include live HTTP imports. Block them before DNS lookup.
+SPHINX_BUILD = """
+import sys
+def offline(event, args):
+    if event in {"socket.connect", "socket.getaddrinfo"}:
+        print("offline reference build refused network access", file=sys.stderr)
+        sys.exit(65)
+sys.addaudithook(offline)
+from sphinx.cmd.build import main
+from sphinx_needs.directives.needuml import NeedumlException
+try:
+    sys.exit(main(sys.argv[1:]))
+except NeedumlException as error:
+    print(error, file=sys.stderr)
+    sys.exit(65)
+"""
+
+
 def run_engine(engine, directory, source, resources, shown, work, export_elements=False, export_root=None):
     """Run one prepared engine; return (output bytes, exit code, messages). No network is offered to it."""
     name, environment = engine["engine"], clean_environment(work)
@@ -288,15 +360,19 @@ def run_engine(engine, directory, source, resources, shown, work, export_element
         require("needs-configuration" in resources, "sphinx-needs: --needs-config names the TOML that both this engine and the rst-needs profile read")
         project = work / "project"
         project.mkdir()
-        shutil.copyfile(source, project / "index.rst")
-        shutil.copyfile(resources["needs-configuration"], project / "ubproject.toml")
-        (project / "conf.py").write_text(CONF, encoding="utf-8")
-        command = [str(python), "-I", "-m", "sphinx", "-b", "needs", "-q", "-E", "-N", "-d", str(work / "doctrees"), str(project), str(work / "built")]
+        if "project-manifest" in resources:
+            filename, root_doc = stage_project(source, project, resources)
+        else:
+            shutil.copyfile(source, project / "index.rst")
+            shutil.copyfile(resources["needs-configuration"], project / "ubproject.toml")
+            filename, root_doc = "ubproject.toml", "index"
+        (project / "conf.py").write_text(CONF.format(configuration=filename, document=root_doc), encoding="utf-8")
+        command = [str(python), "-I", "-c", SPHINX_BUILD, "-b", "needs", "-q", "-E", "-N", "-d", str(work / "doctrees"), str(project), str(work / "built")]
         done = subprocess.run(command, cwd=work, env=environment, capture_output=True, timeout=900)
         built = work / "built" / "needs.json"
         return (built.read_bytes() if built.is_file() else b""), done.returncode, (done.stdout + done.stderr).decode("utf-8", "replace")
     if name == "reqif":
-        done = subprocess.run([str(python), "-I", str(ROOT / "crates/regen-formats/tests/engines/reqif_view.py"), str(source)], cwd=work, env=environment, capture_output=True, timeout=600)
+        done = subprocess.run([str(python), "-I", "-c", REQIF_READER, str(ROOT / "crates/regen-formats/tests/engines/reqif_view.py"), str(source)], cwd=work, env=environment, capture_output=True, timeout=600)
         return done.stdout, done.returncode, done.stderr.decode("utf-8", "replace")
     if name == "xmllint-reqif":
         environment["XML_CATALOG_FILES"] = str(directory / "catalog.xml")
@@ -360,6 +436,8 @@ def main(arguments=None, download=fetch):
     run.add_argument("engine")
     run.add_argument("input", type=Path)
     run.add_argument("--needs-config", type=Path, help="the Sphinx-Needs configuration (TOML with a [needs] table)")
+    run.add_argument("--needs-project", type=Path, metavar="CONFIG_OUT",
+                     help="build the pinned doc_test project containing INPUT and write the shared static TOML to CONFIG_OUT")
     run.add_argument("--show", action="append", default=[], metavar="NAME", help="sysml-v2-pilot: also list this element as the engine resolved it")
     run.add_argument("--result", type=Path, required=True, dest="result", metavar="FILE", help="the reference artifact to write; FILE.engine.json is written beside it")
     for command in (prepare, run):
@@ -407,6 +485,10 @@ def main(arguments=None, download=fetch):
         source = options.input.resolve(strict=True)
         require(source.is_file() and source.stat().st_size <= MAX_OUTPUT and not options.result.exists(), "the input is a bounded regular file and the result is a new file")
         resources = {"needs-configuration": options.needs_config.resolve(strict=True)} if options.needs_config else {}
+        if options.needs_project:
+            require(options.engine == "sphinx-needs" and not resources, "--needs-project replaces --needs-config for sphinx-needs")
+            resources = {"project-manifest": ROOT / "crates/regen-formats/tests/upstream-requirements/sphinx-needs/files.json",
+                         "needs-configuration": options.needs_project}
         with tempfile.TemporaryDirectory(prefix="regen-engine-") as temporary:
             data, code, messages = run_engine(engine, directory, source, resources, options.show, Path(temporary), options.export_elements, options.export_root)
             messages = scrub(messages, temporary, source.parent, directory, ROOT, Path.home())
@@ -421,6 +503,8 @@ def main(arguments=None, download=fetch):
                                  *form, "--result", options.result.name]
         if code != 0 or not data:
             print(f"refused: {options.engine}: the engine wrote no reference (exit {code}): {' | '.join(record['messages'][:3])}", file=sys.stderr)
+            if options.engine in {"reqif", "sphinx-needs"} and code == SPECIMEN_REJECTED:
+                return SPECIMEN_REJECTED
             return 1
         options.result.parent.mkdir(parents=True, exist_ok=True)
         with options.result.open("xb") as stream:

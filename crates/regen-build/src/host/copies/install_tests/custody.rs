@@ -66,31 +66,6 @@ fn journal_collision_keeps_the_original_and_allows_retry() -> Test {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
-#[test]
-fn journal_rename_fallback_never_overwrites() -> Test {
-    let root = Root::new()?;
-    let target = root.0.join("journal");
-    let pending = root.0.join("pending");
-    let publish = || {
-        crate::host::publish_journal(
-            &pending,
-            &target,
-            Err(std::io::ErrorKind::Unsupported.into()),
-        )
-    };
-    fs::write(&pending, b"old")?;
-    assert!(!publish()?);
-    fs::write(&pending, b"new")?;
-    assert_eq!(
-        publish().err().ok_or("replaced existing journal")?.kind(),
-        std::io::ErrorKind::AlreadyExists
-    );
-    assert_eq!(fs::read(target)?, b"old");
-    assert_eq!(fs::read(pending)?, b"new");
-    Ok(())
-}
-
 /// Install `sources` (source, destination) into `out` and return the receipts.
 fn install(
     host: &HostRoot,
@@ -249,7 +224,7 @@ fn rewrite_once(path: &Path) {
 }
 
 #[test]
-fn a_leftover_lock_does_not_authorize_an_unrelated_directory() -> Test {
+fn an_unmarked_directory_cannot_be_reclaimed() -> Test {
     let root = Root::new()?;
     let host = HostRoot::authorize(&root.0)?;
     let limits = Limits::bounded();

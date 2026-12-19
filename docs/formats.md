@@ -25,17 +25,17 @@ Select a format to see its restrictions. For a pair without a checked conversion
       "id": "profiles",
       "title": "Formats and their checked conversions",
       "description": "Arrows connect checked conversions. Open a format family to see its profiles and routes.",
-      "layout": {"kind":"architecture","direction":"right","groups":[{"id":"default","label":"In the default build"},{"id":"extra","label":"Outside the default build"},{"id":"families","label":"Open a format family"}]},
+      "layout": {"kind":"architecture","direction":"right","groups":[{"id":"default","label":"Structured data and tables"},{"id":"families","label":"Open a format family"}]},
       "size": "fit",
       "nodes": [
         {"id":"yaml","label":"YAML","technical":"yaml12-core-single-string-keys","group":"default","data":{"kind":"component","role":"input"},"description":"YAML 1.2.2 core, one document, string keys. Aliases are written as their value; .inf and .nan stop a conversion to JSON (yaml_json_nonfinite)."},
         {"id":"json","label":"JSON","technical":"json-rfc8259-unique-utf8","group":"default","data":{"kind":"component","role":"input"},"focal":true,"description":"RFC 8259 JSON with unique member names and UTF-8. Numbers keep their exact digits: 9007199254740993 arrives as written."},
         {"id":"toml","label":"TOML","technical":"toml11","group":"default","data":{"kind":"component","role":"input"},"description":"TOML 1.1. From JSON, a null, a root that is not an object, an integer outside the signed 64-bit range or a decimal beyond the float range stops the run (json_toml_null, json_toml_root, json_toml_integer, json_toml_float); to JSON, a typed datetime or inf/nan does (toml_json_datetime, toml_json_nonfinite)."},
-        {"id":"jsonl","label":"JSON Lines","technical":"jsonl-utf8-any-value","group":"default","data":{"kind":"component","role":"input"},"description":"One JSON value per line. Convert to one ordered JSON array, or write each array element as one record. With csv enabled, objects with the same ordered string fields can be written as CSV."},
-        {"id":"csv","label":"CSV","technical":"csv-rfc4180-header-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"A UTF-8 table with named columns and text fields. Enable csv to read or write it."},
-        {"id":"xml-family","label":"XML and XHTML","group":"families","child":"xml-tree","data":{"kind":"component","role":"optional"},"description":"Outside the default build. Exchange an ordered XML tree with JSON or read XHTML with its named entities."},
-        {"id":"text-family","label":"Markup and metadata","group":"families","child":"documents","data":{"kind":"component","role":"optional"},"description":"Read CommonMark and front matter by default. Follow the optional path through HTML fragments, XHTML documents and XML."},
-        {"id":"req","label":"Requirements","group":"families","child":"requirements","data":{"kind":"component","role":"optional"},"description":"Outside the default build. Open the requirements profiles to see which ones exchange a requirements view with JSON."}
+        {"id":"jsonl","label":"JSON Lines","technical":"jsonl-utf8-any-value","group":"default","data":{"kind":"component","role":"input"},"description":"One JSON value per line. Convert to one ordered JSON array, or write each array element as one record. Objects with identical ordered string fields also write to CSV."},
+        {"id":"csv","label":"CSV","technical":"csv-rfc4180-header-utf8","group":"default","data":{"kind":"component","role":"input"},"description":"A UTF-8 table with named columns and text fields; included in the default build via the csv feature."},
+        {"id":"xml-family","label":"XML and XHTML","group":"families","child":"xml-tree","data":{"kind":"component","role":"input"},"description":"Included in the default build. Exchange an ordered XML tree with JSON or read XHTML with its named entities."},
+        {"id":"text-family","label":"Markup and metadata","group":"families","child":"documents","data":{"kind":"component","role":"input"},"description":"Included in the default build. Read CommonMark and front matter, or convert through HTML fragments, XHTML documents, and XML."},
+        {"id":"req","label":"Requirements","group":"families","child":"requirements","data":{"kind":"component","role":"input"},"description":"Included in the default build. Open the requirements profiles to see which ones exchange a requirements view with JSON."}
       ],
       "edges": [
         {"id":"yaml-json","from":"yaml","to":"json","label":"BOTH WAYS"},
@@ -48,24 +48,24 @@ Select a format to see its restrictions. For a pair without a checked conversion
     },
     {
       "id":"xml-tree","title":"XML and XHTML","description":"XML exchanges an ordered tree with JSON. XHTML goes through XML, not directly to JSON.",
-      "layout":{"kind":"architecture","direction":"right","groups":[{"id":"extra","label":"Outside the default build"},{"id":"default","label":"In the default build"}]},
+      "layout":{"kind":"architecture","direction":"right","groups":[{"id":"xml","label":"XML documents"},{"id":"default","label":"Structured representation"}]},
       "size":"fit",
       "nodes":[
-        {"id":"xhtml","label":"XHTML","technical":"xhtml10-entities-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"An html root in the XHTML namespace. Recognizes XHTML 1.0 named character entities; conversion to XML loses their spelling."},
-        {"id":"xml","label":"XML","technical":"xml10-ns10-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"UTF-8 XML with namespaces. Conversion to XHTML requires an XHTML html root. Returning from JSON restores ReGen's XML normal form."},
+        {"id":"xhtml","label":"XHTML","technical":"xhtml10-entities-utf8","group":"xml","data":{"kind":"component","role":"input"},"description":"An html root in the XHTML namespace. Recognizes XHTML 1.0 named character entities; conversion to XML loses their spelling."},
+        {"id":"xml","label":"XML","technical":"xml10-ns10-utf8","group":"xml","data":{"kind":"component","role":"input"},"description":"UTF-8 XML with namespaces. Conversion to XHTML requires an XHTML html root. Returning from JSON restores ReGen's XML normal form."},
         {"id":"tree","label":"JSON tree","technical":"json-rfc8259-unique-utf8","group":"default","data":{"kind":"component","role":"store"},"description":"Ordered children, qualified names, namespaces and attributes. Only a JSON document in this tree format can be written as XML."}
       ],
       "edges":[{"id":"entities","from":"xhtml","to":"xml","label":"BOTH WAYS"},{"id":"tree-xml","from":"xml","to":"tree","label":"BOTH WAYS"}]
     },
     {
       "id":"documents","title":"Markup and metadata","description":"An HTML fragment holds the body content. XHTML wraps it in a document that XML can represent. Each arrow applies to a supported subset.",
-      "layout":{"kind":"architecture","direction":"right","groups":[{"id":"default","label":"In the default build"},{"id":"extra","label":"Outside the default build"}]},
+      "layout":{"kind":"architecture","direction":"right","groups":[{"id":"default","label":"Markdown"},{"id":"extra","label":"HTML and XML"}]},
       "size":"fit",
       "nodes":[
         {"id":"commonmark","label":"CommonMark","technical":"commonmark0312","group":"default","data":{"kind":"component","role":"input"},"description":"CommonMark 0.31.2 without GitHub extensions. References are written inline when normalized."},
         {"id":"frontmatter","label":"Front matter","technical":"commonmark0312-frontmatter","group":"default","data":{"kind":"component","role":"input"},"description":"Normalize a Markdown page with a YAML or TOML header. The index locates the delimiters, header syntax and individual body elements in the original file."},
         {"id":"html","label":"HTML fragment","technical":"whatwg-html-body-fragment-utf8-noscript","group":"extra","data":{"kind":"component","role":"input"},"description":"A body fragment with scripting disabled. Conversion back to CommonMark refuses content the writer cannot represent. Neither direction sanitizes HTML."},
-        {"id":"xhtml","label":"XHTML document","technical":"xhtml10-entities-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"Enable xhtml to exchange XHTML with XML. Add html-convert to exchange a document with an HTML body fragment without extra document metadata."},
+        {"id":"xhtml","label":"XHTML document","technical":"xhtml10-entities-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"Exchanges XHTML with XML, and exchanges a document with an HTML body fragment without extra document metadata."},
         {"id":"xml","label":"XML document","technical":"xml10-ns10-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"XML must already have an html root in the XHTML namespace to become XHTML."}
       ],
       "edges":[{"id":"render","from":"commonmark","to":"html","label":"BOTH WAYS"},{"id":"wrap","from":"html","to":"xhtml","label":"BOTH WAYS"},{"id":"xml-source","from":"xhtml","to":"xml","label":"BOTH WAYS"}]
@@ -74,7 +74,7 @@ Select a format to see its restrictions. For a pair without a checked conversion
       "id": "requirements",
       "title": "Requirements formats",
       "description": "Routes to the JSON requirements view. For needs.json, go through Sphinx-Needs. Each arrow works in both directions. ReqIF, Sphinx-Needs, SysML text and SysML elements also convert directly to one another. ReqIF can write a Sphinx-Needs configuration as TOML. Use --conversion to map JSON records to the requirements view.",
-      "layout": {"kind":"architecture","direction":"right","groups":[{"id":"files","label":"Outside the default build"},{"id":"view","label":"In the default build"}]},
+      "layout": {"kind":"architecture","direction":"right","groups":[{"id":"files","label":"Specification and model profiles"},{"id":"view","label":"Shared JSON view"}]},
       "size": "fit",
       "nodes": [
         {"id":"reqif","label":"ReqIF","technical":"reqif12-xsd20110401-utf8","group":"files","data":{"kind":"component","role":"input"},"description":"ReqIF 1.2 with its XHTML text. Written as result.reqif with a media type browsers do not run."},
@@ -112,7 +112,7 @@ A reader can accept a document that the target writer cannot represent. [Format 
 
 ## SQL dumps
 
-Enable the `sql` preview to convert PostgreSQL plain dumps (`sql-pg`, COPY or INSERT) and SQLite shell dumps (`sql-sqlite`, `.dump`) without connecting to a database. Use `--strict` to refuse omissions.
+The default build includes the `sql` preview for converting PostgreSQL plain dumps (`sql-pg`, COPY or INSERT) and SQLite shell dumps (`sql-sqlite`, `.dump`) offline; add `--strict` to refuse omissions.
 
 For a round trip through JSON, keep the schema and typed cells together. To edit rows or change column types, export plain rows and a separate mapping. To switch engines without editing rows, check the [type rules](#accepted-types-per-direction) first.
 
@@ -255,11 +255,11 @@ The [CLI](agents/cli.md#normalize-and-convert) uses a separate `regen-sort-` dir
 
 ## Compare three round trips
 
-Run the CSV, XML and HTML examples from a checkout with `csv`, `xml` and `html-convert` enabled. Compare what reaches the intermediate file with what the inverse writes back. The [example library](../examples/transformations/README.md#measurement-files) identifies the measured build and its complete run records.
+Compare the CSV, XML and HTML examples at the intermediate step and after reconstruction. The [measurement check](../examples/transformations/README.md#measurement-verification) runs both directions in scratch with your executable and compares the resulting metrics with the figure downloads.
 
 ### CSV tables
 
-Enable `csv` to convert a table to JSON Lines or a JSON array. The first record names the columns. `007` stays the string `"007"`. To write CSV from JSON Lines, use the same ordered string fields in every object. A mismatch stops conversion at that record. For header costs and limits, see the [CSV profile](agents/formats.md#csv).
+Convert a CSV table to JSON Lines or a JSON array. The first record names the columns, and `007` stays the string `"007"`. To write CSV from JSON Lines, supply identical ordered string fields in every object; a mismatch stops conversion at that record. For header costs and limits, see the [CSV profile](agents/formats.md#csv).
 
 ReGen writes cells beginning with `=`, `+`, `-`, `@`, a tab or a carriage return unchanged. A spreadsheet may evaluate them as formulas. Import them as text or neutralize them in the receiving tool ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)); prefixing them here would change the data.
 
@@ -280,7 +280,7 @@ Convert: 3 of 3 values, 3 of 3 names, 2 of 2 containers carried; 6 of 6 same val
 
 ### XML and XHTML
 
-Enable `xml` to exchange a UTF-8 XML document with its ordered JSON tree. Enable `xhtml` for an `html` root in the XHTML namespace and XHTML 1.0 named entities. Neither reader validates a vocabulary or fetches a DTD. [Profiles and refusals](agents/formats.md#xml-and-xhtml).
+Exchange a UTF-8 XML document with its ordered JSON tree, or use `xhtml` for an `html` root in the XHTML namespace and XHTML 1.0 named entities. Neither reader validates a vocabulary or fetches a DTD; see [profiles and refusals](agents/formats.md#xml-and-xhtml).
 
 ```regen-showcase
 {"producer":"xml-round-trip","layout":"stack"}
@@ -299,7 +299,7 @@ Convert: 20 of 20 values, 0 of 0 names, 6 of 6 containers carried; 20 of 20 same
 
 ### HTML fragments
 
-The `html-convert` feature reads UTF-8 HTML as a body fragment with scripting disabled. With `xhtml` as well, ReGen can [exchange a fragment with an XHTML document](convert.md#convert-markup-through-xhtml). The XHTML writer supplies the document wrapper. The reverse operation requires body content that can stand alone. See [supported elements and attributes](agents/formats.md#html-fragments-and-xhtml-documents).
+The `html` profile (`html-convert`, included by default) reads UTF-8 HTML as a body fragment with scripting disabled, and pairs with `xhtml` to [exchange a fragment with an XHTML document](convert.md#convert-markup-through-xhtml). The XHTML writer supplies the document wrapper; the reverse operation requires body content that can stand alone. See [supported elements and attributes](agents/formats.md#html-fragments-and-xhtml-documents).
 
 CommonMark conversion passes through raw HTML and link destinations. Do not open the result as a page if you do not trust the Markdown. The reverse writer refuses tables, scripts, styles, foreign elements and unrepresentable attributes. There is no HTML normalization. Use [front matter profiles](convert.md#markdown-with-front-matter) to check Markdown metadata.
 

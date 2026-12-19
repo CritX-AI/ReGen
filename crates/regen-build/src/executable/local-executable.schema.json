@@ -43,13 +43,14 @@
     "target": {
       "enum": [
         "linux-x86_64",
+        "linux-aarch64",
         "macos-arm64",
         "windows-x86_64"
       ]
     },
     "isolation": {
       "enum": [
-        "linux-landlock-seccomp/2",
+        "linux-process-group-trusted/1",
         "macos-seatbelt/5",
         "windows-job-trusted/1"
       ]
@@ -105,10 +106,10 @@
         {
           "properties": {
             "target": {
-              "const": "linux-x86_64"
+              "enum": ["linux-x86_64", "linux-aarch64"]
             },
             "isolation": {
-              "const": "linux-landlock-seccomp/2"
+              "const": "linux-process-group-trusted/1"
             },
             "address_space_bytes": {
               "type": "integer",

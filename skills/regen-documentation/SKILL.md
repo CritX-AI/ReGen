@@ -49,4 +49,4 @@ Give the entry path, generation and observed checks. Report incomplete links and
 ## Related skills
 
 - `regen-convert`: converting and measuring the data a page is built from. https://github.com/CritX-AI/ReGen
-- `regen-diagrams`: diagrams, GSN, Mermaid and PlantUML, figure export and Diagram Studio. https://github.com/CritX-AI/ReGen
+- `regen-diagrams`: diagrams, GSN, Mermaid and PlantUML, and figure export. https://github.com/CritX-AI/ReGen

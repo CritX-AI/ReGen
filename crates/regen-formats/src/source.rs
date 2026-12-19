@@ -48,112 +48,28 @@ pub(crate) fn admit_input(
     limits.validate_parser_budget()?;
     check_cancel(cancel)?;
     let length = bytes.len() as u64;
-    if !admits(length, factor, limits.memory_bytes, input_ceiling(limits)) {
-        refused(length, Some(factor), limits);
-        return Err(Error::limit("format parser memory/input admission"));
+    let what = "format parser memory/input admission";
+    if let Some(input) = Holding::Tree.ceilings(RunPath::Evidence, limits).input {
+        input.admit(length, what)?;
+    }
+    let demand = length.checked_mul(factor).and_then(|n| n.checked_add(4096));
+    if demand.is_none_or(|n| n > limits.memory_bytes) {
+        return Err(Refusal {
+            limit: "memory_bytes",
+            what,
+            observed: demand.unwrap_or(u64::MAX),
+            allowed: limits.memory_bytes,
+            quantity: Quantity::Bytes,
+            exact: demand.is_some(),
+        }
+        .record());
     }
     Ok(())
 }
 
-/// Whether a parser that reserves `factor` bytes a byte admits `length` bytes under a memory budget and an
-/// input ceiling: `length × factor + 4096` within the budget, the length within the ceiling.
-fn admits(length: u64, factor: u64, memory_bytes: u64, ceiling: u64) -> bool {
-    length <= ceiling
-        && length
-            .checked_mul(factor)
-            .and_then(|n| n.checked_add(4096))
-            .is_some_and(|n| n <= memory_bytes)
-}
-fn input_ceiling(limits: &Limits) -> u64 {
-    limits.stream_bytes.min(limits.input_resource_bytes)
-}
-
-/// An admission this thread refused, kept so that the command can name a remedy that holds for it: the
-/// refused length, the bytes a byte its parser reserves (none where the refused storage is not a function of
-/// the length) and the budget the length was measured against. It is never written into a record.
-#[doc(hidden)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RefusedAdmission {
-    pub length: u64,
-    pub factor: Option<u64>,
-    pub memory_bytes: u64,
-    pub ceiling: u64,
-    /// The refusal came from a parse that the run makes only for its record or summary.
-    pub for_record: bool,
-}
-impl RefusedAdmission {
-    /// Whether the same admission fits a budget `memory_bytes`; `None` where its demand is unknown.
-    #[must_use]
-    pub fn fits(self, memory_bytes: u64) -> Option<bool> {
-        self.factor
-            .map(|factor| admits(self.length, factor, memory_bytes, self.ceiling))
-    }
-}
-thread_local! {
-    static REFUSED: std::cell::Cell<Option<RefusedAdmission>> = const { std::cell::Cell::new(None) };
-    static RECORD_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static REFUSAL: std::cell::Cell<Option<Refusal>> = const { std::cell::Cell::new(None) };
-}
 #[cfg(debug_assertions)]
 thread_local! {
     static COLLECTORS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-pub(crate) fn refused(length: u64, factor: Option<u64>, limits: &Limits) {
-    let admission = RefusedAdmission {
-        length,
-        factor,
-        memory_bytes: limits.memory_bytes,
-        ceiling: input_ceiling(limits),
-        for_record: RECORD_STEP.get(),
-    };
-    REFUSED.set(Some(admission));
-    // The four parts: above the input ceiling the length itself; otherwise the reservation, exact where it is a
-    // function of the length.
-    let refusal = if length > admission.ceiling {
-        let ceiling = Holding::Tree.ceilings(RunPath::Evidence, limits).input;
-        Refusal {
-            limit: ceiling.map_or("stream_bytes", |ceiling| ceiling.limit),
-            what: "format parser memory/input admission",
-            observed: length,
-            allowed: admission.ceiling,
-            quantity: Quantity::Bytes,
-            exact: true,
-        }
-    } else {
-        Refusal {
-            limit: "memory_bytes",
-            what: "format parser memory/input admission",
-            // Without a factor the demand is known only to exceed the budget.
-            observed: factor.map_or(limits.memory_bytes.saturating_add(1), |factor| {
-                length.saturating_mul(factor).saturating_add(4096)
-            }),
-            allowed: limits.memory_bytes,
-            quantity: Quantity::Bytes,
-            exact: factor.is_some(),
-        }
-    };
-    REFUSAL.set(Some(refusal));
-}
-/// The last admission this thread refused since the previous call, and forget it.
-#[doc(hidden)]
-#[must_use]
-pub fn take_refused_admission() -> Option<RefusedAdmission> {
-    REFUSED.take()
-}
-/// Marks the parses a run makes only for its record or summary, until dropped.
-#[cfg(feature = "json")]
-pub(crate) struct RecordStep(bool);
-#[cfg(feature = "json")]
-impl RecordStep {
-    pub(crate) fn enter() -> Self {
-        Self(RECORD_STEP.replace(true))
-    }
-}
-#[cfg(feature = "json")]
-impl Drop for RecordStep {
-    fn drop(&mut self) {
-        RECORD_STEP.set(self.0);
-    }
 }
 
 /// The two paths of a conversion.
@@ -188,38 +104,9 @@ impl RunPath {
 /// (`fields_per_record`), not a function of memory.
 pub const MAX_FIELDS_PER_RECORD: u64 = 4096;
 
-/// What a refused quantity counts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Quantity {
-    /// Bytes: accounted memory, one scalar, input, output or staging.
-    Bytes,
-    /// Nesting levels: containers, elements, aliases.
-    Levels,
-    /// Nodes an alias or entity expansion produces.
-    Nodes,
-    /// Fields of one record.
-    Fields,
-    /// Records of a row or line format, or source units on the evidence path.
-    Records,
-}
-/// The word a refusal writes after a number of this quantity.
-impl std::fmt::Display for Quantity {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Bytes => "bytes",
-            Self::Levels => "levels",
-            Self::Nodes => "nodes",
-            Self::Fields => "fields",
-            Self::Records => "records",
-        })
-    }
-}
+pub use regen_core::Quantity;
 
-/// A conversion refusal in four parts: the limit's name, the observed and the allowed
-/// quantity, and, composed by the command from these, a remedy that works. The reader that refuses records it
-/// (through the [`Budget`] or [`Ceiling::admit`]) and returns `Error::limit(what)` as before, so its diagnostic is
-/// unchanged; the command takes the last refusal of the thread ([`take_refusal`]) and states it. It is never
-/// written into a record.
+/// A format budget charge. The returned error owns the charge and its context.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refusal {
     /// The limit's name as a person selects or reads it: `memory_bytes`, `depth`, `scalar_bytes`,
@@ -241,13 +128,31 @@ pub struct Refusal {
     pub exact: bool,
 }
 impl Refusal {
-    /// Record this refusal as the thread's last and return the error a reader returns for it, with `what` as
-    /// its message.
     #[must_use]
     pub fn record(self) -> Error {
-        REFUSAL.set(Some(self));
-        Error::limit(self.what)
+        Error::limit(self.what).with_refusal(regen_core::LimitRefusal {
+            budget: self.limit,
+            what: self.what,
+            observed: self.observed,
+            ceiling: self.allowed,
+            unit: self.quantity,
+            exact: self.exact,
+            for_record: false,
+        })
     }
+
+    #[must_use]
+    pub fn of(error: &Error) -> Option<Self> {
+        error.refusal.as_deref().map(|r| Self {
+            limit: r.budget,
+            what: r.what,
+            observed: r.observed,
+            allowed: r.ceiling,
+            quantity: r.unit,
+            exact: r.exact,
+        })
+    }
+
     /// The capacity advice for a source-unit population refusal, if this is one.
     #[must_use]
     pub fn population_remedy(self, limits: &Limits) -> Option<String> {
@@ -262,49 +167,56 @@ impl Refusal {
         self.exact.then_some(self.observed <= allowed)
     }
 }
-/// The last refusal this thread recorded since the previous call, and forget it.
-#[must_use]
-pub fn take_refusal() -> Option<Refusal> {
-    REFUSAL.take()
-}
-
-/// Translate a writer's local ceiling back to the chain's binding limit and
-/// include bytes charged before this step. Leave tighter codec budgets alone.
+/// Translate a writer's local ceiling to the chain's binding limit.
 #[cfg(feature = "json")]
-pub(crate) fn bind_output(error: &Error, limit: &'static str, allowed: u64, remaining: u64) {
-    if let Some(mut refusal) = REFUSAL.get()
-        && refusal.limit == "output_bytes"
-        && refusal.allowed == remaining
-        && refusal.what == error.message
+pub(crate) fn bind_output(
+    mut error: Error,
+    limit: &'static str,
+    allowed: u64,
+    remaining: u64,
+) -> Error {
+    if let Some(r) = error.refusal.as_mut()
+        && r.budget == "output_bytes"
+        && r.ceiling == remaining
     {
-        refusal.limit = limit;
-        refusal.observed = refusal.observed.saturating_add(allowed - remaining);
-        refusal.allowed = allowed;
-        REFUSAL.set(Some(refusal));
+        r.budget = limit;
+        r.observed = r.observed.saturating_add(allowed - remaining);
+        r.ceiling = allowed;
     }
+    error
 }
 
-/// Attribute a live-memory refusal to retained records only if removing those
-/// records would admit the requested allocation. Keep the actual demand.
+/// Attribute a memory refusal to retained records only if freeing them admits the allocation.
 #[cfg(feature = "jsonl")]
-pub(crate) fn retained_records_error(
-    mut error: Error,
-    previous: u64,
-    length: u64,
-    limits: &Limits,
-) -> Error {
-    if let Some(mut r) = REFUSAL.get()
-        && r.limit == "memory_bytes"
-        && r.what == error.message
-        && r.observed.saturating_sub(previous) <= r.allowed
-        && error.disposition == Disposition::LimitExceeded
+pub(crate) fn retained_records_error(mut error: Error, previous: u64) -> Error {
+    if let Some(r) = error.refusal.as_mut()
+        && r.budget == "memory_bytes"
+        && r.observed.saturating_sub(previous) <= r.ceiling
     {
-        refused(length, None, limits);
         r.what = "JSONL aggregate storage";
-        REFUSAL.set(Some(r));
+        r.for_record = true;
         r.what.clone_into(&mut error.message);
     }
     error
+}
+
+/// Charge at the point where a bounded reader first crosses a ceiling.
+pub(crate) fn exceeded(
+    limit: &'static str,
+    what: &'static str,
+    observed: u64,
+    allowed: u64,
+    quantity: Quantity,
+) -> Error {
+    Refusal {
+        limit,
+        what,
+        observed,
+        allowed,
+        quantity,
+        exact: false,
+    }
+    .record()
 }
 
 /// A ceiling on bytes or records that applies to a conversion, by its name and its value.
@@ -321,7 +233,7 @@ impl Ceiling {
     ///
     /// # Errors
     ///
-    /// `limit_exceeded` with `what` as its message, the refusal recorded for [`take_refusal`].
+    /// `limit_exceeded` with `what` as its message, the refusal attached to the error.
     pub fn admit(self, observed: u64, what: &'static str) -> Result<()> {
         if observed <= self.allowed {
             return Ok(());
@@ -1011,11 +923,18 @@ impl<'a, F: FnMut(&UnitRef<'_>) -> Result<()>> Inventory<'a, F> {
         limits.validate()?;
         check_cancel(cancel)?;
         collector();
-        if bytes.len() as u64 > limits.stream_bytes
-            || bytes.len() as u64 > limits.input_resource_bytes
-            || bytes.len() as u64 > limits.memory_bytes
-        {
-            return Err(Error::limit("source inventory input admission"));
+        let what = "source inventory input admission";
+        if let Some(input) = Holding::Tree.ceilings(RunPath::Evidence, limits).input {
+            input.admit(bytes.len() as u64, what)?;
+        }
+        if bytes.len() as u64 > limits.memory_bytes {
+            return Err(exceeded(
+                "memory_bytes",
+                what,
+                bytes.len() as u64,
+                limits.memory_bytes,
+                Quantity::Bytes,
+            ));
         }
         if !regen_core::valid_id(artifact) {
             return Err(Error::invalid(
@@ -1096,8 +1015,8 @@ impl<'a, F: FnMut(&UnitRef<'_>) -> Result<()>> Inventory<'a, F> {
         check_cancel(cancel)?;
         collector();
         regen_core::validate_artifact(artifact)?;
-        if artifact.bytes > limits.stream_bytes || artifact.bytes > limits.input_resource_bytes {
-            return Err(Error::limit("source inventory stream admission"));
+        if let Some(input) = Holding::Tree.ceilings(RunPath::Evidence, limits).input {
+            input.admit(artifact.bytes, "source inventory stream admission")?;
         }
         let digest = artifact.sha256.0.to_owned();
         let identity = artifact_identity(artifact.id.0, &digest, UNIVERSE_VERSION);
@@ -1130,7 +1049,13 @@ impl<'a, F: FnMut(&UnitRef<'_>) -> Result<()>> Inventory<'a, F> {
         bind: impl FnOnce(&UnitRef<'_>) -> Result<()>,
     ) -> Result<()> {
         if path.len() > 64 {
-            return Err(Error::limit("source unit path depth"));
+            return Err(exceeded(
+                "depth",
+                "source unit path depth",
+                path.len() as u64,
+                64,
+                Quantity::Levels,
+            ));
         }
         if universe == Universe::TypedValues && !self.typed {
             return Err(Error::invalid(
@@ -1176,8 +1101,12 @@ impl<'a, F: FnMut(&UnitRef<'_>) -> Result<()>> Inventory<'a, F> {
                         Err(index) => {
                             let at = groups.syntax.len();
                             if at >= MAX_GROUPS {
-                                return Err(Error::limit(
+                                return Err(exceeded(
+                                    "syntax_groups",
                                     "syntax unit types of one grouped inventory",
+                                    at as u64 + 1,
+                                    MAX_GROUPS as u64,
+                                    Quantity::Records,
                                 ));
                             }
                             let bytes = typed.iter().fold(0usize, |bytes, part| {
@@ -1627,7 +1556,7 @@ mod plain_path_tests {
     use super::*;
     use regen_core::NeverCancel;
 
-    /// Every refusal of the budget is `limit_exceeded` with the reader's own words, and the thread's last
+    /// Every refusal of the budget is `limit_exceeded` with the reader's own words, and the attached
     /// refusal states the limit's name, the observed and the allowed quantity.
     #[test]
     fn each_budget_refusal_names_its_limit_and_both_quantities() -> Result<()> {
@@ -1637,12 +1566,11 @@ mod plain_path_tests {
         };
         let plain = RunPath::Plain.limits(&limits);
         let mut budget = Budget::new(&plain, &NeverCancel, 1000)?;
-        let _ = take_refusal();
         budget.charge_named(4096, "test storage")?;
         assert_eq!((budget.charged(), budget.peak()), (5096, 5096));
         budget.release(4096);
         assert_eq!((budget.charged(), budget.peak()), (1000, 5096));
-        // The refusal a call returned: its error and the thread's recorded four parts.
+        // The refusal a call returned: its error and its charge.
         let refused = |result: Result<()>, what: &str| -> Result<Refusal> {
             let Err(error) = result else {
                 return Err(Error::missing("an expected refusal"));
@@ -1651,7 +1579,7 @@ mod plain_path_tests {
                 (error.disposition, error.message.as_str()),
                 (Disposition::LimitExceeded, what)
             );
-            take_refusal().ok_or_else(|| Error::missing("a recorded refusal"))
+            Refusal::of(&error).ok_or_else(|| Error::missing("a recorded refusal"))
         };
         let memory = refused(budget.charge_named(1 << 20, "test storage"), "test storage")?;
         assert_eq!(
@@ -1753,7 +1681,8 @@ mod plain_path_tests {
                 .ok_or_else(|| Error::missing("population refusal"))?;
             assert_eq!(error.disposition, Disposition::LimitExceeded);
             assert_eq!(error.message, "source unit population");
-            let refusal = take_refusal().ok_or_else(|| Error::missing("a recorded refusal"))?;
+            let refusal =
+                Refusal::of(&error).ok_or_else(|| Error::missing("a recorded refusal"))?;
             assert_eq!(
                 (
                     refusal.limit,
@@ -1916,16 +1845,15 @@ mod plain_path_tests {
             memory_bytes: 1 << 20,
             ..Limits::bounded()
         };
-        let _ = take_refused_admission();
         let bytes = vec![b'x'; 8192];
-        assert!(admit(&bytes, &limits, 256, &NeverCancel).is_err());
-        let refused =
-            take_refused_admission().ok_or_else(|| Error::missing("a refused admission"))?;
+        let error = admit(&bytes, &limits, 256, &NeverCancel)
+            .err()
+            .ok_or_else(|| Error::missing("a refused admission"))?;
+        let refusal = Refusal::of(&error).ok_or_else(|| Error::missing("a recorded refusal"))?;
         assert_eq!(
-            (refused.fits(1 << 20), refused.fits(4 << 20)),
+            (refusal.fits(1 << 20), refusal.fits(4 << 20)),
             (Some(false), Some(true))
         );
-        let refusal = take_refusal().ok_or_else(|| Error::missing("a recorded refusal"))?;
         assert_eq!(
             (refusal.limit, refusal.observed, refusal.exact),
             ("memory_bytes", 8192 * 256 + 4096, true)
@@ -2015,11 +1943,13 @@ mod plain_path_tests {
             .ceilings(RunPath::Plain, &limits)
             .input
             .ok_or_else(|| Error::missing("the input ceiling"))?;
-        let _ = take_refusal();
         assert!(input.admit(limits.stream_bytes, "test input").is_ok());
-        assert!(input.admit(limits.stream_bytes + 1, "test input").is_err());
+        let error = input
+            .admit(limits.stream_bytes + 1, "test input")
+            .err()
+            .ok_or_else(|| Error::missing("stream byte refusal"))?;
         assert_eq!(
-            take_refusal().map(|r| (r.limit, r.observed, r.allowed, r.exact)),
+            Refusal::of(&error).map(|r| (r.limit, r.observed, r.allowed, r.exact)),
             Some((
                 "stream_bytes",
                 limits.stream_bytes + 1,

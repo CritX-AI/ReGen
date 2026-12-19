@@ -649,15 +649,6 @@ fn run<'a>(
     } = *context;
     crate::check_cancel(cancel)?;
     let (registration, operation) = registry.operation(stage.node.id.0, stage.node.operation)?;
-    if policy.isolation == EvaluationPolicyIsolation::ConfinedProcess
-        && registration.observed.isolation != "linux-landlock-seccomp/2"
-    {
-        return Err(Error::new(
-            Disposition::Unsupported,
-            "isolation_unavailable",
-            "this experiment requires the selected real Linux confined backend",
-        ));
-    }
     let streams = inputs.len() as u64 + stage.node.resources.resources.len() as u64 + 1;
     let effective = frozen.budget.begin(
         &crate::selected_limits(limits, operation.limits),
@@ -925,15 +916,6 @@ fn run<'a>(
                         "completed executable has no actual process observation",
                     )
                 })?;
-                if policy.isolation == EvaluationPolicyIsolation::ConfinedProcess
-                    && observation.isolation != "linux-landlock-seccomp/2"
-                {
-                    return Err(Error::new(
-                        Disposition::Unsupported,
-                        "isolation_unavailable",
-                        "actual execution did not establish selected Linux controls",
-                    ));
-                }
                 let process = evidence(
                     &format!("{}-process", stage.node.id.0),
                     "process-observation",
@@ -2369,12 +2351,8 @@ fn evaluate_inner(
             let mut stages = BTreeMap::new();
             for n in plan.nodes { stages.insert(n.id.0, admit_stage(n, &frozen, registry, &schemas, limits)?); }
             if policy.isolation == EvaluationPolicyIsolation::ConfinedProcess {
-                for stage in stages.values() {
-                    if registry.operation(stage.node.id.0,stage.node.operation)?.0.observed.isolation != "linux-landlock-seccomp/2" { return Err(Error::new(Disposition::Unsupported,"isolation_unavailable","every selected experiment stage must use the actual selected Linux confined backend")); }
-                    for validator in &stage.validators {
-                        validator.with_view(|binding| if registry.operation(stage.node.id.0,binding)?.0.observed.isolation == "linux-landlock-seccomp/2" { Ok(()) } else { Err(Error::new(Disposition::Unsupported,"isolation_unavailable","selected parser is not confined by the actual Linux backend")) })?;
-                    }
-                }
+                return Err(Error::new(Disposition::Unsupported, "isolation_unavailable",
+                    "the experiment requires input confinement, which the available backends cannot establish"));
             }
             let forward_stage = &stages["forward"];
             for stage in std::iter::once(forward_stage).chain(stages.get("inverse")) {
@@ -2602,9 +2580,8 @@ fn evaluate_inner(
             let mut preservation=DimensionStorage::new(Dimension::StructuralPreservation,preservation_verdict,"byte/trivia preservation requires checked ranges; syntax/value/domain/branch preservation requires independently checked contextual C pairs; exact independently checked policy-disposition rows authorize only their bound consumed/excluded units, never preservation",Vec::new());
             if let Some(proof)=&mapping_proof.dimension{preservation.comparison_artifacts=proof.comparison_artifacts.clone();preservation.evidence.extend(proof.evidence.clone());}
             dimensions.push(preservation);evidence_artifacts.extend(frozen.budget.failures.borrow_mut().drain(..));
-            let executed: Vec<_> = stages.values().map(|s| registry.operation(s.node.id.0, s.node.operation).map(|(r,_)| r.observed.isolation)).collect::<Result<_>>()?;
-            let confined = policy.isolation == EvaluationPolicyIsolation::ConfinedProcess && mapping_proof.verdict!=Verdict::Unsupported && executed.iter().all(|s| *s == "linux-landlock-seccomp/2");
-            dimensions.push(DimensionStorage::new(Dimension::InputIsolation, if confined { Verdict::Pass } else { Verdict::Unsupported }, if confined { "selected real Linux confined executions completed; mutable runtime/load races, preinstalled knowledge and undetected collusion remain outside the guarantee" } else if policy.isolation==EvaluationPolicyIsolation::ConfinedProcess { "a selected auxiliary operation did not establish completed Linux confinement; no stronger isolation establishment is reported" } else { "input_isolation_not_enforced: in-process separation is API discipline, not a security boundary" }, Vec::new()));
+            dimensions.push(DimensionStorage::new(Dimension::InputIsolation, Verdict::Unsupported,
+                "input_isolation_not_enforced: trusted providers retain ambient access", Vec::new()));
             dimensions.push(DimensionStorage::new(Dimension::DeterminismObservation, Verdict::NotRun, "one experiment is not a repeated determinism observation", Vec::new()));
             let details = evidence("host-byte-comparisons", "host-byte-comparisons", crate::bounded_json(&byte_observations, limits.report_bytes)?, &frozen.store)?;
             let coverage_details = evidence("host-source-reconciliation", "host-source-reconciliation", crate::bounded_json(&coverage, limits.report_bytes)?, &frozen.store)?;
@@ -2620,7 +2597,8 @@ fn evaluate_inner(
             }
             evidence_artifacts.extend([details, coverage_details, mechanism_details,budget_details]);
             crate::check_cancel(cancel)?;
-            let report_bytes = assemble_report(&ReportContents { forward: &forward, reconstruction: reconstruction.as_ref(), inventory: &inventory, dimensions: &dimensions, measurements: &measurements, confined, manifest: &evidence_artifacts[0].metadata, originals: &source_metadata, sources: &ledger_metadata, config_schemas: &config_schemas }, forward_node, platform, &context)?;
+            let manifest = evidence_artifacts.first().ok_or_else(|| Error::missing("experiment manifest"))?;
+            let report_bytes = assemble_report(&ReportContents { forward: &forward, reconstruction: reconstruction.as_ref(), inventory: &inventory, dimensions: &dimensions, measurements: &measurements, manifest: &manifest.metadata, originals: &source_metadata, sources: &ledger_metadata, config_schemas: &config_schemas }, forward_node, platform, &context)?;
             frozen.budget.report(report_bytes.len()as u64)?;
             let mut report_limits = *limits; report_limits.control_bytes = limits.report_bytes;
             schemas.check("AssuranceReport", &schema_value(&report_bytes, &report_limits)?)?;
@@ -2725,7 +2703,6 @@ struct ReportContents<'a> {
     inventory: &'a InventoryStorage,
     dimensions: &'a [DimensionStorage],
     measurements: &'a [MeasurementStorage],
-    confined: bool,
     manifest: &'a ArtifactStorage,
     originals: &'a [&'a ArtifactStorage],
     sources: &'a [&'a ArtifactStorage],
@@ -2743,7 +2720,6 @@ fn assemble_report(
         inventory,
         dimensions,
         measurements,
-        confined,
         manifest,
         originals,
         sources,
@@ -2756,13 +2732,7 @@ fn assemble_report(
     let target = Id(platform.target);
     let environment = Digest(platform.environment_sha256);
     let limitations = [
-        Text(if confined {
-            "Actual selected Linux input confinement does not establish absence of mutable runtime/load races, preinstalled knowledge or collusion"
-        } else if policy.isolation == EvaluationPolicyIsolation::ConfinedProcess {
-            "Selected auxiliary confinement was unsupported/unestablished; requested confinement has not been downgraded to trusted execution"
-        } else {
-            "input_isolation_not_enforced; arbitrary trusted Rust shares process memory and ambient privileges"
-        }),
+        Text("input_isolation_not_enforced: trusted providers retain ambient access"),
         Text(
             "Whole-experiment finite cooperative wall/cancellation/work/byte/count admission; CPU observation is Linux self + reaped children under sequential owned execution, with unrelated work conservatively counted and orphan use uncovered; no aggregate hostile-descendant CPU/RSS enforcement",
         ),
@@ -2772,18 +2742,8 @@ fn assemble_report(
     ];
     let limitation_refs: Vec<_> = limitations.iter().collect();
     let isolation = Isolation {
-        requested: if policy.isolation == EvaluationPolicyIsolation::ConfinedProcess {
-            IsolationRequested::ConfinedProcess
-        } else {
-            IsolationRequested::TrustedInProcess
-        },
-        actual: if confined {
-            IsolationActual::EnforcedDeniedOriginal
-        } else if policy.isolation == EvaluationPolicyIsolation::ConfinedProcess {
-            IsolationActual::Unknown
-        } else {
-            IsolationActual::InputIsolationNotEnforced
-        },
+        requested: IsolationRequested::TrustedInProcess,
+        actual: IsolationActual::InputIsolationNotEnforced,
         controls: &[],
         ambient_capabilities: &[],
         limitations: &limitation_refs,
@@ -2854,7 +2814,7 @@ fn assemble_report(
             provider: &provider,
             independent_selection: true,
             separately_maintained_comparator: false,
-            independent_execution: confined,
+            independent_execution: false,
             independent_review: None,
         };
         crate::bounded_json(&report, limits.report_bytes)
@@ -3241,16 +3201,6 @@ fn check_formats(
                             Ok(())
                         };
                     };
-                    if disposition == Disposition::Completed
-                        && policy.isolation == EvaluationPolicyIsolation::ConfinedProcess
-                        && observation.isolation != "linux-landlock-seccomp/2"
-                    {
-                        return Err(Error::new(
-                            Disposition::Unsupported,
-                            "isolation_unavailable",
-                            "actual parser execution lacks selected Linux controls",
-                        ));
-                    }
                     let bytes = crate::bounded_json(observation, limits.report_bytes)?;
                     let artifact = evidence(
                         &format!("process-{}", regen_core::sha256(&bytes)),

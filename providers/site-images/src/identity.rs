@@ -85,6 +85,8 @@ pub const PIPELINE: &str = "pipeline/2";
 /// The native target the helper was built for.
 pub const TARGET: &str = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
     "linux-x86_64"
+} else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+    "linux-aarch64"
 } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
     "macos-arm64"
 } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {

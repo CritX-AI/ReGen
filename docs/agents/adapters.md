@@ -64,7 +64,7 @@ For [diagram exchange](../diagrams.md#exchange-diagrams), validate `regen_render
 
 ### Keep execution and observation separate
 
-`regen_build::ProviderRegistry` binds `regen_core::OperationProvider` implementations, including `provider::FormatProvider` and `regen_build::executable::ExecutableProvider`. The [JSON operations](operations.md#operation-reference) resolve typed paths against named inputs; `regen_build::text::TextProvider` can extract a string. Neither the registry nor its JSON control metadata requires a JSON payload. An opaque copy by `regen_assets::AssetProvider` needs the original bytes.
+`regen_build::ProviderRegistry` binds `regen_core::OperationProvider` implementations, including `provider::FormatProvider` and `regen_build::executable::ExecutableProvider`. The [JSON operations](operations.md#operation-reference) resolve typed paths against named inputs; `regen_build::text::TextProvider` extracts a string. Neither the registry nor its JSON control metadata requires a JSON payload; opaque copies require the original bytes.
 
 `model::Model` describes kinds and `rules::Adapter` describes a conversion. Neither runs the writer. For a supplied candidate, `measure::pair` compares artifacts without running an adapter; `measure::agreement` compares output with a supplied reference. A shared parser can repeat the same error on both sides.
 
@@ -277,19 +277,15 @@ One optional fixed-size `FrameRejection` records only an actual decoder/session 
 
 | Cell: target, requested policy | Backend; memory control | Authored controls | Disclosed limits | Still required for qualification |
 | --- | --- | --- | --- | --- |
-| Linux x86-64, `confined_process` | `linux-landlock-seccomp/2`; `linux-rlimit-as-and-private-data/1` | Exact open-member read/execute rules plus read-only launched-root mapping metadata; no filesystem mutation; network/privilege/group/namespace escape syscall denial; cleared environment; root cwd; CPU/file limits; exact registered `RLIMIT_AS`; effective `Limits.memory_bytes` as private writable data `RLIMIT_DATA`; nonblocking duplex pipes; dedicated process group | Neither limit is an aggregate RSS bound or general shared/file-mapping cap. Unsupported Landlock/seccomp/rlimit setup fails closed | Native kernel support; actual representative/fault/raw-stream/closure runs; packaging/rights review |
+| Linux x86-64 and AArch64, `trusted_in_process` | `linux-process-group-trusted/1` with `linux-rlimit-as-and-private-data/1` | Cleared environment, root working directory, CPU and file limits, registered `RLIMIT_AS`, selected `Limits.memory_bytes` as `RLIMIT_DATA`, bounded nonblocking pipes, deadline and process group cleanup | No filesystem or network confinement. Neither memory limit bounds aggregate RSS. | Native representative, fault, raw stream and closure runs, packaging and rights review |
 | macOS ARM64, `confined_process` | `macos-seatbelt/5`; `macos-rlimit-as/2` | Deny-default Seatbelt rules for registered members, the system loader and shared cache; no network/write permission; cleared environment; `RLIMIT_AS` = registered budget + 385 GiB; CPU/file limits; nonblocking duplex; dedicated process group | No separate private-data cap. Profile denies `process-fork`: native child coverage must observe that refusal, not infer an exercised descendant-kill scenario | Actual ARM64 compilation/execution; compatible Seatbelt/runtime/shared-cache closure packaging; syscall/limit and replacement/child tests |
 | Windows x86-64, `trusted_in_process` trust policy | `windows-job-trusted/1`; `windows-job-committed/1` | Explicit null AS (reserved-address bound unavailable); real fresh process; environment clearing; bounded duplex pipe workers; Job Object CPU/committed-memory/process limits; suspended launch/job assignment; no job breakaway; job termination | Policy label denotes trust, not the process address space. File/network isolation and a pinned loaded image **not enforced**: not a filesystem or network sandbox; ambient loading/access permitted. Needs enough selected queue/memory for its finite native worker buffers | Actual native pipe/job/closure/package runs |
 | Windows x86-64, `confined_process` | None: explicit `unsupported` before invocation | None | The trusted Job path cannot close this stronger cell | A separately selected and implemented containment/closure mechanism plus native qualification |
 | Other native targets, browser-WASM, feature disabled | None: explicit unavailable/unsupported | None | No hidden backend substitution | A selected implementation/profile and its own evidence |
 
-### Linux backend details
+### Linux process supervision
 
-- Descendants permitted in fixed group; no process-count limit (none in frozen invocation limits).
-- Before confinement is installed, native `close_range(CLOSE_RANGE_CLOEXEC)` marks every descriptor above stderr close-on-exec (stdio, launch-error pipe and Landlock control survive until exec), so ambient non-CLOEXEC read handles cannot bypass file admission. Its failure fails launch closed.
-- The root process may read its own kernel-generated `/proc/self/maps` inode for native stack discovery; the host pins that inode after fork. No general `/proc` directory, other-process maps or process-memory access. This dynamic mapping metadata is not a hashed artifact input.
-- `clone3` denied with `ENOSYS`, leaving libc's inspectable legacy-clone route for threads; legacy clone rejects namespace flags.
-- Actual controls and limitations stay in the process observations.
+Register a trusted executable for `linux-x86_64` or `linux-aarch64`. The host checks registered members before launch and starts a fresh process. The trust policy permits ambient filesystem, descriptor and network access. Cleanup signals the process group, so descendants must stay in that group. The host rejects older isolation selectors and requests for `confined_process`.
 
 ### macOS ARM64 address space
 
@@ -303,7 +299,7 @@ The inherited map must also fit before `exec`; [XNU rejects a lower limit](https
 
 ### Closure and load limits
 
-- Every supported registration compares complete declared closure with opened bytes. Linux/macOS enforce named-file access, but mutable files can be changed in place or replaced between admission and path-based OS loading: protect registered files from concurrent writers.
+- Every supported registration compares complete declared closure with opened bytes. macOS enforces named-file access, yet mutable files can still change in place or be replaced between admission and path-based OS loading: protect registered files from concurrent writers.
 - Observations include exact `LOAD_LIMITATION` string.
 - Wall, stream, stderr, output/spool and protocol working sets: independently bounded.
 - Source optionality or unsupported stronger policies do not narrow separately selected portable CLI/formats/render platform population.

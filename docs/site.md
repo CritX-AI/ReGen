@@ -296,7 +296,7 @@ regen evidence read my-site/.regen/runs/public/regen-evidence.zip regen-site.jso
 
 For a mounted site, prefix `regen-site.json` with the mount. The ZIP also contains [`site-processing.json`](agents/run-record.md#site-processing) at its root, recording edits between original and delivered bytes. Keep both summary and archive private.
 
-A complete record can exceed [report, provenance or spool limits](workload-size.md#size-a-site-build) even when the pages fit. Choose `summary` if you only need fingerprints. If you see `site_build_running`, wait for the other build of this output to finish.
+A complete record can exceed [report, provenance or spool limits](agents/workload-size.md#size-a-site-build) even when the pages fit. Choose `summary` if you only need fingerprints. If you see `site_build_running`, wait for the other build of this output to finish.
 
 ## Upgrade an existing site
 

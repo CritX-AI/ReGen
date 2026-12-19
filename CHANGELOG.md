@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.1.1
+
+### Default build and workspace
+
+- `cargo install --locked regen-cli` now includes every [format profile](docs/formats.md) (`csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json`), `graph`, `diagram`, `diagram-png`, `highlight`, and `fonts` by default alongside sites, reports, guides, and `regen mcp`. Only `executable` sits outside the default build; `--no-default-features` remains the minimal 32-package JSON binary ([Feature sets](docs/features.md)).
+- Retiring `regen-assets` reduced the [published crate count](docs/crates.md) from 19 to 18, with nine workspace crates and nine vendored forks. The standalone `regen-site-images` helper in `providers/site-images` remains unpublished (`publish = false`), as in 2.1.0.
+
+### Self-hosted documentation and declarative project steps
+
+- ReGen’s guide now builds itself through a `regen.project/2` manifest and the first-party `libraries/regen-docs` component library, producing deterministic output with both ReGen 2.1.0 and ReGen 2.1.1.
+- [Qualification and testing](docs/qualification.md) renders the supported ReGen 2.1 argument from `assurance-case.json`. Integration tests check forward values, verification targets, asset digests after edits and memo invalidation. Linux CI now verifies all 22 example measurements in scratch. Only the 11 metrics files used by guide figures remain in the example library.
+- `regen.project/2` adds declarative [`steps`](docs/agents/component-libraries.md#generate-inputs-in-project-order) (`gsn` and `diagram`) for `regen run` on site and guide projects, holding generated intermediates in memory before assembly without writing into source directories.
+- Moved [Tuning size limits](docs/agents/workload-size.md) into the agent track while preserving `/guide/workload-size/`, retired unindexed `docs/release.md`, and tightened guide prose, agent contracts, crate READMEs, and skills for the 2.1.1 defaults.
+
+### Template and link-checker fixes
+
+- Tera compares signed and unsigned 64-bit integers exactly and preserves integer precision in truth tests, `odd`, `even`, integral division and remainders. Division and modulo by zero stop rendering with exit 2.
+- Missing variables in `{% if var %}`, `{% if not var %}` and nested conditions that evaluate `var` stop rendering with exit 3. Use `{% if var is defined %}` to check presence or `{% if var is defined and var %}` to test an optional value.
+- Site and guide link checks now resolve fragment targets under WHATWG HTML rules, exclude inert IDs inside `<template>` elements, and check `formaction` and `imagesrcset` references.
+- Short-segment GSN defeat crosses clamp to the segment endpoint on segments up to 28 px instead of extending past short edges.
+
+### Format, contract, and diagnostic alignment
+
+- Aligned streaming CSV profile checks with buffered validation, added ReqIF `SPEC-RELATION` `LOCAL-REF` validation, and made `roundtrip` refuse packed `.reqifz` inputs consistently with `chain_packed` (exit `3`); use direct conversion to keep attachments or supply an unpacked `.reqif` file for `roundtrip`.
+- Unified JSON conversion receipts across all evidence levels (`regen.conversion-receipt/2` on CLI `--json` and `regen.conversion/2` over MCP) and updated `LimitRefusal` to format limit diagnostics with the exhausted budget, observed count, ceiling, and remedy consistently across CLI, evidence, and MCP surfaces.
+- Added destination and temporary-directory preflight for `regen trace` before running steps or writing companions.
+- Added `lexical_grouping` disclosure (`{"active": bool, "threshold_bytes": 131072}`) in `regen-summary.json` (`regen.run-summary/2`) when inputs over 131,072 bytes group lexical trivia ([Run record contract](docs/agents/run-record.md#summary)).
+- `regen measure --cases` now installs set and member records and exits `4` (`isError: true` on `regen_measure_set`) whenever a case is missing, fails to measure, or violates its `expect` predicate, while preserving requested `--detail` and `--select` views.
+- Migrated format, measurement, and record contracts to `/2` schemas (`regen.adapter-rules/2`, `regen.format-model/2`, `regen.rule-trace/2`, `regen.measure-cases/2`, `regen.records-mapping/2`, `regen.requirements-loss/2`, and `regen.run-summary/2`) and added `regen.provenance.compact/2` (`urn:regen:compact-provenance:2`) as a contract schema while encoder and CLI output remain `regen.provenance.compact/1`.
+- Replaced x86-64-specific Linux executable confinement with architecture-portable Linux process-group supervision (`linux-process-group-trusted/1`, supporting `linux-x86_64` and `linux-aarch64`; [Executable adapters](docs/agents/adapters.md#platform-support-cells)), switched complete ZIP staging to streaming writes, and moved the CLI, MCP, and skill test matrices in-process so two-thread workspace test execution completes in about three minutes without spawning hundreds of subprocesses.
+
 ## 2.1.0
 
 ### New workflows
@@ -29,7 +60,7 @@
 - Navigation follows `pages` within a language. To restore alphabetical order, sort by `translation_id` (`id` in guides). Integer `order` puts numbered pages first, lowest first, with ties by `translation_id`.
 - Sites support exact `files`, content-addressed assets, Sass and SCSS, optional `minify` and responsive `images` via `regen-site-images`. Preview and editor sessions skip compaction. Project defaults rise from 128 to 4,096 resources and from 64 KiB to 1 MiB per manifest.
 - Rebuilds can reuse installed files. `--verify`, `summary` and `complete` read inputs and installed bytes even when Linux Btrfs identities match. Wait for the first installer after `site_build_running`. Avoid output path components starting with `.regen-stage-`, `.regen-old-` or `.regen-recovery-` in any case.
-- Plain CSV and JSON Lines conversions to CSV, JSON Lines or JSON stream rows to a stage. A bad final row preserves the previous output. JSON Lines allows 4,096 top-level fields per record. See [Tuning size limits](docs/workload-size.md) for parser, site and record budgets.
+- Plain CSV and JSON Lines conversions to CSV, JSON Lines or JSON stream rows to a stage. A bad final row preserves the previous output. JSON Lines allows 4,096 top-level fields per record. See [Tuning size limits](docs/agents/workload-size.md) for parser, site and record budgets.
 - In Chromium, 70 of 116 resting canvas captures differed from 2.0.0 across shared example books and standalone examples (1440 and 390 px, light and dark): 46 opened at the top left, 10 gained 44 px of height at 390 px and 14 lost the control border on the last pixel row.
 
 ### Record readers and MCP clients
@@ -55,4 +86,4 @@
 - Install `regen-cli` with Cargo or cargo-binstall. Full archives cover Linux x86_64, Windows x64 and Apple silicon; the `linux/amd64` container includes the Linux executable.
 - Convert JSON, YAML, TOML and JSON Lines, check declared inverses and inspect coverage, losses and element traces. Optional features add CSV, markup, requirements formats and [report mappings](docs/report-mapping.md).
 - Build sites, reports, Markdown guides and offline diagrams. The default MCP server includes ten tools, including `regen_source_index`.
-- See the [archived release notes](docs/release.md) and [2.0.0 scope and exclusions](docs/release.md#included-without-full-qualification).
+- Initial 2.0.0 release; see [Qualification and testing](docs/qualification.md) for the current verification scope.

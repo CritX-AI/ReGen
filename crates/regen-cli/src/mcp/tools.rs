@@ -204,10 +204,9 @@ pub(super) fn call(
     root: Option<&HostRoot>,
     producer: &OnceCell<MeasureProducer>,
     cancel: &dyn Cancellation,
-) -> (Vec<u8>, bool, Option<served::Attachment>) {
+) -> (Vec<u8>, bool, Option<Value>) {
     let (name, operation, _) = CONTRACTS[tool];
-    let mut attachment = None;
-    let outcome = (|| -> served::Outcome {
+    let outcome = (|| -> std::result::Result<_, Refused> {
         // A build without the SQL dump formats refuses their members as any absent feature.
         #[cfg(not(feature = "sql"))]
         if name == "regen_convert"
@@ -272,7 +271,7 @@ pub(super) fn call(
             absent,
         )?;
         let viewed = views::of(&record, &view, operation, &limits)?;
-        attachment = call.attachment.take();
+        let attachment = call.attachment.take();
         // A complete record raises the default bound to the largest result; a smaller explicit bound wins.
         let complete = attachment
             .as_ref()
@@ -290,17 +289,19 @@ pub(super) fn call(
             )
             .min(MAX_MESSAGE);
         // The view and the encoded companion, before the protocol repeats anything.
-        let required = viewed.len()
+        let required = viewed.len() as u64
             + attachment
                 .as_ref()
                 .map_or(0, served::Attachment::encoded_len);
-        if attachment.is_some() && required > maximum {
+        if attachment.is_some() && required > maximum as u64 {
             let refused = Refused::new(
                 "result_limit",
                 Disposition::LimitExceeded,
-                "the result and its evidence exceed max_result_bytes",
+                format!(
+                    "max_result_bytes: observed {required} bytes, ceiling {maximum} bytes; raise the result limit or use the CLI"
+                ),
             );
-            return Err(refused.next(if required <= MAX_MESSAGE {
+            return Err(refused.next(if required <= MAX_MESSAGE as u64 {
                 json!({"action":"raise_limit","limit":"max_result_bytes","result_bytes":required,"max_result_bytes":maximum})
             } else {
                 json!({"action":"use_cli","command":format!("regen {} --evidence complete", match name {
@@ -357,10 +358,14 @@ pub(super) fn call(
             refused.document["next"] = json!({"action":"select_less","result_bytes":viewed.len(),"max_result_bytes":maximum,"fits":if summary { &["summary", "select"][..] } else { &["select"][..] }});
             return Err(refused);
         }
-        Ok((viewed, code))
+        let item = attachment
+            .as_ref()
+            .map(served::Attachment::item)
+            .transpose()?;
+        Ok((viewed, code, item))
     })();
     match outcome {
-        Ok((record, code)) => (record, code >= 2, attachment),
+        Ok((record, code, item)) => (record, code >= 2, item),
         Err(mut refused) => {
             // What the command line can do that this channel cannot is named by its command.
             if refused.document["next"]["action"] == "use_cli"

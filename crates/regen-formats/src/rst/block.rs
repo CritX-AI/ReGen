@@ -387,7 +387,13 @@ impl<'a> Reader<'a> {
         crate::source::check_cancel(self.budget.cancel)?;
         self.units += 1;
         if self.units > self.budget.limits.units {
-            return Err(Error::limit("reStructuredText unit population"));
+            return Err(crate::source::exceeded(
+                "units",
+                "reStructuredText unit population",
+                self.units,
+                self.budget.limits.units,
+                regen_core::Quantity::Records,
+            ));
         }
         Ok(())
     }
@@ -652,7 +658,13 @@ impl<'a> Reader<'a> {
     /// Read the body elements of a region.
     pub(crate) fn body(&mut self, region: &[At], place: Place, depth: u64) -> Result<Vec<Block>> {
         if depth > self.budget.limits.depth {
-            return Err(Error::limit("reStructuredText nesting depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "reStructuredText nesting depth",
+                depth,
+                self.budget.limits.depth,
+                regen_core::Quantity::Levels,
+            ));
         }
         let mut blocks = Vec::new();
         let mut at = 0;

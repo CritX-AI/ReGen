@@ -895,6 +895,59 @@ fn document_assets() -> Vec<serde_json::Value> {
     assets
 }
 
+fn preview_frame<'a>(
+    colors: &'a palette::CompiledPalette,
+    view_id: &str,
+    selection: Option<&palette::Selection>,
+) -> Result<(&'a palette::ViewColors, &'a palette::Frame)> {
+    let view = colors
+        .views
+        .iter()
+        .find(|v| v.id == view_id)
+        .ok_or_else(|| invalid("preview view does not exist"))?;
+    let frame = view
+        .frames
+        .iter()
+        .find(|f| f.selection.as_ref() == selection)
+        .ok_or_else(|| invalid("preview selection does not exist in selected view"))?;
+    Ok((view, frame))
+}
+
+/// Embed the root drawing as a noninteractive SVG. The host supplies the
+/// component styles, fonts and theme. The book ID scopes the inline palette.
+///
+/// # Errors
+/// Returns an error for an invalid book or palette, cancellation or a limit violation.
+pub fn render_inline_preview(
+    book: &Book,
+    palette: &palette::Palette,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    let colors = compile(book, palette, limits, cancel)?;
+    let view = book
+        .views
+        .iter()
+        .find(|view| view.id == book.root)
+        .ok_or_else(|| invalid("native preview view"))?;
+    let mode = canvas::DrawMode {
+        preview: true,
+        colors: Some(preview_frame(&colors, &book.root, None)?),
+        arrangement: 0,
+        fitted: false,
+    };
+    let prefix = format!("{}-view-{}", book.id, view.id);
+    let drawing = draw(view, &prefix, limits, cancel, mode)?;
+    html::preview_image(
+        book,
+        None,
+        &colors,
+        &drawing,
+        &crate::viewport::Presentation::default(),
+        limits,
+    )
+}
+
 #[derive(Debug)]
 pub struct Preview {
     pub html: Vec<u8>,
@@ -929,16 +982,7 @@ pub fn render_view_preview(
         limits,
         cancel,
     )?;
-    let view = colors
-        .views
-        .iter()
-        .find(|v| v.id == context.view)
-        .ok_or_else(|| invalid("preview view does not exist"))?;
-    let frame = view
-        .frames
-        .iter()
-        .find(|f| f.selection == context.selection)
-        .ok_or_else(|| invalid("preview selection does not exist in selected view"))?;
+    let (view, frame) = preview_frame(&colors, &context.view, context.selection.as_ref())?;
     let presentation = crate::viewport::Context {
         defaults: context.presentation.clone().unwrap_or_default(),
         views: BTreeMap::new(),

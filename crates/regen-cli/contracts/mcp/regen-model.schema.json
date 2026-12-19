@@ -12,7 +12,7 @@
     },
     "candidate": {
       "$ref": "#/$defs/artifact",
-      "description": "A model to check (regen.format-model/1), without format."
+      "description": "A model to check (regen.format-model/2), without format."
     },
     "elements": {
       "$ref": "#/$defs/artifact",

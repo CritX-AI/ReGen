@@ -29,7 +29,7 @@ Install [rustup](https://rustup.rs) and a native linker for your system:
 - macOS: the Xcode command-line tools (`xcode-select --install`).
 - Linux: a C toolchain such as GCC or Clang.
 
-`cargo install --locked regen-cli` installs the latest crates.io version with its tested dependencies. Archives and images can appear before crates; check `regen --version`. Add `--features xhtml` for XML and XHTML or `--features reqif,rst,sysml-json` for ReqIF, Sphinx-Needs and SysML v2 text and API arrays.
+`cargo install --locked regen-cli` installs the latest crates.io version with its tested dependencies. Archives and images can appear before crates; check `regen --version`. The 2.1.1 default build includes XML, XHTML, ReqIF, Sphinx-Needs and SysML v2 text and API arrays.
 
 To build from a checkout instead, run `git clone https://github.com/CritX-AI/ReGen` and `cd ReGen` in either shell. The first release build can take several minutes while Cargo downloads and compiles the dependencies. Add `--offline` when the locked dependencies are already on your machine.
 
@@ -52,12 +52,12 @@ regen --version
 Either shell prints:
 
 ```text
-regen 2.1.0
+regen 2.1.1
 ```
 
-Check `regen capabilities` in the same shell. The default build converts JSON, JSON Lines, YAML and TOML and includes sites, reports, preview, diagrams and the documentation tools. For a smaller build, see [Feature sets: choose a build](features.md).
+Check `regen capabilities` in the same shell. The 2.1.1 default build supports every [format profile](formats.md) as well as sites, reports, preview, diagrams and the documentation tools. For a smaller build, see [Feature sets: choose a build](features.md).
 
-Once `target/release` leads `PATH`, `cargo install` will not replace the executable you run. To add features, repeat the build command with `--features xhtml` or the list you need.
+Once `target/release` leads `PATH`, `cargo install` will not replace the executable you run. To add features, repeat the build command with the flags you need, such as `--features executable` for local adapters.
 
 ### Install a prebuilt executable
 
@@ -75,8 +75,8 @@ Install [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), then run
 The `linux/amd64` image contains the full build on Debian 13. For a conversion in a directory containing `input.json`, run either command:
 
 ```sh
-docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.0 convert --from json --to toml --input input.json --output out
-podman run --rm --network=none --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.0 convert --from json --to toml --input input.json --output out
+docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.1 convert --from json --to toml --input input.json --output out
+podman run --rm --network=none --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.1 convert --from json --to toml --input input.json --output out
 ```
 
 `--user` runs ReGen with your user and group IDs so it can write to the mounted directory; `--userns=keep-id` preserves those IDs in Podman. See [container mounts and users](agents/cli.md#container-mounts-and-users).
@@ -85,7 +85,7 @@ In a workflow with the input in the current directory:
 
 ```yaml
 - name: Convert input to TOML
-  run: docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.0 convert --from json --to toml --input input.json --output out
+  run: docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.1 convert --from json --to toml --input input.json --output out
 ```
 
 ## Convert a file
@@ -159,7 +159,7 @@ bdfde7078713df141a0617b366447ce394f461aed904e7f41893c08fec8167b0
 bdfde7078713df141a0617b366447ce394f461aed904e7f41893c08fec8167b0
 ```
 
-Both files have the same SHA-256 digest. This comparison checks that repeating the conversion produced the same bytes. To check what came back from TOML, compare the reconstructed JSON with the input.
+Both files share the same SHA-256 digest, confirming that repeated conversion produces identical bytes; to verify what returns from TOML, compare the reconstructed JSON with `input.json`.
 
 ## See a transformation
 

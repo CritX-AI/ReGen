@@ -1,18 +1,41 @@
 {
   "format": "regen.diagram-palette/1",
-  "id": "critx-ai-2026",
-  "title": "CritX.AI 2026 Mineral",
-  "design": {"kind": "brand"},
+  "id": "regen-cobalt-oxide",
+  "title": "ReGen Cobalt-Oxide",
+  "design": {
+    "kind": "literal",
+    "colors": ["#4D82E6", "#D96B4E", "#2E93B0", "#CA812B", "#3867C2", "#B8543B", "#5B749E", "#3A969E", "#C94A38"]
+  },
   "by": "type",
-  "tint": 40,
+  "tint": 12,
   "swatches": [],
   "rules": [
-    {"id": "input", "label": "Input: oxide", "target": "node", "when": {"op": "eq", "field": "type", "value": "input"}, "paint": {"kind": "color", "color": "#ECB69C"}},
-    {"id": "work", "label": "Work: cobalt", "target": "node", "when": {"op": "eq", "field": "type", "value": "backend"}, "paint": {"kind": "color", "color": "#A4BBEA"}},
-    {"id": "stored", "label": "Stored: forest green", "target": "node", "when": {"op": "eq", "field": "type", "value": "store"}, "paint": {"kind": "color", "color": "#0B3824"}},
-    {"id": "outside", "label": "Outside: deep violet", "target": "node", "when": {"op": "eq", "field": "type", "value": "external"}, "paint": {"kind": "color", "color": "#3B2652"}},
-    {"id": "interface", "label": "Interface: carmine", "target": "node", "when": {"op": "eq", "field": "type", "value": "boundary"}, "paint": {"kind": "slot", "slot": 5}},
-    {"id": "optional", "label": "Optional: lilac stone", "target": "node", "when": {"op": "eq", "field": "type", "value": "optional"}, "paint": {"kind": "color", "color": "#DACEDA"}}
+    {"id": "work", "label": "Work: cobalt", "target": "node", "when": {"op": "eq", "field": "type", "value": "backend"}, "paint": {"kind": "color", "color": "#4D82E6"}},
+    {"id": "input", "label": "Input: oxide", "target": "node", "when": {"op": "eq", "field": "type", "value": "input"}, "paint": {"kind": "color", "color": "#D96B4E"}},
+    {"id": "stored", "label": "Stored: ice cyan", "target": "node", "when": {"op": "eq", "field": "type", "value": "store"}, "paint": {"kind": "color", "color": "#2E93B0"}},
+    {"id": "outside", "label": "Outside: steel slate", "target": "node", "when": {"op": "eq", "field": "type", "value": "external"}, "paint": {"kind": "color", "color": "#5B749E"}},
+    {"id": "interface", "label": "Interface: signal amber", "target": "node", "when": {"op": "eq", "field": "type", "value": "boundary"}, "paint": {"kind": "color", "color": "#CA812B"}},
+    {"id": "optional", "label": "Optional: gunmetal blue", "target": "node", "when": {"op": "eq", "field": "type", "value": "optional"}, "paint": {"kind": "color", "color": "#6C7E96"}},
+    {"id": "decision", "label": "Decision: oxide", "target": "node", "when": {"op": "eq", "field": "type", "value": "decision"}, "paint": {"kind": "color", "color": "#D96B4E"}},
+    {"id": "flow-step", "label": "Step: cobalt", "target": "node", "when": {"op": "in", "field": "type", "values": ["start", "step"]}, "paint": {"kind": "color", "color": "#4D82E6"}},
+    {"id": "flow-terminal", "label": "Terminal: ice cyan", "target": "node", "when": {"op": "in", "field": "type", "values": ["end", "merge"]}, "paint": {"kind": "color", "color": "#2E93B0"}},
+    {
+      "id": "adverse-state", "label": "Blocked or terminal: oxide", "target": "node",
+      "when": {"op": "all", "conditions": [
+        {"op": "not", "condition": {"op": "eq", "field": "type", "value": "component"}},
+        {"op": "in", "field": "state", "values": ["blocked", "REMOVED", "terminal"]}
+      ]},
+      "paint": {"kind": "color", "color": "#D96B4E"}
+    },
+    {
+      "id": "active-state", "label": "Active or entry: cobalt", "target": "node",
+      "when": {"op": "all", "conditions": [
+        {"op": "not", "condition": {"op": "eq", "field": "type", "value": "component"}},
+        {"op": "in", "field": "state", "values": ["active", "ADDED", "entry"]}
+      ]},
+      "paint": {"kind": "color", "color": "#4D82E6"}
+    },
+    {"id": "challenge-edge", "label": "Challenge: oxide", "target": "edge", "when": {"op": "eq", "field": "relation", "value": "challenges"}, "paint": {"kind": "color", "color": "#D96B4E"}}
   ],
   "manual": []
 }

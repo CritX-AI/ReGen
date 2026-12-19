@@ -99,6 +99,86 @@ fn page_bytes(path: &Path) -> String {
 }
 
 #[test]
+fn standalone_guide_uses_its_public_url_as_the_sitemap_root() -> std::io::Result<()> {
+    let directory = Directory::new();
+    directory.write(
+        "regen.project.json",
+        br#"{"format":"regen.project/2","kind":"guide","resources":{},"config":"guide.json",
+             "input":null,"template":"text.tera","libraries":{},"output":"public"}"#,
+    );
+    directory.write("text.tera", b"Plain edition");
+    directory.write("README.md", b"# Guidelines\n");
+    directory.write("rules.md", b"# Rules\n");
+    directory.write(
+        "guide.json",
+        br#"{"format":"regen.guide-selection/1","public_url":"https://critx.ai/guidelines/",
+             "pages":[{"source":"README.md","title":"Guidelines","slug":"","id":"home"},
+                      {"source":"rules.md","title":"Rules","slug":"rules","id":"rules"}],
+             "supplementary_roots":[],"excluded_components":[]}"#,
+    );
+    let output = directory.run(&["run", "--root", "."]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let sitemap = fs::read_to_string(directory.0.join("public/sitemap.xml"))?;
+    assert!(sitemap.contains("<loc>https://critx.ai/guidelines/</loc>"));
+    assert!(sitemap.contains("<loc>https://critx.ai/guidelines/rules/</loc>"));
+    assert!(!sitemap.contains("/guide/"));
+    Ok(())
+}
+
+#[test]
+fn project_guide_selects_the_shell_skill_export_when_available()
+-> Result<(), Box<dyn std::error::Error>> {
+    let directory = Directory::new();
+    copy_from_checkout(&directory.0, "libraries/regen-docs");
+    directory.write(
+        "regen.project.json",
+        br#"{"format":"regen.project/2","kind":"guide","resources":{},"config":"guide.json",
+             "input":null,"template":"text.tera","libraries":{"regen-docs":"libraries/regen-docs"},
+             "shell":"regen-docs","output":"public"}"#,
+    );
+    directory.write("text.tera", b"Plain edition");
+    directory.write(
+        "guide.json",
+        br#"{"format":"regen.guide-selection/1","supplementary_roots":[],"excluded_components":[],
+             "pages":[{"source":"SKILL.md","title":"Build","slug":"","id":"home","description":"Page copy"}]}"#,
+    );
+    directory.write(
+        "SKILL.md",
+        b"---\nname: build\ndescription: Skill copy\n---\n\n# Build\n\n## Steps\n",
+    );
+    let manifest = directory.0.join("libraries/regen-docs/library.json");
+    for exported in [true, false] {
+        if !exported {
+            let mut library: Value = serde_json::from_slice(&fs::read(&manifest)?)?;
+            library
+                .pointer_mut("/components/reader/templates")
+                .and_then(Value::as_object_mut)
+                .ok_or("templates")?
+                .remove("skill.html")
+                .ok_or("skill export")?;
+            fs::write(&manifest, serde_json::to_vec(&library)?)?;
+        }
+        let output = directory.run(&["run", "--root", "."]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let html = fs::read_to_string(directory.0.join("public/index.html"))?;
+        assert!(html.contains(r#"<meta name="description" content="Page copy">"#));
+        assert_eq!(html.contains(">Agent skill</span>"), exported);
+        assert_eq!(html.contains(">Skill copy</p>"), exported);
+        assert!(html.contains(r#"<h2 id="steps">Steps</h2>"#));
+        assert!(!html.contains("name: build"));
+    }
+    Ok(())
+}
+
+#[test]
 fn documentation_builds_pages_only_unless_records_are_requested() {
     let directory = Directory::new();
     directory.write(
@@ -134,6 +214,7 @@ fn documentation_builds_pages_only_unless_records_are_requested() {
         String::from_utf8_lossy(&complete.stderr)
     );
     let recorded = files(&directory.0.join("complete"));
+    assert!(!recorded.contains(&"native-inputs/skill.html.txt".to_owned()));
     for record in [
         "guide/regen-site.json",
         "adapter.json",
@@ -685,6 +766,9 @@ fn the_guide_landing_links_only_what_its_build_installed() -> Result<(), Box<dyn
     for relative in [
         "examples/site",
         "examples/documentation",
+        "libraries/regen-docs",
+        "regen.project.json",
+        "docs/guide-navigation.json",
         "examples/transformations/inputs/null.json",
         "assets/brand",
         "crates/regen-render/src",
@@ -845,7 +929,7 @@ fn check_landing_attachment(directory: &Directory) -> Result<(), Box<dyn std::er
         );
     }
     let template = landing.pointer("/sources/0").ok_or("landing template")?;
-    let path = "examples/documentation/landing.html";
+    let path = "libraries/regen-docs/templates/landing.html";
     assert_eq!(template.get("path").and_then(Value::as_str), Some(path));
     assert_eq!(
         template.get("sha256"),
@@ -1051,8 +1135,7 @@ fn preview_serves_a_copied_file_above_every_parse_bound_from_its_installation()
 }
 
 #[test]
-fn run_and_preview_coexist_with_copy_locks_confined_under_regen()
--> Result<(), Box<dyn std::error::Error>> {
+fn run_and_preview_coexist_without_copy_locks() -> Result<(), Box<dyn std::error::Error>> {
     let directory = Directory::new();
     let init = directory.run(&["init", "--kind", "site", "--output", "project"]);
     assert!(
@@ -1071,9 +1154,9 @@ fn run_and_preview_coexist_with_copy_locks_confined_under_regen()
         String::from_utf8_lossy(&first_run.stderr)
     );
     assert!(
-        project
+        !project
             .join(".regen/locks/copies/public/.copies.lock")
-            .is_file()
+            .exists()
     );
     assert!(!project.join(".regen-stage-public.copies.lock").exists());
 
@@ -1091,9 +1174,9 @@ fn run_and_preview_coexist_with_copy_locks_confined_under_regen()
     drop(preview);
 
     assert!(
-        project
+        !project
             .join(".regen/locks/copies/public/current/.copies.lock")
-            .is_file()
+            .exists()
     );
     assert!(!project.join(".regen-stage-public.copies.lock").exists());
     assert!(

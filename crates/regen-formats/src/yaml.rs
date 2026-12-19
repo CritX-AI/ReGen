@@ -96,6 +96,19 @@ impl<'a> Traversal<'a> {
             every_node: limits.unit_ceiling().is_some(),
         }
     }
+    fn count_written(&mut self, expanded: bool, depth: u64) -> Result<()> {
+        self.count(expanded, "YAML serialization expansion")?;
+        if depth > self.limits.depth {
+            return Err(exceeded(
+                "depth",
+                "YAML serialization expansion",
+                depth,
+                self.limits.depth,
+                Quantity::Levels,
+            ));
+        }
+        Ok(())
+    }
     /// Count one node of the expanded document; `expanded` where an alias expansion produced it.
     fn count(&mut self, expanded: bool, what: &'static str) -> Result<()> {
         if !(self.every_node || expanded) {
@@ -383,33 +396,46 @@ impl<'a> Document<'a> {
             .at(self.nodes.get(index).map_or(0, |node| node.span.start)));
         }
         traversal.count(aliases > 0, "YAML expansion nodes")?;
+        let stack_limit = alias_path.len() as u64;
+        let stack_error = |observed| {
+            exceeded(
+                "alias_depth",
+                "YAML bounded alias stack",
+                observed,
+                stack_limit,
+                Quantity::Levels,
+            )
+            .at(self.nodes.get(index).map_or(0, |node| node.span.start))
+        };
+        let (path, remaining) = usize::try_from(aliases)
+            .ok()
+            .and_then(|n| alias_path.split_at_mut_checked(n))
+            .ok_or_else(|| stack_error(aliases))?;
         match &self.nodes[index].kind {
             Kind::Alias(target) => {
-                visitor(index, Some(*target), &alias_path[..aliases as usize])?;
-                if aliases as usize >= alias_path.len() {
-                    return Err(
-                        Error::limit("YAML bounded alias stack").at(self.nodes[index].span.start)
-                    );
-                }
-                alias_path[aliases as usize] = index;
+                visitor(index, Some(*target), path)?;
+                let slot = remaining
+                    .first_mut()
+                    .ok_or_else(|| stack_error(aliases + 1))?;
+                *slot = index;
                 self.walk_expanded(*target, depth, aliases + 1, alias_path, traversal, visitor)
             }
             Kind::Sequence(values) => {
-                visitor(index, None, &alias_path[..aliases as usize])?;
+                visitor(index, None, path)?;
                 for child in values {
                     self.walk_expanded(*child, depth + 1, aliases, alias_path, traversal, visitor)?;
                 }
                 Ok(())
             }
             Kind::Mapping(values) => {
-                visitor(index, None, &alias_path[..aliases as usize])?;
+                visitor(index, None, path)?;
                 for (key, value) in values {
                     self.walk_expanded(*key, depth + 1, aliases, alias_path, traversal, visitor)?;
                     self.walk_expanded(*value, depth + 1, aliases, alias_path, traversal, visitor)?;
                 }
                 Ok(())
             }
-            _ => visitor(index, None, &alias_path[..aliases as usize]),
+            _ => visitor(index, None, path),
         }
     }
     /// Observe every expanded typed node with its exact source node, alias
@@ -638,7 +664,13 @@ impl<'a> Document<'a> {
                     pending = Some((parent, step, target));
                 } else if matches!(n.kind, Kind::Sequence(_) | Kind::Mapping(_)) {
                     if frame_count >= frames.len() {
-                        return Err(Error::limit("YAML semantic parent depth"));
+                        return Err(exceeded(
+                            "depth",
+                            "YAML semantic parent depth",
+                            frame_count as u64 + 1,
+                            frames.len() as u64,
+                            Quantity::Levels,
+                        ));
                     }
                     frames[frame_count] = Some(Frame {
                         node: index,
@@ -714,10 +746,7 @@ impl<'a> Document<'a> {
                 self.nodes.get(index).map(|node| &node.kind),
                 Some(Kind::Alias(_))
             );
-        traversal.count(expanded, "YAML serialization expansion")?;
-        if depth > limits.depth {
-            return Err(Error::limit("YAML serialization expansion"));
-        }
+        traversal.count_written(expanded, depth)?;
         let index = self.resolved(index);
         let node = &self.nodes[index];
         let maximum = limits.output_bytes.min(limits.memory_bytes / 2);

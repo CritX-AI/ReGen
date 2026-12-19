@@ -37,11 +37,11 @@ MAX_FILES = 65536
 MAX_FILE = 64 * 1024 * 1024
 MAX_TOTAL = 1024 * 1024 * 1024
 MAX_SOURCE = 256 * 1024 * 1024
-SOURCE_DIRS = ("crates", "extensions", "providers/site-images", "tests/regen-allocation-tests", "docs", "examples", "vendor", "licenses", "skills", "scripts", ".github")
-SOURCE_FILES = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "SECURITY.md", "CONTRIBUTING.md", ".gitignore") + tuple(f"assets/brand/{name}" for name in BRAND_FILES)
+SOURCE_DIRS = ("assets/readme", "libraries", "crates", "extensions", "providers/site-images", "tests/regen-allocation-tests", "docs", "examples", "vendor", "licenses", "skills", "scripts", ".github")
+SOURCE_FILES = ("regen.project.json", "assurance-case.json", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "SECURITY.md", "CONTRIBUTING.md", ".gitignore") + tuple(f"assets/brand/{name}" for name in BRAND_FILES)
 EXCLUDED = FORBIDDEN
 CASE_SENSITIVE_OUTPUT = ContextVar("case_sensitive_documentation_output", default=False)
-CASE_SOURCE = "docs/qualification.md"
+CASE_SOURCE = "assurance-case.json"
 
 
 def run(arguments, *, environment):
@@ -57,10 +57,19 @@ def producer_environment():
     return environment
 
 
-def guide_target_dir(environment, fallback):
-    """Reuse an explicit CARGO_TARGET_DIR for the helper regen-cli build instead of recompiling in work/."""
-    configured = environment.get("CARGO_TARGET_DIR", "").strip()
-    return Path(configured).absolute() if configured else fallback
+def guide_binary(explicit, environment):
+    selected = explicit or environment.get("REGEN_BIN")
+    if selected:
+        return str(Path(selected).absolute())
+    target = Path(environment.get("CARGO_TARGET_DIR", "").strip() or ROOT / "target")
+    for profile in ("debug", "release"):
+        binary = target / profile / ("regen.exe" if os.name == "nt" else "regen")
+        if binary.is_file():
+            return str(binary.absolute())
+    installed = shutil.which("regen")
+    if installed:
+        return installed
+    raise RuntimeError("Supply --regen-binary PATH or build regen-cli in this workspace")
 
 
 @contextmanager
@@ -271,69 +280,48 @@ def retain_sources(stage):
     return files
 
 
-def check_case_evidence(page, sources):
-    blocks = re.findall(r"^```regen-diagram\n(.*?)^```$", page, re.MULTILINE | re.DOTALL)
-    if len(blocks) != 1:
-        raise RuntimeError(f"{CASE_SOURCE}: supply exactly one assurance case diagram")
+def check_case_evidence(case, sources):
+    """Match the original solutions against the same source closure that readers receive."""
+    if case.get("format") != "critx.assurance-case/2":
+        raise RuntimeError(f"{CASE_SOURCE}: expected critx.assurance-case/2")
     problems = []
-    views = json.loads(blocks[0])["views"]
     copies = []
-    citations = {}
-    for view in views:
-        for node in view["nodes"]:
-            if node["data"]["kind"] != "solution":
-                continue
-            solution = node["id"]
-            evidence = node["data"].get("evidence")
-            if evidence is None:
-                problems.append(f"{solution}: no evidence; cite a retained source file and its SHA-256")
-                continue
-            missing = [key for key in ("path", "sha256") if not isinstance(evidence, dict)
-                       or not isinstance(evidence.get(key), str) or not evidence[key]]
-            if missing:
-                problems.append(f"{solution}: supply the missing evidence {', '.join(missing)}")
-                continue
-            path, cited = evidence["path"], evidence["sha256"]
-            citations.setdefault(path, []).append((solution, cited))
-            if path not in sources:
-                problems.append(f"{solution}: {path}: cited {cited}; not in the retained sources")
-            elif (retained := sources[path]["sha256"]) != cited:
-                problems.append(f"{solution}: {path}: cited {cited}; retained {retained}")
-    for view in views:
-        for note in view.get("notes", []):
-            match = re.fullmatch(r"\[([^]]+)\]\(([^)]*)\)", note)
-            if not match:
-                continue
-            label, url = match.groups()
-            path = label
-            if path not in citations and label.endswith(")") and " (" in label:
-                name = label[:-1].rsplit(" (", 1)[1]
-                copy = url.removeprefix("../assets/source/")
-                path = copy if copy.rsplit("/", 1)[-1] == name else copy.removesuffix(".txt")
-                if path.rsplit("/", 1)[-1] != name:
-                    problems.append(f"{view['id']}: {label}: label must name the linked file")
-                    continue
-            expected = f"../assets/source/{path}"
-            if path not in citations:
-                problems.append(f"{view['id']}: {label}: name a file cited by a solution")
-                continue
-            for solution, cited in citations[path]:
-                if url not in (expected, expected + ".txt"):
-                    problems.append(f"{solution}: {path}: link to {expected} or its .txt copy, not {url}")
-                else:
-                    copies.append((solution, path, url.removeprefix("../assets/source/"), cited))
-    if not citations and not problems:
-        raise RuntimeError(f"{CASE_SOURCE}: cite retained evidence for the assurance case")
+    for node in case["nodes"]:
+        if node["kind"] != "solution":
+            continue
+        solution = node["id"]
+        evidence = node.get("evidence")
+        if evidence is None:
+            problems.append(f"{solution}: no evidence; cite a retained source file and its SHA-256")
+            continue
+        missing = [key for key in ("path", "sha256") if not isinstance(evidence, dict)
+                   or not isinstance(evidence.get(key), str) or not evidence[key]]
+        if missing:
+            problems.append(f"{solution}: supply the missing evidence {', '.join(missing)}")
+            continue
+        path, digest = evidence["path"], evidence["sha256"]
+        cited = digest.removeprefix("sha256:")
+        if path not in sources:
+            problems.append(f"{solution}: {path}: cited {cited}; not in the retained sources")
+        elif digest != "sha256:" + (retained := sources[path]["sha256"]):
+            problems.append(f"{solution}: {path}: cited {cited}; retained {retained}")
+        else:
+            copies.append((solution, path, cited))
     if problems:
         raise RuntimeError("Check the assurance case citations:\n" + "\n".join(problems))
+    if not copies:
+        raise RuntimeError(f"{CASE_SOURCE}: cite retained evidence for the assurance case")
     return copies
 
 
 def check_case_copies(root, copies):
-    for solution, path, name, cited in copies:
-        copy = root / name
+    for solution, path, cited in copies:
+        # Markdown and program sources are delivered as plain text.
+        copy = root / path
+        if not copy.is_file():
+            copy = root / (path + ".txt")
         if not copy.resolve().is_relative_to(root.resolve()) or not copy.is_file() or binding(copy)["sha256"] != cited:
-            raise RuntimeError(f"{solution}: {path}: retain the cited bytes at assets/source/{name}")
+            raise RuntimeError(f"{solution}: {path}: retain the cited bytes at assets/source/{path}")
 
 
 def pages():
@@ -1177,7 +1165,55 @@ def binary_only(names, api_targets):
 EVIDENCE = ("none", "complete")
 
 
-def build(output, case_sensitive_output=False, profile="full", diagram_model_bundle=None, cache=None, api_scope="private", evidence="none"):
+def published_shell(work, sources):
+    """Adapt the declared reader to the flat file names and Tera context of 2.1.0."""
+    root = work / "sources"
+    for name in sources:
+        destination = root / name
+        destination.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(ROOT / name, destination)
+    library = root / "libraries/regen-docs"
+    legacy = root / "examples/documentation"
+    shutil.copyfile(library / "transformation-field.webp", legacy / "transformation-field.webp")
+    # The flat shell installs docs.css but has no separate diagram skin asset.
+    css = (library / "docs.css").read_text(encoding="utf-8")
+    skin = (library / "diagram-cobalt-oxide.css").read_text(encoding="utf-8")
+    (legacy / "docs.css").write_text(css + "\n" + skin, encoding="utf-8")
+    landing = (library / "templates/landing.html").read_text(encoding="utf-8")
+    landing = re.sub(r'<link\s+rel="stylesheet"\s+href="guide/assets/diagram-cobalt-oxide\.css"\s*/?>',
+                     "", landing)
+    (legacy / "landing.html").write_text(landing, encoding="utf-8")
+    # This release has no shared.groups in HTML. Emit only literal string
+    # arrays from the navigation file, never template expressions from data.
+    groups = json.loads((root / "docs/guide-navigation.json").read_bytes())
+    lines = []
+
+    def strings(name, items):
+        if not all(re.fullmatch(r"[a-zA-Z0-9 _-]{1,200}", item) for item in items):
+            raise RuntimeError("unsupported navigation string for the 2.1.0 reader")
+        lines.append("{% set " + name + " = " + json.dumps(items) + " %}")
+
+    for track, variable in (("guide", "clusters"), ("agent", "agent_clusters")):
+        selected = [group for group in groups if group["track"] == track]
+        variables = []
+        for i, group in enumerate(selected):
+            key = f"{track}_{i}"
+            strings(key, group["pages"])
+            variables.append(key)
+        lines.append("{% set " + variable + " = [" + ", ".join(variables) + "] %}")
+        strings("labels" if track == "guide" else "agent_labels", [group["label"] for group in selected])
+        if track == "guide":
+            strings("icons", [group["icon"] for group in selected])
+            strings("keys", [group["id"] for group in selected])
+    for track in ("package", "note"):
+        strings(track + "_ids", [page for group in groups if group["track"] == track for page in group["pages"]])
+    template = (library / "templates/page.html").read_text(encoding="utf-8")
+    page = template.split("{# Navigation data #}")[0] + "\n".join(lines) + template.split("{# End navigation data #}")[1]
+    (legacy / "page.html").write_text(page.replace("map_opening", "studio_opening"), encoding="utf-8")
+    return root
+
+
+def build(output, case_sensitive_output=False, profile="full", regen_binary=None, cache=None, api_scope="private", evidence="none"):
     if profile not in {"guide", "full"}:
         raise RuntimeError("unknown documentation profile")
     if evidence not in EVIDENCE:
@@ -1211,34 +1247,9 @@ def build(output, case_sensitive_output=False, profile="full", diagram_model_bun
         inputs.mkdir()
         page_rows, names, api_targets = pages()
         source_inventory = retain_sources(stage)
-        case_copies = check_case_evidence((ROOT / CASE_SOURCE).read_text(encoding="utf-8"), source_inventory)
+        case_copies = check_case_evidence(json.loads((ROOT / CASE_SOURCE).read_bytes()), source_inventory)
         metadata = None
         upstream = frozenset()
-        studio = None
-        if diagram_model_bundle is not None:
-            studio_root = work / "diagram-studio"
-            run(["node", str(ROOT / "examples/diagram-studio/build.mjs"),
-                 "--model-bundle", str(diagram_model_bundle.absolute()),
-                 "--documentation-href", "../diagrams/",
-                 "--output", str(studio_root)], environment=environment)
-            studio = {"entrypoint": "guide/studio/index.html",
-                      "manifest": binding(studio_root / "studio-manifest.json"),
-                      "inventory": binding(studio_root / "inventory.json"),
-                      "scope": "explicit prepared native/WASM model and source-owned studio; unsigned, not release qualification"}
-            studio_files = inventory(studio_root)
-            media = {".html": "text/html", ".svg": "image/svg+xml", ".json": "application/json",
-                     ".css": "text/css", ".mjs": "application/javascript", ".js": "application/javascript",
-                     ".wasm": "application/wasm", ".woff2": "font/woff2", ".txt": "text/plain"}
-            entries = []
-            for name, observed in studio_files.items():
-                entries.append({"destination": f"studio/{name}", "fragments": [], "artifact": {
-                    "id": "studio-" + hashlib.sha256(name.encode("utf-8")).hexdigest(),
-                    "role": "diagram-studio-file", "media_type": media.get(Path(name).suffix, "application/octet-stream"),
-                    "profile": {"id": "regen.diagram-studio-package/1", "version": "1.0.0",
-                                "sha256": studio["manifest"]["sha256"]},
-                    **observed, "display_name": None}})
-            json_new(inputs / "diagram-studio-inventory.json",
-                     {"format": "regen.site-static-inventory/1", "entries": entries})
         if profile == "full":
             metadata = json.loads(subprocess.check_output(["cargo", f"+{TOOLCHAIN}", "metadata", "--locked", "--offline", "--all-features", "--format-version", "1"], cwd=ROOT, env=environment, timeout=120))
             upstream = {target["name"].replace("-", "_") for package in metadata["packages"] for target in package["targets"]
@@ -1287,17 +1298,22 @@ def build(output, case_sensitive_output=False, profile="full", diagram_model_bun
             notices = collect_licenses(licenses, host, environment=environment)
             (stage / "THIRD-PARTY-NOTICES.txt").write_text(notices, encoding="utf-8", newline="\n")
         guide_memo = ["--memo-cache", str(cache / "guide")] if cache is not None else []
-        guide_target = guide_target_dir(environment, target_dir)
-        guide = subprocess.run(["cargo", f"+{TOOLCHAIN}", "run", "--locked", "--offline", "-p", "regen-cli", "--no-default-features", "--features", "documentation", "--target-dir", str(guide_target), "--bin", "regen", "--",
-             # The assembly names the limits it always ran under, which are also the
-             # command's default, and its record selection: none unless asked for.
-             "documentation", "--capacity", "large", "--evidence", evidence, *guide_memo, *glossary_options(), str(ROOT), str(inputs), str(stage)], cwd=ROOT, check=True, timeout=1800, env=environment, stdout=subprocess.PIPE)
+        binary = guide_binary(regen_binary, environment)
+        projection = work / "argument"
+        for name in (CASE_SOURCE, "docs/assurance-set.json"):
+            shutil.copyfile(ROOT / name, work / Path(name).name)
+        subprocess.run([binary, "gsn", "--input", "assurance-set.json", "--source", "regen=assurance-case.json",
+                        "--output", "argument"], cwd=work, check=True, timeout=1800, env=environment,
+                       stdout=subprocess.PIPE)
+        if binding(projection / "diagram-data.json") != source_inventory["docs/data/diagram-data.json"]:
+            raise RuntimeError("Regenerate docs/data/diagram-data.json from docs/assurance-set.json with regen gsn")
+        version = subprocess.check_output([binary, "--version"], env=environment, timeout=30, text=True).strip()
+        guide_root = published_shell(work, source_inventory) if version == "regen 2.1.0" else ROOT
+        guide = subprocess.run([binary, "documentation", "--capacity", "large", "--evidence", evidence,
+                                *guide_memo, *glossary_options(), str(guide_root), str(inputs), str(stage)],
+                               cwd=ROOT, check=True, timeout=1800, env=environment, stdout=subprocess.PIPE)
         if cache is not None:
             outcomes.append(json.loads(guide.stdout))
-        if studio is not None:
-            if inventory(studio_root) != studio_files:
-                raise RuntimeError("diagram studio changed after static-inventory capture")
-            studio_root.rename(stage / "guide" / "studio")
         check_case_copies(stage / "guide/assets/source", case_copies)
         check_map_order(stage, check_reading_order(stage, page_rows))
         shutil.copyfile(stage / "guide/assets/newbrand/favicon.ico", stage / "favicon.ico")
@@ -1331,7 +1347,7 @@ def build(output, case_sensitive_output=False, profile="full", diagram_model_bun
         files = inventory(stage)
         assembly_profile = {"profile": profile, "api_population": names if metadata else [],
                             "api_scope": scope["description"] if metadata else "not selected; use --profile full",
-                            "route_mount": "guide/", "diagram_studio": studio, "evidence": evidence,
+                            "route_mount": "guide/", "evidence": evidence,
                             "rendered_documentation": "external generated output only; never source or release payload"}
         json_new(stage / "ASSEMBLY.json", {**assembly_profile, "format": "regen.documentation-assembly/1", "entrypoint": "index.html", "toolchain": TOOLCHAIN, "rustc_observation": target, "package_population": names, "api_targets": api_targets if metadata else {}, "filesystem_requirement": "case_sensitive" if case_sensitive_output else "portable_casefold", "rustdoc_flags": environment["RUSTDOCFLAGS"] if metadata else None, "api_command": [part if part != str(target_dir) else "<fresh-build-directory>" for part in command], "api_postprocess": {"rule": "no-source scope: rustdoc Source anchors whose source page is absent are removed; any remaining source-page reference refuses the build", "source_anchors_removed": source_anchors_removed} if metadata else None, "native_report_scope": "guide/ only; rustdoc, notices and source archive are separately copied products where selected", "source_inventory": binding(stage / "SOURCE.json"), "files": files, "self_exclusion": "ASSEMBLY.json inventories every other regular file. Its exact digest is emitted to stdout; no recursive self-digest is asserted.", "limits": {"files": MAX_FILES, "per_file_bytes": MAX_FILE, "assembly_bytes": MAX_TOTAL, "uncompressed_source_bytes": MAX_SOURCE}, "qualification": "not_claimed", "domain_acceptance": "not_recorded", "publication": "not_authorized"})
         expected = inventory(stage)
@@ -1354,8 +1370,8 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="NEW dedicated output; never replaces prior documentation")
     parser.add_argument("--profile", choices=("guide", "full"), default="full",
                         help="guide: native manuals and exact sources only; full (default): also build all workspace/dependency APIs and notices")
-    parser.add_argument("--diagram-model-bundle", type=Path,
-                        help="Explicit prepared diagram Rust/WASM model; assemble the working Diagram Studio into guide/studio/")
+    parser.add_argument("--regen-binary", type=Path,
+                        help="Use this regen executable, then REGEN_BIN, then the workspace build")
     parser.add_argument("--api-scope", choices=tuple(API_SCOPES), default="private",
                         help="full profile only. private (default): every workspace and dependency API with private items and source pages; "
                              "public: the deployed scope, public items of the workspace packages without dependencies or source pages")
@@ -1367,7 +1383,7 @@ def main():
                         help="none (default): the guide's pages and downloads only; complete: also keep the guide's records "
                              "(index, page reports, adapter record and native inputs) in the assembly for source inspection")
     args = parser.parse_args()
-    build(args.output, args.case_sensitive_output, args.profile, args.diagram_model_bundle, args.cache, args.api_scope, args.evidence)
+    build(args.output, args.case_sensitive_output, args.profile, args.regen_binary, args.cache, args.api_scope, args.evidence)
 
 
 if __name__ == "__main__":

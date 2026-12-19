@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "regen-dev-inspector"
-version = "2.1.0"
+version = "2.1.3"
 dependencies = [
  "serde_core",
  "serde_json",

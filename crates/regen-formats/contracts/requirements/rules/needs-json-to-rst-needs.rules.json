@@ -1,5 +1,5 @@
 {
- "format": "regen.adapter-rules/1",
+ "format": "regen.adapter-rules/2",
  "id": "needs-json-to-rst-needs",
  "source": "needs-json-format1",
  "target": "rst-sphinx-needs92",

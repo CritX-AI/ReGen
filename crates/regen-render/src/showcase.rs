@@ -537,6 +537,28 @@ impl Link<'_> {
     fn partial(&self) -> bool {
         self.share.is_some_and(|(covered, total)| covered < total)
     }
+    /// Only a folded entry has a single input and its target in column zero.
+    fn folded_source(&self, rank: &[usize]) -> Option<usize> {
+        match self.from.as_slice() {
+            &[from] if rank.get(from) == Some(&0) && rank.get(self.to) == Some(&0) => Some(from),
+            _ => None,
+        }
+    }
+
+    /// The nearest produced input of a join and whether it also takes fresh inputs.
+    fn join(&self, links: &[Link<'_>], rank: &[usize]) -> Option<(usize, bool)> {
+        if self.from.len() < 2 {
+            return None;
+        }
+        let produced = |input: &usize| links.iter().any(|other| other.to == *input);
+        let anchor = self
+            .from
+            .iter()
+            .copied()
+            .filter(produced)
+            .max_by_key(|&input| rank.get(input))?;
+        Some((anchor, !self.from.iter().all(produced)))
+    }
 }
 /// The verb with its outcome icon; under it, where assessed, the share carried
 /// (with a two-part bar when partial) and the reversibility mark.
@@ -748,6 +770,43 @@ fn ranks(count: usize, links: &[Link<'_>]) -> Vec<usize> {
     }
     rank
 }
+/// Shorten a long component by one column when its first steps can all
+/// descend in place. A fan or join at the entrance still needs its own gap.
+fn fold_entries(rank: &mut [usize], part: &[usize], links: &[Link<'_>]) {
+    let groups: BTreeSet<_> = rank
+        .iter()
+        .zip(part)
+        .filter_map(|(&column, &group)| (column >= 4).then_some(group))
+        .collect();
+    for group in groups {
+        let mut entries = links
+            .iter()
+            .filter(|link| part.get(link.to) == Some(&group) && rank.get(link.to) == Some(&1))
+            .peekable();
+        if entries.peek().is_some()
+            && entries.all(|entry| {
+                let &[from] = entry.from.as_slice() else {
+                    return false;
+                };
+                rank.get(from) == Some(&0)
+                    && !links.iter().any(|link| link.to == from)
+                    && links
+                        .iter()
+                        .filter(|link| link.from.contains(&from))
+                        .count()
+                        == 1
+                    && links.iter().filter(|link| link.to == entry.to).count() == 1
+                    && links.iter().any(|link| link.from.contains(&entry.to))
+            })
+        {
+            for (column, &member) in rank.iter_mut().zip(part) {
+                if member == group {
+                    *column = column.saturating_sub(1);
+                }
+            }
+        }
+    }
+}
 /// The place of every chip in declared order: transformations first to last, inputs before their target.
 fn turns(count: usize, links: &[Link<'_>]) -> Vec<usize> {
     let (mut turn, mut next) = (vec![usize::MAX; count], 0);
@@ -795,12 +854,14 @@ fn stroke(points: &[(f64, f64)]) -> String {
 }
 /// How one input reaches its transformation's port: in line, from the side of
 /// the chip onto a run that passes it, or out of the facing side through a
-/// turn in the gap. Back is cyclic input, drawn but never tidy.
+/// turn in the gap. Under passes below a chain to rejoin it. Back is cyclic
+/// input, drawn but never tidy.
 #[derive(Clone, Copy, PartialEq)]
 enum Way {
     Straight,
     Side,
     Exit,
+    Under,
     Back,
 }
 /// One candidate placement, routed and scored, in flow coordinates (along, across).
@@ -827,7 +888,7 @@ fn route(
 ) -> Plan {
     const PAD: f64 = 4.0;
     const TRACK: f64 = 10.0;
-    const HEAD: f64 = 12.0;
+    const HEAD: f64 = 14.0;
     let count = chips.len();
     let mut used = lanes.to_vec();
     used.sort_unstable();
@@ -854,7 +915,7 @@ fn route(
         let (wide, high) = (pill(&links[index]), rise(&links[index]));
         if down { (high, wide) } else { (wide, high) }
     };
-    let between = if down { 16.0 } else { 20.0 };
+    let between: f64 = if down { 16.0 } else { 20.0 };
     let mut broad = vec![0.0f64; used.len()];
     for item in 0..count {
         broad[lane[item]] = broad[lane[item]].max(size(item).1);
@@ -862,11 +923,46 @@ fn route(
     for (index, link) in links.iter().enumerate() {
         broad[lane[link.to]] = broad[lane[link.to]].max(tag(index).1);
     }
+    // When the near input continues straight into a join, bring an earlier
+    // input on that same row under the intervening chips and up to the spine.
+    let under = |link: &Link<'_>, from: usize| {
+        let (Some(&first), Some(&last)) = (rank.get(from), rank.get(link.to)) else {
+            return false;
+        };
+        !down
+            && first + 1 < last
+            && lane.get(from) == lane.get(link.to)
+            && link.from.iter().any(|&other| {
+                lane.get(other) == lane.get(from) && rank.get(other) == Some(&(last - 1))
+            })
+    };
+    let mut gaps = vec![between; used.len()];
+    for link in links {
+        if link.from.iter().any(|&from| under(link, from))
+            && let Some(gap) = lane.get(link.to).and_then(|&row| gaps.get_mut(row))
+        {
+            *gap = gap.max(36.0);
+        }
+        if let Some(from) = link.folded_source(rank)
+            && let (Some(&top), Some(&bottom)) = (lane.get(from), lane.get(link.to))
+            && let Some(space) = gaps.get_mut(top..bottom)
+        {
+            // Count empty cells between the two chips toward the vertical run.
+            let available = space
+                .iter()
+                .skip(1)
+                .map(|gap| gap + CHIP_HEIGHT)
+                .sum::<f64>();
+            if let Some(first) = space.first_mut() {
+                *first = first.max(rise(link) + 72.0 - available);
+            }
+        }
+    }
     let mut middle = vec![0.0f64; used.len()];
     let mut cursor = PAD;
-    for at in 0..used.len() {
-        middle[at] = cursor + broad[at] / 2.0;
-        cursor += broad[at] + between;
+    for ((mid, width), gap) in middle.iter_mut().zip(broad).zip(gaps) {
+        *mid = cursor + width / 2.0;
+        cursor += width + gap;
     }
     let breadth = cursor - between + PAD;
     // Entering runs take distinct ports on the facing side, ordered by where they come from; their labels queue toward the target.
@@ -875,7 +971,7 @@ fn route(
         vec![0.0f64; links.len()],
         vec![0.0f64; count],
     );
-    for item in 0..count {
+    for (item, width) in zone.iter_mut().enumerate() {
         let mut into: Vec<usize> = (0..links.len())
             .filter(|&index| links[index].to == item)
             .collect();
@@ -892,8 +988,13 @@ fn route(
         for (place, &index) in into.iter().enumerate() {
             level[index] = middle[lane[item]] - across / 2.0
                 + across * (2 * place + 1) as f64 / (2 * into.len()) as f64;
-            queue[index] = zone[item];
-            zone[item] += tag(index).0 + 6.0;
+            if place > 0 {
+                *width += 6.0;
+            }
+            if let Some(end) = queue.get_mut(index) {
+                *end = *width + HEAD + 4.0;
+            }
+            *width += tag(index).0;
         }
     }
     let mut blocked = 0usize;
@@ -903,7 +1004,9 @@ fn route(
         let mut each = Vec::with_capacity(link.from.len());
         for &from in &link.from {
             let (a, first) = (lane[from], rank[from]);
-            each.push(if first >= last {
+            each.push(if under(link, from) {
+                Way::Under
+            } else if first >= last {
                 Way::Back
             } else {
                 if !(first + 1..last).all(|r| free(r, b)) {
@@ -938,9 +1041,9 @@ fn route(
     let mut along = leave.clone();
     for item in 0..count {
         let mut out: Vec<(usize, usize)> = Vec::new();
-        for (index, link) in links.iter().enumerate() {
-            for (input, &from) in link.from.iter().enumerate() {
-                if from == item && ways[index][input] != Way::Side {
+        for (index, (link, paths)) in links.iter().zip(&ways).enumerate() {
+            for (input, (&from, way)) in link.from.iter().zip(paths).enumerate() {
+                if from == item && !matches!(way, Way::Side | Way::Under) {
                     out.push((index, input));
                 }
             }
@@ -1010,24 +1113,63 @@ fn route(
     for item in 0..count {
         band[rank[item]] = band[rank[item]].max(size(item).0);
     }
-    let mut start = vec![PAD; depth];
-    for r in 1..depth {
-        let turning = if turns[r - 1].is_empty() {
+    if let Some(first) = band.first_mut() {
+        for link in links
+            .iter()
+            .filter(|link| link.folded_source(rank).is_some())
+        {
+            *first = first.max(pill(link));
+        }
+    }
+    let mut start = vec![PAD];
+    let mut position = PAD;
+    let (lead, trailing) = if down { (18.0, 24.0) } else { (32.0, 34.0) };
+    for (r, (bends, &previous)) in (1..depth).zip(turns.iter().zip(&band)) {
+        let mut turning = if bends.is_empty() {
             0.0
         } else {
-            12.0 + TRACK * (turns[r - 1].len() - 1) as f64
+            12.0 + bends.iter().skip(1).map(|_| TRACK).sum::<f64>()
         };
+        if links
+            .iter()
+            .zip(&ways)
+            .any(|(link, paths)| rank.get(link.to) == Some(&r) && paths.contains(&Way::Under))
+        {
+            turning = if bends.is_empty() {
+                20.0
+            } else {
+                turning + TRACK
+            };
+        }
         let labels = (0..count)
             .filter(|&item| rank[item] == r)
             .map(|item| zone[item])
             .fold(0.0, f64::max);
-        start[r] = start[r - 1] + band[r - 1] + (turning + 16.0 + labels).max(28.0);
+        let gap = turning + lead + labels.max(6.0) + trailing;
+        // Without turns a longer terminal chip can extend beside the labels
+        // in other lanes. Leave the first column intact for centered entries.
+        let width = if !down && r > 1 && turning < 0.5 {
+            rank.iter()
+                .zip(&lane)
+                .enumerate()
+                .filter(|&(_, (&column, &row))| column == r - 1 && !free(r, row))
+                .map(|(item, _)| size(item).0)
+                .fold(previous - labels, f64::max)
+        } else {
+            previous
+        };
+        position += width + gap;
+        start.push(position);
+        // Center the entire queue between the last turn and the reserved arrowhead.
+        for (link, end) in links.iter().zip(&mut queue) {
+            if rank.get(link.to) == Some(&r)
+                && let Some(width) = zone.get(link.to)
+            {
+                *end += (gap - turning - width - HEAD - 4.0) / 2.0;
+            }
+        }
     }
-    let length = if depth == 0 {
-        2.0 * PAD
-    } else {
-        start[depth - 1] + band[depth - 1] + PAD
-    };
+    let length = position + band.last().copied().unwrap_or_default() + PAD;
     let track = |gap: usize, index: usize| {
         start[gap]
             + band[gap]
@@ -1038,7 +1180,7 @@ fn route(
                     .position(|&other| other == index)
                     .unwrap_or(0) as f64
     };
-    let boxes: Vec<Area> = (0..count)
+    let mut boxes: Vec<Area> = (0..count)
         .map(|item| {
             (
                 start[rank[item]],
@@ -1048,6 +1190,18 @@ fn route(
             )
         })
         .collect();
+    // Both ends of a drop share the center of the first column.
+    for link in links {
+        if let Some(from) = link.folded_source(rank)
+            && let Some(width) = band.first()
+        {
+            for item in [from, link.to] {
+                if let Some(area) = boxes.get_mut(item) {
+                    area.0 += (width - area.2) / 2.0;
+                }
+            }
+        }
+    }
     // Ports on the two sides across the flow; a run that goes farther leaves nearer the back, so side exits nest too.
     for item in 0..count {
         for toward in [false, true] {
@@ -1079,8 +1233,18 @@ fn route(
         Vec::with_capacity(links.len()),
         Vec::with_capacity(links.len()),
     );
-    for (index, link) in links.iter().enumerate() {
+    for (index, (link, &offset)) in links.iter().zip(&queue).enumerate() {
         let (to, line) = (boxes[link.to], level[index]);
+        if let Some(own) = link.folded_source(rank).and_then(|from| boxes.get(from)) {
+            let (x, top) = (to.0 + to.2 / 2.0, own.1 + own.3);
+            let (width, height) = tag(index);
+            runs.push(vec![vec![(x, top), (x, to.1 - 2.0)]]);
+            tips.push((x, to.1));
+            spots.push((x - width / 2.0, (top + to.1 - height) / 2.0, width, height));
+            continue;
+        }
+        let (long, across) = tag(index);
+        let label = to.0 - offset - long;
         // Every input reaches the level of its port; the earliest arrival carries the run to the target.
         let mut reach: Vec<Vec<(f64, f64)>> = link
             .from
@@ -1090,6 +1254,11 @@ fn route(
                 let (own, port) = (boxes[from], leave[index][input]);
                 match ways[index][input] {
                     Way::Straight => vec![(own.0 + own.2, line)],
+                    Way::Under => {
+                        let (x, y) = (own.0 + own.2 / 2.0, own.1 + own.3);
+                        let join = label - 26.0;
+                        vec![(x, y), (x, y + 18.0), (join, y + 18.0), (join, line)]
+                    }
                     Way::Side => vec![
                         (
                             along[index][input],
@@ -1171,6 +1340,7 @@ fn route(
                         let at = points.last().map_or(0.0, |point| point.0);
                         points.push((at + 6.0, line));
                     }
+                    Way::Under => {}
                     Way::Straight => continue,
                     Way::Back => points.push((to.0 - 2.0, line)),
                 }
@@ -1179,13 +1349,7 @@ fn route(
         }
         runs.push(lines);
         tips.push((to.0, line));
-        let (long, across) = tag(index);
-        spots.push((
-            to.0 - HEAD - 2.0 - queue[index] - long,
-            line - across / 2.0,
-            long,
-            across,
-        ));
+        spots.push((label, line - across / 2.0, long, across));
     }
     // What makes a figure hard to trace, heaviest first: a run through a chip, a label
     // in the way, runs that share a line or cross, turns, length, then size and order.
@@ -1259,9 +1423,14 @@ fn route(
             }
         }
     }
-    // A chain reads as one line: a target stays in line with the first input that is itself produced.
+    // Keep a chain straight through a comparison. A join with fresh sources
+    // instead continues their row above the chain.
     for (index, link) in links.iter().enumerate() {
-        if let Some(input) = link
+        if !down && let Some((anchor, fresh)) = link.join(links, rank) {
+            if lane.get(link.to).map(|row| row + usize::from(fresh)) != lane.get(anchor).copied() {
+                cost += 30.0;
+            }
+        } else if let Some(input) = link
             .from
             .iter()
             .position(|&from| links.iter().any(|other| other.to == from))
@@ -1303,6 +1472,7 @@ fn seed(
     turn: &[usize],
     part: &[usize],
     band: &[usize],
+    down: bool,
 ) -> Vec<i32> {
     const UNSET: i32 = i32::MIN;
     let count = rank.len();
@@ -1336,7 +1506,12 @@ fn seed(
                 .any(|&other| other != item && rank[other] == rank[item] && lane[other] == at)
         };
         for &item in &members {
-            if !fed[item] && rank[item] > rank[members[0]] {
+            if fed.get(item) == Some(&false)
+                && (rank.get(item) > members.first().and_then(|&first| rank.get(first))
+                    || links
+                        .iter()
+                        .any(|link| link.folded_source(rank) == Some(item)))
+            {
                 continue;
             }
             let mut at = links
@@ -1346,6 +1521,16 @@ fn seed(
                 .map(|&from| lane[from])
                 .find(|&known| known != UNSET)
                 .unwrap_or(base);
+            if !down
+                && let Some((anchor, fresh)) = links
+                    .iter()
+                    .find(|link| link.to == item)
+                    .and_then(|link| link.join(links, rank))
+                && let Some(&known) = lane.get(anchor)
+                && known != UNSET
+            {
+                at = known - i32::from(fresh);
+            }
             while taken(&lane, item, at) {
                 at += 1;
             }
@@ -1355,12 +1540,12 @@ fn seed(
             if lane[item] != UNSET {
                 continue;
             }
-            let mut at = links
-                .iter()
-                .find(|link| link.from.contains(&item))
-                .map(|link| lane[link.to])
+            let target = links.iter().find(|link| link.from.contains(&item));
+            let beside = !down && target.is_some_and(|link| link.join(links, rank).is_some());
+            let mut at = target
+                .and_then(|link| lane.get(link.to).copied())
                 .filter(|&known| known != UNSET)
-                .map_or(base, |known| known - 1);
+                .map_or(base, |known| known - i32::from(!beside));
             while taken(&lane, item, at) {
                 at -= 1;
             }
@@ -1385,7 +1570,7 @@ fn settle(
     down: bool,
 ) -> Plan {
     let count = chips.len();
-    let mut lanes = seed(links, rank, turn, part, band);
+    let mut lanes = seed(links, rank, turn, part, band, down);
     let mut best = route(chips, links, rank, &lanes, turn, down);
     for _ in 0..6 {
         let mut better = false;
@@ -1405,6 +1590,12 @@ fn settle(
                     trial[other] = trial[item];
                 }
                 trial[item] = lane;
+                if links.iter().any(|link| {
+                    link.folded_source(rank)
+                        .is_some_and(|from| trial.get(from) >= trial.get(link.to))
+                }) {
+                    continue;
+                }
                 let plan = route(chips, links, rank, &trial, turn, down);
                 if plan.cost + 1e-6 < best.cost {
                     best = plan;
@@ -1430,6 +1621,9 @@ fn layered(chips: &[Chip<'_>], links: &[Link<'_>], down: bool) -> Drawing {
         turns(count, links),
         parts(count, links),
     );
+    if !down {
+        fold_entries(&mut rank, &part, links);
+    }
     let mut band = vec![0usize; count];
     let mut best = settle(chips, links, &rank, &turn, &part, &band, down);
     let mut groups: Vec<usize> = Vec::new();
@@ -1467,6 +1661,16 @@ fn layered(chips: &[Chip<'_>], links: &[Link<'_>], down: bool) -> Drawing {
         }
         best = settle(chips, links, &rank, &turn, &part, &band, down);
     }
+    layered_drawing(&best, links, &rank, order.first().copied(), down)
+}
+
+fn layered_drawing(
+    best: &Plan,
+    links: &[Link<'_>],
+    rank: &[usize],
+    entry: Option<usize>,
+    down: bool,
+) -> Drawing {
     let flip = |(along, across): (f64, f64)| {
         if down {
             (across, along)
@@ -1480,7 +1684,8 @@ fn layered(chips: &[Chip<'_>], links: &[Link<'_>], down: bool) -> Drawing {
         .iter()
         .zip(&best.tips)
         .zip(&best.spots)
-        .map(|((lines, &tip), &spot)| {
+        .zip(links)
+        .map(|(((lines, &tip), &spot), link)| {
             let path: String = lines
                 .iter()
                 .map(|points| stroke(&points.iter().map(|&point| flip(point)).collect::<Vec<_>>()))
@@ -1489,10 +1694,10 @@ fn layered(chips: &[Chip<'_>], links: &[Link<'_>], down: bool) -> Drawing {
             // Arrowheads stop just short of the chip they point at.
             (
                 path,
-                if down {
-                    format!("M{x:.1} {:.1}l-4.5 -8h9z", y - 1.0)
+                if down || link.folded_source(rank).is_some() {
+                    format!("M{x:.1} {:.1}l-5 -10h10z", y - 1.0)
                 } else {
-                    format!("M{:.1} {y:.1}l-8 -4.5v9z", x - 1.0)
+                    format!("M{:.1} {y:.1}l-10 -5v10z", x - 1.0)
                 },
                 area(spot),
             )
@@ -1504,7 +1709,7 @@ fn layered(chips: &[Chip<'_>], links: &[Link<'_>], down: bool) -> Drawing {
         height,
         boxes: best.boxes.iter().map(|&b| area(b)).collect(),
         edges,
-        entry: order.first().copied(),
+        entry,
     }
 }
 /// The same transformations as an indented tree for frames too narrow for
@@ -3699,7 +3904,8 @@ mod tests {
             .collect()
     }
     /// Checks that layered runs are orthogonal with at most two bends,
-    /// that none crosses a chip or another transformation's label, and that labels touch neither chips nor other labels.
+    /// that vertical runs of different transformations never overlap, that no run crosses
+    /// a chip or another transformation's label, and that labels touch neither chips nor other labels.
     fn traceable(drawing: &str) {
         let (verbs, chips) = (
             areas(drawing, "<g class=\"rgs-verb\">"),
@@ -3719,6 +3925,7 @@ mod tests {
             .split("<path class=\"rgs-line\" d=\"")
             .skip(1)
             .map(|rest| rest.split_once('"').unwrap().0);
+        let mut vertical: Vec<(usize, f64, f64, f64)> = Vec::new();
         for (index, (line, parts)) in lines.zip(runs(drawing)).enumerate() {
             assert!(
                 line.split('M')
@@ -3733,6 +3940,19 @@ mod tests {
                         (a.0 - b.0).abs() < 0.11 || (a.1 - b.1).abs() < 0.11,
                         "{line}"
                     );
+                    if (a.0 - b.0).abs() < 0.11 {
+                        let (top, bottom) = (a.1.min(b.1), a.1.max(b.1));
+                        for &(other, x, low, high) in &vertical {
+                            assert!(
+                                index == other
+                                    || (a.0 - x).abs() > 0.11
+                                    || top >= high
+                                    || bottom <= low,
+                                "overlapping vertical runs at {x} on edges {index} and {other}"
+                            );
+                        }
+                        vertical.push((index, a.0, top, bottom));
+                    }
                     let inside = |area: &Area| {
                         a.0.min(b.0) < area.0 + area.2 - 1.0
                             && area.0 + 1.0 < a.0.max(b.0)
@@ -3751,6 +3971,68 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn underpass_preserves_the_folded_entry_and_clears_two_exit_turns()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let chips = ["Raw", "Clean", "First", "Last", "Both", "Up", "Down"].map(|label| Chip {
+            key: label,
+            target: label.into(),
+            label,
+            lines: vec![label],
+            width: 80.0,
+            quiet: false,
+            kind: None,
+        });
+        let links: Vec<_> = [
+            (vec![0], 1, "Fold"),
+            (vec![1], 2, "Read"),
+            (vec![2], 3, "Edit"),
+            (vec![2, 3], 4, "Compare versions"),
+            (vec![3], 5, "Save"),
+            (vec![3], 6, "Send"),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(step, (from, to, verb))| Link {
+            step,
+            from,
+            to,
+            verb,
+            outcome: Outcome::Unchecked,
+            target: String::new(),
+            caption: String::new(),
+            spoken: String::new(),
+            share: None,
+            turn: None,
+            into: None,
+        })
+        .collect();
+        // Pin the lanes before optimization. The wide comparison runs below Last
+        // on Raw's row, then rises beside the turns to Up and Down.
+        let rank = [0, 0, 1, 2, 3, 3, 3];
+        let lanes = [0, 1, 0, 0, 0, -1, 1];
+        let plan = route(
+            &chips,
+            &links,
+            &rank,
+            &lanes,
+            &turns(chips.len(), &links),
+            false,
+        );
+        let drawing = layered_drawing(&plan, &links, &rank, Some(0), false);
+        let mut out = regen_core::BoundedBytes::new(Limits::bounded().output_bytes);
+        draw(&mut out, "wide", "Comparison", &chips, &links, &drawing)?;
+        let svg = String::from_utf8(out.into_bytes())?;
+        traceable(&svg);
+        let [raw, clean, ..] = drawing.boxes.as_slice() else {
+            return Err("missing folded chips".into());
+        };
+        let (_, head, pill) = drawing.edges.first().ok_or("missing fold")?;
+        assert!(raw.1 + raw.3 + 24.0 <= pill.1 && pill.1 + pill.3 + 26.0 <= clean.1);
+        assert!(head.ends_with("l-5 -10h10z"));
+        Ok(())
+    }
+
     #[test]
     fn figure_draws_every_related_artifact_in_each_arrangement() {
         let html = render(&lineage());
@@ -3985,64 +4267,118 @@ mod tests {
                 {"from":"formatted","to":"checks","label":"Compare","check":{"outcome":"held","title":"Round trip reversible","summary":"Every value returns.","reversible":"values"}},
                 {"from":"back","to":"checks","label":"Compare"}],"notes":[]})
     }
+    fn chain_layout(name: &str, drawing: &str) -> std::result::Result<(), &'static str> {
+        traceable(drawing);
+        let chips = areas(drawing, "<a class=\"rgs-chip");
+        let lines = runs(drawing);
+        let [
+            original,
+            formatted,
+            toml,
+            rebuilt,
+            checks,
+            null,
+            refusal,
+            report,
+            template,
+            summary,
+        ] = chips.as_slice()
+        else {
+            return Err("missing chain chips");
+        };
+        let [entry, convert, reconstruct, join, reject, comparison] = lines.as_slice() else {
+            return Err("missing chain runs");
+        };
+        let wide = name == "wide";
+        let center = |area: &Area| area.0 + area.2 / 2.0;
+        let across = |area: &Area| {
+            if wide {
+                area.1 + area.3 / 2.0
+            } else {
+                center(area)
+            }
+        };
+        let along = |area: &Area| if wide { area.0 } else { area.1 };
+        let follows =
+            |a: &Area, b: &Area| (across(a) - across(b)).abs() < 0.6 && along(a) < along(b);
+        assert!(follows(formatted, toml) && follows(toml, rebuilt));
+        assert!(
+            [entry, convert, reconstruct, reject]
+                .iter()
+                .all(|paths| matches!(paths.as_slice(), [run] if run.len() == 2))
+        );
+        assert!(follows(null, refusal));
+        assert!(
+            [template, summary]
+                .iter()
+                .all(|chip| (along(chip) - along(rebuilt)).abs() < 0.6)
+        );
+        assert_eq!(join.len(), 3);
+        assert_eq!(comparison.len(), 2);
+
+        if !wide {
+            // Top-down layers keep the entry and report in line and wrap the refusal below.
+            assert!(follows(original, formatted) && follows(rebuilt, report));
+            assert!((across(checks) - across(original)).abs() > 40.0);
+            assert!(comparison.iter().all(|run| run.len() == 5));
+            assert!(along(null) > along(report) + CHIP_HEIGHT);
+            return Ok(());
+        }
+        assert!(follows(rebuilt, checks));
+        let verbs = areas(drawing, "<g class=\"rgs-verb\">");
+        let [format, _, _, render, _, _] = verbs.as_slice() else {
+            return Err("missing chain verbs");
+        };
+        let x = center(formatted);
+        assert!((center(original) - x).abs() < 0.6 && (center(format) - x).abs() < 0.6);
+        assert!(
+            original.1 + original.3 + 24.0 <= format.1 && format.1 + format.3 + 26.0 <= formatted.1
+        );
+        assert!(entry.iter().flatten().all(|p| (p.0 - x).abs() < 0.6));
+        assert!(drawing.contains(&format!("M{x:.1} {:.1}l-5 -10h10z", formatted.1 - 1.0)));
+        assert_eq!(drawing.matches("l-10 -5v10z").count(), 5);
+
+        assert!(
+            [template, summary, render, report]
+                .iter()
+                .all(|area| area.1 + area.3 < rebuilt.1)
+        );
+        assert!((render.1 + render.3 / 2.0 - (report.1 + report.3 / 2.0)).abs() < 0.6);
+        // The long input passes below both chips before joining the short straight run.
+        assert!(comparison.iter().any(|run| run.len() == 2));
+        assert!(comparison.iter().flat_map(|run| run.windows(2)).any(|pair| {
+            matches!(pair, [a, b] if a.0 < toml.0 && b.0 > rebuilt.0 + rebuilt.2 && a.1 > rebuilt.1 + rebuilt.3)
+        }));
+        for (verb, paths) in verbs.iter().zip(lines).skip(1) {
+            // The final point is nine pixels beyond the base of the arrowhead.
+            assert!(
+                paths.iter().any(|run| {
+                    matches!(run.as_slice(), [.., a, b]
+                        if a.0 + 20.0 <= verb.0 && verb.0 + verb.2 + 20.0 <= b.0 - 9.0
+                            && (a.1 - (verb.1 + verb.3 / 2.0)).abs() < 0.6)
+                }),
+                "{verb:?}"
+            );
+        }
+        Ok(())
+    }
+
     #[test]
-    fn layers_keep_a_chain_straight_and_join_close_to_the_target() {
+    fn layers_keep_a_chain_straight_and_join_close_to_the_target()
+    -> std::result::Result<(), &'static str> {
         let html = render(&chain());
         let shown = drawings(&html);
         assert_eq!(
             shown.iter().map(|drawing| drawing.0).collect::<Vec<_>>(),
             ["wide", "mid", "tall"]
         );
-        for (name, drawing) in &shown[..2] {
-            traceable(drawing);
-            let (chips, lines) = (areas(drawing, "<a class=\"rgs-chip"), runs(drawing));
-            let across = |area: &Area| {
-                if *name == "wide" {
-                    area.1 + area.3 / 2.0
-                } else {
-                    area.0 + area.2 / 2.0
-                }
-            };
-            let along = |area: &Area| if *name == "wide" { area.0 } else { area.1 };
-            // Original, formatted, TOML, reconstruction and report share one line, in order, joined by straight runs.
-            let story = [0, 1, 2, 3, 7];
-            assert!(
-                story
-                    .windows(2)
-                    .all(
-                        |pair| (across(&chips[pair[0]]) - across(&chips[pair[1]])).abs() < 0.6
-                            && along(&chips[pair[0]]) < along(&chips[pair[1]])
-                    ),
-                "{name}"
-            );
-            assert!(
-                lines[..3]
-                    .iter()
-                    .all(|runs| runs.len() == 1 && runs[0].len() == 2),
-                "{name}"
-            );
-            // Both templates sit beside the reconstruction they join, and turn once into the run that carries the verb.
-            assert!(
-                along(&chips[8]) == along(&chips[3])
-                    && along(&chips[9]) == along(&chips[3])
-                    && lines[3].len() == 3
-            );
-            // The comparison reaches back over two ranks on a lane of its own; the nearer input drops onto that run.
-            assert!(
-                (across(&chips[4]) - across(&chips[0])).abs() > 40.0
-                    && lines[5].len() == 2
-                    && lines[5].iter().all(|run| run.len() == 5)
-            );
-            // The refusal is its own line, apart from the story; top-down layers wider than a small frame move it below.
-            assert!(
-                (across(&chips[5]) - across(&chips[6])).abs() < 0.6
-                    && lines[4].len() == 1
-                    && lines[4][0].len() == 2
-            );
-            assert!(*name == "wide" || along(&chips[5]) > along(&chips[7]) + 46.0);
+        for (name, drawing) in shown.iter().take(2) {
+            chain_layout(name, drawing)?;
         }
         // A long name takes two lines in a chip of the common height.
         let wide = shown[0].1;
+        let width = between(wide, "width=\"", "\"").parse::<f64>();
+        assert!(width.is_ok_and(|px| (1040.0..=1160.0).contains(&px)));
         assert!(
             wide.contains(" aria-label=\"Reconstructed JSON\"><rect ")
                 && wide.contains(">Reconstructed<tspan ")
@@ -4094,6 +4430,7 @@ mod tests {
                 && rows[7].1 - rows[9].1 < 120.0
                 && rows[3].1 < rows[8].1
         );
+        Ok(())
     }
     #[test]
     fn output_without_script_holds_every_transformation_and_artifact() {

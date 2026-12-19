@@ -291,7 +291,7 @@ fn standalone_commonmark_model_has_no_declaration() {
     assert!(output.stdout.is_empty());
     let directory = Directory::new("supplied-model");
     directory.write("input", b"x");
-    directory.write("model", br#"{"format":"regen.format-model/1","profile":"commonmark0312","kinds":[{"kind":"document","class":"document","universe":"typed_values"}]}"#);
+    directory.write("model", br#"{"format":"regen.format-model/2","profile":"commonmark0312","kinds":[{"kind":"document","class":"document","universe":"typed_values"}]}"#);
     let supplied = directory.run(&[
         "measure",
         "--from",
@@ -437,4 +437,69 @@ fn trace_refuses_invalid_steps_and_usage_without_installing() {
         );
     }
     assert!(!directory.0.join("out").exists());
+}
+
+#[test]
+fn companion_directory_is_checked_before_the_source() -> std::io::Result<()> {
+    let dir = Directory::new("preflight");
+    dir.write("regen-summary.json", b"keep");
+    for (out, message) in [
+        ("absent", "not an existing directory"),
+        (".", "regen-summary.json"),
+    ] {
+        let result = dir.run(&[
+            "trace",
+            "--from",
+            "json",
+            "--to",
+            "json",
+            "--input",
+            "missing.json",
+            "--evidence",
+            "summary",
+            "--output",
+            out,
+            "--json",
+        ]);
+        let text = format!(
+            "{} {}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(text.contains(message), "{text}");
+    }
+    assert_eq!(fs::read(dir.0.join("regen-summary.json"))?, b"keep");
+    Ok(())
+}
+
+#[cfg(feature = "evidence-zip")]
+#[test]
+fn temporary_directory_is_checked_before_a_complete_conversion() -> std::io::Result<()> {
+    let dir = Directory::new("temp");
+    let missing = dir.0.join("no-temporary-space");
+    let output = Command::new(env!("CARGO_BIN_EXE_regen"))
+        .current_dir(&dir.0)
+        .env("TMPDIR", &missing)
+        .env("TEMP", &missing)
+        .env("TMP", &missing)
+        .args([
+            "normalize",
+            "--format",
+            "json",
+            "--input",
+            "missing.json",
+            "--output",
+            "out",
+            "--evidence",
+            "complete",
+            "--json",
+        ])
+        .output()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.contains("TMPDIR") && text.contains("no-temporary-space"),
+        "{text}"
+    );
+    assert!(!dir.0.join("out").exists());
+    Ok(())
 }

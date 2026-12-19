@@ -1,15 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:regen:run-summary:1",
+  "$id": "urn:regen:run-summary:2",
   "$comment": "At most 4096 UTF-8 bytes including whitespace. Hash compact UTF-8 JSON arrays of [role,key,bytes,sha256] tuples sorted by role then key bytes. Each measured denominator equals its six counters summed; not_measured denotes an unchecked dimension, never measured zero.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "format": {"const": "regen.run-summary/1"},
+    "format": {"enum": ["regen.run-summary/1", "regen.run-summary/2"]},
+    "lexical_grouping": {
+      "type": "object", "additionalProperties": false,
+      "required": ["active", "threshold_bytes"],
+      "properties": {"active": {"type": "boolean"}, "threshold_bytes": {"const": 131072}}
+    },
     "evidence": {"const": "summary"},
     "producer": {"oneOf": [
       {"$ref": "urn:regen:run-evidence:1#/$defs/producer"},
-      {"type":"object","additionalProperties":false,"properties":{"version":{"$ref":"urn:regen:contract:common:1#/$defs/Version"}},"required":["version"]}
+      {"type":"object","additionalProperties":false,"properties":{"version":{"$ref":"urn:regen:contract:common:2#/$defs/Version"}},"required":["version"]}
     ]},
     "operation": {"$ref": "urn:regen:run-evidence:1#/$defs/operation"},
     "inputs": {"$ref": "#/$defs/files"},
@@ -32,6 +37,10 @@
     "checks": {"const": "not_recorded"}
   },
   "required": ["format","evidence","producer","operation","inputs","outputs","basis","counts","per_element","checks"],
+  "oneOf": [
+    {"properties": {"format": {"const": "regen.run-summary/1"}}, "not": {"required": ["lexical_grouping"]}},
+    {"properties": {"format": {"const": "regen.run-summary/2"}}, "required": ["lexical_grouping"]}
+  ],
   "if": {"properties":{"operation":{"enum":["regen.measure","regen.measure-time","regen.measure-set","regen.explore","regen.trace"]}}},
   "else": {"properties":{"producer":{"required":["sha256"]}}},
   "$defs": {
@@ -39,10 +48,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "count": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
-        "bytes": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
-        "set_sha256": {"$ref": "urn:regen:contract:common:1#/$defs/Digest"},
-        "sha256": {"$ref": "urn:regen:contract:common:1#/$defs/Digest"}
+        "count": {"$ref": "urn:regen:contract:common:2#/$defs/Count"},
+        "bytes": {"$ref": "urn:regen:contract:common:2#/$defs/Count"},
+        "set_sha256": {"$ref": "urn:regen:contract:common:2#/$defs/Digest"},
+        "sha256": {"$ref": "urn:regen:contract:common:2#/$defs/Digest"}
       },
       "required": ["count","bytes","set_sha256"],
       "if": {"properties": {"count": {"const": 1}}},
@@ -56,13 +65,13 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "denominator": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
-            "mapped": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
-            "consumed": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
-            "passthrough": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
-            "excluded": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
-            "failed": {"$ref": "urn:regen:contract:common:1#/$defs/Count"},
-            "unknown": {"$ref": "urn:regen:contract:common:1#/$defs/Count"}
+            "denominator": {"$ref": "urn:regen:contract:common:2#/$defs/Count"},
+            "mapped": {"$ref": "urn:regen:contract:common:2#/$defs/Count"},
+            "consumed": {"$ref": "urn:regen:contract:common:2#/$defs/Count"},
+            "passthrough": {"$ref": "urn:regen:contract:common:2#/$defs/Count"},
+            "excluded": {"$ref": "urn:regen:contract:common:2#/$defs/Count"},
+            "failed": {"$ref": "urn:regen:contract:common:2#/$defs/Count"},
+            "unknown": {"$ref": "urn:regen:contract:common:2#/$defs/Count"}
           },
           "required": ["denominator","mapped","consumed","passthrough","excluded","failed","unknown"]
         }

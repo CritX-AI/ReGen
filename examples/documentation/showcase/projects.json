@@ -1,25 +1,25 @@
 {
   "format": "regen.documentation-project-cases/1",
-  "regen_version": "2.1.0",
-  "executable_sha256": "fbd9e9ad2ba371b8800980a898fe40140accf50dc676a62d157952b88868b7c2",
+  "regen_version": "2.1.1",
+  "executable_sha256": "511eee48efccfa09dd8d00029efc23643a1a8ad6d3aafa4816a0f17e070f5807",
   "cases": {
     "transformations/inputs/requirements/projects/satellite": {
-      "model_sha256": "e915f0c575b881df711aeeacdaece5478e1109ef2ccdb2dba6da44ea3c035446",
+      "model_sha256": "fd2947a08d00ebb9c1cc9db0cb97ecb37b43591303b843ec95d50c07145a23af",
       "inputs": {
         "examples/transformations/inputs/requirements/projects/satellite/records.json": "66acfdfe3e5f08a9cfc0dcae8dae8290392420ccca25a651044460a1c8a1bfa8",
-        "examples/transformations/inputs/requirements/projects/satellite/records-mapping.json": "ea31361ca91db06e671103d36bea58bd3dbd87896c62fec571077dd89465076f",
+        "examples/transformations/inputs/requirements/projects/satellite/records-mapping.json": "2ccd4f6df5d1b4408d685c54b21f68868f436df6f5c6851831b1eda6824e7a54",
         "examples/transformations/inputs/requirements/projects/satellite/mapping.json": "73c30d7851e14d9e2b6c13d71ccdb547275589406f81da3cf886c0c735aff9c0",
-        "examples/transformations/inputs/requirements/projects/satellite/loss.json": "8bb7eb2c0495c18215cac7e2067768a53c535b8582cddffb4a274574deba31a2",
+        "examples/transformations/inputs/requirements/projects/satellite/loss.json": "011320d382a91eeca7e4da0c6e662357437db841c8655c12a7fdc23ab902c599",
         "examples/transformations/inputs/requirements/projects/satellite/ubproject.toml": "403cb6264ab1e61f369cd02ffcdb221430ac6458eea7ff46fc5a4467b3db75fd"
       }
     },
     "transformations/inputs/requirements/projects/medical": {
-      "model_sha256": "6ac1888d7ecaa7cce0ba57f3492cab6531fd4bd3edd86fa35af376042a17ae49",
+      "model_sha256": "79faedbaa072f92b966afcfe7cf878920ac0ed047a0c07466ef167afd0dd79e9",
       "inputs": {
         "examples/transformations/inputs/requirements/projects/medical/records.json": "7ce3293655f59cf2a02c2e47f9423c0bf2c31f4eb29c7f2e1f9483b84f3f2146",
-        "examples/transformations/inputs/requirements/projects/medical/records-mapping.json": "8f2b0f4c83df63ce36f3d8630cec6f288834e875f6a3e7e2b7965d52eed743d8",
+        "examples/transformations/inputs/requirements/projects/medical/records-mapping.json": "8d61161d0f926afced9fd66c83c4544f74cdd75f395b154b45eb27616b31a190",
         "examples/transformations/inputs/requirements/projects/medical/mapping.json": "b20aa5569dd9c09bd5873a8a8794146c4f100c6e3e1b22720aea52d01232a168",
-        "examples/transformations/inputs/requirements/projects/medical/loss.json": "8bb7eb2c0495c18215cac7e2067768a53c535b8582cddffb4a274574deba31a2",
+        "examples/transformations/inputs/requirements/projects/medical/loss.json": "011320d382a91eeca7e4da0c6e662357437db841c8655c12a7fdc23ab902c599",
         "examples/transformations/inputs/requirements/projects/medical/ubproject.toml": "596a3a87d81ce8a2649cc459f0de9e2e95f5d47d3c015f914120f48d5a85b3e3"
       }
     },
@@ -52,7 +52,7 @@
       }
     },
     "report-mapping": {
-      "model_sha256": "4a034f5633b9f580ae51aedfc84246d2de560a599712a8512159fd8c4d299227",
+      "model_sha256": "2f40ebe1ff5ab9cca4257a797ad54d672452449a7312aa9593422860ac3c8718",
       "inputs": {
         "examples/report-mapping/diagnostics.jsonl": "1b5b23f10991872e235156401c67a78cd4782f570d11b37a116cc035f9c207e3",
         "examples/report-mapping/clippy-jsonl.toml": "92615761bba9ff01888ca5225f41d246decf21fad7216d51c2645bbaf326e8c5"

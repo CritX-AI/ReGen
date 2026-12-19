@@ -56,7 +56,7 @@ fn render_variable_block_lit_expr() {
         ("{{ (2 + 1) * 2 }}", "6"),
         ("{{ 2 * 4 % 8 }}", "0"),
         ("{{ 2.8 * 2 | round }}", "6"),
-        ("{{ 1 / 0 }}", "NaN"),
+        ("{{ 0 / 1 }}", "0"),
         ("{{ true and 10 }}", "true"),
         ("{{ true and not 10 }}", "false"),
         ("{{ not true }}", "false"),
@@ -166,7 +166,6 @@ fn render_variable_block_logic_expr() {
         ("{{ numbers | length - 2 == 1 }}", "true"),
         ("{{ not name }}", "false"),
         ("{{ not true }}", "false"),
-        ("{{ not undefined }}", "true"),
         ("{{ name == 'john' }}", "true"),
         ("{{ name != 'john' }}", "false"),
         ("{{ name == 'john' | capitalize }}", "false"),
@@ -349,10 +348,9 @@ fn add_set_values_in_context() {
         ("{% set i = range(end=3) %}{{ i }}", "[0, 1, 2]"),
         ("{% set i = admin or true %}{{ i }}", "true"),
         ("{% set i = admin and num > 0 %}{{ i }}", "true"),
-        ("{% set i = 0 / 0 %}{{ i }}", "NaN"),
         ("{% set i = [1,2] %}{{ i }}", "[1, 2]"),
     ];
-
+    assert!(render_template("{% set i = 0 / 0 %}{{ i }}", &context).is_err());
     for (input, expected) in inputs {
         println!("{:?} -> {:?}", input, expected);
         assert_eq!(render_template(input, &context).unwrap(), expected);
@@ -448,12 +446,8 @@ fn render_if_elif_else() {
         // some not conditions
         ("{% if not is_false %}a{% endif %}", "a"),
         ("{% if not is_true %}a{% endif %}", ""),
-        ("{% if undefined %}a{% endif %}", ""),
-        ("{% if not undefined %}a{% endif %}", "a"),
         ("{% if not is_false and is_true %}a{% endif %}", "a"),
         ("{% if not is_false or numbers | length > 0 %}a{% endif %}", "a"),
-        // doesn't panic with NaN results
-        ("{% if 0 / 0 %}a{% endif %}", ""),
         // if and else
         ("{% if is_true %}Admin{% else %}User{% endif %}", "Admin"),
         ("{% if is_false %}Admin{% else %}User{% endif %}", "User"),
@@ -950,4 +944,49 @@ fn safe_function_works() {
 
     let res = tera.render("test.html", &Context::new());
     assert_eq!(res.unwrap(), "<div>Hello</div>");
+}
+
+#[test]
+fn exact_integer_conditions_and_division() {
+    let mut context = Context::new();
+    context.insert("max", &u64::MAX);
+    context.insert("min", &i64::MIN);
+    context.insert("large", &9007199254740993_u64);
+    for (input, expected) in [
+        ("{{ large > 9007199254740992.0 }}", "true"),
+        ("{{ 9007199254740992.0 < large }}", "true"),
+        ("{{ large != 9007199254740992 }}", "true"),
+        ("{{ 1 >= 1.5 }}", "false"),
+        ("{{ -1 <= -1.5 }}", "false"),
+        ("{{ 1 == 1.0 }}", "true"),
+        (
+            "{{ 1 == '1' }}{{ 1 != '1' }}{{ 1 != true }}",
+            "falsefalsefalse",
+        ),
+        ("{{ max / 1 }}", "18446744073709551615"),
+        ("{{ min / -1 }}", "9223372036854775808"),
+        (
+            "{{ large is odd }}{{ max is even }}{{ min is even }}",
+            "truefalsetrue",
+        ),
+        ("{% if not 0 and max and min %}yes{% endif %}", "yes"),
+    ] {
+        assert_eq!(
+            render_template(input, &context).unwrap(),
+            expected,
+            "{}",
+            input
+        );
+    }
+    for input in [
+        "{{ 1 / 0 }}",
+        "{{ 1 / 0.0 }}",
+        "{% if 0 / 0 %}a{% endif %}",
+        "{{ not undefined }}",
+        "{% if not undefined %}a{% endif %}",
+        "{% if missing.child %}a{% endif %}",
+        "{% if true and missing %}a{% endif %}",
+    ] {
+        assert!(render_template(input, &context).is_err(), "{}", input);
+    }
 }

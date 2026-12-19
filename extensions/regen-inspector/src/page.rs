@@ -940,6 +940,17 @@ impl Page {
     /// # Errors
     /// Refuses unknown inputs, changed bytes and unrepresentable source ranges.
     pub fn choices(&self, artifact: &str, bytes: &[u8]) -> Result<String> {
+        self.locations(artifact, bytes, false)
+    }
+
+    /// Return the verified source byte intervals alongside editor locations.
+    /// # Errors
+    /// Refuses the same invalid selections, bytes and offsets as `choices`.
+    pub fn edit_choices(&self, artifact: &str, bytes: &[u8]) -> Result<String> {
+        self.locations(artifact, bytes, true)
+    }
+
+    fn locations(&self, artifact: &str, bytes: &[u8], editing: bool) -> Result<String> {
         let input = self.inputs.get(artifact)?;
         require(
             bytes.len() as u64 == input.bytes,
@@ -956,6 +967,11 @@ impl Page {
                 }
             }
             return match span {
+                Some((start, end)) if editing => Ok(json!([{
+                    "role":"markdown", "range":position(text, *start, *end)?,
+                    "byte_start":start, "byte_end":end, "value_kind":"markdown"
+                }])
+                .to_string()),
                 Some((start, end)) => Ok(
                     json!([{"role":"markdown", "range":position(text, *start, *end)?}]).to_string(),
                 ),
@@ -981,7 +997,13 @@ impl Page {
                 } else {
                     "content"
                 };
-                json!({"role":role, "pointer":s.pointer(others), "range":range})
+                if editing {
+                    json!({"role":role, "pointer":s.pointer(others), "range":range,
+                        "byte_start":s.origin.start, "byte_end":s.origin.end,
+                        "value_kind":s.origin.kind, "basis":s.origin.basis})
+                } else {
+                    json!({"role":role, "pointer":s.pointer(others), "range":range})
+                }
             })
             .collect::<Value>();
         Ok(choices.to_string())

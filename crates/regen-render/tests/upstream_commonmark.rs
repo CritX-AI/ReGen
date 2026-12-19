@@ -168,14 +168,13 @@ fn inverse_case(
 
 #[test]
 #[ignore = "upstream suite commonmark is pinned, not carried: run python3 scripts/materialize_upstream.py, then this test with --ignored"]
-fn commonmark_0312_all_652_source_and_normalized_renderings() {
+fn commonmark_0312_all_652_source_and_normalized_renderings() -> serde_json::Result<()> {
     // The case manifest, digests, license and source pin stay in their one
     // existing place; the source/oracle bytes come from the materialization.
     // No duplicate fixture copies or quote rewrites.
     let manifest: Manifest = serde_json::from_str(include_str!(
         "../../regen-formats/tests/upstream/commonmark/cases.json"
-    ))
-    .unwrap();
+    ))?;
     assert_eq!(manifest.format, "regen.case-manifest/1");
     assert_eq!(manifest.case_matching.upstream_cases, 652);
     assert_eq!(manifest.case_matching.selected_cases, 652);
@@ -186,7 +185,8 @@ fn commonmark_0312_all_652_source_and_normalized_renderings() {
     let limits = Limits::bounded();
     let mut failures = Vec::new();
     #[cfg(feature = "html-convert")]
-    let mut inverse_counts = std::collections::BTreeMap::new();
+    let mut inverse: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("commonmark_inverse_outcomes.json"))?;
     for case in &manifest.cases {
         assert_eq!(case.profile, Profile::CommonMark.id());
         assert_eq!(case.expected_disposition, "completed");
@@ -222,7 +222,12 @@ fn commonmark_0312_all_652_source_and_normalized_renderings() {
                 .and_then(|actual| matches_oracle(&actual, &expected, &limits));
         #[cfg(feature = "html-convert")]
         match inverse_case(&input, &expected, &limits) {
-            Ok(class) => *inverse_counts.entry(class).or_insert(0_usize) += 1,
+            Ok(class) => assert_eq!(
+                inverse.remove(&case.id).as_deref(),
+                Some(class),
+                "{}",
+                case.id
+            ),
             Err(error) => failures.push(format!("{} conversion: {error}", case.id)),
         }
         if let Err(error) = source_result {
@@ -246,27 +251,13 @@ fn commonmark_0312_all_652_source_and_normalized_renderings() {
         }
     }
     #[cfg(feature = "html-convert")]
-    {
-        eprintln!("CommonMark inverse: {inverse_counts:?}");
-        assert_eq!(inverse_counts.values().sum::<usize>(), 652);
-        assert_eq!(inverse_counts.get("restored"), Some(&533));
-        assert_eq!(inverse_counts.get("raw spelling").copied().unwrap_or(0), 0);
-        for (code, expected) in [
-            ("html_markdown_relation", 49),
-            ("html_markdown_recovery", 40),
-            ("html_markdown_element", 16),
-            ("html_markdown_attribute", 7),
-            ("html_markdown_node", 6),
-            ("html_markdown_wrapper", 1),
-        ] {
-            assert_eq!(inverse_counts.get(code), Some(&expected), "{code}");
-        }
-    }
+    assert!(inverse.is_empty(), "unchecked inverse cases: {inverse:?}");
     eprintln!(
         "CommonMark 0.31.2: 652/652 cases; source and normalized renderings; 0 exclusions; {} mismatches",
         failures.len()
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
 }
 
 #[test]

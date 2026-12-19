@@ -86,8 +86,16 @@ impl Observation {
             )
         };
         if output.len() as u64 > limits.output_bytes.min(limits.memory_bytes / 16) {
-            return Err(Error::limit(
-                "measurement output bytes; split the input artifact",
+            return Err(crate::source::exceeded(
+                if limits.memory_bytes / 16 < limits.output_bytes {
+                    "memory_bytes"
+                } else {
+                    "output_bytes"
+                },
+                "measurement output bytes",
+                output.len() as u64,
+                limits.output_bytes.min(limits.memory_bytes / 16),
+                regen_core::Quantity::Bytes,
             ));
         }
         Ok(Self {
@@ -113,10 +121,7 @@ fn source_failure(
     cancel: &dyn Cancellation,
 ) -> Error {
     if error.disposition == Disposition::LimitExceeded
-        && !matches!(
-            error.message.as_str(),
-            "source unit population" | "JSON value count"
-        )
+        && error.refusal.as_ref().is_none_or(|r| r.budget != "units")
     {
         let grouped = crate::is_requirements(from)
             || crate::is_requirements(to)
@@ -848,8 +853,12 @@ fn measure(
                 }
                 None if next != 0 => next - 1,
                 None => {
-                    return Err(Error::limit(
+                    return Err(crate::source::exceeded(
+                        "rules",
                         "a trace step holds 64 rules and this table leaves none for an undeclared kind pair",
+                        rule_count as u64 + 1,
+                        64,
+                        regen_core::Quantity::Records,
                     ));
                 }
             };
@@ -1101,8 +1110,15 @@ fn measure(
                 }
                 tally.add(
                     unit.kind,
-                    path.get(..unit.path.len())
-                        .ok_or_else(|| Error::limit("unit path depth"))?,
+                    path.get(..unit.path.len()).ok_or_else(|| {
+                        crate::source::exceeded(
+                            "depth",
+                            "unit path depth",
+                            unit.path.len() as u64,
+                            path.len() as u64,
+                            regen_core::Quantity::Levels,
+                        )
+                    })?,
                     decision.disposition,
                 )?;
             }
@@ -2245,7 +2261,13 @@ fn folding_without_link_loss_agrees_with_a_full_address_join() -> Result<()> {
     let counts = observed(&subject, &unlisted, &context, &limits, &NeverCancel)?;
     #[cfg(debug_assertions)]
     assert_eq!(passes() - before, 1);
-    assert_eq!(counts.record, full.record);
+    let (member, ..) = counts.member(None, false, None, None);
+    let expected = super::Expectation {
+        completed: true,
+        code: None,
+    };
+    assert!(expected.matches(&member));
+    assert_eq!(member.record, full.record);
     assert_eq!(sample.record, full.record);
     let joined = trace::Trace::assemble(
         "JSON",

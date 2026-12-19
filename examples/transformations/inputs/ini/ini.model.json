@@ -1,5 +1,5 @@
 {
-  "format": "regen.format-model/1",
+  "format": "regen.format-model/2",
   "profile": "ini",
   "kinds": [
     {"kind": "document", "class": "document", "universe": "typed_values"},

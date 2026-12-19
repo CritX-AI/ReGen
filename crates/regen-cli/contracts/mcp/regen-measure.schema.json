@@ -36,15 +36,15 @@
     },
     "rules": {
       "$ref": "#/$defs/artifact",
-      "description": "The candidate's rule table (regen.adapter-rules/1)."
+      "description": "The candidate's rule table (regen.adapter-rules/2)."
     },
     "rule_trace": {
       "$ref": "#/$defs/artifact",
-      "description": "The rule each element followed (regen.rule-trace/1)."
+      "description": "The rule each element followed (regen.rule-trace/2)."
     },
     "source_model": {
       "$ref": "#/$defs/artifact",
-      "description": "regen.format-model/1"
+      "description": "regen.format-model/2"
     },
     "target_model": {
       "$ref": "#/$defs/artifact"

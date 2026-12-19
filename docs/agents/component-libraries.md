@@ -20,6 +20,36 @@ From the directory that contains `notes`, run `regen run --root notes --library 
 | `--libraries-root themes` | In `themes/ui` for the external slot named `ui`. |
 | `"ui":"themes/default"` in the project | Relative to `--root`. ReGen rejects absolute paths, `..` and links in tracked paths. |
 
+## Generate inputs in project order
+
+With ReGen 2.1.1, add `steps` to a `regen.project/2` site or guide and build with `regen run`. Each step reads project files or an earlier step’s output. ReGen holds the generated files in memory until the build ends. They cannot overwrite source files or occupy the installation directory. The project keeps the same behavior when you omit `steps`.
+
+A `gsn` step reads an assurance set and maps each declared source key to the case file that supplies its bytes. It produces the same diagram JSON as the `diagram-data.json` product of `regen gsn`. A `diagram` step renders one view as SVG. Supply `view` for a book with several views. Steps use the `site` and `diagram` features and share the input budget. A project can declare up to 32 steps and each assurance set can bind up to 32 sources.
+
+For example, these project fields generate a book from the [sample set](../../examples/diagrams/gsn/set.json), then render the sensor view.
+
+```json
+{
+  "steps": [
+    {
+      "kind": "gsn",
+      "input": "examples/diagrams/gsn/set.json",
+      "sources": {
+        "sensor/case.json": "examples/diagrams/gsn/sensor.json",
+        "system/case.json": "examples/diagrams/gsn/system.json"
+      },
+      "output": "stage/book.json"
+    },
+    {
+      "kind": "diagram", "input": "stage/book.json",
+      "view": "sensor-v1", "output": "stage/sensor.svg"
+    }
+  ]
+}
+```
+
+A guide can use `stage/book.json` as include data or link to `stage/sensor.svg` from Markdown using a path relative to the page source. In a site project, map a resource name to `stage/sensor.svg` and use that resource in the site’s assets.
+
 ## Select components
 
 Put `library.json` at the library root. The [manifest schema](../../crates/regen-render/contracts/component-library.schema.json) lists the accepted fields. Use an SPDX license expression, a semantic version and portable paths relative to this directory.
@@ -47,6 +77,8 @@ To select a component without referencing a template, add `"use_components":["ui
 ### Use a library shell and its assets
 
 For a guide, set `"shell":"ui"` in the project. The shell replaces the built-in page and receives `page.data.body`, `page.data.source_url`, `navigation` and the usual site context. The project's `template` still renders the plain-text edition.
+
+To group the contents, add `groups` to the guide selection. Each group has a unique `id`, a `label` and an ordered `pages` array of selected page IDs. A page can belong to one group. Custom shells read `shared.groups` and can use the optional `track` and `icon` fields. The built-in shell lists ungrouped pages after the groups.
 
 Use the resolved URLs in the page head. ReGen orders dependencies first and lists a shared stylesheet or script once.
 

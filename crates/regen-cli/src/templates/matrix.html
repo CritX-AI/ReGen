@@ -1,0 +1,18 @@
+<figure class="regen-matrix" id="{{ scope }}"{% if symbolic %} data-symbols{% endif %}><figcaption id="{{ scope }}-title">{{ title }}</figcaption><div class="rgm-key">
+{% for key in legend %}<span><b data-rgm="{{ key.symbol }}">{% if not symbolic %}{{ key.mark }}{% endif %}</b> <span id="{{ scope }}-key-{{ key.mark }}">{{ key.meaning }}</span></span>{% endfor %}
+</div><div class="rgm-scroll" tabindex="0" role="region" aria-labelledby="{{ scope }}-title"><table aria-labelledby="{{ scope }}-title {{ scope }}-rows {{ scope }}-columns">
+{% if groups %}<colgroup span="{{ width }}"></colgroup>{% for group in groups %}<colgroup span="{{ group.size }}"></colgroup>{% endfor %}{% endif %}
+<thead><tr><th id="{{ scope }}-rows" class="rgm-rows" rowspan="{% if groups %}3{% else %}2{% endif %}" colspan="{{ width }}" aria-label="{{ row_label }} (rows)">{{ row_label }}</th><th id="{{ scope }}-columns" class="rgm-columns" colspan="{{ columns | length }}" aria-label="{{ column_label }} (columns)"><span>{{ column_label }}</span></th></tr><tr>
+{% if groups %}{% for group in groups %}<th id="{{ scope }}-cg{{ loop.index0 }}" scope="colgroup" colspan="{{ group.size }}"><span>{{ group.name }}</span></th>{% endfor %}</tr><tr>{% endif %}
+{% for column in columns %}<th id="{{ scope }}-c{{ loop.index0 }}"{% if column.edge %} class="rgm-start"{% endif %} scope="col"><span>{{ column.name }}</span></th>{% endfor %}
+</tr></thead><tbody>
+{% for row in rows %}
+{% if row.edge %}</tbody><tbody>{% endif %}<tr>
+{% if row.group and row.group.first %}<th id="{{ scope }}-rg{{ row.group.index }}" scope="rowgroup" rowspan="{{ row.group.size }}"><span>{{ row.group.name }}</span></th>{% endif %}
+<th id="{{ scope }}-r{{ loop.index0 }}" scope="row">{{ row.name }}</th>
+{% for cell in row.cells %}<td data-rgm="{{ cell.symbol }}"{% if cell.edge %} class="rgm-start"{% endif %} aria-labelledby="{{ cell.labels }}"{% if cell.refs %} aria-describedby="{% for n in cell.refs %}{% if not loop.first %} {% endif %}{{ scope }}-n{{ n }}{% endfor %}"{% endif %}>{{ cell.display }}</td>{% endfor %}
+</tr>{% endfor %}
+</tbody></table></div>
+<div class="rgm-text"><p>{{ row_label }} by {{ column_label }}</p><dl>
+{% for row in rows %}<dt>{% if row.group %}{{ row.group.name }}: {% endif %}{{ row.name }}</dt>{% for status in row.statuses %}<dd>{{ status.meaning }}: {% for item in status.items %}{% if not loop.first %}{% if item.group %}; {% else %}, {% endif %}{% endif %}{% if item.group %}<b>{{ item.group }}:</b> {% endif %}{{ item.name }}{% if item.refs %} [{% for n in item.refs %}{% if not loop.first %}, {% endif %}{{ n }}{% endfor %}]{% endif %}{% endfor %}</dd>{% endfor %}{% endfor %}
+</dl>{% if notes %}<ol class="rgm-notes">{% for note in notes %}<li id="{{ scope }}-n{{ loop.index }}">{{ note }}</li>{% endfor %}</ol>{% endif %}</div></figure>

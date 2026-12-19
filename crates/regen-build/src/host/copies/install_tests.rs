@@ -246,7 +246,7 @@ fn derived_sink_enforces_stream_and_output_counts() -> Test {
         (
             "open_streams",
             Limits {
-                open_streams: 2, // The lock holds one slot.
+                open_streams: 2, // One input and one open generated output.
                 ..Limits::bounded()
             },
             false,
@@ -564,11 +564,11 @@ fn copies_install_beyond_the_generated_budget_and_do_not_become_artifacts() -> T
 }
 
 #[test]
-fn standalone_stream_needs_only_the_lock_and_destination() -> Test {
+fn standalone_stream_needs_only_the_destination() -> Test {
     let root = Root::new()?;
     let host = HostRoot::authorize(&root.0)?;
     let mut limits = Limits::bounded();
-    limits.open_streams = 2;
+    limits.open_streams = 1;
     let mut stage = host.stage_copies("out", &limits)?;
     let binding = stage.stage_stream("input", "data", None, &NeverCancel, |writer| {
         #[cfg(unix)]
@@ -580,28 +580,17 @@ fn standalone_stream_needs_only_the_lock_and_destination() -> Test {
         Ok(())
     })?;
     assert_eq!(binding.sha256, regen_core::sha256(b"data"));
-    drop(stage);
-    limits.open_streams = 1;
-    let mut stage = host.stage_copies("out", &limits)?;
-    let error = stage
-        .stage_stream("input", "data", None, &NeverCancel, |_| Ok(()))
-        .err()
-        .ok_or("stream admitted with only the lock slot")?;
-    assert!(
-        error
-            .message
-            .contains("open_streams: observed 2, allowed 1")
-    );
     Ok(())
 }
 
 #[test]
-fn copy_counts_lock_and_data_handles_before_opening_a_source() -> Test {
+fn copy_counts_data_handles_before_opening_a_source() -> Test {
     let root = Root::new()?;
     let host = HostRoot::authorize(&root.0)?;
     let mut limits = Limits::bounded();
-    limits.open_streams = 2;
+    limits.open_streams = 1;
     let mut stage = host.stage_copies("out", &limits)?;
+    assert_eq!(stage.remaining_limits().open_streams, 0);
     let declare = |id| {
         crate::DeclarationStorage::new(
             id,
@@ -611,6 +600,18 @@ fn copy_counts_lock_and_data_handles_before_opening_a_source() -> Test {
             4096,
         )
     };
+    let error = stage
+        .stage_file("absent", "video", "assets/video", &NeverCancel)
+        .err()
+        .ok_or("accepted too few handles")?;
+    assert!(
+        error
+            .message
+            .contains("assets/video: copy staging: open_streams: observed 2, allowed 1")
+    );
+    drop(stage);
+    limits.open_streams = 2;
+    let stage = host.stage_copies("out", &limits)?;
     let declarations = [declare("first")?, declare("second")?];
     let mut sink = StagingSink::new(&declarations, &stage.remaining_limits())?;
     let [first, second] = &declarations;
@@ -619,18 +620,9 @@ fn copy_counts_lock_and_data_handles_before_opening_a_source() -> Test {
         second.with_view(|d| sink.begin(d)),
         Err(SinkError::LimitExceeded)
     ));
-    let error = stage
-        .stage_file("absent", "video", "assets/video", &NeverCancel)
-        .err()
-        .ok_or("accepted too few handles")?;
-    assert!(
-        error
-            .message
-            .contains("assets/video: copy staging: open_streams: observed 3, allowed 2")
-    );
     drop(stage);
     fs::write(root.0.join("small"), b"ok")?;
-    for handles in [3, 4] {
+    for handles in [2, 3, 4] {
         limits.open_streams = handles;
         let mut stage = host.stage_copies("out", &limits)?;
         stage.stage_file("small", "small", "small", &NeverCancel)?;

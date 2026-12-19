@@ -393,7 +393,7 @@ fn a_nested_need_is_a_record_and_its_nesting_ends_with_the_outline() {
         ".. spec:: Child\n   :id: P-S1\n\n   Inside.\n\n.. req:: Parent\n   :id: P1\n\n   Before.\n\n   After.\n"
     );
     // A selection that refuses residue refuses the nesting, at the nested need.
-    let strict = Context { loss: Some(br#"{"format":"regen.requirements-loss/1","residue":"refuse","text":"refuse","computed":"refuse"}"#), ..context() };
+    let strict = Context { loss: Some(br#"{"format":"regen.requirements-loss/2","residue":"refuse","text":"refuse","computed":"refuse"}"#), ..context() };
     let error = needs_json::from_rst_needs(source.as_bytes(), &strict, &limits(), &NeverCancel)
         .unwrap_err();
     assert_eq!(
@@ -833,7 +833,7 @@ fn tables_agree_with_the_conversions() {
             r#"{{"A1": {{"type": "req", "title": "T"{fields}}}}}"#
         ))
     };
-    let refuse_loss: &'static [u8] = br#"{"format":"regen.requirements-loss/1","residue":"refuse","text":"refuse","computed":"refuse"}"#;
+    let refuse_loss: &'static [u8] = br#"{"format":"regen.requirements-loss/2","residue":"refuse","text":"refuse","computed":"refuse"}"#;
     let into_rst: Vec<(String, &str)> = vec![
         (
             file(r#"{"1bad": {"type": "req", "title": "T"}}"#),
@@ -963,7 +963,7 @@ fn tables_agree_with_the_conversions() {
         7
     );
     // With residue excluded by the selection, both conversions complete.
-    let exclude: &'static [u8] = br#"{"format":"regen.requirements-loss/1","residue":"exclude","text":"refuse","computed":"refuse"}"#;
+    let exclude: &'static [u8] = br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"refuse"}"#;
     assert!(
         needs_json::from_rst_needs(
             &fixture("rst/brake.rst"),

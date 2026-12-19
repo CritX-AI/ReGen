@@ -9,12 +9,12 @@ Before automating a task, check what the installed build supports. Use `regen ca
 
 Start with a skill for the task. Use an MCP tool for supplied bytes or files under a registered root. Use a command to install files, produce evidence, start a preview or run an executable adapter.
 
-Each of the five portable skills in [`skills/`](../../skills/regen-convert/SKILL.md) includes `SKILL.md`, references and examples. Each lists its operations with the corresponding commands and tools. [`crates/regen-cli/tests/skills.rs`](../../crates/regen-cli/tests/skills.rs) runs the examples.
+Each of the five portable skills in [`skills/`](../../skills/regen-convert/SKILL.md) includes `SKILL.md`, references and examples. Each lists its operations with the corresponding commands and tools. [`crates/regen-cli/tests/in_process/skills.rs`](../../crates/regen-cli/tests/in_process/skills.rs) (`cargo test --locked --offline -p regen-cli --bin regen -- testing::skills`) runs the examples; [`crates/regen-cli/tests/skills.rs`](../../crates/regen-cli/tests/skills.rs) checks the binary's format table.
 
 | Skill | Load for |
 | --- | --- |
 | [`regen-convert`](../../skills/regen-convert/SKILL.md) | Convert, normalize, measure, trace; what a conversion loses; a requirement across formats |
-| [`regen-diagrams`](../../skills/regen-diagrams/SKILL.md) | Draw native diagrams, exchange Mermaid and PlantUML, trace GSN cases and use Diagram Studio |
+| [`regen-diagrams`](../../skills/regen-diagrams/SKILL.md) | Draw native diagrams, exchange Mermaid and PlantUML, and trace GSN cases |
 | [`regen-documentation`](../../skills/regen-documentation/SKILL.md) | Build sites, reports and Markdown guides; pair a preview with the browser and editor extensions |
 | [`regen-transformation-verification`](../../skills/regen-transformation-verification/SKILL.md) | Verify a transformation, chain, conformance, coverage, loss, round trip or consumer without overstating the evidence |
 | [`regen-adapter-engineering`](../../skills/regen-adapter-engineering/SKILL.md) | Implement or review a compiled provider or executable adapter and its measured loop |
@@ -36,10 +36,9 @@ Use the index to locate a page or schema by digest. Use the capability record to
 
 ## Boundaries
 
-- A record describes the bytes it names. It does not establish truth, qualification, Domain Acceptance or permission to publish, sign or deploy: [Evidence and authority](evidence.md).
-- Interpret each metric against its named total. It is a development signal; there is no composite score. See [What a metric establishes](metrics.md#what-a-metric-establishes).
-- Preserve a refusal. Never stringify, default or invent a value ReGen refused ([Refusal instead of substitution](evidence.md#refusal-instead-of-substitution)).
-- MCP tools write no caller files. Bind evidence to a file written by a command, never to bytes retyped by a model.
+- For record scope, refusal preservation, and authority boundaries, see [Evidence and authority](evidence.md).
+- Interpret each metric against its named total (no composite score): [What a metric establishes](metrics.md#what-a-metric-establishes).
+- MCP tools write no caller files; bind evidence to files written by a command, never to bytes retyped by a model.
 - See [Qualification and testing](qualification.md#current-status) for the supported environments and the limits of each check.
 
 ## Read by task
@@ -47,7 +46,7 @@ Use the index to locate a page or schema by digest. Use the capability record to
 | Task | Read first | Then |
 | --- | --- | --- |
 | Run `regen` from a script or tool | [CLI contract](cli.md) | [Installation and recovery](installation.md) on exit 8 |
-| Resolve a limit refusal | [Tuning size limits](../workload-size.md) | [Rendering limits](component-libraries.md#set-rendering-limits) or [MCP limits](mcp.md) |
+| Resolve a limit refusal | [Tuning size limits](workload-size.md) | [Rendering limits](component-libraries.md#set-rendering-limits) or [MCP limits](mcp.md) |
 | Open a preview’s source in VSCodium | [Edit from the browser](../edit-from-browser.md) | [Private paths and source lineage](architecture.md#private-paths-and-source-lineage) |
 | Reach ReGen from an agent: command, MCP tool or skill | [Commands, MCP tools and skills](interfaces.md) | [MCP server and adapter loop](mcp.md) |
 | Compose operations or a build plan | [Operations, plans and resources](operations.md) | [CLI contract](cli.md) |
@@ -99,7 +98,7 @@ Use this directory when you know which contract you need.
 - [MCP server and the adapter loop](mcp.md): register `regen mcp`, select a protocol revision, bind files, handle refusals and measure adapter output.
 - [Installation and recovery](installation.md): staged installation, old/new/uncertain states, journals, `regen recover`.
 - [Operations, plans and resources](operations.md): exact source values, the seven operations, build plans, declarations, resource-set identity, bounded limits.
-- [Tuning size limits](../workload-size.md): capacity choices, project overrides, fixed ceilings and measured workloads.
+- [Tuning size limits](workload-size.md): capacity choices, project overrides, fixed ceilings and measured workloads.
 
 ### Formats and measurement
 
@@ -124,7 +123,7 @@ Use this directory when you know which contract you need.
 - [Feature sets and builds](features.md): the named builds with their package counts; every feature of every crate and what it selects.
 - [Qualification and testing](qualification.md): supported paths, historical results and the checks to run for a changed build.
 
-Package pages: [`regen-core`](../../crates/regen-core/README.md), [`regen-formats`](../../crates/regen-formats/README.md), [`regen-build`](../../crates/regen-build/README.md), [`regen-cli`](../../crates/regen-cli/README.md), [`regen-state`](../../crates/regen-state/README.md), [`regen-host`](../../crates/regen-host/README.md), [`regen-render`](../../crates/regen-render/README.md), [`regen-dev`](../../crates/regen-dev/README.md), [`regen-assets`](../../extensions/regen-assets/README.md), [`regen-db`](../../extensions/regen-db/README.md).
+Package pages: [`regen-core`](../../crates/regen-core/README.md), [`regen-formats`](../../crates/regen-formats/README.md), [`regen-build`](../../crates/regen-build/README.md), [`regen-cli`](../../crates/regen-cli/README.md), [`regen-state`](../../crates/regen-state/README.md), [`regen-host`](../../crates/regen-host/README.md), [`regen-render`](../../crates/regen-render/README.md), [`regen-dev`](../../crates/regen-dev/README.md), [`regen-db`](../../extensions/regen-db/README.md).
 
 ## Conventions
 

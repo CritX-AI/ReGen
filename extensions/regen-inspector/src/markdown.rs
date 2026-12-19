@@ -67,6 +67,7 @@ pub(super) fn read(catalog: &Value, sources: &BTreeSet<&str>) -> Result<Pages> {
             let tag = tag.text()?;
             let pointer = match pointer.text()? {
                 "/data/body" => "/data/body",
+                "/data/map_opening" => "/data/map_opening",
                 "/data/studio_opening" => "/data/studio_opening",
                 _ => return Err(Refusal(INVALID)),
             };

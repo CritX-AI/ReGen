@@ -82,7 +82,13 @@ pub(super) fn with_unit<T>(
     let occurrence = Count(node.field("occurrence")?.integer(9_007_199_254_740_991)?);
     let path = node.field("path")?.array()?;
     if path.len() > 64 {
-        return Err(Error::limit("unit path"));
+        return Err(crate::source::exceeded(
+            "depth",
+            "unit path",
+            path.len() as u64,
+            64,
+            regen_core::Quantity::Levels,
+        ));
     }
     let mut texts = [const { Text("") }; 64];
     for (slot, node) in texts.iter_mut().zip(path.iter()) {

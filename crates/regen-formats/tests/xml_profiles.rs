@@ -496,7 +496,7 @@ fn an_element_depth_refusal_comes_at_the_limit_with_its_four_parts() {
             .map(|e| (e.code, e.message.as_str(), e.offset)),
         Some(("limit_exceeded", "XML element depth", Some(64 * 3)))
     );
-    let refusal = regen_formats::source::take_refusal();
+    let refusal = error.as_ref().and_then(regen_formats::source::Refusal::of);
     assert_eq!(
         refusal.map(|r| (r.limit, r.observed, r.allowed)),
         Some(("depth", 65, 64))

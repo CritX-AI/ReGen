@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
-    <Identity Language="en-US" Id="regen" Version="2.1.2" Publisher="critx"/>
+    <Identity Language="en-US" Id="regen" Version="2.1.3" Publisher="critx"/>
     <DisplayName>ReGen Source Navigation</DisplayName>
     <Description xml:space="preserve">Open the source or template of a local ReGen preview in VSCodium.</Description>
     <License>extension/LICENSE</License>

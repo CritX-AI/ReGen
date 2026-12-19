@@ -226,7 +226,13 @@ pub(super) fn convert(
             return Err(population(records, limits));
         }
     } else if trace && walk.listing.is_none() {
-        return Err(Error::limit("source unit population"));
+        return Err(crate::source::exceeded(
+            "units",
+            "source unit population",
+            limits.units + 1,
+            limits.units,
+            regen_core::Quantity::Records,
+        ));
     }
     let output = crate::finish_lines(output, true, input.len(), limits, cancel)?;
     if let Some(rows) = &mut walk.listing {
@@ -540,6 +546,7 @@ fn list(
         })
         .count();
     let sampled = rows.len() > maximum || levels < depths.len();
+    let mut budget = ("max_elements", maximum);
     for depth in (0..levels).rev() {
         check_cancel(cancel)?;
         let mut groups = Vec::new();
@@ -572,6 +579,7 @@ fn list(
             }
         }
         if listed > maximum {
+            budget = ("max_elements", maximum);
             continue;
         }
         let mut bundles = Vec::<trace::Bundle>::new();
@@ -617,6 +625,7 @@ fn list(
             }
         }
         if bundles.len() > trace::MAX_BUNDLES {
+            budget = ("bundles", trace::MAX_BUNDLES);
             continue;
         }
         let source = sides[0].bytes;
@@ -737,7 +746,11 @@ fn list(
         stats.bundles = (!bundles.is_empty()).then_some(bundles);
         return Ok(sampled);
     }
-    Err(Error::limit(
+    Err(crate::source::exceeded(
+        budget.0,
         "the listing budget is too small for this trace",
+        budget.1 as u64 + 1,
+        budget.1 as u64,
+        regen_core::Quantity::Records,
     ))
 }

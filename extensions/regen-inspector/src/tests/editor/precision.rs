@@ -175,7 +175,21 @@ fn navigation() -> Value {
 // Model a single trusted fragment; the host test also joins the same authored
 // ranges to a real docs-dev generation, with its own shell and DOM paths.
 fn select(catalog: Value, path: &[u32], tag: &str, field: &str) -> Test<Value> {
-    let fixture = sample()?;
+    let mut fixture = sample()?;
+    let mut catalog = catalog;
+    // The alternate fragment has a different astral scalar with identical
+    // byte and UTF-16 widths. Both mappings cross the BOM and CRLF lines.
+    if field != "body" {
+        for name in ["original", "fragment"] {
+            let text = fixture.string(name)?.replace('𝛂', "𝄞");
+            replace(&mut fixture, &format!("/{name}"), json!(text))?;
+        }
+        replace(
+            &mut catalog,
+            "/sources/0/sha256",
+            json!(hash(fixture.string("original")?.as_bytes())),
+        )?;
+    }
     let original = fixture.string("original")?.as_bytes();
     let id = docs_id("original/index.md");
     let source = docs_id("pages/home.json");
@@ -264,7 +278,31 @@ fn select(catalog: Value, path: &[u32], tag: &str, field: &str) -> Test<Value> {
     let mut page = bind_with(index, &body, &html, Some(catalog))?;
     page.locate(path, tag, "content", "exact")?;
     page.document(normalized.as_bytes(), &source)?;
-    Ok(serde_json::from_str(&page.choices(&id, original)?)?)
+    let choices: Value = serde_json::from_str(&page.choices(&id, original)?)?;
+    let edits: Value = serde_json::from_str(&page.edit_choices(&id, original)?)?;
+    if let Some(range) = choices.pointer("/0/range") {
+        let key = path
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(".");
+        let rows = fixture
+            .pointer("/catalog/markdown/0/ranges")
+            .ok_or("missing ranges")?
+            .list()?;
+        let row = rows
+            .iter()
+            .find(|row| row.get(0) == Some(&json!(key)))
+            .ok_or("missing row")?;
+        assert_eq!(
+            edits,
+            json!([{"role":"markdown","range":range,"byte_start":row.get(3),
+            "byte_end":row.get(4),"value_kind":"markdown"}])
+        );
+    } else {
+        assert_eq!(edits, choices);
+    }
+    Ok(choices)
 }
 
 #[test]
@@ -288,18 +326,15 @@ fn guide_ranges_preserve_original_bytes_and_do_not_guess_missing_paths() -> Test
             select(catalog.clone(), &path, tag.text()?, "body")?,
             positions
         );
-        let studio = catalog
-            .to_string()
-            .replace("/data/body", "/data/studio_opening");
-        assert_eq!(
-            select(
-                serde_json::from_str(&studio)?,
-                &path,
-                tag.text()?,
-                "studio_opening"
-            )?,
-            positions
-        );
+        for field in ["map_opening", "studio_opening"] {
+            let opening = catalog
+                .to_string()
+                .replace("/data/body", &format!("/data/{field}"));
+            assert_eq!(
+                select(serde_json::from_str(&opening)?, &path, tag.text()?, field)?,
+                positions
+            );
+        }
     }
     let first = |c| select(c, &[1, 1, 2, 1], "a", "body");
     let mut missing = catalog.clone();

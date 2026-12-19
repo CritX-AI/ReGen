@@ -13,8 +13,16 @@ pub(crate) enum LibraryRoot {
     Tracked(String),
     External(PathBuf),
 }
+#[cfg(feature = "site")]
+#[derive(Default, Clone)]
+pub(crate) struct Staging {
+    pub(crate) files: BTreeMap<String, Vec<u8>>,
+    pub(crate) inputs: BTreeMap<String, (u64, String)>,
+}
 #[derive(Default, Clone)]
 pub(crate) struct Rendering {
+    #[cfg(feature = "site")]
+    pub(crate) staged: Staging,
     pub(crate) limits: BTreeMap<String, u64>,
     pub(crate) libraries: BTreeMap<String, LibraryRoot>,
     pub(crate) shell: Option<String>,

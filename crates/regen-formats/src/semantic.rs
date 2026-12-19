@@ -218,7 +218,15 @@ impl<'a> Binder<'a> for Index<'a> {
             .used
             .checked_add(ENTRY_CHARGE + path_bytes)
             .filter(|n| *n <= self.maximum)
-            .ok_or_else(|| Error::limit("native semantic address index"))?;
+            .ok_or_else(|| {
+                crate::source::exceeded(
+                    "memory_bytes",
+                    "native semantic address index",
+                    self.used.saturating_add(ENTRY_CHARGE + path_bytes),
+                    self.maximum,
+                    regen_core::Quantity::Bytes,
+                )
+            })?;
         let path = match known {
             Some(path) => path,
             None => {
@@ -267,7 +275,13 @@ impl<'a> Binder<'a> for Index<'a> {
 impl<'a> Index<'a> {
     fn new(profile: Profile, maximum: u64) -> Result<Self> {
         if maximum < 4096 {
-            return Err(Error::limit("semantic index storage"));
+            return Err(crate::source::exceeded(
+                "memory_bytes",
+                "semantic index storage",
+                4096,
+                maximum,
+                regen_core::Quantity::Bytes,
+            ));
         }
         Ok(Self {
             profile,
@@ -1740,6 +1754,30 @@ pub struct SourceIndexNode<'a> {
     pub end: Option<usize>,
     pub occurrence: u64,
 }
+impl Class {
+    fn source_kind(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Null => "null",
+            Self::Boolean => "boolean",
+            Self::String => "string",
+            Self::Key => return None,
+            Self::Number => "number",
+            Self::Mapping => "mapping",
+            Self::Sequence => "sequence",
+            #[cfg(feature = "jsonl")]
+            Self::Stream => "stream",
+            #[cfg(feature = "toml")]
+            Self::Datetime => "datetime",
+            #[cfg(feature = "requirements")]
+            Self::Stamp => "datetime",
+            #[cfg(feature = "requirements")]
+            Self::Markup => "markup",
+            #[cfg(any(feature = "yaml", feature = "toml"))]
+            Self::Reference => "reference",
+        })
+    }
+}
+
 /// Read-only original-source projection. This is not a data IR, adapter runner,
 /// normalization operation or correspondence proof. All references expire at
 /// the callback boundary. Root aggregates and mapping-key entries are excluded.
@@ -1819,7 +1857,13 @@ pub fn source_index(
             };
             if let Some(part) = part {
                 if count == address.len() {
-                    return Err(Error::limit("source index address depth"));
+                    return Err(crate::source::exceeded(
+                        "depth",
+                        "source index address depth",
+                        count as u64 + 1,
+                        address.len() as u64,
+                        regen_core::Quantity::Levels,
+                    ));
                 }
                 address[count] = part;
                 count += 1;
@@ -1827,24 +1871,8 @@ pub fn source_index(
             current = node.parent;
         }
         address[..count].reverse();
-        let kind = match entry.native.class() {
-            Class::Null => "null",
-            Class::Boolean => "boolean",
-            Class::String => "string",
-            Class::Key => continue,
-            Class::Number => "number",
-            Class::Mapping => "mapping",
-            Class::Sequence => "sequence",
-            #[cfg(feature = "jsonl")]
-            Class::Stream => "stream",
-            #[cfg(feature = "toml")]
-            Class::Datetime => "datetime",
-            #[cfg(feature = "requirements")]
-            Class::Stamp => "datetime",
-            #[cfg(feature = "requirements")]
-            Class::Markup => "markup",
-            #[cfg(any(feature = "yaml", feature = "toml"))]
-            Class::Reference => "reference",
+        let Some(kind) = entry.native.class().source_kind() else {
+            continue;
         };
         visitor(&SourceIndexNode {
             address: &address[..count],

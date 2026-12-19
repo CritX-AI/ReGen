@@ -36,9 +36,9 @@ pub(super) mod product {
     use regen_formats::measure::{Record, Set, trace::Trace};
     /// The products `regen measure`, `regen trace` and the tools deliver from 2.1 on: the same members as `/1`
     /// without what describes the run rather than the transformation (see [`product`]).
-    const METRICS_PRODUCT: &str = "regen.transformation-metrics/2";
-    const METRICS_SET_PRODUCT: &str = "regen.transformation-metrics-set/2";
-    const TRACE_PRODUCT: &str = "regen.element-trace/2";
+    pub(crate) const METRICS_PRODUCT: &str = "regen.transformation-metrics/2";
+    pub(crate) const METRICS_SET_PRODUCT: &str = "regen.transformation-metrics-set/2";
+    pub(crate) const TRACE_PRODUCT: &str = "regen.element-trace/2";
 
     use serde_json::Value;
 
@@ -620,8 +620,10 @@ impl Cases {
                 measure::CASES_FORMAT
             ))
         })?;
-        if cases.format != measure::CASES_FORMAT
-            || cases.title.is_empty()
+        if !matches!(
+            cases.format.as_str(),
+            measure::CASES_FORMAT | "regen.measure-cases/1"
+        ) || cases.title.is_empty()
             || cases.title.chars().count() > 80
         {
             return Err(bad(format!(
@@ -794,7 +796,6 @@ impl Producer<'_> {
         };
         #[cfg(test)]
         format_cli::EVALUATIONS.set(format_cli::EVALUATIONS.get() + 1);
-        let _ = regen_formats::source::take_refusal();
         let mut rows = measure::Observation::convert(
             mode,
             named.map(|_| self.trace),
@@ -835,11 +836,7 @@ fn measurement_failure(
 ) -> build::EvaluationFailure {
     // Metrics quote the provider's raw diagnostic. Capacity advice belongs to the outer error.
     let mut failure = direct_failure(error, input, mode);
-    format_cli::population_hint(
-        &mut failure.error,
-        limits,
-        regen_formats::source::take_refusal(),
-    );
+    format_cli::capacity_hint(&mut failure.error, limits, false);
     failure
 }
 fn direct_failure(mut error: Error, input: &[u8], mode: &str) -> build::EvaluationFailure {
@@ -1910,7 +1907,7 @@ fn install(
             return Ok((report, 0));
         }
     };
-    let mut staged: Vec<project_cli::File<'_>> = files
+    let staged: Vec<project_cli::File<'_>> = files
         .iter()
         .map(|(path, media, bytes)| crate::project_cli::File {
             path: path.clone(),
@@ -1918,25 +1915,19 @@ fn install(
             bytes,
         })
         .collect();
-    if let Some(kept) = &companion {
-        staged.push(project_cli::File {
-            path: kept.name.into(),
-            media: kept.media,
-            bytes: &kept.bytes,
-        });
-    }
     let (generation, destinations) = project_cli::stage(&staged, &request, limits)?;
     report["request_id"] = json!(request);
     report["files"] = json!(files.iter().map(|(path, _, _)| path).collect::<Vec<_>>());
     report["inventory"] = parse_json(&generation.inventory_json()?)?;
     report["capture_limitations"] = json!(build::host::CAPTURE_LIMITATION);
     report["qualification"] = json!("not_claimed");
-    let initial = installation(root.install_with(
+    let initial = installation(kept_cli::install(
+        root,
         &generation,
         &destinations,
         output,
         limits,
-        &format_cli::Interruption,
+        companion.as_ref(),
     ));
     let code = report_installation(&mut report, root, output, initial, limits, true);
     if code != 0 {
@@ -1948,9 +1939,7 @@ fn install(
     let path = companion
         .as_ref()
         .map(|kept| format!("{output}/{}", kept.name));
-    let named = path
-        .as_deref()
-        .zip(companion.as_ref().map(|kept| kept.bytes.as_slice()));
+    let named = path.as_deref().zip(companion.as_ref());
     kept_cli::put(&mut report, "evidence", kept_cli::stated(level, named));
     kept_cli::put(&mut report, "run", kept_cli::run_metadata(level));
     kept_cli::put(
@@ -2040,6 +2029,7 @@ pub(super) fn measure_command(
         Some(served) => served.level(args.values.get("--evidence").map(String::as_str))?,
         None => format_cli::evidence_level(args)?,
     };
+    format_cli::preflight::temporary(&level, format_cli::command_formats(args))?;
     let physical = served.is_none().then(|| args.root_path());
     args.protect_inputs(args.get("--output")?, physical)?;
     let has = |flag: &str| args.values.contains_key(flag);
@@ -2569,6 +2559,13 @@ pub(super) fn measure_command(
                         .any(|known| known.profile == model.profile)
                 }),
         );
+        let predicates_held = members.iter().zip(&converted).all(|(member, (case, ..))| {
+            (case.hold.is_none() || member.held)
+                && member
+                    .expectation
+                    .as_ref()
+                    .is_none_or(|expect| expect.matches(member))
+        });
         let set = measure::set(measure::SetInput {
             title: manifest.title.clone(),
             members,
@@ -2598,6 +2595,8 @@ pub(super) fn measure_command(
             )
         );
         let population = &set.population;
+        let expectations_held =
+            predicates_held && population.missing == 0 && population.failed == 0;
         let message = format!(
             "Measured {} cases with {named}: {} completed, {} refused, {} invalid, {} failed, {} held, {} missing. Installed {output}/regen-metrics-set.json and one record per measured case.",
             population.cases,
@@ -2635,7 +2634,7 @@ pub(super) fn measure_command(
                 explore_page(&manifest.title, &message, None, &bytes, &[])?,
             ));
         }
-        let report = json!({"format":"regen.measure/2","transformation":"completed","conversion":against,"population":value(population)?,"metrics_set_sha256":sha256(&bytes),"metrics_set":serde_json::from_slice::<Value>(&bytes).map_err(|e| Error::invalid("internal_result", e.to_string()))?});
+        let report = json!({"format":"regen.measure/2","transformation":"completed","conversion":against,"expectations_held":expectations_held,"population":value(population)?,"metrics_set_sha256":sha256(&bytes),"metrics_set":serde_json::from_slice::<Value>(&bytes).map_err(|e| Error::invalid("internal_result", e.to_string()))?});
         // The record of the set: each measured case at its place in the set, its conversions in its own stages.
         if served.is_none() {
             recorded.input("configuration", "cases", &manifest_bytes);
@@ -2754,7 +2753,7 @@ pub(super) fn measure_command(
         }
         let companion = producer.companion(&level, &recorded, limits)?;
         drop(recorded);
-        return install(
+        let (report, code) = install(
             &root,
             output,
             Delivery {
@@ -2768,7 +2767,16 @@ pub(super) fn measure_command(
             },
             limits,
             view,
-        );
+        )?;
+        // Installation failures take precedence. A failed expectation still delivers every measured record.
+        return Ok((
+            report,
+            if code == 0 && !expectations_held {
+                4
+            } else {
+                code
+            },
+        ));
     }
     let input_path = args.get("--input")?;
     let default_destination = target.destination();
@@ -2921,9 +2929,7 @@ pub(super) fn measure_command(
         };
         let bytes = product::trace(&reduced)?;
         if bytes.len() > 4 << 20 {
-            return Err(Error::limit(
-                "the element trace exceeds 4 MiB; lower --max-elements",
-            ));
+            return Err(format_cli::trace_size_error(bytes.len(), limits));
         }
         match reduced.listing.mode.as_str() {
             "sampled" => record.caveat("listing_sampled"),

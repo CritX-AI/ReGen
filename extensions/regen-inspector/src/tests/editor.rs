@@ -163,6 +163,17 @@ fn observed_and_browser_selections_agree_without_exposing_private_bindings() -> 
             {"role":"attribute","pointer":"/other","range":{"start":{"line":0,"character":22},"end":{"line":0,"character":26}}}
         ])
     );
+    let edits: Value = serde_json::from_str(&multiple.edit_choices("de", original)?)?;
+    assert_eq!(
+        edits,
+        json!([
+            {"role":"text","pointer":"/name","range":choices.pointer("/0/range"),
+             "byte_start":8,"byte_end":13,"basis":"native_json","value_kind":"string"},
+            {"role":"attribute","pointer":"/other","range":choices.pointer("/1/range"),
+             "byte_start":22,"byte_end":26,"basis":"native_json","value_kind":"string"}
+        ])
+    );
+    assert!(multiple.edit_choices("de", &[0; 27]).is_err());
     multiple.locate(&[0, 0], "a", "content", "copy")?;
     assert_eq!(
         serde_json::from_str::<Value>(&multiple.choices("de", original)?)?,

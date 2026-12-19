@@ -7,7 +7,7 @@ did in the two records `regen measure` takes for a format it cannot read:
 
   OUT.json             the candidate output
   OUT.elements.json    every element of the INI file (regen.element-list/1)
-  OUT.rule-trace.json  the rule of TABLE each element followed (regen.rule-trace/1)
+  OUT.rule-trace.json  the rule of TABLE each element followed (regen.rule-trace/2)
 
 Usage: ini_to_json.py SOURCE.ini TABLE.rules.json OUT
 """
@@ -68,7 +68,7 @@ def main(source, table, out):
         "format": "regen.element-list/1", "profile": "ini", "artifact_sha256": hashlib.sha256(data).hexdigest(),
         "supplied_by": by, "elements": elements}, indent=1) + "\n", encoding="utf-8")
     Path(f"{out}.rule-trace.json").write_text(json.dumps({
-        "format": "regen.rule-trace/1", "table_sha256": hashlib.sha256(rules).hexdigest(),
+        "format": "regen.rule-trace/2", "table_sha256": hashlib.sha256(rules).hexdigest(),
         "supplied_by": by, "claims": claims}, indent=1) + "\n", encoding="utf-8")
 
 

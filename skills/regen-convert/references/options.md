@@ -7,20 +7,20 @@ The capability record of the build in use is the list that counts: `regen capabi
 | Name | Feature | In the default build |
 | --- | --- | --- |
 | `json` | none | Yes |
-| `csv` | `csv` | No |
+| `csv` | `csv` | Yes |
 | `yaml` | `yaml` | Yes |
 | `toml` | `toml` | Yes |
 | `jsonl` | `jsonl` | Yes |
 | `commonmark` | `markdown` | Yes |
-| `html` | `html-convert` | No |
+| `html` | `html-convert` | Yes |
 | `yaml-frontmatter`, `toml-frontmatter` | `frontmatter` | Yes |
-| `xml` | `xml` | No |
-| `sql-pg`, `sql-sqlite` | `sql` | No |
-| `xhtml` | `xhtml` | No |
-| `reqif` | `reqif` | No |
-| `rst`, `rst-needs`, `needs-json` | `rst` | No |
-| `sysml` | `sysml` | No |
-| `sysml-json` | `sysml-json` | No |
+| `xml` | `xml` | Yes |
+| `sql-pg`, `sql-sqlite` | `sql` | Yes |
+| `xhtml` | `xhtml` | Yes |
+| `reqif` | `reqif` | Yes |
+| `rst`, `rst-needs`, `needs-json` | `rst` | Yes |
+| `sysml` | `sysml` | Yes |
+| `sysml-json` | `sysml-json` | Yes |
 
 `frontmatter` selects Markdown and both metadata parsers; the default build already selects those parsers. Normalize or index a Markdown document with a `---` YAML header using `yaml-frontmatter` or a `+++` TOML header using `toml-frontmatter`. Neither profile converts to another format. `xhtml` selects `xml`.
 
@@ -29,12 +29,12 @@ A known name this build lacks is refused with `format_feature`, exit 3, `next: {
 ## Conversions
 
 - Where `conversions[]` lists `same-profile`, use `--from` equal to `--to` or `regen normalize --format`. A reader alone does not provide normalization. HTML has no normalizer.
-- In the default build, JSON/YAML, JSON/TOML, YAML/TOML and JSON/JSON Lines each convert both ways. Modes are `FROM-to-TO-checked`, with `jsonl` for JSON Lines. The JSON side of a JSON Lines conversion is one array, not one object.
-- The `csv` feature normalizes tables and converts them to `jsonl` or `json`. For `jsonl` to `csv`, supply ordered objects with identical names and only string values.
-- With `html-convert`, convert CommonMark to HTML or a representable HTML body fragment to Markdown. Raw HTML and link destinations pass through unsanitized.
-- With `html-convert,xhtml`, exchange an HTML body fragment and an XHTML document. HTML via XHTML checks `document-values`; the reverse conversion has no declared inverse. For CommonMark to XML, use `--via html,xhtml`; reverse the order for XML to CommonMark. XML exchanges its ordered tree with JSON. XML and XHTML convert directly for an XHTML root. The XML tree is available to other writers through the JSON intermediate.
-- SQL dumps exchange the typed form (`sql-to-json-typed`, `json-typed-to-sql`) with JSON. Select `sql-to-json-rows` for table arrays. Convert the dump to TOML for a starter mapping, then select `json-rows-to-sql` with `--mapping` (`mapping` in MCP) to convert the plain rows to SQL. `--strict` (`strict: true`) refuses omitted dump statements.
-- The requirements features add conversions among `reqif`, `rst-needs`, `needs-json`, `sysml`, `sysml-json` and `json`; each row of `conversions[]` says its inverse and whether it has a rule table.
+- In the default build, all listed formats are available. JSON/YAML, JSON/TOML, YAML/TOML, and JSON/JSON Lines each convert both ways (`FROM-to-TO-checked`, with `jsonl` for JSON Lines; the JSON side of a JSON Lines conversion is one array, not one object).
+- `csv` normalizes tables and converts them to `jsonl` or `json`. For `jsonl` to `csv`, supply ordered objects with identical names and only string values.
+- `html-convert` converts CommonMark to HTML or a representable HTML body fragment to Markdown. Raw HTML and link destinations pass through unsanitized.
+- `html-convert` and `xhtml` together exchange an HTML body fragment and an XHTML document. HTML via XHTML checks `document-values`; the reverse conversion has no declared inverse. For CommonMark to XML, use `--via html,xhtml`; reverse the order for XML to CommonMark. XML exchanges its ordered tree with JSON. XML and XHTML convert directly for an XHTML root. The XML tree is available to other writers through the JSON intermediate.
+- `sql` exchanges SQL dumps in typed form (`sql-to-json-typed`, `json-typed-to-sql`) with JSON. Select `sql-to-json-rows` for table arrays. Convert the dump to TOML for a starter mapping, then select `json-rows-to-sql` with `--mapping` (`mapping` in MCP) to convert the plain rows to SQL. `--strict` (`strict: true`) refuses omitted dump statements.
+- `reqif`, `rst`, `sysml`, and `sysml-json` convert among `reqif`, `rst-needs`, `needs-json`, `sysml`, `sysml-json`, and `json`; each row of `conversions[]` states its inverse and whether it has a rule table.
 - `--conversion MODE` (`conversion` on the tools) names a conversion that the two formats do not select alone, for example a requirements conversion from `json` to `json`. A mode the build does not declare between the two formats is `conversion_profile`, exit 3.
 - Without `--via`, a missing direct pair returns `conversion_profile` (exit 3). Check `chains` in the capability record or measure a supplied candidate (skill `regen-adapter-engineering`).
 
@@ -63,7 +63,7 @@ For original half-open byte ranges, run `regen source-index --format json < inpu
 
 Use `regen requirement-set --format FORMAT --input FILE` with `markdown`, `reqif`, `rst-needs`, `sysml` or `sysml-json`. Supply `--mapping`, `--needs-config` and `--property` when the input needs them; `--emit report` includes undeclared scope, `--emit set` returns just the set. On `regen_requirement_set`, pass the files as `mapping`, `needs_config` and `property` artifacts and choose `emit: "set"` or `"report"` (default).
 
-Use `regen map --mapping MAPPING --input REPORT` for Clippy JSON Lines or SARIF 2.1.0. Bind each located file with `--source URI=PATH` (`sources: [{"uri": URI, "artifact": ARTIFACT}]` on `regen_map`), including byte-only SARIF locations; a missing binding is `mapping_source_missing`. For JUnit enable `xml` and bind the test files, or set `junit_line_base = "none"` in the mapping to omit positions. A `raise_limit` refusal names the budget in `next.limit`: `--mapping-bytes`, `--report-bytes`, `--output-bytes`, `--rows`, `--steps` or `--work` (`limits` on the tool). Tool limit names use underscores, for example `limits.report_bytes`.
+Use `regen map --mapping MAPPING --input REPORT` for Clippy JSON Lines, SARIF 2.1.0, or JUnit XML (the default build includes `xml`). Bind each located file with `--source URI=PATH` (`sources: [{"uri": URI, "artifact": ARTIFACT}]` on `regen_map`), including byte-only SARIF locations; a missing binding is `mapping_source_missing`. For JUnit, bind the test files or set `junit_line_base = "none"` in the mapping to omit positions. A `raise_limit` refusal names the budget in `next.limit`: `--mapping-bytes`, `--report-bytes`, `--output-bytes`, `--rows`, `--steps` or `--work` (`limits` on the tool). Tool limit names use underscores, for example `limits.report_bytes`.
 
 ## Installed files
 

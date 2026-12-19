@@ -258,6 +258,26 @@ impl<'a> Build<'a> {
         self.budget
             .push(&mut self.origins, (self.out.len(), node.span.start))
     }
+    fn attributes(&mut self, n: &'a Node<'a>) -> Result<()> {
+        for (ordinal, a) in array(n.field("attributes")?)?.iter().enumerate() {
+            if ordinal >= super::MAX_ATTRIBUTES {
+                return Err(crate::source::exceeded(
+                    "attributes_per_element",
+                    "XML attributes of one element",
+                    ordinal as u64 + 1,
+                    super::MAX_ATTRIBUTES as u64,
+                    regen_core::Quantity::Fields,
+                )
+                .at(a.span.start));
+            }
+            closed(a, &["name", "namespace", "value"])?;
+            self.mark(a.field("name")?)?;
+            string(a.field("namespace")?)?;
+            self.out
+                .attribute(name(a.field("name")?)?, string(a.field("value")?)?)?;
+        }
+        Ok(())
+    }
     fn child(&mut self, n: &'a Node<'a>, outer: bool, depth: u64) -> Result<()> {
         check_cancel(self.budget.cancel)?;
         self.mark(n)?;
@@ -269,7 +289,14 @@ impl<'a> Build<'a> {
         }
         if n.get("name").is_some() {
             if depth > self.budget.limits.depth.min(super::MAX_DEPTH) {
-                return Err(Error::limit("XML tree depth").at(n.span.start));
+                return Err(crate::source::exceeded(
+                    "depth",
+                    "XML tree depth",
+                    depth,
+                    self.budget.limits.depth.min(super::MAX_DEPTH),
+                    regen_core::Quantity::Levels,
+                )
+                .at(n.span.start));
             }
             if outer && std::mem::replace(&mut self.root, true) {
                 return Err(bad(n, "expected one root element"));
@@ -281,16 +308,7 @@ impl<'a> Build<'a> {
             self.mark(n.field("name")?)?;
             self.out.raw("<")?;
             self.out.raw(tag)?;
-            for (ordinal, a) in array(n.field("attributes")?)?.iter().enumerate() {
-                if ordinal >= super::MAX_ATTRIBUTES {
-                    return Err(Error::limit("XML attributes of one element").at(a.span.start));
-                }
-                closed(a, &["name", "namespace", "value"])?;
-                self.mark(a.field("name")?)?;
-                string(a.field("namespace")?)?;
-                self.out
-                    .attribute(name(a.field("name")?)?, string(a.field("value")?)?)?;
-            }
+            self.attributes(n)?;
             self.out.raw(">")?;
             for child in array(n.field("children")?)? {
                 self.child(child, false, depth + 1)?;

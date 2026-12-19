@@ -1,10 +1,10 @@
 # Convert through intermediate formats or trace a chain
 
-Use `regen convert --from yaml --via json --to jsonl --input rows.yaml --output out` for the final file. `regen_convert` uses the same `via` string. `--via auto` selects an advertised chain. Each stage must accept the previous result. Use `regen capabilities --select chains` to inspect `from`, `to` and `via`. The explicit spelling must match a listed path. For example, `--via json,jsonl` can carry a YAML sequence of ordered string-valued records to CSV with `csv` enabled. Do not mix `--via` with `--conversion` or packed ReqIF. Use `--evidence none` for the final product and specify the steps separately for an element trace.
+Use `regen convert --from yaml --via json --to jsonl --input rows.yaml --output out` for the final file. `regen_convert` uses the same `via` string. `--via auto` selects an advertised chain. Each stage must accept the previous result. Use `regen capabilities --select chains` to inspect `from`, `to` and `via`. The explicit spelling must match a listed path. For example, `--via json,jsonl` carries a YAML sequence of ordered string-valued records to CSV. Do not mix `--via` with `--conversion` or packed ReqIF. Use `--evidence none` for the final product and specify the steps separately for an element trace.
 
 Try [rows.yaml](../examples/rows.yaml) in a scratch directory with `regen convert --from yaml --via json --to jsonl --input rows.yaml --output rows --evidence none --json`. Expect two lines in `rows/result.jsonl`: `9007199254740993` remains a number and `"003"` remains a string. Only the final product is installed. `chain.steps` records the two ordered modes and `chain.layers` binds each input and output digest. On an adapter refusal, read `where.step` and interpret offsets against that step's input. A complete layer record does not establish an inverse.
 
-With `html-convert,xhtml`, use `regen convert --from commonmark --via html,xhtml --to xml --input note.md --output page`. For the return path use `--from xml --via xhtml,html --to commonmark`. The source must have an XHTML root, no extra document metadata and a body that fits the Markdown writer. JSON, YAML and TOML on these routes hold the ordered XML tree, not an arbitrary mapping.
+Use `regen convert --from commonmark --via html,xhtml --to xml --input note.md --output page` (both `html-convert` and `xhtml` ship in the default build). For the return path use `--from xml --via xhtml,html --to commonmark`. The source must have an XHTML root, no extra document metadata and a body that fits the Markdown writer. JSON, YAML and TOML on these routes hold the ordered XML tree, not an arbitrary mapping.
 
 ## Follow the values
 
@@ -37,7 +37,7 @@ For the file above: four layers of 8 elements; step 1 (`same-profile`) and steps
 
 ## Across requirements formats
 
-With the features `reqif` and `rst`, [requirements-steps.json](../examples/requirements-steps.json) follows a ReqIF document through Sphinx-Needs RST to `needs.json`:
+Using the default build (which includes `reqif` and `rst`), [requirements-steps.json](../examples/requirements-steps.json) follows a ReqIF document through Sphinx-Needs RST to `needs.json`:
 
 ```sh
 regen trace --steps skills/regen-convert/examples/requirements-steps.json \

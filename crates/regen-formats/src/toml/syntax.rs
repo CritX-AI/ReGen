@@ -2,7 +2,10 @@
 //! Source token occurrences supplement the semantic tree's coalesced dotted and
 //! implicit table keys. Every repeated spelling gets its own original interval.
 use crate::source::*;
-use regen_core::{Error, Result, contracts::*};
+use regen_core::{
+    Result,
+    contracts::{UnitRef, Universe},
+};
 #[derive(Clone, Copy)]
 enum Frame {
     Array,
@@ -92,7 +95,13 @@ pub(super) fn inventory<F: FnMut(&UnitRef<'_>) -> Result<()>>(
             }
             b'[' => {
                 if stack.len() as u64 >= inventory.budget.limits.depth {
-                    return Err(Error::limit("TOML source token nesting"));
+                    return Err(exceeded(
+                        "depth",
+                        "TOML source token nesting",
+                        stack.len() as u64 + 1,
+                        inventory.budget.limits.depth,
+                        Quantity::Levels,
+                    ));
                 }
                 let header = stack.is_empty() && beginning;
                 inventory.budget.push(
@@ -126,7 +135,13 @@ pub(super) fn inventory<F: FnMut(&UnitRef<'_>) -> Result<()>>(
             }
             b'{' => {
                 if stack.len() as u64 >= inventory.budget.limits.depth {
-                    return Err(Error::limit("TOML source token nesting"));
+                    return Err(exceeded(
+                        "depth",
+                        "TOML source token nesting",
+                        stack.len() as u64 + 1,
+                        inventory.budget.limits.depth,
+                        Quantity::Levels,
+                    ));
                 }
                 inventory
                     .budget

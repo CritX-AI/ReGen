@@ -1072,6 +1072,7 @@ impl Recorder<'_> {
 fn tera_error(error: tera::Error) -> Error {
     let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(&error);
     let mut io_failure = false;
+    let mut missing_condition = false;
     let mut limit = false;
     let mut message = String::new();
     while let Some(current) = cause {
@@ -1083,6 +1084,9 @@ fn tera_error(error: tera::Error) -> Error {
         if let Some(native) = current.downcast_ref::<tera::Error>() {
             match &native.kind {
                 tera::ErrorKind::ResourceLimit(_) => limit = true,
+                tera::ErrorKind::MissingVariable {
+                    in_condition: true, ..
+                } => missing_condition = true,
                 tera::ErrorKind::Io(_) => {
                     // Keep traversing: a nested native resource failure may be
                     // wrapped in an I/O error by an admission writer.
@@ -1099,6 +1103,12 @@ fn tera_error(error: tera::Error) -> Error {
         Error::new(
             regen_core::contracts::Disposition::ProviderError,
             "render_sink",
+            message,
+        )
+    } else if missing_condition {
+        Error::new(
+            regen_core::contracts::Disposition::Unsupported,
+            "tera",
             message,
         )
     } else {

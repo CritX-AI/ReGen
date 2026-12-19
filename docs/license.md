@@ -33,13 +33,13 @@ The [bilingual example](../examples/site/font-notices.txt) embeds Space Grotesk,
 
 The reference guide is set in IBM Plex Sans, an unchanged upstream master, and Terminess Nerd Font Mono, under the SIL Open Font License 1.1. The guide ships a subset of Terminess: an OFL Modified Version; its coverage, provenance and fallback records travel beside it, and no Reserved Font Name is used. Their [IBM Plex Sans](../crates/regen-render/src/fonts/ibm-plex-sans-OFL.txt) and [Terminess](../crates/regen-render/src/fonts/terminess-OFL.txt) license files travel with the fonts and the generated guide. Terminess is Terminus patched by Nerd Fonts and carries third-party glyph sets: see the [complete notice bundle](../crates/regen-render/src/fonts/companion-fonts-NOTICES.txt) and the [acquisition record](../crates/regen-render/src/fonts/companion-provenance.json). Reserved font names are Plex, Terminus Font, Terminus (TTF) and Pomicons.
 
-[Space Grotesk](../crates/regen-render/src/fonts/space-grotesk-OFL.txt) and [Exo 2](../crates/regen-render/src/fonts/exo-2-OFL.txt) serve the standalone diagram renderer and Diagram Studio; [the renderer notice](../crates/regen-render/NOTICE) binds the packaged files.
+[Space Grotesk](../crates/regen-render/src/fonts/space-grotesk-OFL.txt) and [Exo 2](../crates/regen-render/src/fonts/exo-2-OFL.txt) serve the standalone diagram renderer; [the renderer notice](../crates/regen-render/NOTICE) binds the packaged files.
 
 ## Icons and adapted design sources
 
 The lineage component and the documentation shell draw icons and pictograms from the [Carbon Design System](https://github.com/carbon-design-system/carbon), Copyright IBM Corp. 2016, 2023, under Apache-2.0, at release v11.119.0. The geometry is unchanged. The [renderer provenance](../crates/regen-render/src/icons.provenance.json) and [documentation shell provenance](../examples/documentation/carbon/provenance.json) list the upstream paths and SHA-256 digests. The shell uses 19 icons and three pictograms. Carbon and IBM are named to state origin. GitHub’s name and logo identify the repository destination only. No trademark right, sponsorship or endorsement is implied.
 
-Jan Toennemann `<jt@critx.ai>` holds the rights to the etched plate in the [start-page header](../examples/documentation/landing.html). It is not under Apache-2.0.
+Jan Toennemann `<jt@critx.ai>` holds the rights to the etched plate in the [start-page header](../libraries/regen-docs/templates/landing.html). It is not under Apache-2.0.
 
 ## Rust dependencies
 
@@ -51,7 +51,7 @@ The collected notices are a best effort and do not certify legal compliance.
 
 ## Upstream test suites
 
-ReGen is tested against JSONTestSuite, yaml-test-suite, toml-test, html5lib-tests, selected esbuild and sass-spec cases and the examples of the CommonMark 0.31.2 specification. **The source release, crates and generated starter sites and reports include none of their files.** The repository records where each suite comes from, the exact revision and a SHA-256 digest for every file used. `python3 scripts/materialize_upstream.py` downloads and verifies them on your machine, where they keep their own terms: MIT, and CC-BY-SA-4.0 for the CommonMark specification, Copyright (C) 2014-16 John MacFarlane. The notices beside the pins give each attribution: [formats](../crates/regen-formats/tests/upstream/NOTICE), [HTML](../crates/regen-render/tests/upstream/NOTICE) and [assets](../extensions/regen-assets/conformance/tests/upstream/NOTICE).
+ReGen is tested against JSONTestSuite, yaml-test-suite, toml-test, html5lib-tests and the examples of the CommonMark 0.31.2 specification. **The source release, crates and generated starter sites and reports include none of their files.** The repository records where each suite comes from, the exact revision and a SHA-256 digest for every file used. `python3 scripts/materialize_upstream.py` downloads and verifies them on your machine, where they keep their own terms: MIT, and CC-BY-SA-4.0 for the CommonMark specification, Copyright (C) 2014-16 John MacFarlane. The [formats](../crates/regen-formats/tests/upstream/NOTICE) and [HTML](../crates/regen-render/tests/upstream/NOTICE) notices beside the pins give each attribution.
 
 [csv-spectrum](https://github.com/max-mapper/csv-spectrum), by Max Ogden, declares BSD-2-Clause in `package.json`. The repository pins the twelve CSV inputs, their JSON expectations and that declaration; none of the upstream files is distributed here.
 

@@ -32,7 +32,6 @@ pub struct CopyStage<'a> {
     root: &'a HostRoot,
     bindings: Vec<CopyBinding>,
     witnessed_pages: Vec<InstalledCopy>,
-    #[cfg(target_os = "linux")]
     derivations: Option<[u8; 32]>,
     failed: bool,
     slots: Vec<Slot>,
@@ -49,8 +48,6 @@ pub struct CopyStage<'a> {
     /// Opened before any slot is written, so that a filesystem-wide sync
     /// reports every writeback error since (see `platform::filesystem_sync`).
     filesystem: Option<File>,
-    // Keep a cooperating second builder from reclaiming a live workspace.
-    lock: CopyLock,
 }
 
 pub(super) struct Slot {
@@ -82,17 +79,18 @@ fn private_dir(path: &Path) -> std::io::Result<()> {
     builder.create(path)
 }
 
-#[cfg(target_os = "linux")]
-const RECEIPT_STAMP: &str = "user.regen.verified-copies";
+// A cache miss costs a read or a fresh derivation. Only a synchronized
+// installation can populate the private cache for this output.
+fn receipt_path(output: &str) -> String {
+    format!(".regen/cache/site/{output}/copies.sha256")
+}
 
-#[cfg(target_os = "linux")]
 fn receipt_digest<'a>(
     receipts: impl Iterator<Item = &'a InstalledCopy>,
     derivations: Option<[u8; 32]>,
 ) -> Option<[u8; 32]> {
     let mut hash = regen_core::StreamHasher::new();
     hash.update(b"regen.installed-witness/1\n");
-    hash.update(&fs::read("/proc/sys/kernel/random/boot_id").ok()?);
     let mut bytes = Vec::new();
     for receipt in receipts {
         bytes.clear();
@@ -109,11 +107,6 @@ fn receipt_digest<'a>(
 
 const OWNER: &[u8] = b"regen.copy-workspace/1\n";
 const DIRECTORY_MARKER: &str = ".owner";
-const LOCK_FILE: &str = ".copies.lock";
-
-fn copy_lock_relative(output: &str) -> String {
-    format!(".regen/locks/copies/{output}/{LOCK_FILE}")
-}
 
 pub(super) fn clean_slots(directory: &Path, limits: &Limits) -> Result<()> {
     let marker = directory.join(DIRECTORY_MARKER);
@@ -205,11 +198,6 @@ impl HostRoot {
         };
         let workspace = format!("{}.copies", layout.stage);
         let directory = self.resolve(&workspace, true)?;
-        // Never create a lock to claim a workspace we did not create.
-        let create = !directory.try_exists().map_err(staging_io)?;
-        let lock = self
-            .open_copy_lock(&layout, create, staging_io)?
-            .ok_or_else(|| Error::invalid("copy_stage", "unowned copy workspace exists"))?;
         match private_dir(&directory) {
             Ok(()) => {
                 let marker = directory.join(DIRECTORY_MARKER);
@@ -238,7 +226,6 @@ impl HostRoot {
         Ok(CopyStage {
             root: self,
             bindings: Vec::new(),
-            #[cfg(target_os = "linux")]
             derivations: None,
             witnessed_pages: Vec::new(),
             slots: Vec::new(),
@@ -254,7 +241,6 @@ impl HostRoot {
             available: None,
             buffer: vec![0; crate::payload::CHUNK],
             filesystem,
-            lock,
         })
     }
 
@@ -280,9 +266,8 @@ fn require_disjoint(root: &HostRoot, layout: &super::Layout, source: &str) -> Re
         &layout.backup,
         &layout.journal,
         &format!("{}.copies", layout.stage),
-        &format!("{}.copies.lock", layout.stage),
         &format!("{}.pages", layout.stage),
-        &copy_lock_relative(&layout.output),
+        &receipt_path(&layout.output),
     ] {
         let path = root.comparison_path(reserved)?;
         if candidate.starts_with(&path) || path.starts_with(&candidate) {
@@ -295,116 +280,21 @@ fn require_disjoint(root: &HostRoot, layout: &super::Layout, source: &str) -> Re
     Ok(())
 }
 
-pub(super) struct CopyLock(File);
-impl Drop for CopyLock {
-    fn drop(&mut self) {
-        // A fork in another thread may still hold a duplicate until exec.
-        // Release ownership explicitly instead of waiting for its descriptor close.
-        let _ = self.0.unlock();
-    }
-}
-
-fn claim_lock(mut lock: File, fresh: bool, output: &str, lock_path: &Path) -> Result<CopyLock> {
-    lock.try_lock().map_err(|e| {
-        Error::invalid(
-            "copy_stage",
-            format!("{output}: copy workspace unavailable: {e}"),
-        )
-    })?;
-    if fresh {
-        lock.write_all(OWNER)
-            .and_then(|()| lock.sync_all())
-            .map_err(io_error)?;
-        #[cfg(test)]
-        meter::metadata_synced();
-        super::sync_parent(lock_path)?;
-    } else {
-        let mut marker = [0; OWNER.len()];
-        if lock.metadata().map_err(io_error)?.len() != OWNER.len() as u64
-            || lock.read_exact(&mut marker).is_err()
-            || marker != OWNER
-        {
-            return Err(Error::invalid(
-                "copy_stage",
-                "unrecognized copy workspace ownership marker",
-            ));
-        }
-    }
-    Ok(CopyLock(lock))
-}
-
 impl HostRoot {
     pub(super) fn remove_copy_workspace(
         &self,
         layout: &super::Layout,
-        lock: Option<&CopyLock>,
         limits: &Limits,
     ) -> Result<bool> {
         let workspace = self.resolve(&format!("{}.copies", layout.stage), true)?;
         if !workspace.try_exists().map_err(io_error)? {
             return Ok(false);
         }
-        if lock.is_none() {
-            return Err(Error::invalid(
-                "copy_stage",
-                "unowned copy workspace exists",
-            ));
-        }
         clean_slots(&workspace, limits)?;
         fs::remove_file(workspace.join(DIRECTORY_MARKER)).map_err(io_error)?;
         fs::remove_dir(&workspace).map_err(io_error)?;
         super::sync_parent(&workspace)?;
         Ok(true)
-    }
-
-    pub(super) fn existing_copy_lock(&self, layout: &super::Layout) -> Result<Option<CopyLock>> {
-        self.open_copy_lock(layout, false, io_error)
-    }
-
-    fn open_copy_lock(
-        &self,
-        layout: &super::Layout,
-        create: bool,
-        staging_io: impl Fn(std::io::Error) -> Error,
-    ) -> Result<Option<CopyLock>> {
-        use std::io::ErrorKind;
-
-        let path = self.resolve(&copy_lock_relative(&layout.output), true)?;
-        let fresh = match fs::symlink_metadata(&path) {
-            Ok(metadata) if metadata.is_file() => false,
-            Ok(_) => {
-                return Err(Error::invalid(
-                    "copy_stage",
-                    "copy lock path is not a regular file",
-                ));
-            }
-            Err(e) if e.kind() == ErrorKind::NotFound && !create => return Ok(None),
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                let mut dir = self.root.clone();
-                for part in [".regen", "locks", "copies"]
-                    .into_iter()
-                    .chain(layout.output.split('/'))
-                {
-                    dir.push(part);
-                    match private_dir(&dir) {
-                        Ok(()) => super::sync_parent(&dir)?,
-                        Err(e) if e.kind() == ErrorKind::AlreadyExists && dir.is_dir() => (),
-                        Err(e) => return Err(staging_io(e)),
-                    }
-                }
-                true
-            }
-            Err(e) => return Err(staging_io(e)),
-        };
-        let mut options = File::options();
-        options.read(true).write(true).create_new(fresh);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let lock = options.open(&path).map_err(staging_io)?;
-        claim_lock(lock, fresh, &layout.output, &path).map(Some)
     }
 }
 
@@ -695,14 +585,14 @@ impl CopyStage<'_> {
                 generated: true,
             })
         }));
-        #[cfg(target_os = "linux")]
-        if let Some(digest) = receipt_digest(installed.iter().chain(&generated), self.derivations) {
-            let _ = rustix::fs::fsetxattr(
-                &self.lock.0,
-                RECEIPT_STAMP,
-                &digest,
-                rustix::fs::XattrFlags::empty(),
-            );
+        if (!installed.is_empty() || !generated.is_empty())
+            && let Some(digest) =
+                receipt_digest(installed.iter().chain(&generated), self.derivations)
+        {
+            // Caching is optional. A failed write cannot invalidate the installed tree.
+            let _ = self
+                .root
+                .write_private(&receipt_path(&self.output), &digest);
         }
         CopyReport {
             read: files - hits,
@@ -733,7 +623,7 @@ impl CopyStage<'_> {
     }
 
     /// Restore the identity shortcut only for the complete, ordered inventory
-    /// witnessed on the output's lock inode by a synchronized installation.
+    /// recorded by a synchronized installation.
     pub fn witness_inventory<'a>(&mut self, receipts: impl Iterator<Item = &'a mut InstalledCopy>) {
         self.witness_inventory_with_derivations(receipts, None);
     }
@@ -746,41 +636,26 @@ impl CopyStage<'_> {
         derivations: Option<[u8; 32]>,
     ) -> bool {
         self.witnessed_pages.clear();
-        #[cfg(target_os = "linux")]
-        {
-            let mut stored = [0; 32];
-            let stored_witness =
-                rustix::fs::fgetxattr(&self.lock.0, RECEIPT_STAMP, &mut stored[..]) == Ok(32);
-            let receipts: Vec<_> = receipts.collect();
-            let valid = stored_witness
-                && receipt_digest(receipts.iter().map(|r| &**r), derivations) == Some(stored);
-            for receipt in receipts {
-                receipt.witnessed = valid;
-                if receipt.identity().is_some() && !self.full {
-                    self.witnessed_pages.push(receipt.clone());
-                }
+        let receipts: Vec<_> = receipts.collect();
+        let valid = self
+            .root
+            .capture(&receipt_path(&self.output), 32)
+            .is_ok_and(|stored| {
+                receipt_digest(receipts.iter().map(|r| &**r), derivations)
+                    .is_some_and(|digest| digest == stored.as_slice())
+            });
+        for receipt in receipts {
+            receipt.witnessed = valid;
+            if receipt.identity().is_some() && !self.full {
+                self.witnessed_pages.push(receipt.clone());
             }
-            valid
         }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _held = (&self.lock, derivations);
-            for receipt in receipts {
-                receipt.witnessed = false;
-            }
-            false
-        }
+        valid
     }
 
-    /// Include the caller's checked derivation manifest in the next inventory
-    /// witness, when the installation records its verified files.
+    /// Bind the checked derivation manifest to the next installed inventory.
     pub fn bind_derivations(&mut self, digest: [u8; 32]) {
-        #[cfg(target_os = "linux")]
-        {
-            self.derivations = Some(digest);
-        }
-        #[cfg(not(target_os = "linux"))]
-        let _ = digest;
+        self.derivations = Some(digest);
     }
 
     fn disjoint(&self, source: &str) -> Result<()> {
@@ -1126,7 +1001,13 @@ impl CopyStage<'_> {
                 accounting::copy_count,
             )?;
         }
-        if self.remaining_limits().open_streams < needed_streams {
+        // Direct copies account for all their own inputs and outputs.
+        if self
+            .limits
+            .open_streams
+            .saturating_sub(self.retained_handles())
+            < needed_streams
+        {
             return Err(super::quantity(
                 destination,
                 "copy staging",
@@ -1134,9 +1015,9 @@ impl CopyStage<'_> {
                 self.retained_handles().saturating_add(needed_streams),
                 self.limits.open_streams,
                 if needed_streams >= 2 {
-                    "allow the workspace lock, source and destination handles"
+                    "allow the source and destination handles"
                 } else {
-                    "allow the workspace lock and destination stream handles"
+                    "allow the destination stream handle"
                 },
             ));
         }
@@ -1146,7 +1027,7 @@ impl CopyStage<'_> {
     }
 
     fn retained_handles(&self) -> u64 {
-        1 + u64::from(self.filesystem.is_some())
+        u64::from(self.filesystem.is_some())
     }
 
     pub(super) fn copy_count(&self) -> usize {
@@ -1298,14 +1179,16 @@ impl CopyStage<'_> {
         Ok(())
     }
 
-    /// Limits for generated work while this stage owns the workspace lock.
+    /// Budget for generated outputs. Leave a stream for the host to read a
+    /// source while a producer holds its outputs open. The filesystem sync
+    /// handle, when present, stays live throughout the stage.
     #[must_use]
     pub fn remaining_limits(&self) -> Limits {
         Limits {
             open_streams: self
                 .limits
                 .open_streams
-                .saturating_sub(self.retained_handles()),
+                .saturating_sub(self.retained_handles() + 1),
             ..self.limits
         }
     }
@@ -1326,7 +1209,7 @@ impl CopyStage<'_> {
         Ok(())
     }
 
-    /// Install and release the verified transaction under this stage's lock.
+    /// Install and release the verified transaction for this stage.
     /// Persist the returned private inventory only after a synchronized success.
     ///
     /// # Errors
@@ -1416,7 +1299,6 @@ fn copy_stage_cost(resource: &str, destination: &str) -> u64 {
 
 impl Drop for CopyStage<'_> {
     fn drop(&mut self) {
-        // The lock file is persistent: unlinking a locked inode permits split ownership.
         for index in 0..self.bindings.len() {
             let _ = fs::remove_file(self.slot(index));
         }

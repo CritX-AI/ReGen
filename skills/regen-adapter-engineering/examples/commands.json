@@ -26,7 +26,7 @@
    "run_in": ".",
    "exit": 0,
    "expect": {
-    "/model/format": "regen.format-model/1",
+    "/model/format": "regen.format-model/2",
     "/model/profile": "json-rfc8259-unique-utf8"
    }
   },

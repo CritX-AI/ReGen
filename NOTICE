@@ -6,7 +6,7 @@ Jan Toennemann <jt@critx.ai> holds the rights to the seven ReGen wordmarks
 in assets/brand/ and authorizes their use in ReGen documentation and packages.
 The starters include the dark, motion and monochrome variants. Jan Toennemann
 <jt@critx.ai> also holds the rights to the start-page plate artwork
-(examples/documentation/landing.html) and the following site artwork and icons
+(libraries/regen-docs/templates/landing.html) and the following site artwork and icons
 in examples/documentation/newbrand/ (SHA-256 | file):
 bb3343f6ed1421e337c1817ff0c3b5a89f374e4847e39578a6bac590290ee207 | r1.svg
 7c5e866e8d030c2cf98c42a9d4ef9a2264335418bff5ebcc1fcb42d588261df5 | r1-paper.svg
@@ -27,12 +27,12 @@ Third-party materials retain their own licenses.
 ReGen pins the upstream conformance suites it is tested against. The source
 release, crates and generated starter sites and reports contain none of the
 files from JSONTestSuite, yaml-test-suite,
-toml-test, html5lib-tests, esbuild and sass-spec (MIT) and the CommonMark
+toml-test and html5lib-tests (MIT) and the CommonMark
 0.31.2 specification with its 652 examples (Copyright (C) 2014-16 John
 MacFarlane, CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/).
-The tests/upstream/ directories of crates/regen-formats, crates/regen-render
-and extensions/regen-assets/conformance record each source, revision, archive
-SHA-256, license, attribution and every file's SHA-256;
+The tests/upstream/ directories of crates/regen-formats and crates/regen-render
+record each source, revision, archive SHA-256, license, attribution and file
+digests.
 scripts/materialize_upstream.py downloads and verifies the files into a
 checkout's git-ignored .regen-upstream/, under their upstream licenses.
 The requirements formats also pin strictdoc-project/reqif and its tool exports,

@@ -101,14 +101,14 @@ pub(super) fn put(document: &mut Value, name: &str, value: Value) {
     }
 }
 /// The members of a result that state the level: its name and origin, and the companion only once it is
-/// installed or returned, read back from where it was put.
-pub(super) fn stated(level: &evidence::Level, companion: Option<(&str, &[u8])>) -> Value {
+/// installed or returned, with its verified length and digest.
+pub(super) fn stated(level: &evidence::Level, companion: Option<(&str, &Kept)>) -> Value {
     let mut stated = json!({"level":level.name,"origin":level.origin.as_str()});
-    if let Some((path, bytes)) = companion {
+    if let Some((path, kept)) = companion {
         put(
             &mut stated,
             "companion",
-            json!({"path":path,"bytes":bytes.len(),"sha256":sha256(bytes)}),
+            json!({"path":path,"bytes":kept.length,"sha256":kept.digest}),
         );
     }
     stated
@@ -129,7 +129,7 @@ pub(super) fn run_metadata(level: &evidence::Level) -> Value {
     }
 }
 /// The text a result's message ends with: the level, where it came from and the companion, if any.
-pub(super) fn sentence(level: &evidence::Level, companion: Option<(&str, &[u8])>) -> String {
+pub(super) fn sentence(level: &evidence::Level, companion: Option<(&str, &Kept)>) -> String {
     let origin = match level.origin {
         evidence::Origin::Explicit => "--evidence",
         evidence::Origin::Environment => evidence::ENVIRONMENT,
@@ -137,11 +137,9 @@ pub(super) fn sentence(level: &evidence::Level, companion: Option<(&str, &[u8])>
         evidence::Origin::Default => "the default",
     };
     match companion {
-        Some((path, bytes)) => format!(
+        Some((path, kept)) => format!(
             " Evidence {} from {origin}: {path} ({} bytes, SHA-256 {}).",
-            level.name,
-            bytes.len(),
-            sha256(bytes)
+            level.name, kept.length, kept.digest
         ),
         None => format!(" Evidence {} from {origin}: no record kept.", level.name),
     }
@@ -672,13 +670,8 @@ impl Parts<'_> {
         );
         members
     }
-    /// The record's bytes, written by the library's bounded writer, which refuses a record that breaks one of
-    /// its rules, into an unnamed temporary file and read back (a private directory where there is none).
-    pub(super) fn write(
-        &self,
-        writer: evidence::Complete,
-        inputs: &evidence::Inputs,
-    ) -> Result<Vec<u8>> {
+    /// Keep a complete record on disk until the caller consumes it.
+    fn write(&self, writer: evidence::Complete, inputs: &evidence::Inputs) -> Result<Kept> {
         let record = evidence::Record::new(
             inputs,
             &self.producer,
@@ -694,28 +687,155 @@ impl Parts<'_> {
                 .map(|(.., body)| io::Cursor::new(&body[..]))
                 .ok_or_else(|| Error::missing("declared record member"))
         };
-        let failed = |e: io::Error| {
-            Error::new(
-                Disposition::ProtocolError,
-                "run_record_io",
-                format!("run record: {e}; check the temporary directory"),
-            )
-        };
-        match writer.write_unnamed(&std::env::temp_dir(), record, &self.run, &members, open)? {
-            Some(mut file) => {
-                let mut bytes = Vec::new();
-                io::Read::read_to_end(&mut file, &mut bytes).map_err(failed)?;
-                Ok(bytes)
+        Kept::archive(writer, record, &self.run, &members, open)
+    }
+}
+
+pub(super) enum Payload {
+    Summary(Vec<u8>),
+    #[cfg(feature = "evidence-zip")]
+    Archive {
+        // Close the file before removing its directory on hosts without unnamed files.
+        file: std::fs::File,
+        _scratch: Option<format_cli::Scratch>,
+    },
+}
+
+fn record_io(e: io::Error) -> Error {
+    Error::new(
+        Disposition::ProtocolError,
+        "run_record_io",
+        format!("run record: {e}; check the temporary directory"),
+    )
+}
+
+impl Kept {
+    pub(super) fn summary(bytes: Vec<u8>) -> Self {
+        Self {
+            name: COMPANION_FILES[0],
+            media: "application/json",
+            length: bytes.len() as u64,
+            digest: sha256(&bytes),
+            payload: Payload::Summary(bytes),
+        }
+    }
+
+    pub(super) fn archive<R: io::Read>(
+        writer: evidence::Complete,
+        record: evidence::Record<'_>,
+        run: &evidence::Run,
+        members: &[Member<'_>],
+        open: impl Fn(Member<'_>) -> Result<R>,
+    ) -> Result<Self> {
+        #[cfg(not(feature = "evidence-zip"))]
+        {
+            let _ = (writer, record, run, members, open);
+            Err(Error::new(
+                Disposition::Unsupported,
+                "evidence_zip_unavailable",
+                "choose --evidence summary or rebuild with --features evidence-zip",
+            ))
+        }
+        #[cfg(feature = "evidence-zip")]
+        {
+            use regen_core::capacity::RUN_BYTES;
+            use std::io::Seek;
+            let (mut file, scratch) =
+                match writer.write_unnamed(&std::env::temp_dir(), record, run, members, &open)? {
+                    Some(file) => (file, None),
+                    None => {
+                        let scratch = format_cli::Scratch::new()?;
+                        let dest = scratch.0.join(COMPANION_FILES[1]);
+                        writer.write(&dest, record, run, members, open)?;
+                        (std::fs::File::open(dest).map_err(record_io)?, Some(scratch))
+                    }
+                };
+            let length = file.metadata().map_err(record_io)?.len();
+            if length > RUN_BYTES {
+                return Err(Error::limit(format!(
+                    "complete/archive: spool_bytes: observed {length} bytes, ceiling {RUN_BYTES} bytes; use --evidence summary or split the run"
+                )));
             }
-            None => {
-                let scratch = format_cli::Scratch::new()?;
-                let dest = scratch.0.join(COMPANION_FILES[1]);
-                writer.write(&dest, record, &self.run, &members, open)?;
-                std::fs::read(&dest).map_err(failed)
+            let identity =
+                build::PackageIdentity::from_reader(&mut file, length, RUN_BYTES, &NeverCancel)?;
+            file.rewind().map_err(record_io)?;
+            Ok(Self {
+                name: COMPANION_FILES[1],
+                media: "application/zip",
+                length,
+                digest: identity.sha256().to_owned(),
+                payload: Payload::Archive {
+                    file,
+                    _scratch: scratch,
+                },
+            })
+        }
+    }
+
+    fn copy_to(&self, out: &mut dyn Write) -> io::Result<()> {
+        match &self.payload {
+            Payload::Summary(bytes) => out.write_all(bytes),
+            #[cfg(feature = "evidence-zip")]
+            Payload::Archive { file, .. } => {
+                let mut file = file;
+                if io::copy(&mut file, out)? != self.length {
+                    return Err(io::Error::other(
+                        "complete record length changed during staging",
+                    ));
+                }
+                Ok(())
             }
         }
     }
+
+    pub(super) fn stage(
+        &self,
+        stage: &mut build::host::CopyStage<'_>,
+        cancel: &dyn regen_core::Cancellation,
+    ) -> Result<regen_core::CopyBinding> {
+        let binding =
+            stage.stage_stream(self.name, self.name, Some(self.length), cancel, |out| {
+                self.copy_to(out).map_err(record_io)
+            })?;
+        if binding.sha256 != self.digest {
+            return Err(Error::invalid(
+                "run_record_io",
+                "companion changed during staging; repeat the run",
+            ));
+        }
+        Ok(binding)
+    }
 }
+
+/// Keep evidence outside the product's artifact and output budgets, in the same install transaction.
+pub(super) fn install(
+    root: &HostRoot,
+    generation: &build::AcceptedGeneration,
+    destinations: &[(String, String)],
+    output: &str,
+    limits: &Limits,
+    companion: Option<&Kept>,
+) -> Result<build::host::InstallObservation> {
+    let Some(kept) = companion else {
+        return root.install_with(
+            generation,
+            destinations,
+            output,
+            limits,
+            &format_cli::Interruption,
+        );
+    };
+    let mut copies = root.stage_copies(output, limits)?;
+    kept.stage(&mut copies, &NeverCancel)?;
+    copies.install(
+        generation,
+        destinations,
+        &[],
+        &NeverCancel,
+        &format_cli::Interruption,
+    )
+}
+
 /// The summary's counts as a conversion counted them where it decided each outcome.
 fn tallied(inputs: &evidence::Inputs, tally: &regen_formats::records::Tally) -> Counts {
     let mut counts = Counts::unmeasured(inputs);
@@ -764,17 +884,13 @@ pub(super) fn measurement_summary(
             || Counts::unmeasured(inputs),
             |tally| tallied(inputs, tally),
         );
-        Ok(Kept {
-            name: COMPANION_FILES[0],
-            media: "application/json",
-            bytes: summary.measurement(
-                recorded.operation,
-                env!("CARGO_PKG_VERSION"),
-                &files(&recorded.inputs)?,
-                &files(&recorded.outputs)?,
-                &counts,
-            )?,
-        })
+        Ok(Kept::summary(summary.measurement(
+            recorded.operation,
+            env!("CARGO_PKG_VERSION"),
+            &files(&recorded.inputs)?,
+            &files(&recorded.outputs)?,
+            &counts,
+        )?))
     })
     .transpose()
 }
@@ -803,23 +919,15 @@ pub(super) fn companion(
                     &parts.inputs,
                     &parts.outputs,
                 );
-                Ok(Kept {
-                    name: COMPANION_FILES[0],
-                    media: "application/json",
-                    bytes: summary.encode(
-                        record,
-                        &match recorded.tally {
-                            Some(tally) => tallied(inputs, tally),
-                            None => counts(inputs, counted, limits)?,
-                        },
-                    )?,
-                })
+                Ok(Kept::summary(summary.encode(
+                    record,
+                    &match recorded.tally {
+                        Some(tally) => tallied(inputs, tally),
+                        None => counts(inputs, counted, limits)?,
+                    },
+                )?))
             }
-            evidence::Recording::Complete(writer) => Ok(Kept {
-                name: COMPANION_FILES[1],
-                media: "application/zip",
-                bytes: parts.write(writer, inputs)?,
-            }),
+            evidence::Recording::Complete(writer) => parts.write(writer, inputs),
         }
     })
     .transpose()
@@ -831,7 +939,7 @@ pub(super) fn own(path: &Path, operation: &str) -> bool {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return false;
     };
-    if !metadata.is_file() || metadata.len() > 64 << 20 {
+    if !metadata.is_file() {
         return false;
     }
     if path.extension().is_some_and(|ext| ext == "json") {
@@ -844,6 +952,9 @@ pub(super) fn own(path: &Path, operation: &str) -> bool {
     }
     #[cfg(feature = "evidence-zip")]
     {
+        if metadata.len() > regen_core::capacity::RUN_BYTES {
+            return false;
+        }
         let mut manifest = Vec::new();
         std::fs::File::open(path)
             .ok()
@@ -859,7 +970,7 @@ pub(super) fn own(path: &Path, operation: &str) -> bool {
 /// The companion of a trace whose product is printed, installed only once that product is formed.
 pub(super) struct Pending {
     pub(super) directory: std::path::PathBuf,
-    pub(super) companion: Option<(&'static str, Vec<u8>)>,
+    pub(super) companion: Option<Kept>,
     pub(super) level: evidence::Level,
 }
 impl Pending {
@@ -878,18 +989,12 @@ impl Pending {
     /// Install the companion before the product is emitted, and say on standard error which level and companion
     /// the run has; a companion that cannot be installed refuses the command, and nothing is printed.
     pub(super) fn finish(self) -> Result<()> {
-        let kept = self
-            .companion
-            .as_ref()
-            .map(|(name, bytes)| (*name, &bytes[..]));
+        let kept = self.companion.as_ref();
         let installed = install_beside(&self.directory, kept, "regen.trace")?;
         if self.level.recording.is_some() || self.level.origin != evidence::Origin::Default {
             notice!(
                 "regen:{}",
-                bounded_message(&sentence(
-                    &self.level,
-                    installed.as_deref().zip(kept.map(|(_, bytes)| bytes))
-                ))
+                bounded_message(&sentence(&self.level, installed.as_deref().zip(kept)))
             );
         }
         Ok(())
@@ -901,12 +1006,13 @@ impl Pending {
 /// either name that is not one is a conflict, named with the directory to choose instead.
 pub(super) fn install_beside(
     directory: &Path,
-    kept: Option<(&'static str, &[u8])>,
+    kept: Option<&Kept>,
     operation: &str,
 ) -> Result<Option<String>> {
-    let Some((name, bytes)) = kept else {
+    let Some(kept) = kept else {
         return Ok(None);
     };
+    let name = kept.name;
     let dir = directory;
     if !std::fs::symlink_metadata(dir).is_ok_and(|metadata| metadata.is_dir()) {
         return Err(Error::invalid(
@@ -945,7 +1051,7 @@ pub(super) fn install_beside(
         std::process::id(),
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
-    if let Some((old, error)) = replace_companion(&staged, &dest, bytes, previous.as_deref())? {
+    if let Some((old, error)) = replace_companion(&staged, &dest, kept, previous.as_deref())? {
         notice!(
             "regen: warning: installed {}; could not remove {}: {error}. Remove the old companion before using it again.",
             bounded_message(&dest.to_string_lossy()),
@@ -959,7 +1065,7 @@ pub(super) fn install_beside(
 fn replace_companion<'a>(
     staged: &Path,
     dest: &Path,
-    bytes: &[u8],
+    source: &Kept,
     previous: Option<&'a Path>,
 ) -> Result<Option<(&'a Path, io::Error)>> {
     let io = |path: &Path, e: io::Error| {
@@ -978,7 +1084,7 @@ fn replace_companion<'a>(
         .open(staged)
         .map_err(|e| io(staged, e))?;
     let written = (|| {
-        file.write_all(bytes)?;
+        source.copy_to(&mut file)?;
         file.sync_all()?;
         drop(file);
         std::fs::rename(staged, dest)
@@ -1020,7 +1126,7 @@ mod tests {
         let staged = dir.0.join(".regen-companion-collision");
         let dest = dir.0.join("regen-evidence.zip");
         std::fs::write(&staged, b"not ours")?;
-        let error = replace_companion(&staged, &dest, b"new", None)
+        let error = replace_companion(&staged, &dest, &Kept::summary(b"new".to_vec()), None)
             .err()
             .ok_or("staging conflict not reported")?;
         assert!(error.message.contains(".regen-companion-collision"));
@@ -1630,8 +1736,11 @@ mod tests {
                     &sha256(b"producer"),
                     &limits,
                 )?;
-                let bytes = parts.write(writer, inputs)?;
-                evidence::read::Archive::open(io::Cursor::new(bytes))
+                let archive = parts.write(writer, inputs)?;
+                let Payload::Archive { file, .. } = &archive.payload else {
+                    return Err("expected a file-backed archive".into());
+                };
+                evidence::read::Archive::open(io::BufReader::new(file))
                     .map_err(|e| format!("{name}: {e}"))?;
                 opened += 1;
             }

@@ -14,7 +14,7 @@
     if (connect.disabled) return;
     connect.disabled = disconnect.disabled = true;
     const message = {op};
-    if (op === "connect") message.code = pairing.value.length <= 512 ? pairing.value : "";
+    if (op === "connect") message.code = pairing.value.length <= 1024 ? pairing.value : "";
     if (op !== "status") {
       pairing.value = "";
       status.textContent = op === "connect" ? "Saving pairing…" : "Unlinking…";
@@ -25,11 +25,14 @@
       status.textContent = "Pairing state unknown. Reopen the inspector to check this session.";
       return;
     }
-    disconnect.disabled = !result.origin;
+    const {origins} = result;
+    disconnect.disabled = !origins.length;
     pairing.setAttribute("aria-invalid", String(Boolean(result.invalid)));
-    const state = result.origin ? `Paired with ${result.origin} for this browser session. Reload the preview.` :
+    const list = origins.length > 1 ? `${origins.length} origins (${origins.join(", ")})` : origins[0];
+    const state = list ? `Paired with ${list} for this browser session. Reload open previews.` :
       "Not paired in this browser session.";
-    status.textContent = result.invalid ? `Invalid code. Copy a fresh code from VSCodium. ${state}` : state;
+    status.textContent = result.full ? `Limit of 16 origins. Unlink before pairing another set. ${state}` :
+      result.invalid ? `Invalid code. Copy a fresh code from VSCodium. ${state}` : state;
     if (result.invalid) pairing.focus();
   }
   connect.addEventListener("click", event => { if (event.isTrusted) update("connect"); });

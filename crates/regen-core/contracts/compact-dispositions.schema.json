@@ -4,10 +4,10 @@
   "type":"array","minItems":5,"maxItems":8388613,
   "prefixItems":[
     {"const":"regen.dispositions.compact/2"},
-    {"$ref":"urn:regen:contract:common:1#/$defs/Version"},
-    {"type":"array","maxItems":1024,"items":{"$ref":"urn:regen:contract:common:1#/$defs/ArtifactRef"}},
-    {"type":"array","maxItems":1024,"items":{"$ref":"urn:regen:contract:common:1#/$defs/ArtifactRef"}},
-    {"type":"array","minItems":1,"maxItems":4096,"items":{"$ref":"urn:regen:contract:common:1#/$defs/Text"}}
+    {"$ref":"urn:regen:contract:common:2#/$defs/Version"},
+    {"type":"array","maxItems":1024,"items":{"$ref":"urn:regen:contract:common:2#/$defs/ArtifactRef"}},
+    {"type":"array","maxItems":1024,"items":{"$ref":"urn:regen:contract:common:2#/$defs/ArtifactRef"}},
+    {"type":"array","minItems":1,"maxItems":4096,"items":{"$ref":"urn:regen:contract:common:2#/$defs/Text"}}
   ],
   "items":{
     "type":"array","minItems":5,"maxItems":5,"items":false,
@@ -15,8 +15,8 @@
       {"type":"string","minLength":5,"maxLength":24},
       {"enum":["mapped","consumed","passthrough","excluded","failed","unknown"]},
       {"type":"array","maxItems":1024,"items":{"type":"string","minLength":5,"maxLength":24}},
-      {"oneOf":[{"type":"null"},{"$ref":"urn:regen:contract:common:1#/$defs/Binding"}]},
-      {"$ref":"urn:regen:contract:common:1#/$defs/Count"}
+      {"oneOf":[{"type":"null"},{"$ref":"urn:regen:contract:common:2#/$defs/Binding"}]},
+      {"$ref":"urn:regen:contract:common:2#/$defs/Count"}
     ]
   }
 }

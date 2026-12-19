@@ -298,7 +298,13 @@ impl<'a> Document<'a> {
     ) -> Result<()> {
         check_cancel(cancel)?;
         if depth > limits.depth {
-            return Err(Error::limit("TOML serialization depth"));
+            return Err(exceeded(
+                "depth",
+                "TOML serialization depth",
+                depth,
+                limits.depth,
+                Quantity::Levels,
+            ));
         }
         let maximum = limits.output_bytes.min(limits.memory_bytes / 2);
         let start = value.span.start as usize;

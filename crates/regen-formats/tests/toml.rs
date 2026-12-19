@@ -7,7 +7,7 @@ use regen_core::{
     contracts::{Disposition, Limits},
 };
 use regen_formats::{
-    source::{RunPath, take_refusal},
+    source::RunPath,
     toml::{Document, compare},
 };
 use std::{cell::Cell, fmt::Write as _};
@@ -68,7 +68,6 @@ fn a_document_beyond_the_budget_is_refused_before_growing_storage() {
     let input = records(200_000);
     let mut limits = plain();
     limits.memory_bytes = 1 << 20;
-    let _ = take_refusal();
     let error = refusal(Document::parse(input.as_bytes(), &limits));
     assert_eq!(error.disposition, Disposition::LimitExceeded);
     assert!(
@@ -76,7 +75,7 @@ fn a_document_beyond_the_budget_is_refused_before_growing_storage() {
         "{}",
         error.message
     );
-    let refusal = take_refusal();
+    let refusal = regen_formats::source::Refusal::of(&error);
     assert_eq!(
         refusal.map(|refusal| (refusal.limit, refusal.allowed)),
         Some(("memory_bytes", 1 << 20))
@@ -104,7 +103,6 @@ fn comparison_shares_memory_and_checks_cancellation_while_walking() -> regen_cor
     let bytes = input.as_bytes();
     assert!(compare(bytes, bytes, &policy, &limits, &NeverCancel)?);
     let larger = records(12_000);
-    let _ = take_refusal();
     let error = refusal(compare(
         bytes,
         larger.as_bytes(),
@@ -113,9 +111,11 @@ fn comparison_shares_memory_and_checks_cancellation_while_walking() -> regen_cor
         &NeverCancel,
     ));
     assert_eq!(error.disposition, Disposition::LimitExceeded);
-    assert!(take_refusal().is_some_and(|r| r.limit == "memory_bytes"
-        && r.allowed == limits.memory_bytes / 2
-        && r.observed > r.allowed));
+    assert!(
+        regen_formats::source::Refusal::of(&error).is_some_and(|r| r.limit == "memory_bytes"
+            && r.allowed == limits.memory_bytes / 2
+            && r.observed > r.allowed)
+    );
 
     // Allow both parses to finish, then cancel during tree comparison.
     let counter = CancelAfter(Cell::new(usize::MAX));
@@ -131,12 +131,11 @@ fn comparison_shares_memory_and_checks_cancellation_while_walking() -> regen_cor
 #[test]
 fn invalid_escape_recovery_is_a_syntax_error_with_a_source_offset() {
     for input in [r#"s = "\a\a\a\a""#, r#"s = "\x""#] {
-        let _ = take_refusal();
         let error = refusal(Document::parse(input.as_bytes(), &plain()));
         assert_eq!(error.disposition, Disposition::InvalidInput);
         assert_eq!(error.code, "toml_syntax");
         assert!(matches!(error.offset, Some(5..=7)), "{error:?}");
-        assert!(take_refusal().is_none());
+        assert!(regen_formats::source::Refusal::of(&error).is_none());
     }
 }
 
@@ -147,13 +146,14 @@ fn later_grammar_errors_do_not_mask_a_refusal_or_cancellation() {
         ..plain()
     };
     let input = format!("s='{}'\ninvalid = ]", "x".repeat(16384));
-    let _ = take_refusal();
     let error = refusal(Document::parse(input.as_bytes(), &limits));
     assert_eq!(error.disposition, Disposition::LimitExceeded);
-    assert!(take_refusal().is_some_and(|r| r.limit == "scalar_bytes"
-        && r.what == "TOML scalar"
-        && r.allowed == 16384
-        && r.observed == 16386));
+    assert!(
+        regen_formats::source::Refusal::of(&error).is_some_and(|r| r.limit == "scalar_bytes"
+            && r.what == "TOML scalar"
+            && r.allowed == 16384
+            && r.observed == 16386)
+    );
 
     let input = format!("s=[{}1]\ninvalid = ]", "1,".repeat(100));
     let cancel = CancelAfter(Cell::new(32));
@@ -240,11 +240,12 @@ fn single_scalar_ceiling_precedes_decoding() {
         format!("s=\"{}\"", "\\t".repeat(8192)),
         format!("{}=1", "x".repeat(16385)),
     ] {
-        let _ = take_refusal();
         let error = refusal(Document::parse(input.as_bytes(), &limits));
         assert_eq!(error.disposition, Disposition::LimitExceeded);
-        assert!(take_refusal().is_some_and(|r| r.limit == "scalar_bytes"
-            && r.allowed == 16384
-            && r.observed > r.allowed));
+        assert!(
+            regen_formats::source::Refusal::of(&error).is_some_and(|r| r.limit == "scalar_bytes"
+                && r.allowed == 16384
+                && r.observed > r.allowed)
+        );
     }
 }

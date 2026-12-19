@@ -29,6 +29,8 @@ use regen_dev::{
 };
 #[path = "documentation_dev.rs"]
 pub mod dev;
+#[path = "documentation_disclosures.rs"]
+mod disclosures;
 #[path = "documentation_ids.rs"]
 mod ids;
 use regen_render::terms::Identifiers;
@@ -42,6 +44,8 @@ mod documentation_showcase;
 mod matrix;
 #[path = "documentation_search.rs"]
 mod search;
+#[path = "documentation_skill.rs"]
+mod skill;
 #[path = "documentation_spans.rs"]
 mod spans;
 
@@ -141,15 +145,38 @@ impl Ceilings {
         })
     }
 }
-const BRAND_FILES: [&str; 7] = [
-    "regen-v3-rendezvous.svg",
-    "regen-v3-rendezvous-light.svg",
-    "regen-v3-logo.svg",
-    "regen-v3-logo-light.svg",
-    "regen-v3-compact.svg",
-    "regen-v3-compact-light.svg",
-    "regen-v3-mono.svg",
-];
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Group {
+    id: String,
+    label: String,
+    #[serde(default)]
+    icon: String,
+    #[serde(default)]
+    track: String,
+    pages: Vec<String>,
+}
+
+fn check_groups(groups: &[Group], pages: &[Page]) -> Result<()> {
+    let mut keys = BTreeSet::new();
+    let mut remaining = pages.iter().map(|p| p.id.as_str()).collect::<BTreeSet<_>>();
+    for group in groups {
+        if !regen_core::valid_id(&group.id)
+            || !keys.insert(&group.id)
+            || group.label.trim().is_empty()
+            || group.label.len() > 200
+            || group.label.chars().any(char::is_control)
+            || group.pages.is_empty()
+            || group.pages.iter().any(|id| !remaining.remove(id.as_str()))
+        {
+            return Err(Error::invalid(
+                "docs_groups",
+                "use distinct group IDs, short labels and selected page IDs, each once",
+            ));
+        }
+    }
+    Ok(())
+}
 
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
@@ -259,6 +286,8 @@ const MISSING_HINT: &str = "The file is missing; set \"missing_links\": \"placeh
 #[serde(deny_unknown_fields)]
 pub(crate) struct GuideSettings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    groups: Vec<Group>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     use_components: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     minify: Option<site::Minify>,
@@ -284,6 +313,7 @@ impl GuideSettings {
     pub(crate) fn new(title: Option<String>, includes: BTreeMap<String, Include>) -> Self {
         Self {
             format: SETTINGS_FORMAT.into(),
+            groups: Vec::new(),
             use_components: Vec::new(),
             minify: None,
             asset_addresses: None,
@@ -515,6 +545,10 @@ fn slug(text: &str) -> String {
         })
         .collect()
 }
+fn is_skill_source(path: &str) -> bool {
+    path == "SKILL.md" || path.ends_with("/SKILL.md")
+}
+
 fn options() -> Options {
     Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
@@ -524,24 +558,51 @@ fn options() -> Options {
 fn markdown_events(
     source: &str,
     limit: u64,
+    parser_options: Options,
 ) -> impl Iterator<Item = Result<(Event<'_>, std::ops::Range<usize>)>> {
-    Parser::new_ext(source, options())
-        .into_offset_iter()
-        .enumerate()
-        .map(move |(n, item)| {
-            if n as u64 >= limit {
-                Err(Error::limit("documentation Markdown event count"))
-            } else {
-                Ok(item)
+    let parse = |text, opts| Parser::new_ext(text, opts).into_offset_iter().peekable();
+    let mut parser = parse(source, parser_options);
+    // pulldown can also recognize YAML between thematic breaks later in
+    // the body. Enable it only for a block that starts at byte zero.
+    if parser_options.contains(Options::ENABLE_YAML_STYLE_METADATA_BLOCKS)
+        && !matches!(parser.peek(), Some((Event::Start(Tag::MetadataBlock(_)), span)) if span.start == 0)
+    {
+        parser = parse(source, options());
+    }
+    let mut offset = 0;
+    std::iter::from_fn(move || {
+        let (event, span) = parser.next()?;
+        // Ranges are relative to the suffix the parser received, so both
+        // endpoints plus its origin are bounded by source.len().
+        let original = span.start + offset..span.end + offset;
+        if matches!(event, Event::End(TagEnd::MetadataBlock(_))) {
+            let body = source.split_at(original.end).1;
+            if body.contains("---") {
+                offset = original.end;
+                parser = parse(body, options());
             }
-        })
+        }
+        Some((event, original))
+    })
+    .enumerate()
+    .map(move |(n, item)| {
+        if n as u64 >= limit {
+            Err(Error::limit("documentation Markdown event count"))
+        } else {
+            Ok(item)
+        }
+    })
 }
 
 /// GFM splits cells before inline parsing and discards excess cells. Give its
 /// parser a native `\|` for each `[[id|` in a table, including code examples.
 /// Only the opener matters here: the glossary still checks placement, closing
 /// brackets, display text and entry ownership after Markdown parsing.
-fn table_markdown(source: &str, limit: u64) -> Result<(Cow<'_, str>, Vec<usize>)> {
+fn table_markdown(
+    source: &str,
+    limit: u64,
+    parser_options: Options,
+) -> Result<(Cow<'_, str>, Vec<usize>)> {
     let mut probe = Cow::Borrowed(source);
     let mut pipes = Vec::new();
     let mut start = 0;
@@ -567,7 +628,7 @@ fn table_markdown(source: &str, limit: u64) -> Result<(Cow<'_, str>, Vec<usize>)
     let mut copied = 0;
     let mut text = String::new();
     let mut escapes = Vec::new();
-    for item in markdown_events(&probe, limit) {
+    for item in markdown_events(&probe, limit, parser_options) {
         let (Event::Start(Tag::Table(_)), span) = item? else {
             continue;
         };
@@ -628,6 +689,35 @@ fn media(path: &str) -> &'static str {
         _ => "text/plain",
     }
 }
+/// Render one partial with an explicit data context and no ambient resources.
+fn render_partial(
+    template: &str,
+    template_bytes: &[u8],
+    context: &[u8],
+    limits: &Limits,
+) -> Result<Vec<u8>> {
+    regen_render::template::render_product(
+        &[regen_render::template::Resource {
+            name: template,
+            artifact: "partial-template",
+            bytes: template_bytes,
+        }],
+        template,
+        regen_render::template::ContextInput {
+            bytes: context,
+            artifact: "partial-context",
+        },
+        &regen_render::template::Policy {
+            context: regen_render::template::OutputContext::PlainText,
+            trusted_safe: false,
+            environment: BTreeMap::new(),
+            attributes: regen_render::template::AttributePolicy::Deny,
+        },
+        limits,
+        &NeverCancel,
+    )
+}
+
 fn attribute(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
@@ -653,10 +743,21 @@ fn words(text: &str) -> String {
     result
 }
 /// First prose sentence, without Markdown, image labels or track banners.
-fn page_description(source: &str, title: &str) -> String {
+fn page_description(
+    source: &str,
+    title: &str,
+    has_skill_metadata: bool,
+    limit: u64,
+) -> Result<String> {
     let mut paragraph = None;
     let mut skip = 0usize;
-    for event in Parser::new_ext(source, options()) {
+    let mut parser_options = options();
+    parser_options.set(
+        Options::ENABLE_YAML_STYLE_METADATA_BLOCKS,
+        has_skill_metadata,
+    );
+    for item in markdown_events(source, limit, parser_options) {
+        let (event, _) = item?;
         match event {
             Event::Start(Tag::BlockQuote(_) | Tag::Image { .. }) => skip += 1,
             Event::End(TagEnd::BlockQuote(_) | TagEnd::Image) => skip -= 1,
@@ -672,7 +773,7 @@ fn page_description(source: &str, title: &str) -> String {
                     text.truncate(end + 1);
                 }
                 if !text.is_empty() {
-                    return text;
+                    return Ok(text);
                 }
             }
             Event::Text(value) | Event::Code(value) => {
@@ -688,7 +789,7 @@ fn page_description(source: &str, title: &str) -> String {
             _ => {}
         }
     }
-    title.to_owned()
+    Ok(title.to_owned())
 }
 /// Accessible name of a task-list checkbox: the plain text of the item's first
 /// inline run as rendered, else the checkbox state. Block content ends the run.
@@ -870,6 +971,7 @@ fn lexical(path: &Path) -> Result<PathBuf> {
 }
 
 struct MarkdownPage {
+    skill: Option<skill::Skill>,
     body: String,
     contents: Vec<Value>,
     stations: Option<std::ops::Range<usize>>,
@@ -1295,8 +1397,10 @@ impl Adapter<'_> {
         };
         check_link_spelling(base, &source)?;
         let source_path = base.join(&source);
+        let staged = base == self.path && self.root.has_virtual(&source)?;
         let metadata = match fs::symlink_metadata(&source_path) {
-            Ok(metadata) => metadata,
+            Ok(metadata) => Some(metadata),
+            Err(error) if staged && error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let root = InputRoot::authorize_canonical(base, self.root.inputs())?;
                 let checked = root.checked_path(&source);
@@ -1331,7 +1435,10 @@ impl Adapter<'_> {
             }
             Err(error) => return Err(io(error)),
         };
-        let (name, destination, media_type, bytes) = if metadata.is_dir() {
+        let (name, destination, media_type, bytes) = if metadata
+            .as_ref()
+            .is_some_and(fs::Metadata::is_dir)
+        {
             if self.missing_links == MissingLinks::Placeholder && !source.is_empty() {
                 InputRoot::authorize_canonical(base, self.root.inputs())?.checked_path(&source)?;
             }
@@ -1348,7 +1455,7 @@ impl Adapter<'_> {
                 )?,
             )
         } else {
-            if !metadata.is_file() || metadata.file_type().is_symlink() {
+            if metadata.is_some_and(|file| !file.is_file() || file.file_type().is_symlink()) {
                 return Err(Error::invalid(
                     "docs_link",
                     "link target must be a regular file",
@@ -1517,27 +1624,8 @@ impl Adapter<'_> {
                 context.push(b'}');
                 // Text, not HTML: the template chooses its own escaping; the
                 // Markdown it writes is read like the page's own.
-                let rendered = regen_render::template::render_product(
-                    &[regen_render::template::Resource {
-                        name: template.as_str(),
-                        artifact: "include-template",
-                        bytes: &template_bytes,
-                    }],
-                    template,
-                    regen_render::template::ContextInput {
-                        bytes: &context,
-                        artifact: "include-context",
-                    },
-                    &regen_render::template::Policy {
-                        context: regen_render::template::OutputContext::PlainText,
-                        trusted_safe: false,
-                        environment: BTreeMap::new(),
-                        attributes: regen_render::template::AttributePolicy::Deny,
-                    },
-                    limits,
-                    &NeverCancel,
-                )
-                .map_err(|error| refuse(format!("template {template}: {}", error.message)))?;
+                let rendered = render_partial(template, &template_bytes, &context, limits)
+                    .map_err(|error| refuse(format!("template {template}: {}", error.message)))?;
                 let entry = json!({"name":name,"template":template,"template_sha256":sha256(&template_bytes),
                     "data":data,"format":format.name(),"data_sha256":sha256(&data_bytes),"data_bytes":data_bytes.len()});
                 (rendered, entry)
@@ -1575,18 +1663,41 @@ impl Adapter<'_> {
     ) -> Result<MarkdownPage> {
         let nested = included.is_some();
         let page_source = !nested && !terms.is_some_and(|t| t.body);
-        let (markdown, escapes) = table_markdown(source, self.limits.units)?;
+        let mut parser_options = options();
+        if page_source && is_skill_source(&page.source) && source.starts_with("---") {
+            parser_options.insert(Options::ENABLE_YAML_STYLE_METADATA_BLOCKS);
+        }
+        let (markdown, escapes) = table_markdown(source, self.limits.units, parser_options)?;
+        let mut skill = None;
+        let mut metadata = false;
         let before = |at| escapes.partition_point(|&escape| escape < at);
         let mut events = Vec::new();
         let mut autolink = None;
         for item in ids::events(
             &markdown,
             self.limits.units,
+            parser_options,
             included.is_some_and(|(_, marks)| !marks.is_empty()),
         ) {
             let (mut event, span) = item?;
             let (start, end) = (before(span.start), before(span.end));
             let original = span.start - start..span.end - end;
+            match &event {
+                Event::Start(Tag::MetadataBlock(pulldown_cmark::MetadataBlockKind::YamlStyle)) => {
+                    let block = source
+                        .get(original)
+                        .ok_or_else(|| Error::missing("skill metadata span"))?;
+                    skill = Some(skill::parse(block)?);
+                    metadata = true;
+                    continue;
+                }
+                Event::End(TagEnd::MetadataBlock(_)) => {
+                    metadata = false;
+                    continue;
+                }
+                _ if metadata => continue,
+                _ => {}
+            }
             // Inline HTML and autolinks retain Markdown escapes. Restore only
             // spans containing an inserted byte, not unrelated authored escapes.
             if start != end {
@@ -1706,7 +1817,18 @@ impl Adapter<'_> {
         let mut table_names = BTreeSet::new();
         // Headings of included fragments, each after the page heading it follows.
         let mut inserted: Vec<(usize, Value)> = Vec::new();
+        let mut disclosures = disclosures::balanced(source, &events, self.limits.depth);
+        let mut through = None;
         for (index, (event, range)) in events.into_iter().enumerate() {
+            if through.is_some_and(|end| index <= end) {
+                continue;
+            }
+            if let Some(block) = disclosures.remove(&index) {
+                through = Some(block.through);
+                mark(output.len(), block.span);
+                output.push(Event::Html(block.html.into()));
+                continue;
+            }
             if let Event::Start(Tag::CodeBlock(pulldown_cmark::CodeBlockKind::Fenced(language))) =
                 &event
             {
@@ -2255,6 +2377,7 @@ impl Adapter<'_> {
             headings.insert(position.min(headings.len()), heading);
         }
         Ok(MarkdownPage {
+            skill,
             body,
             contents: headings,
             stations,
@@ -2492,192 +2615,128 @@ fn run_with(
         cancellation,
     )
 }
+fn reference_project(root: &InputRoot<'_>, limits: &Limits) -> Result<Value> {
+    let bytes = root.capture("regen.project.json", limits.control_bytes)?;
+    regen_formats::json::Document::parse(&bytes, limits)?;
+    let project: Value = serde_json::from_slice(&bytes)
+        .map_err(|e| Error::invalid("docs_project", e.to_string()))?;
+    if project.get("format").and_then(Value::as_str) != Some("regen.project/2")
+        || project.get("kind").and_then(Value::as_str) != Some("guide")
+        || project.get("shell").and_then(Value::as_str) != Some("regen-docs")
+    {
+        return Err(Error::invalid(
+            "docs_project",
+            "select the regen-docs guide shell",
+        ));
+    }
+    Ok(project)
+}
+
+struct GuideShell {
+    sources: Vec<String>,
+    font_license: Option<String>,
+    skill_template: Option<String>,
+}
+
+struct ReferenceShellOptions<'a> {
+    glossary: bool,
+    font_base: Option<&'a str>,
+    regen_brand: bool,
+    has_skills: bool,
+}
+
 /// Assets of the explicitly source-backed reference shell.
 fn reference_shell(
     closure: &mut Closure,
     assets: &mut BTreeMap<String, String>,
     resource_root: &InputRoot<'_>,
     limits: &Limits,
-    glossary: bool,
-    font_base: Option<&str>,
-    regen_brand: bool,
-) -> Result<(Vec<String>, Option<String>)> {
-    for (name, path, media) in [
-        ("site.css", "examples/site/site.css", "text/css"),
-        ("docs.css", "examples/documentation/docs.css", "text/css"),
-        (
-            "regen-viewport.css",
-            "crates/regen-render/src/viewport/component.css",
-            "text/css",
-        ),
-        (
-            "regen-viewport.js",
-            "crates/regen-render/src/viewport/component.js",
-            "application/javascript",
-        ),
-        (
-            "regen-showcase.css",
-            "crates/regen-render/src/showcase/component.css",
-            "text/css",
-        ),
-        (
-            "regen-showcase.js",
-            "crates/regen-render/src/showcase/component.js",
-            "application/javascript",
-        ),
-        (
-            "regen-static-showcase.schema.json",
-            "crates/regen-render/contracts/static-showcase.schema.json",
-            "application/json",
-        ),
-        // The coverage explorer travels beside the showcase component, which loads it where a showcase carries a scene.
-        (
-            "regen-explorer.css",
-            "crates/regen-render/src/explorer/component.css",
-            "text/css",
-        ),
-        (
-            "regen-explorer.js",
-            "crates/regen-render/src/explorer/component.js",
-            "application/javascript",
-        ),
-        (
-            "regen-coverage-scene.schema.json",
-            "crates/regen-render/contracts/coverage-scene.schema.json",
-            "application/json",
-        ),
-        (
-            "regen-diagram.css",
-            "crates/regen-render/src/diagram/component.css",
-            "text/css",
-        ),
-        (
-            "regen-diagram.js",
-            "crates/regen-render/src/diagram/component.js",
-            "application/javascript",
-        ),
-        (
-            "regen-exploration.css",
-            "crates/regen-render/src/exploration/component.css",
-            "text/css",
-        ),
-        (
-            "regen-exploration.js",
-            "crates/regen-render/src/exploration/component.js",
-            "application/javascript",
-        ),
-        (
-            "font-notices.txt",
-            "examples/site/font-notices.txt",
-            "text/plain",
-        ),
-        (
-            "presentation.js",
-            "crates/regen-cli/starters/shared/presentation.js",
-            "application/javascript",
-        ),
-    ] {
+    options: ReferenceShellOptions<'_>,
+) -> Result<GuideShell> {
+    let ReferenceShellOptions {
+        glossary,
+        font_base,
+        regen_brand,
+        has_skills,
+    } = options;
+    // Live and assembled guides use flat URLs. Read the same exports through
+    // InputRoot so edits participate in discovery, snapshots and memo keys.
+    let project = reference_project(resource_root, limits)?;
+    let base = project
+        .pointer("/libraries/regen-docs")
+        .and_then(Value::as_str)
+        .filter(|p| regen_core::portable_path(p))
+        .ok_or_else(|| Error::missing("tracked regen-docs library"))?;
+    let manifest = format!("{base}/library.json");
+    let library = site::components::Library::decode(
+        &resource_root.capture(&manifest, limits.control_bytes)?,
+        limits,
+    )?;
+    let shell = library
+        .shell
+        .ok_or_else(|| Error::missing("documentation shell"))?;
+    let (owner, page) = shell
+        .page_template
+        .split_once('/')
+        .ok_or_else(|| Error::missing("page template"))?;
+    let reader = library
+        .components
+        .get(owner)
+        .ok_or_else(|| Error::missing("reader component"))?;
+    let mut shell_sources = vec!["regen.project.json".into(), manifest];
+    let mut capture = |path: &str| -> Result<Vec<u8>> {
+        let path = format!("{base}/{path}");
+        let bytes = Ceilings::of(limits).capture(
+            limits,
+            &path,
+            |c| c.attachment,
+            |maximum| resource_root.capture(&path, maximum),
+        )?;
+        shell_sources.push(path);
+        Ok(bytes)
+    };
+    for (name, path) in reader
+        .assets
+        .iter()
+        .map(|file| (&file.destination, &file.source))
+        .chain(reader.stylesheets.iter().map(|path| (path, path)))
+        .chain(reader.scripts.iter().map(|file| (&file.path, &file.path)))
+    {
+        // The assembly can serve its machine font from a shared content address.
+        if name.starts_with("fonts/") || name == "regen-fonts.css" {
+            continue;
+        }
         closure.add(
             name,
             ResourceKind::Asset,
-            media,
-            Ceilings::of(limits).capture(
-                limits,
-                &format!("documentation renderer resource {path}"),
-                |c| c.attachment,
-                |maximum| resource_root.capture(path, maximum),
-            )?,
+            crate::site_cli::enabled::asset_media(name),
+            capture(path)?,
             limits,
         )?;
-        assets.insert(name.to_owned(), format!("assets/{name}"));
+        assets.insert(name.clone(), format!("assets/{name}"));
     }
-    let mut shell_sources = vec![
-        "examples/site/site.css".to_owned(),
-        "examples/site/font-notices.txt".to_owned(),
-        "crates/regen-cli/starters/shared/presentation.js".to_owned(),
-        "examples/documentation/docs.css".to_owned(),
-        "examples/documentation/page.html".to_owned(),
-        "crates/regen-render/src/diagram/component.css".to_owned(),
-        "crates/regen-render/src/diagram/component.js".to_owned(),
-        "crates/regen-render/src/exploration/component.css".to_owned(),
-        "crates/regen-render/src/exploration/component.js".to_owned(),
-        "crates/regen-render/src/viewport.rs".to_owned(),
-        "crates/regen-render/src/viewport/component.css".to_owned(),
-        "crates/regen-render/src/viewport/component.js".to_owned(),
-        "crates/regen-render/src/showcase.rs".to_owned(),
-        "crates/regen-render/src/showcase/component.css".to_owned(),
-        "crates/regen-render/src/showcase/component.js".to_owned(),
-        "crates/regen-render/src/explorer.rs".to_owned(),
-        "crates/regen-render/src/explorer/component.css".to_owned(),
-        "crates/regen-render/src/explorer/component.js".to_owned(),
-    ];
-    if glossary {
-        shell_sources.push("crates/regen-render/src/terms/component.css".to_owned());
-        shell_sources.push("crates/regen-render/src/terms/component.js".to_owned());
-    }
-    for name in [
-        "brand-tokens.css",
-        "r1.svg",
-        "r1-paper.svg",
-        "NOTICE.txt",
-        "favicon.ico",
-        "touch.png",
-    ]
-    .into_iter()
-    .chain(regen_brand.then_some("r1-tile.svg"))
-    .chain(regen_brand.then_some("social-preview.png"))
+    let skill = (has_skills && reader.templates.contains_key("skill.html")).then_some("skill.html");
+    for (key, logical) in std::iter::once((page, "page.html"))
+        .chain(regen_brand.then_some(("landing.html", "landing.html")))
+        .chain(skill.map(|name| (name, name)))
     {
-        let path = format!("examples/documentation/newbrand/{name}");
-        let resource = format!("newbrand/{name}");
-        let media = if name.ends_with(".ico") {
-            "image/x-icon"
-        } else if name.ends_with(".css") {
-            "text/css"
-        } else {
-            media(name)
-        };
+        let path = reader
+            .templates
+            .get(key)
+            .ok_or_else(|| Error::missing(logical))?;
         closure.add(
-            &resource,
-            ResourceKind::Asset,
-            media,
-            Ceilings::of(limits).capture(
-                limits,
-                &format!("documentation renderer resource {path}"),
-                |c| c.attachment,
-                |maximum| resource_root.capture(&path, maximum),
-            )?,
+            logical,
+            ResourceKind::Template,
+            "text/x-tera",
+            capture(path)?,
             limits,
         )?;
-        assets.insert(resource, format!("assets/newbrand/{name}"));
-        shell_sources.push(path);
     }
-    for (name, media, bytes) in [
-        (
-            regen_render::fonts::reading::FONT_FILE,
-            "font/woff2",
-            regen_render::fonts::reading::FONT,
-        ),
-        (
-            regen_render::fonts::reading::LICENSE_FILE,
-            "text/plain",
-            regen_render::fonts::reading::LICENSE.as_bytes(),
-        ),
-        (
-            "companion-provenance.json",
-            "application/json",
-            regen_render::fonts::reading::PROVENANCE.as_bytes(),
-        ),
-    ] {
-        let resource = format!("newbrand/fonts/{name}");
-        closure.add(
-            &resource,
-            ResourceKind::Asset,
-            media,
-            bytes.to_vec(),
-            limits,
-        )?;
-        assets.insert(resource, format!("assets/newbrand/fonts/{name}"));
-        shell_sources.push(format!("crates/regen-render/src/fonts/{name}"));
+    if glossary {
+        shell_sources.extend([
+            "crates/regen-render/src/terms/component.css".into(),
+            "crates/regen-render/src/terms/component.js".into(),
+        ]);
     }
     // Machine text: the Terminess subset in one content-addressed directory, and the
     // shared token palette of the highlighter.
@@ -2705,18 +2764,6 @@ fn reference_shell(
         "regen-fonts.css".to_owned(),
         "assets/regen-fonts.css".to_owned(),
     );
-    closure.add(
-        "regen-syntax.css",
-        ResourceKind::Asset,
-        "text/css",
-        regen_render::syntax::STYLESHEET.as_bytes().to_vec(),
-        limits,
-    )?;
-    assets.insert(
-        "regen-syntax.css".to_owned(),
-        "assets/regen-syntax.css".to_owned(),
-    );
-    shell_sources.push("crates/regen-render/src/syntax/tokens.css".to_owned());
     let font_license = match font_base {
         None => {
             let directory = regen_render::fonts::directory(regen_render::fonts::LOCAL_BASE);
@@ -2747,39 +2794,220 @@ fn reference_shell(
             regen_render::fonts::LICENSE_FILE
         )),
     };
-    if regen_brand {
-        for name in BRAND_FILES {
-            let path = format!("assets/brand/{name}");
-            let resource = format!("brand/{name}");
-            closure.add(
-                &resource,
-                ResourceKind::Asset,
-                media(name),
-                Ceilings::of(limits).capture(
-                    limits,
-                    &format!("documentation renderer resource {path}"),
-                    |c| c.attachment,
-                    |maximum| resource_root.capture(&path, maximum),
-                )?,
-                limits,
-            )?;
-            assets.insert(resource, format!("assets/brand/{name}"));
-            shell_sources.push(path);
-        }
-    }
-    closure.add(
-        "page.html",
-        ResourceKind::Template,
-        "text/x-tera",
-        Ceilings::of(limits).capture(
+    if !regen_brand && font_license.is_some() {
+        // Retain the compiled license as a source without installing a shared font directory.
+        let (name, bytes) = regen_render::fonts::files()
+            .into_iter()
+            .find(|(name, _)| *name == regen_render::fonts::LICENSE_FILE)
+            .ok_or_else(|| Error::missing("Terminess license"))?;
+        closure.add(
+            &format!("fonts/{name}"),
+            ResourceKind::Asset,
+            "text/plain",
+            bytes.to_vec(),
             limits,
-            "documentation renderer resource examples/documentation/page.html",
-            |c| c.attachment,
-            |maximum| resource_root.capture("examples/documentation/page.html", maximum),
-        )?,
-        limits,
-    )?;
-    Ok((shell_sources, font_license))
+        )?;
+        shell_sources.push(format!("crates/regen-render/src/fonts/{name}"));
+    }
+    Ok(GuideShell {
+        sources: shell_sources,
+        font_license,
+        skill_template: skill.map(str::to_owned),
+    })
+}
+
+struct FooterNotice {
+    id: String,
+    slug: String,
+    title: String,
+    source: String,
+    resource: String,
+}
+
+fn custom_footer_notices(
+    alias: &str,
+    exports: &site::components::Exports,
+    closure: &Closure,
+) -> Result<Vec<FooterNotice>> {
+    let mut notices = Vec::new();
+    let prefix = format!("libraries/{alias}/notices/");
+    for resource in &exports.notices {
+        let path = resource
+            .strip_prefix(&prefix)
+            .ok_or_else(|| Error::missing("library notice path"))?;
+        let blob = closure
+            .blobs
+            .iter()
+            .find(|b| b.name == *resource)
+            .ok_or_else(|| Error::missing(resource))?;
+        if std::str::from_utf8(&blob.bytes).is_err() {
+            continue;
+        }
+        let number = notices.len() + 1;
+        notices.push(FooterNotice {
+            id: format!("footer-notice-{number}"),
+            slug: format!("footer-notices/notice-{number}"),
+            title: Path::new(path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(path)
+                .to_owned(),
+            source: format!("{alias}/{path}"),
+            resource: resource.clone(),
+        });
+    }
+    if let [notice] = notices.as_mut_slice() {
+        notice.id = "footer-notice-notices".into();
+        notice.slug = "footer-notices/notices".into();
+        notice.title = "Notices".into();
+    }
+    Ok(notices)
+}
+
+fn footer_notices(
+    libraries: Option<&site::components::Context>,
+    template: &str,
+    closure: &Closure,
+    assets: &BTreeMap<String, String>,
+    font_license: Option<&str>,
+) -> Result<Vec<FooterNotice>> {
+    let reader = if let Some(head) = libraries {
+        let Some((alias, _)) = template.split_once('/') else {
+            return Ok(Vec::new());
+        };
+        let exports = head
+            .libraries
+            .get(alias)
+            .ok_or_else(|| Error::missing("guide shell library"))?;
+        if alias != "regen-docs" {
+            return custom_footer_notices(alias, exports, closure);
+        }
+        Some(exports)
+    } else {
+        None
+    };
+    let mut notices = Vec::new();
+    for (name, title, path) in [
+        ("notices", "Notices", "newbrand/NOTICE.txt"),
+        (
+            "ibm-plex-sans-license",
+            "IBM Plex Sans license",
+            "newbrand/fonts/ibm-plex-sans-OFL.txt",
+        ),
+        (
+            "terminess-license",
+            "Terminess license",
+            "fonts/terminess-OFL.txt",
+        ),
+        ("font-notices", "Font notices", "font-notices.txt"),
+    ] {
+        let resource = match reader {
+            Some(exports) => exports
+                .assets
+                .get(path)
+                .or_else(|| {
+                    let key = format!("libraries/regen-docs/notices/{path}");
+                    exports.notices.iter().find(|notice| **notice == key)
+                })
+                .map(String::as_str),
+            None => Some(path),
+        };
+        let local = resource.filter(|key| assets.get(*key).is_some_and(|dest| !dest.is_empty()));
+        let machine = path == "fonts/terminess-OFL.txt";
+        let resource = match local {
+            Some(key) => key,
+            None if machine && font_license.is_some() => path,
+            None => continue,
+        };
+        let root = if machine && reader.is_none() {
+            "crates/regen-render/src"
+        } else {
+            "libraries/regen-docs"
+        };
+        notices.push(FooterNotice {
+            id: format!("footer-notice-{name}"),
+            slug: format!("footer-notices/{name}"),
+            title: title.into(),
+            source: format!("{root}/{path}"),
+            resource: resource.into(),
+        });
+    }
+    Ok(notices)
+}
+
+impl FooterNotice {
+    fn normalize(
+        &self,
+        closure: &mut Closure,
+        assets: &BTreeMap<String, String>,
+        font_license: Option<&str>,
+        limits: &Limits,
+        ceilings: Ceilings,
+        trace: Option<&mut spans::Guide>,
+    ) -> Result<Value> {
+        let blob = closure
+            .blobs
+            .iter()
+            .find(|b| b.name == self.resource)
+            .ok_or_else(|| Error::missing(&self.resource))?;
+        let bytes = &blob.bytes;
+        let length = bytes.len() as u64;
+        if length > ceilings.normalized {
+            return Err(ceilings.refusal(limits, &self.source, Some(length), |c| c.normalized));
+        }
+        let text = std::str::from_utf8(bytes)
+            .map_err(|error| Error::invalid("docs_utf8", format!("{}: {error}", self.source)))?;
+        let planned_route = format!("{}/index.html", self.slug);
+        let source_url = match assets.get(&self.resource).filter(|path| !path.is_empty()) {
+            Some(dest) => relative(&planned_route, dest),
+            None => font_license
+                .ok_or_else(|| Error::missing("notice destination"))?
+                .to_owned(),
+        };
+        let mut body = format!(
+            r#"<h1 id="verbatim-notice">{}</h1>
+<p class="verbatim-file-hint" data-icon="document"><span>Verbatim rendering of text file <code>{}</code> (<a href="{}">raw text</a>).</span></p>
+<pre class="verbatim-file-box"><code>"#,
+            attribute(&self.title),
+            attribute(&self.source),
+            attribute(&source_url)
+        );
+        regen_render::terms::escape_text(&mut body, text);
+        body.push_str("</code></pre>");
+        let source_id = blob.artifact.id().to_owned();
+        let name = format!("pages/{}.json", self.id);
+        let page = json!({"title":self.title,"description":format!("Verbatim rendering of {}.", self.source),
+            "data":{"features":[],"body":body,"contents":[{"id":"verbatim-notice","level":1,"title":self.title,
+                "source_start":0,"source_end":bytes.len()}],"source":self.source,"source_url":source_url,
+                "source_sha256":sha256(bytes),"source_bytes":bytes.len(),"source_artifact":source_id,
+                "planned_route":planned_route,"normalized_resource":name,"verbatim_file":true}});
+        let normalized_id = closure.add(
+            &name,
+            ResourceKind::Data,
+            "application/json",
+            ceilings.capture(
+                limits,
+                &self.source,
+                |c| c.normalized,
+                |maximum| encode_within(&page, maximum),
+            )?,
+            limits,
+        )?;
+        // Live inspection binds every native route. Plain text has no Markdown event ranges.
+        if let Some(guide) = trace {
+            guide.page(
+                planned_route,
+                source_id.clone(),
+                normalized_id.clone(),
+                0,
+                0,
+            )?;
+        }
+        Ok(
+            json!({"source":self.source,"original_artifact_id":source_id,"normalized_artifact_id":normalized_id,
+            "relation":"documentation_verbatim_to_html","heading_ranges":[],"rewrites":[]}),
+        )
+    }
 }
 
 /// Resolve the project's original records once for the chapter includes and the text edition.
@@ -2817,6 +3045,17 @@ pub(super) fn build_project(
     let source = InputRoot::authorize(root, &captures)?;
     let selection = site::Generation::site(limits, true);
     let topology = dev::select(root, &captures, limits, args.get("--config")?)?;
+    let staged = &args.rendering.staged;
+    for (path, bytes) in &staged.files {
+        if source.has_virtual(path)? {
+            return Err(Error::invalid(
+                "guide_record",
+                "step output conflicts with a guide control",
+            ));
+        }
+        source.virtual_file(path, bytes.clone())?;
+    }
+    let mut records = BTreeSet::new();
     let mut context = regen_core::BoundedBytes::new(ceilings.normalized);
     let context_limit = || {
         crate::project_cli::hint(
@@ -2828,7 +3067,8 @@ pub(super) fn build_project(
         .write_all(b"{\"shared\":{")
         .map_err(|_| context_limit())?;
     for (n, (key, path)) in args.sources.iter().enumerate() {
-        if source.has_virtual(path)? {
+        if !records.insert(path) || (source.has_virtual(path)? && !staged.files.contains_key(path))
+        {
             return Err(Error::invalid(
                 "guide_record",
                 "each record names a distinct original file",
@@ -2927,7 +3167,10 @@ fn run_selected(
     )
     .map(|(product, _)| product)
 }
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The memo boundary takes each independent guide input explicitly"
+)]
 fn run_memoised(
     args: &[std::ffi::OsString],
     selection: &site::Generation,
@@ -2960,7 +3203,10 @@ fn run_memoised(
         source_path.clone()
     };
     let resource_root = InputRoot::authorize(&resource_path, captures)?;
-    let regen_brand = project.is_none() && source_path == resource_path;
+    let regen_brand = project.as_ref().map_or(source_path == resource_path, |p| {
+        p.args.rendering.shell.as_deref() == Some("regen-docs")
+            && p.args.sources.contains_key("navigation")
+    });
     let stage_path = PathBuf::from(&args[2]);
     if !capture_only {
         // Name the stage before any capture; the installer needs it to exist.
@@ -2982,13 +3228,6 @@ fn run_memoised(
             return Err(Error::invalid("docs_output", "guide output must be new"));
         }
     }
-    // Only the explicit outer assembly supplies this companion application.
-    // Guide-only/native-dev output remains independent of a WASM toolchain.
-    let diagram_studio = regen_brand
-        && Path::new(&args[1])
-            .join("diagram-studio-inventory.json")
-            .try_exists()
-            .map_err(io)?;
     let limits = selection.limits;
     let page_bytes = inputs.capture("pages.json", limits.control_bytes)?;
     let pages: Vec<Page> = serde_json::from_slice(&page_bytes)
@@ -3035,6 +3274,7 @@ fn run_memoised(
                                 | "diagram-png"
                                 | "executable"
                                 | "graph"
+                                | "watch"
                         ))
             })
         {
@@ -3211,10 +3451,12 @@ fn run_memoised(
         };
         assets.insert(original, format!("assets/source/{}{suffix}", chosen.source));
     }
+    let has_skills = pages.iter().any(|page| is_skill_source(&page.source));
     let mut library = if let Some(project) = &project {
         crate::components::Plan::guide(
             project.args,
             &settings.use_components,
+            has_skills,
             &limits,
             project.level.recording.is_some(),
         )?
@@ -3241,8 +3483,13 @@ fn run_memoised(
     }
     // Discovery establishes the source set only. The built-in project shell
     // has no guide search field; the reference reader owns the index.
-    let mut search = (project.is_none() && !capture_only).then(|| search::Index::new(&limits));
-    let (mut shell_sources, font_license) = if let Some(project) = &project {
+    let mut search = ((project.is_none() || library.shell.is_some()) && !capture_only)
+        .then(|| search::Index::new(&limits));
+    let GuideShell {
+        sources: mut shell_sources,
+        font_license,
+        skill_template,
+    } = if let Some(project) = &project {
         if library.shell.is_none() {
             closure.add(
                 "guide.css",
@@ -3269,14 +3516,20 @@ fn run_memoised(
             ResourceKind::Template,
             "text/x-tera",
             if settings.missing_links == MissingLinks::Placeholder {
-                b"{% if shared.incomplete %}Incomplete guide: local files are missing.\n\n{% endif %}{{ page.data.text }}".to_vec()
+                b"{% if shared.incomplete is defined and shared.incomplete %}Incomplete guide: local files are missing.\n\n{% endif %}{{ page.data.text }}".to_vec()
             } else {
                 b"{{ page.data.text }}".to_vec()
             },
             &limits,
         )?;
         if let Some(name) = &library.shell {
-            (vec![name.clone()], None)
+            GuideShell {
+                sources: std::iter::once(name.clone())
+                    .chain(library.skill_template.clone())
+                    .collect(),
+                font_license: None,
+                skill_template: library.skill_template,
+            }
         } else {
             closure.add(
                 "page.html",
@@ -3285,13 +3538,14 @@ fn run_memoised(
                 site::GUIDE_TEMPLATE.to_vec(),
                 &limits,
             )?;
-            (
-                vec![
+            GuideShell {
+                sources: vec![
                     "regen-render:site/guide.html".into(),
                     "regen-render:site/guide.css".into(),
                 ],
-                None,
-            )
+                font_license: None,
+                skill_template: None,
+            }
         }
     } else {
         reference_shell(
@@ -3299,9 +3553,12 @@ fn run_memoised(
             &mut assets,
             &resource_root,
             &limits,
-            glossary.is_some(),
-            font_base,
-            regen_brand,
+            ReferenceShellOptions {
+                glossary: glossary.is_some(),
+                font_base,
+                regen_brand,
+                has_skills,
+            },
         )?
     };
     closure.add(
@@ -3332,8 +3589,39 @@ fn run_memoised(
     let mut showcases = BTreeMap::new();
     let mut annotations = Vec::new();
     let mut diagnostics = Vec::new();
+    check_groups(&settings.groups, &pages)?;
+    let mut groups = settings.groups.clone();
     let diagram_palette = if regen_brand {
-        let path = "examples/documentation/diagram-palette.json";
+        let reference;
+        let sources = if let Some(p) = &project {
+            &p.args.sources
+        } else {
+            let config = reference_project(&resource_root, &limits)?;
+            reference = serde_json::from_value(
+                config
+                    .get("resources")
+                    .ok_or_else(|| Error::missing("guide resources"))?
+                    .clone(),
+            )
+            .map_err(|e| Error::invalid("docs_resources", e.to_string()))?;
+            &reference
+        };
+        if groups.is_empty() {
+            let path = sources
+                .get("navigation")
+                .ok_or_else(|| Error::missing("navigation"))?;
+            let bytes = resource_root.capture(path, limits.control_bytes)?;
+            groups = serde_json::from_slice(&bytes)
+                .map_err(|e| Error::invalid("docs_groups", e.to_string()))?;
+            // A live preview can select a subset of the reference guide.
+            if project.is_some() {
+                check_groups(&groups, &pages)?;
+            }
+            shell_sources.push(path.clone());
+        }
+        let path = sources
+            .get("palette")
+            .ok_or_else(|| Error::missing("palette"))?;
         let bytes = resource_root.capture(path, limits.control_bytes)?;
         shell_sources.push(path.to_owned());
         Some(
@@ -3361,17 +3649,6 @@ fn run_memoised(
             capture_markdown(&page.source)?
         };
         let text = original.as_str();
-        let description = if let Some(description) = &page.description {
-            description.clone()
-        } else if regen_brand {
-            page_description(text, &page.title)
-        } else {
-            format!(
-                "{}: {}",
-                settings.title.as_deref().unwrap_or("Source documentation"),
-                page.title
-            )
-        };
         let links = identifiers.links(page, ceilings.normalized)?;
         let mut adapter = Adapter {
             identifiers: links.as_ref(),
@@ -3423,6 +3700,7 @@ fn run_memoised(
                 });
         let mut term_record = regen_render::terms::Record::default();
         let MarkdownPage {
+            skill,
             mut body,
             mut contents,
             stations,
@@ -3440,6 +3718,21 @@ fn run_memoised(
                     format!("documentation Markdown {}: {}", page.source, error.message);
                 error
             })?;
+        let description = if let Some(description) = page
+            .description
+            .as_ref()
+            .or_else(|| skill.as_ref()?.description.as_ref())
+        {
+            description.clone()
+        } else if regen_brand {
+            page_description(text, &page.title, skill.is_some(), limits.units)?
+        } else {
+            format!(
+                "{}: {}",
+                settings.title.as_deref().unwrap_or("Source documentation"),
+                page.title
+            )
+        };
         let mut glossary_data = Value::Null;
         if let (Some((chosen, position, decoded, bytes)), Some(context), Some(terms_page)) =
             (&glossary, &context, &terms_page)
@@ -3587,19 +3880,11 @@ fn run_memoised(
                     "Map: bracket the station lists with one '## Guide stations' and one '## Before you start', in that order.",
                 )
             })?;
-            // The live editor admits two verbatim HTML scalars. As for the
-            // studio, the template inserts its own navigation between them.
+            // Preserve both article slices around the generated task map.
             let (before, _) = body.split_at(prefix + stations.start);
             let (_, after) = body.split_at(prefix + stations.end);
             opening = Some(before);
             body = after;
-        } else if diagram_studio && page.id == "diagrams" {
-            let end = "</code></pre>";
-            if let Some(at) = body.find(end) {
-                let (first, rest) = body.split_at(at + end.len());
-                opening = Some(first);
-                body = rest;
-            }
         }
         if let Some(index) = &mut search {
             // Search exactly the article slices the shell inserts, not the
@@ -3608,11 +3893,21 @@ fn run_memoised(
         }
         let planned_route = route(page);
         let mut normalized = json!({"title":page.title,"description":description,
-            "data":{"features":page.features,"body":body,"studio_opening":opening,"contents":contents,"source":page.source,"source_url":relative(&planned_route,&original_destination),
+            "data":{"features":page.features,"body":body,"map_opening":opening,"contents":contents,"source":page.source,"source_url":relative(&planned_route,&original_destination),
                 "source_sha256":source_sha256,"source_bytes":source_bytes,"source_artifact":source_id,
                 "planned_route":planned_route,"normalized_resource":format!("pages/{}.json",page.id)}});
+        let data = normalized
+            .get_mut("data")
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| Error::missing("normalized page data"))?;
+        let template = if let Some(skill) = skill {
+            data.insert("skill".into(), json!(skill));
+            skill_template.as_deref().unwrap_or(page_template)
+        } else {
+            page_template
+        };
         if !terms_data.is_null() {
-            normalized["data"]["terms"] = terms_data;
+            data.insert("terms".into(), terms_data);
         }
         let normalized = encode_within(&normalized, ceilings.normalized).map_err(|error| {
             if error.disposition != regen_core::contracts::Disposition::LimitExceeded {
@@ -3652,7 +3947,7 @@ fn run_memoised(
                 full_length - body.len(),
             )?;
         }
-        let mut route = json!({"translation_id":page.id,"language":"en","slug":page.slug,"template":page_template,"data":name});
+        let mut route = json!({"translation_id":page.id,"language":"en","slug":page.slug,"template":template,"data":name});
         if let Some(order) = page.order
             && let Some(row) = route.as_object_mut()
         {
@@ -3668,7 +3963,47 @@ fn run_memoised(
             format!("embed regen-include {name} on its declared definition page"),
         ));
     }
-    let mut shared = json!({"public_url":settings.public_url,"regen_brand":regen_brand,"reading_outcomes":outcomes,"diagram_studio":diagram_studio,"font_license":font_license,"crates":pages.iter().filter(|p|p.id.starts_with("crate-")).map(|p|&p.id).collect::<Vec<_>>()});
+    let mut shared = json!({"public_url":settings.public_url,"regen_brand":regen_brand,"reading_outcomes":outcomes,"groups":groups,"font_license":font_license,"crates":pages.iter().filter(|p|p.id.starts_with("crate-")).map(|p|&p.id).collect::<Vec<_>>()});
+    if !regen_brand {
+        let notices = footer_notices(
+            project.as_ref().map(|_| &library.head),
+            page_template,
+            &closure,
+            &assets,
+            font_license.as_deref(),
+        )?;
+        let mut links = Vec::new();
+        for notice in notices {
+            if pages
+                .iter()
+                .any(|page| page.id == notice.id || page.slug == notice.slug)
+            {
+                return Err(Error::invalid(
+                    "docs_pages",
+                    format!(
+                        "guide page conflicts with footer notice {} at {}",
+                        notice.id, notice.slug
+                    ),
+                ));
+            }
+            records.push(notice.normalize(
+                &mut closure,
+                &assets,
+                font_license.as_deref(),
+                &limits,
+                ceilings,
+                trace.as_mut(),
+            )?);
+            routes.push(
+                json!({"translation_id":notice.id,"language":"en","slug":notice.slug,
+                "template":page_template,"data":format!("pages/{}.json", notice.id)}),
+            );
+            links.push(json!({"id":notice.id,"title":notice.title,"source":notice.source}));
+        }
+        if let Some(shared) = shared.as_object_mut() {
+            shared.insert("footer_notices".into(), Value::Array(links));
+        }
+    }
     if incomplete && let Some(shared) = shared.as_object_mut() {
         shared.insert("incomplete".into(), Value::Bool(true));
     }
@@ -3762,7 +4097,9 @@ fn run_memoised(
     }
     if project.is_some() {
         routes.push(json!({"translation_id":"agent-text", "language":"en", "slug":"agents", "file":"all.txt", "template":"agent.txt", "data":"agent.json"}));
-        let has = |kind: &str| components.contains(kind);
+    }
+    {
+        let has = |kind: &str| project.is_none() || components.contains(kind);
         for (selected, stem, css, js) in [
             (
                 has("diagram") || has("exploration"),
@@ -3813,51 +4150,28 @@ fn run_memoised(
             }
         }
     }
-    let landing_template = if regen_brand && showcases.contains_key("document-engine") {
-        if capture_only && evidence == Records::Complete {
-            for path in dev::SHOWCASE_CODE {
-                if source_root.checked_path(path)?.try_exists().map_err(io)? {
-                    source_root.capture(path, ceilings.attachment)?;
-                } else {
-                    source_root.remember_absent(path)?;
+    let landing_template =
+        if project.is_none() && regen_brand && showcases.contains_key("document-engine") {
+            if capture_only && evidence == Records::Complete {
+                for path in dev::SHOWCASE_CODE {
+                    if source_root.checked_path(path)?.try_exists().map_err(io)? {
+                        source_root.capture(path, ceilings.attachment)?;
+                    } else {
+                        source_root.remember_absent(path)?;
+                    }
                 }
             }
-        }
-        let path = "examples/documentation/landing.html";
-        let bytes = ceilings.capture(
-            &limits,
-            &format!("documentation renderer resource {path}"),
-            |c| c.attachment,
-            |maximum| resource_root.capture(path, maximum),
-        )?;
-        closure.add(
-            "landing.html",
-            ResourceKind::Template,
-            "text/x-tera",
-            bytes.clone(),
-            &limits,
-        )?;
-        shell_sources.push(path.to_owned());
-        let field = "examples/documentation/transformation-field.webp";
-        let name = "transformation-field.webp";
-        closure.add(
-            name,
-            ResourceKind::Asset,
-            media(name),
-            ceilings.capture(
-                &limits,
-                "landing particle field",
-                |c| c.attachment,
-                |maximum| resource_root.capture(field, maximum),
-            )?,
-            &limits,
-        )?;
-        assets.insert(name.to_owned(), format!("assets/{name}"));
-        shell_sources.push(field.to_owned());
-        Some(bytes)
-    } else {
-        None
-    };
+            let bytes = closure
+                .blobs
+                .iter()
+                .find(|b| b.name == "landing.html")
+                .ok_or_else(|| Error::missing("landing template"))?
+                .bytes
+                .clone();
+            Some(bytes)
+        } else {
+            None
+        };
     closure.add(
         "documentation-capacity.json",
         ResourceKind::Asset,
@@ -3865,10 +4179,13 @@ fn run_memoised(
         encode(&json!({"format":"regen.documentation-capacity/1","limits":limits}))?,
         &limits,
     )?;
-    let guide_url = settings
-        .public_url
-        .as_ref()
-        .map(|base| format!("{base}guide/"));
+    let guide_url = settings.public_url.as_ref().map(|base| {
+        if project.is_some() && !regen_brand {
+            base.clone()
+        } else {
+            format!("{base}guide/")
+        }
+    });
     let mut config = json!({"format":"regen.site-config/1","site_id":"regen-documentation","site":{"title":site_title,"base_url":guide_url.as_deref().unwrap_or("https://example.invalid/regen-documentation/"),"default_language":"en"},
         "languages":[{"code":"en","name":"English","direction":"ltr","data":"language.json"}],"pages":routes,"shared":"shared.json",
         "assets":assets.iter().map(|(resource,destination)|json!({"resource":resource,"destination":destination})).collect::<Vec<_>>(),
@@ -3882,21 +4199,6 @@ fn run_memoised(
         && let Some(row) = config.as_object_mut()
     {
         row.insert("library_context".into(), json!(library.head));
-    }
-    if diagram_studio {
-        closure.add(
-            "diagram-studio-inventory.json",
-            ResourceKind::StaticInventory,
-            "application/json",
-            ceilings.capture(
-                &limits,
-                "documentation diagram studio inventory",
-                |c| c.attachment,
-                |maximum| inputs.capture("diagram-studio-inventory.json", maximum),
-            )?,
-            &limits,
-        )?;
-        config["static_inventory"] = json!("diagram-studio-inventory.json");
     }
     if let Some(routing) = &routing {
         // The explicit parent assembly owns cross-component navigation closure.
@@ -3957,7 +4259,6 @@ fn run_memoised(
         generation: selection,
         records: evidence,
         regen_brand,
-        diagram_studio,
         pages: &page_bytes,
         font_base,
         // Computed only for a selected memo; a build without one never reads it.
@@ -4022,11 +4323,13 @@ fn run_memoised(
                     template,
                     &showcases["document-engine"],
                     &landing_matrix,
+                    diagram_palette
+                        .as_ref()
+                        .ok_or_else(|| Error::missing("palette"))?,
                     &pages,
                     &products,
                     evidence,
                     &stage_path,
-                    diagram_studio,
                     settings.public_url.as_deref(),
                     selection,
                     live,
@@ -4120,6 +4423,7 @@ fn run_memoised(
     if let Some(mut project) = project {
         let level = project.level;
         let binding = project.project;
+        let step_inputs = &project.args.rendering.staged.inputs;
         let base = project
             .args
             .values
@@ -4132,6 +4436,7 @@ fn run_memoised(
                 json!({"format":ADAPTER,"configuration":config_artifact,"pages":records,"resources":resources.iter().map(|r|json!({"name":r.name,"artifact":r.artifact})).collect::<Vec<_>>(),"guide":report})
             } else { Value::Null };
             let mut inputs=captures.file_bindings()?;
+            inputs.extend(step_inputs.iter().map(|(path,(size,digest))|(format!("step-input/{path}"),*size,digest.clone())));
             inputs.extend(library.bindings.into_iter().map(|(key,(size,digest))|(key,size,digest)));
             super::site_cli::enabled::delivery::guide::GuideRecord {base,level, project:binding, output:destination, inputs, products:&guide_products, members:&members, resources:&resources, configuration:&config_bytes, adapter:&adapter}.stage(dir,recording,token,&limits)
         })?;
@@ -4191,7 +4496,7 @@ fn run_memoised(
             }
         }
         let mut build_record = json!({"format":ADAPTER,"implementation":{"source":"crates/regen-cli/src/documentation.rs","sha256":sha256(include_bytes!("documentation.rs"))},
-            "markdown":{"parser":"pulldown-cmark 0.13.5","extensions":["tables","strikethrough","tasklists"],"raw_html":"comments omitted; other raw HTML escaped",
+            "markdown":{"parser":"pulldown-cmark 0.13.6","extensions":["tables","strikethrough","tasklists"],"raw_html":"comments omitted; balanced attribute-free details with plain summaries admitted; other raw HTML escaped",
                 "task_lists":"disabled checkbox named by its item text, else by its state",
                 "tables":"scroll region named by the nearest preceding heading, else by ordinal; unique per page",
                 "attachments":"svg, png, jpg, jpeg, gif, webp, webm, mp4, vtt, json and pdf keep name and media type; other regular files are retained as .txt source text",
@@ -4536,7 +4841,7 @@ mod tests {
             "README.md:1: unresolved link `team/missing@example.com`; link to the source file, not the generated page"
         );
         let table = "A | B\n--- | ---\n<https://example.org/[[packet|a]]> | B\n";
-        let (markdown, _) = table_markdown(table, u64::MAX)?;
+        let (markdown, _) = table_markdown(table, u64::MAX, options())?;
         let mut limits = Limits::bounded();
         limits.units = Parser::new_ext(&markdown, options()).count() as u64;
         let mut below = limits;
@@ -4999,6 +5304,10 @@ mod tests {
         Ok(())
     }
     fn rendered(source: &str) -> String {
+        rendered_at("README.md", source)
+    }
+
+    fn rendered_at(filename: &str, source: &str) -> String {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"));
         let inputs = Inputs::default();
         let root = InputRoot::authorize(path, &inputs).unwrap();
@@ -5006,7 +5315,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
-            source: "README.md".into(),
+            source: filename.into(),
             title: "A".into(),
             slug: "".into(),
             id: "a".into(),
@@ -5041,6 +5350,81 @@ mod tests {
         };
         adapter.markdown(&pages[0], source).unwrap().0
     }
+    #[test]
+    fn only_a_leading_skill_block_is_metadata() {
+        let header = "---\nname: build\ndescription: Hello\n---\n\n";
+        let prose = "# Build\n\n---\n## Keep this\n\n---\n";
+        let markdown = format!("{header}{prose}");
+        for name in ["SKILL.md", "docs/SKILL.md"] {
+            assert_eq!(rendered_at(name, &markdown), rendered(prose));
+            assert_eq!(rendered_at(name, prose), rendered(prose));
+        }
+        for name in ["docs/skill.md", "NOTSKILL.md"] {
+            assert!(rendered_at(name, &markdown).contains("name: build"));
+        }
+    }
+
+    #[test]
+    fn skill_description_falls_back_to_prose_after_the_leading_metadata() -> Result<()> {
+        for end in ["---", "..."] {
+            let source = format!(
+                "---\nname: build\n\nlicense: MIT\n{end}\n\n# Build\n\nBuild from source. More.\n"
+            );
+            assert_eq!(
+                page_description(&source, "Build", true, Limits::bounded().units)?,
+                "Build from source."
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn disclosures_require_plain_summaries_and_matched_boundaries() {
+        let body = rendered(concat!(
+            "<details>\n<summary>Build A & B when x < 5</summary>\n\n",
+            "```sh\necho ok\n```\n\n",
+            "<details><summary>More</summary>Help & examples</details>\n\n",
+            "</details>\n\nAfter.\n",
+        ));
+        assert!(body.starts_with(r#"<details class="guide-disclosure"><summary>Build A &amp; B when x &lt; 5</summary>"#), "{body}");
+        assert!(body.contains("<pre><code"));
+        assert!(body.contains("<summary>More</summary>Help &amp; examples</details>"));
+        assert_eq!(body.matches("</details>").count(), 2);
+        assert!(body.contains("</details>\n<p>After.</p>"));
+        let split = rendered("<details>\n\n<summary>Two blocks</summary>\n\nBody\n\n</details>");
+        assert!(
+            split.starts_with(r#"<details class="guide-disclosure"><summary>Two blocks</summary>"#),
+            "{split}"
+        );
+
+        for malformed in [
+            "<details onclick=alert(1)><summary>Try</summary></details>",
+            "<details><summary open>Try</summary></details>",
+            "<details><summary><script>alert(1)</script></summary></details>",
+            "<details>\n<summary>Unclosed</summary>\n\nKeep reading.",
+            "<details>\n\nNo summary\n\n</details>",
+            "<summary>Outside</summary>",
+            "</details>",
+            "<picture><img src=x onerror=alert(1)></picture>",
+            "<script>bad()</script>",
+            "<details><summary>Open</summary>\n\n```\n</details>\n```",
+            "> <details><summary>Block quote</summary>\n\n</details>",
+        ] {
+            let body = rendered(malformed);
+            assert!(body.contains("&lt;"), "{body}");
+            for tag in [
+                "<details",
+                "<summary",
+                "</details",
+                "<script",
+                "<picture",
+                "<img",
+            ] {
+                assert!(!body.contains(tag), "{body}");
+            }
+        }
+    }
+
     fn labels<'a>(body: &'a str, opening: &str) -> Vec<&'a str> {
         body.split(opening)
             .skip(1)
@@ -5056,7 +5440,7 @@ mod tests {
             .collect()
     }
     #[test]
-    fn alerts_keep_their_label_and_links_out_of_the_page_summary() {
+    fn alerts_keep_their_label_and_links_out_of_the_page_summary() -> Result<()> {
         for label in ["Note", "Tip", "Important", "Warning", "Caution"] {
             let source = format!(
                 "# Library\n\n> [!{}]\n> [Install](https://regen.critx.ai/) `regen-cli`.\n\nFirst sentence. More.\n\n> Ordinary quote\n",
@@ -5066,8 +5450,12 @@ mod tests {
             assert!(body.contains(&format!("role=\"note\"><strong>{label}</strong>")));
             assert!(body.contains("<a href=\"https://regen.critx.ai/\">Install</a>"));
             assert!(body.contains("<blockquote>"));
-            assert_eq!(page_description(&source, "Library"), "First sentence.");
+            assert_eq!(
+                page_description(&source, "Library", false, Limits::bounded().units)?,
+                "First sentence."
+            );
         }
+        Ok(())
     }
 
     #[test]
@@ -5428,6 +5816,64 @@ mod tests {
         );
     }
     #[test]
+    fn footer_notice_limit_applies_before_and_after_escaping()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let directory = Directory::new();
+        let root = &directory.0;
+        fs::create_dir(root.join("kit"))?;
+        fs::write(root.join("regen.project.json"), json!({
+            "format":"regen.project/2","kind":"guide","config":"guide.json","resources":{},
+            "input":null,"template":"text.tera","libraries":{"kit":"kit"},"shell":"kit","output":"out"
+        }).to_string())?;
+        fs::write(root.join("guide.json"), json!({
+            "format":"regen.guide-selection/1","supplementary_roots":[],"excluded_components":[],
+            "pages":[{"source":"one.md","title":"Guide","slug":"","id":"guide"}]
+        }).to_string())?;
+        fs::write(root.join("one.md"), "# Guide\n")?;
+        fs::write(root.join("text.tera"), "Plain edition")?;
+        fs::write(
+            root.join("kit/library.json"),
+            json!({
+                "format":"regen.component-library/1","id":"kit","version":"1.0.0","license":"MIT",
+                "notices":["NOTICE.txt"],"shell":{"page_template":"reader/page.html"},
+                "components":{"reader":{"templates":{"page.html":"page.html"}}}
+            })
+            .to_string(),
+        )?;
+        fs::write(
+            root.join("kit/page.html"),
+            r#"<!doctype html><html><head><title>{{ page.title }}</title></head><body>{{ page.data.body | safe }}</body></html>"#,
+        )?;
+        let args = crate::Args::parse(vec![
+            "run".into(),
+            "--root".into(),
+            root.display().to_string(),
+            "--limit".into(),
+            "normalized_bytes=4096".into(),
+        ])?;
+        let build = || crate::project_cli::run(&args, &Limits::bounded());
+        let notice = root.join("kit/NOTICE.txt");
+        for text in ["x".repeat(4097), "&".repeat(2048)] {
+            fs::write(&notice, text)?;
+            let error = build().err().ok_or("expected notice limit refusal")?;
+            assert_eq!(
+                error.disposition,
+                regen_core::contracts::Disposition::LimitExceeded
+            );
+            for part in [
+                "kit/NOTICE.txt",
+                "ceiling of 4096 bytes",
+                "limits.normalized_bytes",
+                "--limit normalized_bytes=VALUE",
+            ] {
+                assert!(error.message.contains(part), "{part}: {}", error.message);
+            }
+        }
+        fs::write(notice, "x".repeat(2048))?;
+        assert_eq!(build()?.1, 0);
+        Ok(())
+    }
+    #[test]
     fn linked_media_above_the_bounded_attachment_ceiling_are_refused_naming_large_which_installs_them()
      {
         let large = vec![0u8; BOUNDED.attachment as usize + 1];
@@ -5584,8 +6030,116 @@ mod tests {
                 && body.matches("echo a\n").count() == lines
         );
     }
+    fn check_footer_notices(
+        stage: &Path,
+        html: &str,
+        font_base: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let footer = html
+            .split_once(r#"<p class="footer-notices">"#)
+            .and_then(|(_, tail)| tail.split_once("</p>"))
+            .ok_or("missing footer")?
+            .0
+            .replace("&#x2F;", "/");
+        let mut remaining = footer.as_str();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let font = format!(
+            "{font_base}{}/terminess-OFL.txt",
+            regen_render::fonts::sha256()
+        );
+        for (slug, title, source, raw) in [
+            (
+                "notices",
+                "Notices",
+                "libraries/regen-docs/newbrand/NOTICE.txt",
+                "../../assets/newbrand/NOTICE.txt",
+            ),
+            (
+                "ibm-plex-sans-license",
+                "IBM Plex Sans license",
+                "libraries/regen-docs/newbrand/fonts/ibm-plex-sans-OFL.txt",
+                "../../assets/newbrand/fonts/ibm-plex-sans-OFL.txt",
+            ),
+            (
+                "terminess-license",
+                "Terminess license",
+                "crates/regen-render/src/fonts/terminess-OFL.txt",
+                font.as_str(),
+            ),
+            (
+                "font-notices",
+                "Font notices",
+                "libraries/regen-docs/font-notices.txt",
+                "../../assets/font-notices.txt",
+            ),
+        ] {
+            let route = format!("footer-notices/{slug}/index.html");
+            remaining = remaining
+                .split_once(&format!(r#"<a href="{route}">{title}</a>"#))
+                .ok_or_else(|| format!("missing {title} in {footer}"))?
+                .1;
+            let notice = fs::read_to_string(stage.join("guide").join(route))?;
+            let nav = notice
+                .split_once(r#"<nav aria-label="Documentation">"#)
+                .and_then(|(_, tail)| tail.split_once("</nav>"))
+                .ok_or("missing navigation")?
+                .0;
+            assert!(
+                nav.contains(">Guide</a>")
+                    && !nav.contains("aria-current")
+                    && !nav.contains("footer-notices")
+            );
+            assert!(notice.contains(r#"data-icon="document">Text file</span>"#));
+            assert!(notice.contains("<span>Raw text</span>"));
+            assert!(notice.contains(&format!(r#"aria-current="page">{title}</a>"#)));
+            assert!(notice.contains(&format!(r#"<p class="verbatim-file-hint" data-icon="document"><span>Verbatim rendering of text file <code>{source}</code> (<a href="{raw}">raw text</a>).</span></p>"#)));
+            let mut escaped = String::new();
+            regen_render::terms::escape_text(&mut escaped, &fs::read_to_string(root.join(source))?);
+            assert!(notice.contains(&format!(
+                r#"<pre class="verbatim-file-box"><code>{escaped}</code></pre>"#
+            )));
+        }
+        Ok(())
+    }
+
     #[test]
-    fn the_shell_carries_plex_and_the_terminess_subset_with_their_licenses() {
+    fn live_complete_evidence_keeps_notice_pages_in_the_served_guide()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (directory, args) = generic_consumer("# Guide\n", &[]);
+        let mut catalog = None;
+        let product = run_selected(
+            &args,
+            &generation(None, Records::Complete)?.for_preview(),
+            Records::Complete,
+            None,
+            None,
+            &Inputs::default(),
+            Pass::Live(&mut catalog),
+            &NeverCancel,
+        )?
+        .ok_or("guide products")?;
+        catalog.ok_or("live inspection")??;
+        assert_eq!(
+            product
+                .inventory
+                .files
+                .iter()
+                .filter(|file| file.path.starts_with("guide/footer-notices/")
+                    && file.path.ends_with("/index.html"))
+                .count(),
+            4
+        );
+        let stage = directory.0.join("stage");
+        check_footer_notices(
+            &stage,
+            &fs::read_to_string(stage.join("guide/index.html"))?,
+            "../../assets/fonts/",
+        )
+    }
+
+    #[test]
+    fn the_shell_carries_plex_and_the_terminess_subset_with_their_licenses()
+    -> Result<(), Box<dyn std::error::Error>> {
         let (directory, args) = generic_consumer(
             "# Guide\n\n```sh\nregen documentation <SOURCE_ROOT> --flag # note\n```\n\n```text\nplain <b>\n```\n",
             &[],
@@ -5628,7 +6182,7 @@ mod tests {
             .filter_map(Value::as_str)
             .collect();
         assert!(fonts.iter().all(|name| {
-            sources.contains(&format!("crates/regen-render/src/fonts/{name}").as_str())
+            sources.contains(&format!("libraries/regen-docs/newbrand/fonts/{name}").as_str())
         }));
         // The subset, its coverage, provenance, licence and notices sit in one
         // content-addressed directory that regen-fonts.css names.
@@ -5664,23 +6218,23 @@ mod tests {
         let html = fs::read_to_string(stage.join("guide/index.html")).unwrap();
         // Tera escapes `/` in attribute values.
         let attribute = |value: &str| format!("href=\"{}\"", value.replace('/', "&#x2F;"));
+        for icon in ["favicon.ico", "r1-tile.svg", "touch.png"] {
+            let path = format!("assets/newbrand/{icon}");
+            assert!(stage.join("guide").join(&path).is_file());
+            assert!(html.contains(&attribute(&path)), "{path}");
+        }
         assert!(
             html.contains(&attribute("assets/regen-fonts.css"))
                 && html.contains(&attribute("assets/regen-syntax.css")),
             "{html}"
         );
-        assert!(html.contains(&format!(
-            "{}>Terminess license",
-            attribute(&format!(
-                "assets/fonts/{}/terminess-OFL.txt",
-                regen_render::fonts::sha256()
-            ))
-        )));
         assert!(html.contains("<pre><code class=\"language-sh\" data-syntax=\"sh\"><span class=\"tk-fn\">regen</span> documentation <span class=\"tk-var\">&lt;SOURCE_ROOT&gt;</span> <span class=\"tk-flag\">--flag</span> <span class=\"tk-comment\"># note</span>\n</code></pre>"));
         assert!(html.contains("<pre><code class=\"language-text\">plain &lt;b&gt;\n</code></pre>"));
+        check_footer_notices(&stage, &html, "../../assets/fonts/")
     }
     #[test]
-    fn a_shared_font_base_loads_the_subset_from_its_content_address_and_ships_no_font() {
+    fn a_shared_font_base_loads_the_subset_from_its_content_address_and_ships_no_font()
+    -> Result<(), Box<dyn std::error::Error>> {
         let (directory, args) = generic_consumer("# Guide\n", &[]);
         let shared = "https://critx.ai/shared/fonts/";
         let mut selected: Vec<std::ffi::OsString> = vec!["--font-base-url".into(), shared.into()];
@@ -5694,15 +6248,7 @@ mod tests {
             regen_render::fonts::sha256()
         )));
         let html = fs::read_to_string(stage.join("guide/index.html")).unwrap();
-        let license = format!(
-            "{shared}{}/terminess-OFL.txt",
-            regen_render::fonts::sha256()
-        )
-        .replace('/', "&#x2F;");
-        assert!(
-            html.contains(&format!("href=\"{license}\">Terminess license")),
-            "{html}"
-        );
+        check_footer_notices(&stage, &html, shared)?;
         for refused in [
             "http://critx.ai/shared/fonts/",
             "../shared/fonts/",
@@ -5718,6 +6264,7 @@ mod tests {
                 "{refused}"
             );
         }
+        Ok(())
     }
     #[test]
     fn relative_routes_and_escape_boundary() {
@@ -5925,9 +6472,11 @@ mod tests {
         // A trailing prose reference keeps the probe running to its last event.
         let probe = "Title\n\nMore [[packet|one]]\n";
         let count = Parser::new_ext(&probe.replace('|', ":"), options()).count() as u64;
-        assert_eq!(table_markdown(probe, count)?.0, probe);
-        assert!(matches!(table_markdown(probe, count - 1), Err(error)
-            if error.code == "limit_exceeded" && error.message == "documentation Markdown event count"));
+        assert_eq!(table_markdown(probe, count, options())?.0, probe);
+        assert!(
+            matches!(table_markdown(probe, count - 1, options()), Err(error)
+            if error.code == "limit_exceeded" && error.message == "documentation Markdown event count")
+        );
         let rows = "Left | Right\n--- | ---\nfirst | **[[critic|last]]**\n";
         let (dir, args) = glossary_guide(&[("docs/index.md", source), ("rows.md", rows)]);
         fs::write(
@@ -6314,7 +6863,11 @@ mod tests {
             home.contains("<title>Project guidelines: Guide</title>"),
             "{home}"
         );
-        assert!(home.contains("<p class=\"site-title\">Project guidelines</p>"));
+        assert!(
+            home.contains(
+                r#"<a class="site-title" href=".&#x2F;index.html">Project guidelines</a>"#
+            )
+        );
         assert!(!home.contains("Source documentation"));
         // The Markdown file, and both templates over their data, as Markdown of the page.
         assert!(
@@ -6414,7 +6967,9 @@ mod tests {
         assert!(
             fs::read_to_string(directory.0.join("stage/guide/index.html"))
                 .unwrap()
-                .contains("<p class=\"site-title\">Source documentation</p>")
+                .contains(
+                    r#"<a class="site-title" href=".&#x2F;index.html">Source documentation</a>"#
+                )
         );
     }
 }

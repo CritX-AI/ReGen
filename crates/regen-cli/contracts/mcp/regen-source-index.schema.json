@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:regen:cli:mcp:regen-source-index:1",
+  "$id": "urn:regen:cli:mcp:regen-source-index:2",
   "title": "Source index",
   "description": "Node addresses, kinds and byte spans bound to the source digest. Formats: json, yaml, toml, jsonl, commonmark, yaml-frontmatter, toml-frontmatter, csv (csv feature).",
   "type": "object",

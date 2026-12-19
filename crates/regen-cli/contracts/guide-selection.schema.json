@@ -17,6 +17,14 @@
     "use_components": {"type":"array","items":{"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_-]*/[A-Za-z][A-Za-z0-9_-]*$"}},
     "asset_addresses": {"enum":["stable","content"]},
     "minify": {"type":"object","additionalProperties":false,"properties":{"html":{"type":"boolean"},"css":{"type":"boolean"},"js":{"type":"boolean"}}},
+    "groups": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "pages"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1}, "label": {"type": "string", "minLength": 1, "maxLength": 200},
+        "icon": {"type": "string"}, "track": {"type": "string"},
+        "pages": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}}
+      }
+    }},
     "pages": {"type": "array", "maxItems": 262144, "items": {
       "type": "object", "additionalProperties": false, "required": ["source", "title", "slug", "id"],
       "properties": {

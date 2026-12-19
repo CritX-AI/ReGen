@@ -357,7 +357,13 @@ pub(super) fn execute(
             .ok_or_else(|| Error::limit("mapping input bytes"))
     })?;
     if aggregate.saturating_mul(64) > limits.memory_bytes {
-        return Err(Error::limit("contextual mapping memory admission"));
+        return Err(crate::source::exceeded(
+            "memory_bytes",
+            "contextual mapping memory admission",
+            aggregate.saturating_mul(64),
+            limits.memory_bytes,
+            regen_core::Quantity::Bytes,
+        ));
     }
     let manifest_bytes = read(context, inputs[at + 2], limits.control_bytes)?;
     let manifest = Document::parse_with_cancel(&manifest_bytes, limits, context.cancellation)?;

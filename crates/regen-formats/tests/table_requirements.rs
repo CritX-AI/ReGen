@@ -967,7 +967,8 @@ fn a_json_lines_table_beyond_the_budget_is_refused_on_the_plain_path() -> Test {
         return Err("a table beyond the budget was converted".into());
     };
     assert_eq!(error.code, "limit_exceeded", "{}", error.message);
-    let refusal = regen_formats::source::take_refusal().ok_or("missing table memory refusal")?;
+    let refusal =
+        regen_formats::source::Refusal::of(&error).ok_or("missing table memory refusal")?;
     assert_eq!(refusal.limit, "memory_bytes");
     assert_eq!(refusal.allowed, 2 * rows.len() as u64);
     assert!(refusal.observed > refusal.allowed);

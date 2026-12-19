@@ -27,6 +27,10 @@ use regen_core::diagnostic::MESSAGE_CHARACTERS;
 // A failed diagnostic sink cannot report its own failure. Never panic on a closed pipe.
 static STDERR_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn write_notice(line: std::fmt::Arguments<'_>) {
+    #[cfg(test)]
+    if testing::capture_notice(line) {
+        return;
+    }
     if writeln!(io::stderr().lock(), "{line}").is_err() {
         STDERR_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
     }
@@ -60,6 +64,8 @@ mod site_cli;
 mod source_index;
 #[cfg(feature = "sql")]
 mod sql;
+#[cfg(test)]
+mod testing;
 mod trace_cli;
 mod views;
 mod watch_cli;
@@ -687,6 +693,13 @@ fn kind(name: &str) -> Result<BuildNodeKind> {
         }
     })
 }
+#[cfg(test)]
+use testing::with_stdout;
+#[cfg(not(test))]
+fn with_stdout(write: impl FnOnce(&mut dyn Write) -> Result<()>) -> Result<()> {
+    write(&mut io::stdout().lock())
+}
+
 fn stdout_error(error: impl std::fmt::Display) -> Error {
     Error::new(
         Disposition::ProviderError,
@@ -697,19 +710,21 @@ fn stdout_error(error: impl std::fmt::Display) -> Error {
     )
 }
 fn output(value: &serde_json::Value) -> Result<()> {
-    let mut stdout = io::stdout().lock();
-    serde_json::to_writer(&mut stdout, value).map_err(stdout_error)?;
-    stdout
-        .write_all(b"\n")
-        .and_then(|()| stdout.flush())
-        .map_err(stdout_error)
+    with_stdout(|mut stdout| {
+        serde_json::to_writer(&mut stdout, value).map_err(stdout_error)?;
+        stdout
+            .write_all(b"\n")
+            .and_then(|()| stdout.flush())
+            .map_err(stdout_error)
+    })
 }
 #[cfg(feature = "watch")]
 fn print_line(line: impl std::fmt::Display) -> Result<()> {
-    let mut stdout = io::stdout().lock();
-    writeln!(stdout, "{line}")
-        .and_then(|()| stdout.flush())
-        .map_err(stdout_error)
+    with_stdout(|stdout| {
+        writeln!(stdout, "{line}")
+            .and_then(|()| stdout.flush())
+            .map_err(stdout_error)
+    })
 }
 fn parse_json(bytes: &[u8]) -> Result<serde_json::Value> {
     serde_json::from_slice(bytes).map_err(|e| Error::invalid("internal_result", e.to_string()))
@@ -1735,13 +1750,12 @@ impl CliOutput {
         match self {
             Self::Json(value) => output(value),
             Self::Raw(bytes) if bytes.is_empty() => Ok(()),
-            Self::Raw(bytes) => {
-                let mut stdout = io::stdout().lock();
+            Self::Raw(bytes) => with_stdout(|stdout| {
                 stdout
                     .write_all(bytes)
                     .and_then(|()| stdout.flush())
                     .map_err(stdout_error)
-            }
+            }),
         }
     }
 }
@@ -2157,6 +2171,7 @@ fn error_code(error: &Error) -> u8 {
         _ => 7,
     }
 }
+/// Run the command with the process arguments and standard streams.
 fn main() -> ExitCode {
     let status = cli();
     if status == ExitCode::SUCCESS && STDERR_FAILED.load(std::sync::atomic::Ordering::Relaxed) {
@@ -2175,15 +2190,19 @@ fn print_failure(context: &str, mut error: Error) -> u8 {
 }
 
 fn failure_status(error: Error, json: bool) -> ExitCode {
+    ExitCode::from(failure_code(error, json))
+}
+
+fn failure_code(error: Error, json: bool) -> u8 {
     // Never append a failure document to a partial result.
     if !json || error.code == "stdout" {
-        return ExitCode::from(print_failure("", error));
+        return print_failure("", error);
     }
     if let Err(failure) = output(&error_value(&error)) {
         notice!("regen: {}", failure.diagnostic());
-        return ExitCode::from(7);
+        return 7;
     }
-    ExitCode::from(error_code(&error))
+    error_code(&error)
 }
 
 fn cli() -> ExitCode {
@@ -2219,12 +2238,16 @@ fn cli() -> ExitCode {
     {
         return evidence_cli::main(values.get(1..).unwrap_or_default());
     }
-    match values.and_then(|values| dispatch(&Args::parse(values)?)) {
+    ExitCode::from(deliver(values.and_then(Args::parse), json))
+}
+
+fn deliver(parsed: Result<Args>, json: bool) -> u8 {
+    match parsed.and_then(|args| dispatch(&args)) {
         Ok((value, code)) => match value.write() {
-            Ok(()) => ExitCode::from(code),
-            Err(error) => failure_status(error, false),
+            Ok(()) => code,
+            Err(error) => failure_code(error, false),
         },
-        Err(error) => failure_status(error, json),
+        Err(error) => failure_code(error, json),
     }
 }
 

@@ -51,12 +51,12 @@ authorization.
 ## Rule tables, format models and metrics
 
 Inspect a checked conversion's rules with `rules::all` or `rules::adapter`
-(`regen.adapter-rules/1`, `rules::SCHEMA_BYTES`). For a supplied table, use
+(`regen.adapter-rules/2`, `rules::SCHEMA_BYTES`). For a supplied table, use
 `rules::Table` with `conflicts` and `check`. Tables describe conversions for
 readers and tools; the converter does not consult them.
 
 `model` lists the typed-value kinds a profile's extractor emits and assigns
-each a format-neutral class (`regen.format-model/1`, `model::SCHEMA_BYTES`).
+each a format-neutral class (`regen.format-model/2`, `model::SCHEMA_BYTES`).
 The corresponding features provide models for JSON, JSON Lines, YAML, TOML,
 CSV, HTML, XML, XHTML and the six requirements profiles. CommonMark has markup
 kinds only beside HTML.
@@ -66,10 +66,10 @@ Choose a `measure` operation according to the artifacts you have:
 | Task | API |
 | --- | --- |
 | Measure an executed conversion or record a refusal | `measure::conversion` or `measure::refusal` |
-| Compare a source with a supplied candidate | `measure::pair`; each side can use a reader or a caller's list (`measure::elements`, `regen.element-list/1` and `regen.rule-trace/1`) |
+| Compare a source with a supplied candidate | `measure::pair`; each side can use a reader or a caller's list (`measure::elements`, `regen.element-list/1` and `regen.rule-trace/2`) |
 | Compare with an expected output | `measure::agreement` |
 | Check round-trip and normal-form relations | `measure::laws` |
-| Measure a frozen population | `measure::set` (`regen.measure-cases/1`, `measure::CASES_SCHEMA_BYTES`) |
+| Measure a frozen population | `measure::set` (`regen.measure-cases/2`, `measure::CASES_SCHEMA_BYTES`) |
 | Follow elements through a transformation | `measure::trace` with deterministic reduction |
 
 Read each count with its denominator, basis, scope and checker. There is no

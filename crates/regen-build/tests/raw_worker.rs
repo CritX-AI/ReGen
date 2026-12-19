@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#![cfg(all(feature = "executable", target_os = "linux", target_arch = "x86_64"))]
+#![cfg(all(
+    feature = "executable",
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 use regen_build::executable::{self, RawInvocation, Registration, RuntimeKind, RuntimeMember};
 use regen_core::{
     Cancellation, NeverCancel,
@@ -42,7 +46,7 @@ fn limits() -> Limits {
     limits
 }
 #[test]
-#[ignore = "requires explicit native fixture compilation and Linux isolation"]
+#[ignore = "requires explicit native fixture compilation and Linux supervision"]
 fn raw_worker_drains_exit_and_preserves_rejected_child_evidence() {
     let first = registration("reverse");
     let second = registration("reject");
@@ -71,7 +75,7 @@ fn raw_worker_drains_exit_and_preserves_rejected_child_evidence() {
     eprintln!("{}", serde_json::to_string(session.observations()).unwrap());
 }
 #[test]
-#[ignore = "requires explicit native fixture compilation and Linux isolation"]
+#[ignore = "requires explicit native fixture compilation and Linux supervision"]
 fn raw_worker_root_exit_does_not_skip_descendant_pipe_deadline() {
     let mut registration = registration("descendant");
     registration.address_space_bytes = Some(2_147_483_648);
@@ -124,7 +128,7 @@ impl Cancellation for After {
     }
 }
 #[test]
-#[ignore = "requires explicit native fixture compilation and Linux isolation"]
+#[ignore = "requires explicit native fixture compilation and Linux supervision"]
 fn raw_worker_cancellation_and_output_overflow_are_bounded() {
     let hold = registration("hold");
     let flood = registration("flood");
@@ -162,24 +166,26 @@ fn raw_worker_rejects_conflicting_union_identity_before_launch() {
 }
 
 #[test]
-#[ignore = "requires explicit native fixture compilation and Linux isolation"]
-fn raw_worker_allows_only_root_mapping_metadata_and_native_threads() {
+#[ignore = "requires explicit native fixture compilation and Linux supervision"]
+fn raw_worker_runs_trusted_threads_with_a_clear_environment() -> regen_core::Result<()> {
     let mut registration = registration("introspection");
     registration.address_space_bytes = Some(2_147_483_648);
     let limits = limits();
-    let mut session = RawInvocation::open(&registration, &limits, &NeverCancel).unwrap();
-    let result = session.run(b"", 1024, 4096).unwrap();
+    let mut session = RawInvocation::open(&registration, &limits, &NeverCancel)?;
+    assert_eq!(session.custody().isolation, "linux-process-group-trusted/1");
+    let result = session.run(b"", 1024, 4096)?;
     assert!(
         result.completed,
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert_eq!(result.stdout, b"root-maps-only;threads;namespace-denied");
-    assert!(session.observations()[0].root_reaped);
+    assert_eq!(result.stdout, b"threads;empty-environment");
+    assert!(matches!(session.observations(), [observation] if observation.root_reaped));
+    Ok(())
 }
 
 #[test]
-#[ignore = "requires explicit native fixture compilation and Linux isolation"]
+#[ignore = "requires explicit native fixture compilation and Linux supervision"]
 fn raw_worker_enforces_selected_reservations_and_separate_private_data() {
     let small = registration("memory-small-as");
     let mut large = registration("memory-large-as");
@@ -212,7 +218,7 @@ fn raw_worker_enforces_selected_reservations_and_separate_private_data() {
 }
 
 #[test]
-#[ignore = "requires explicit native fixture compilation and Linux isolation"]
+#[ignore = "requires explicit native fixture compilation and Linux supervision"]
 fn raw_worker_launch_failure_does_not_report_completed_memory_installation() {
     let mut registration = registration("reverse");
     struct RemoveFile(PathBuf);
@@ -252,7 +258,7 @@ fn raw_worker_launch_failure_does_not_report_completed_memory_installation() {
     let limits = limits();
     let mut session = RawInvocation::open(&registration, &limits, &NeverCancel).unwrap();
     let error = session.run(b"", 1024, 1024).unwrap_err();
-    assert_eq!(error.code, "isolated_launch");
+    assert_eq!(error.code, "supervised_launch");
     let observation = &session.observations()[0];
     assert_eq!(
         observation.address_space_bytes,
@@ -260,11 +266,11 @@ fn raw_worker_launch_failure_does_not_report_completed_memory_installation() {
     );
     assert!(!observation.completed && !observation.root_reaped);
     assert!(!observation.stdout_eof && !observation.stderr_eof);
-    assert_eq!(observation.failure_code, Some("isolated_launch"));
+    assert_eq!(observation.failure_code, Some("supervised_launch"));
 }
 
 #[test]
-#[ignore = "requires explicit native fixture compilation and Linux isolation"]
+#[ignore = "requires explicit native fixture compilation and Linux supervision"]
 fn raw_worker_uses_effective_private_data_without_rewriting_as_selection() {
     for memory_bytes in [268_435_456u64, 134_217_728] {
         let mut registration = registration("memory-selected-data");

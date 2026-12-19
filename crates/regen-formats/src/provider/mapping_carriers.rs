@@ -84,7 +84,13 @@ impl UnitMetadata {
             let count = rows.len() - 3;
             if (count as u64).saturating_mul(size_of::<UnitId>() as u64) > limits.memory_bytes / 16
             {
-                return Err(Error::limit("compact native unit identity index"));
+                return Err(crate::source::exceeded(
+                    "memory_bytes",
+                    "compact native unit identity index",
+                    (count as u64).saturating_mul(size_of::<UnitId>() as u64),
+                    limits.memory_bytes / 16,
+                    regen_core::Quantity::Bytes,
+                ));
             }
             let identity = unit_identity::artifact_identity(owner.id(), owner.digest(), version);
             Ok(Self {
@@ -165,7 +171,13 @@ fn compact_unit<T>(
     };
     let path = fields[3].array()?;
     if path.len() > 64 {
-        return Err(Error::limit("compact unit path"));
+        return Err(crate::source::exceeded(
+            "depth",
+            "compact unit path",
+            path.len() as u64,
+            64,
+            regen_core::Quantity::Levels,
+        ));
     }
     let mut texts = [const { Text("") }; 64];
     for (text, node) in texts.iter_mut().zip(path) {
@@ -253,10 +265,23 @@ impl<'a> Index<'a> {
         };
         for (index, (report, metadata)) in reports.iter().zip(metadata).enumerate() {
             for (ordinal, row) in metadata.rows(report.root())?.iter().enumerate() {
-                if result.ids.len() as u64 >= limits.units
-                    || (result.ids.len() as u64).saturating_mul(512) > limits.memory_bytes / 8
-                {
-                    return Err(Error::limit("native mapping unit indexes"));
+                if result.ids.len() as u64 + 1 > limits.units {
+                    return Err(crate::source::exceeded(
+                        "units",
+                        "native mapping unit indexes",
+                        result.ids.len() as u64 + 1,
+                        limits.units,
+                        regen_core::Quantity::Records,
+                    ));
+                }
+                if (result.ids.len() as u64).saturating_mul(512) > limits.memory_bytes / 8 {
+                    return Err(crate::source::exceeded(
+                        "memory_bytes",
+                        "native mapping unit indexes",
+                        (result.ids.len() as u64).saturating_mul(512),
+                        limits.memory_bytes / 8,
+                        regen_core::Quantity::Bytes,
+                    ));
                 }
                 let unit = metadata.view(row, ordinal)?;
                 if result.ids.insert(unit.id()?, (index, unit)).is_some()
@@ -324,7 +349,13 @@ fn dictionary(
 ) -> Result<Vec<ArtifactStorage>> {
     let entries = node.array()?;
     if entries.len() > 1024 {
-        return Err(Error::limit("mapping occurrence owners"));
+        return Err(crate::source::exceeded(
+            "owners",
+            "mapping occurrence owners",
+            entries.len() as u64,
+            1024,
+            regen_core::Quantity::Records,
+        ));
     }
     let mut owners = Vec::with_capacity(entries.len());
     let mut ids = std::collections::BTreeSet::new();
@@ -516,7 +547,15 @@ impl<'a> Record<'a> {
                 Ok(())
             }
         }
-        serde_json::to_writer(Append { bytes, maximum }, &record)
-            .map_err(|_| Error::limit("checked policy disposition bytes"))
+        serde_json::to_writer(Append { bytes, maximum }, &record).map_err(|error| {
+            std::io::Error::from(error)
+                .downcast::<Error>()
+                .unwrap_or_else(|_| {
+                    Error::invalid(
+                        "policy_disposition",
+                        "cannot encode the checked policy disposition",
+                    )
+                })
+        })
     }
 }

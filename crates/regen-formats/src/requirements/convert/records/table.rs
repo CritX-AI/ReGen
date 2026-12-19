@@ -382,7 +382,8 @@ pub(super) fn reserve_source_addresses(
     path: &str,
     rows: &[Node<'_>],
     set: &Set,
-    remaining: &mut u64,
+    used: &mut u64,
+    ceiling: u64,
     cancel: &dyn Cancellation,
 ) -> Result<()> {
     for row in rows {
@@ -403,9 +404,18 @@ pub(super) fn reserve_source_addresses(
                 bytes = bytes.saturating_add(prefix.saturating_mul(endpoints.saturating_add(2)));
             }
         }
-        *remaining = remaining.checked_sub(bytes as u64).ok_or_else(|| Error::limit(
-            "table memory_bytes: repeated source pointer text exceeds the memory limit; request the view without a cell ledger, or select a smaller table"
-        ).at(row.span.start))?;
+        let observed = used.saturating_add(bytes as u64);
+        if observed > ceiling {
+            return Err(crate::source::exceeded(
+                "memory_bytes",
+                "table memory_bytes: repeated source pointer text exceeds the memory limit; request the view without a cell ledger, or select a smaller table",
+                observed,
+                ceiling,
+                regen_core::Quantity::Bytes,
+            )
+            .at(row.span.start));
+        }
+        *used = observed;
     }
     Ok(())
 }
@@ -578,7 +588,7 @@ pub(in crate::requirements::convert) fn to_table_view(
         let starter = serde_json::json!({"format":TABLE_FORMAT,"sets":[{"records":"","type":"req","id":"<choose identifier header>","exclude":shown}]});
         Error::invalid(RECORDS_INVALID, format!("supply --mapping FILE. Starter (first {} of {} headers of row 1; long names abbreviated): {starter}. Replace abbreviations and add omitted headers. Choose the identifier and move each header to its role or leave it excluded.", shown.len(), headers.len()))
     })?;
-    let mapping = Records::read(resource, limits, TABLE_FORMAT)?;
+    let mapping = Records::read(resource, limits, true)?;
     let builder = read_sets(
         &root,
         profile,
@@ -762,8 +772,8 @@ mod tests {
             error.disposition,
             regen_core::contracts::Disposition::LimitExceeded
         );
-        let refusal =
-            crate::source::take_refusal().ok_or_else(|| Error::missing("table memory limit"))?;
+        let refusal = crate::source::Refusal::of(&error)
+            .ok_or_else(|| Error::missing("table memory limit"))?;
         assert_eq!(refusal.what, error.message);
         assert_eq!(refusal.limit, "memory_bytes");
         assert_eq!(refusal.allowed, limits.memory_bytes);

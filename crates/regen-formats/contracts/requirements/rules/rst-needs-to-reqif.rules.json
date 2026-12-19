@@ -1,5 +1,5 @@
 {
- "format": "regen.adapter-rules/1",
+ "format": "regen.adapter-rules/2",
  "id": "rst-needs-to-reqif",
  "source": "rst-sphinx-needs92",
  "target": "reqif12-xsd20110401-utf8",

@@ -11,8 +11,8 @@ import tempfile
 
 import build
 
-CHROMIUM = "regen-dev-inspector-chromium-2.1.0.zip"
-VSIX = "critx.regen-2.1.2.vsix"
+CHROMIUM = "regen-dev-inspector-chromium-2.1.3.zip"
+VSIX = "critx.regen-2.1.3.vsix"
 HOST = (
     "LICENSE", "NOTICE.md", "README.md", "package.json",
     "extension.js", "bridge.js", "local.js", "navigation.js",
@@ -52,7 +52,7 @@ def assemble(work: Path, stage: Path) -> None:
         "extension.vsixmanifest": (host / "extension.vsixmanifest").read_bytes(),
     }
     editor.update({"extension/" + name: (host / name).read_bytes() for name in HOST})
-    editor.update({"extension/kernel/" + name: browser[name] for name in ("LICENSE", "NOTICE")})
+    editor.update({"extension/kernel/" + name: browser[name] for name in ("LICENSE", "NOTICE", "wysiwyg.js")})
     node = build.bindings(work / "node", "nodejs")
     editor.update({"extension/kernel/" + name: data for name, data in node.items()})
     build.write_zip(stage / VSIX, editor, compressed=True)

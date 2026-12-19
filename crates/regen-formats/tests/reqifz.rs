@@ -9,7 +9,6 @@ use regen_core::{
 use regen_formats::{
     Context, Profile, check,
     reqifz::{Reqifz, pack},
-    source::take_refusal,
 };
 use std::{
     fs,
@@ -308,7 +307,7 @@ fn limits_count_attachments_but_not_documents_or_directories() -> TestResult {
         return Err("accepted more attachments than allowed".into());
     };
     assert_eq!(error.disposition, Disposition::LimitExceeded);
-    let refusal = take_refusal().ok_or("missing attachment refusal")?;
+    let refusal = regen_formats::source::Refusal::of(&error).ok_or("missing attachment refusal")?;
     assert_eq!(
         (refusal.limit, refusal.observed, refusal.allowed),
         ("resources", 2, 1)
@@ -334,7 +333,7 @@ fn counts_raw_entries_and_charges_paths_before_admission() -> TestResult {
         return Err("directory did not count toward admission".into());
     };
     assert_eq!(error.disposition, Disposition::LimitExceeded);
-    let refusal = take_refusal().ok_or("missing entry refusal")?;
+    let refusal = regen_formats::source::Refusal::of(&error).ok_or("missing entry refusal")?;
     assert_eq!(
         (refusal.limit, refusal.observed, refusal.allowed),
         ("artifacts", 3, 2)
@@ -356,7 +355,7 @@ fn counts_raw_entries_and_charges_paths_before_admission() -> TestResult {
         return Err("unbudgeted member-name allocation".into());
     };
     assert_eq!(error.disposition, Disposition::LimitExceeded);
-    let refusal = take_refusal().ok_or("missing memory refusal")?;
+    let refusal = regen_formats::source::Refusal::of(&error).ok_or("missing memory refusal")?;
     assert_eq!(
         (refusal.limit, refusal.allowed),
         ("memory_bytes", limits.memory_bytes)
@@ -394,7 +393,8 @@ fn document_expansion_refuses_but_opaque_bytes_do_not_use_the_document_ceiling()
         return Err("unbounded XML expansion".into());
     };
     assert_eq!(error.disposition, Disposition::LimitExceeded);
-    let refusal = take_refusal().ok_or("missing XML expansion refusal")?;
+    let refusal =
+        regen_formats::source::Refusal::of(&error).ok_or("missing XML expansion refusal")?;
     assert_eq!(
         (refusal.limit, refusal.observed, refusal.allowed),
         ("input_resource_bytes", 2049, 2048)

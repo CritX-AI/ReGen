@@ -160,7 +160,8 @@ class DocumentationBoundary(unittest.TestCase):
         for page in documentation.pages()[0]:
             with self.subTest(page=page["source"]):
                 text = (documentation.ROOT / page["source"]).read_text(encoding="utf-8")
-                self.assertCountEqual(page.get("features", []), page_features(text, includes))
+                default = tomllib.loads((documentation.ROOT / "crates/regen-cli/Cargo.toml").read_text())["features"]["default"]
+                self.assertCountEqual(page.get("features", []), page_features(text, includes) - set(default))
 
     def test_installation_and_catalogues_do_not_select_badges(self):
         text = """Install `cargo install regen-cli --features reqif,graph`.
@@ -225,19 +226,20 @@ regen convert --from xml --to xhtml --input page.xml --output document
         self.assertIn("```text\n" + "\n".join(missing) + "\n```", page)
 
     def test_packaged_identity_digests(self):
-        brand = documentation.ROOT / "examples/documentation/newbrand"
-        for line in (brand / "NOTICE.txt").read_text(encoding="utf-8").splitlines():
-            if " | " in line and not line.startswith("SHA-256"):
-                digest, name = line.split(" | ")
-                self.assertEqual(hashlib.sha256((brand / name).read_bytes()).hexdigest(), digest, name)
+        for directory in ("examples/documentation/newbrand", "libraries/regen-docs/newbrand"):
+            brand = documentation.ROOT / directory
+            for line in (brand / "NOTICE.txt").read_text(encoding="utf-8").splitlines():
+                if " | " in line and not line.startswith("SHA-256"):
+                    digest, name = line.split(" | ")
+                    self.assertEqual(hashlib.sha256((brand / name).read_bytes()).hexdigest(), digest, name)
 
     def test_assurance_case_refuses_changed_or_missing_source(self):
         self.put("example.rs", "example\n")
         source = documentation.binding(self.stage / "example.rs")
-        evidence = {"path": "example.rs", "sha256": source["sha256"]}
+        evidence = {"path": "example.rs", "sha256": "sha256:" + source["sha256"]}
 
         def page(nodes):
-            return "```regen-diagram\n" + json.dumps({"views": [{"nodes": nodes}]}) + "\n```"
+            return {"format": "critx.assurance-case/2", "nodes": [{"id": n["id"], **n["data"]} for n in nodes]}
 
         first = {"id": "Sn2", "data": {"kind": "solution", "evidence": evidence}}
         documentation.check_case_evidence(page([first]), {"example.rs": source})
@@ -264,33 +266,20 @@ regen convert --from xml --to xhtml --input page.xml --output document
     def test_source_link_names_its_retained_copy_and_matches_its_bytes(self):
         self.put("example.rs.txt", "example\n")
         source = documentation.binding(self.stage / "example.rs.txt")
-        node = {"id": "Sn4", "data": {"kind": "solution", "evidence": {"path": "example.rs", "sha256": source["sha256"]}}}
-
-        def check(url, label="example.rs"):
-            view = {"id": "case", "nodes": [node], "notes": [f"[{label}]({url})"]}
-            page = "```regen-diagram\n" + json.dumps({"views": [view]}) + "\n```"
-            copies = documentation.check_case_evidence(page, {"example.rs": source})
-            documentation.check_case_copies(self.stage, copies)
-
-        for wrong in ("../../../index.html", "../assets/source/other.rs.txt"):
-            with self.assertRaisesRegex(RuntimeError, "Sn4: example.rs: link to"):
-                check(wrong)
-        check("../assets/source/example.rs.txt")
-        check("../assets/source/example.rs.txt", "Implementation (example.rs)")
-        with self.assertRaisesRegex(RuntimeError, "label must name the linked file"):
-            check("../assets/source/example.rs.txt", "Implementation (other.rs)")
-        with self.assertRaisesRegex(RuntimeError, "name a file cited by a solution"):
-            check("../assets/source/another/example.rs.txt", "Implementation (example.rs)")
+        node = {"id": "Sn4", "kind": "solution", "evidence": {"path": "example.rs", "sha256": "sha256:" + source["sha256"]}}
+        case = {"format": "critx.assurance-case/2", "nodes": [node]}
+        copies = documentation.check_case_evidence(case, {"example.rs": source})
+        documentation.check_case_copies(self.stage, copies)
         self.put("example.rs.txt", "different\n")
         with self.assertRaisesRegex(RuntimeError, "Sn4: example.rs: retain the cited bytes"):
-            check("../assets/source/example.rs.txt")
+            documentation.check_case_copies(self.stage, copies)
 
     def test_citation_refusal_stops_before_cargo_or_node(self):
         with patch.object(documentation, "retain_sources", return_value={}), \
                 patch.object(documentation, "check_case_evidence", side_effect=RuntimeError("stale citation")), \
                 patch.object(documentation.subprocess, "Popen", side_effect=AssertionError("unexpected command")) as command:
             with self.assertRaisesRegex(RuntimeError, "stale citation"):
-                documentation.build(self.root / "guide", profile="full", diagram_model_bundle=self.root / "bundle")
+                documentation.build(self.root / "guide", profile="full")
             command.assert_not_called()
 
     def test_invalid_assembly_evidence_is_refused_before_any_work(self):
@@ -489,7 +478,11 @@ regen convert --from xml --to xhtml --input page.xml --output document
 
     def test_all_actual_packages_have_reading_and_api_population(self):
         rows, packages, targets = documentation.pages()
-        self.assertEqual(len(packages), 11)
+        members = tomllib.loads((documentation.ROOT / "Cargo.toml").read_text())["workspace"]["members"]
+        self.assertCountEqual(packages, [
+            tomllib.loads((documentation.ROOT / member / "Cargo.toml").read_text())["package"]["name"]
+            for member in members if member != "tests/regen-allocation-tests"
+        ])
         self.assertEqual({row["title"] for row in rows if row["id"].startswith("crate-")}, set(packages))
         self.assertEqual(set(targets), set(packages))
         self.assertEqual(targets["regen-cli"], "regen")
@@ -1127,39 +1120,15 @@ regen convert --from xml --to xhtml --input page.xml --output document
         self.assertEqual(sum(stream.records for stream in streams), complete["counts"]["total"])
         self.assertEqual(sum(stream.bytes for stream in streams), sum(sizes.values()))
 
-    def test_guide_build_reuses_cargo_target_dir_when_configured(self):
-        fallback = self.root / "work" / "cargo"
-        shared = self.root / "shared-target"
-        self.assertEqual(documentation.guide_target_dir({}, fallback), fallback)
-        self.assertEqual(documentation.guide_target_dir({"CARGO_TARGET_DIR": "   "}, fallback), fallback)
-        self.assertEqual(documentation.guide_target_dir({"CARGO_TARGET_DIR": str(shared)}, fallback), shared)
-
-        class StopBeforeRun(RuntimeError):
-            pass
-
-        def capture_target_dir(env_override):
-            seen = []
-
-            def fake_run(command, **kwargs):
-                seen.append(command)
-                raise StopBeforeRun()
-
-            with patch.dict(os.environ, env_override, clear=False), \
-                    patch.object(documentation, "retain_sources", return_value={}), \
-                    patch.object(documentation, "check_case_evidence", return_value=[]), \
-                    patch.object(documentation.subprocess, "run", side_effect=fake_run):
-                if "CARGO_TARGET_DIR" not in env_override:
-                    os.environ.pop("CARGO_TARGET_DIR", None)
-                with redirect_stderr(io.StringIO()), self.assertRaises(StopBeforeRun):
-                    documentation.build(self.root / f"out-{len(env_override)}", profile="guide")
-            self.assertEqual(len(seen), 1)
-            command = seen[0]
-            return Path(command[command.index("--target-dir") + 1])
-
-        self.assertEqual(capture_target_dir({"CARGO_TARGET_DIR": str(shared)}), shared)
-        fallback_used = capture_target_dir({})
-        self.assertEqual(fallback_used.name, "cargo")
-        self.assertEqual(fallback_used.parent.parent, self.root)
+    def test_guide_binary_prefers_explicit_selection_over_environment_and_workspace(self):
+        binary = self.root / "debug" / ("regen.exe" if os.name == "nt" else "regen")
+        binary.parent.mkdir()
+        binary.touch()
+        env = {"CARGO_TARGET_DIR": str(self.root)}
+        self.assertEqual(documentation.guide_binary(None, env), str(binary))
+        env["REGEN_BIN"] = str(self.root / "published")
+        self.assertEqual(documentation.guide_binary(None, env), env["REGEN_BIN"])
+        self.assertEqual(documentation.guide_binary(binary, env), str(binary))
 
     def test_api_scope_admission_rejects_ambiguity_and_unscoped_upstream(self):
         for roots in [("api/", "api/"), ("api/", "api/nested/"), ("../api/",), ("/api/",), ("api",)]:

@@ -18,8 +18,9 @@ import run_fixture
 
 CONTRACTS = Path(__file__).resolve().parents[1] / 'crates/regen-core/contracts'
 FIXTURES = CONTRACTS / 'fixtures/run'
-SCHEMAS = {s['$id']: s for name in ('common', 'run-summary', 'run-evidence', 'run')
-           for s in [json.loads((CONTRACTS / f'{name}.schema.json').read_bytes())]}
+SCHEMAS_BY_NAME = {name: json.loads((CONTRACTS / f'{name}.schema.json').read_bytes())
+                   for name in ('common', 'common-v2', 'run-summary', 'run-evidence', 'run')}
+SCHEMAS = {schema['$id']: schema for schema in SCHEMAS_BY_NAME.values()}
 FORMAT_ROLES = {'output-inventory', 'dispositions', 'provenance', 'source-unit-table', 'output-unit-table'}
 UNIVERSES = ('source_bytes', 'lexical_trivia', 'syntax', 'typed_values', 'domain_obligations', 'program_branches')
 
@@ -137,7 +138,8 @@ def control(raw, name):
     doc = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_fields)
     if name != 'run-summary':
         need(compact(doc) == raw, 'noncanonical control')
-    schema(doc, SCHEMAS[f'urn:regen:{name}:1'])
+    # The current summary schema also admits the frozen version 1 record.
+    schema(doc, SCHEMAS_BY_NAME[name])
     if name == 'run-summary':
         for counts in doc['counts'].values():
             if counts != 'not_measured':

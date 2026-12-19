@@ -492,7 +492,13 @@ fn residue(
     budget: &mut crate::source::Budget<'_>,
 ) -> Result<Residue> {
     if depth > 64 {
-        return Err(Error::limit("needs exchange file nesting depth"));
+        return Err(crate::source::exceeded(
+            "depth",
+            "needs exchange file nesting depth",
+            depth,
+            64,
+            regen_core::Quantity::Levels,
+        ));
     }
     let span = stated.then(|| node.span.clone());
     let bytes = match &node.kind {
@@ -1175,7 +1181,13 @@ impl Out {
     /// `json.dumps(value, sort_keys=True)`: members by key, `", "` and `": "`.
     fn value(&mut self, value: &mut Tree, depth: u64) -> Result<()> {
         if depth > 128 {
-            return Err(Error::limit("needs exchange file nesting depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "needs exchange file nesting depth",
+                depth,
+                128,
+                regen_core::Quantity::Levels,
+            ));
         }
         match value {
             Tree::Null => self.raw(b"null"),

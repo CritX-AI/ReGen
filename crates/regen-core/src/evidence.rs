@@ -1003,6 +1003,8 @@ mod tests {
         );
         assert!(doc.pointer("/outputs/sha256").is_none());
         assert_eq!(Summary::operation(&original)?, "regen.render");
+        let grouped = Summary::with_lexical_grouping(&original, true)?;
+        assert_eq!(Summary::operation(&grouped)?, "regen.render");
         for (key, wrong) in [
             ("bytes", 1.into()),
             ("set_sha256", crate::sha256(b"").into()),

@@ -43,7 +43,7 @@ Keep the inputs and outputs of a file-writing command inside `--root`. Create th
 
 For `site` or `run` of a site or guide, `--evidence summary` or `--evidence complete` keeps records under `.regen/runs/OUTPUT/`, outside the delivery. The default is `none`. Use `--json` for the installed inventory. A report project accepts `--capacity` and `--limit`, but no evidence selection.
 
-`--capacity bounded` and `--capacity large` set limits on inputs, memory and generated output. Sites start bounded; guide projects, `documentation`, `docs-dev` and `editor-session` start large. For a size refusal, see [Tuning size limits](workload-size.md).
+`--capacity bounded` and `--capacity large` set limits on inputs, memory and generated output. Sites start bounded; guide projects, `documentation`, `docs-dev` and `editor-session` start large. For a size refusal, see [Tuning size limits](agents/workload-size.md).
 
 `changed_source` means the named file changed while ReGen was reading it, so ReGen cannot use that read for the record. Wait until the editor, generator or build writing that file has finished, then run again.
 
@@ -56,15 +56,15 @@ regen convert --from json --to toml --input input.json --output out
 regen normalize --format json --input input.json --output tidy
 ```
 
-The default build converts `json`, `yaml` and `toml` in either direction, and `jsonl` to and from a JSON array. It also reads `commonmark`, `yaml-frontmatter` and `toml-frontmatter`. See [Convert between formats](convert.md) for the full matrix.
+The default build converts `json`, `yaml`, `toml`, `jsonl`, `csv`, `commonmark`, `html`, `xml`, `xhtml`, `sql-pg`, `sql-sqlite`, `reqif`, `rst-needs`, `needs-json`, `sysml`, and `sysml-json`, and normalizes `yaml-frontmatter` and `toml-frontmatter`. See [Convert between formats](convert.md) for the complete matrix.
 
-For [Markdown with front matter](convert.md#markdown-with-front-matter), select the header syntax explicitly. These profiles normalize the whole file. For [HTML and XHTML](convert.md#convert-markup-through-xhtml), enable `html-convert` and `xhtml` and convert between a body fragment and a document.
+For [Markdown with front matter](convert.md#markdown-with-front-matter), select the header syntax explicitly; both profiles normalize the whole file. For [HTML and XHTML](convert.md#convert-markup-through-xhtml), convert between a body fragment and an XHTML document directly.
 
 Use `--via auto` for an advertised [chain](convert.md#convert-through-an-intermediate-format) or `--via json` for a JSON intermediate. Omit `--via` for direct conversion. `normalize` needs a writer for that same profile. A missing direct route returns `conversion_profile`. A value the target format lacks stops the conversion and names the value: JSON `null` to TOML (`json_toml_null`), a TOML date to JSON (`toml_json_datetime`).
 
 ### SQL representations
 
-With `sql`, convert `sql-pg` and `sql-sqlite` dumps into each other or to and from JSON. `--strict` refuses omitted statements or clauses. Use `--conversion` to select the representation:
+The default build converts `sql-pg` and `sql-sqlite` dumps into each other or to and from JSON (`sql` feature). Add `--strict` to refuse omitted statements or clauses, and use `--conversion` to select the representation:
 
 - Typed JSON: `sql-to-json-typed` and `json-typed-to-sql` are the defaults.
 - Plain rows: `sql-to-json-rows`. Export the table mapping with `sql-to-toml-mapping`; use `json-rows-to-sql` with `--mapping tables.toml` to go back.
@@ -94,12 +94,12 @@ regen roundtrip --from json --via toml --input input.json --output trip
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `--from FORMAT --via FORMAT` | JSON via TOML, YAML or JSON Lines; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON. With `csv` enabled, ReGen also checks CSV via JSON Lines and JSON Lines via CSV. Requirements profiles can also use a conversion each way. | Required |
-| `--relation FORMAT-values` | Same source values, order and number spelling | The default is the source relation: `json-values`, `yaml-values`, `toml-values`, `jsonl-values` or `csv-values`. |
+| `--from FORMAT --via FORMAT` | A format pair with conversions in both directions plus, outside requirements profiles, a forward adapter declaring the reverse mode as its inverse: JSON via TOML, YAML, JSON Lines, or XML; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON or CSV; CSV via JSON Lines; CommonMark via HTML or HTML via XHTML (`document-values`); XML via JSON or XHTML; XHTML via XML; and requirements profiles with conversions in both directions. Pairs without a declared inverse (such as TOML via JSON, HTML via CommonMark, or XHTML via HTML) exit 3 with `roundtrip_profile`. | Required |
+| `--relation FORMAT-values` | Same source values, order and number spelling | `document-values` for CommonMark and HTML; otherwise the source relation (`json-values`, `yaml-values`, `toml-values`, `jsonl-values`, `csv-values`, `xml-values`, `xhtml-values`, or the requirements profile's `-values`). |
 | `--relation bytes` | Identical file | |
 | `--preformat native` | Write the input in the writer's spelling first and compare against that | Off |
 
-A match prints `Roundtrip RELATION: pass.` and exits 0. A mismatch reports `roundtrip_relation_failed`, writes nothing and exits 2. See [Check round trip, coverage and reversibility](verify.md).
+A match prints `Roundtrip RELATION: pass.` and exits 0. A mismatch reports `roundtrip_relation_failed`, writes nothing and exits 2. Packed `.reqifz` inputs exit 3 with `chain_packed`; use direct conversion to keep attachments or supply an unpacked `.reqif` file for `roundtrip`. See [Check round trip, coverage and reversibility](verify.md).
 
 ## Read and reshape JSON
 
@@ -229,7 +229,7 @@ regen diagram --input orders.json --output orders
 | --- | --- |
 | `--from regen\|mermaid\|plantuml` | Read a native JSON diagram (default) or the [portable diagram subset](diagrams.md#exchange-diagrams) |
 | `--to html\|tikz\|cetz` | Write one offline page (default), or figure source and a preview document per view |
-| `--to svg\|png` | Write one static vector image or bitmap per view. PNG requires `diagram-png`. |
+| `--to svg\|png` | Write one static vector image or bitmap per view (both included in the default build) |
 | `--projection topology` | Export connectivity from a native view to Mermaid or PlantUML. Check `diagram-exchange.json` for renamed IDs and omitted details. |
 | `--to regen\|mermaid\|plantuml` | Write a complete diagram (`diagram-data.json`) or one view (`diagram.mmd` or `diagram.puml`) |
 | `--view ID` | Open HTML on this view or export just this view; omit for `--to regen` |
@@ -244,8 +244,8 @@ ReGen replaces the entire output directory on the next export. Export to a dedic
 | 0 | Completed successfully |
 | 2 | Invalid input or usage |
 | 3 | Unsupported in this build or for these formats |
-| 4 | A needed file was not declared |
-| 5 | A size or count limit was exceeded; see [Tuning size limits](workload-size.md) |
+| 4 | A needed file was not declared, or a measured case set had missing cases, failures, or unsatisfied expectations |
+| 5 | A size or count limit was exceeded; see [Tuning size limits](agents/workload-size.md) |
 | 6 | Cancelled |
 | 7 | A host or provider failure |
 | 8 | The output directory is in an old or uncertain state |
@@ -258,9 +258,9 @@ Install with `cargo install --locked regen-cli`, or build from a checkout with `
 
 | You need | Build with |
 | --- | --- |
-| CLI examples on this page, except where a feature is named | Default features |
-| `regen graph`, a viewer for supplied lineage graphs | `--features graph` |
-| Smallest binary, JSON only | `--no-default-features`. Add `--features markdown` for CommonMark, or `--features frontmatter` for all three Markdown formats. |
+| Every CLI command, format profile, diagram target, graph viewer, and site or guide builder on this page | Default features |
+| Local executable adapters (`executable-identity`, `executable-build`, `executable-assure`, `catalog`) | `--features executable` |
+| Smallest binary, JSON only | `--no-default-features`; add individual features such as `--features toml` or `--features frontmatter` as needed |
 
 A command that is not in your build says so and names the feature. See [Feature sets: choose a build](features.md) to compare builds.
 
@@ -331,7 +331,7 @@ Check `operations` for the command, MCP tool and required feature, `conversions`
         {"id":"docs","label":"regen-documentation","technical":"sites, reports, guides","group":"s","description":"Build sites, reports and Markdown guides. Pair a preview with the browser and editor extensions."},
         {"id":"adapter","label":"regen-adapter-engineering","technical":"providers, adapters","group":"s","description":"Implement or review a provider or adapter and measure it on a frozen set."},
         {"id":"verify","label":"regen-transformation-verification","technical":"round trip, coverage","group":"s","description":"Check a transformation, coverage, loss or round trip against independent expectations."},
-        {"id":"diagrams","label":"regen-diagrams","technical":"diagram, gsn, Studio","group":"s","description":"Draw native diagrams, exchange Mermaid and PlantUML subsets, trace linked assurance cases and use Diagram Studio."}
+        {"id":"diagrams","label":"regen-diagrams","technical":"diagram, gsn","group":"s","description":"Draw native diagrams, exchange Mermaid and PlantUML subsets, and trace linked assurance cases."}
       ],
       "edges": [
         {"id":"conv-adapter","from":"conv","to":"adapter","label":"NEW FORMAT"},

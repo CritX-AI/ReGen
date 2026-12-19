@@ -459,7 +459,13 @@ struct Builder<'v, 'c> {
 /// A text of the residue back as text nodes.
 fn text_of(codes: &Codes, values: &[Residue], depth: u64) -> Result<Text> {
     if depth > xml::MAX_DEPTH {
-        return Err(Error::limit("XHTML depth"));
+        return Err(crate::source::exceeded(
+            "depth",
+            "XHTML depth",
+            depth,
+            xml::MAX_DEPTH,
+            regen_core::Quantity::Levels,
+        ));
     }
     values
         .iter()
@@ -1476,7 +1482,13 @@ impl<'v, 'c> Builder<'v, 'c> {
         depth: u64,
     ) -> Result<Vec<Hierarchy<'v>>> {
         if depth > xml::MAX_DEPTH {
-            return Err(Error::limit("ReqIF hierarchy depth"));
+            return Err(crate::source::exceeded(
+                "depth",
+                "ReqIF hierarchy depth",
+                depth,
+                xml::MAX_DEPTH,
+                regen_core::Quantity::Levels,
+            ));
         }
         let mut hierarchy = Vec::new();
         for node in nodes {
@@ -1633,15 +1645,21 @@ impl<'v, 'c> Builder<'v, 'c> {
         }
         Ok(groups)
     }
-    /// A reference that may leave the document names, where it stays inside, an element of the kind expected.
-    fn global(&self, reference: &Spanned<String>, expected: Target) -> Result<()> {
-        match self.identifiers.get(reference.value.as_str()) {
-            Some(found) if *found != expected => Err(self.codes.reference(
-                format!("{} names an element of another kind", reference.value),
-                &reference.span,
-            )),
-            _ => Ok(()),
+    fn endpoint(&self, reference: &Spanned<String>, expected: Target) -> Result<()> {
+        let kind = if expected == Target::Object {
+            "SPEC-OBJECT-REF"
+        } else {
+            "SPECIFICATION-REF"
+        };
+        if self.identifiers.get(reference.value.as_str()) == Some(&expected)
+            || self.missing(&reference.value, kind)
+        {
+            return Ok(());
         }
+        Err(self.codes.reference(
+            format!("{} is not a declared or unresolved {kind}", reference.value),
+            &reference.span,
+        ))
     }
 }
 
@@ -2073,8 +2091,12 @@ pub(crate) fn document(
         }
     }
     for relation in &relations {
-        builder.global(relation.source, Target::Object)?;
-        builder.global(relation.target, Target::Object)?;
+        builder.endpoint(relation.source, Target::Object)?;
+        builder.endpoint(relation.target, Target::Object)?;
+    }
+    for group in &groups {
+        builder.endpoint(group.source, Target::Specification)?;
+        builder.endpoint(group.target, Target::Specification)?;
     }
     // The references inside units name an element of the document or an unresolved identifier; each unresolved one is
     // named, and names no element of the document.
@@ -2118,10 +2140,6 @@ pub(crate) fn document(
                 .flat_map(|specification| &specification.values),
         )
         .any(|written| matches!(written.body, Body::Unit(_)));
-    for group in &groups {
-        builder.global(group.source, Target::Specification)?;
-        builder.global(group.target, Target::Specification)?;
-    }
     let mut extensions = Vec::new();
     for unit in root.list("tool-extensions")? {
         check_cancel(cancel)?;
@@ -2491,7 +2509,8 @@ pub(crate) fn document(
     Ok(written)
 }
 /// The local reference elements that name no datatype and no definition (those are of each kind).
-const LOCAL_REFS: [&str; 7] = [
+const LOCAL_REFS: [&str; 8] = [
+    "SPECIFICATION-REF",
     "SPEC-OBJECT-TYPE-REF",
     "SPEC-RELATION-TYPE-REF",
     "SPECIFICATION-TYPE-REF",

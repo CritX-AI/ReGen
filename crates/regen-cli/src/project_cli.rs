@@ -2,6 +2,8 @@
 //! Closed launch controls; all work stays in the native render/build/install APIs.
 use super::*;
 mod rendering;
+#[cfg(all(feature = "site", feature = "diagram"))]
+mod steps;
 use regen_core::{BindingStorage, OutputSink, SinkError};
 pub(crate) use rendering::*;
 use serde_json::{Value, json};
@@ -432,6 +434,7 @@ fn launch(args: &Args, limits: &Limits) -> Result<Launch> {
             "libraries",
             "shell",
             "limits",
+            "steps",
         ];
         for field in node.object()? {
             if !allowed.contains(&field.key.as_ref()) {
@@ -621,6 +624,28 @@ fn launch(args: &Args, limits: &Limits) -> Result<Launch> {
             return Err(Error::invalid("usage", "--verify applies to a site build"));
         }
         values.insert("--verify".into(), "true".into());
+    }
+    if let Some(plan) = node.get("steps")
+        && !plan.array()?.is_empty()
+    {
+        if args.command != "run" || kind == "document" {
+            return Err(Error::invalid(
+                "project_steps",
+                "use steps with regen run for a site or guide",
+            ));
+        }
+        #[cfg(not(all(feature = "site", feature = "diagram")))]
+        return Err(Error::missing("project steps require site and diagram"));
+        #[cfg(all(feature = "site", feature = "diagram"))]
+        {
+            rendering.staged = steps::stage(
+                &root,
+                Path::new(root_path),
+                node.field("output")?.string()?,
+                plan.array()?,
+                limits,
+            )?;
+        }
     }
     let native = Args {
         rendering,

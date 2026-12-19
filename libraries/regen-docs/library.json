@@ -1,0 +1,138 @@
+{
+  "format": "regen.component-library/1",
+  "id": "regen-docs",
+  "version": "2.1.1",
+  "license": "Apache-2.0 AND OFL-1.1 AND LicenseRef-CritX-Artwork",
+  "notices": [
+    "newbrand/NOTICE.txt",
+    "font-notices.txt"
+  ],
+  "shell": {
+    "page_template": "reader/page.html",
+    "default_components": [
+      "reader"
+    ]
+  },
+  "components": {
+    "terminess": {
+      "stylesheets": ["regen-fonts.css"],
+      "assets": [
+        {
+          "source": "fonts/terminess-OFL.txt",
+          "destination": "fonts/terminess-OFL.txt"
+        },
+        {
+          "source": "fonts/terminess-nerd-font-mono-regular.woff2",
+          "destination": "fonts/terminess-nerd-font-mono-regular.woff2"
+        },
+        {
+          "source": "fonts/terminess-provenance.json",
+          "destination": "fonts/terminess-provenance.json"
+        }
+      ]
+    },
+    "diagram-cobalt-oxide": {
+      "requires": ["terminess"],
+      "stylesheets": ["diagram-cobalt-oxide.css"]
+    },
+    "reader": {
+      "requires": ["terminess"],
+      "templates": {
+        "page.html": "templates/page.html",
+        "skill.html": "templates/skill.html",
+        "landing.html": "templates/landing.html"
+      },
+      "stylesheets": [
+        "site.css",
+        "newbrand/brand-tokens.css",
+        "docs.css",
+        "regen-syntax.css",
+        "diagram-cobalt-oxide.css"
+      ],
+      "scripts": [
+        {
+          "path": "presentation.js",
+          "kind": "defer"
+        }
+      ],
+      "assets": [
+        {
+          "source": "brand/regen-v3-compact-light.svg",
+          "destination": "brand/regen-v3-compact-light.svg"
+        },
+        {
+          "source": "brand/regen-v3-compact.svg",
+          "destination": "brand/regen-v3-compact.svg"
+        },
+        {
+          "source": "brand/regen-v3-logo-light.svg",
+          "destination": "brand/regen-v3-logo-light.svg"
+        },
+        {
+          "source": "brand/regen-v3-logo.svg",
+          "destination": "brand/regen-v3-logo.svg"
+        },
+        {
+          "source": "brand/regen-v3-mono.svg",
+          "destination": "brand/regen-v3-mono.svg"
+        },
+        {
+          "source": "brand/regen-v3-rendezvous-light.svg",
+          "destination": "brand/regen-v3-rendezvous-light.svg"
+        },
+        {
+          "source": "brand/regen-v3-rendezvous.svg",
+          "destination": "brand/regen-v3-rendezvous.svg"
+        },
+        {
+          "source": "font-notices.txt",
+          "destination": "font-notices.txt"
+        },
+        {
+          "source": "newbrand/NOTICE.txt",
+          "destination": "newbrand/NOTICE.txt"
+        },
+        {
+          "source": "newbrand/favicon.ico",
+          "destination": "newbrand/favicon.ico"
+        },
+        {
+          "source": "newbrand/fonts/companion-provenance.json",
+          "destination": "newbrand/fonts/companion-provenance.json"
+        },
+        {
+          "source": "newbrand/fonts/ibm-plex-sans-OFL.txt",
+          "destination": "newbrand/fonts/ibm-plex-sans-OFL.txt"
+        },
+        {
+          "source": "newbrand/fonts/ibm-plex-sans-normal-variable.woff2",
+          "destination": "newbrand/fonts/ibm-plex-sans-normal-variable.woff2"
+        },
+        {
+          "source": "newbrand/r1-paper.svg",
+          "destination": "newbrand/r1-paper.svg"
+        },
+        {
+          "source": "newbrand/r1-tile.svg",
+          "destination": "newbrand/r1-tile.svg"
+        },
+        {
+          "source": "newbrand/r1.svg",
+          "destination": "newbrand/r1.svg"
+        },
+        {
+          "source": "newbrand/social-preview.png",
+          "destination": "newbrand/social-preview.png"
+        },
+        {
+          "source": "newbrand/touch.png",
+          "destination": "newbrand/touch.png"
+        },
+        {
+          "source": "transformation-field.webp",
+          "destination": "transformation-field.webp"
+        }
+      ]
+    }
+  }
+}

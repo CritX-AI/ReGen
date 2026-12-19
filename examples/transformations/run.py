@@ -12,7 +12,6 @@ import sys
 import tempfile
 
 from inputs.requirements.projects import showcase
-import measurements
 
 LIBRARY = Path(__file__).resolve().parent
 EXAMPLES = LIBRARY.parent
@@ -230,8 +229,6 @@ def main():
     print(f"Scratch (retained on success and failure): {workspace}", flush=True)
     for name in ("inputs", "configs"):
         shutil.copytree(LIBRARY / name, workspace / name)
-    verified = measurements.verify(LIBRARY, binary)
-    measurements.verify_publications(LIBRARY, verified)
     for name in ("baseline", "document", "site"):
         shutil.copytree(EXAMPLES / name, workspace / "examples" / name)
     if graph_input is not None:
