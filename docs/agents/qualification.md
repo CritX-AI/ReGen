@@ -58,6 +58,28 @@ The release workflow checks the full CLI from each platform archive, the Linux i
 
 A demonstrated integrity, authorization, recovery or incorrect-output defect on an advertised path blocks release of that revision. Address it before lint or formatting debt. For safety or security claims, the owner also supplies the hazard or threat model and acceptance relation. A release confers no certification, establishes no whole-domain result and cannot make a correlated oracle independent.
 
+## Lean agreement
+
+Use the pinned `leanprover/lean4:v4.33.0` toolchain with `lake`, `lean` and `leanchecker` available. From the repository root:
+
+```sh
+cargo build --locked --release -p regen-cli --features workload
+python3 -B proofs/lean/check.py --regen target/release/regen
+```
+
+The 45 assessment modules in `proofs/lean/assessment` retain the bytes supplied in CritX Assessment NJ–26–06 (December 23, 2026), under Apache-2.0. Their manifest is `assessment.sha256`. The original standalone suite inventory digest is `e618fcf1b7d323d7e4217b844d55bb240fdbf818d605dd8f4430536cc644f090`. Historical examples include observations of incorrect results in 2.1.1. They are not results for this build.
+
+`Release22.lean` joins the two canonical document comparisons to the source expression and threshold, proves uniqueness of the forward bytes and separates directed projection from stack eligibility. The launch theorem covers a typed model. Its Quadlet text result requires the framing predicate. The stack argument derives mandatory obligations from present features, independent of the requested subset. The model never authorizes an operational deployment.
+
+`Observe.lean` emits predictions before the driver starts the CLI. The driver checks the source inventory, rebuilds and replays the modules, checks the new theorems for extra axioms and compares the executable’s outputs with the predictions.
+
+- For each of 778 exact integral results, render JSON operands and literals. Compare all six decisions at the result and each adjacent representable integer. Fractional division lies outside this predicate.
+- For 48 ordered documents, compare the TOML, compact JSON and recovered TOML bytes. Lean emits the compact bytes from tokens without parsing the numbers a second time. This covers the restricted ASCII language, not general TOML.
+- For one public workload, compare all six directed launch products and receipts, then alter each product and require a blocked result. In a separate stack, request only the image. Both routes must still report the eight demands that Lean derives from the inventory. Neither may offer a candidate.
+- For the [startup plan](../orchestration.md), compare the proposed waves and obligations with `Rollout.propose` and check seven observation bags against `Rollout.review`. Both orders of the two positive rows must pass. Omissions, duplication, a stale generation, a shifted boundary and negative observations must fail.
+
+These finite checks depend on the driver, toolchains and supplied executable. They do not prove Rust refinement or platform equivalence.
+
 ## Deferred qualification
 
 Keep the original architecture and case inventories as the comparison baseline, including the full denominators, failures and unrun cells. Deferral changes scheduling and advertised scope. It never turns `not_run` into `pass` or removes a failed row from an existing report.
@@ -233,14 +255,14 @@ Use generated scenes to distinguish the controls available for a full trace, a s
     node crates/regen-render/tests/coverage.browser.run.mjs TRACED_URL [SAMPLED_URL] [METRICS_ONLY_URL]
     ```
 
-    `TRACED_URL` is a generated page whose showcase names an element trace, such as the guide landing page. The other pages come from a sampled trace and from metrics alone (`regen measure --trace --max-elements N --explore` and `regen measure --explore`). The checks exercise keyboard paths, toggles, filters, group expansion, focus return, labels for sampled traces and the reduced controls for metrics-only scenes. Earlier observation with Node 22 on a live landing page and two `regen measure` pages: `coverageExplorer: ok`, `sampledTrace: ok`, `metricsOnly: ok`, exit 0.
+    `TRACED_URL` is a generated page whose showcase names an element trace, such as `guide/trace/index.html`. The other pages come from a sampled trace and from metrics alone (`regen measure --trace --max-elements N --explore` and `regen measure --explore`). The checks exercise keyboard paths, toggles, filters, group expansion, focus return, labels for sampled traces and the reduced controls for metrics-only scenes. Earlier observation with Node 22 on a live landing page and two `regen measure` pages: `coverageExplorer: ok`, `sampledTrace: ok`, `metricsOnly: ok`, exit 0.
   - Viewport, diagrams and showcase: the embedded guard runs `openingViewReadable`, `inspectorFloats`, `bookLayersInPlace`, `showcaseBandAndRows` and `showcaseLevelsInPlace` from `viewport.browser.mjs`, and checks that a text-only exploration in a closed host measures its pane when revealed. Its other cases (`retainedFocusCamera`, `relationshipKeyboardReturn`, `showcaseSelectionReload` and others) are available for a parent that supplies the required generated diagrams, scene or page handle and records what ran.
 
 ### Documentation producer
 
 Generate the native guide. The adapter renders every selected page, reconciles source downloads and the archive, and checks local HTML, SVG and CSS links, fragments and resource boundaries before exposing the output. See [Documentation producer](documentation.md) for inventories, prerequisites and ceilings.
 
-Before assembling a release guide, build the default CLI (which includes ReqIF, RST, SysML, CSV, and XML in 2.1.1), record the seven project figures and `document-engine`, check the committed agent index, and assemble the guide:
+Before assembling a release guide, build the default CLI, record the seven project figures plus `document-engine` and `deployment-review`, check the committed agent index, and assemble the guide:
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/target"
@@ -335,7 +357,7 @@ Use this table to identify where a check runs. For a manual activity, retain the
 | Native portable | Native archive installation | Build, unpack and install the full CLI at the same commit on Linux x86_64, Windows 11 x64 and macOS on Apple silicon. Hosted Windows Server does not establish a Windows 11 result. |
 | Native extended | Native suite checks: First-use examples, `regen-node`, `regen-python`; `regen-embedded` on Linux | Each platform checks guide sources, release contracts and Node components before building the Rust profiles. The Python product tests run after the default CLI build. A separate Linux job checks the guide, extensions and browsers in parallel with the native profiles. Chromium covers native full-screen double clicks and timed double taps. Firefox covers the full-window layer. CI warns about skipped cases and names any missing Chromium-only scenario. For release use results from the exact release commit. |
 | Kani | Not applicable | No Kani harness ships in this workspace. No bounded-proof result is claimed. |
-| Lean build and Lean–Rust agreement | Not applicable | No Lean model or corresponding model-to-Rust agreement set ships in ReGen. |
+| Lean build and Lean–Rust agreement | [2.2 correspondence check](#lean-agreement) | Build with Lean 4.33.0, replay the model and compare the selected executable's actual outputs with the model's finite test population. |
 | Fuzzing | By hand before a release; no workflow runs it. | On Linux x86_64, run the [parser campaign](#run-the-parser-campaign) for 3,600 seconds per target. An interrupted or short run does not meet the default budget. |
 | Editor and browser extensions | Native suite checks on Linux | Build the shared WebAssembly reader, VSIX, Chromium ZIP and unsigned Firefox ZIP. Exercise the reader and pairing with the packaged editor. Compare the Firefox ZIP with the submitted digest. Linux sealing also checks the signed XPI. |
 | GSN completeness | Native suite checks: Build and check the self-hosted guide | The guide build checks the structure of [ReGen’s own case](../qualification.md#read-the-assurance-case) and compares each solution’s citation with the SHA-256 of the file at that path in the source archive. A missing file or a different digest stops the build. A match does not establish the claim. See [the scope of the assurance case](assurance.md#scope-of-the-assurance-case). |

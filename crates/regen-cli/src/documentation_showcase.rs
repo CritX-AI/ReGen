@@ -9,15 +9,21 @@ use regen_formats::measure::{
 };
 use regen_render::template_measure;
 
+#[path = "documentation_deployment.rs"]
+mod deployment;
+#[path = "documentation_launch.rs"]
+mod launch;
+#[path = "documentation_requirements.rs"]
+mod requirements;
+
 pub(super) struct Case {
     pub model: Value,
     // External payloads move into the ordinary native asset closure once.
     captures: BTreeMap<String, Vec<u8>>,
 }
-// Published 2.1.0 also reads these kept examples. Keep their producer
-// identity intact and check all captured input and model digests below.
+// Keep the original producer identity of the checked-in 2.1 examples.
 fn supported_record(version: &Value) -> bool {
-    version == "2.1.0" || version == env!("CARGO_PKG_VERSION")
+    matches!(version.as_str(), Some("2.1.0" | "2.1.1")) || version == env!("CARGO_PKG_VERSION")
 }
 
 const PROJECT_RECORD: &str = "examples/documentation/showcase/projects.json";
@@ -184,7 +190,10 @@ impl Case {
                     "txt"
                 }
             );
-            if artifact["role"] == "trace" || artifact["id"] == "shared-schemas" {
+            if artifact["role"] == "trace"
+                || artifact["id"] == "shared-schemas"
+                || artifact["id"] == "element-trace"
+            {
                 let id = artifact["id"]
                     .as_str()
                     .ok_or_else(|| Error::missing("native showcase id"))?
@@ -664,51 +673,74 @@ pub(super) fn produce(
         "markdown-round-trip" => project("transformations/showcases/html"),
         "mapped-findings" => project("report-mapping"),
         "specification-import" => project("specification"),
-        "document-engine" => Case::recorded(root, limits),
+        "document-engine" => DOCUMENT.recorded(root, limits),
+        "deployment-review" => DEPLOYMENT.recorded(root, limits),
         _ => Err(Error::invalid("docs_showcase", "unknown closed producer")),
     }
 }
 
-/// Where the document-engine case is kept, beside the inputs it measured.
-pub(super) const CASE_RECORD: &str = "examples/documentation/showcase/document-engine.json";
-/// Where its captured records are kept, one file each, bound by digest in the case.
-pub(super) const CASE_CAPTURES: &str = "examples/documentation/showcase/document-engine";
+/// All paths and producers are fixed by the checkout, never supplied by a guide fence.
+pub(super) struct Native {
+    pub(super) name: &'static str,
+    pub(super) path: &'static str,
+    pub(super) captures: &'static str,
+    pub(super) inputs: &'static [&'static str],
+    measure: fn(&Limits, &mut Reader<'_>) -> Result<Case>,
+}
+type Reader<'a> = dyn FnMut(&str) -> Result<Vec<u8>> + 'a;
+
+pub(super) const DOCUMENT: Native = Native {
+    name: "document-engine",
+    path: "examples/documentation/showcase/document-engine.json",
+    captures: "examples/documentation/showcase/document-engine",
+    inputs: &CASE_INPUTS,
+    measure: |limits, read| measure_inputs(limits, read),
+};
+pub(super) const DEPLOYMENT: Native = Native {
+    name: "deployment-review",
+    path: "examples/documentation/showcase/deployment-review.json",
+    captures: "examples/documentation/showcase/deployment-review",
+    inputs: &deployment::INPUTS,
+    measure: deployment::measure,
+};
 /// Format of the kept case.
 const CASE_FORMAT: &str = "regen.documentation-showcase-case/1";
 /// The example's input documents, bound by digest in its record, as the other
 /// kept cases bind theirs. The code that measures them is bound by the version.
-pub(super) const CASE_INPUTS: [&str; 5] = [
+const CASE_INPUTS: [&str; 8] = [
     "examples/documentation/showcase/deployment.json",
     "examples/documentation/showcase/report.html",
     "examples/documentation/showcase/summary.html",
     "examples/documentation/showcase/render-policy.json",
     "examples/transformations/inputs/null.json",
+    launch::INPUTS[0],
+    launch::INPUTS[1],
+    launch::INPUTS[2],
 ];
 /// A kept case and its captured records, as the record job writes them.
 pub(super) type Kept = (Vec<u8>, Vec<(String, Vec<u8>)>);
 /// The command that measures the case again.
 const CASE_JOB: &str = "regen documentation --record-showcase SOURCE_ROOT";
 
-impl Case {
-    /// The kept document-engine case: refused by name when it is missing, was
-    /// measured by another ReGen version, or any file it read has changed since.
-    fn recorded(root: &InputRoot<'_>, limits: &Limits) -> Result<Self> {
+impl Native {
+    fn recorded(&self, root: &InputRoot<'_>, limits: &Limits) -> Result<Case> {
         let stale = |why: String| {
             Error::invalid(
                 "docs_showcase",
                 format!(
-                    "the document-engine showcase {CASE_RECORD} {why}; measure it again with `{CASE_JOB}`"
+                    "the {} showcase {} {why}; measure it again with `{CASE_JOB}`",
+                    self.name, self.path
                 ),
             )
         };
         let bytes = root
-            .capture(CASE_RECORD, Ceilings::of(limits).attachment)
+            .capture(self.path, Ceilings::of(limits).attachment)
             .map_err(|error| stale(format!("cannot be read ({error})")))?;
         regen_formats::json::Document::parse(&bytes, limits)?;
         let record: Value = serde_json::from_slice(&bytes)
             .map_err(|e| stale(format!("is not a case record ({e})")))?;
         let field = |name: &str| record.get(name).unwrap_or(&Value::Null);
-        if field("format") != CASE_FORMAT || field("producer") != "document-engine" {
+        if field("format") != CASE_FORMAT || field("producer") != self.name {
             return Err(stale(format!("is not a {CASE_FORMAT} record")));
         }
         if !supported_record(field("regen_version")) {
@@ -721,15 +753,15 @@ impl Case {
         let inputs = field("inputs")
             .as_array()
             .ok_or_else(|| stale("names no inputs".into()))?;
-        if inputs.len() != CASE_INPUTS.len()
+        if inputs.len() != self.inputs.len()
             || inputs
                 .iter()
-                .zip(CASE_INPUTS)
+                .zip(self.inputs.iter().copied())
                 .any(|(row, path)| row.get("path").is_none_or(|p| p != path))
         {
             return Err(stale(format!(
                 "does not bind exactly {}",
-                CASE_INPUTS.join(", ")
+                self.inputs.join(", ")
             )));
         }
         for row in inputs {
@@ -750,7 +782,7 @@ impl Case {
             .as_object()
             .ok_or_else(|| stale("has no captures".into()))?
         {
-            let path = format!("{CASE_CAPTURES}/{id}.txt");
+            let path = format!("{}/{id}.txt", self.captures);
             if !regen_core::valid_id(id) || row.get("path").is_none_or(|p| p != path.as_str()) {
                 return Err(stale(format!("names an unexpected capture {id}")));
             }
@@ -768,45 +800,50 @@ impl Case {
         if !model.is_object() {
             return Err(stale("has no showcase".into()));
         }
-        Ok(Self { model, captures })
+        Ok(Case { model, captures })
     }
-}
 
-/// Measure the document-engine case and encode it as its kept record, with
-/// the digest of every file it read. The explicit job that keeps the guide's
-/// figures as inputs; a guide build only reads the record.
-pub(super) fn record(root: &InputRoot<'_>, limits: &Limits) -> Result<Kept> {
-    let mut inputs = Vec::with_capacity(CASE_INPUTS.len());
-    let case = measure_inputs(limits, |path| {
-        let bytes = root
-            .capture(path, Ceilings::of(limits).attachment)
-            .map_err(|error| {
-                Error::new(
-                    error.disposition,
-                    error.code,
-                    format!(
-                        "document-engine: {path}: {error}; restore the input and run `{CASE_JOB}`"
-                    ),
-                )
-            })?;
-        inputs.push(json!({"path":path,"bytes":bytes.len(),"sha256":sha256(&bytes)}));
-        Ok(bytes)
-    })?;
-    let mut files = Vec::new();
-    let mut captures = serde_json::Map::new();
-    for (id, bytes) in case.captures {
-        let path = format!("{CASE_CAPTURES}/{id}.txt");
-        captures.insert(
-            id,
-            json!({"path":path,"bytes":bytes.len(),"sha256":sha256(&bytes)}),
-        );
-        files.push((path, bytes));
-    }
-    let mut bytes = serde_json::to_vec(&json!({"format":CASE_FORMAT,"producer":"document-engine",
+    /// The explicit record job measures the case. A guide build only reads it.
+    pub(super) fn record(&self, root: &InputRoot<'_>, limits: &Limits) -> Result<Kept> {
+        let mut inputs = Vec::with_capacity(self.inputs.len());
+        let case = (self.measure)(limits, &mut |path| {
+            if self.inputs.get(inputs.len()) != Some(&path) {
+                return Err(Error::invalid("docs_showcase", "unexpected showcase input"));
+            }
+            let bytes = root
+                .capture(path, Ceilings::of(limits).attachment)
+                .map_err(|error| {
+                    Error::new(
+                        error.disposition,
+                        error.code,
+                        format!(
+                            "{}: {path}: {error}; restore the input and run `{CASE_JOB}`",
+                            self.name
+                        ),
+                    )
+                })?;
+            inputs.push(json!({"path":path,"bytes":bytes.len(),"sha256":sha256(&bytes)}));
+            Ok(bytes)
+        })?;
+        if inputs.len() != self.inputs.len() {
+            return Err(Error::missing("declared showcase input"));
+        }
+        let mut files = Vec::new();
+        let mut captures = serde_json::Map::new();
+        for (id, bytes) in case.captures {
+            let path = format!("{}/{id}.txt", self.captures);
+            captures.insert(
+                id,
+                json!({"path":path,"bytes":bytes.len(),"sha256":sha256(&bytes)}),
+            );
+            files.push((path, bytes));
+        }
+        let mut bytes = serde_json::to_vec(&json!({"format":CASE_FORMAT,"producer":self.name,
         "regen_version":env!("CARGO_PKG_VERSION"),"inputs":inputs,"captures":captures,"model":case.model}))
     .map_err(|e| Error::invalid("docs_showcase", e.to_string()))?;
-    bytes.push(b'\n');
-    Ok((bytes, files))
+        bytes.push(b'\n');
+        Ok((bytes, files))
+    }
 }
 
 /// The document-engine case as the producer computes it from its inputs.
@@ -818,7 +855,7 @@ pub(super) fn measure_case(root: &InputRoot<'_>, limits: &Limits) -> Result<Case
 }
 
 fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>) -> Result<Case> {
-    let [source, template, summary, policy, rejected] = CASE_INPUTS;
+    let [source, template, summary, policy, rejected, ..] = CASE_INPUTS;
     let source = read(source)?;
     let template = read(template)?;
     let summary = read(summary)?;
@@ -1644,8 +1681,8 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
         trace::DEFAULT_MAX_ELEMENTS,
         trace::DEFAULT_PER_STRATUM,
     )?;
-    // Both records are JSON under their own contracts. Their structured-suffix media types keep them listed as data and
-    // shown exactly, without a classified span for each of some 25,000 tokens: a page has one HTML unit a byte, at most 1,000,000.
+    // The full trace is a bound download. The explorer reads those same bytes
+    // during assembly, so each page needs only the interactive scene.
     artifacts.push(artifact(
         "metrics",
         "Transformation metrics",
@@ -1660,27 +1697,72 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
         TRACE_MEDIA_TYPE,
         &traced.to_bytes()?,
     )?);
+    // Branch from the actual inverse product. Keep the four-field launch checks
+    // separate from the document trace and its scalar-value denominators.
+    let launch = launch::project(&reconstructed, limits, &mut read)?;
+    let [prepare, nixos, quadlet] = views::launch_reviews(&launch, &mut drill, "inverse-result")?;
+    append_launch(&launch, &mut artifacts)?;
     // Relations sharing a target and a label are one transformation; its check sits on the first.
-    Case::capture(json!({"format":"regen.static-showcase/1","title":TITLE,
-    "summary":"Follow each value from JSON to TOML and back, then see which values reach the HTML report. The examples show where TOML refuses JSON null and which value the template omits. For each completed transformation, see which values it carried and whether it can be reversed. Explore traceability and coverage in detail, optionally in fullscreen view.",
-    "artifacts":artifacts,"views":drill,"explore":{"trace":"element-trace","metrics":"metrics"},"relations":[
-        {"from":"input","to":"formatted","label":"Normalize","check":format_check},
-        {"from":"formatted","to":"forward-result","label":"Convert","check":convert},
-        {"from":"forward-result","to":"inverse-result","label":"Reconstruct","check":reconstruct},
-        {"from":"inverse-result","to":"report","label":"Render","check":render_check},
-        {"from":"report-template","to":"report","label":"Render"},
-        {"from":"report-summary","to":"report","label":"Render"},
-        refuse,
-        {"from":"formatted","to":"checks","label":"Compare","check":compare},
-        {"from":"inverse-result","to":"checks","label":"Compare"}
-    ],"notes":[
-        "The normalization, conversion and reconstruction stages use the same native providers, evaluator and captured configurations as regen normalize, convert and roundtrip. Every count here is read from one metrics record and one element trace, computed from the retained records by the library behind regen measure: each row counts the scalar values a step carried, with names and containers beside them in its sentence. A count is an observation about these inputs, not a property of the adapter. Their evaluation records retain the build plan, controls, output inventory, loss dispositions and provenance. Schema controls reference the shared-schemas record by content digest and JSON pointer. For the frozen profile catalog, source_path identifies the original file in the source tree.",
-        "Normalizing first makes the round trip reproducible to the byte: the JSON format's own writer rewrites the input, and the stage records what it normalized. Conversions into JSON write through that same writer, so a reconstruction with the same values has the same bytes. The original bytes stay retained under their own digest. regen roundtrip offers the same step as --preformat native.",
-        "The comparison decides reversibility, which coverage alone cannot. It checks the reconstruction against the normalized input: byte identity first, then the selected JSON relation, where exact numeric lexemes and member order matter and JSON syntax, spacing and escape spelling do not. The same two results against the original input are kept as facts. A false comparison remains a visible result, not a claim of reversibility.",
-        "TOML cannot represent JSON null. The separate negative example retains its actual unsupported disposition and produces no substitute target. Other format support depends on implemented adapters and the selected build features.",
-        "The report is another A-to-B application: reconstructed JSON plus an explicit template closure produces HTML. Its coverage comes from the template engine's own observations: a scalar value is carried when an output expression that read it wrote report bytes. The coverage map lists every value with its report byte ranges, or the reason it is absent. Each range is read back and compared with the value; the report counts as reversible only when every value passes. Member names and JSON syntax are outside this measure because the template supplies labels and markup. The report has no declared inverse or domain-validation result. The native text-only reading projection retains its own source lineage and losses.",
-        "SHA-256 values identify retained bytes. Native format-validity observations and the selected comparison do not establish independent semantic qualification, Domain Acceptance or permission to deploy. Browser switches only show generated artifacts."
-    ]}))
+    Case::capture(
+        json!({"format":"regen.static-showcase/1","title":"JSON to TOML, then a report and a deployment review",
+        "summary":"Follow a release plan through TOML and back. The rebuilt JSON supplies both the HTML report and a routing check for the ledger service. Compare the NixOS and Podman Quadlet candidates, or open Render to see which value the template omits. Explore follows the document values through the report.",
+        "artifacts":artifacts,"views":drill,"explore":{"trace":"element-trace","metrics":"metrics"},"relations":[
+            {"from":"input","to":"formatted","label":"Normalize","check":format_check},
+            {"from":"formatted","to":"forward-result","label":"Convert","check":convert},
+            {"from":"forward-result","to":"inverse-result","label":"Reconstruct","check":reconstruct},
+            {"from":"inverse-result","to":"report","label":"Render","check":render_check},
+            {"from":"report-template","to":"report","label":"Render"},
+            {"from":"report-summary","to":"report","label":"Render"},
+            prepare, nixos, quadlet,
+            refuse,
+            {"from":"formatted","to":"checks","label":"Compare","check":compare},
+            {"from":"inverse-result","to":"checks","label":"Compare"}
+        ],"notes":[
+            "The normalization, conversion and reconstruction stages use the same native providers, evaluator and captured configurations as regen normalize, convert and roundtrip. Every count here is read from one metrics record and one element trace, computed from the retained records by the library behind regen measure: each row counts the scalar values a step carried, with names and containers beside them in its sentence. A count is an observation about these inputs, not a property of the adapter. Their evaluation records retain the build plan, controls, output inventory, loss dispositions and provenance. Schema controls reference the shared-schemas record by content digest and JSON pointer. For the frozen profile catalog, source_path identifies the original file in the source tree.",
+            "Normalizing first makes the round trip reproducible to the byte: the JSON format's own writer rewrites the input, and the stage records what it normalized. Conversions into JSON write through that same writer, so a reconstruction with the same values has the same bytes. The original bytes stay retained under their own digest. regen roundtrip offers the same step as --preformat native.",
+            "The comparison decides reversibility, which coverage alone cannot. It checks the reconstruction against the normalized input: byte identity first, then the selected JSON relation, where exact numeric lexemes and member order matter and JSON syntax, spacing and escape spelling do not. The same two results against the original input are kept as facts. A false comparison remains a visible result, not a claim of reversibility.",
+            "TOML cannot represent JSON null. The separate negative example retains its actual unsupported disposition and produces no substitute target. Other format support depends on implemented adapters and the selected build features.",
+            "The report is another A-to-B application: reconstructed JSON plus an explicit template closure produces HTML. Its coverage comes from the template engine's own observations: a scalar value is carried when an output expression that read it wrote report bytes. The coverage map lists every value with its report byte ranges, or the reason it is absent. Each range is read back and compared with the value; the report counts as reversible only when every value passes. Member names and JSON syntax are outside this measure because the template supplies labels and markup. The report has no declared inverse or domain-validation result. The native text-only reading projection retains its own source lineage and losses.",
+            "Prepare Pod selects the service name, port, revision and first region for a one-shot check. The image pin comes from launch-settings.json. The two workload readers compare the declared launch fields and reproduce the Pod bytes. These checks do not extend the document trace, evaluate the Nix fragment or start a service.",
+            "SHA-256 values identify retained bytes. Native format-validity observations and the selected comparison do not establish independent semantic qualification, Domain Acceptance or permission to deploy. Browser switches only show generated artifacts."
+        ]}),
+    )
+}
+
+fn append_launch(launch: &launch::Launch, artifacts: &mut Vec<Value>) -> Result<()> {
+    for (id, label, media, bytes) in [
+        (
+            "launch-pod",
+            "Pod JSON",
+            "application/json",
+            launch.pod.as_slice(),
+        ),
+        (
+            "nixos-options",
+            "NixOS options",
+            "application/json",
+            &launch.nixos.candidate,
+        ),
+        (
+            "nixos-module",
+            "candidate.nix",
+            "text/plain",
+            launch
+                .nixos
+                .supplement
+                .as_deref()
+                .ok_or_else(|| Error::missing("NixOS review fragment"))?,
+        ),
+        (
+            "podman-quadlet",
+            "Podman Quadlet",
+            "text/plain",
+            &launch.quadlet.candidate,
+        ),
+    ] {
+        artifacts.push(artifact(id, label, "output", media, bytes)?);
+    }
+    Ok(())
 }
 
 #[derive(Default, Deserialize)]
@@ -1759,7 +1841,13 @@ impl Adapter<'_> {
                     ResourceKind::Asset,
                     match media {
                         ty if ty.ends_with("+json") => "application/json",
-                        ty if request.producer == "document-engine" => ty,
+                        ty if matches!(
+                            request.producer.as_str(),
+                            "document-engine" | "deployment-review"
+                        ) =>
+                        {
+                            ty
+                        }
                         "text/csv"
                         | "application/x-ndjson"
                         | "application/jsonl"
@@ -1812,11 +1900,10 @@ impl Adapter<'_> {
             error.message = format!("routed native showcase input: {}", error.message);
             error
         })?;
-        if request.producer != "document-engine"
-            && let Some(id) = generated
-                .model
-                .pointer("/explore/trace")
-                .and_then(Value::as_str)
+        if let Some(id) = generated
+            .model
+            .pointer("/explore/trace")
+            .and_then(Value::as_str)
         {
             let name = format!("showcase/{}/{id}", request.producer);
             let trace = self

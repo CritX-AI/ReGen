@@ -1814,6 +1814,26 @@ fn template_decisions_are_exact_and_missing_conditions_refuse_at_every_level() -
         )));
         let html = fs::read_to_string(directory.0.join("out/index.html"))?;
         assert!(html.contains("distinct exact 0 guarded"), "{level} {html}");
+        let installed = directory.files("out");
+        for (body, diagnostic) in [
+            ("{{ (page.data.max + 1) - 1 }}", "Integer out of bounds:"),
+            ("{{ (page.data.min - 1) + 1 }}", "Integer out of bounds:"),
+            (
+                "{{ (page.data.max * page.data.max) * 0 }}",
+                "Integer out of bounds:",
+            ),
+            ("{{ page.data.max / -1 }}", "Integer out of bounds:"),
+            ("{{ 18446744073709551616 - 1 }}", "Integer out of bounds:"),
+            ("{{ -9223372036854775809 + 1 }}", "Integer out of bounds:"),
+            ("{% if 0 / 0 %}wrong{% endif %}", "Division by zero"),
+            ("{% if 0 % 0 %}wrong{% endif %}", "Modulo by zero"),
+        ] {
+            let output = run(body);
+            assert_eq!(output.status.code(), Some(2), "{level} {body}");
+            let details = String::from_utf8_lossy(&output.stdout);
+            assert!(details.contains(diagnostic), "{details}");
+            assert_eq!(directory.files("out"), installed, "{level} {body}");
+        }
     }
     Ok(())
 }

@@ -37,8 +37,13 @@ MAX_FILES = 65536
 MAX_FILE = 64 * 1024 * 1024
 MAX_TOTAL = 1024 * 1024 * 1024
 MAX_SOURCE = 256 * 1024 * 1024
-SOURCE_DIRS = ("assets/readme", "libraries", "crates", "extensions", "providers/site-images", "tests/regen-allocation-tests", "docs", "examples", "vendor", "licenses", "skills", "scripts", ".github")
+SOURCE_DIRS = ("assets/readme", "libraries", "crates", "extensions", "providers/site-images", "tests/regen-allocation-tests", "docs", "examples", "vendor", "licenses", "skills", "scripts", ".github", "proofs/lean/assessment")
 SOURCE_FILES = ("regen.project.json", "assurance-case.json", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "SECURITY.md", "CONTRIBUTING.md", ".gitignore") + tuple(f"assets/brand/{name}" for name in BRAND_FILES)
+# Include the replay inputs, never the local Lake cache or run receipts.
+SOURCE_FILES += tuple(f"proofs/lean/{name}" for name in (
+    "Release22.lean", "Observe.lean", "check.py", "lean-toolchain",
+    "assessment.sha256", "lakefile.toml", "lake-manifest.json", "stack.json",
+))
 EXCLUDED = FORBIDDEN
 CASE_SENSITIVE_OUTPUT = ContextVar("case_sensitive_documentation_output", default=False)
 CASE_SOURCE = "assurance-case.json"
@@ -1165,13 +1170,29 @@ def binary_only(names, api_targets):
 EVIDENCE = ("none", "complete")
 
 
-def published_shell(work, sources):
-    """Adapt the declared reader to the flat file names and Tera context of 2.1.0."""
+def stage_reader(work, sources, reader=None):
+    """Stage selected originals with the explicitly chosen presentation library."""
     root = work / "sources"
     for name in sources:
+        if reader is not None and name.startswith("libraries/regen-docs/"):
+            continue
         destination = root / name
         destination.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(ROOT / name, destination)
+    if reader is not None:
+        # Keep the presentation inputs out of the product's public source archive.
+        # inventory() rejects links, non-files, excessive size and path collisions.
+        shell = root / "libraries/regen-docs"
+        for name in inventory(reader):
+            destination = shell / public_path(name)
+            destination.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copyfile(reader / name, destination)
+    return root
+
+
+def published_shell(work, sources):
+    """Adapt the declared reader to the flat file names and Tera context of 2.1.0."""
+    root = stage_reader(work, sources)
     library = root / "libraries/regen-docs"
     legacy = root / "examples/documentation"
     shutil.copyfile(library / "transformation-field.webp", legacy / "transformation-field.webp")
@@ -1213,7 +1234,7 @@ def published_shell(work, sources):
     return root
 
 
-def build(output, case_sensitive_output=False, profile="full", regen_binary=None, cache=None, api_scope="private", evidence="none"):
+def build(output, case_sensitive_output=False, profile="full", regen_binary=None, cache=None, api_scope="private", evidence="none", guide_library=None):
     if profile not in {"guide", "full"}:
         raise RuntimeError("unknown documentation profile")
     if evidence not in EVIDENCE:
@@ -1308,7 +1329,12 @@ def build(output, case_sensitive_output=False, profile="full", regen_binary=None
         if binding(projection / "diagram-data.json") != source_inventory["docs/data/diagram-data.json"]:
             raise RuntimeError("Regenerate docs/data/diagram-data.json from docs/assurance-set.json with regen gsn")
         version = subprocess.check_output([binary, "--version"], env=environment, timeout=30, text=True).strip()
-        guide_root = published_shell(work, source_inventory) if version == "regen 2.1.0" else ROOT
+        if guide_library is not None:
+            if version == "regen 2.1.0":
+                raise RuntimeError("an explicit guide library needs ReGen 2.1.1 or later")
+            guide_root = stage_reader(work, source_inventory, guide_library)
+        else:
+            guide_root = published_shell(work, source_inventory) if version == "regen 2.1.0" else ROOT
         guide = subprocess.run([binary, "documentation", "--capacity", "large", "--evidence", evidence,
                                 *guide_memo, *glossary_options(), str(guide_root), str(inputs), str(stage)],
                                cwd=ROOT, check=True, timeout=1800, env=environment, stdout=subprocess.PIPE)
@@ -1349,6 +1375,8 @@ def build(output, case_sensitive_output=False, profile="full", regen_binary=None
                             "api_scope": scope["description"] if metadata else "not selected; use --profile full",
                             "route_mount": "guide/", "evidence": evidence,
                             "rendered_documentation": "external generated output only; never source or release payload"}
+        if guide_library is not None:
+            assembly_profile["reader_library"] = inventory(guide_root / "libraries/regen-docs")
         json_new(stage / "ASSEMBLY.json", {**assembly_profile, "format": "regen.documentation-assembly/1", "entrypoint": "index.html", "toolchain": TOOLCHAIN, "rustc_observation": target, "package_population": names, "api_targets": api_targets if metadata else {}, "filesystem_requirement": "case_sensitive" if case_sensitive_output else "portable_casefold", "rustdoc_flags": environment["RUSTDOCFLAGS"] if metadata else None, "api_command": [part if part != str(target_dir) else "<fresh-build-directory>" for part in command], "api_postprocess": {"rule": "no-source scope: rustdoc Source anchors whose source page is absent are removed; any remaining source-page reference refuses the build", "source_anchors_removed": source_anchors_removed} if metadata else None, "native_report_scope": "guide/ only; rustdoc, notices and source archive are separately copied products where selected", "source_inventory": binding(stage / "SOURCE.json"), "files": files, "self_exclusion": "ASSEMBLY.json inventories every other regular file. Its exact digest is emitted to stdout; no recursive self-digest is asserted.", "limits": {"files": MAX_FILES, "per_file_bytes": MAX_FILE, "assembly_bytes": MAX_TOTAL, "uncompressed_source_bytes": MAX_SOURCE}, "qualification": "not_claimed", "domain_acceptance": "not_recorded", "publication": "not_authorized"})
         expected = inventory(stage)
         if {name: item for name, item in expected.items() if name != "ASSEMBLY.json"} != files:
@@ -1372,6 +1400,8 @@ def main():
                         help="guide: native manuals and exact sources only; full (default): also build all workspace/dependency APIs and notices")
     parser.add_argument("--regen-binary", type=Path,
                         help="Use this regen executable, then REGEN_BIN, then the workspace build")
+    parser.add_argument("--guide-library", type=Path,
+                        help="Render with this trusted regen-docs library; retain the product's original sources separately")
     parser.add_argument("--api-scope", choices=tuple(API_SCOPES), default="private",
                         help="full profile only. private (default): every workspace and dependency API with private items and source pages; "
                              "public: the deployed scope, public items of the workspace packages without dependencies or source pages")
@@ -1383,7 +1413,7 @@ def main():
                         help="none (default): the guide's pages and downloads only; complete: also keep the guide's records "
                              "(index, page reports, adapter record and native inputs) in the assembly for source inspection")
     args = parser.parse_args()
-    build(args.output, args.case_sensitive_output, args.profile, args.regen_binary, args.cache, args.api_scope, args.evidence)
+    build(args.output, args.case_sensitive_output, args.profile, args.regen_binary, args.cache, args.api_scope, args.evidence, args.guide_library)
 
 
 if __name__ == "__main__":

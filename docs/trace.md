@@ -1,7 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Trace a result to its source
 
-Use a [trace](glossary.md#trace) to find which rule put a value in a report and which source bytes it came from. Start with the title in the routing example:
+A [trace](glossary.md#trace) answers two different questions. Which requirement explains a value, and which source bytes supplied it?
+
+In the [deployment report](deployment.md#from-requirements-to-a-routing-check), start with `Environment=PUBLIC_REGION=eu-west` in the Quadlet. Find that value under **Podman Quadlet** in the requirement trace. The same row identifies `regions[0]` in the design and `REQ-DEP-4` in the original table. Check the Pod and NixOS entries before accepting a region change.
+
+For a byte-level trace, start with the title in the routing example:
 
 ```regen-showcase
 {"producer":"document-engine","layout":"stack"}
@@ -12,6 +16,8 @@ Use a [trace](glossary.md#trace) to find which rule put a value in a report and 
 3. Select a container to include its members. A path stops at a counted group until you select the group. Search covers recorded names, addresses, text and identifiers, not individual members known only by count.
 
 **Rule use** shows how often each rule ran and counts units at both ends of the listed links. Open a rule for its condition and site, or expand folded rules to find unused ones. **Step coverage** compares counts; **Text view** lists the drawing in reading order.
+
+For the deployment branch, follow `service.port` through TOML to **Rebuilt JSON**. Choose [Prepare Pod](#doc-showcase-1~level-prepare-pod) and compare `--port=8443` in the NixOS `cmd` list and Quadlet `Exec` line. The [deployment review](deployment.md#from-requirements-to-a-routing-check) starts with `REQ-DEP-2` instead and checks actual target fields against its acceptance value.
 
 The example’s shared schema record identifies the [frozen profile catalog](../crates/regen-core/contracts/profiles-v1.json) by path and SHA-256 digest.
 

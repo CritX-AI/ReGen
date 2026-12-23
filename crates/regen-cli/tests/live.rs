@@ -760,7 +760,7 @@ fn the_guide_landing_links_only_what_its_build_installed() -> Result<(), Box<dyn
 {
     // A source root that is also the renderer root, so the branded landing is
     // rendered: the shell and producer sources of this checkout, a home page
-    // with the document-engine showcase and the pages the landing links.
+    // with the deployment showcase and the pages the landing links.
     let directory = Directory::new();
     let source = directory.0.join("source");
     for relative in [
@@ -769,12 +769,15 @@ fn the_guide_landing_links_only_what_its_build_installed() -> Result<(), Box<dyn
         "libraries/regen-docs",
         "regen.project.json",
         "docs/guide-navigation.json",
-        "examples/transformations/inputs/null.json",
         "assets/brand",
         "crates/regen-render/src",
         "crates/regen-render/contracts",
         "crates/regen-cli/starters/shared",
-        "crates/regen-cli/src/documentation_showcase.rs",
+        "crates/regen-cli/src/documentation_deployment.rs",
+        "crates/regen-cli/src/documentation_requirements.rs",
+        "crates/regen-cli/src/documentation_showcase_views.rs",
+        "crates/regen-cli/src/documentation_launch.rs",
+        "crates/regen-formats/src/workload.rs",
         "crates/regen-cli/src/format_cli.rs",
         "crates/regen-cli/src/documentation_landing.rs",
     ] {
@@ -782,7 +785,7 @@ fn the_guide_landing_links_only_what_its_build_installed() -> Result<(), Box<dyn
     }
     directory.write(
         "source/README.md",
-        b"# ReGen\n\nThe engine:\n\n```regen-showcase\n{\"producer\":\"document-engine\"}\n```\n",
+        b"# ReGen\n\nThe review:\n\n```regen-showcase\n{\"producer\":\"deployment-review\"}\n```\n",
     );
     let mut pages =
         vec![serde_json::json!({"source":"README.md","title":"ReGen","slug":"","id":"home"})];
@@ -833,6 +836,19 @@ fn the_guide_landing_links_only_what_its_build_installed() -> Result<(), Box<dyn
         );
         let built = files(&directory.0.join(stage));
         let landing = fs::read_to_string(directory.0.join(stage).join("index.html")).unwrap();
+        let report = "guide/assets/showcase/deployment-review/report.html";
+        assert!(landing.contains(&format!("href=\"{report}\"")));
+        let html = fs::read_to_string(directory.0.join(stage).join(report))?;
+        for term in [
+            "REQ-DEP-2",
+            "service.port",
+            "--port=8443",
+            "9007199254740993",
+            "PUBLIC_REGION",
+            "autoStart = false",
+        ] {
+            assert!(html.contains(term), "{stage}: missing {term}");
+        }
         let recorded = stage == "complete";
         for record in ["guide/regen-site.json", "regen-site.json", "adapter.json"] {
             assert_eq!(
@@ -914,9 +930,17 @@ fn check_landing_attachment(directory: &Directory) -> Result<(), Box<dyn std::er
         Some(regen_core::sha256(&fs::read(root.join(companion))?).as_str())
     );
     for input in [
-        "examples/documentation/showcase/deployment.json",
-        "examples/documentation/showcase/report.html",
-        "crates/regen-cli/src/documentation_showcase.rs",
+        "examples/documentation/showcase/requirements.md",
+        "examples/documentation/showcase/deployment-report.html",
+        "examples/documentation/showcase/deployment-review.json",
+        "examples/documentation/showcase/launch-pod.json.tera",
+        "examples/documentation/showcase/launch-site.json",
+        "examples/documentation/showcase/launch-settings.json",
+        "crates/regen-cli/src/documentation_deployment.rs",
+        "crates/regen-cli/src/documentation_requirements.rs",
+        "crates/regen-cli/src/documentation_showcase_views.rs",
+        "crates/regen-cli/src/documentation_launch.rs",
+        "crates/regen-formats/src/workload.rs",
         "crates/regen-render/src/showcase.rs",
     ] {
         let digest = regen_core::sha256(&fs::read(directory.0.join("source").join(input))?);

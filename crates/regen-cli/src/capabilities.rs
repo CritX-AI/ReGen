@@ -68,6 +68,7 @@ const FEATURES: &[(&str, bool)] = &[
     ("diagram", cfg!(feature = "diagram")),
     ("diagram-png", cfg!(feature = "diagram-png")),
     ("executable", cfg!(feature = "executable")),
+    ("workload", cfg!(feature = "workload")),
     ("mcp", cfg!(feature = "mcp")),
     ("xml", cfg!(feature = "xml")),
     ("sql", cfg!(feature = "sql")),
@@ -109,7 +110,7 @@ const fn operation(
     }
 }
 /// Every operation of the command line. The tools of `regen mcp` are the rows that name one, in this order.
-pub(super) const OPERATIONS: [Operation; 32] = [
+pub(super) const OPERATIONS: [Operation; 34] = [
     operation(
         "regen.capabilities",
         "examine",
@@ -228,6 +229,22 @@ pub(super) const OPERATIONS: [Operation; 32] = [
         None,
         &["regen.roundtrip/2"],
         None,
+    ),
+    operation(
+        "regen.workload",
+        "write",
+        "regen workload",
+        None,
+        &["critx.public-workload/1", "critx.stack-verdict/1"],
+        Some("workload"),
+    ),
+    operation(
+        "regen.rollout",
+        "examine",
+        "regen workload --plan",
+        None,
+        &["critx.rollout-review/1"],
+        Some("workload"),
     ),
     operation(
         "regen.select",

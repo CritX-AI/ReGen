@@ -287,7 +287,7 @@ impl Owned for ExprVal {
             Self::FunctionCall(e) => e.owned(),
             Self::Array(e) => e.owned(),
             Self::StringConcat(e) => e.values.owned(),
-            Self::Int(_) | Self::Float(_) | Self::Bool(_) => Ok(0),
+            Self::Int(_) | Self::UInt(_) | Self::Float(_) | Self::Bool(_) => Ok(0),
         }
     }
 }

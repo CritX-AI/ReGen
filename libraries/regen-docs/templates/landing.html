@@ -216,14 +216,12 @@
             ></span>
             <strong>Convert</strong>
             <p>
-              <a href="guide/formats/index.html"
-                >JSON, YAML, TOML, XML, Markdown and more.</a
-              >
-              Adding formats just requires an
-              <a href="guide/adapters/index.html">adapter</a> implementation. {%
-              if page.data.format_matrix is defined and page.data.format_matrix %}<a href="#supported-formats"
-                >Overview of supported formats.</a
-              >{% endif %}
+              Exchange <a href="guide/formats/index.html">JSON, TOML, XML and Markdown</a>
+              or add an <a href="guide/adapters/index.html">adapter</a>.
+              {% if page.data.format_matrix is defined and page.data.format_matrix %}
+              See <a href="#supported-formats">supported formats</a>, including
+              Pod, NixOS and Quadlet review in 2.2.
+              {% endif %}
             </p>
           </li>
           <li>
@@ -264,6 +262,15 @@
           </li>
         </ul>
         {{ page.data.showcase | safe }}
+        <p class="support-note">
+          <strong><a href="guide/assets/showcase/deployment-review/report.html">Open the deployment design report</a></strong>{% for guide in page.data.guides %}{% if guide.href == "guide/deployment/index.html" %}
+          or <a href="{{ guide.href }}#from-requirements-to-a-routing-check">rebuild it from the requirements</a>{% endif %}{% endfor %}.
+          Compare the
+          <a href="guide/assets/showcase/deployment-review/launch-pod.txt">Pod JSON</a>,
+          <a href="guide/assets/showcase/deployment-review/nixos-options.txt">NixOS options</a>,
+          <a href="guide/assets/showcase/deployment-review/nixos-module.txt">Nix module</a>
+          and <a href="guide/assets/showcase/deployment-review/podman-quadlet.txt">Podman Quadlet</a>.
+        </p>
         <h2 id="keep-exploring">Keep exploring</h2>
         {# Each figure shows what its linked page produces. #}
         <nav class="explore" aria-labelledby="keep-exploring">
@@ -275,33 +282,30 @@
               ><span class="fig-stack">
                 <span class="fig-pane" data-name="sh"
                   ><span class="fig-code">
-                    <i class="q">$</i> <b>regen</b> convert
-                    <i class="k">--from</i> json <i class="k">--to</i> toml \<br />
-                    &nbsp;&nbsp;<i class="k">--input</i> input.json
-                    <i class="k">--output</i> out \<br />
-                    &nbsp;&nbsp;<i class="k">--evidence</i> complete
+                    <i class="q">$</i> <b>cargo</b> build --release -p regen-cli
+                    <i class="k">--features</i> workload<br />
+                    <i class="q">$</i> <b>target/release/regen</b> documentation
+                    <i class="k">--record-showcase</i> .
                   </span></span
                 >
                 <span class="fig-pair">
-                  <span class="fig-pane" data-name="input.json"
+                  <span class="fig-pane" data-name="requirements.md"
                     ><span class="fig-code">
-                      {<i class="k">"name"</i>: <i class="s">"Delta"</i>,<br />
-                      &nbsp;<i class="k">"number"</i>:
-                      <i class="n">9007199254740993</i>,<br />
-                      &nbsp;<i class="k">"enabled"</i>: <i class="n">false</i>}
+                      <i class="k">REQ-DEP-2</i><br />
+                      Port argument<br />
+                      <i class="n">8443</i>
                     </span></span
                   >
                   <span class="fig-step"></span>
-                  <span class="fig-pane" data-name="out/result.toml"
+                  <span class="fig-pane" data-name="candidate.container.review"
                     ><span class="fig-code">
-                      <i class="k">"name"</i> = <i class="s">"Delta"</i><br />
-                      <i class="k">"number"</i> =
-                      <i class="n">9007199254740993</i><br />
-                      <i class="k">"enabled"</i> = <i class="n">false</i>
+                      <i class="k">[Container]</i><br />
+                      Exec=check-release-routing<br />
+                      &nbsp;&nbsp;<i class="s">--port=8443</i> &hellip;
                     </span></span
                   >
                 </span>
-                <span class="fig-records"><i>out/regen-evidence.zip</i></span>
+                <span class="fig-records"><i>deployment-review.json</i></span>
               </span></span
             >
             <span
@@ -311,9 +315,8 @@
               >Getting started: installing ReGen</span
             >
             <span class="explore-note"
-              >Convert JSON to TOML without losing a digit. Add
-              <code>--evidence complete</code> to save the conversion record in
-              <code>regen-evidence.zip</code>.</span
+              >Build ReGen 2.2 with <code>--features workload</code> to compare
+              launch declarations without starting a service.</span
             >
           </a>
           <a class="explore-entry" href="guide/verify/index.html">
@@ -367,23 +370,12 @@
           <a class="explore-entry" href="guide/trace/index.html">
             <span class="explore-figure" aria-hidden="true">
               <span class="fig-stack fig-trace">
-                <span class="fig-pane" data-name="out/result.toml">
-                  <span class="fig-offset">bytes 28–44</span>
-                  <span class="fig-code"
-                    ><i class="k">"number"</i> =
-                    <i class="trace-number">9007199254740993</i></span
-                  >
+                <span class="fig-pane" data-name="REQ-DEP-4">
+                  <span class="fig-code">regions[0] = <i class="trace-number">eu-west</i></span>
                 </span>
-                <span class="trace-route">explored/regen-trace.json</span>
-                <span class="fig-pane" data-name="input.json">
-                  <span class="fig-offset">bytes 29–45</span>
-                  <span class="fig-code"
-                    >{<i class="k">"name"</i>: <i class="s">"Delta"</i>,<br />
-                    &nbsp;<i class="k">"number"</i>:
-                    <i class="trace-number">9007199254740993</i>,<br />
-                    &nbsp;<i class="k">"enabled"</i>:
-                    <i class="n">false</i>}</span
-                  >
+                <span class="trace-route">PUBLIC_REGION</span>
+                <span class="fig-pane" data-name="Podman Quadlet">
+                  <span class="fig-code"><i class="k">Environment</i>=PUBLIC_REGION=<i class="trace-number">eu-west</i></span>
                 </span>
               </span>
             </span>
@@ -394,8 +386,8 @@
               >Trace a result to its source</span
             >
             <span class="explore-note"
-              >Use <code>regen measure --trace</code> to follow the TOML integer
-              back to the digits in the JSON file.</span
+              >Follow the region back from a deployment file to its
+              requirement, or inspect a report’s source bytes.</span
             >
           </a>
           <a
@@ -646,9 +638,14 @@
         {% if page.data.format_matrix is defined and page.data.format_matrix %}
         <h2 id="supported-formats">Supported formats</h2>
         <p class="support-note">
-          The CLI supports all 17 profiles below and normalizes
-          <code>yaml-frontmatter</code> and <code>toml-frontmatter</code> by
-          default, while cell details list routes and feature flags for smaller builds.
+          The default build covers 17 document profiles and normalizes
+          <code>yaml-frontmatter</code> and <code>toml-frontmatter</code>.
+          The three deployment profiles use <code>regen workload</code> with
+          <code>--features workload</code>. Select a cell for the route and its limits.
+          {% for guide in page.data.guides %}
+          {% if guide.href == "guide/deployment/index.html" %}<a href="{{ guide.href }}">Compare deployment inputs</a>.
+          {% elif guide.href == "guide/orchestration/index.html" %}<a href="{{ guide.href }}">Plan startup waves</a>.
+          {% endif %}{% endfor %}
         </p>
         <section class="landing-support" aria-labelledby="supported-formats">
           <div class="landing-formats">
@@ -766,7 +763,7 @@
           </summary>
           <ul role="list">
             <li>
-              <a href="guide/assets/showcase/document-engine/manifest.json"
+              <a href="guide/assets/showcase/deployment-review/manifest.json"
                 >Reusable generated artifact manifest</a
               >
             </li>

@@ -13,7 +13,8 @@ Start with `cargo install --locked regen-cli` to install `regen`, or `cargo buil
 | --- | --- | --- | --- |
 | Default | None | Format conversion, measurement, imports, graphs, diagrams, sites, reports, documentation, preview and MCP | 221 |
 | With executable adapters | `--features executable` | Default commands plus executable adapters | 221 |
-| Full | `--all-features` | Every CLI command, including executable adapters | 221 |
+| Workload review | `--features workload` | Default commands plus deployment and orchestration review | 221 |
+| Full | `--all-features` | Every CLI command, including executable adapters and workload review | 221 |
 | Minimal | `--no-default-features` | JSON operations and expert commands | 32 |
 | Conversion only | `--no-default-features --features yaml,toml,jsonl` | JSON, YAML and TOML conversions, JSON Lines and declared inverses | 57 |
 | Documentation tools | `--no-default-features --features documentation` | Guide assembly, site and report rendering, preview, diagrams and TOML | 140 |
@@ -125,7 +126,7 @@ Follow the diagram from a CLI feature to the features it selects. The tables bel
         {"id":"exploration","label":"exploration","technical":"regen-render","description":"Guided stories. Selected by documentation. Also selects the package url 2.5.9."},
         {"id":"tera","label":"tera","technical":"regen-render","description":"Templates."},
         {"id":"html","label":"html","technical":"regen-render","description":"The HTML parser for site, graph, diagram and exploration."},
-        {"id":"vtera","label":"regen-vendor-tera","technical":"1.20.1-regen.4","data":{"kind":"component","role":"external"},"description":"The vendored Tera with its pest parser crates, default features off."},
+        {"id":"vtera","label":"regen-vendor-tera","technical":"1.20.1-regen.5","data":{"kind":"component","role":"external"},"description":"The vendored Tera with its pest parser crates, default features off."},
         {"id":"vhtml","label":"regen-vendor-html5ever","technical":"0.40.1-regen.2","data":{"kind":"component","role":"external"},"description":"The vendored html5ever with markup5ever."}
       ],
       "edges": [
@@ -194,11 +195,12 @@ Follow the diagram from a CLI feature to the features it selects. The tables bel
     {
       "id": "optional",
       "title": "CLI and library features",
-      "description": "Only the executable adapter commands require an addition to the default build.",
+      "description": "The executable adapter commands and the offline workload preview require separate feature selections.",
       "layout": {"kind":"architecture","direction":"down"},
       "size": "fit",
       "nodes": [
         {"id":"executable","label":"executable","technical":"regen-cli","description":"Enable this CLI feature for executable-build, executable-identity, executable-assure and catalog."},
+        {"id":"workload","label":"workload","technical":"regen-cli","description":"Enable the offline workload reader, startup planner and observation checker."},
         {"id":"graph","label":"graph","technical":"regen graph","child":"rendering","description":"Selects regen-render's graph feature."},
         {"id":"requirements","label":"reqif, rst, sysml, sysml-json","technical":"requirements formats","child":"requirements","description":"Each CLI feature selects the regen-formats feature of the same name."},
         {"id":"site","label":"site","technical":"regen-cli default","child":"rendering","description":"Runs the image helper without enabling the CLI's executable feature."},
@@ -244,8 +246,9 @@ Follow the diagram from a CLI feature to the features it selects. The tables bel
 | `watch-http` | `watch`, `regen-dev/http`, `regen-dev/inspection`, `tokio` | `watch --http`, `preview`, `inspect` |
 | `highlight` | `regen-render/highlight` | Syntax classes for fenced code and the shared token stylesheet |
 | `fonts` | `regen-render/fonts` | The Terminess subset and its `@font-face` rules |
-| `documentation` | `site`, `diagram`, `toml`, `highlight`, `fonts`, `watch-http`, `regen-render/exploration`, `regen-render/terms`, `regen-render/review`, `regen-dev/editor`, `pulldown-cmark`, `toml` | `docs-dev`, `documentation` |
+| `documentation` | `site`, `diagram`, `toml`, `highlight`, `fonts`, `watch-http`, `regen-render/exploration`, `regen-render/terms`, `regen-render/review`, `regen-formats/requirement-set`, `regen-formats/workload`, `regen-dev/editor`, `pulldown-cmark`, `toml` | `docs-dev`, `documentation`, including recording the guide’s requirements and deployment review. The `workload` command still needs its own CLI feature. |
 | `executable` | `regen-build/executable` | `executable-build`, `executable-identity`, `executable-assure`, `catalog` |
+| `workload` | `regen-formats/workload` | `workload` for public launch, stack and startup plan review |
 | `mcp` | Nothing | `regen mcp`: ten tools, in the default build |
 | `evidence-zip` | `regen-core/evidence-zip` | Write complete run records with `--evidence complete` and inspect or unpack them with `regen evidence`. Without this feature, `Recording::parse("complete")` refuses with `evidence_zip_unavailable` |
 
@@ -278,6 +281,7 @@ Select features on the crate your application calls. A library may ship without 
 | `sysml` | `requirements` | SysML v2 textual notation | Implemented |
 | `requirement-set` | `requirements`, `markdown` | Specification imports | Implemented |
 | `report-map` | `toml`, `yaml`, `jsonl` | Tool report mappings | Implemented |
+| `workload` | `json`, `regex` | Public launch projection, stack obligations and startup waves | Preview |
 
 `Profile::available()` in [`lib.rs`](../../crates/regen-formats/src/lib.rs) answers for each profile; with its feature each requirements profile is available. `regen-cli` passes the features through as `reqif`, `rst`, `sysml` and `sysml-json`, all included in the default build. What each reads and writes: [Requirements formats](formats.md#requirements-formats).
 

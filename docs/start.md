@@ -11,7 +11,7 @@ regen convert --from json --to toml --input input.json --output out
 
 Install a [prebuilt executable](#install-a-prebuilt-executable), unpack a [release archive](#install-from-an-archive) or run the [Linux container](#run-the-container). To select individual features, [build `regen-cli` with Cargo](#build-with-cargo).
 
-Choose the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) for your system. Run `regen --version` to check which executable your shell finds. This guide describes ReGen 2.1.
+Choose the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) for your system. Run `regen --version` to check which executable your shell finds. The [deployment](deployment.md) and [orchestration](orchestration.md) previews need the 2.2 development checkout with `--features workload`. They are absent from 2.1.1.
 
 | System | Archive target | Release check |
 | --- | --- | --- |
@@ -49,13 +49,13 @@ $env:Path = "$PWD\target\release;$env:Path"
 regen --version
 ```
 
-Either shell prints:
+On the 2.2 development branch, either shell prints:
 
 ```text
-regen 2.1.1
+regen 2.2.0
 ```
 
-Check `regen capabilities` in the same shell. The 2.1.1 default build supports every [format profile](formats.md) as well as sites, reports, preview, diagrams and the documentation tools. For a smaller build, see [Feature sets: choose a build](features.md).
+Check `regen capabilities` in the same shell. The default build supports every [format profile](formats.md) as well as sites, reports, preview, diagrams and the documentation tools. For a smaller build, see [Feature sets: choose a build](features.md).
 
 Once `target/release` leads `PATH`, `cargo install` will not replace the executable you run. To add features, repeat the build command with the flags you need, such as `--features executable` for local adapters.
 
@@ -163,7 +163,7 @@ Both files share the same SHA-256 digest, confirming that repeated conversion pr
 
 ## See a transformation
 
-Follow a larger JSON file through TOML and back. Select [Format](#doc-showcase-1~level-format) for the first output or **Render** for the value the report omits. A separate input with `null` shows a refusal. Choose **Explore** to follow a value or compare counts, and **Trace raw bytes** to inspect the files.
+Follow the ledger service’s release plan through TOML and back to JSON. Select [Prepare Pod](#doc-showcase-1~level-prepare-pod) to see how the port and release revision reach a check job. Compare the [NixOS](#doc-showcase-1~level-nixos-options) and [Podman Quadlet](#doc-showcase-1~level-podman-quadlet) outputs or [replay the commands](deployment.md#from-release-json-to-a-routing-check). Select **Render** to find the value missing from the HTML report. **Explore** follows the document values, and **Trace raw bytes** opens the retained files.
 
 ```regen-showcase
 {"producer":"document-engine","layout":"stack"}

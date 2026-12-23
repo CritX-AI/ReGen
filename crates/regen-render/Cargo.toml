@@ -45,7 +45,7 @@ regen-formats = { workspace = true, features = ["json"] }
 serde.workspace = true
 serde_json.workspace = true
 html5ever = { package = "regen-vendor-html5ever", path = "../../vendor/regen-render/html5ever", version = "=0.40.1-regen.2", optional = true }
-tera = { package = "regen-vendor-tera", path = "../../vendor/regen-render/tera", version = "=1.20.1-regen.4", default-features = false, features = ["preserve_order"], optional = true }
+tera = { package = "regen-vendor-tera", path = "../../vendor/regen-render/tera", version = "=1.20.1-regen.5", default-features = false, features = ["preserve_order"], optional = true }
 url = { version = "=2.5.9", default-features = false, features = ["std"], optional = true }
 pulldown-cmark = { workspace = true, optional = true }
 resvg = { version = "=0.45.1", default-features = false, features = ["text"], optional = true }

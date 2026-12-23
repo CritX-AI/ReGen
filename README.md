@@ -20,9 +20,11 @@ Use the command line offline or explore worked examples in the [ReGen guide](htt
 regen convert --from json --to toml --input input.json --output out
 ```
 
+The **2.2 development preview** adds offline workload review. [Compare deployment inputs](docs/deployment.md) across Kubernetes, NixOS and Quadlet or [plan startup waves](docs/orchestration.md) and check a separate set of observations. Build with `--features workload`. ReGen does not activate services.
+
 ## Quickstart
 
-For the examples below, build from the root of a ReGen 2.1 checkout. Install [Rust and a native linker for your system](https://regen.critx.ai/guide/start/#install). The CLI requires Rust **1.100.0** or later; the checkout pins Rust 1.100.1 through rustup.
+For the examples below, build from the root of the ReGen 2.2 checkout. Install [Rust and a native linker for your system](https://regen.critx.ai/guide/start/#install). The CLI requires Rust **1.100.0** or later; the checkout pins Rust 1.100.1 through rustup.
 
 For the latest published version, use `cargo install --locked regen-cli`, [cargo-binstall or a release archive](https://regen.critx.ai/guide/start/#install-a-prebuilt-executable), or the [Linux container](https://regen.critx.ai/guide/start/#run-the-container). Check `regen --version` before following version-specific instructions.
 
@@ -88,6 +90,8 @@ All three values reached TOML. The JSON reader passes every digit of `9007199254
 Why did the [byte check](https://regen.critx.ai/guide/verify/) pass when the measurement says `restored: values`? The measurement started from the original JSON and counted 76 units of punctuation and spacing that did not carry over. The byte check used `--preformat native`, so it compared the reconstruction with the same compact JSON the writer produces.
 
 In the [guide’s larger example](https://regen.critx.ai/guide/start/#see-a-transformation), all 12 values come back from TOML, but only 11 reach the HTML report. Select **Render** to see why: neither template reads `owner`. Select **Refuse null** to see why TOML refuses a separate input.
+
+The [deployment review](docs/deployment.md#from-requirements-to-a-routing-check) starts with five requirements for the ledger service. Follow its port and exact release revision into a Kubernetes Pod, NixOS OCI options and a Podman Quadlet. The standalone HTML report connects each requirement to the fields read from those files. No service starts.
 
 ![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-light.png#gh-light-mode-only)
 ![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-dark.png#gh-dark-mode-only)
@@ -187,6 +191,8 @@ On Linux, if the ReGen checkout includes `serve.sh`, [run `./serve.sh --open`](h
 | Check and trace | [Check round trip, coverage and reversibility](https://regen.critx.ai/guide/verify/)                           | A reconstruction verdict and counts of what each step carried                                                                             |
 |                 | [Trace a result to its source](https://regen.critx.ai/guide/trace/)                                            | The input bytes and rule behind a result                                                                                                  |
 |                 | [Import a tool report](https://regen.critx.ai/guide/report-mapping/)                                           | A diagnostic traced to its source location                                                                                                |
+| Deployment and orchestration | [Compare deployment inputs](docs/deployment.md) | A launch comparison, an inert candidate and the reasons a stack remains blocked |
+|                 | [Plan startup waves](docs/orchestration.md) | Earliest startup waves and a check of independently supplied observations |
 | Diagrams        | [Draw and exchange diagrams](https://regen.critx.ai/guide/diagrams/)                                           | Linked views, editable figures and exchange with Mermaid and PlantUML                                                                     |
 |                 | [Explore diagram layouts](https://regen.critx.ai/guide/diagram-layouts/)                                       | An interactive example and its source JSON for each layout                                                                                |
 |                 | [Styling diagrams](https://regen.critx.ai/guide/diagram-styling/)                                              | Colors by state and reusable palettes for screen and print                                                                                |

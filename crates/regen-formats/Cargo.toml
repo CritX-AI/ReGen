@@ -34,9 +34,11 @@ sysml = ["requirements"]
 sysml-json = ["sysml"]
 requirement-set = ["requirements", "markdown"]
 report-map = ["toml", "yaml", "jsonl"]
+workload = ["json", "dep:regex"]
 
 [dependencies]
 regen-core.workspace = true
+regex = { workspace = true, optional = true }
 serde_json.workspace = true
 serde.workspace = true
 granit-parser = { workspace = true, optional = true }

@@ -263,7 +263,7 @@
         {% else %}<span class="badge" data-icon="book">Guide</span>{% endif %}
         <a class="resource-link" data-icon="download" title="Original source" href="{{ page.data.source_url }}"><span>{% if page.data.verbatim_file is defined and page.data.verbatim_file %}Raw text{% else %}Source file{% endif %}</span></a><a class="resource-link" data-icon="flow-data" title="Explore source path" href="#regen-documentation-source-path"><span>Source path</span></a></span>
         {% if shared.regen_brand is defined and shared.regen_brand %}<span class="feature-tools">{% for feature in page.data.features %}
-          {% set view = "more" %}{% if feature in ["reqif", "rst", "sysml", "sysml-json"] %}{% set view = "requirements" %}{% endif %}
+          {% set view = "more" %}{% if feature in ["reqif", "rst", "sysml", "sysml-json"] %}{% set view = "requirements" %}{% elif feature == "workload" %}{% set view = "builds" %}{% endif %}
           {% set node = feature %}{% if feature == "xhtml" %}{% set node = "xml" %}{% endif %}
           <a class="feature-badge" data-feature="{{ feature }}" href="{{ site_root }}features/index.html#doc-diagram-1-view-{{ view }}-node-{{ node }}" aria-label="{{ feature }}: build feature outside the default build">{{ feature }}</a>
         {% endfor %}</span>{% endif %}

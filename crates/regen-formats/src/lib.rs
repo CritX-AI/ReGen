@@ -75,16 +75,22 @@ pub use semantic::{SourceAddressPart, SourceAddressValue, SourceIndexNode, sourc
 pub mod report_map;
 #[cfg(feature = "requirement-set")]
 pub mod requirement_set;
+#[cfg(feature = "workload")]
+pub mod rollout;
 pub mod route;
 pub mod source;
 #[cfg(feature = "sql")]
 pub mod sql;
+#[cfg(feature = "workload")]
+pub mod stack;
 #[cfg(feature = "sysml")]
 pub mod sysml;
 #[cfg(feature = "sysml-json")]
 pub mod sysml_json;
 #[cfg(feature = "toml")]
 pub mod toml;
+#[cfg(feature = "workload")]
+pub mod workload;
 #[cfg(any(feature = "reqif", feature = "xml"))]
 pub mod xml;
 #[cfg(feature = "yaml")]

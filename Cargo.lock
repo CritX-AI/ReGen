@@ -1273,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "regen-allocation-tests"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "regen-core",
  "regen-db",
@@ -1284,7 +1284,7 @@ dependencies = [
 
 [[package]]
 name = "regen-build"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "regen-core",
  "regen-formats",
@@ -1295,7 +1295,7 @@ dependencies = [
 
 [[package]]
 name = "regen-cli"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "ctrlc",
  "pulldown-cmark",
@@ -1315,7 +1315,7 @@ dependencies = [
 
 [[package]]
 name = "regen-core"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "flate2",
  "regex",
@@ -1329,7 +1329,7 @@ dependencies = [
 
 [[package]]
 name = "regen-db"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "regen-build",
  "regen-core",
@@ -1340,7 +1340,7 @@ dependencies = [
 
 [[package]]
 name = "regen-dev"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "axum",
  "hyper",
@@ -1355,7 +1355,7 @@ dependencies = [
 
 [[package]]
 name = "regen-formats"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "flate2",
  "pulldown-cmark",
@@ -1373,7 +1373,7 @@ dependencies = [
 
 [[package]]
 name = "regen-host"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "regen-core",
  "regen-formats",
@@ -1386,7 +1386,7 @@ dependencies = [
 
 [[package]]
 name = "regen-render"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "grass_compiler",
  "png 0.18.1",
@@ -1405,7 +1405,7 @@ dependencies = [
 
 [[package]]
 name = "regen-site-images"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "flate2",
  "regen-build",
@@ -1418,7 +1418,7 @@ dependencies = [
 
 [[package]]
 name = "regen-state"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "regen-core",
  "regen-formats",
@@ -1520,7 +1520,7 @@ dependencies = [
 
 [[package]]
 name = "regen-vendor-tera"
-version = "1.20.1-regen.4"
+version = "1.20.1-regen.5"
 dependencies = [
  "globwalk",
  "lazy_static",

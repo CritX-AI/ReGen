@@ -7,6 +7,7 @@ use regen_core::{
     contracts::{Disposition, Limits},
 };
 use regen_formats::{
+    measure::laws::toml_value_difference,
     source::RunPath,
     toml::{Document, compare},
 };
@@ -41,6 +42,39 @@ fn records(target: usize) -> String {
         i += 1;
     }
     out
+}
+
+#[test]
+fn toml_values_locates_the_first_changed_kind_spelling_or_order() -> regen_core::Result<()> {
+    for (left, right, path, reason) in [
+        ("v = [1, 0.0]", "v = [1.0, 0.0]", "/v/0", "value_kind"),
+        ("v = [1, -0.0]", "v = [1, 0.0]", "/v/1", "number_spelling"),
+        ("v = [1, 2]", "v = [2, 1]", "/v/0", "number_spelling"),
+        (
+            "v = { \"a/~\" = true, b = true }",
+            "v = { b = true, \"a/~\" = true }",
+            "/v/a~1~0",
+            "member_name_or_order",
+        ),
+    ] {
+        let difference =
+            toml_value_difference(left.as_bytes(), right.as_bytes(), &plain(), &NeverCancel)?;
+        assert_eq!(
+            difference.as_ref().and_then(|found| found.path.as_deref()),
+            Some(path),
+        );
+        assert_eq!(difference.map(|found| found.reason), Some(reason));
+    }
+    assert!(
+        toml_value_difference(
+            b"# not part of the relation\n[v]\nn = 1e+2\na = []\n",
+            b"v={n=1e+2,a=[]}",
+            &plain(),
+            &NeverCancel,
+        )?
+        .is_none()
+    );
+    Ok(())
 }
 
 #[test]

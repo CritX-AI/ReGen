@@ -105,13 +105,13 @@ Use this interface rather than inspecting, observing or styling the dialog or it
 
 ## Closed producer
 
-- A `regen-showcase` fence selects `document-engine`, `supplier-export`, `specification-to-model`, `csv-round-trip`, `xml-round-trip`, `markdown-round-trip`, `mapped-findings` or `specification-import` by its `producer` member and may set `"layout":"auto"` or `"layout":"stack"`. Markdown cannot choose executables, native commands, extra paths or roots.
+- A `regen-showcase` fence selects `deployment-review`, `document-engine`, `supplier-export`, `specification-to-model`, `csv-round-trip`, `xml-round-trip`, `markdown-round-trip`, `mapped-findings` or `specification-import` by its `producer` member and may set `"layout":"auto"` or `"layout":"stack"`. Markdown cannot choose executables, native commands, extra paths or roots.
 - The Clippy import joins mapped fields to the source index by exact report byte range. Its share counts indexed report elements that supply a field, including the completion marker. The specification import counts declared and undeclared fields without assigning source positions. Neither import declares an inverse.
 - The five conversion chains read retained records: the [requirements projects](../../examples/transformations/inputs/requirements/projects/produce.py), the [CSV table](../../examples/transformations/showcases/csv/showcase.json), the [XML tree](../../examples/transformations/showcases/xml/showcase.json) and the [HTML fragment](../../examples/transformations/showcases/html/showcase.json). Each share counts carried typed values. A held row requires a reconciled source inventory, a named policy for every trace end, no undeclared kind pairs and no failed inverse check. The inverse mark reports the measured grade, or one-way for a conversion without an inverse. Each download must match the byte count and digest in `showcase.json`. The host supplies `showcase-trace.json` separately to `render_fragment_with_trace`; the component checks its binding and embeds the complete explorer without repeating the raw trace in the page.
 
-### Record the eight showcase cases
+### Record the nine showcase cases
 
-The guide retains the producer version with each case. ReGen 2.1.1 reads measurements from 2.1.0 and 2.1.1. The published 2.1.0 reader requires 2.1.0 records. Use that producer to refresh a case for both releases. A guide that targets 2.1.1 alone can use its default CLI, which includes the required formats.
+The guide retains the producer version with each case. The 2.2 reader accepts measurements from 2.1.0, 2.1.1 and its own build version, with the original input and capture digests. A guide that still targets the 2.1.0 reader requires 2.1.0 records.
 
 ```sh
 python3 scripts/record_guide_cases.py --binary "$REGEN_BIN"
@@ -119,12 +119,10 @@ python3 scripts/record_guide_cases.py --binary "$REGEN_BIN"
 
 The recorder replays the seven project figures in temporary directories, writes `examples/documentation/showcase/projects.json` only when every selected download matches, and runs the standalone job below. If a transformation differs, update its library records and measurement packet together before recording the guide.
 
-### Refresh the document-engine record
+### Refresh the two native records
 
-The guide reads the `document-engine` case recorded by `scripts/record_guide_cases.py` or by the standalone job:
-
-- Job: `regen documentation --record-showcase SOURCE_ROOT` measures the `document-engine` case on its own and writes `examples/documentation/showcase/document-engine.json` (`regen.documentation-showcase-case/1`: the ReGen version, the example's five input documents with their lengths and SHA-256, the showcase, and its captured records, each kept under `examples/documentation/showcase/document-engine/` and bound by length and SHA-256).
-- Build: a guide build and `docs-dev` read that record and run no conversion. They refuse it by name, with the job to run, when it is missing, names an unsupported producer version, or a file it read or a captured record has changed since.
+- Job: `regen documentation --record-showcase SOURCE_ROOT` measures both cases before writing either one. Under `examples/documentation/showcase/` it writes `deployment-review.json` and `document-engine.json` (`regen.documentation-showcase-case/1`). Each binds the producing version, its own inputs and captured records by length and SHA-256. Captures live in the directory named after the case. The command returns the document record binding and the deployment binding under `deployment`.
+- Build: a guide build and `docs-dev` read the selected records and run no conversion. A missing record, unsupported producer version, changed input or changed capture stops the build and identifies the job to run.
 - The record binds the measurement and display code by version. Editing those sources alone does not stop a guide build.
 
 The job captures the maintained files under `examples/documentation/showcase/` and the null example under `examples/transformations/inputs/` through the adapter's authorized source root. It runs `format_cli`'s provider and evaluator path and the `regen roundtrip` comparison. To produce the report, it calls `regen_render::template::render` with the explicit template, includes and policies and retains the source observations.
@@ -135,10 +133,18 @@ A per-generation cache shares the static case across pages. After editing an inp
 
 ## Stage checks
 
-The default guide's home page shows the closed producer's case: JSON-to-TOML conversion, actual JSON reconstruction, the selected comparison and a reusable HTML report, with exact downloads and native trace records. Every transformation carries a check computed when the case was measured.
+The landing page and the deployment and report chapters use [deployment-review](../deployment.md#from-requirements-to-a-routing-check). Its six inputs are `requirements.md`, the launch configuration, Pod template, launch settings, HTML report template and rendering policy.
+
+- **Design** imports the Markdown table by ID. The acceptance literals supply `service.name`, `service.port`, `revision`, `regions[0]` and the expected image reference. Every row must declare the deployment domain and all three targets. The image pin must agree with the separate settings.
+- **Prepare Pod**, **NixOS** and **Quadlet** render and project the routing check. **Trace** parses each generated declaration, checks it against the requirements and retains the observed values and target field names in `field-trace.txt`. The module is a supplement, not a fourth parsed profile.
+- **Render** produces `guide/assets/showcase/deployment-review/report.html` from the field trace. Missing or changed report text for any trace cell or inventory entry stops recording. `render-coverage.txt` records the context pointers and report byte ranges. These checks do not evaluate the Nix module or establish runtime behavior.
+
+The conversion, verification, trace and getting-started chapters retain `document-engine` to teach a different question: what survives a JSON-to-TOML round trip? Its two branches consume the same reconstructed bytes.
 
 - Format: the input is first written by the JSON format's own writer (the opt-in `regen roundtrip --preformat native` step); original bytes stay retained as `input`.
-- The whole case is measured once into a metrics set and an element trace ([transformation metrics](metrics.md)). Each step's `measure` and sentence are read from its record, so the result lines, the lineage and the explorer state the same counts. Rows count scalar values (*observed* in one `docs-dev` generation: Format, Convert and Reconstruct `12 of 12 values`, Render `11 of 12`).
+- The document branch has a metrics set and an element trace ([transformation metrics](metrics.md)). Each measured row counts scalar values from its record: Normalize, Convert and Reconstruct `12 of 12 values`, Render `11 of 12`.
+- Prepare Pod: `launch-site.json` binds the reconstructed `deployment.json` as shared data. Render `launch-pod.json.tera` using `launch-settings.json`, then compare the four admitted launch fields against the selected source values and image pin. All three inputs are digest-bound alongside the document inputs.
+- NixOS and Quadlet: read the actual Pod bytes, project the launch with `critx.public-workload/1` and check each target’s reverse Pod digest. Retain the NixOS options, unevaluated module fragment and passive Quadlet. No document coverage count or execution result applies to these projections.
 - Format, Convert, Reconstruct: carried values come from each step's own dispositions; value, place and spelling are recomputed from the artifacts. Coverage cannot decide reversibility; Compare does. Convert restates the Compare grade.
 - Reconstruct: conversions into JSON use the same writer, so equal values give the formatted input's bytes. Graded by converting its output again and comparing the TOML bytes.
 - Compare, against the formatted input: byte identity, then the selected JSON relation. `reversible`: `bytes` (identity holds), `values` (the relation holds) or `none`. The same two results against the original bytes are kept as facts.
@@ -156,7 +162,7 @@ Planned under `guide/assets/showcase/document-engine/`, in the native site inven
 
 - `manifest.json` (`regen.static-showcase/1`): the component input, bound before page-relative download routing; inline `content`, or external `bytes` with a local `href`. Links resolve beside it; one native routing helper derives guide, nested-page and root links.
 - `adapter.json`: manifest digest and closed producer selection.
-- Inline: small inputs, converted and reconstructed representations, checks, the generated report, and the two measurement records as evidence artifacts: `metrics` (`regen.transformation-metrics-set/1`) and `element-trace` (`regen.element-trace/1`), named by the manifest's `explore` member.
+- Inline: small inputs, converted and reconstructed representations, checks, the generated report, launch products and `metrics` (`regen.transformation-metrics-set/1`). The explorer reads the digest-bound `element-trace.txt` at build time. It does not need another copy of the raw trace in each page.
 - Captured assets: complete trace records and the shared schema bundle. Panels show exact digests, byte counts and download links; no shortened text stands in for an original; nothing is fetched in the background.
 
 ### Mount guide products on the landing page
@@ -217,7 +223,7 @@ For example, both report editions include the summary. Only the archive contains
 ```
 ````
 
-Omit `symbols` to display the legend marks. To draw icons, assign a different symbol to every mark and no other keys. The conversion matrix uses `right` (blue outline) for direct conversions, `right-filled` (orange) for chains, `align-middle` (neutral) for normalization and `dash` for unavailable pairs. Give each symbol a meaning in the legend. Put feature requirements in the axis or pair hints.
+Omit `symbols` to display the legend marks. To draw icons, assign a different symbol to every mark and no other keys. The format matrix uses `right` (blue outline) for direct conversions, `right-filled` (orange) for chains, `align-middle` for normalization, `box-arrow` (an outlined box with an arrow) for workload review and `dash` for unavailable pairs. Give each symbol a meaning in the legend. Put feature requirements in the axis or pair hints.
 
 ### Matrix limits and diagnostics
 

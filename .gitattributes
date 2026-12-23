@@ -2,6 +2,10 @@
 extensions/regen-inspector/** text eol=lf
 extensions/regen-db/tests/dumps/*.sql -text
 .github/workflows/release.yml text eol=lf
+# Model inventory digests must survive checkouts with automatic CRLF conversion.
+proofs/lean/** text eol=lf
+examples/deployment/** text eol=lf
+examples/documentation/showcase/** text eol=lf
 # Preserve original license texts, exported artwork and generated diagrams byte for byte.
 libraries/regen-docs/**/*-OFL.txt -text -whitespace
 libraries/regen-docs/font-notices.txt -text -whitespace

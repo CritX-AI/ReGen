@@ -1,0 +1,264 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deployment design review</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f5f7fa;
+      --sheet: #edf1f5;
+      --raised: #dce5ed;
+      --ink: #161d24;
+      --muted: #515f6d;
+      --line: #bac7d0;
+      --silver: #758697;
+      --accent: #20577b;
+      --focus: #5b358d;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    }
+    @media screen and (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --paper: #101318;
+        --sheet: #171d24;
+        --raised: #293541;
+        --ink: #f5f7fa;
+        --muted: #b0bbc7;
+        --line: #49515c;
+        --silver: #8192a3;
+        --accent: #a4d5f1;
+        --focus: #e3beff;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    ::selection { color: var(--paper); background: var(--accent); }
+    body {
+      margin: 0;
+      padding: clamp(1.25rem, 5vw, 4rem) clamp(1rem, 4vw, 3rem) 4rem;
+      color: var(--ink);
+      background: var(--paper);
+      font: 1rem/1.55 system-ui, sans-serif;
+      overflow-wrap: anywhere;
+    }
+    main { max-width: 72rem; margin-inline: auto; }
+    h1, h2, h3, p, dl, dd, pre { margin: 0; }
+    h1, h2, h3 { line-height: 1.15; }
+    h1, h2 { letter-spacing: -.03em; text-wrap: balance; }
+    h1 { font-size: clamp(2rem, 1.35rem + 2.5vw, 3.75rem); font-weight: 570; }
+    h2 { font-size: 1.6rem; font-weight: 620; }
+    h3 { font-size: 1rem; font-weight: 680; }
+    p { max-width: 72ch; }
+    code { font: .9em/1.45 var(--mono); font-variant-numeric: tabular-nums; }
+    .masthead {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(11rem, 14rem);
+      align-items: end;
+      gap: 1.25rem 2rem;
+      padding-block: 1.55rem 1.65rem;
+      border-block: 1px solid var(--silver);
+      border-block-start: 3px double var(--silver);
+    }
+    .lede { max-width: 58ch; margin-top: .65rem; font-size: 1.065rem; }
+    .scope { padding-inline-start: 1rem; border-inline-start: 1px solid var(--line); }
+    .scope dt, .design dt, .expected dt, .fields dt {
+      color: var(--muted);
+      font-size: .82rem;
+      font-weight: 650;
+    }
+    .scope dd { font-weight: 680; }
+    .scope dd + dd { color: var(--muted); font-size: .86rem; font-weight: 500; }
+    section { margin-block-start: 2rem; }
+    .section-note { margin-block: .4rem .95rem; color: var(--muted); }
+    .design {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: .75rem 1.25rem;
+      margin-block-start: .8rem;
+      padding: .85rem 1rem;
+      background: var(--sheet);
+      border: 1px solid var(--line);
+      border-radius: .25rem;
+    }
+    .design .pin { grid-column: 1 / -1; padding-block-start: .65rem; border-block-start: 1px solid var(--line); }
+    .design dd { margin-top: .12rem; font-weight: 570; }
+    .requirement { padding-block: .9rem 1rem; border-block-start: 1px solid var(--line); }
+    .requirement:last-child { border-block-end: 1px solid var(--line); }
+    .requirement header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 29%);
+      align-items: start;
+      gap: .65rem 1.5rem;
+    }
+    .requirement h3 { color: var(--accent); }
+    .requirement h3 code { font-size: 1em; }
+    .intent { margin-block-start: .28rem; }
+    .expected dd { margin-block-start: .12rem; text-wrap: wrap; }
+    .expected code, .fields code { white-space: pre-wrap; }
+    .fields {
+      display: grid;
+      grid-template-columns: minmax(0, .8fr) repeat(3, minmax(0, 1fr));
+      margin-block-start: .7rem;
+      background: var(--sheet);
+      border-block: 1px solid var(--line);
+    }
+    .fields > div { padding: .48rem .7rem .58rem; }
+    .fields > div + div { border-inline-start: 1px solid var(--line); }
+    .fields dd { margin-block-start: .16rem; font-size: .91rem; }
+    .reading {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .9rem 1.8rem;
+      margin-block-start: .85rem;
+    }
+    .reading > div { padding-block-start: .7rem; border-block-start: 1px solid var(--silver); }
+    .reading p { margin-block-start: .35rem; }
+    .command {
+      margin-block-start: .8rem;
+      padding: .55rem .7rem;
+      background: var(--sheet);
+      border: 1px solid var(--line);
+      border-radius: .25rem;
+    }
+    .command code { white-space: pre-wrap; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+    th, td { padding: .5rem .65rem; text-align: start; vertical-align: top; border-block-end: 1px solid var(--line); }
+    thead th { background: var(--sheet); font-size: .82rem; }
+    tbody th { font-weight: 600; }
+    .file-name { width: 33%; }
+    .file-bytes { width: 5.2rem; }
+    .size { text-align: end; font-variant-numeric: tabular-nums; }
+    details { border-block-start: 1px solid var(--line); }
+    details:last-child { border-block-end: 1px solid var(--line); }
+    summary { padding: .65rem .7rem; cursor: pointer; font-weight: 650; }
+    summary::marker { color: var(--accent); }
+    summary:hover { background: var(--sheet); }
+    summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+    details[open] summary { background: var(--raised); }
+    pre { padding: .7rem; white-space: pre-wrap; background: var(--sheet); }
+    @media (max-width: 50rem) {
+      .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .fields > div:nth-child(odd) { border-inline-start: 0; }
+      .fields > div:nth-child(n + 3) { border-block-start: 1px solid var(--line); }
+    }
+    @media (max-width: 34rem) {
+      .masthead, .requirement header, .reading, .fields { grid-template-columns: minmax(0, 1fr); }
+      .fields > div + div { border-inline-start: 0; border-block-start: 1px solid var(--line); }
+      .scope { padding-inline-start: 0; padding-block-start: .65rem; border: 0; border-block-start: 1px solid var(--line); }
+      .design { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      th, td { padding-inline: .35rem; }
+      .file-name { width: 35%; }
+      .file-bytes { width: 3.4rem; }
+    }
+    @media print {
+      @page { margin: 15mm; }
+      body { padding: 0; background: #fff; font-size: 10pt; }
+      h1 { font-size: 25pt; }
+      h2 { font-size: 15pt; }
+      .masthead { break-inside: avoid; padding-block: .75rem; }
+      section { margin-block-start: 1.25rem; }
+      h2, .section-note { break-after: avoid; }
+      .design, .requirement, .reading > div, tr { break-inside: avoid; }
+      .design { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .fields { grid-template-columns: minmax(0, .8fr) repeat(3, minmax(0, 1fr)); }
+      .fields > div:nth-child(n) { border-block-start: 0; }
+      .fields > div:nth-child(n + 2) { border-inline-start: 1px solid var(--line); }
+      .sources { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div>
+        <h1>Deployment design review</h1>
+        <p class="lede">Trace the requirements for <strong>{{ service }}</strong> through the design and Kubernetes Pod to the selected NixOS OCI and Podman Quadlet candidates.</p>
+      </div>
+      <dl class="scope">
+        <div>
+          <dt>Review scope</dt>
+          <dd>Offline readback</dd>
+          <dd>Synthetic example; no activation</dd>
+        </div>
+      </dl>
+    </header>
+
+    <section aria-labelledby="design-heading">
+      <h2 id="design-heading">Design values</h2>
+      <dl class="design">
+        <div><dt>Service</dt><dd><code>{{ service }}</code></dd></div>
+        <div><dt>Port</dt><dd><code>{{ port }}</code></dd></div>
+        <div><dt>Revision</dt><dd><code>{{ revision }}</code></dd></div>
+        <div><dt>Region</dt><dd><code>{{ region }}</code></dd></div>
+        <div class="pin"><dt>Pinned image</dt><dd><code>{{ image }}</code></dd></div>
+      </dl>
+    </section>
+
+    <section aria-labelledby="trace-heading">
+      <h2 id="trace-heading">Requirement trace</h2>
+      <p class="section-note">Compare each acceptance literal with the recorded target fields. The design field identifies where the requirement enters the projection.</p>
+      {% for row in rows %}
+      <article class="requirement">
+        <header>
+          <div>
+            <h3><code>{{ row.id }}</code></h3>
+            <p class="intent">{{ row.shall }}</p>
+          </div>
+          <dl class="expected">
+            <dt>Acceptance literal</dt>
+            <dd><code>{{ row.acceptance }}</code></dd>
+          </dl>
+        </header>
+        <dl class="fields">
+          <div><dt>Design field</dt><dd><code>{{ row.field }}</code></dd></div>
+          <div><dt>Kubernetes Pod</dt><dd><code>{{ row.pod }}</code></dd></div>
+          <div><dt>NixOS OCI</dt><dd><code>{{ row.nixos }}</code></dd></div>
+          <div><dt>Podman Quadlet</dt><dd><code>{{ row.quadlet }}</code></dd></div>
+        </dl>
+      </article>
+      {% endfor %}
+    </section>
+
+    <section aria-labelledby="limits-heading">
+      <h2 id="limits-heading">Interpretation and limits</h2>
+      <div class="reading">
+        <div>
+          <h3>Selected fields</h3>
+          <p>Readback shows what the generated artifacts say for the listed requirements. The NixOS OCI and Quadlet candidates carry selected Pod fields; the trace does not establish equivalence between the targets.</p>
+          <p class="command">Recorded arguments: <code>check-release-routing --port={{ port }} --revision={{ revision }} --no-activate</code></p>
+        </div>
+        <div>
+          <h3>No apply or activation</h3>
+          <p>The Pod uses <code>restartPolicy: Never</code>, NixOS OCI sets <code>autoStart = false</code>, and Quadlet is passive. These are configuration choices, not observations of runtime behavior.</p>
+          <p>The Nix expression was not evaluated. No cluster apply, NixOS switch, or Quadlet start was performed. This report grants no deployment authority.</p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="files-heading">
+      <h2 id="files-heading">Artifact inventory</h2>
+      <p class="section-note">Byte counts and SHA-256 digests identify the files recorded for this review.</p>
+      <table aria-labelledby="files-heading">
+        <colgroup><col class="file-name"><col><col class="file-bytes"></colgroup>
+        <thead><tr><th scope="col">File</th><th scope="col">SHA-256</th><th scope="col" class="size">Bytes</th></tr></thead>
+        <tbody>
+          {% for file in files %}
+          <tr><th scope="row"><code>{{ file.name }}</code></th><td><code>{{ file.sha256 }}</code></td><td class="size">{{ file.bytes }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="sources" aria-labelledby="sources-heading">
+      <h2 id="sources-heading">Generated target files</h2>
+      <p class="section-note">Expand a file to read its generated text alongside the trace.</p>
+      <details><summary>Kubernetes Pod JSON</summary><pre><code>{{ pod_text }}</code></pre></details>
+      <details><summary>NixOS OCI options</summary><pre><code>{{ options_text }}</code></pre></details>
+      <details><summary>Unevaluated Nix module</summary><pre><code>{{ nix_text }}</code></pre></details>
+      <details><summary>Podman Quadlet candidate</summary><pre><code>{{ quadlet_text }}</code></pre></details>
+    </section>
+  </main>
+</body>
+</html>

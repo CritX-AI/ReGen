@@ -2550,9 +2550,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Result<()> {
     }
     Ok(())
 }
-/// `--record-showcase SOURCE_ROOT`: the explicit job that measures the
-/// document-engine case and keeps it, with the digest of every file it read,
-/// in the source tree, where every later guide build reads and verifies it.
+/// Measure both cases before replacing either record. Guide builds only read them.
 fn record_showcase(args: &[std::ffi::OsString]) -> Result<()> {
     let [_, root] = args else {
         return Err(Error::invalid(
@@ -2563,10 +2561,22 @@ fn record_showcase(args: &[std::ffi::OsString]) -> Result<()> {
     let root = fs::canonicalize(root).map_err(io)?;
     let inputs = Inputs::default();
     let source = InputRoot::authorize(&root, &inputs)?;
-    let (bytes, files) =
-        documentation_showcase::record(&source, &generation(None, Records::None)?.limits)?;
+    let limits = generation(None, Records::None)?.limits;
+    let document = documentation_showcase::DOCUMENT.record(&source, &limits)?;
+    let deployment = documentation_showcase::DEPLOYMENT.record(&source, &limits)?;
+    let mut receipt = keep_showcase(&root, &documentation_showcase::DOCUMENT, document)?;
+    receipt["format"] = json!("regen.documentation-showcase-recorded/1");
+    receipt["deployment"] = keep_showcase(&root, &documentation_showcase::DEPLOYMENT, deployment)?;
+    crate::output(&receipt)
+}
+
+fn keep_showcase(
+    root: &Path,
+    case: &documentation_showcase::Native,
+    (bytes, files): documentation_showcase::Kept,
+) -> Result<Value> {
     // The captures first, each replaced by rename; the case that binds them last.
-    let directory = root.join(documentation_showcase::CASE_CAPTURES);
+    let directory = root.join(case.captures);
     fs::create_dir_all(&directory).map_err(io)?;
     let kept: BTreeSet<_> = files.iter().map(|(path, _)| root.join(path)).collect();
     for entry in fs::read_dir(&directory).map_err(io)? {
@@ -2578,19 +2588,13 @@ fn record_showcase(args: &[std::ffi::OsString]) -> Result<()> {
     for (path, content) in files
         .iter()
         .map(|(p, b)| (root.join(p), b))
-        .chain(std::iter::once((
-            root.join(documentation_showcase::CASE_RECORD),
-            &bytes,
-        )))
+        .chain(std::iter::once((root.join(case.path), &bytes)))
     {
         let pending = path.with_extension("pending");
         write_new(&pending, content)?;
         fs::rename(&pending, &path).map_err(io)?;
     }
-    crate::output(
-        &json!({"format":"regen.documentation-showcase-recorded/1","record":documentation_showcase::CASE_RECORD,
-        "bytes":bytes.len(),"sha256":sha256(&bytes)}),
-    )
+    Ok(json!({"record":case.path,"bytes":bytes.len(),"sha256":sha256(&bytes)}))
 }
 /// A test build with the guide's complete records, which most tests read.
 #[cfg(test)]
@@ -3273,6 +3277,7 @@ fn run_memoised(
                                 | "sql"
                                 | "diagram-png"
                                 | "executable"
+                                | "workload"
                                 | "graph"
                                 | "watch"
                         ))
@@ -4150,28 +4155,30 @@ fn run_memoised(
             }
         }
     }
-    let landing_template =
-        if project.is_none() && regen_brand && showcases.contains_key("document-engine") {
-            if capture_only && evidence == Records::Complete {
-                for path in dev::SHOWCASE_CODE {
-                    if source_root.checked_path(path)?.try_exists().map_err(io)? {
-                        source_root.capture(path, ceilings.attachment)?;
-                    } else {
-                        source_root.remember_absent(path)?;
-                    }
+    let landing_template = if project.is_none()
+        && regen_brand
+        && showcases.contains_key(documentation_showcase::DEPLOYMENT.name)
+    {
+        if capture_only && evidence == Records::Complete {
+            for path in dev::SHOWCASE_CODE {
+                if source_root.checked_path(path)?.try_exists().map_err(io)? {
+                    source_root.capture(path, ceilings.attachment)?;
+                } else {
+                    source_root.remember_absent(path)?;
                 }
             }
-            let bytes = closure
-                .blobs
-                .iter()
-                .find(|b| b.name == "landing.html")
-                .ok_or_else(|| Error::missing("landing template"))?
-                .bytes
-                .clone();
-            Some(bytes)
-        } else {
-            None
-        };
+        }
+        let bytes = closure
+            .blobs
+            .iter()
+            .find(|b| b.name == "landing.html")
+            .ok_or_else(|| Error::missing("landing template"))?
+            .bytes
+            .clone();
+        Some(bytes)
+    } else {
+        None
+    };
     closure.add(
         "documentation-capacity.json",
         ResourceKind::Asset,
@@ -4272,8 +4279,8 @@ fn run_memoised(
                         .map(|(path, _)| path)
                         .collect(),
                     encode(
-                        &showcases["document-engine"]
-                            .presentation("index.html", "guide/assets/showcase/document-engine")?,
+                        &showcases[documentation_showcase::DEPLOYMENT.name]
+                            .presentation("index.html", documentation_landing::ASSETS)?,
                     )?,
                 ))
             })
@@ -4321,7 +4328,7 @@ fn run_memoised(
             .map(|template| {
                 documentation_landing::render(
                     template,
-                    &showcases["document-engine"],
+                    &showcases[documentation_showcase::DEPLOYMENT.name],
                     &landing_matrix,
                     diagram_palette
                         .as_ref()

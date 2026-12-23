@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0 (unreleased)
+
+- Build with `--features workload` to [compare deployment inputs](docs/deployment.md) across Kubernetes Pod JSON, selected NixOS OCI options and restricted Quadlet text. Review a proposed export or the unresolved obligations of a stack offline. The preview has no apply operation.
+- Trace [deployment requirements](docs/deployment.md#from-requirements-to-a-routing-check) through the launch design to the generated declarations. Review the fields and exact file digests in one offline HTML report.
+- [Plan startup waves](docs/orchestration.md) with `regen workload --plan`. Check an independent observation file against the generation, dependency and wave. A proposed order does not establish readiness.
+- Replay the Lean models with the [2.2 correspondence check](docs/agents/qualification.md#lean-agreement). It compares selected native results with independent model outputs.
+- Compare a TOML policy through JSON with `regen roundtrip --from toml --via json --relation toml-values`. Use the checked `forward.json` directly. This checks typed values and order, not comments or source bytes.
+- Integer template expressions use checked arithmetic across the signed and unsigned 64-bit ranges. A sum or difference that crosses the signed boundary no longer goes through a rounded floating-point operand.
+- JUnit mappings with implicit passes enabled withhold a pass when a test case declares itself disabled, skipped or unexecuted. Inspect `ambiguous_outcome_at` for the blocking attribute.
+
 ## 2.1.1
 
 ### Default build and workspace

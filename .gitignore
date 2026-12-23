@@ -1,4 +1,5 @@
 /target/
+/proofs/lean/.lake/
 /release-artifacts/
 /RELEASING.md
 /.dd-12/

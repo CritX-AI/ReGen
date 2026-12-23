@@ -179,6 +179,14 @@ fn parse_test(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<Test> {
     })
 }
 
+fn parse_integer(token: &str) -> TeraResult<ExprVal> {
+    token
+        .parse()
+        .map(ExprVal::Int)
+        .or_else(|_| token.parse().map(ExprVal::UInt))
+        .map_err(|_| Error::msg(format!("Integer out of bounds: `{token}`")))
+}
+
 fn parse_string_concat(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<ExprVal> {
     let mut values = vec![];
     let mut current_str = String::new();
@@ -197,12 +205,7 @@ fn parse_string_concat(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<Expr
                     budget.push(&mut values, ExprVal::String(current_str))?;
                     current_str = String::new();
                 }
-                budget.push(
-                    &mut values,
-                    ExprVal::Int(p.as_str().parse().map_err(|_| {
-                        Error::msg(format!("Integer out of bounds: `{}`", p.as_str()))
-                    })?),
-                )?;
+                budget.push(&mut values, parse_integer(p.as_str())?)?;
             }
             Rule::float => {
                 if !current_str.is_empty() {
@@ -268,11 +271,7 @@ fn parse_basic_expression(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<E
     };
 
     let expr = match pair.as_rule() {
-        Rule::int => ExprVal::Int(
-            pair.as_str()
-                .parse()
-                .map_err(|_| Error::msg(format!("Integer out of bounds: `{}`", pair.as_str())))?,
-        ),
+        Rule::int => parse_integer(pair.as_str())?,
         Rule::float => ExprVal::Float(
             pair.as_str()
                 .parse()
@@ -847,9 +846,7 @@ fn parse_block(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<Node> {
 
 fn parse_macro_arg(p: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<ExprVal> {
     let val = match p.as_rule() {
-        Rule::int => Some(ExprVal::Int(p.as_str().parse().map_err(|_| {
-            Error::msg(format!("Integer out of bounds: `{}`", p.as_str()))
-        })?)),
+        Rule::int => Some(parse_integer(p.as_str())?),
         Rule::float => Some(ExprVal::Float(p.as_str().parse().map_err(|_| {
             Error::msg(format!("Float out of bounds: `{}`", p.as_str()))
         })?)),

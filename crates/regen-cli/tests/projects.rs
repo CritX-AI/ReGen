@@ -66,6 +66,90 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
+#[cfg(not(feature = "workload"))]
+#[test]
+fn unavailable_workload_reader_refuses_before_input() {
+    let dir = Directory::new();
+    let result = dir.run(&[
+        "workload",
+        "--input",
+        "missing",
+        "--public-data",
+        "--ack-projection-only",
+        "--json",
+    ]);
+    assert_eq!(result.status.code(), Some(3));
+    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["diagnostics"][0]["code"], "workload_unavailable");
+    assert_eq!(report["installation"], "not_attempted");
+}
+
+#[cfg(feature = "workload")]
+#[test]
+fn workload_export_is_opt_in_and_review_detects_changes() -> Result<(), Box<dyn std::error::Error>>
+{
+    let dir = Directory::new();
+    let raw = format!(
+        "[Container]\nImage=registry.example.invalid/lab/tool@sha256:{}\nLabel=io.critx.workload=demo\nExec=inspect inspect x\n",
+        "a".repeat(64)
+    );
+    fs::write(dir.0.join("launch"), raw)?;
+    let base = [
+        "workload", "--from", "quadlet", "--to", "nixos", "--input", "launch", "--json",
+    ];
+    let opt = ["--public-data", "--ack-projection-only"];
+    let run = |extra: &[&str]| dir.run(&[base.as_slice(), &opt, extra].concat());
+    for flags in [&opt[..1], &opt[1..], &opt[..0]] {
+        let o = dir.run(&[base.as_slice(), flags, &["--output", "review"]].concat());
+        assert_eq!(o.status.code(), Some(2));
+        assert!(!dir.0.join("review").exists());
+    }
+    assert_eq!(success(run(&[]))["decision"], "projection-only-review");
+    assert!(!dir.0.join("review").exists());
+    let export = success(run(&["--output", "review"]));
+    assert_eq!(export["applied"], false);
+    let review = dir.0.join("review");
+    let before = snapshot(&review);
+    assert_eq!(run(&["--output", "review"]).status.code(), Some(2));
+    assert_eq!(snapshot(&review), before);
+    assert_eq!(
+        success(run(&["--verify", "review"]))["inventory_matches"],
+        true
+    );
+    let candidate = fs::read_to_string(review.join("candidate.nixos.json"))?;
+    fs::write(
+        dir.0.join("alternative"),
+        candidate.replace("\"inspect\",\"x\"", "\"x\",\"inspect\""),
+    )?;
+    let result = run(&["--candidate", "alternative"]);
+    assert_eq!(result.status.code(), Some(4));
+    let changed: Value = serde_json::from_slice(&result.stdout)?;
+    assert_eq!(changed["decision"], "blocked");
+    assert_eq!(
+        changed["comparison"]["differences"],
+        serde_json::json!(["args/1", "args/2"])
+    );
+    for name in [
+        "unexpected",
+        "candidate.nix",
+        "receipt.json",
+        "candidate.nixos.json",
+    ] {
+        let path = review.join(name);
+        let old = fs::read(&path).ok();
+        fs::write(&path, "other")?;
+        let result = run(&["--verify", "review"]);
+        assert_eq!(result.status.code(), Some(4));
+        assert_eq!(fs::read(&path)?, b"other");
+        fs::remove_file(&path)?;
+        if let Some(bytes) = old {
+            assert_eq!(run(&["--verify", "review"]).status.code(), Some(4));
+            fs::write(path, bytes)?;
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn init_refuses_any_existing_content_and_never_replaces_it() {
     let dir = Directory::new();
@@ -310,7 +394,6 @@ fn checked_data_routes_compare_in_the_source_relation() -> std::io::Result<()> {
         }
     }
     for (from, via, options, status, code) in [
-        ("toml", "json", &[][..], 3, "roundtrip_profile"),
         #[cfg(feature = "html-convert")]
         ("html", "commonmark", &[][..], 3, "commonmark via html"),
         (
@@ -342,6 +425,311 @@ fn checked_data_routes_compare_in_the_source_relation() -> std::io::Result<()> {
     }
     Ok(())
 }
+#[cfg(feature = "toml")]
+const TOML_JSON_ROUNDTRIP: &[&str] = &[
+    "roundtrip",
+    "--from",
+    "toml",
+    "--via",
+    "json",
+    "--input",
+    "policy.toml",
+    "--output",
+    "checked",
+];
+
+#[cfg(feature = "toml")]
+#[test]
+fn checked_toml_json_delivers_the_same_projection_and_binds_both_products()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    let fixture = include_str!("fixtures/roundtrip-policy.toml");
+    fs::write(dir.0.join("policy.toml"), fixture)?;
+    success(dir.run(&[
+        "convert",
+        "--from",
+        "toml",
+        "--to",
+        "json",
+        "--input",
+        "policy.toml",
+        "--output",
+        "projection",
+        "--evidence",
+        "none",
+        "--json",
+    ]));
+    let forward = fs::read(dir.0.join("projection/result.json"))?;
+    let expected = concat!(
+        r#"{"execution":{"rust":"1.100.1","seconds_per_stage":1800,"rate":0.0,"isolated":true,"labels":[]},"session":{"layouts":{"review":["#,
+        r#"{"title":"First","path":"work/a"},{"title":"Second","path":"work/b"}]}}}"#,
+        "\n"
+    );
+    assert_eq!(forward.as_slice(), expected.as_bytes());
+
+    let mut previous_comparison = None;
+    for level in [
+        "none",
+        "summary",
+        #[cfg(feature = "evidence-zip")]
+        "complete",
+    ] {
+        let run = success(
+            dir.run(
+                &[
+                    TOML_JSON_ROUNDTRIP,
+                    &["--relation", "toml-values", "--evidence", level, "--json"],
+                ]
+                .concat(),
+            ),
+        );
+        let out = dir.0.join("checked");
+        assert_eq!(fs::read(out.join("forward.json"))?, forward);
+        let reconstructed = fs::read_to_string(out.join("reconstructed.toml"))?;
+        let decoded: toml::Value = toml::from_str(&reconstructed)?;
+        let original: toml::Value = toml::from_str(fixture)?;
+        assert_eq!(decoded, original);
+
+        let comparison = fs::read(out.join("regen-roundtrip.json"))?;
+        assert_eq!(run["comparison_sha256"], regen_core::sha256(&comparison));
+        let native: Value = serde_json::from_slice(&comparison)?;
+        assert_eq!(native["transformation"]["forward"], "toml-to-json-checked");
+        assert_eq!(native["transformation"]["inverse"], "json-to-toml-checked");
+        assert_eq!(native["relation"]["selected"], "toml-values");
+        assert_eq!(native["relation"]["verdict"], "pass");
+        assert_eq!(
+            native["forward_output"]["sha256"],
+            regen_core::sha256(&forward)
+        );
+        assert_eq!(
+            native["reconstructed_output"]["sha256"],
+            regen_core::sha256(reconstructed.as_bytes())
+        );
+        if let Some(previous) = &previous_comparison {
+            assert_eq!(previous, &comparison);
+        }
+        assert_eq!(out.join("regen-summary.json").exists(), level == "summary");
+        assert_eq!(out.join("regen-evidence.zip").exists(), level == "complete");
+        if level == "complete" {
+            let member = |path: &str| {
+                let output = dir.run(&["evidence", "read", "checked/regen-evidence.zip", path]);
+                assert!(output.status.success(), "missing evidence member {path}");
+                output.stdout
+            };
+            assert_eq!(member("regen-roundtrip.json"), comparison);
+            for (stage, mode, input) in [
+                ("forward", "toml-to-json-checked", fixture.as_bytes()),
+                ("inverse", "json-to-toml-checked", &forward),
+            ] {
+                let receipt: Value =
+                    serde_json::from_slice(&member(&format!("{stage}/native-observation.json")))?;
+                assert_eq!(receipt["convenience"]["conversion"], mode);
+                assert_eq!(
+                    receipt["plan"]["inputs"][0]["sha256"],
+                    regen_core::sha256(input)
+                );
+            }
+        }
+        previous_comparison = Some(comparison);
+    }
+
+    fs::write(
+        dir.0.join("policy.toml"),
+        "wide = 9007199254740993\nnegative_zero = -0.0\npositive_zero = 0.0\nexponent = 1e+2\n",
+    )?;
+    success(
+        dir.run(
+            &[
+                TOML_JSON_ROUNDTRIP,
+                &[
+                    "--conversion",
+                    "toml-to-json-checked",
+                    "--relation",
+                    "toml-values",
+                    "--evidence",
+                    "none",
+                    "--json",
+                ],
+            ]
+            .concat(),
+        ),
+    );
+    assert_eq!(
+        fs::read_to_string(dir.0.join("checked/forward.json"))?,
+        "{\"wide\":9007199254740993,\"negative_zero\":-0.0,\"positive_zero\":0.0,\"exponent\":1e+2}\n"
+    );
+    let reconstructed: toml::Value = toml::from_str(&fs::read_to_string(
+        dir.0.join("checked/reconstructed.toml"),
+    )?)?;
+    assert_eq!(
+        reconstructed["wide"].as_integer(),
+        Some(9_007_199_254_740_993)
+    );
+    assert_eq!(
+        reconstructed["negative_zero"].as_float().map(f64::to_bits),
+        Some((-0.0_f64).to_bits())
+    );
+    assert_eq!(
+        reconstructed["positive_zero"].as_float().map(f64::to_bits),
+        Some(0.0_f64.to_bits())
+    );
+    assert_eq!(reconstructed["exponent"].as_float(), Some(100.0));
+    Ok(())
+}
+
+#[cfg(feature = "toml")]
+#[test]
+fn checked_toml_json_diagnoses_the_first_failure_without_replacing_output()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    let input = dir.0.join("policy.toml");
+    let output = dir.0.join("checked");
+    let run = |options: &[&str]| {
+        dir.run(
+            &[
+                TOML_JSON_ROUNDTRIP,
+                &["--evidence", "none", "--json"],
+                options,
+            ]
+            .concat(),
+        )
+    };
+    fs::write(&input, "ready = true\n")?;
+    success(run(&["--relation", "toml-values"]));
+    let installed = snapshot(&output);
+    for (options, code) in [
+        (&[][..], "roundtrip_profile"),
+        (&["--relation", "bytes"][..], "roundtrip_profile"),
+        (
+            &["--conversion", "toml-to-json-checked"][..],
+            "roundtrip_forward_only",
+        ),
+    ] {
+        let refused = run(options);
+        assert_eq!(refused.status.code(), Some(3));
+        assert!(refused.stderr.is_empty());
+        let report: Value = serde_json::from_slice(&refused.stdout)?;
+        assert_eq!(report["diagnostics"][0]["code"], code);
+        assert_eq!(report["installation"], "not_attempted");
+        assert!(report.get("relation").is_none());
+        assert_eq!(snapshot(&output), installed);
+    }
+
+    let sentinel = "PRIVATE_POLICY_VALUE_Z8K9";
+    for (source, status, code, verdict, reason, path) in [
+        (
+            "items = [{ count = 1 }, { \"ratio/~\" = +1e+2, later = 1_000 }]",
+            2,
+            "roundtrip_relation_failed",
+            "fail",
+            "number_spelling",
+            "/policy/items/1/ratio~1~0",
+        ),
+        (
+            "wide = 9_007_199_254_740_993",
+            2,
+            "roundtrip_relation_failed",
+            "fail",
+            "number_spelling",
+            "/policy/wide",
+        ),
+        (
+            "integer_zero = -0",
+            2,
+            "roundtrip_relation_failed",
+            "fail",
+            "number_spelling",
+            "/policy/integer_zero",
+        ),
+        (
+            "items = [{ when = 07:32:00 }, { when = 1979-05-27T07:32:00Z }]",
+            3,
+            "toml_json_datetime",
+            "not_run",
+            "toml_json_datetime",
+            "/policy/items/0/when",
+        ),
+        (
+            "items = [{ ratio = 0.0 }, { ratio = nan }, { ratio = -inf }]",
+            3,
+            "toml_json_nonfinite",
+            "not_run",
+            "toml_json_nonfinite",
+            "/policy/items/1/ratio",
+        ),
+        (
+            "overflow = 9223372036854775808",
+            2,
+            "toml_syntax",
+            "not_run",
+            "toml_syntax",
+            "/policy/overflow",
+        ),
+    ] {
+        fs::write(
+            &input,
+            format!("[policy]\nprivate = \"{sentinel}\"\n{source}\n"),
+        )?;
+        let refused = run(&["--relation", "toml-values"]);
+        assert_eq!(
+            refused.status.code(),
+            Some(status),
+            "{}",
+            String::from_utf8_lossy(&refused.stdout)
+        );
+        assert!(refused.stderr.is_empty());
+        assert!(!String::from_utf8_lossy(&refused.stdout).contains(sentinel));
+        let report: Value = serde_json::from_slice(&refused.stdout)?;
+        assert_eq!(report["diagnostics"][0]["code"], code);
+        assert_eq!(
+            report["relation"],
+            json!({"selected":"toml-values","verdict":verdict})
+        );
+        assert_eq!(report["location"], json!({"path":path,"reason":reason}));
+        assert_eq!(report["installation"], "not_attempted");
+        assert_eq!(snapshot(&output), installed);
+    }
+
+    // A malformed token, not just a neighboring valid string, must stay redacted.
+    fs::write(&input, format!("[policy]\nprivate = {sentinel}\n"))?;
+    let refused = run(&["--relation", "toml-values"]);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(refused.stderr.is_empty());
+    assert!(!String::from_utf8_lossy(&refused.stdout).contains(sentinel));
+    assert_eq!(snapshot(&output), installed);
+    Ok(())
+}
+
+#[cfg(not(any(feature = "toml", feature = "frontmatter", feature = "rst")))]
+#[test]
+fn checked_toml_json_reports_an_unavailable_build_before_reading_input()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    let refused = dir.run(&[
+        "roundtrip",
+        "--from",
+        "toml",
+        "--via",
+        "json",
+        "--relation",
+        "toml-values",
+        "--input",
+        "absent.toml",
+        "--output",
+        "checked",
+        "--evidence",
+        "none",
+        "--json",
+    ]);
+    assert_eq!(refused.status.code(), Some(3));
+    assert!(refused.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&refused.stdout)?;
+    assert_eq!(report["diagnostics"][0]["code"], "format_feature");
+    assert_eq!(report["installation"], "not_attempted");
+    assert!(!dir.0.join("checked").exists());
+    Ok(())
+}
+
 #[cfg(feature = "toml")]
 #[test]
 fn roundtrip_consumes_actual_forward_bytes_retains_reports_and_exact_ordered_numbers() {

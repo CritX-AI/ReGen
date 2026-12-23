@@ -34,7 +34,7 @@ SHOWCASE = {
     "specification-to-model": "inputs/requirements/projects/medical",
     "csv-round-trip": "showcases/csv", "markdown-round-trip": "showcases/html",
     "xml-round-trip": "showcases/xml",
-    "document-engine": None, "mapped-findings": None, "specification-import": None,
+    "document-engine": None, "deployment-review": None, "mapped-findings": None, "specification-import": None,
 }
 FENCES = re.compile(r"^(`{3,})([^`\n]*)\n(.*?)^\1[ \t]*$", re.M | re.S)
 
@@ -54,6 +54,8 @@ def command_features(command):
     operation, args = call.groups()
     if operation == "graph" and "--input " in args:
         return {"graph"}
+    if operation == "workload" and ("--input " in args or "--plan " in args):
+        return {"workload"}
     if (operation.startswith("executable-") or operation == "catalog") and "--root " in args:
         return {"executable"}
     if operation == "map":
@@ -826,6 +828,28 @@ regen convert --from xml --to xhtml --input page.xml --output document
         self.assertEqual(documentation.inventory(destination), documentation.inventory(self.stage))
         (destination / "extra").write_bytes(b"undeclared")
         self.assertNotEqual(documentation.inventory(destination), documentation.inventory(self.stage))
+
+    def test_separate_reader_keeps_originals_and_refuses_linked_presentation_inputs(self):
+        owner = self.root / "owner"
+        reader = self.root / "reader"
+        original = owner / "libraries/regen-docs"
+        original.mkdir(parents=True)
+        reader.mkdir()
+        (original / "library.json").write_bytes(b"product")
+        (owner / "chapter.md").write_bytes(b"# Original\n")
+        (reader / "library.json").write_bytes(b"reading copy")
+        selected = ["libraries/regen-docs/library.json", "chapter.md"]
+        with patch.object(documentation, "ROOT", owner):
+            copy = documentation.stage_reader(self.stage, selected, reader)
+            self.assertEqual((copy / "libraries/regen-docs/library.json").read_bytes(), b"reading copy")
+            self.assertEqual((copy / "chapter.md").read_bytes(), b"# Original\n")
+            self.assertEqual((original / "library.json").read_bytes(), b"product")
+            try:
+                (reader / "borrowed").symlink_to(owner / "chapter.md")
+            except OSError as error:
+                self.skipTest(f"symlink unavailable: {error}")
+            with self.assertRaisesRegex(RuntimeError, "symlink"):
+                documentation.stage_reader(self.root / "linked", selected, reader)
 
     def test_source_archive_retains_exact_bytes_and_excludes_private_roots(self):
         source = self.root / "source"

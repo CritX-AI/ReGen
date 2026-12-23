@@ -49,6 +49,8 @@ HUMAN_PAGES = (
     ("site", "guide/site/index.html", "bilingual site sources"),
     ("requirement-set", "guide/requirement-set/index.html", "lock specification"),
     ("report-mapping", "guide/report-mapping/index.html", "mapped diagnostic"),
+    ("deployment", "guide/deployment/index.html", "deployment projection and blocked stack"),
+    ("orchestration", "guide/orchestration/index.html", "startup waves and observation check"),
     ("documentation", "guide/documentation/index.html", "guided story"),
     ("diagrams", "guide/diagrams/index.html", "drawing and exchanging diagrams"),
     ("diagram-styling", "guide/diagram-styling/index.html", "appearance and palette choices"),
@@ -68,7 +70,12 @@ DIAGRAM = (r'class="rgd-book"', r'<a class="rgd-node" [^>]+><title>[^<]+</title>
 SHOWCASE = (r'class="regen-showcase"', r'<a [^>]*data-rgs-select="artifact:[^"]+"',
             r'<a class="rgs-edge" [^>]*aria-label="[^"]*\d+ of \d+ values',
             *(f'<div class="rgs-level" [^>]*id="doc-showcase-1~level-{stage}"'
-              for stage in ("format", "convert", "reconstruct", "render", "compare", "refuse-null")))
+              for stage in ("format", "convert", "reconstruct", "render", "compare", "refuse-null",
+                            "prepare-pod", "nixos-options", "podman-quadlet")))
+DEPLOYMENT = (*SHOWCASE[:2], r'<a class="rgs-edge" [^>]*aria-label="[^"]*\d+ of \d+ requirements',
+              *(f'id="doc-showcase-1~level-{stage}"' for stage in
+                ("design", "prepare-pod", "nixos-options", "podman-quadlet", "trace", "render")),
+              'showcase/deployment-review/report.html')
 EXAMPLES = {
     **dict.fromkeys(("start", "convert", "verify", "trace"), SHOWCASE),
     **{page: (*SHOWCASE[:2], r'<a class="rgs-edge" [^>]*aria-label="[^"]*[\d,]+ of [\d,]+ typed values',
@@ -80,13 +87,15 @@ EXAMPLES = {
                   'id="doc-diagram-1-view-operations-node-convert"', 'id="doc-diagram-1-view-skills-node-conv"',
                   'id="doc-diagram-1-view-skills-node-diagrams"'),
     "site": ('id="build-a-site-from-json-and-a-template"', r'<tr><td>de</td><td>home</td><td><code>de/home\.json</code></td>'),
-    "report": (*SHOWCASE, 'id="build-a-one-file-report"'),
+    "report": (*DEPLOYMENT, 'id="build-a-one-file-report"'),
     "assumptions": tuple(f'id="ID-RG-AoU-{i}" href="#ID-RG-AoU-{i}">RG-AoU-{i}</a>' for i in range(1, 7)),
     "edit-from-browser": ('#map-build"', 'id="prepare-a-static-site"', 'id="prepare-a-live-guide"',
                           'id="attach-and-pair"', 'id="disconnect"'),
     "requirement-set": (*SHOWCASE[:2], r'<h4>REQ-SET-3</h4>', r'<dt>Undeclared</dt><dd>domain, targets</dd>'),
     "report-mapping": (*SHOWCASE[:2], r'<h4>clippy::needless_return</h4>',
                        r'<dt>Reported source range</dt><dd>[^<]+</dd>'),
+    "deployment": (*DEPLOYMENT, *DIAGRAM, 'id="compare-a-launch"', 'id="review-a-stack"'),
+    "orchestration": (*DIAGRAM, 'id="read-the-dependencies"', 'id="check-the-observations"'),
     "documentation": (r'<article data-rge-moment [^>]+><h\d [^>]+>[^<]+</h\d><p>[^<]+</p>',),
     "intermediate-representations": ('id="compare-two-conversions-of-the-same-table"',
                                      r'<code>/links/parent/TEMP\.1/TEMP\.2</code>', '<code>records_identifier</code>'),
@@ -185,7 +194,8 @@ PROJECTS = {
     "formats": tuple("transformations/showcases/" + name for name in ("csv", "xml", "html")),
     "report-mapping": ("report-mapping",),
     "requirement-set": ("specification",),
-    **dict.fromkeys(("start", "convert", "verify", "trace", "report"), ("document-engine",)),
+    **dict.fromkeys(("start", "convert", "verify", "trace"), ("document-engine",)),
+    **dict.fromkeys(("deployment", "report"), ("deployment-review",)),
 }
 
 
@@ -215,7 +225,7 @@ def figure_mismatches(page, model, identity):
 
 
 def check_figures(root, record):
-    paths = {case: ("examples/documentation/showcase/document-engine.json" if case == "document-engine"
+    paths = {case: (f"examples/documentation/showcase/{case}.json" if case in ("document-engine", "deployment-review")
                     else f"examples/{case}/showcase.json") for cases in PROJECTS.values() for case in cases}
     paths.update(case="assurance-case.json", book="docs/data/diagram-data.json")
     inventory = json.loads((root / "SOURCE.json").read_bytes())["files"]
@@ -247,7 +257,7 @@ def check_figures(root, record):
             problems.append(f"expected {len(cases)} figures, found {len(sections)}")
         for case, (identity, title) in zip(cases, sections):
             model = models[paths[case]]
-            if case == "document-engine":
+            if case in ("document-engine", "deployment-review"):
                 model = model["model"]
             if html.unescape(title) != model["title"]:
                 problems.append(f"expected {model['title']}")

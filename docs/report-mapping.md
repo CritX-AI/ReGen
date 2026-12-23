@@ -53,6 +53,7 @@ A missing outcome alone is not a pass. The [shipped mapping](../examples/report-
 
 - The only children, if any, are `properties`, `system-out` or `system-err`.
 - `status` is absent or `run`, and `result` is absent or `completed`.
+- If present, `disabled` and `skipped` are `false` or `0`, and `executed` and `enabled` are `true` or `1`. A missing execution cannot earn credit through an empty case.
 
 For an inferred pass, `case.outcome_basis` names the convention and `row.bytes` covers the case. There is no `fields.outcome` span. If inference fails, `row.ambiguous_outcome_at` identifies the ambiguity. Omit the key to preserve earlier records.
 

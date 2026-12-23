@@ -46,6 +46,7 @@ pub(super) const ASSEMBLY_LINKS: [(&str, &str); 5] = [
 ];
 /// Where the landing's own inputs are retained in the stage, one file each.
 pub(super) const INPUT_PREFIX: &str = "native-inputs/landing/";
+pub(super) const ASSETS: &str = "guide/assets/showcase/deployment-review";
 
 /// The assembly products already present in the stage, which the landing links.
 /// These are explicitly supplied assembly-stage paths, not source discovery.
@@ -79,7 +80,7 @@ pub(super) fn render(
     cancellation: &dyn Cancellation,
 ) -> Result<Landing> {
     let limits = &selection.limits;
-    let model = case.presentation("index.html", "guide/assets/showcase/document-engine")?;
+    let model = case.presentation("index.html", ASSETS)?;
     let fragment = regen_render::showcase::render_fragment(
         &encode(&model)?,
         "landing-showcase",
@@ -108,6 +109,8 @@ pub(super) fn render(
             [
                 "home",
                 "map",
+                "deployment",
+                "orchestration",
                 "diagrams",
                 "architecture",
                 "documentation",
@@ -142,7 +145,12 @@ pub(super) fn render(
         let (destination, artifact) = mount_guide_product(product)?;
         let fragments = if matches!(
             product.destination.as_str(),
-            "map/index.html" | "verify/index.html" | "convert/index.html" | "diagrams/index.html"
+            "map/index.html"
+                | "verify/index.html"
+                | "convert/index.html"
+                | "diagrams/index.html"
+                | "deployment/index.html"
+                | "qualification/index.html"
         ) {
             regen_render::html::fragment_identifiers(
                 &product.bytes,

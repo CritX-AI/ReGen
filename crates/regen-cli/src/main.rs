@@ -69,6 +69,8 @@ mod testing;
 mod trace_cli;
 mod views;
 mod watch_cli;
+#[cfg(feature = "workload")]
+mod workload_cli;
 
 const HELP: &str = r#"ReGen: document transformation engine
 
@@ -124,6 +126,10 @@ START A PROJECT
 
   regen gsn --input SET --source KEY=FILE [--source KEY=FILE ...] --output DIR
       Renders linked assurance cases and traces the original claims without reading evidence.
+  regen workload --input FILE --from SOURCE --to TARGET --public-data --ack-projection-only
+      Review a public launch offline (optional workload feature). See --help-expert.
+  regen workload --plan FILE [--observations FILE] --public-data --ack-projection-only --json
+      Propose earliest startup waves or reconcile supplied observations offline.
 
 READ A RUN RECORD (regen-evidence.zip)
   regen evidence list FILE [--json]
@@ -258,6 +264,17 @@ USAGE:
   regen site-descriptor --root DIR --package FILE [--asset-media JSON_FILE]
       [--capacity bounded|large] [--json]
   regen site-build [build arguments] [--capacity bounded|large]
+  regen workload --from pod|nixos|quadlet --to TARGET --input FILE
+      --public-data --ack-projection-only [--candidate FILE | --output NEW_DIR | --verify DIR]
+  regen workload --input STACK --launch POD --public-data --ack-projection-only
+      Optional workload feature. Offline comparison only; never applies a change.
+      Without --output the command writes only its JSON review to stdout.
+      Stack review reports unresolved obligations and returns 4 without a candidate.
+  regen workload --plan FILE [--observations FILE] [--root DIR]
+      --public-data --ack-projection-only --json
+      Report earliest startup waves and guard obligations; never apply a change.
+      Without observations this is only a proposal. Invalid plans and strict cycles return 2.
+      Unsupported observations return 4.
   regen source-index --format FORMAT < source [--json]
   regen editor-session --root DIR --report-root DIR --report FILE
       [--config SITE.json] [--source NAME=FILE ...] [--capacity large|bounded] [--json]
@@ -444,6 +461,8 @@ under --output DIR (the current directory by default), replacing only a companio
 of a trace there; a file of that name that is not one is refused. roundtrip
 installs forward.EXT, reconstructed.EXT (with --preformat native also
 formatted.EXT) and regen-roundtrip.json (regen.roundtrip/2) at every level.
+Use --from toml --via json --relation toml-values to check a TOML projection
+and consume its forward.json directly; this does not declare an inverse.
 --detail summary prints a record without its long parts (regen.view/1) with the
 digest of the full record; --select prints named parts of it (metric:ID,
 address:PREFIX, kind:KIND, ended, table:ID, member:ID or a member name). With
@@ -525,6 +544,8 @@ impl Args {
             if (matches!(parsed.command.as_str(), "measure" | "trace")
                 && measure_cli::SWITCHES.contains(&flag.as_str()))
                 || (matches!(parsed.command.as_str(), "site" | "run") && flag == "--verify")
+                || (parsed.command == "workload"
+                    && matches!(flag.as_str(), "--public-data" | "--ack-projection-only"))
                 || (cfg!(feature = "sql")
                     && matches!(parsed.command.as_str(), "convert" | "normalize")
                     && flag == "--strict")
@@ -815,6 +836,16 @@ fn execute(args: &Args) -> Result<(serde_json::Value, u8)> {
     }
     if args.command == "roundtrip" {
         return format_cli::roundtrip(args, &limits);
+    }
+    if args.command == "workload" {
+        #[cfg(feature = "workload")]
+        return workload_cli::run(args, &limits);
+        #[cfg(not(feature = "workload"))]
+        return Err(Error::new(
+            Disposition::Unsupported,
+            "workload_unavailable",
+            "build regen-cli with --features workload for offline workload review",
+        ));
     }
     if matches!(args.command.as_str(), "normalize" | "convert") {
         return format_cli::run(args, &limits);

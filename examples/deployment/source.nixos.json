@@ -1,0 +1,1 @@
+{"backend":"podman","containers":{"reviewer":{"autoStart":false,"cmd":["inspect","--mode=offline","--limit=2"],"entrypoint":null,"environment":{"PUBLIC_LEVEL":"info","PUBLIC_REGION":"eu-test"},"image":"registry.example.invalid/critx/reviewer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}}

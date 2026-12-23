@@ -237,6 +237,11 @@ struct Open<'s> {
     keys: usize,
     depth: u64,
 }
+struct Location<'a> {
+    byte: usize,
+    pointer: &'a mut Option<String>,
+}
+
 struct Reader<'s, 'b, 'l> {
     source: Source<'s>,
     budget: &'b mut Budget<'l>,
@@ -426,7 +431,42 @@ impl<'s> Reader<'s, '_, '_> {
         }
         Ok(())
     }
-    fn batch(&mut self, tokens: &[Token], depth: u32) -> Result<()> {
+    fn diagnostic_pointer(&self) -> Option<String> {
+        use super::PathPart;
+        let mut pointer = String::new();
+        let mut table = self.root.as_table_like()?;
+        for index in &self.path {
+            let (key, node) = table.entries.get(*index)?;
+            PathPart::Key(&key.name).append(&mut pointer)?;
+            table = if let Kind::Tables(rows) = &node.kind {
+                PathPart::Index(rows.len().checked_sub(1)?).append(&mut pointer)?;
+                rows.last()?.as_table_like()?
+            } else {
+                node.as_table_like()?
+            };
+        }
+        let mut base = 0;
+        for open in &self.open {
+            for key in self.keys.get(base..open.keys)? {
+                PathPart::Key(&key.name).append(&mut pointer)?;
+            }
+            if let Kind::Array(items) = &open.node.kind {
+                PathPart::Index(items.len()).append(&mut pointer)?;
+            }
+            base = open.keys;
+        }
+        for key in self.keys.get(base..)? {
+            PathPart::Key(&key.name).append(&mut pointer)?;
+        }
+        Some(pointer)
+    }
+
+    fn batch(
+        &mut self,
+        tokens: &[Token],
+        depth: u32,
+        location: &mut Option<Location<'_>>,
+    ) -> Result<()> {
         let mut failure = None;
         let mut grammar = None;
         let mut exceeded = None;
@@ -436,12 +476,26 @@ impl<'s> Reader<'s, '_, '_> {
         parse_document(
             tokens,
             &mut RecursionGuard::new(
-                &mut |event| {
-                    if failure.is_none()
-                        && let Err(error) = self.event(event)
-                    {
+                &mut |event: Event| {
+                    if failure.is_some() {
+                        return;
+                    }
+                    // Capture before the event consumes pending keys or attaches an
+                    // array item; a key event first contributes its decoded name.
+                    let locate = location.as_ref().is_some_and(|target| {
+                        event.span().end() > target.byte
+                            && !matches!(event.kind(), EventKind::Comment | EventKind::Newline)
+                    });
+                    let key = event.kind() == EventKind::SimpleKey;
+                    if locate && !key && let Some(target) = location.take() {
+                        *target.pointer = self.diagnostic_pointer();
+                    }
+                    if let Err(error) = self.event(event) {
                         stopped.set(error.disposition != Disposition::InvalidInput);
                         failure = Some(error);
+                    }
+                    if locate && key && let Some(target) = location.take() {
+                        *target.pointer = self.diagnostic_pointer();
                     }
                 },
                 depth,
@@ -608,7 +662,44 @@ fn preflight(source: &str, budget: &Budget<'_>) -> Result<()> {
 }
 
 pub(super) fn parse<'s>(source: &'s str, depth: u32, budget: &mut Budget<'_>) -> Result<Node<'s>> {
-    preflight(source, budget)?;
+    parse_located(source, depth, budget, None)
+}
+
+pub(super) fn diagnostic_pointer(
+    source: &str,
+    depth: u32,
+    budget: &mut Budget<'_>,
+    byte: usize,
+) -> Option<String> {
+    let mut pointer = None;
+    // The rejection is already known. This read only identifies the path at
+    // the provider's byte offset and stops if the additional read is refused.
+    let parsed = parse_located(
+        source,
+        depth,
+        budget,
+        Some(Location {
+            byte,
+            pointer: &mut pointer,
+        }),
+    );
+    if parsed.is_err_and(|error| error.disposition != Disposition::InvalidInput) {
+        return None;
+    }
+    pointer
+}
+
+fn parse_located<'s>(
+    source: &'s str,
+    depth: u32,
+    budget: &mut Budget<'_>,
+    mut location: Option<Location<'_>>,
+) -> Result<Node<'s>> {
+    if let Err(error) = preflight(source, budget)
+        && (error.code != "toml_inline_pair_layout" || location.is_none())
+    {
+        return Err(error);
+    }
     let span = range(Span::new_unchecked(0, source.len()))?;
     let root = Node::table(Form::Header, span, budget)?;
     let source = Source::new(source);
@@ -641,11 +732,11 @@ pub(super) fn parse<'s>(source: &'s str, depth: u32, budget: &mut Budget<'_>) ->
         // A top-level newline completes an expression. Keep token spans relative
         // to the original source and reuse the buffer across batches.
         if tokens.len() >= 1024 && level == 0 && token.kind() == TokenKind::Newline {
-            reader.batch(&tokens, depth)?;
+            reader.batch(&tokens, depth, &mut location)?;
             tokens.clear();
         }
     }
-    reader.batch(&tokens, depth)?;
+    reader.batch(&tokens, depth, &mut location)?;
     let scratch = tokens.capacity() * size_of::<Token>()
         + reader.keys.capacity() * size_of::<Key<'_>>()
         + reader.path.capacity() * size_of::<usize>()

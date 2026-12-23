@@ -39,7 +39,7 @@ Keep originals and expectations outside each dedicated output directory. Bind th
 1. Retain the command, exit, diagnostics, initial and final installation states and delivered bytes. Compare expected values and refusals before reading coverage percentages. Check the prior output after a rejected replacement.
 2. For direct conversion, distinguish the product from `regen-summary.json` and `regen-evidence.zip`. For `convert --via` use `--evidence none`; compare each layer digest and ordered mode from `--json`. A separate `trace --steps` examines a separate run. For a supplied candidate, `measure` compares addresses without executing it.
 3. For a set, pin `population.manifest_sha256` with `--expect-population` after freezing the inputs and references. Check expected outcomes separately: a set can contain refusals or held cases even on exit 0; missing cases, measurement failures, or violated `expect` predicates still install the records and exit 4 (`isError: true` in MCP).
-4. For `roundtrip`, name the relation. `json-values` preserves ordered members and number lexemes but not whitespace. With `--preformat native`, `--relation bytes` compares the reconstruction to **formatted** input. Compare against the original separately if that is the claim.
+4. For `roundtrip`, name the relation. To check a TOML-derived JSON projection, use `--from toml --via json --relation toml-values` and compare the installed `forward.json` to your expected projection. The relation checks exact TOML types, number spellings and order, not source bytes or adapter invertibility. With `--preformat native`, the reconstruction is checked against **formatted** input; compare against the original separately if that is the claim.
 
 ## Compare
 

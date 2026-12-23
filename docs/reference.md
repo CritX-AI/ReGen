@@ -14,6 +14,7 @@ Choose a command by the result you need. Run `regen --help` for common commands 
 | [`convert`](#convert-and-normalize) | Convert one format into another | `result.EXT` and any requested companion |
 | [`normalize`](#convert-and-normalize) | Rewrite a document in the same format | `result.EXT` and any requested companion |
 | [`roundtrip`](#roundtrip) | Compare a reconstruction with the input | `forward.EXT`, `reconstructed.EXT`, `regen-roundtrip.json` |
+| [`workload`](#workload) | [Compare deployment inputs](deployment.md), identify missing stack obligations or [plan startup waves](orchestration.md) | JSON review; optional inert candidate directory for launch comparison only |
 | [`measure`](verify.md) | Count what was carried, kept the same and restored | `regen-metrics.json` for one conversion, plus any requested trace, explorer or companion |
 | [`trace`](trace.md) | Follow elements through a conversion or chain | Element trace on standard output |
 | [`source-index`, `map`](report-mapping.md) | Locate source nodes or import tool findings | Byte ranges or mapped findings |
@@ -94,12 +95,49 @@ regen roundtrip --from json --via toml --input input.json --output trip
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `--from FORMAT --via FORMAT` | A format pair with conversions in both directions plus, outside requirements profiles, a forward adapter declaring the reverse mode as its inverse: JSON via TOML, YAML, JSON Lines, or XML; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON or CSV; CSV via JSON Lines; CommonMark via HTML or HTML via XHTML (`document-values`); XML via JSON or XHTML; XHTML via XML; and requirements profiles with conversions in both directions. Pairs without a declared inverse (such as TOML via JSON, HTML via CommonMark, or XHTML via HTML) exit 3 with `roundtrip_profile`. | Required |
+| `--from FORMAT --via FORMAT` | A supported pair: JSON via TOML, YAML, JSON Lines, or XML; YAML via JSON or TOML; TOML via YAML or, with explicit `--relation toml-values`, JSON; JSON Lines via JSON or CSV; CSV via JSON Lines; CommonMark via HTML or HTML via XHTML; XML via JSON or XHTML; XHTML via XML; and requirements profiles with conversions in both directions. Unsupported pairs exit 3 with `roundtrip_profile`. | Required |
 | `--relation FORMAT-values` | Same source values, order and number spelling | `document-values` for CommonMark and HTML; otherwise the source relation (`json-values`, `yaml-values`, `toml-values`, `jsonl-values`, `csv-values`, `xml-values`, `xhtml-values`, or the requirements profile's `-values`). |
 | `--relation bytes` | Identical file | |
 | `--preformat native` | Write the input in the writer's spelling first and compare against that | Off |
 
 A match prints `Roundtrip RELATION: pass.` and exits 0. A mismatch reports `roundtrip_relation_failed`, writes nothing and exits 2. Packed `.reqifz` inputs exit 3 with `chain_packed`; use direct conversion to keep attachments or supply an unpacked `.reqif` file for `roundtrip`. See [Check round trip, coverage and reversibility](verify.md).
+
+To give a JSON consumer the projection checked against a TOML policy, use the installed `checked/forward.json`:
+
+```sh
+regen roundtrip --from toml --via json --relation toml-values --input policy.toml --output checked
+```
+
+That file has the same bytes as `regen convert --from toml --to json` on the same input. The check compares ordered keys and array items, scalar types, and exact TOML number spellings, including signed float zero. It does not check comments or source bytes, and does not declare a general inverse for TOML to JSON. Dates, times and nonfinite floats are refused. A number spelling that does not survive reconstruction, such as a leading `+` or an integer digit separator, fails the comparison. Refusals and mismatches leave prior output intact. Use `--json` for the diagnostic code and first affected path. See the [roundtrip command contract](agents/cli.md#roundtrip).
+
+### Workload
+
+Use the optional `workload` feature to compare a single public launch declaration across Kubernetes Pod JSON (`pod`), selected NixOS OCI options (`nixos`) and a restricted Podman Quadlet (`quadlet`). The command compares the logical name, pinned image spelling, ordered arguments and public environment. It never evaluates Nix, queries a registry, applies a unit or contacts a cluster.
+
+Build with `cargo build --locked --release -p regen-cli --features workload`. Run these examples in a private scratch directory containing this single-line `pod.json` with one trailing line feed:
+
+```json
+{"apiVersion":"v1","kind":"Pod","metadata":{"name":"reader"},"spec":{"containers":[{"args":["inspect"],"env":[],"image":"registry.example.invalid/tools/reader@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","name":"main"}],"restartPolicy":"Never"}}
+```
+
+```sh
+regen workload --from pod --to quadlet --input pod.json --public-data --ack-projection-only
+regen workload --from pod --to quadlet --input pod.json --output review --public-data --ack-projection-only
+regen workload --from pod --to quadlet --input pod.json --verify review --public-data --ack-projection-only
+```
+
+The first command writes a review to stdout. The second requires a new directory outside any generator or synchronization path. The third recomputes the receipt and compares the entire directory. To compare a proposed launch without exporting, use `--candidate FILE` instead. A differing projection returns exit 4. The acknowledgements apply to every input: the receipt reproduces public literals, and a pattern check cannot identify all secrets. Keep credentials and secret values out.
+
+The [profile and stack contract](agents/cli.md#workload-review) defines the byte language and inspection limits. With `--input STACK --launch POD` in place of `--from`, `--to` and the launch input, a valid inventory reports the unresolved obligations for each target, supplies diagram source and returns exit 4. No stack candidate is available.
+
+For [orchestration review](orchestration.md), supply a separate startup plan. Run these commands from the 2.2 checkout with the workload-enabled binary on `PATH`:
+
+```sh
+regen workload --plan examples/deployment/plan.json --public-data --ack-projection-only --json
+regen workload --plan examples/deployment/plan.json --observations examples/deployment/observations.json --public-data --ack-projection-only --json
+```
+
+Both commands return 0 for this example. Check `status`: `proposal` means the waves are feasible, `supported` means the supplied rows also match. See the [startup plan contract](agents/cli.md#startup-plan-review) for refusals and limits.
 
 ## Read and reshape JSON
 
@@ -244,7 +282,7 @@ ReGen replaces the entire output directory on the next export. Export to a dedic
 | 0 | Completed successfully |
 | 2 | Invalid input or usage |
 | 3 | Unsupported in this build or for these formats |
-| 4 | A needed file was not declared, or a measured case set had missing cases, failures, or unsatisfied expectations |
+| 4 | A needed file was not declared, a measurement expectation failed, or a workload review found a mismatch or blocked route |
 | 5 | A size or count limit was exceeded; see [Tuning size limits](agents/workload-size.md) |
 | 6 | Cancelled |
 | 7 | A host or provider failure |
@@ -258,7 +296,8 @@ Install with `cargo install --locked regen-cli`, or build from a checkout with `
 
 | You need | Build with |
 | --- | --- |
-| Every CLI command, format profile, diagram target, graph viewer, and site or guide builder on this page | Default features |
+| Format profiles, diagram targets, graph viewer, site and guide builders | Default features |
+| Static public workload review and passive candidate export | `--features workload` |
 | Local executable adapters (`executable-identity`, `executable-build`, `executable-assure`, `catalog`) | `--features executable` |
 | Smallest binary, JSON only | `--no-default-features`; add individual features such as `--features toml` or `--features frontmatter` as needed |
 

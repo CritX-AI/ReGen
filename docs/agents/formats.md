@@ -3,7 +3,7 @@
 
 > **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-Choose the source and target [profiles](#profiles), then look up the pair in the [conversion matrix](#conversion-matrix). Two readers do not imply a conversion. Check the target's limits and losses before choosing an inverse or interpreting a refusal.
+Choose the source and target [profiles](#profiles), then look up the pair in the [conversion matrix](#conversion-matrix). Two readers do not imply a conversion. Check the target's limits and losses before choosing an inverse or interpreting a refusal. [Deployment review formats](#deployment-review-formats) use a separate CLI operation.
 
 TikZ and CeTZ are [diagram rendering targets](diagrams.md#command-and-products), not conversion profiles or LaTeX and Typst readers.
 
@@ -263,6 +263,18 @@ Declaring `checked-mappings` on a Compare invocation selects the contextual batc
 
 Optional, predeclared, unique `checked-policy-dispositions` report of the first-party contextual comparator: frozen `DispositionRecord` rows ([Loss selection and authorization](assurance.md#loss-selection-and-authorization)), only for original-ledger exclusions checked against the exact F serialization config, conversion and loss resources and the selected loss binding. Scope: source representation (source-byte, syntax, trivia occurrences) and native alias-reference occurrences. Per exclusion: no output claims; the independently parsed native documents preserve exact values, including precision and negative zero.
 
+## Deployment review formats
+
+`regen workload` with the optional CLI feature `workload` reviews all six directed pairs between distinct `pod`, `nixos` and `quadlet` formats. These are not `regen convert` profiles, intermediate formats, or normalization targets. JSON and TOML can provide data to an explicit Pod template; they have no generic conversion route to a workload format.
+
+| Name | Accepted declaration | Exported candidate |
+| --- | --- | --- |
+| `pod` | Canonical `v1` Pod JSON with one `main` container and `restartPolicy: Never` | `candidate.pod.json` |
+| `nixos` | Canonical JSON selecting NixOS OCI container options for `backend=podman` | `candidate.nixos.json` and unevaluated `candidate.nix` |
+| `quadlet` | One Podman Quadlet `[Container]` section with a literal argument vector | `candidate.container.review` |
+
+Supply `--public-data` and `--ack-projection-only`. The check compares the logical name, digest-pinned image string, ordered arguments and public environment, then checks exact reverse bytes for a proposed candidate. It does not apply the output, evaluate Nix, resolve the image or observe live settings. See the [CLI grammar and receipt](cli.md#workload-review) and the [deployment example](../deployment.md).
+
 ## Conversion matrix
 
 Named checked conversions. Codes, exits and conversion ids *observed* for the default formats: conversion refusals in this table and unsupported pairs exit 3. A malformed source or XML tree exits 2. Reports: [Installed report files](#installed-report-files).
@@ -314,7 +326,7 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 | `html-to-xhtml-checked` | Body text, element names and attribute values | `xhtml-to-html-checked`: `document-values` for the fragment | Computed |
 | `xhtml-to-html-checked` | Supported body occurrences; document framing is outside the relation | none | Computed |
 
-- `regen roundtrip` requires conversions in both directions plus, outside requirements profiles, a forward adapter that declares the reverse mode as its inverse: CommonMark via HTML and HTML via XHTML work with `document-values`, whereas TOML via JSON, HTML via CommonMark, and XHTML via HTML exit 3 with `roundtrip_profile`. Packed `.reqifz` inputs exit 3 with `chain_packed`; use direct conversion to keep attachments or supply an unpacked `.reqif` file for `roundtrip`.
+- `regen roundtrip` uses conversions in both directions and, outside requirements profiles, a declared inverse. The exception is the opt-in [TOML via JSON check](cli.md#check-a-toml-projection-into-json), which compares the actual reconstruction under explicit `--relation toml-values` without declaring an inverse. CommonMark via HTML and HTML via XHTML work with `document-values`; HTML via CommonMark and XHTML via HTML exit 3 with `roundtrip_profile`. Packed `.reqifz` inputs exit 3 with `chain_packed`; use direct conversion to keep attachments or supply an unpacked `.reqif` file for `roundtrip`.
 - A table states what every kind of source unit becomes: carried to a target kind, refused with a code, or excluded. It is a description for readers and tools; conversions do not consult it. `rules::tests::tables_agree_with_the_conversions_on_the_example_corpus` and `rules::tests::round_trip_relations_hold_as_declared` hold the compiled tables to the conversions (authored tests; [qualification](qualification.md)).
 - Format models are declared for `json` (8 kinds), `toml` (15 kinds), `yaml` and `jsonl` (9 kinds each), `csv` (5 kinds with its feature), `html` (with `html-convert`), `xml` and `xhtml` (12 kinds each with their features), and the six requirements profiles with their features. YAML occurrence and alias ordinals identify units, not additional kinds.
 - The markup kinds of CommonMark apply only when it is read beside HTML. `regen model --format commonmark` declares no standalone model. In the CLI the HTML reader is composed into the provider; a library embedding supplies `regen_render::html::conversion::READER` in its context and provider. The format crate never depends on the render crate.
@@ -1226,7 +1238,7 @@ The root must be an unqualified `testsuite` or `testsuites`. Each unqualified `t
 
 Without `junit_implicit_pass`, a case with no outcome child supplies no `kind`. To state a pass by convention, set `junit_implicit_pass = "passed"` before `[fields]` and select `kind:string` in the `outcome` slot (use `optional = true` to include cases without `kind`). The record header repeats `junit_implicit_pass: "passed"`.
 
-With no outcome child, only `properties`, `system-out` and `system-err` children are allowed for a pass. `status` must be absent or `run` and `result` absent or `completed`. Such a row has `case.outcome: "passed"` and `case.outcome_basis: "junit_implicit_pass"`, with the enclosing case span at `bytes` and no `fields.outcome`. Otherwise `ambiguous_outcome_at` locates the blocking value or child in the XML. Neither form establishes that the test ran.
+With no outcome child, only `properties`, `system-out` and `system-err` children are allowed for a pass. `status` must be absent or `run` and `result` absent or `completed`. In 2.2, a present `disabled` or `skipped` attribute must be `false` or `0`; a present `executed` or `enabled` must be `true` or `1`. Any other spelling blocks inference. Explicit outcome children keep their own rows. A pass inferred by convention has `case.outcome: "passed"` and `case.outcome_basis: "junit_implicit_pass"`, with the enclosing case span at `bytes` and no `fields.outcome`. Otherwise `ambiguous_outcome_at` locates the blocking value or child in the XML. Neither form establishes that the test ran.
 
 ReGen does not reconcile suite totals or interpret `properties`, `system-out` or `system-err`. Other unrecognized element children of a case, including `rerunFailure`, `flakyFailure`, `rerunError` and `flakyError`, are counted once per occurrence under their XML names in the report's `ignored_case_children`. They are not outcomes.
 

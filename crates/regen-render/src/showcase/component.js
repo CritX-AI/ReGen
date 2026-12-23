@@ -261,7 +261,9 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         focus?.focus({preventScroll:true});
       };
       arrange();
-      new ResizeObserver(arrange).observe(layout);
+      // Moving the result panel changes the observed layout's height. Wait
+      // until the next frame before changing the grid inside its resize pass.
+      new ResizeObserver(() => requestAnimationFrame(arrange)).observe(layout);
       reader.addEventListener('rg-full-resize',arrange);
     }
     const order = [...store.children], records = new Map(order.map(record => [record.dataset.rgsRecord, record]));

@@ -34,6 +34,7 @@ required-features = ["site"]
 [features]
 default = ["site", "scss", "watch-http", "documentation", "yaml", "toml", "jsonl", "mcp", "imports", "evidence-zip", "csv", "markdown", "html-convert", "frontmatter", "xml", "xhtml", "sql", "reqif", "rst", "sysml", "sysml-json", "graph", "diagram", "diagram-png", "highlight", "fonts"]
 executable = ["regen-build/executable"]
+workload = ["regen-formats/workload"]
 jsonl = ["regen-formats/jsonl"]
 csv = ["jsonl", "regen-formats/csv"]
 yaml = ["regen-formats/yaml", "regen-render?/yaml"]
@@ -61,7 +62,8 @@ watch-http = ["watch", "regen-dev/http", "regen-dev/inspection", "dep:tokio"]
 highlight = ["dep:regen-render", "regen-render/highlight"]
 # The Terminess subset, its licence, provenance and coverage, and its @font-face rules.
 fonts = ["dep:regen-render", "regen-render/fonts"]
-documentation = ["site", "diagram", "toml", "highlight", "fonts", "regen-render/exploration", "regen-render/terms", "regen-render/review", "watch-http", "dep:pulldown-cmark", "regen-dev/editor", "dep:toml"]
+# Recording the deployment review uses the library without enabling the optional CLI commands.
+documentation = ["site", "diagram", "toml", "highlight", "fonts", "regen-render/exploration", "regen-render/terms", "regen-render/review", "regen-formats/requirement-set", "regen-formats/workload", "watch-http", "dep:pulldown-cmark", "regen-dev/editor", "dep:toml"]
 # `regen mcp`: the operations of `regen capabilities` as Model Context Protocol tools on stdin and stdout.
 # In the default build and the packaged `selected` profile; it selects no dependency.
 mcp = []

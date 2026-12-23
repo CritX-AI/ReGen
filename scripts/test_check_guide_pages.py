@@ -12,10 +12,16 @@ import check_guide_pages as pages
 
 BOOK = '<figure class="rgd-book"><svg><a class="rgd-node" data-node="lock"><title>Lock</title><rect data-role="bounds"/></a></svg></figure>'
 STAGES = ''.join(f'<div class="rgs-level" id="doc-showcase-1~level-{stage}">{stage}</div>'
-                 for stage in ('format', 'convert', 'reconstruct', 'render', 'compare', 'refuse-null'))
+                 for stage in ('format', 'convert', 'reconstruct', 'render', 'compare', 'refuse-null',
+                               'prepare-pod', 'nixos-options', 'podman-quadlet'))
 ARTIFACT_CHIP = '<a data-rgs-select="artifact:abcd">Input</a>'
 SHOW = (f'<section class="regen-showcase">{STAGES}{ARTIFACT_CHIP}'
         '<a class="rgs-edge" aria-label="Convert: 12 of 12 values">Convert</a></section>')
+REVIEW = ('<section class="regen-showcase">' + ARTIFACT_CHIP +
+          ''.join(f'<div id="doc-showcase-1~level-{stage}"></div>'
+                  for stage in ('design', 'prepare-pod', 'nixos-options', 'podman-quadlet', 'trace', 'render')) +
+          '<a class="rgs-edge" aria-label="Trace: 5 of 5 requirements">Trace</a>'
+          '<a href="../assets/showcase/deployment-review/report.html">Report</a></section>')
 
 
 def table(*rows):
@@ -52,11 +58,13 @@ class GuidePageCheck(unittest.TestCase):
                           '<h2 id="hand-evidence-to-a-reviewer">Review</h2></article>'),
             "site": '<article id="build-a-site-from-json-and-a-template">' +
                     table(('de', 'home', '<code>de/home.json</code>', 'page.html')) + '</article>',
-            "report": '<article id="build-a-one-file-report">' + SHOW + '</article>',
+            "report": '<article id="build-a-one-file-report">' + REVIEW + '</article>',
             "assumptions": "".join(f'<a id="ID-RG-AoU-{i}" href="#ID-RG-AoU-{i}">RG-AoU-{i}</a>' for i in range(1, 7)),
             "edit-from-browser": '<h2 id="prepare-a-static-site">Site</h2><h2 id="prepare-a-live-guide">Guide</h2>'
                                  '<h2 id="attach-and-pair">Pair</h2><h2 id="disconnect">Disconnect</h2>',
             "report-mapping": SHOW + '<h4>clippy::needless_return</h4><dt>Reported source range</dt><dd>src/lib.rs [24, 36)</dd>',
+            "deployment": REVIEW + BOOK + '<h2 id="compare-a-launch">Launch</h2><h2 id="review-a-stack">Stack</h2>',
+            "orchestration": BOOK + '<h2 id="read-the-dependencies">Plan</h2><h2 id="check-the-observations">Evidence</h2>',
             "requirement-set": SHOW + '<h4>REQ-SET-3</h4><dt>Undeclared</dt><dd>domain, targets</dd>',
             "documentation": '<article data-rge-moment id="observe"><h4 data-rge-heading>Observe</h4><p>Read the record.</p></article>',
             "intermediate-representations": '<h2 id="compare-two-conversions-of-the-same-table">Conversions</h2>'

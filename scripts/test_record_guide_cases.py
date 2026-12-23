@@ -39,6 +39,8 @@ class RecordGuideCasesTests(unittest.TestCase):
                 'record': 'examples/documentation/showcase/document-engine.json',
                 'bytes': 123,
                 'sha256': '1' * 64,
+                'deployment': {'record': 'examples/documentation/showcase/deployment-review.json',
+                               'bytes': 456, 'sha256': '2' * 64},
             }
             with mock.patch.object(record_guide_cases, 'record', return_value=expected_projects) as mock_projects, \
                     mock.patch.object(

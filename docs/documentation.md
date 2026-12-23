@@ -269,6 +269,8 @@ To assemble ReGen's own static guide with its original sources and link checks, 
 }
 ```
 
+For a branded reading copy, pass `--guide-library DIR` to `scripts/documentation.py` with a trusted, complete `regen-docs` library. ReGen renders the selected templates in a separate staging tree. `ASSEMBLY.json` identifies the library files. The source archive still contains the original product sources.
+
 ### Rebuild only what changed
 
 Keep a cache directory between builds and name it each time:

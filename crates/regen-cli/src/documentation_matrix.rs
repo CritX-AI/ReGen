@@ -261,11 +261,11 @@ impl Matrix {
             for (mark, symbol) in &matrix.symbols {
                 if !matches!(
                     symbol.as_str(),
-                    "right" | "right-filled" | "align-middle" | "dash"
+                    "right" | "right-filled" | "align-middle" | "box-arrow" | "dash"
                 ) || !used.insert(symbol)
                 {
                     return Err(invalid(format!(
-                        "symbols.{mark}: choose a distinct symbol from right, right-filled, align-middle and dash"
+                        "symbols.{mark}: choose a distinct symbol from right, right-filled, align-middle, box-arrow and dash"
                     )));
                 }
             }
@@ -681,6 +681,7 @@ mod tests {
             ('D', "right", "Direct"),
             ('C', "right-filled", "Chain"),
             ('N', "align-middle", "Normalize"),
+            ('W', "box-arrow", "Workload review"),
             ('-', "dash", "No listed route"),
         ] {
             assert_eq!(matrix.symbols.get(&mark).map(String::as_str), Some(symbol));
@@ -692,8 +693,16 @@ mod tests {
             );
         }
         let optional: BTreeMap<_, _> = format_cli::FEATURE_FORMATS.iter().copied().collect();
+        let deployment = ["pod", "nixos", "quadlet"];
         // Only profiles with a different-format partner need an axis. Keep the
         // optional names even in builds without their adapter declarations.
+        // Workload review adds a separate block, not new convert profiles.
+        for name in deployment {
+            assert!(
+                format_cli::profile(name).is_err(),
+                "{name} is not a convert profile"
+            );
+        }
         let all: BTreeSet<_> = regen_formats::route::Route::checked()
             .flat_map(|route| {
                 let (_, from, to) = route.key();
@@ -701,8 +710,22 @@ mod tests {
             })
             .filter_map(format_cli::format_name)
             .chain(optional.keys().copied())
+            .chain(deployment)
             .collect();
         for axis in [&matrix.rows, &matrix.columns] {
+            assert_eq!(
+                axis.groups
+                    .last()
+                    .map(|(name, count)| (name.as_str(), *count)),
+                Some(("Deployment", 3))
+            );
+            assert!(
+                axis.items
+                    .iter()
+                    .skip(axis.items.len().saturating_sub(deployment.len()))
+                    .map(String::as_str)
+                    .eq(deployment)
+            );
             assert_eq!(
                 axis.items
                     .iter()
@@ -729,6 +752,28 @@ mod tests {
                     .and_then(|note| note.split('.').next())
                     .and_then(|first| first.trim_matches('`').strip_prefix("--via "));
                 assert_eq!(via_note.is_some(), mark == 'C', "{from} to {to}");
+                let (launch_source, launch_target) =
+                    (deployment.contains(&from), deployment.contains(&to));
+                if launch_source || launch_target {
+                    assert!(!supported, "{from} to {to} is not a convert route");
+                    let expected = if launch_source && launch_target && from != to {
+                        'W'
+                    } else {
+                        '-'
+                    };
+                    assert_eq!(mark, expected, "{from} to {to}");
+                    if mark == 'W' {
+                        assert!(
+                            matrix
+                                .hints_for(from, to, mark)
+                                .into_iter()
+                                .flatten()
+                                .any(|hint| mentions_feature(hint, "workload")),
+                            "{from} to {to}: missing workload feature"
+                        );
+                    }
+                    continue;
+                }
                 if mark != '-' {
                     // Check intermediate readers even if both endpoints ship by default.
                     let hints = matrix.hints_for(from, to, mark);

@@ -7,7 +7,9 @@ To convert the JSON configuration from [your first conversion](start.md#convert-
 regen convert --from json --to toml --input input.json --output out
 ```
 
-Open `out/result.toml` to check the file. For another pair, look up the [supported conversions](#supported-conversions). In the larger example below, select [Convert](#doc-showcase-1~level-convert) to inspect the result or **Refuse null** to locate a value TOML cannot represent.
+Open `out/result.toml` to check the file. For another pair, look up the [supported conversions](#supported-conversions).
+
+In the larger example below, a platform team keeps the ledger service's routing plan in JSON and reviews it in TOML. Select [Reconstruct](#doc-showcase-1~level-reconstruct) to inspect the rebuilt JSON. [Prepare Pod](#doc-showcase-1~level-prepare-pod) turns that same output into a one-shot check. Compare the [NixOS options](#doc-showcase-1~level-nixos-options) with the [Podman Quadlet](#doc-showcase-1~level-podman-quadlet), or [run the example](deployment.md#from-release-json-to-a-routing-check).
 
 ```regen-showcase
 {"producer":"document-engine","layout":"stack"}
@@ -17,7 +19,7 @@ Keep `input.json` and `out/result.toml` for the examples below. A ReGen round tr
 
 ## Supported conversions
 
-Find the source row and target column. Hover over a cell, tap it or move to it with the arrow keys to see the required features and any intermediate formats.
+Find the source row and target column. Hover over a cell, tap it or move to it with the arrow keys to see the required features and any intermediate formats. The **Deployment** group has its own operation: **Workload review** compares public launch fields without activating anything.
 
 For [Mermaid and PlantUML](diagrams.md#support-matrix), use `regen diagram`. For Markdown headers, see [front matter](#markdown-with-front-matter).
 
@@ -30,6 +32,7 @@ Check which routes your build offers with `regen capabilities --select conversio
 - Direct: `regen convert --from SOURCE --to TARGET --input FILE --output DIR`.
 - Chain: add `--via auto` or the [listed intermediates](#convert-through-an-intermediate-format).
 - Normalize: `regen normalize --format FORMAT --input FILE --output DIR`. HTML has no normalizer.
+- Workload review: `regen workload --from SOURCE --to TARGET --input FILE --public-data --ack-projection-only --json`. Use the 2.2 `workload` feature and only inputs you have classified as public. The [deployment example](deployment.md) explains the acknowledgements.
 
 A listed route can still refuse values the target cannot represent. See the [format profiles](agents/formats.md) for exact rules.
 
@@ -46,7 +49,7 @@ regen source-index --format yaml-frontmatter < post.md
 
 ### Features and named conversions
 
-The default CLI includes every route in the matrix. For a smaller build, select the [CLI features](agents/features.md#the-regen-executable) for the entire route. For example, `sysml-json` includes textual SysML support, but `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
+The default CLI includes the document conversions in the matrix. The six deployment directions need `--features workload`. For a smaller build, select the [CLI features](agents/features.md#the-regen-executable) for the entire route. For example, `sysml-json` includes textual SysML support, but `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
 
 Some pairs have several modes. Add `--conversion MODE` to select one:
 

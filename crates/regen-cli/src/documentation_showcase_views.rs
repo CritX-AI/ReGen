@@ -802,6 +802,113 @@ pub(super) fn compare_view(
         "summary":clip(&format!("{} and {} are compared member by member, in order, with the function that decides the round trip; as whole documents they are {whole}.", names[0], names[1]), 280)}),
     )
 }
+/// The launch branch has its own four-field observation contract. In
+/// particular it must never inherit the report's scalar coverage or grade.
+pub(super) fn launch_reviews(
+    launch: &launch::Launch,
+    views: &mut Vec<Value>,
+    source: &str,
+) -> Result<[Value; 3]> {
+    let mapped = |source: &str, label: &str, target: &str| json!({"source":{"label":source},"label":label,"target":{"label":target},"state":"mapped"});
+    let projection = &launch.nixos.receipt["projection"];
+    let args = projection["args"]
+        .as_array()
+        .ok_or_else(|| Error::missing("launch arguments"))?;
+    let argument = |index: usize| {
+        args.get(index)
+            .and_then(Value::as_str)
+            .ok_or_else(|| Error::missing("release check argument"))
+    };
+    let mut rules = vec![
+        mapped("service.name", "Workload name", "metadata.name"),
+        mapped("service.port", "Check argument", argument(1)?),
+        mapped("revision", "Exact integer", argument(2)?),
+        mapped("regions[0]", "First region", "PUBLIC_REGION"),
+    ];
+    let name = if source == "design" {
+        rules.push(mapped("image", "Match launch pin", "image"));
+        "Launch design"
+    } else {
+        rules.extend([
+            mapped("Launch settings","Pinned image","image"),
+            json!({"source":{"label":"enabled, owner, title"},"label":"Outside launch","state":"excluded","detail":"Release metadata grants no authority to activate a service."}),
+            json!({"source":{"label":"Other regions and routes"},"label":"Outside launch","state":"excluded","detail":"The check selects one region and publishes no network routes."}),
+        ]);
+        "Rebuilt JSON"
+    };
+    views.push(json!({
+        "id":"prepare-pod","level":"transformation","title":"Prepare Pod",
+        "source":name,"target":"Pod JSON","unit":"fields","rules":rules,
+        "summary":"Render a one-shot release check, not the service. The template supplies the command and disables activation. The image pin comes from the launch settings."
+    }));
+    let prepare = json!({"from":source,"to":"launch-pod","label":"Prepare Pod","check":{
+        "view":"prepare-pod","outcome":"held","title":"Pod matches the routing check",
+        "summary":"The Pod carries the service name, port, exact revision and first region into a non-activating check.",
+        "facts":[
+            {"label":"Workload","value":projection["workload_id"]},
+            {"label":"Port argument","value":argument(1)?},
+            {"label":"Revision argument","value":argument(2)?},
+            {"label":"PUBLIC_REGION","value":projection["env"]["PUBLIC_REGION"]},
+            {"label":"Activation guard","value":argument(3)?}
+        ]
+    }});
+    let mut branch = |candidate: &regen_formats::workload::Projection,
+                      id: &str,
+                      target: &str,
+                      label: &str,
+                      fields: [&str; 4],
+                      boundary: &str| {
+        let receipt = &candidate.receipt;
+        let rules = ["metadata.name", "image", "args", "env"]
+            .into_iter()
+            .zip([
+                "Logical name",
+                "Image pin",
+                "Ordered arguments",
+                "Public environment",
+            ])
+            .zip(fields)
+            .map(|((source, rule), output)| mapped(source, rule, output))
+            .collect::<Vec<_>>();
+        views.push(json!({"id":id,"level":"transformation","title":label,
+            "source":"Pod JSON","target":target,"unit":"launch fields","rules":rules,"summary":boundary}));
+        let mut check = json!({
+            "view":id,"title":format!("{label} launch fields match"),
+            "summary":boundary,
+            "outcome":if receipt["checks"]["equal_projection"] == true &&
+                receipt["checks"]["exact_reverse_bytes"] == true { "held" } else { "failed" },
+            "facts":[
+                {"label":"Candidate","value":candidate.candidate_name},
+                {"label":"Review","value":receipt["decision"]},
+                {"label":"Pod SHA-256","value":receipt["source"]["sha256"]},
+                {"label":"Candidate SHA-256","value":receipt["candidate"]["sha256"]},
+                {"label":"Reverse Pod SHA-256","value":receipt["checks"]["reverse"]["sha256"]}
+            ]
+        });
+        if candidate.supplement.is_some() {
+            check["evidence"] = json!("nixos-module");
+        }
+        json!({"from":"launch-pod","to":id,"label":label,"check":check})
+    };
+    let nixos = branch(
+        &launch.nixos,
+        "nixos-options",
+        "NixOS options",
+        "NixOS",
+        ["containers key", "image", "cmd", "environment"],
+        "NixOS OCI options reproduce the Pod bytes; candidate.nix is an unevaluated module fragment with autoStart disabled.",
+    );
+    let quadlet = branch(
+        &launch.quadlet,
+        "podman-quadlet",
+        "Podman Quadlet",
+        "Quadlet",
+        ["Label", "Image", "Exec", "Environment"],
+        "The passive Quadlet reproduces the Pod bytes; the generator and service manager have not run.",
+    );
+    Ok([prepare, nixos, quadlet])
+}
+
 /// What the selected relation tells apart, found by running the comparison on one
 /// pair of documents per property: the same value spelled two ways.
 pub(super) fn relation_rules_view(id: &str, limits: &Limits) -> Result<Value> {

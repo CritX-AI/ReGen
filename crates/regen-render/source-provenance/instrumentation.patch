@@ -8882,7 +8882,7 @@ index b365b67..0000000
 - "syn",
 -]
 diff --git a/original/tera/Cargo.toml b/instrumented/tera/Cargo.toml
-index 357e9e7..42ced66 100644
+index 357e9e7..6b278b0 100644
 --- a/original/tera/Cargo.toml
 +++ b/instrumented/tera/Cargo.toml
 @@ -11,9 +11,9 @@
@@ -8894,7 +8894,7 @@ index 357e9e7..42ced66 100644
 -version = "1.20.1"
 +rust-version = "1.98.1"
 +name = "regen-vendor-tera"
-+version = "1.20.1-regen.4"
++version = "1.20.1-regen.5"
  authors = ["Vincent Prouillet <hello@prouilletvincent.com>"]
  build = false
  include = [
@@ -8941,7 +8941,7 @@ index 357e9e7..42ced66 100644
 +
 +[workspace]
 diff --git a/original/tera/README.md b/instrumented/tera/README.md
-index d614a01..7bc74c8 100644
+index d614a01..c089110 100644
 --- a/original/tera/README.md
 +++ b/instrumented/tera/README.md
 @@ -1,5 +1,11 @@
@@ -8951,7 +8951,7 @@ index d614a01..7bc74c8 100644
  
 +> ReGen fork of Tera 1.20.1 (MIT): bounds parsing and rendering and observes
 +> the expressions and source positions used to produce output.
-+> See `source-provenance/instrumentation.patch` in regen-render 2.1.1.
++> See `source-provenance/instrumentation.patch` in regen-render 2.2.0.
 +
  [![Actions Status](https://github.com/Keats/tera/workflows/ci/badge.svg)](https://github.com/Keats/tera/actions)
  [![Crates.io](https://img.shields.io/crates/v/tera.svg)](https://crates.io/crates/tera)
@@ -10666,10 +10666,18 @@ index 0000000..ed871a0
 +    Ok(())
 +}
 diff --git a/original/tera/src/parser/ast.rs b/instrumented/tera/src/parser/ast.rs
-index 1ff895c..cc26a6f 100644
+index 1ff895c..b87a53f 100644
 --- a/original/tera/src/parser/ast.rs
 +++ b/instrumented/tera/src/parser/ast.rs
-@@ -176,22 +176,112 @@ pub struct Expr {
+@@ -151,6 +151,7 @@ pub struct In {
+ pub enum ExprVal {
+     String(String),
+     Int(i64),
++    UInt(u64),
+     Float(f64),
+     Bool(bool),
+     Ident(String),
+@@ -176,22 +177,113 @@ pub struct Expr {
      pub negated: bool,
      /// List of filters used on that value
      pub filters: Vec<FunctionCall>,
@@ -10723,6 +10731,7 @@ index 1ff895c..cc26a6f 100644
 +            self.val,
 +            ExprVal::String(_)
 +                | ExprVal::Int(_)
++                | ExprVal::UInt(_)
 +                | ExprVal::Float(_)
 +                | ExprVal::Bool(_)
 +                | ExprVal::Ident(_)
@@ -10785,7 +10794,7 @@ index 1ff895c..cc26a6f 100644
      }
  
      /// Check if the expr has a default filter as first filter
-@@ -305,6 +395,8 @@ pub struct If {
+@@ -305,6 +397,8 @@ pub struct If {
  /// All Tera nodes that can be encountered
  #[derive(Clone, Debug, PartialEq)]
  pub enum Node {
@@ -10794,7 +10803,7 @@ index 1ff895c..cc26a6f 100644
      /// A call to `{{ super() }}` in a block
      Super,
  
-@@ -345,3 +437,70 @@ pub enum Node {
+@@ -345,3 +439,70 @@ pub enum Node {
      /// The `{# #} `comment tag and its content
      Comment(WS, String),
  }
@@ -10866,7 +10875,7 @@ index 1ff895c..cc26a6f 100644
 +    }
 +}
 diff --git a/original/tera/src/parser/mod.rs b/instrumented/tera/src/parser/mod.rs
-index a4248ff..5afd9da 100644
+index a4248ff..cf42998 100644
 --- a/original/tera/src/parser/mod.rs
 +++ b/instrumented/tera/src/parser/mod.rs
 @@ -3,10 +3,12 @@ use std::collections::HashMap;
@@ -11037,7 +11046,7 @@ index a4248ff..5afd9da 100644
                  name = Some(_name);
                  args = _args;
              }
-@@ -153,10 +171,15 @@ fn parse_test(pair: Pair<Rule>) -> TeraResult<Test> {
+@@ -153,10 +171,23 @@ fn parse_test(pair: Pair<Rule>) -> TeraResult<Test> {
          };
      }
  
@@ -11048,6 +11057,14 @@ index a4248ff..5afd9da 100644
 +        name: name.unwrap(),
 +        args,
 +    })
++}
++
++fn parse_integer(token: &str) -> TeraResult<ExprVal> {
++    token
++        .parse()
++        .map(ExprVal::Int)
++        .or_else(|_| token.parse().map(ExprVal::UInt))
++        .map_err(|_| Error::msg(format!("Integer out of bounds: `{token}`")))
  }
  
 -fn parse_string_concat(pair: Pair<Rule>) -> TeraResult<ExprVal> {
@@ -11055,7 +11072,7 @@ index a4248ff..5afd9da 100644
      let mut values = vec![];
      let mut current_str = String::new();
  
-@@ -164,41 +187,51 @@ fn parse_string_concat(pair: Pair<Rule>) -> TeraResult<ExprVal> {
+@@ -164,41 +195,46 @@ fn parse_string_concat(pair: Pair<Rule>) -> TeraResult<ExprVal> {
      for p in pair.into_inner() {
          match p.as_rule() {
              Rule::string => {
@@ -11074,12 +11091,7 @@ index a4248ff..5afd9da 100644
 -                values.push(ExprVal::Int(p.as_str().parse().map_err(|_| {
 -                    Error::msg(format!("Integer out of bounds: `{}`", p.as_str()))
 -                })?));
-+                budget.push(
-+                    &mut values,
-+                    ExprVal::Int(p.as_str().parse().map_err(|_| {
-+                        Error::msg(format!("Integer out of bounds: `{}`", p.as_str()))
-+                    })?),
-+                )?;
++                budget.push(&mut values, parse_integer(p.as_str())?)?;
              }
              Rule::float => {
                  if !current_str.is_empty() {
@@ -11121,7 +11133,7 @@ index a4248ff..5afd9da 100644
              }
              _ => unreachable!("Got {:?} in parse_string_concat", p),
          };
-@@ -210,18 +243,18 @@ fn parse_string_concat(pair: Pair<Rule>) -> TeraResult<ExprVal> {
+@@ -210,18 +246,18 @@ fn parse_string_concat(pair: Pair<Rule>) -> TeraResult<ExprVal> {
      }
  
      if !current_str.is_empty() {
@@ -11144,7 +11156,7 @@ index a4248ff..5afd9da 100644
              operator: match op.as_rule() {
                  Rule::op_plus => MathOperator::Add,
                  Rule::op_minus => MathOperator::Sub,
-@@ -230,7 +263,7 @@ fn parse_basic_expression(pair: Pair<Rule>) -> TeraResult<ExprVal> {
+@@ -230,16 +266,12 @@ fn parse_basic_expression(pair: Pair<Rule>) -> TeraResult<ExprVal> {
                  Rule::op_modulo => MathOperator::Modulo,
                  _ => unreachable!(),
              },
@@ -11153,7 +11165,17 @@ index a4248ff..5afd9da 100644
          }))
      };
  
-@@ -252,88 +285,124 @@ fn parse_basic_expression(pair: Pair<Rule>) -> TeraResult<ExprVal> {
+     let expr = match pair.as_rule() {
+-        Rule::int => ExprVal::Int(
+-            pair.as_str()
+-                .parse()
+-                .map_err(|_| Error::msg(format!("Integer out of bounds: `{}`", pair.as_str())))?,
+-        ),
++        Rule::int => parse_integer(pair.as_str())?,
+         Rule::float => ExprVal::Float(
+             pair.as_str()
+                 .parse()
+@@ -252,88 +284,124 @@ fn parse_basic_expression(pair: Pair<Rule>) -> TeraResult<ExprVal> {
              "False" => ExprVal::Bool(false),
              _ => unreachable!(),
          },
@@ -11305,7 +11327,7 @@ index a4248ff..5afd9da 100644
      let mut lhs = None;
      let mut rhs = None;
      let mut negated = false;
-@@ -341,29 +410,29 @@ fn parse_in_condition(pair: Pair<Rule>) -> TeraResult<Expr> {
+@@ -341,29 +409,29 @@ fn parse_in_condition(pair: Pair<Rule>) -> TeraResult<Expr> {
      for p in pair.into_inner() {
          match p.as_rule() {
              // lhs
@@ -11343,7 +11365,7 @@ index a4248ff..5afd9da 100644
              operator: match op.as_rule() {
                  Rule::op_plus => MathOperator::Add,
                  Rule::op_minus => MathOperator::Sub,
-@@ -372,26 +441,27 @@ fn parse_comparison_val(pair: Pair<Rule>) -> TeraResult<Expr> {
+@@ -372,26 +440,27 @@ fn parse_comparison_val(pair: Pair<Rule>) -> TeraResult<Expr> {
                  Rule::op_modulo => MathOperator::Modulo,
                  _ => unreachable!(),
              },
@@ -11379,7 +11401,7 @@ index a4248ff..5afd9da 100644
              operator: match op.as_rule() {
                  Rule::op_lt => LogicOperator::Lt,
                  Rule::op_lte => LogicOperator::Lte,
-@@ -401,33 +471,34 @@ fn parse_comparison_expression(pair: Pair<Rule>) -> TeraResult<Expr> {
+@@ -401,33 +470,34 @@ fn parse_comparison_expression(pair: Pair<Rule>) -> TeraResult<Expr> {
                  Rule::op_eq => LogicOperator::Eq,
                  _ => unreachable!(),
              },
@@ -11425,7 +11447,7 @@ index a4248ff..5afd9da 100644
              _ => unreachable!(),
          };
      }
-@@ -437,19 +508,19 @@ fn parse_logic_val(pair: Pair<Rule>) -> TeraResult<Expr> {
+@@ -437,19 +507,19 @@ fn parse_logic_val(pair: Pair<Rule>) -> TeraResult<Expr> {
      Ok(e)
  }
  
@@ -11451,7 +11473,7 @@ index a4248ff..5afd9da 100644
          }))),
          _ => unreachable!(
              "{:?} not supposed to get there (infix of logic_expression)!",
-@@ -458,22 +529,23 @@ fn parse_logic_expr(pair: Pair<Rule>) -> TeraResult<Expr> {
+@@ -458,22 +528,23 @@ fn parse_logic_expr(pair: Pair<Rule>) -> TeraResult<Expr> {
      };
  
      let expr = match pair.as_rule() {
@@ -11481,7 +11503,7 @@ index a4248ff..5afd9da 100644
              }
              _ => unreachable!("Got {:?} in parse_array", p.as_rule()),
          }
-@@ -482,22 +554,22 @@ fn parse_array(pair: Pair<Rule>) -> TeraResult<ExprVal> {
+@@ -482,22 +553,22 @@ fn parse_array(pair: Pair<Rule>) -> TeraResult<ExprVal> {
      Ok(ExprVal::Array(vals))
  }
  
@@ -11508,7 +11530,7 @@ index a4248ff..5afd9da 100644
      let mut namespace = None;
      let mut name = None;
      let mut args = HashMap::new();
-@@ -507,23 +579,27 @@ fn parse_macro_call(pair: Pair<Rule>) -> TeraResult<MacroCall> {
+@@ -507,23 +578,27 @@ fn parse_macro_call(pair: Pair<Rule>) -> TeraResult<MacroCall> {
              Rule::ident => {
                  // namespace comes first
                  if namespace.is_none() {
@@ -11542,7 +11564,7 @@ index a4248ff..5afd9da 100644
      let mut ws = WS::default();
      let mut expr = None;
  
-@@ -535,15 +611,15 @@ fn parse_variable_tag(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -535,15 +610,15 @@ fn parse_variable_tag(pair: Pair<Rule>) -> TeraResult<Node> {
              Rule::variable_end => {
                  ws.right = p.as_span().as_str() == "-}}";
              }
@@ -11561,7 +11583,7 @@ index a4248ff..5afd9da 100644
      let mut ws = WS::default();
      let mut file = None;
      let mut ident = None;
-@@ -553,8 +629,8 @@ fn parse_import_macro(pair: Pair<Rule>) -> Node {
+@@ -553,8 +628,8 @@ fn parse_import_macro(pair: Pair<Rule>) -> Node {
              Rule::tag_start => {
                  ws.left = p.as_span().as_str() == "{%-";
              }
@@ -11572,7 +11594,7 @@ index a4248ff..5afd9da 100644
              Rule::tag_end => {
                  ws.right = p.as_span().as_str() == "-%}";
              }
-@@ -562,10 +638,10 @@ fn parse_import_macro(pair: Pair<Rule>) -> Node {
+@@ -562,10 +637,10 @@ fn parse_import_macro(pair: Pair<Rule>) -> Node {
          };
      }
  
@@ -11585,7 +11607,7 @@ index a4248ff..5afd9da 100644
      let mut ws = WS::default();
      let mut file = None;
  
-@@ -574,7 +650,7 @@ fn parse_extends(pair: Pair<Rule>) -> Node {
+@@ -574,7 +649,7 @@ fn parse_extends(pair: Pair<Rule>) -> Node {
              Rule::tag_start => {
                  ws.left = p.as_span().as_str() == "{%-";
              }
@@ -11594,7 +11616,7 @@ index a4248ff..5afd9da 100644
              Rule::tag_end => {
                  ws.right = p.as_span().as_str() == "-%}";
              }
-@@ -582,10 +658,10 @@ fn parse_extends(pair: Pair<Rule>) -> Node {
+@@ -582,10 +657,10 @@ fn parse_extends(pair: Pair<Rule>) -> Node {
          };
      }
  
@@ -11607,7 +11629,7 @@ index a4248ff..5afd9da 100644
      let mut ws = WS::default();
      let mut files = vec![];
      let mut ignore_missing = false;
-@@ -596,9 +672,9 @@ fn parse_include(pair: Pair<Rule>) -> Node {
+@@ -596,9 +671,9 @@ fn parse_include(pair: Pair<Rule>) -> Node {
                  ws.left = p.as_span().as_str() == "{%-";
              }
              Rule::string => {
@@ -11619,7 +11641,7 @@ index a4248ff..5afd9da 100644
              Rule::ignore_missing => ignore_missing = true,
              Rule::tag_end => {
                  ws.right = p.as_span().as_str() == "-%}";
-@@ -607,10 +683,10 @@ fn parse_include(pair: Pair<Rule>) -> Node {
+@@ -607,10 +682,10 @@ fn parse_include(pair: Pair<Rule>) -> Node {
          };
      }
  
@@ -11632,7 +11654,7 @@ index a4248ff..5afd9da 100644
      let mut ws = WS::default();
      let mut key = None;
      let mut expr = None;
-@@ -623,17 +699,24 @@ fn parse_set_tag(pair: Pair<Rule>, global: bool) -> TeraResult<Node> {
+@@ -623,17 +698,24 @@ fn parse_set_tag(pair: Pair<Rule>, global: bool) -> TeraResult<Node> {
              Rule::tag_end => {
                  ws.right = p.as_span().as_str() == "-%}";
              }
@@ -11662,7 +11684,7 @@ index a4248ff..5afd9da 100644
      let mut start_ws = WS::default();
      let mut end_ws = WS::default();
      let mut text = None;
-@@ -649,7 +732,7 @@ fn parse_raw_tag(pair: Pair<Rule>) -> Node {
+@@ -649,7 +731,7 @@ fn parse_raw_tag(pair: Pair<Rule>) -> Node {
                      }
                  }
              }
@@ -11671,7 +11693,7 @@ index a4248ff..5afd9da 100644
              Rule::endraw_tag => {
                  for p2 in p.into_inner() {
                      match p2.as_rule() {
-@@ -663,10 +746,10 @@ fn parse_raw_tag(pair: Pair<Rule>) -> Node {
+@@ -663,10 +745,10 @@ fn parse_raw_tag(pair: Pair<Rule>) -> Node {
          };
      }
  
@@ -11684,7 +11706,7 @@ index a4248ff..5afd9da 100644
      let mut start_ws = WS::default();
      let mut end_ws = WS::default();
      let mut filter = None;
-@@ -679,10 +762,10 @@ fn parse_filter_section(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -679,10 +761,10 @@ fn parse_filter_section(pair: Pair<Rule>) -> TeraResult<Node> {
                      match p2.as_rule() {
                          Rule::tag_start => start_ws.left = p2.as_span().as_str() == "{%-",
                          Rule::tag_end => start_ws.right = p2.as_span().as_str() == "-%}",
@@ -11697,7 +11719,7 @@ index a4248ff..5afd9da 100644
                                  args: HashMap::new(),
                              });
                          }
-@@ -695,7 +778,7 @@ fn parse_filter_section(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -695,7 +777,7 @@ fn parse_filter_section(pair: Pair<Rule>) -> TeraResult<Node> {
              | Rule::block_content
              | Rule::filter_section_content
              | Rule::for_content => {
@@ -11706,7 +11728,7 @@ index a4248ff..5afd9da 100644
              }
              Rule::endfilter_tag => {
                  for p2 in p.into_inner() {
-@@ -709,10 +792,17 @@ fn parse_filter_section(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -709,10 +791,17 @@ fn parse_filter_section(pair: Pair<Rule>) -> TeraResult<Node> {
              _ => unreachable!("unexpected {:?} rule in parse_filter_section", p.as_rule()),
          };
      }
@@ -11726,7 +11748,7 @@ index a4248ff..5afd9da 100644
      let mut start_ws = WS::default();
      let mut end_ws = WS::default();
      let mut name = None;
-@@ -725,12 +815,12 @@ fn parse_block(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -725,12 +814,12 @@ fn parse_block(pair: Pair<Rule>) -> TeraResult<Node> {
                      match p2.as_rule() {
                          Rule::tag_start => start_ws.left = p2.as_span().as_str() == "{%-",
                          Rule::tag_end => start_ws.right = p2.as_span().as_str() == "-%}",
@@ -11741,7 +11763,7 @@ index a4248ff..5afd9da 100644
              Rule::endblock_tag => {
                  for p2 in p.into_inner() {
                      match p2.as_rule() {
-@@ -745,21 +835,24 @@ fn parse_block(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -745,21 +834,22 @@ fn parse_block(pair: Pair<Rule>) -> TeraResult<Node> {
          };
      }
  
@@ -11769,16 +11791,14 @@ index a4248ff..5afd9da 100644
 -                .parse()
 -                .map_err(|_| Error::msg(format!("Float out of bounds: `{}`", p.as_str())))?,
 -        )),
-+        Rule::int => Some(ExprVal::Int(p.as_str().parse().map_err(|_| {
-+            Error::msg(format!("Integer out of bounds: `{}`", p.as_str()))
-+        })?)),
++        Rule::int => Some(parse_integer(p.as_str())?),
 +        Rule::float => Some(ExprVal::Float(p.as_str().parse().map_err(|_| {
 +            Error::msg(format!("Float out of bounds: `{}`", p.as_str()))
 +        })?)),
          Rule::boolean => match p.as_str() {
              "true" => Some(ExprVal::Bool(true)),
              "True" => Some(ExprVal::Bool(true)),
-@@ -767,30 +860,39 @@ fn parse_macro_arg(p: Pair<Rule>) -> TeraResult<ExprVal> {
+@@ -767,30 +857,39 @@ fn parse_macro_arg(p: Pair<Rule>) -> TeraResult<ExprVal> {
              "False" => Some(ExprVal::Bool(false)),
              _ => unreachable!(),
          },
@@ -11824,7 +11844,7 @@ index a4248ff..5afd9da 100644
              }
              _ => continue,
          }
-@@ -799,7 +901,7 @@ fn parse_macro_fn(pair: Pair<Rule>) -> TeraResult<(String, HashMap<String, Optio
+@@ -799,7 +898,7 @@ fn parse_macro_fn(pair: Pair<Rule>) -> TeraResult<(String, HashMap<String, Optio
      Ok((name, args))
  }
  
@@ -11833,7 +11853,7 @@ index a4248ff..5afd9da 100644
      let mut start_ws = WS::default();
      let mut end_ws = WS::default();
      let mut name = String::new();
-@@ -814,7 +916,7 @@ fn parse_macro_definition(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -814,7 +913,7 @@ fn parse_macro_definition(pair: Pair<Rule>) -> TeraResult<Node> {
                          Rule::tag_start => start_ws.left = p2.as_span().as_str() == "{%-",
                          Rule::tag_end => start_ws.right = p2.as_span().as_str() == "-%}",
                          Rule::macro_fn_wrapper => {
@@ -11842,7 +11862,7 @@ index a4248ff..5afd9da 100644
                              name = macro_fn.0;
                              args = macro_fn.1;
                          }
-@@ -822,7 +924,7 @@ fn parse_macro_definition(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -822,7 +921,7 @@ fn parse_macro_definition(pair: Pair<Rule>) -> TeraResult<Node> {
                      };
                  }
              }
@@ -11851,7 +11871,7 @@ index a4248ff..5afd9da 100644
              Rule::endmacro_tag => {
                  for p2 in p.into_inner() {
                      match p2.as_rule() {
-@@ -833,14 +935,21 @@ fn parse_macro_definition(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -833,14 +932,21 @@ fn parse_macro_definition(pair: Pair<Rule>) -> TeraResult<Node> {
                      };
                  }
              }
@@ -11876,7 +11896,7 @@ index a4248ff..5afd9da 100644
      let mut start_ws = WS::default();
      let mut end_ws = WS::default();
  
-@@ -858,20 +967,22 @@ fn parse_forloop(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -858,20 +964,22 @@ fn parse_forloop(pair: Pair<Rule>) -> TeraResult<Node> {
                      match p2.as_rule() {
                          Rule::tag_start => start_ws.left = p2.as_span().as_str() == "{%-",
                          Rule::tag_end => start_ws.right = p2.as_span().as_str() == "-%}",
@@ -11905,7 +11925,7 @@ index a4248ff..5afd9da 100644
                  }
              }
              Rule::content
-@@ -879,9 +990,9 @@ fn parse_forloop(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -879,9 +987,9 @@ fn parse_forloop(pair: Pair<Rule>) -> TeraResult<Node> {
              | Rule::block_content
              | Rule::filter_section_content
              | Rule::for_content => {
@@ -11918,7 +11938,7 @@ index a4248ff..5afd9da 100644
                  };
              }
              Rule::else_tag => {
-@@ -903,7 +1014,13 @@ fn parse_forloop(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -903,7 +1011,13 @@ fn parse_forloop(pair: Pair<Rule>) -> TeraResult<Node> {
  
      Ok(Node::Forloop(
          start_ws,
@@ -11933,7 +11953,7 @@ index a4248ff..5afd9da 100644
          end_ws,
      ))
  }
-@@ -944,7 +1061,7 @@ fn parse_continue_tag(pair: Pair<Rule>) -> Node {
+@@ -944,7 +1058,7 @@ fn parse_continue_tag(pair: Pair<Rule>) -> Node {
      Node::Continue(ws)
  }
  
@@ -11942,7 +11962,7 @@ index a4248ff..5afd9da 100644
      let mut ws = WS::default();
      let mut content = String::new();
  
-@@ -957,16 +1074,16 @@ fn parse_comment_tag(pair: Pair<Rule>) -> Node {
+@@ -957,16 +1071,16 @@ fn parse_comment_tag(pair: Pair<Rule>) -> Node {
                  ws.right = p.as_span().as_str() == "-#}";
              }
              Rule::comment_text => {
@@ -11962,7 +11982,7 @@ index a4248ff..5afd9da 100644
      // the `endif` tag ws handling
      let mut end_ws = WS::default();
      let mut conditions = vec![];
-@@ -983,7 +1100,7 @@ fn parse_if(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -983,7 +1097,7 @@ fn parse_if(pair: Pair<Rule>) -> TeraResult<Node> {
              Rule::if_tag | Rule::elif_tag => {
                  // Reset everything for elifs
                  if p.as_rule() == Rule::elif_tag {
@@ -11971,7 +11991,7 @@ index a4248ff..5afd9da 100644
                      expr = None;
                      current_ws = WS::default();
                      current_body = vec![];
-@@ -993,7 +1110,7 @@ fn parse_if(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -993,7 +1107,7 @@ fn parse_if(pair: Pair<Rule>) -> TeraResult<Node> {
                      match p2.as_rule() {
                          Rule::tag_start => current_ws.left = p2.as_span().as_str() == "{%-",
                          Rule::tag_end => current_ws.right = p2.as_span().as_str() == "-%}",
@@ -11980,7 +12000,7 @@ index a4248ff..5afd9da 100644
                          _ => unreachable!(),
                      };
                  }
-@@ -1002,11 +1119,13 @@ fn parse_if(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -1002,11 +1116,13 @@ fn parse_if(pair: Pair<Rule>) -> TeraResult<Node> {
              | Rule::macro_content
              | Rule::block_content
              | Rule::for_content
@@ -11996,7 +12016,7 @@ index a4248ff..5afd9da 100644
                      expr = None;
                      current_ws = WS::default();
                      current_body = vec![];
-@@ -1025,7 +1144,7 @@ fn parse_if(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -1025,7 +1141,7 @@ fn parse_if(pair: Pair<Rule>) -> TeraResult<Node> {
                      otherwise = Some((current_ws, current_body));
                  } else {
                      // the last elif
@@ -12005,7 +12025,7 @@ index a4248ff..5afd9da 100644
                  }
  
                  for p2 in p.into_inner() {
-@@ -1041,42 +1160,62 @@ fn parse_if(pair: Pair<Rule>) -> TeraResult<Node> {
+@@ -1041,42 +1157,62 @@ fn parse_if(pair: Pair<Rule>) -> TeraResult<Node> {
          }
      }
  
@@ -12087,7 +12107,7 @@ index a4248ff..5afd9da 100644
          Ok(p) => p,
          Err(e) => {
              let fancy_e = e.renamed_rules(|rule| {
-@@ -1206,20 +1345,39 @@ pub fn parse(input: &str) -> TeraResult<Vec<Node>> {
+@@ -1206,20 +1342,39 @@ pub fn parse(input: &str) -> TeraResult<Vec<Node>> {
              return Err(Error::msg(fancy_e));
          }
      };
@@ -13977,7 +13997,7 @@ index 3f01e15..440b706 100644
 +    }
  }
 diff --git a/original/tera/src/renderer/processor.rs b/instrumented/tera/src/renderer/processor.rs
-index 56c6c48..cdaf60f 100644
+index 56c6c48..6749da5 100644
 --- a/original/tera/src/renderer/processor.rs
 +++ b/instrumented/tera/src/renderer/processor.rs
 @@ -1,11 +1,13 @@
@@ -13996,7 +14016,7 @@ index 56c6c48..cdaf60f 100644
  use crate::parser::ast::*;
  use crate::renderer::call_stack::CallStack;
  use crate::renderer::for_loop::ForLoop;
-@@ -14,12 +16,111 @@ use crate::renderer::square_brackets::pull_out_square_bracket;
+@@ -14,12 +16,141 @@ use crate::renderer::square_brackets::pull_out_square_bracket;
  use crate::renderer::stack_frame::{FrameContext, FrameType, Val};
  use crate::template::Template;
  use crate::tera::Tera;
@@ -14008,6 +14028,18 @@ index 56c6c48..cdaf60f 100644
 +    n.as_i64()
 +        .map(i128::from)
 +        .or_else(|| n.as_u64().map(i128::from))
++}
++
++fn bounded_integer(value: i128) -> Option<Number> {
++    if value < 0 {
++        i64::try_from(value).ok().map(Number::from)
++    } else {
++        u64::try_from(value).ok().map(Number::from)
++    }
++}
++
++fn float(n: &Number) -> Result<f64> {
++    n.as_f64().ok_or_else(|| Error::msg("Invalid number"))
 +}
 +
 +fn compare_numbers(left: &Number, right: &Number) -> Result<Ordering> {
@@ -14024,7 +14056,6 @@ index 56c6c48..cdaf60f 100644
 +            }
 +        })
 +    }
-+    let float = |n: &Number| n.as_f64().ok_or_else(|| Error::msg("Invalid number"));
 +    match (integer(left), integer(right)) {
 +        (Some(l), Some(r)) => Ok(l.cmp(&r)),
 +        (Some(l), None) => Ok(mixed(l, float(right)?)),
@@ -14035,37 +14066,56 @@ index 56c6c48..cdaf60f 100644
 +    }
 +}
 +
-+fn divide(left: &Number, right: &Number) -> Result<Number> {
-+    if integer(right) == Some(0) || right.as_f64() == Some(0.0) {
-+        return Err(Error::msg("Division by zero"));
-+    }
-+    if let (Some(l), Some(r)) = (integer(left), integer(right)) {
-+        if l % r == 0 {
-+            return Number::from_i128(l / r)
-+                .ok_or_else(|| Error::msg("Integer quotient outside JSON integer range"));
-+        }
-+    }
-+    let float = |n: &Number| n.as_f64().ok_or_else(|| Error::msg("Invalid number"));
-+    let quotient = float(left)? / float(right)?;
++fn floating_quotient(quotient: f64) -> Result<Number> {
 +    if quotient.fract() == 0.0 {
-+        if let Some(number) = Number::from_i128(quotient as i128) {
++        if let Some(number) = bounded_integer(quotient as i128) {
 +            return Ok(number);
 +        }
 +    }
 +    Number::from_f64(quotient).ok_or_else(|| Error::msg("Nonfinite quotient"))
 +}
 +
-+fn modulo(left: &Number, right: &Number) -> Result<Number> {
-+    if right.as_f64() == Some(0.0) {
-+        return Err(Error::msg("Modulo by zero"));
-+    }
++fn zero_divisor(operator: MathOperator) -> Error {
++    Error::msg(if operator == MathOperator::Div {
++        "Division by zero"
++    } else {
++        "Modulo by zero"
++    })
++}
++
++fn calculate(operator: MathOperator, left: &Number, right: &Number) -> Result<Option<Number>> {
++    use MathOperator::{Add, Div, Modulo, Mul, Sub};
++
 +    if let (Some(l), Some(r)) = (integer(left), integer(right)) {
-+        // Widen both 64-bit operands before taking even i64::MIN % -1.
-+        return Number::from_i128(l % r)
-+            .ok_or_else(|| Error::msg("Integer remainder outside JSON integer range"));
++        // Widen before operating, including i64::MIN / -1 and i64::MIN % -1.
++        // Only a product of two 64-bit operands can overflow i128.
++        let result = match operator {
++            Add => Some(l + r),
++            Sub => Some(l - r),
++            Mul => l.checked_mul(r),
++            Div | Modulo if r == 0 => return Err(zero_divisor(operator)),
++            Div if l % r != 0 => return floating_quotient(l as f64 / r as f64).map(Some),
++            Div => Some(l / r),
++            Modulo => Some(l % r),
++        };
++        return result.and_then(bounded_integer).map(Some).ok_or_else(|| {
++            Error::msg(format!(
++                "Integer out of bounds: `{l} {operator} {r}`; result must be between {} and {}",
++                i64::MIN,
++                u64::MAX
++            ))
++        });
 +    }
-+    let float = |n: &Number| n.as_f64().ok_or_else(|| Error::msg("Invalid number"));
-+    Number::from_f64(float(left)? % float(right)?).ok_or_else(|| Error::msg("Nonfinite remainder"))
++
++    let (l, r) = (float(left)?, float(right)?);
++    Ok(match operator {
++        Add => Some(Number::from_f64(l + r).ok_or_else(|| Error::msg("Nonfinite sum"))?),
++        Sub => Some(Number::from_f64(l - r).ok_or_else(|| Error::msg("Nonfinite difference"))?),
++        Mul => Number::from_f64(l * r),
++        Div | Modulo if r == 0.0 => return Err(zero_divisor(operator)),
++        Div => Some(floating_quotient(l / r)?),
++        Modulo => Some(Number::from_f64(l % r).ok_or_else(|| Error::msg("Nonfinite remainder"))?),
++    })
 +}
 +
  /// Special string indicating request to dump context
@@ -14109,7 +14159,7 @@ index 56c6c48..cdaf60f 100644
  /// This will convert a Tera variable to a json pointer if it is possible by replacing
  /// the index with their evaluated stringified value
  fn evaluate_sub_variables(key: &str, call_stack: &CallStack) -> Result<String> {
-@@ -30,10 +131,11 @@ fn evaluate_sub_variables(key: &str, call_stack: &CallStack) -> Result<String> {
+@@ -30,10 +161,11 @@ fn evaluate_sub_variables(key: &str, call_stack: &CallStack) -> Result<String> {
          // Translate from variable name to variable value
          match process_path(sub_var.as_ref(), call_stack) {
              Err(e) => {
@@ -14125,7 +14175,7 @@ index 56c6c48..cdaf60f 100644
              }
              Ok(post_var) => {
                  let post_var_as_str = match *post_var {
-@@ -75,7 +177,7 @@ fn process_path<'a>(path: &str, call_stack: &CallStack<'a>) -> Result<Val<'a>> {
+@@ -75,7 +207,7 @@ fn process_path<'a>(path: &str, call_stack: &CallStack<'a>) -> Result<Val<'a>> {
      if !path.contains('[') {
          match call_stack.lookup(path) {
              Some(v) => Ok(v),
@@ -14134,7 +14184,7 @@ index 56c6c48..cdaf60f 100644
                  "Variable `{}` not found in context while rendering '{}'",
                  path,
                  call_stack.active_template().name
-@@ -86,7 +188,7 @@ fn process_path<'a>(path: &str, call_stack: &CallStack<'a>) -> Result<Val<'a>> {
+@@ -86,7 +218,7 @@ fn process_path<'a>(path: &str, call_stack: &CallStack<'a>) -> Result<Val<'a>> {
  
          match call_stack.lookup(&full_path) {
              Some(v) => Ok(v),
@@ -14143,7 +14193,7 @@ index 56c6c48..cdaf60f 100644
                  "Variable `{}` not found in context while rendering '{}': \
                   the evaluated version was `{}`. Maybe the index is out of bounds?",
                  path,
-@@ -116,6 +218,7 @@ pub struct Processor<'a> {
+@@ -116,6 +248,7 @@ pub struct Processor<'a> {
      /// definitions and for which block
      /// Vec<(block name, tpl_name, level)>
      blocks: Vec<(&'a str, &'a str, usize)>,
@@ -14151,7 +14201,7 @@ index 56c6c48..cdaf60f 100644
  }
  
  impl<'a> Processor<'a> {
-@@ -144,9 +247,16 @@ impl<'a> Processor<'a> {
+@@ -144,9 +277,16 @@ impl<'a> Processor<'a> {
              macros: MacroCollection::from_original_template(template, tera),
              should_escape,
              blocks: Vec::new(),
@@ -14168,7 +14218,7 @@ index 56c6c48..cdaf60f 100644
      fn render_body(&mut self, body: &'a [Node], write: &mut impl Write) -> Result<()> {
          for n in body {
              self.render_node(n, write)?;
-@@ -247,7 +357,7 @@ impl<'a> Processor<'a> {
+@@ -247,7 +387,7 @@ impl<'a> Processor<'a> {
  
      fn render_if_node(&mut self, if_node: &'a If, write: &mut impl Write) -> Result<()> {
          for (_, expr, body) in &if_node.conditions {
@@ -14177,7 +14227,7 @@ index 56c6c48..cdaf60f 100644
                  return self.render_body(body, write);
              }
          }
-@@ -281,7 +391,8 @@ impl<'a> Processor<'a> {
+@@ -281,7 +421,8 @@ impl<'a> Processor<'a> {
          // Can we find this one block in these definitions? If so render it
          if let Some(block_def) = blocks_definitions.get(&block.name) {
              let (_, Block { ref body, .. }) = block_def[0];
@@ -14187,7 +14237,7 @@ index 56c6c48..cdaf60f 100644
              return self.render_body(body, write);
          }
  
-@@ -298,7 +409,9 @@ impl<'a> Processor<'a> {
+@@ -298,7 +439,9 @@ impl<'a> Processor<'a> {
          if let Some(default_expr) = expr.filters[0].args.get("value") {
              self.eval_expression(default_expr)
          } else {
@@ -14198,7 +14248,7 @@ index 56c6c48..cdaf60f 100644
          }
      }
  
-@@ -337,13 +450,28 @@ impl<'a> Processor<'a> {
+@@ -337,13 +480,28 @@ impl<'a> Processor<'a> {
      }
  
      fn eval_expression(&mut self, expr: &'a Expr) -> Result<Val<'a>> {
@@ -14228,7 +14278,7 @@ index 56c6c48..cdaf60f 100644
                  }
                  Cow::Owned(Value::Array(values))
              }
-@@ -353,41 +481,50 @@ impl<'a> Processor<'a> {
+@@ -353,41 +511,52 @@ impl<'a> Processor<'a> {
                  Cow::Owned(Value::String(val.to_string()))
              }
              ExprVal::StringConcat(ref str_concat) => {
@@ -14268,6 +14318,7 @@ index 56c6c48..cdaf60f 100644
 +                            match value {
 +                                ExprVal::String(value) => write.write_all(value.as_bytes())?,
 +                                ExprVal::Int(value) => write!(write, "{value}")?,
++                                ExprVal::UInt(value) => write!(write, "{value}")?,
 +                                ExprVal::Float(value) => write!(write, "{value}")?,
 +                                ExprVal::Ident(ident) => {
 +                                    let value = self.lookup_ident(ident)?;
@@ -14297,6 +14348,7 @@ index 56c6c48..cdaf60f 100644
              }
              ExprVal::Int(val) => Cow::Owned(Value::Number(val.into())),
 -            ExprVal::Float(val) => Cow::Owned(Value::Number(Number::from_f64(val).unwrap())),
++            ExprVal::UInt(val) => Cow::Owned(Value::Number(val.into())),
 +            ExprVal::Float(val) => Cow::Owned(Value::Number(
 +                Number::from_f64(val).ok_or_else(|| Error::msg("Nonfinite number"))?,
 +            )),
@@ -14309,7 +14361,7 @@ index 56c6c48..cdaf60f 100644
                  match self.lookup_ident(ident) {
                      Ok(val) => {
                          if val.is_null() && expr.has_default_filter() {
-@@ -400,11 +537,7 @@ impl<'a> Processor<'a> {
+@@ -400,11 +569,7 @@ impl<'a> Processor<'a> {
                          if expr.has_default_filter() {
                              self.get_default_value(expr)?
                          } else {
@@ -14322,7 +14374,7 @@ index 56c6c48..cdaf60f 100644
                          }
                      }
                  }
-@@ -414,6 +547,8 @@ impl<'a> Processor<'a> {
+@@ -414,6 +579,8 @@ impl<'a> Processor<'a> {
              }
              ExprVal::MacroCall(ref macro_call) => {
                  let val = render_to_string(
@@ -14331,7 +14383,7 @@ index 56c6c48..cdaf60f 100644
                      || format!("macro {}", macro_call.name),
                      |w| self.eval_macro_call(macro_call, w),
                  )?;
-@@ -424,15 +559,21 @@ impl<'a> Processor<'a> {
+@@ -424,15 +591,21 @@ impl<'a> Processor<'a> {
              ExprVal::Math(_) => match self.eval_as_number(&expr.val) {
                  Ok(Some(n)) => Cow::Owned(Value::Number(n)),
                  Ok(None) => Cow::Owned(Value::String("NaN".to_owned())),
@@ -14354,7 +14406,7 @@ index 56c6c48..cdaf60f 100644
          }
  
          // Lastly, we need to check if the expression is negated, thus turning it into a bool
-@@ -440,11 +581,31 @@ impl<'a> Processor<'a> {
+@@ -440,11 +613,31 @@ impl<'a> Processor<'a> {
              return Ok(Cow::Owned(Value::Bool(!res.is_truthy())));
          }
  
@@ -14391,7 +14443,7 @@ index 56c6c48..cdaf60f 100644
          }
  
          Ok(res)
-@@ -462,7 +623,8 @@ impl<'a> Processor<'a> {
+@@ -462,7 +655,8 @@ impl<'a> Processor<'a> {
      /// Evaluate a set tag and add the value to the right context
      fn eval_set(&mut self, set: &'a Set) -> Result<()> {
          let assigned_value = self.safe_eval_expression(&set.value)?;
@@ -14401,7 +14453,7 @@ index 56c6c48..cdaf60f 100644
          Ok(())
      }
  
-@@ -472,13 +634,22 @@ impl<'a> Processor<'a> {
+@@ -472,13 +666,22 @@ impl<'a> Processor<'a> {
  
          let mut tester_args = vec![];
          for arg in &test.args {
@@ -14428,7 +14480,7 @@ index 56c6c48..cdaf60f 100644
          if test.negated {
              Ok(!result)
          } else {
-@@ -497,14 +668,29 @@ impl<'a> Processor<'a> {
+@@ -497,14 +700,29 @@ impl<'a> Processor<'a> {
          let err_wrap = |e| Error::call_function(&function_call.name, e);
  
          let mut args = HashMap::with_capacity(function_call.args.len());
@@ -14462,7 +14514,7 @@ index 56c6c48..cdaf60f 100644
      }
  
      fn eval_macro_call(&mut self, macro_call: &'a MacroCall, write: &mut impl Write) -> Result<()> {
-@@ -521,25 +707,43 @@ impl<'a> Processor<'a> {
+@@ -521,25 +739,43 @@ impl<'a> Processor<'a> {
              &macro_call.namespace[..],
              &macro_call.name[..],
          )?;
@@ -14520,7 +14572,7 @@ index 56c6c48..cdaf60f 100644
  
          self.call_stack.push_macro_frame(
              &macro_call.namespace,
-@@ -567,19 +771,52 @@ impl<'a> Processor<'a> {
+@@ -567,19 +803,52 @@ impl<'a> Processor<'a> {
          let err_wrap = |e| Error::call_filter(&fn_call.name, e);
  
          let mut args = HashMap::with_capacity(fn_call.args.len());
@@ -14578,7 +14630,7 @@ index 56c6c48..cdaf60f 100644
                  match *operator {
                      LogicOperator::Or => self.eval_as_bool(lhs)? || self.eval_as_bool(rhs)?,
                      LogicOperator::And => self.eval_as_bool(lhs)? && self.eval_as_bool(rhs)?,
-@@ -593,55 +830,34 @@ impl<'a> Processor<'a> {
+@@ -593,55 +862,34 @@ impl<'a> Processor<'a> {
                              (Some(nl), Some(nr)) => (nl, nr),
                              _ => return Err(Error::msg("Comparison to NaN")),
                          };
@@ -14641,16 +14693,17 @@ index 56c6c48..cdaf60f 100644
 -                }
 -                res
 -            }
+-            ExprVal::Math(_) | ExprVal::Int(_) | ExprVal::Float(_) => {
 +            // eval_expression already applies negation, after any default.
 +            ExprVal::Ident(_) => return Ok(self.eval_expression(bool_expr)?.is_truthy()),
-             ExprVal::Math(_) | ExprVal::Int(_) | ExprVal::Float(_) => {
++            ExprVal::Math(_) | ExprVal::Int(_) | ExprVal::UInt(_) | ExprVal::Float(_) => {
                  match self.eval_as_number(&bool_expr.val)? {
 -                    Some(n) => n.as_f64().unwrap() != 0.0,
 +                    Some(n) => Value::Number(n).is_truthy(),
                      None => false,
                  }
              }
-@@ -666,8 +882,12 @@ impl<'a> Processor<'a> {
+@@ -666,8 +914,12 @@ impl<'a> Processor<'a> {
                  !res.as_str().unwrap().is_empty()
              }
              ExprVal::MacroCall(ref macro_call) => {
@@ -14665,7 +14718,7 @@ index 56c6c48..cdaf60f 100644
                  !buf.is_empty()
              }
              _ => unreachable!("unimplemented logic operation for {:?}", bool_expr),
-@@ -686,11 +906,19 @@ impl<'a> Processor<'a> {
+@@ -686,11 +938,19 @@ impl<'a> Processor<'a> {
          if !expr.filters.is_empty() {
              match *self.eval_expression(expr)? {
                  Value::Number(ref s) => Ok(Some(s.clone())),
@@ -14688,7 +14741,7 @@ index 56c6c48..cdaf60f 100644
              self.eval_as_number(&expr.val)
          }
      }
-@@ -714,10 +942,18 @@ impl<'a> Processor<'a> {
+@@ -714,155 +974,24 @@ impl<'a> Processor<'a> {
                  }
              }
              ExprVal::Int(val) => Some(Number::from(val)),
@@ -14696,6 +14749,7 @@ index 56c6c48..cdaf60f 100644
 -            ExprVal::Math(MathExpr { ref lhs, ref rhs, ref operator }) => {
 -                let (l, r) = match (self.eval_expr_as_number(lhs)?, self.eval_expr_as_number(rhs)?)
 -                {
++            ExprVal::UInt(val) => Some(Number::from(val)),
 +            ExprVal::Float(val) => {
 +                Some(Number::from_f64(val).ok_or_else(|| Error::msg("Nonfinite number"))?)
 +            }
@@ -14711,10 +14765,42 @@ index 56c6c48..cdaf60f 100644
                      (Some(l), Some(r)) => (l, r),
                      _ => return Ok(None),
                  };
-@@ -757,18 +993,7 @@ impl<'a> Processor<'a> {
-                             Number::from_f64(ll * rr)
-                         }
-                     }
+ 
+-                match *operator {
+-                    MathOperator::Mul => {
+-                        if l.is_i64() && r.is_i64() {
+-                            let ll = l.as_i64().unwrap();
+-                            let rr = r.as_i64().unwrap();
+-                            let res = match ll.checked_mul(rr) {
+-                                Some(s) => s,
+-                                None => {
+-                                    return Err(Error::msg(format!(
+-                                        "{} x {} results in an out of bounds i64",
+-                                        ll, rr
+-                                    )));
+-                                }
+-                            };
+-
+-                            Some(Number::from(res))
+-                        } else if l.is_u64() && r.is_u64() {
+-                            let ll = l.as_u64().unwrap();
+-                            let rr = r.as_u64().unwrap();
+-                            let res = match ll.checked_mul(rr) {
+-                                Some(s) => s,
+-                                None => {
+-                                    return Err(Error::msg(format!(
+-                                        "{} x {} results in an out of bounds u64",
+-                                        ll, rr
+-                                    )));
+-                                }
+-                            };
+-                            Some(Number::from(res))
+-                        } else {
+-                            let ll = l.as_f64().unwrap();
+-                            let rr = r.as_f64().unwrap();
+-                            Number::from_f64(ll * rr)
+-                        }
+-                    }
 -                    MathOperator::Div => {
 -                        let ll = l.as_f64().unwrap();
 -                        let rr = r.as_f64().unwrap();
@@ -14727,14 +14813,72 @@ index 56c6c48..cdaf60f 100644
 -                            Number::from_f64(res)
 -                        }
 -                    }
-+                    MathOperator::Div => Some(divide(&l, &r)?),
-                     MathOperator::Add => {
-                         if l.is_i64() && r.is_i64() {
-                             let ll = l.as_i64().unwrap();
-@@ -835,33 +1060,7 @@ impl<'a> Processor<'a> {
-                             Some(Number::from_f64(ll - rr).unwrap())
-                         }
-                     }
+-                    MathOperator::Add => {
+-                        if l.is_i64() && r.is_i64() {
+-                            let ll = l.as_i64().unwrap();
+-                            let rr = r.as_i64().unwrap();
+-                            let res = match ll.checked_add(rr) {
+-                                Some(s) => s,
+-                                None => {
+-                                    return Err(Error::msg(format!(
+-                                        "{} + {} results in an out of bounds i64",
+-                                        ll, rr
+-                                    )));
+-                                }
+-                            };
+-                            Some(Number::from(res))
+-                        } else if l.is_u64() && r.is_u64() {
+-                            let ll = l.as_u64().unwrap();
+-                            let rr = r.as_u64().unwrap();
+-                            let res = match ll.checked_add(rr) {
+-                                Some(s) => s,
+-                                None => {
+-                                    return Err(Error::msg(format!(
+-                                        "{} + {} results in an out of bounds u64",
+-                                        ll, rr
+-                                    )));
+-                                }
+-                            };
+-                            Some(Number::from(res))
+-                        } else {
+-                            let ll = l.as_f64().unwrap();
+-                            let rr = r.as_f64().unwrap();
+-                            Some(Number::from_f64(ll + rr).unwrap())
+-                        }
+-                    }
+-                    MathOperator::Sub => {
+-                        if l.is_i64() && r.is_i64() {
+-                            let ll = l.as_i64().unwrap();
+-                            let rr = r.as_i64().unwrap();
+-                            let res = match ll.checked_sub(rr) {
+-                                Some(s) => s,
+-                                None => {
+-                                    return Err(Error::msg(format!(
+-                                        "{} - {} results in an out of bounds i64",
+-                                        ll, rr
+-                                    )));
+-                                }
+-                            };
+-                            Some(Number::from(res))
+-                        } else if l.is_u64() && r.is_u64() {
+-                            let ll = l.as_u64().unwrap();
+-                            let rr = r.as_u64().unwrap();
+-                            let res = match ll.checked_sub(rr) {
+-                                Some(s) => s,
+-                                None => {
+-                                    return Err(Error::msg(format!(
+-                                        "{} - {} results in an out of bounds u64",
+-                                        ll, rr
+-                                    )));
+-                                }
+-                            };
+-                            Some(Number::from(res))
+-                        } else {
+-                            let ll = l.as_f64().unwrap();
+-                            let rr = r.as_f64().unwrap();
+-                            Some(Number::from_f64(ll - rr).unwrap())
+-                        }
+-                    }
 -                    MathOperator::Modulo => {
 -                        if l.is_i64() && r.is_i64() {
 -                            let ll = l.as_i64().unwrap();
@@ -14762,11 +14906,12 @@ index 56c6c48..cdaf60f 100644
 -                            Number::from_f64(ll % rr)
 -                        }
 -                    }
-+                    MathOperator::Modulo => Some(modulo(&l, &r)?),
-                 }
+-                }
++                calculate(*operator, &l, &r)?
              }
              ExprVal::FunctionCall(ref fn_call) => {
-@@ -880,10 +1079,16 @@ impl<'a> Processor<'a> {
+                 let v = self.eval_tera_fn_call(fn_call, &mut false)?;
+@@ -880,10 +1009,16 @@ impl<'a> Processor<'a> {
                  }
              }
              ExprVal::String(ref val) => {
@@ -14785,7 +14930,7 @@ index 56c6c48..cdaf60f 100644
              }
              ExprVal::StringConcat(ref val) => {
                  return Err(Error::msg(format!(
-@@ -892,7 +1097,10 @@ impl<'a> Processor<'a> {
+@@ -892,7 +1027,10 @@ impl<'a> Processor<'a> {
                  )));
              }
              ExprVal::Test(ref test) => {
@@ -14797,7 +14942,7 @@ index 56c6c48..cdaf60f 100644
              }
              _ => unreachable!("unimplemented math expression for {:?}", expr),
          };
-@@ -939,13 +1147,7 @@ impl<'a> Processor<'a> {
+@@ -939,13 +1077,7 @@ impl<'a> Processor<'a> {
      fn lookup_ident(&self, key: &str) -> Result<Val<'a>> {
          // Magical variable that just dumps the context
          if key == MAGICAL_DUMP_VAR {
@@ -14812,7 +14957,7 @@ index 56c6c48..cdaf60f 100644
          }
  
          process_path(key, &self.call_stack)
-@@ -954,14 +1156,48 @@ impl<'a> Processor<'a> {
+@@ -954,14 +1086,48 @@ impl<'a> Processor<'a> {
      /// Process the given node, appending the string result to the buffer
      /// if it is possible
      fn render_node(&mut self, node: &'a Node, write: &mut impl Write) -> Result<()> {
@@ -14862,7 +15007,7 @@ index 56c6c48..cdaf60f 100644
                      || format!("filter {}", filter.name),
                      |w| self.render_body(body, w),
                  )?;
-@@ -1036,8 +1272,11 @@ impl<'a> Processor<'a> {
+@@ -1036,8 +1202,11 @@ impl<'a> Processor<'a> {
  
          // which template are we in?
          if let Some(&(name, _template, ref level)) = self.blocks.last() {
@@ -15607,7 +15752,7 @@ index 92ab624..841b502 100644
      for (input, expected) in inputs {
 diff --git a/instrumented/tera/src/storage.rs b/instrumented/tera/src/storage.rs
 new file mode 100644
-index 0000000..f2bf0a5
+index 0000000..ab24757
 --- /dev/null
 +++ b/instrumented/tera/src/storage.rs
 @@ -0,0 +1,332 @@
@@ -15900,7 +16045,7 @@ index 0000000..f2bf0a5
 +            Self::FunctionCall(e) => e.owned(),
 +            Self::Array(e) => e.owned(),
 +            Self::StringConcat(e) => e.values.owned(),
-+            Self::Int(_) | Self::Float(_) | Self::Bool(_) => Ok(0),
++            Self::Int(_) | Self::UInt(_) | Self::Float(_) | Self::Bool(_) => Ok(0),
 +        }
 +    }
 +}

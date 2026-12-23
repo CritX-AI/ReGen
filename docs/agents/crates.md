@@ -315,7 +315,7 @@ These forks sit outside the workspace. The nine publishable crates use the versi
 | `regen-vendor-pest-derive` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
 | `regen-vendor-pest-generator` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
 | `regen-vendor-pest-meta` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
-| `regen-vendor-tera` | `1.20.1-regen.4` | `regen-render/tera` via Tera |
+| `regen-vendor-tera` | `1.20.1-regen.5` | `regen-render/tera` via Tera |
 
 `regen-site-images` and its two forks, `regen-vendor-image` and `regen-vendor-zune-jpeg`, are built from the checkout only. See the [site image helper](../../providers/site-images/README.md).
 

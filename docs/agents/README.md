@@ -46,6 +46,7 @@ Use the index to locate a page or schema by digest. Use the capability record to
 | Task | Read first | Then |
 | --- | --- | --- |
 | Run `regen` from a script or tool | [CLI contract](cli.md) | [Installation and recovery](installation.md) on exit 8 |
+| Compare deployment inputs or check orchestration evidence | [Workload review](cli.md#workload-review) | [Startup observation contract](cli.md#startup-plan-review) |
 | Resolve a limit refusal | [Tuning size limits](workload-size.md) | [Rendering limits](component-libraries.md#set-rendering-limits) or [MCP limits](mcp.md) |
 | Open a preview’s source in VSCodium | [Edit from the browser](../edit-from-browser.md) | [Private paths and source lineage](architecture.md#private-paths-and-source-lineage) |
 | Reach ReGen from an agent: command, MCP tool or skill | [Commands, MCP tools and skills](interfaces.md) | [MCP server and adapter loop](mcp.md) |

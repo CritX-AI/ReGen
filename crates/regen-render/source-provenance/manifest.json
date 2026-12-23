@@ -3,7 +3,7 @@
   "source_delivery_only": true,
   "patch": {
     "path": "instrumentation.patch",
-    "sha256": "90e8943db034006455ceb643a8dcc8123274db5dbeddb741f6bb28133d0d32cc",
+    "sha256": "63eb65c678a9973ffea6954eb2e66c9ad35ae56cf0fd243cd134cdbea797f7e6",
     "construction": "git diff --no-index --binary between original and instrumented trees, each with the seven package-name directories",
     "reconstruction": "Extract each pristine archive into its package-name directory with its top-level archive directory stripped; apply instrumentation.patch with strip count 2 from that seven-directory root.",
     "meaning": "Exact source-byte delta, including standalone Cargo workspace boundaries and behavior-focused test cutover; not execution or qualification evidence"
@@ -14,13 +14,13 @@
       "name": "tera",
       "upstream": "1.20.1",
       "package": "regen-vendor-tera",
-      "implementation": "1.20.1-regen.4",
+      "implementation": "1.20.1-regen.5",
       "archive": "crates/tera-1.20.1.crate",
       "sha256": "e8004bca281f2d32df3bacd59bc67b312cb4c70cea46cbd79dbe8ac5ed206722",
       "bytes": 104815,
       "url": "https://static.crates.io/crates/tera/tera-1.20.1.crate",
       "license": "MIT",
-      "changes": "Exact integer comparisons, parity, integral quotients and remainders, refusal of division and modulo by zero and missing condition references, native node/expression locations, whitespace-safe occurrences, aggregate-provenance versus executed-atomic interval distinction, actual evaluator/call-stack/macro/default/function/loop observations, exact native visible-frame context dumps through pre-admitted borrowed snapshots and counted pretty serialization with real winning-binding contributors, typed bounded streaming temporary/concat/join writers, real expansion-product admission, direct unfiltered macro-node emission, scalar/array HTML text escaping and scope-local native parse admission. Separate typed AST allocation and owned-clone/inheritance admission preserve the sole native builder without multiplying retained storage by grammar-rule depth. Named function/filter arguments and macro defaults evaluate in stable name order through pre-admitted borrowed sorting, before their real callbacks. Upstream semantic parser assertions project location metadata only; sole unchanged tera.pest grammar and complete enabled builtin registry remain. Native glob/reload tests use self-contained real files instead of omitted upstream examples; obsolete context-dump formatting assertions are removed rather than re-pinned."
+      "changes": "Checked signed and unsigned integer literals, sums, differences and products, exact integer comparisons, parity, integral quotients and remainders, refusal of division and modulo by zero and missing condition references, native node/expression locations, whitespace-safe occurrences, aggregate-provenance versus executed-atomic interval distinction, actual evaluator/call-stack/macro/default/function/loop observations, exact native visible-frame context dumps through pre-admitted borrowed snapshots and counted pretty serialization with real winning-binding contributors, typed bounded streaming temporary/concat/join writers, real expansion-product admission, direct unfiltered macro-node emission, scalar/array HTML text escaping and scope-local native parse admission. Separate typed AST allocation and owned-clone/inheritance admission preserve the sole native builder without multiplying retained storage by grammar-rule depth. Named function/filter arguments and macro defaults evaluate in stable name order through pre-admitted borrowed sorting, before their real callbacks. Upstream semantic parser assertions project location metadata only; sole unchanged tera.pest grammar and complete enabled builtin registry remain. Native glob/reload tests use self-contained real files instead of omitted upstream examples; obsolete context-dump formatting assertions are removed rather than re-pinned."
     },
     {
       "name": "html5ever",
@@ -106,7 +106,7 @@
   ],
   "vendor_tree": {
     "files": 193,
-    "sha256": "a1c2205f838389bded674a23127a17e79f49fe7bed974105499cf83283448643",
+    "sha256": "df806a0df32ab6cd8b235124220d267ddcba2f2235211d8777838e4371bbd1f1",
     "binding": "SHA256 of sorted UTF-8 package-relative path, NUL, lowercase file SHA256, LF records for tracked files under vendor/regen-render; reconstruction requires a Git checkout",
     "entries": [
       {
@@ -699,7 +699,7 @@
       },
       {
         "path": "tera/Cargo.toml",
-        "sha256": "7a6ad539127951998dd887b7901126e5310dad3e6ab83610e99de06dbae1fe82"
+        "sha256": "175969d583944a06c2b7cc35d8d6dd104e216f0b93f60353bda6d413329ba250"
       },
       {
         "path": "tera/Cargo.toml.orig",
@@ -711,7 +711,7 @@
       },
       {
         "path": "tera/README.md",
-        "sha256": "9003e6cf4836010c1a2ad8fe4b3bb7117d2894d9f1f9a89b608fb7466dec327e"
+        "sha256": "6f7932148d13219de67ebacfc9f90f2118ec65b3ec7e443d9229dba13aea05a4"
       },
       {
         "path": "tera/src/builtins/filters/array.rs",
@@ -775,11 +775,11 @@
       },
       {
         "path": "tera/src/parser/ast.rs",
-        "sha256": "ec87d71316f7759a0004e4ba2c7ab9907984cd8d67278dd705a7cb32afef7540"
+        "sha256": "f7ba86e31b6dc9f15f40d1d748926d89f1b18ff50a8f6ec5d117436ca62f2849"
       },
       {
         "path": "tera/src/parser/mod.rs",
-        "sha256": "ea2b98f3df61c7cad423aa36def76d5df58985a30f9dc714997bcf27e0033d09"
+        "sha256": "8b9963c279604a74090b71ddae1e30db7e0b95b518de8b56d233d2abcf112f44"
       },
       {
         "path": "tera/src/parser/tera.pest",
@@ -827,7 +827,7 @@
       },
       {
         "path": "tera/src/renderer/processor.rs",
-        "sha256": "2fd6da21ea34a694f457fce3fb65b522f9a604be80def8ea0d34acf956510cd2"
+        "sha256": "9c51aef02e0481a005346ea56710bea8cb8cbb91ad362ec0bcd401fe0d217001"
       },
       {
         "path": "tera/src/renderer/square_brackets.rs",
@@ -867,7 +867,7 @@
       },
       {
         "path": "tera/src/storage.rs",
-        "sha256": "cf243555a1cafde3e23010ff44f496cc4ec2455c6da58da34e6816eff7d435dd"
+        "sha256": "f95ef4bd3d0a5c1e8feb7b7530d18b01227fab9c543cd7ce2ce51482ba380a80"
       },
       {
         "path": "tera/src/template.rs",

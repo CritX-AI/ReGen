@@ -2481,6 +2481,94 @@ fn roundtrip_modes(source: Profile, via: Profile) -> Option<(&'static str, &'sta
         .then_some((forward, inverse))
 }
 
+const TOML_JSON_RELATION: &str = "toml-values";
+
+#[cfg(any(feature = "toml", feature = "frontmatter", feature = "rst"))]
+fn toml_json_failure(
+    args: &Args,
+    mut error: Error,
+    path: Option<&str>,
+    reason: &str,
+    verdict: &str,
+) -> Result<(Value, u8)> {
+    use std::fmt::Write as _;
+    if let Some(path) = path {
+        let _ = write!(error.message, " at TOML path {path:?}");
+    }
+    error.message.push_str("; prior output retained");
+    if !args.json {
+        return Err(error);
+    }
+    let mut document = error_value(&error);
+    document["relation"] = json!({"selected":TOML_JSON_RELATION,"verdict":verdict});
+    document["location"] = json!({"path":path,"reason":reason});
+    Ok((document, error_code(&error)))
+}
+
+#[cfg(any(feature = "toml", feature = "frontmatter", feature = "rst"))]
+fn toml_json_refusal(
+    args: &Args,
+    failure: &build::EvaluationFailure,
+    input: &[u8],
+    limits: &Limits,
+) -> Option<Result<(Value, u8)>> {
+    if !matches!(
+        failure.error.disposition,
+        Disposition::InvalidInput | Disposition::Unsupported
+    ) {
+        return None;
+    }
+    // A native source refusal identifies its input by span. Do not copy parser
+    // text (which may describe user-supplied tokens) into this route's diagnostic.
+    let (code, message, offset) = failure.provider_diagnostics.with_records(|records| {
+        records
+            .iter()
+            .flat_map(|record| &record.diagnostics)
+            .find_map(|raw| {
+                let diagnostic: Value = serde_json::from_str(raw.get()).ok()?;
+                let (code, message) = match diagnostic["code"].as_str()? {
+                    "toml_json_datetime" => (
+                        "toml_json_datetime",
+                        "TOML date or time has no native JSON encoding",
+                    ),
+                    "toml_json_nonfinite" => (
+                        "toml_json_nonfinite",
+                        "TOML nonfinite float has no JSON encoding",
+                    ),
+                    "toml_syntax" => (
+                        "toml_syntax",
+                        "TOML input does not match the supported grammar",
+                    ),
+                    "toml_inline_pair_layout" => (
+                        "toml_inline_pair_layout",
+                        "TOML inline table key, equals sign and value must start on one line",
+                    ),
+                    "utf8" => ("utf8", "TOML input is not valid UTF-8"),
+                    _ => return None,
+                };
+                let offset = diagnostic
+                    .pointer("/spans/0/start")
+                    .and_then(Value::as_u64)
+                    .and_then(|offset| usize::try_from(offset).ok());
+                Some((code, message, offset))
+            })
+    })?;
+    let mut error = Error::new(failure.error.disposition, code, message);
+    let path = if let Some(offset) = offset {
+        error = error.at(offset);
+        regen_formats::toml::diagnostic_pointer(input, offset, limits, &NeverCancel)
+    } else {
+        None
+    };
+    Some(toml_json_failure(
+        args,
+        error,
+        path.as_deref(),
+        code,
+        "not_run",
+    ))
+}
+
 /// The comparison a round trip delivers beside its forward and reconstructed outputs.
 pub(super) const ROUNDTRIP_FORMAT: &str = "regen.roundtrip/2";
 pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
@@ -2522,6 +2610,31 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
     args.protect_inputs(args.get("--output")?, Some(args.root_path()))?;
     let (from, through) = (args.get("--from")?, args.get("--via")?);
     let (source, via) = (profile(from)?, profile(through)?);
+    let requested_relation = args.values.get("--relation").map(String::as_str);
+    let toml_json_pair = (source, via) == (Profile::Toml, Profile::Json);
+    let checked_toml_json = toml_json_pair && requested_relation == Some(TOML_JSON_RELATION);
+    // `frontmatter` and `rst` also link the native TOML reader. Never admit
+    // this check in a CLI build that does not link its comparison.
+    #[cfg(not(any(feature = "toml", feature = "frontmatter", feature = "rst")))]
+    if checked_toml_json {
+        return Err(Error::new(
+            Disposition::Unsupported,
+            "format_feature",
+            "the TOML via JSON comparison needs the toml feature",
+        ));
+    }
+    // This is a check of one selected projection, not a declaration that the
+    // forward adapter is invertible. Run the existing conversion providers.
+    let selected_modes = || {
+        if checked_toml_json {
+            Some((
+                regen_formats::conversion_mode(source, via)?,
+                regen_formats::conversion_mode(via, source)?,
+            ))
+        } else {
+            roundtrip_modes(source, via)
+        }
+    };
     let (forward_mode, inverse_mode) = if let Some(named) = args.values.get("--conversion") {
         let mode = named_conversion(named, source, via)?;
         let inverse = regen_formats::rules::adapter(mode, source, via)
@@ -2529,7 +2642,7 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             .and_then(|trip| regen_formats::rules::adapter(trip.inverse, via, source))
             .map(|table| table.id)
             .or_else(|| {
-                let (forward, inverse) = roundtrip_modes(source, via)?;
+                let (forward, inverse) = selected_modes()?;
                 (forward == mode).then_some(inverse)
             });
         let Some(inverse) = inverse else {
@@ -2569,24 +2682,25 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         };
         (mode, inverse)
     } else {
-        roundtrip_modes(source, via).ok_or_else(|| {
-            let pairs = available_conversions()
-                .filter_map(|(route, _, from, through)| {
-                    let (_, source, via) = route.key();
-                    roundtrip_modes(source, via)?;
-                    Some(format!("{from} via {through}"))
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            Error::new(
-                Disposition::Unsupported,
-                "roundtrip_profile",
-                format!("choose a declared round trip: {pairs}"),
-            )
+        selected_modes().ok_or_else(|| {
+            let message = if toml_json_pair && !checked_toml_json {
+                format!("select --relation {TOML_JSON_RELATION} to check TOML via JSON")
+            } else {
+                let pairs = available_conversions()
+                    .filter_map(|(route, _, from, through)| {
+                        let (_, source, via) = route.key();
+                        roundtrip_modes(source, via)?;
+                        Some(format!("{from} via {through}"))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("choose a declared round trip: {pairs}")
+            };
+            Error::new(Disposition::Unsupported, "roundtrip_profile", message)
         })?
     };
     let values = regen_formats::measure::laws::value_relation(source);
-    let relation = args.values.get("--relation").map_or(values, String::as_str);
+    let relation = requested_relation.unwrap_or(values);
     if relation != values && relation != "bytes" {
         return Err(Error::invalid(
             "roundtrip_relation",
@@ -2657,7 +2771,14 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             None,
         )
     };
-    let failed = |failure: build::EvaluationFailure| {
+    let failed = |failure: build::EvaluationFailure, _toml_input: Option<&[u8]>| {
+        #[cfg(any(feature = "toml", feature = "frontmatter", feature = "rst"))]
+        if checked_toml_json
+            && let Some(input) = _toml_input
+            && let Some(result) = toml_json_refusal(args, &failure, input, limits)
+        {
+            return result;
+        }
         provider_failure_result(
             failure.error,
             &failure.provider_diagnostics,
@@ -2727,7 +2848,7 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             true,
         ) {
             Ok((evaluation, receipt)) => Some(retained(&evaluation, receipt)?),
-            Err(failure) => return failed(failure),
+            Err(failure) => return failed(failure, Some(&original)),
         }
     } else {
         None
@@ -2745,7 +2866,7 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         !preformat,
     ) {
         Ok((evaluation, receipt)) => retained(&evaluation, receipt)?,
-        Err(failure) => return failed(failure),
+        Err(failure) => return failed(failure, Some(compared)),
     };
     let inverse = match stage(
         &forward.result,
@@ -2757,10 +2878,33 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         false,
     ) {
         Ok((evaluation, receipt)) => retained(&evaluation, receipt)?,
-        Err(failure) => return failed(failure),
+        Err(failure) => return failed(failure, None),
     };
-    let equal = relation_holds(source, &bound, compared, &inverse.result, relation, limits)?;
-    if !equal {
+    #[cfg(any(feature = "toml", feature = "frontmatter", feature = "rst"))]
+    if checked_toml_json
+        && let Some(difference) = regen_formats::measure::laws::toml_value_difference(
+            compared,
+            &inverse.result,
+            limits,
+            &NeverCancel,
+        )?
+    {
+        let message = if difference.reason == "number_spelling" {
+            "TOML via JSON reconstruction changed the exact numeric spelling required by toml-values"
+        } else {
+            "TOML via JSON reconstruction changed the typed values or member order required by toml-values"
+        };
+        return toml_json_failure(
+            args,
+            Error::invalid("roundtrip_relation_failed", message).at(difference.offset),
+            difference.path.as_deref(),
+            difference.reason,
+            "fail",
+        );
+    }
+    if !checked_toml_json
+        && !relation_holds(source, &bound, compared, &inverse.result, relation, limits)?
+    {
         return Err(Error::invalid(
             "roundtrip_relation_failed",
             format!(

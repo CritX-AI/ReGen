@@ -83,6 +83,84 @@ fn literal_full_family_oracles() {
     }
 }
 #[test]
+fn integer_arithmetic_preserves_values_and_decisions() {
+    fn comparisons(expression: &str, bound: &str) -> String {
+        use std::fmt::Write as _;
+
+        let mut source = String::new();
+        for operator in ["==", "!=", "<", "<=", ">", ">="] {
+            write!(
+                source,
+                "{{% if {expression} {operator} {bound} %}}1{{% else %}}0{{% endif %}}"
+            )
+            .unwrap();
+        }
+        source
+    }
+
+    let min = i128::from(i64::MIN);
+    let above_i64 = -min;
+    let max = i128::from(u64::MAX);
+    for (a, operator, b, expected) in [
+        (above_i64 + 1, "+", min, 1),
+        (min, "+", above_i64 + 1, 1),
+        (above_i64 - 1, "+", 1, above_i64),
+        (max, "+", -1, max - 1),
+        (0, "-", 1, -1),
+        (0, "-", above_i64, min),
+        (max, "-", max - 1, 1),
+        (min, "*", -1, above_i64),
+        (-1, "*", above_i64, min),
+        (max, "*", 1, max),
+        (4_294_967_296, "*", 4_294_967_295, 18_446_744_069_414_584_320),
+        (min, "/", -1, above_i64),
+        (min, "%", -1, 0),
+        (max, "%", -1, 0),
+        (-7, "%", 3, -1),
+        (7, "%", -3, 1),
+    ] {
+        let data = format!(r#"{{"a":{a},"b":{b},"z":{expected}}}"#);
+        for expression in [format!("a {operator} b"), format!("{a} {operator} {b}")] {
+            let source = format!(
+                "{{{{ {expression} }}}} {}",
+                comparisons(&expression, "z")
+            );
+            assert_eq!(
+                one(&source, data.as_bytes()).bytes,
+                format!("{expected} 100101").as_bytes(),
+                "{a} {operator} {b} as {expression}"
+            );
+        }
+    }
+    let data = br#"{"a":-1,"b":18446744073709551615}"#;
+    for (left, right) in [("a", "b"), ("-1", "18446744073709551615")] {
+        assert_eq!(one(&comparisons(left, right), data).bytes, b"011100");
+        assert_eq!(one(&comparisons(right, left), data).bytes, b"010011");
+    }
+}
+
+#[test]
+fn numeric_literals_fractional_and_chained_expressions() {
+    for (source, expected) in [
+        ("{{ (0 - 1) + 1 }}", "0"),
+        ("{{ 7 / 2 }}|{{ -7 / 2 }}|{{ 7 / -2 }}|{{ -7 / -2 }}", "3.5|-3.5|-3.5|3.5"),
+        ("{{ 1.5 + 2 }}|{{ 1 - 1.5 }}|{{ -1.5 * 2 }}|{{ 4.5 / 2 }}|{{ -4.5 % 2 }}|{{ 4.0 / 2 }}", "3.5|-0.5|-3|2.25|-0.5|2"),
+        ("{{ 'n=' ~ 18446744073709551615 }}", "n=18446744073709551615"),
+        (
+            "{% macro show(n=18446744073709551615) %}{{ n }}{% endmacro show %}{{ self::show() }}",
+            "18446744073709551615",
+        ),
+    ] {
+        assert_eq!(one(source, b"{}").bytes, expected.as_bytes(), "{source}");
+    }
+
+    assert_eq!(
+        one("{{ n / 2.0 }}", br#"{"n":18446744073709551616.0}"#).bytes,
+        b"9223372036854775808"
+    );
+}
+
+#[test]
 fn sole_native_inheritance_macro_include_and_exact_closure() {
     let sources = [
         (

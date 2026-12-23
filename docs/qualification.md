@@ -37,15 +37,16 @@ For additional formats or another implementation, see [upstream suites](agents/q
 
 ## Read the assurance case
 
-ReGen’s [assurance case](../assurance-case.json) marks its root goal **G1** as **supported**. For the selected fixtures and profiles, ReGen 2.1 installs outputs matching the declared transformation, rendering and delivery contracts, and preserves any prior output on pre-installation refusal.
+ReGen’s [assurance case](../assurance-case.json) marks its design goal **G1** as **supported** for the selected fixtures and profiles. The 2.2 case covers file contents, preservation of prior output on pre-installation refusal, [deployment limits](deployment.md) and [startup observations](orchestration.md). The cited designs do not establish that a particular build passed.
 
 Follow a goal in the outline to its test source or choose **Diagram** to inspect the support links.
 
 - Compare the [expected JSON-to-TOML counts](#doc-diagram-1-view-regen-v4-node-Sn3) with the [installed values and measured bytes](#doc-diagram-1-view-regen-v4-node-Sn40). For the medical model, inspect the [verification targets](#doc-diagram-1-view-regen-v5-node-Sn8).
-- Follow the [stylesheet link after a rebuild](#doc-diagram-1-view-regen-v6-node-Sn30) and check [which nodes ran again](#doc-diagram-1-view-regen-v7-node-Sn11).
-- Inspect [diagram notation and routing](#doc-diagram-1-view-regen-v8-node-G5), including the six-bend limit for the tested arrangements.
-- Compare CLI and MCP [diagnostics over stdio](#doc-diagram-1-view-regen-v9-node-Sn15) and [records across views](#doc-diagram-1-view-regen-v9-node-Sn42). Check [what survives a malformed last row](#doc-diagram-1-view-regen-v9-node-Sn36).
-- Compare [evidence levels and recovery](#doc-diagram-1-view-regen-v10-node-G22). A refusal before installation leaves the old files in place. An interrupted replacement can require [explicit recovery](agents/installation.md#recover-actions).
+- Follow the [stylesheet link after a rebuild](#doc-diagram-1-view-regen-v8-node-Sn30) and check [which nodes ran again](#doc-diagram-1-view-regen-v9-node-Sn11).
+- Inspect [diagram notation and routing](#doc-diagram-1-view-regen-v10-node-G5), including the six-bend limit for the tested arrangements.
+- Compare CLI and MCP [diagnostics over stdio](#doc-diagram-1-view-regen-v11-node-Sn15) and [records across views](#doc-diagram-1-view-regen-v11-node-Sn42). Check [what survives a malformed last row](#doc-diagram-1-view-regen-v11-node-Sn36).
+- Compare [evidence levels and recovery](#doc-diagram-1-view-regen-v12-node-G22). A refusal before installation leaves the old files in place. An interrupted replacement can require [explicit recovery](agents/installation.md#recover-actions).
+- Challenge [model agreement](#doc-diagram-1-view-regen-v13-node-G23). A reader can repeat the writer’s arithmetic error. [Compare the executable with Lean predictions](agents/qualification.md#lean-agreement) and check that a changed launch candidate fails.
 
 ```regen-include
 regen-assurance-case
@@ -65,7 +66,7 @@ python3 scripts/check_guide_pages.py target/checked-guide
 
 Check how the receiving application interprets the result ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)). Review the content you open or publish ([RG-AoU-2](assumptions.md#ID-RG-AoU-2)), control the host and working roots ([RG-AoU-3](assumptions.md#ID-RG-AoU-3)) and select the rules and code that run ([RG-AoU-4](assumptions.md#ID-RG-AoU-4)). ReGen bounds untrusted data and leaves those choices to the operator.
 
-For incremental reuse, [A2](#doc-diagram-1-view-regen-v7-node-A2) requires the host to declare everything a compiled provider reads ([RG-AoU-5](assumptions.md#ID-RG-AoU-5)). An undeclared environment value can change without invalidating the stored output.
+For incremental reuse, [A2](#doc-diagram-1-view-regen-v9-node-A2) requires the host to declare everything a compiled provider reads ([RG-AoU-5](assumptions.md#ID-RG-AoU-5)). An undeclared environment value can change without invalidating the stored output.
 
 Compare the cited fixtures and profiles with your workload ([RG-AoU-6](assumptions.md#ID-RG-AoU-6)). Check additional grammar constructs, sizes and boundary conditions on the target build. Test sources specify the checks. Use [CI and native results](agents/qualification.md#current-status) for the commit, features and platform you intend to use.
 
@@ -76,3 +77,5 @@ Compare the cited fixtures and profiles with your workload ([RG-AoU-6](assumptio
 - [Site copies](../crates/regen-cli/tests/site_copies.rs), [incremental builds](../crates/regen-cli/tests/incremental.rs), [memo reuse](../crates/regen-build/tests/memo.rs) and [installation](../crates/regen-build/tests/baseline.rs) cover delivery.
 - [Diagram tests](../crates/regen-render/src/diagram/tests.rs), [graph layout](../crates/regen-render/src/diagram/graph_layout.rs) and [routing](../crates/regen-render/src/diagram/routing.rs) cover notation and geometry.
 - [Transport parity](../crates/regen-cli/tests/mcp_parity.rs), [tool records](../crates/regen-cli/tests/in_process/mcp_parity.rs) and [streaming refusals](../crates/regen-cli/tests/plain_stream.rs) cover the interfaces.
+- The [model](../proofs/lean/Release22.lean) builds on the [assessment manifest](../proofs/lean/assessment.sha256). The [vector generator](../proofs/lean/Observe.lean) and [agreement driver](../proofs/lean/check.py) compare a finite population with a named executable. [CLI checks](../crates/regen-cli/tests/projects.rs) exercise the installed files. The [image-only request](../proofs/lean/stack.json) and [stack checks](../crates/regen-formats/tests/stack.rs) try to waive mandatory obligations.
+- The [orchestration checks](../crates/regen-formats/tests/rollout.rs) distinguish a strict cycle from a membership dependency and challenge the generation and boundary of each observation. The [CLI checks](../crates/regen-cli/tests/rollout.rs) separate a proposal from supported evidence.

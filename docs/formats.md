@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Format profiles: what ReGen reads
 
-Choose a profile for each side of a conversion. It sets the grammar, number representation and source locations. For example, a [CSV table](#csv-tables) treats `007` as text, while a [SQL dump](#sql-dumps) can carry a column type as well as a value.
+Choose a profile for each side of a conversion. It sets the grammar, number representation and source locations. For example, a [CSV table](#csv-tables) treats `007` as text, while a [SQL dump](#sql-dumps) can carry a column type as well as a value. To compare launch declarations across platforms, use [deployment review](#review-deployment-configurations).
 
 ## Find a checked conversion
 
-List the formats your build reads. The full archives and container include all profiles below. For a Cargo build, check the [required features](features.md).
+List the conversion profiles your build reads. The full archives and container include the standard conversion profiles below. Deployment review requires the optional `workload` feature. For a Cargo build, check the [required features](features.md).
 
 ```sh
 regen capabilities --select formats
@@ -23,8 +23,8 @@ Select a format to see its restrictions. For a pair without a checked conversion
   "views": [
     {
       "id": "profiles",
-      "title": "Formats and their checked conversions",
-      "description": "Arrows connect checked conversions. Open a format family to see its profiles and routes.",
+      "title": "Formats and their checked routes",
+      "description": "Arrows connect checked conversions. Open a format family for details, or Deployment for the separate workload review routes.",
       "layout": {"kind":"architecture","direction":"right","groups":[{"id":"default","label":"Structured data and tables"},{"id":"families","label":"Open a format family"}]},
       "size": "fit",
       "nodes": [
@@ -35,7 +35,8 @@ Select a format to see its restrictions. For a pair without a checked conversion
         {"id":"csv","label":"CSV","technical":"csv-rfc4180-header-utf8","group":"default","data":{"kind":"component","role":"input"},"description":"A UTF-8 table with named columns and text fields; included in the default build via the csv feature."},
         {"id":"xml-family","label":"XML and XHTML","group":"families","child":"xml-tree","data":{"kind":"component","role":"input"},"description":"Included in the default build. Exchange an ordered XML tree with JSON or read XHTML with its named entities."},
         {"id":"text-family","label":"Markup and metadata","group":"families","child":"documents","data":{"kind":"component","role":"input"},"description":"Included in the default build. Read CommonMark and front matter, or convert through HTML fragments, XHTML documents, and XML."},
-        {"id":"req","label":"Requirements","group":"families","child":"requirements","data":{"kind":"component","role":"input"},"description":"Included in the default build. Open the requirements profiles to see which ones exchange a requirements view with JSON."}
+        {"id":"req","label":"Requirements","group":"families","child":"requirements","data":{"kind":"component","role":"input"},"description":"Included in the default build. Open the requirements profiles to see which ones exchange a requirements view with JSON."},
+        {"id":"deployment","label":"Deployment","group":"families","child":"launch-review","data":{"kind":"component","role":"input"},"description":"The optional workload command compares one Pod, selected NixOS OCI options or one Podman Quadlet declaration without applying it."}
       ],
       "edges": [
         {"id":"yaml-json","from":"yaml","to":"json","label":"BOTH WAYS"},
@@ -91,6 +92,23 @@ Select a format to see its restrictions. For a pair without a checked conversion
         {"id":"sysml-view","from":"sysml","to":"view"},
         {"id":"api-view","from":"api","to":"view"}
       ]
+    },
+    {
+      "id": "launch-review",
+      "title": "Deployment configuration review",
+      "description": "Each pair works in both directions with regen workload. The comparison checks a launch projection; it never applies a candidate.",
+      "layout": {"kind":"architecture","direction":"right"},
+      "size": "fit",
+      "nodes": [
+        {"id":"pod","label":"Kubernetes Pod","technical":"pod","data":{"kind":"component","role":"input"},"description":"Canonical JSON for a single Pod with one container."},
+        {"id":"nixos","label":"NixOS OCI options","technical":"nixos","data":{"kind":"component","role":"input"},"description":"Selected option values as JSON. Export adds an unevaluated Nix snippet."},
+        {"id":"quadlet","label":"Podman Quadlet","technical":"quadlet","data":{"kind":"component","role":"input"},"description":"One Container section. Export uses the passive .container.review suffix."}
+      ],
+      "edges": [
+        {"id":"pod-nixos","from":"pod","to":"nixos","label":"BOTH WAYS"},
+        {"id":"pod-quadlet","from":"pod","to":"quadlet","label":"BOTH WAYS"},
+        {"id":"nixos-quadlet","from":"nixos","to":"quadlet","label":"BOTH WAYS"}
+      ]
     }
   ]
 }
@@ -109,6 +127,18 @@ A reader can accept a document that the target writer cannot represent. [Format 
 | TOML to YAML | A typed date or time | `toml_yaml_datetime` |
 | TOML to YAML | Negative NaN or float overflow | `toml_yaml_nonfinite` |
 | JSON to JSON Lines | A root other than an array | `json_jsonl_root` |
+
+## Review deployment configurations
+
+Use [workload review](deployment.md) to compare a Kubernetes Pod’s name, pinned image reference, ordered arguments and public environment with a NixOS or Podman declaration. The optional CLI feature supports all six directions between three distinct formats:
+
+| Format | What ReGen reads or proposes |
+| --- | --- |
+| `pod` | Canonical Kubernetes JSON for one Pod and one container |
+| `nixos` | Selected NixOS OCI options in JSON; exporting adds an unevaluated `candidate.nix` snippet |
+| `quadlet` | One Podman Quadlet `[Container]` section; exported as a passive `.container.review` file |
+
+`regen workload` never applies the candidate, evaluates Nix or starts a service. The [JSON/TOML example](convert.md) renders a Pod explicitly with a template before review. Generic `regen convert` has no route from JSON or TOML to these formats.
 
 ## SQL dumps
 

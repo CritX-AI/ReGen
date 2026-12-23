@@ -624,12 +624,15 @@ mod first_use {
             b"[]".as_slice(),
             br#"{"name":"one","name":"two"}"#,
             br#"{"name":"Ada","number":0.1}"#,
+            br#"{"name":"Ada","number":18446744073709551616}"#,
+            br#"{"name":"Ada","number":-18446744073709551616}"#,
             b"{",
         ] {
             directory.write("input.json", invalid);
             let output = directory.render(&[]);
             assert!(!output.status.success());
-            if invalid == br#"{"name":"Ada","number":0.1}"# {
+            if invalid.starts_with(br#"{"name":"Ada","number":"#) {
+                assert_eq!(output.status.code(), Some(2));
                 assert!(
                     super::json(&output)["provider_diagnostics"]
                         .to_string()

@@ -24,6 +24,16 @@
     ]
   },
   {
+    "id": "deployment",
+    "label": "Deployment and orchestration",
+    "icon": "flow-data",
+    "track": "guide",
+    "pages": [
+      "deployment",
+      "orchestration"
+    ]
+  },
+  {
     "id": "diagrams",
     "label": "Diagrams",
     "icon": "cube",

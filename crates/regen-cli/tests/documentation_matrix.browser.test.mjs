@@ -3,13 +3,65 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const {REGEN_BIN, CHROMIUM, PLAYWRIGHT_MODULE} = process.env;
 const skip = !(REGEN_BIN && CHROMIUM && PLAYWRIGHT_MODULE) && 'Set REGEN_BIN, CHROMIUM and PLAYWRIGHT_MODULE';
+
+test('each advertised workload command exports the independent target fixture', {skip:!REGEN_BIN && 'Set REGEN_BIN'}, t => {
+  const run = args => JSON.parse(execFileSync(REGEN_BIN, args, {encoding:'utf8'}));
+  const {selected:{features}} = run(['capabilities','--select','features','--json']);
+  if (!features.includes('workload')) return t.skip('Build REGEN_BIN with --features workload');
+
+  const matrix = JSON.parse(readFileSync(new URL('../../../docs/data/format-matrix.json', import.meta.url), 'utf8'));
+  const root = mkdtempSync(join(tmpdir(), 'regen-matrix-workload-'));
+  t.after(() => rmSync(root, {recursive:true, force:true}));
+  mkdirSync(join(root, 'examples/deployment'), {recursive:true});
+  const fixtures = new Map([
+    ['pod', ['pod.json','candidate.pod.json']],
+    ['nixos', ['nixos.json','candidate.nixos.json']],
+    ['quadlet', ['container.review','candidate.container.review']]
+  ].map(([format, [extension, candidate]]) => {
+    const input = `examples/deployment/source.${extension}`;
+    const fixture = new URL(`../../../${input}`, import.meta.url);
+    copyFileSync(fixture, join(root, input));
+    return [format, {candidate, fixture}];
+  }));
+  const projection = {
+    workload_id:'reviewer',
+    image:'registry.example.invalid/critx/reviewer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    args:['inspect','--mode=offline','--limit=2'],
+    env:{PUBLIC_LEVEL:'info', PUBLIC_REGION:'eu-test'}
+  };
+  for (const from of fixtures.keys()) {
+    for (const [to, target] of fixtures) {
+      if (from === to) continue;
+      const route = `${from} to ${to}`;
+      const command = matrix.hints[from][to].match(/`(regen workload [^`]+)`/);
+      assert.ok(command, `missing command for ${route}`);
+      const args = command[1].split(/\s+/).slice(1);
+      const output = `${from}-to-${to}`;
+      const report = run([...args,'--root',root,'--output',output]);
+      assert.equal(report.source.format, from, route);
+      assert.equal(report.candidate.format, to, route);
+      assert.equal(report.decision, 'projection-only-review', route);
+      assert.equal(report.applied, false, route);
+      assert.equal(report.checks.exact_reverse_bytes, true, route);
+      assert.deepEqual(report.projection, projection, route);
+      const paths = [target.candidate, 'receipt.json'];
+      if (to === 'nixos') {
+        paths.push('candidate.nix');
+        assert.equal(report.supplement.evaluated, false, route);
+      }
+      const dir = join(root, output);
+      assert.deepEqual(readdirSync(dir).sort(), paths.sort(), route);
+      assert.deepEqual(readFileSync(join(dir, target.candidate)), readFileSync(target.fixture), route);
+    }
+  }
+});
 
 async function guide(t, matrices) {
   const root = mkdtempSync(join(tmpdir(), 'regen-matrix-'));
@@ -33,13 +85,13 @@ async function guide(t, matrices) {
 const phone = {offline:true, viewport:{width:390,height:540}, reducedMotion:'reduce'};
 
 test('symbols preserve the status and its conditions across reading modes', {skip}, async t => {
-  const legend = [['D','Direct'],['C','Chain'],['N','Normalize'],['-','Absent']];
+  const legend = [['D','Direct'],['C','Chain'],['N','Normalize'],['W','Workload review'],['-','Absent']];
   const items = ['A','B','C','D','E','F','G'];
   const {browser, url} = await guide(t, [{
     title:'Transfer', rows:{label:'Source', code:true, items:['F'], groups:[['Local',1]], hints:{F:'Enable source'}},
     columns:{label:'Target', items, groups:[['East',2],['West',5]], hints:{B:'Enable target',F:'Enable source'}},
-    legend, symbols:{D:'right',C:'right-filled',N:'align-middle','-':'dash'},
-    cells:{F:'DDCCDN-'}, hints:{F:{B:'Matching `keys` only',D:'Enable intermediate',G:'Closed'}}
+    legend, symbols:{D:'right',C:'right-filled',N:'align-middle',W:'box-arrow','-':'dash'},
+    cells:{F:'DDCCWN-'}, hints:{F:{B:'Matching `keys` only',D:'Enable intermediate',E:'Use `regen workload`',G:'Closed'}}
   }]);
   const page = await browser.newPage({...phone, hasTouch:true});
   await page.goto(url);
@@ -55,9 +107,9 @@ test('symbols preserve the status and its conditions across reading modes', {ski
   for (const colorScheme of ['light','dark']) {
     await page.emulateMedia({colorScheme});
     const marks = await key.evaluateAll(paint);
-    const [direct,chain,normalize,absent] = marks;
-    assert.deepEqual(await cells.evaluateAll(paint), [direct,direct,chain,chain,direct,normalize,absent]);
-    const [blue,orange,neutral,dash] = marks.map(([,ink]) => ink);
+    const [direct,chain,normalize,workload,absent] = marks;
+    assert.deepEqual(await cells.evaluateAll(paint), [direct,direct,chain,chain,workload,normalize,absent]);
+    const [blue,orange,neutral,,dash] = marks.map(([,ink]) => ink);
     const rgb = color => color.match(/\d+/g).map(Number);
     assert.ok(rgb(blue)[2] > rgb(blue)[0] && rgb(orange)[0] > rgb(orange)[2]);
     assert.notEqual(dash, blue);
@@ -70,7 +122,7 @@ test('symbols preserve the status and its conditions across reading modes', {ski
   await page.emulateMedia({forcedColors:'active'});
   const marks = await key.evaluateAll(paint);
   assert.equal(new Set(marks.map(([,ink]) => ink)).size, 1);
-  assert.deepEqual(await cells.evaluateAll(paint), [0,0,1,1,0,2,3].map(i => marks[i]));
+  assert.deepEqual(await cells.evaluateAll(paint), [0,0,1,1,3,2,4].map(i => marks[i]));
   // Compare decoded silhouettes, not color or the names assigned by the author.
   const shapes = await page.evaluate(async masks => {
     const canvas = document.createElement('canvas');
@@ -85,7 +137,7 @@ test('symbols preserve the status and its conditions across reading modes', {ski
     }));
   }, marks.map(([mask]) => mask));
   assert.ok(shapes.every(shape => shape.some(Boolean)));
-  assert.equal(new Set(shapes.map(shape => shape.join(','))).size, 4);
+  assert.equal(new Set(shapes.map(shape => shape.join(','))).size, 5);
   await cells.first().hover();
   assert.match(await tip.innerText(), /Direct\s+Enable source/);
   await cells.first().tap();
@@ -108,6 +160,11 @@ test('symbols preserve the status and its conditions across reading modes', {ski
   await page.keyboard.press('ArrowLeft');
   assert.match(await tip.innerText(), /Normalize\s+Enable source$/);
   assert.deepEqual(await tip.locator('[data-rgm]').evaluateAll(paint), [marks[2]]);
+  await page.keyboard.press('ArrowLeft');
+  const workload = page.getByRole('cell', {name:'Local F West E Workload review', exact:true});
+  assert.ok(await workload.evaluate(cell => cell === document.activeElement));
+  assert.match(await tip.innerText(), /Workload review\s+Enable source\s+Use regen workload/);
+  assert.deepEqual(await tip.locator('[data-rgm]').evaluateAll(paint), [marks[3]]);
   await page.keyboard.press('Escape');
   // Navigation scrolled the row underneath the mouse. Let the browser deliver the
   // resulting pointer boundary events before checking dismissal.
@@ -120,18 +177,19 @@ test('symbols preserve the status and its conditions across reading modes', {ski
   await plain.emulateMedia({media:'print'});
   assert.ok(!await plain.locator('.rgm-scroll').isVisible());
   assert.ok(await rows.isVisible());
-  assert.match(await rows.innerText(), /Direct: East: A \[1\], B \[1, 2, 3\]; West: E \[1\]/);
+  assert.match(await rows.innerText(), /Direct: East: A \[1\], B \[1, 2, 3\]/);
   assert.match(await rows.innerText(), /Chain: West: C \[1\], D \[1, 4\]/);
   assert.match(await rows.innerText(), /Normalize: West: F \[1\]/);
-  assert.match(await rows.innerText(), /Absent: West: G \[5\]/);
+  assert.match(await rows.innerText(), /Workload review: West: E \[1, 5\]/);
+  assert.match(await rows.innerText(), /Absent: West: G \[6\]/);
   assert.deepEqual(await notes.allTextContents(),
-    ['Enable source','Enable target','Matching keys only','Enable intermediate','Closed']);
+    ['Enable source','Enable target','Matching keys only','Enable intermediate','Use regen workload','Closed']);
   await plain.emulateMedia({media:'screen'});
   assert.ok(await plain.locator('.rgm-scroll').isVisible());
   assert.ok(await rows.isVisible());
   await plain.evaluate(() => { for (const sheet of document.styleSheets) sheet.disabled = true; });
   assert.deepEqual(await plain.locator('.rgm-scroll td').allInnerTexts(),
-    ['Direct','Direct','Chain','Chain','Direct','Normalize','Absent']);
+    ['Direct','Direct','Chain','Chain','Workload review','Normalize','Absent']);
 });
 
 test('matrix details survive selection and recover after scrolling without ARIA reflection', {skip}, async t => {

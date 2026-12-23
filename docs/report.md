@@ -4,10 +4,10 @@
 
 Send a review as one HTML page that opens and prints offline. The report starter embeds its styles, fonts and artwork. For several pages with shared navigation and translations, [build a site](site.md).
 
-Select [Render](#doc-showcase-1~level-render) to open the routing report. Compare the service routes with the input to find the field the template left unused.
+In this [deployment review](deployment.md#from-requirements-to-a-routing-check), a team needs to know which release revision a routing check will use. Follow `REQ-DEP-3` from the requirements to the Pod, NixOS and Quadlet files. Open [Render](#doc-showcase-1~level-render) to inspect the byte checks, then download **Design report**. The report includes the target files, field trace and source digests.
 
 ```regen-showcase
-{"producer":"document-engine","layout":"stack"}
+{"producer":"deployment-review","layout":"stack"}
 ```
 
 ## Edit and preview
@@ -67,6 +67,20 @@ The corresponding part of `report.html` reads each section in order:
 ```
 
 ReGen escapes substituted text, so `Q3 <review>` appears as written. Review the template's own markup and scripts before opening or sharing the result ([RG-AoU-2](assumptions.md#ID-RG-AoU-2)).
+
+### Calculate with integers
+
+Integer literals and JSON integers range from −9,223,372,036,854,775,808 through
+18,446,744,073,709,551,615. Arithmetic within that range is exact for integer
+operands and integer results. For example, `{{ 9223372036854775809 + -9223372036854775808 }}`
+renders `1`. Comparisons between integers use their exact values, including
+when one is negative and the other exceeds the signed range.
+
+ReGen stops rendering if any integer operation produces an out-of-range result,
+even if a later operation would bring it back into range. Division and remainder
+refuse a zero divisor. Remainder follows quotient truncation toward zero:
+`{{ -7 % 3 }}` renders `-1`. Fractional division and arithmetic with floating-point
+operands use binary64; for example, `{{ 7 / 2 }}` renders `3.5`.
 
 ### Split the layout into parts
 

@@ -19,6 +19,11 @@ Start at **What ReGen does** for a worked conversion. If you already have a resu
 - [Trace a result to its source](trace.md)
 - [Import a tool report](report-mapping.md)
 
+**Deployment and orchestration**
+
+- [Compare deployment inputs](deployment.md)
+- [Plan startup waves](orchestration.md)
+
 **Diagrams**
 
 - [Draw and exchange diagrams](diagrams.md), including [Mermaid and PlantUML](diagrams.md#support-matrix)

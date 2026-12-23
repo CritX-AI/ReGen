@@ -473,38 +473,83 @@ pub fn compare(
     cancel: &dyn Cancellation,
 ) -> Result<bool> {
     json_support::validate_policy(policy)?;
-    let mut limits = *limits;
-    limits.memory_bytes /= 2;
-    let a = Document::parse_with_cancel(left, &limits, cancel)?;
-    let b = Document::parse_with_cancel(right, &limits, cancel)?;
+    let (a, b) = comparison_pair(left, right, limits, cancel)?;
     if policy.trivia == EquivalencePolicyTrivia::Significant && left != right {
         return Ok(false);
     }
-    equal(&a, &a.tree, &b, &b.tree, policy, cancel)
+    Ok(difference(&a, &a.tree, &b, &b.tree, policy, cancel)?.is_none())
 }
-fn equal(
-    a: &Document<'_>,
-    av: &Node<'_>,
+
+fn comparison_pair<'a, 'b>(
+    left: &'a [u8],
+    right: &'b [u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<(Document<'a>, Document<'b>)> {
+    let mut limits = *limits;
+    limits.memory_bytes /= 2;
+    Ok((
+        Document::parse_with_cancel(left, &limits, cancel)?,
+        Document::parse_with_cancel(right, &limits, cancel)?,
+    ))
+}
+
+/// An affected TOML occurrence, with no scalar content.
+#[derive(Debug)]
+pub struct ValueDifference {
+    /// JSON Pointer over decoded keys and array ordinals. Omitted if too long.
+    pub path: Option<String>,
+    pub offset: usize,
+    pub reason: &'static str,
+}
+
+pub(crate) fn value_difference(
+    left: &[u8],
+    right: &[u8],
+    policy: &EquivalencePolicy<'_>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Option<ValueDifference>> {
+    let (a, b) = comparison_pair(left, right, limits, cancel)?;
+    let Some((node, reason)) = difference(&a, &a.tree, &b, &b.tree, policy, cancel)? else {
+        return Ok(None);
+    };
+    Ok(Some(ValueDifference {
+        path: locate(&a.tree, &|candidate| std::ptr::eq(candidate, node), cancel)?,
+        offset: node.range().start,
+        reason,
+    }))
+}
+
+fn difference<'n, 's>(
+    a: &Document<'s>,
+    av: &'n Node<'s>,
     b: &Document<'_>,
     bv: &Node<'_>,
     p: &EquivalencePolicy<'_>,
     cancel: &dyn Cancellation,
-) -> Result<bool> {
+) -> Result<Option<(&'n Node<'s>, &'static str)>> {
     check_cancel(cancel)?;
-    match (&av.kind, &bv.kind) {
-        (Kind::String(a), Kind::String(b)) => Ok(a == b),
-        (Kind::Boolean(a), Kind::Boolean(b)) => Ok(a == b),
-        (Kind::Integer(ai), Kind::Integer(bi)) => {
+    let number = if p.number == EquivalencePolicyNumber::ExactSpelling {
+        "number_spelling"
+    } else {
+        "value"
+    };
+    let (equal, reason) = match (&av.kind, &bv.kind) {
+        (Kind::String(a), Kind::String(b)) => (a == b, "value"),
+        (Kind::Boolean(a), Kind::Boolean(b)) => (a == b, "value"),
+        (Kind::Integer(ai), Kind::Integer(bi)) => (
             if p.number == EquivalencePolicyNumber::ExactSpelling {
-                Ok(a.lexeme(av)? == b.lexeme(bv)?)
+                a.lexeme(av)? == b.lexeme(bv)?
             } else {
-                Ok(ai == bi)
-            }
-        }
+                ai == bi
+            },
+            number,
+        ),
         (Kind::Float(af), Kind::Float(bf)) => {
             let ar = a.lexeme(av)?;
             let br = b.lexeme(bv)?;
-            if af.is_nan() || bf.is_nan() {
+            let equal = if af.is_nan() || bf.is_nan() {
                 let equivalent = match p.nan {
                     EquivalencePolicyNan::KindEqual => af.is_nan() && bf.is_nan(),
                     EquivalencePolicyNan::BitsEqual => af.to_bits() == bf.to_bits(),
@@ -516,39 +561,34 @@ fn equal(
                         ));
                     }
                 };
-                return Ok(
-                    equivalent && (p.number != EquivalencePolicyNumber::ExactSpelling || ar == br)
-                );
-            }
-            if p.number == EquivalencePolicyNumber::ExactSpelling {
-                return Ok(ar == br);
-            }
-            if af.is_infinite() || bf.is_infinite() {
-                return Ok(af.to_bits() == bf.to_bits());
-            }
-            json_support::number(&decimal(ar), &decimal(br), p)
+                equivalent && (p.number != EquivalencePolicyNumber::ExactSpelling || ar == br)
+            } else if p.number == EquivalencePolicyNumber::ExactSpelling {
+                ar == br
+            } else if af.is_infinite() || bf.is_infinite() {
+                af.to_bits() == bf.to_bits()
+            } else {
+                json_support::number(&decimal(ar), &decimal(br), p)?
+            };
+            (equal, number)
         }
-        (Kind::Datetime(ad), Kind::Datetime(bd)) => Ok(datetime_equal(
-            ad,
-            a.lexeme(av)?,
-            bd,
-            b.lexeme(bv)?,
-            p.datetime,
-        )),
+        (Kind::Datetime(ad), Kind::Datetime(bd)) => (
+            datetime_equal(ad, a.lexeme(av)?, bd, b.lexeme(bv)?, p.datetime),
+            "value",
+        ),
         (Kind::Array(left) | Kind::Tables(left), Kind::Array(right) | Kind::Tables(right)) => {
             if left.len() != right.len() {
-                return Ok(false);
+                return Ok(Some((av, "array_length")));
             }
             for (l, r) in left.iter().zip(right) {
-                if !equal(a, l, b, r, p, cancel)? {
-                    return Ok(false);
+                if let Some(found) = difference(a, l, b, r, p, cancel)? {
+                    return Ok(Some(found));
                 }
             }
-            Ok(true)
+            return Ok(None);
         }
         (Kind::Table(at), Kind::Table(bt)) => {
             if at.entries.len() != bt.entries.len() {
-                return Ok(false);
+                return Ok(Some((av, "member_count")));
             }
             for (i, (name, left)) in at.iter().enumerate() {
                 let right = if p.object_order == EquivalencePolicyObjectOrder::Significant {
@@ -560,16 +600,116 @@ fn equal(
                     bt.get(name)
                 };
                 let Some(right) = right else {
-                    return Ok(false);
+                    return Ok(Some((left, "member_name_or_order")));
                 };
-                if !equal(a, left, b, right, p, cancel)? {
-                    return Ok(false);
+                if let Some(found) = difference(a, left, b, right, p, cancel)? {
+                    return Ok(Some(found));
                 }
             }
-            Ok(true)
+            return Ok(None);
         }
-        _ => Ok(false),
+        _ => (false, "value_kind"),
+    };
+    Ok((!equal).then_some((av, reason)))
+}
+
+#[derive(Clone, Copy)]
+enum PathPart<'a> {
+    Key(&'a str),
+    Index(usize),
+}
+
+impl PathPart<'_> {
+    // All callers only build a path after a comparison or adapter failed.
+    fn append(self, path: &mut String) -> Option<()> {
+        const MAX_POINTER_BYTES: usize = 512;
+        let ordinal;
+        let text = match self {
+            Self::Key(key) => key,
+            Self::Index(index) => {
+                ordinal = CounterText::new(index as u64);
+                ordinal.as_str()
+            }
+        };
+        if path.len().saturating_add(text.len()).saturating_add(1) > MAX_POINTER_BYTES {
+            return None;
+        }
+        path.push('/');
+        for c in text.chars() {
+            match c {
+                '~' => path.push_str("~0"),
+                '/' => path.push_str("~1"),
+                _ => path.push(c),
+            }
+            if path.len() > MAX_POINTER_BYTES {
+                return None;
+            }
+        }
+        Some(())
     }
+}
+
+fn locate(
+    root: &Node<'_>,
+    matches: &impl Fn(&Node<'_>) -> bool,
+    cancel: &dyn Cancellation,
+) -> Result<Option<String>> {
+    fn search<'n>(
+        node: &'n Node<'_>,
+        matches: &impl Fn(&Node<'_>) -> bool,
+        reversed: &mut Vec<PathPart<'n>>,
+        cancel: &dyn Cancellation,
+    ) -> Result<bool> {
+        check_cancel(cancel)?;
+        if matches(node) {
+            return Ok(true);
+        }
+        match &node.kind {
+            Kind::Table(table) => {
+                for (key, node) in table.iter() {
+                    if search(node, matches, reversed, cancel)? {
+                        reversed.push(PathPart::Key(key));
+                        return Ok(true);
+                    }
+                }
+            }
+            Kind::Array(items) | Kind::Tables(items) => {
+                for (index, node) in items.iter().enumerate() {
+                    if search(node, matches, reversed, cancel)? {
+                        reversed.push(PathPart::Index(index));
+                        return Ok(true);
+                    }
+                }
+            }
+            _ => (),
+        }
+        Ok(false)
+    }
+    let mut reversed = Vec::new();
+    if !search(root, matches, &mut reversed, cancel)? {
+        return Ok(None);
+    }
+    let mut pointer = String::new();
+    Ok(reversed
+        .into_iter()
+        .rev()
+        .try_for_each(|part| part.append(&mut pointer))
+        .map(|()| pointer))
+}
+
+/// Locate a TOML adapter's input diagnostic without rendering scalar values.
+/// A malformed document can provide only the enclosing location known to its reader.
+#[must_use]
+pub fn diagnostic_pointer(
+    bytes: &[u8],
+    offset: usize,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Option<String> {
+    let source = admit(bytes, limits, 1, cancel).ok()?;
+    let mut budget = Budget::new(limits, cancel, bytes.len() as u64).ok()?;
+    let depth = u32::try_from(limits.depth).ok()?;
+    reader::diagnostic_pointer(source, depth, &mut budget, offset)
 }
 fn fraction(raw: &str) -> &str {
     raw.split_once('.').map_or("", |(_, tail)| {

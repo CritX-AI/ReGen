@@ -237,9 +237,10 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
             );
         }
     }
-    let fragment = regen_render::showcase::render_fragment(
+    let fragment = regen_render::showcase::render_fragment_with_trace(
         &encode(&case).unwrap(),
         "native-case",
+        &captured.captures["element-trace"],
         &limits,
         &NeverCancel,
     )
@@ -266,6 +267,9 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
             "Compare",
             "Convert",
             "Normalize",
+            "Prepare Pod",
+            "NixOS",
+            "Quadlet",
             "Reconstruct",
             "Refuse null",
             "Render"
@@ -281,7 +285,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
         );
     }
     assert!(
-        html.contains("data-rgs-checked=\"6\" data-rgs-total=\"6\"")
+        html.contains("data-rgs-checked=\"9\" data-rgs-total=\"9\"")
             && !html.contains("class=\"rgs-unchecked\"")
     );
     let inputs = |label: &str| {
@@ -296,6 +300,36 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
         ["inverse-result", "report-template", "report-summary"]
     );
     assert_eq!(inputs("Compare"), ["formatted", "inverse-result"]);
+    assert_eq!(inputs("Prepare Pod"), ["inverse-result"]);
+    let pod = content("launch-pod");
+    let parsed = regen_formats::workload::parse("pod", pod.as_bytes())?;
+    assert_eq!(parsed.workload_id, "ledger");
+    assert_eq!(parsed.env["PUBLIC_REGION"], "eu-west");
+    assert_eq!(
+        parsed.args,
+        [
+            "check-release-routing",
+            "--port=8443",
+            "--revision=9007199254740993",
+            "--no-activate"
+        ]
+    );
+    for (label, format, id) in [
+        ("NixOS", "nixos", "nixos-options"),
+        ("Quadlet", "quadlet", "podman-quadlet"),
+    ] {
+        assert_eq!(inputs(label), ["launch-pod"]);
+        let reverse =
+            regen_formats::workload::project(format, "pod", content(id).as_bytes(), true, true)?;
+        assert_eq!(reverse.candidate, pod.as_bytes());
+        assert_eq!(reverse.receipt["applied"], false);
+        assert!(html.contains(&format!("id=\"native-case~level-{id}\"")));
+    }
+    assert!(content("nixos-module").contains("autoStart = false;"));
+    assert!(content("nixos-module").contains("\"--revision=9007199254740993\""));
+    assert!(content("podman-quadlet").contains(
+        "Exec=check-release-routing --port=8443 --revision=9007199254740993 --no-activate\n"
+    ));
     let check = |label: &str| {
         &relations
             .iter()
@@ -435,14 +469,15 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
     // The rows count one unit, values, so no row carries a unit word: 12/12, 12/12, 12/12 and 11/12.
     assert!(!html.contains("data-rgs-units") && !html.contains("class=\"rgs-unit\""));
     assert_eq!((html.matches("<span class=\"rgs-count\" aria-hidden=\"true\"><span>12</span><span>/12</span></span>").count(), html.matches("<span class=\"rgs-count\" aria-hidden=\"true\"><span>11</span><span>/12</span></span>").count()), (3, 1));
-    // The showcase names the two records the explorer opens on; both are retained inline.
+    // The explorer opens on the inline metrics and the exact trace download.
     assert_eq!(
         case["explore"],
         json!({"trace":"element-trace","metrics":"metrics"})
     );
     assert!(
         find("metrics")["content"].is_string()
-            && find("element-trace")["content"].is_string()
+            && find("element-trace")["bytes"] == content("element-trace").len()
+            && html.contains("element-trace.txt")
             && html.contains("data-rgx-scene")
             && html.contains("Explore")
     );
@@ -626,9 +661,8 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
     assert!(
         !report.contains("platform-team")
             && summary.contains("which value the template omits")
-            && summary.contains(
-                "For each completed transformation, see which values it carried and whether it can be reversed."
-            )
+            && summary.contains("NixOS")
+            && summary.contains("Podman Quadlet")
     );
     assert_eq!(crate::format_cli::value_coverage(br#"[{"unit":{"universe":"typed_values"},"disposition":"mapped"},{"unit":{"universe":"typed_values"},"disposition":"passthrough"},{"unit":{"universe":"typed_values"},"disposition":"excluded"},{"unit":{"universe":"syntax"},"disposition":"excluded"}]"#), Some((2, 3, 1)));
     assert_eq!(crate::format_cli::value_coverage(b"[]"), None);
@@ -1163,6 +1197,17 @@ fn drill_down_views_restate_native_records_and_adapter_tables()
         )
         .unwrap()
     };
+    for (label, id) in [
+        ("Prepare Pod", "prepare-pod"),
+        ("NixOS", "nixos-options"),
+        ("Quadlet", "podman-quadlet"),
+    ] {
+        assert_eq!(check(label)["view"], id);
+        assert_eq!(check(label)["outcome"], "held");
+        assert!(check(label).get("measure").is_none());
+        assert_eq!(view(id)["level"], "transformation");
+    }
+    assert_eq!(check("NixOS")["evidence"], "nixos-module");
     // Every transformation opens a view; the three conversions open their adapter's table from there.
     for (label, id, rules) in [
         ("Normalize", "format", "rules-json-format"),
@@ -1451,7 +1496,7 @@ fn drill_down_views_restate_native_records_and_adapter_tables()
     );
     // The renderer admits the whole case and writes every level once.
     let html = String::from_utf8(
-        regen_render::showcase::render_fragment(
+        regen_render::showcase::render_fragment_with_trace(
             &encode(
                 &captured
                     .presentation("index.html", "guide/assets/showcase/document-engine")
@@ -1459,6 +1504,7 @@ fn drill_down_views_restate_native_records_and_adapter_tables()
             )
             .unwrap(),
             "lineage",
+            &captured.captures["element-trace"],
             &limits,
             &NeverCancel,
         )
@@ -1489,28 +1535,25 @@ fn the_manifest_carries_the_metrics_and_trace_of_the_fixtures()
     let inputs = Inputs::default();
     let root = InputRoot::authorize(path, &inputs).unwrap();
     let captured = measure_case(&root, &Limits::native_documentation())?;
-    let content = |id: &str| {
-        captured.model["artifacts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|artifact| artifact["id"] == id)
-            .unwrap()["content"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-    };
-    let (set, traced) = (content("metrics"), content("element-trace"));
+    let set = captured.model["artifacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|artifact| artifact["id"] == "metrics")
+        .unwrap()["content"]
+        .as_str()
+        .unwrap();
+    let traced = std::str::from_utf8(&captured.captures["element-trace"])?;
     // The two records the page reads are the W0 fixtures in every metric value, rule count, link and end; the
     // differences are the recorded decisions the shared comparison names.
     crate::measure_cli::tests::landing_equals_fixtures(
-        &serde_json::from_str(&set).unwrap(),
-        &serde_json::from_str(&traced).unwrap(),
+        &serde_json::from_str(set).unwrap(),
+        &serde_json::from_str(traced).unwrap(),
         &sha256(set.as_bytes()),
         true,
     );
-    // Nothing on the page is authored beside them: each row's count is its record's scalar coverage.
-    let metrics: Value = serde_json::from_str(&set).unwrap();
+    // Each measured row uses its record's scalar coverage.
+    let metrics: Value = serde_json::from_str(set).unwrap();
     for (label, id) in [
         ("Normalize", "format"),
         ("Convert", "convert"),
@@ -1563,9 +1606,10 @@ fn the_landing_fragment_fits_the_html_budget_of_one_page()
     let model = captured
         .presentation("index.html", "guide/assets/showcase/document-engine")
         .unwrap();
-    let fragment = regen_render::showcase::render_fragment(
+    let fragment = regen_render::showcase::render_fragment_with_trace(
         &encode(&model).unwrap(),
         "landing-showcase",
+        &captured.captures["element-trace"],
         &limits,
         &NeverCancel,
     )
@@ -1604,6 +1648,72 @@ fn the_landing_fragment_fits_the_html_budget_of_one_page()
 }
 
 #[test]
+fn deployment_record_tracks_changed_requirements_and_rejects_an_omitted_column()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("checkout")?;
+    let limits = generation(None, Records::None)?.limits;
+    let inputs = Inputs::default();
+    let root = InputRoot::authorize(checkout, &inputs)?;
+    let (fresh, captures) = DEPLOYMENT.record(&root, &limits)?;
+    assert_eq!(fs::read(checkout.join(DEPLOYMENT.path))?, fresh);
+    for (path, bytes) in captures {
+        assert_eq!(fs::read(checkout.join(path))?, bytes);
+    }
+    let directory = super::super::tests::Directory::new();
+    for path in DEPLOYMENT.inputs.iter().copied().chain([DEPLOYMENT.path]) {
+        let target = directory.0.join(path);
+        fs::create_dir_all(target.parent().ok_or("parent")?)?;
+        fs::copy(checkout.join(path), target)?;
+    }
+    let source = directory.0.join(requirements::INPUT);
+    let changed = fs::read_to_string(&source)?
+        .replace("`8443`", "`9443`")
+        .replace("`eu-west`", "`us-east`");
+    fs::write(&source, changed)?;
+    let inputs = Inputs::default();
+    let root = InputRoot::authorize(&directory.0, &inputs)?;
+    assert!(
+        matches!(DEPLOYMENT.recorded(&root, &limits), Err(e) if e.message.contains("requirements.md changed"))
+    );
+    let (bytes, _) = DEPLOYMENT.record(&root, &limits)?;
+    let record: Value = serde_json::from_slice(&bytes)?;
+    let products = record["model"]["artifacts"].as_array().ok_or("products")?;
+    for id in [
+        "launch-pod",
+        "nixos-options",
+        "nixos-module",
+        "podman-quadlet",
+        "field-trace",
+        "report",
+    ] {
+        let text = std::str::from_utf8(content(products, id)?)?;
+        assert!(
+            text.contains("--port=9443") && text.contains("us-east"),
+            "{id}"
+        );
+        assert!(
+            !text.contains("--port=8443") && !text.contains("eu-west"),
+            "{id}"
+        );
+    }
+    let template = directory.0.join(deployment::INPUTS[4]);
+    fs::write(
+        &template,
+        fs::read_to_string(&template)?.replace("{{ row.quadlet }}", "{{ row.pod }}"),
+    )?;
+    let inputs = Inputs::default();
+    let root = InputRoot::authorize(&directory.0, &inputs)?;
+    let error = DEPLOYMENT
+        .record(&root, &limits)
+        .expect_err("missing Quadlet column");
+    assert!(error.message.contains("/rows/0/quadlet"), "{error}");
+    Ok(())
+}
+
+#[test]
 fn the_kept_document_engine_case_is_read_verified_and_refused_by_name_when_stale()
 -> std::result::Result<(), Box<dyn std::error::Error>> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1616,9 +1726,16 @@ fn the_kept_document_engine_case_is_read_verified_and_refused_by_name_when_stale
     // between executables and are compared as digests only.
     fn figures(bytes: &[u8]) -> Vec<u8> {
         // Provider versions appear both in records and in embedded JSON.
-        let normalized = String::from_utf8_lossy(bytes)
-            .replace(r#""version":"2.1.0""#, r#""version":"2.1.1""#)
-            .replace(r#"\"version\":\"2.1.0\""#, r#"\"version\":\"2.1.1\""#);
+        let mut normalized = String::from_utf8_lossy(bytes).into_owned();
+        for previous in ["2.1.0", "2.1.1"] {
+            for quote in ["\"", "\\\""] {
+                let key = format!("{quote}version{quote}:{quote}");
+                normalized = normalized.replace(
+                    &format!("{key}{previous}{quote}"),
+                    &format!("{key}{}{quote}", env!("CARGO_PKG_VERSION")),
+                );
+            }
+        }
         let bytes = normalized.as_bytes();
         let mut kept = Vec::with_capacity(bytes.len());
         let mut at = 0;
@@ -1684,9 +1801,9 @@ fn the_kept_document_engine_case_is_read_verified_and_refused_by_name_when_stale
         Ok(())
     };
     refused("cannot be read")?;
-    let record_path = directory.0.join(CASE_RECORD);
-    let (bytes, files) = record(&root, &limits)?;
-    fs::create_dir_all(directory.0.join(CASE_CAPTURES))?;
+    let record_path = directory.0.join(DOCUMENT.path);
+    let (bytes, files) = DOCUMENT.record(&root, &limits)?;
+    fs::create_dir_all(directory.0.join(DOCUMENT.captures))?;
     for (path, content) in &files {
         fs::write(directory.0.join(path), content)?;
     }
@@ -1697,6 +1814,21 @@ fn the_kept_document_engine_case_is_read_verified_and_refused_by_name_when_stale
     fs::write(&record_path, serde_json::to_vec(&older)?)?;
     refused("was measured by ReGen \"0.0.0\"")?;
     fs::write(&record_path, &bytes)?;
+    let template = directory.0.join(launch::INPUTS[1]);
+    let original = fs::read_to_string(&template)?;
+    fs::write(&template, original.replace("--no-activate", "--other-mode"))?;
+    refused("is stale: examples/documentation/showcase/launch-pod.json.tera")?;
+    let inputs = Inputs::default();
+    let changed = InputRoot::authorize(&directory.0, &inputs)?;
+    let error = DOCUMENT
+        .record(&changed, &limits)
+        .expect_err("both readers must not accept a wrong template");
+    assert!(
+        error
+            .message
+            .contains("does not match the release routing check")
+    );
+    fs::write(template, original)?;
     // An input document of the example changed: the case is stale.
     let input = directory
         .0

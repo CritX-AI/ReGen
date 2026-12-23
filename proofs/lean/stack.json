@@ -1,0 +1,31 @@
+{
+  "format": "critx.stack-review/1",
+  "mode": "inventory-only",
+  "source": {"authority": "local-review", "namespace": "studio", "snapshot": 42},
+  "launchRef": {"profile": "critx.public-workload/1", "fixture": "source.pod.json"},
+  "resources": [
+    {
+      "apiVersion": "apps/v1", "kind": "Deployment", "namespace": "studio", "name": "reviewer", "revision": 9,
+      "launch": "reviewer", "templateApp": "reader", "replicas": 3, "containerPort": 8300,
+      "update": {"maxSurge": 1, "maxUnavailable": 0}, "placement": "distinct-hosts",
+      "readiness": {"path": "/healthy", "port": 8300, "successThreshold": 2},
+      "bindings": [
+        {"serial": 21, "key": "terms.txt", "required": true,
+         "target": {"kind": "ConfigMap", "namespace": "studio", "name": "terms", "revision": 4}},
+        {"serial": 22, "key": "peer.pem", "required": true,
+         "target": {"kind": "Secret", "namespace": "studio", "name": "peer", "revision": 7}}
+      ]
+    },
+    {
+      "apiVersion": "v1", "kind": "Service", "namespace": "studio", "name": "read", "revision": 6,
+      "selectorApp": "reader", "port": 80, "targetPort": 8300, "serial": 23,
+      "expectedBackend": {"kind": "Deployment", "namespace": "studio", "name": "reviewer", "revision": 9}
+    },
+    {"apiVersion": "v1", "kind": "ConfigMap", "namespace": "studio", "name": "terms", "revision": 4,
+     "keys": ["terms.txt"], "material": "handles-only"},
+    {"apiVersion": "v1", "kind": "Secret", "namespace": "studio", "name": "peer", "revision": 7,
+     "keys": ["peer.pem"], "material": "handles-only"}
+  ],
+  "requested": ["image"],
+  "targets": ["nixos", "quadlet"]
+}

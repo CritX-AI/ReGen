@@ -41,6 +41,7 @@ Check `regen capabilities` first. For `needs_feature`, report `next.feature`; fo
 ## Choose the operation
 
 - To change format, match `from`, `to` and `mode` in `conversions[]`. For a same-format rewrite, check that the profile has a normalizer. For Mermaid, PlantUML, GSN or a native figure, use `regen-diagrams`, not `convert`.
+- To install JSON checked against its TOML source, run `roundtrip --from toml --via json --relation toml-values` and use `forward.json`. This checks one projection and does not declare a general inverse.
 - To keep JSON but select, reshape or join values, use the [JSON operations](references/options.md). To locate original bytes, use `source-index`. An address is not a byte offset.
 - To import a specification, inspect the `requirement-set` report's undeclared scope before requesting just the set. For SARIF, Clippy or JUnit, bind a mapping and the exact analyzed sources with `map`. Never open a report URI as a path.
 

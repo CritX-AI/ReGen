@@ -1,0 +1,9 @@
+[execution]
+rust = "1.100.1"
+seconds_per_stage = 1800
+rate = 0.0
+isolated = true
+labels = []
+
+[session.layouts]
+review = [{ title = "First", path = "work/a" }, { title = "Second", path = "work/b" }]

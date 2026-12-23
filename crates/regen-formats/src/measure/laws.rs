@@ -70,6 +70,20 @@ pub fn values_equal_in(
         ),
     }
 }
+/// First affected occurrence under the same ordered, exact-spelling `toml-values` relation.
+#[cfg(feature = "toml")]
+pub fn toml_value_difference(
+    left: &[u8],
+    right: &[u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Option<crate::toml::ValueDifference>> {
+    if left == right {
+        return Ok(None);
+    }
+    crate::toml::value_difference(left, right, &super::step::exact_policy(), limits, cancel)
+}
+
 /// A digest of the value an artifact holds, where the profile has a canonical value form.
 pub fn value_sha256(
     profile: Profile,

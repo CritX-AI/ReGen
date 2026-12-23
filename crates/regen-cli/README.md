@@ -12,11 +12,13 @@ regen --version
 `--locked` selects the dependency versions in the package lockfile.
 Without a compiler, [install the full executable with cargo-binstall or run the container](https://regen.critx.ai/guide/start/#install-a-prebuilt-executable).
 
-The 2.1.1 default installation includes every format profile (JSON, YAML, TOML,
+The default installation includes the document formats (JSON, YAML, TOML,
 JSON Lines, CSV, CommonMark, HTML fragments, front matter, XML, XHTML, SQL dumps,
 ReqIF, Sphinx-Needs, and SysML v2 text and API arrays), sites, reports, guides,
-graphs, diagrams with SVG and PNG export, and `regen mcp`. Only `executable` sits
-outside the default build. XML readers never fetch or apply a DTD; see the
+graphs, diagrams with SVG and PNG export, and `regen mcp`. In the 2.2 checkout,
+`--features workload` adds public launch comparison, stack obligations and
+read-only startup planning with independent observation checks. Local executable adapters
+require `--features executable`. XML readers never fetch or apply a DTD; see the
 [ReGen guide](https://regen.critx.ai/guide/start/) for worked conversions and reports.
 
 ## Start a local project

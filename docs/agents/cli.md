@@ -14,6 +14,7 @@ Use `regen --help` for the short command list, `regen --help-expert` for feature
 - `project`, `rename`, `collect`, `order`, `index`, `resolve`: [direct structured operations](#direct-operations); minimal
 - `normalize`, `convert`: [serializer rewrite; checked conversion](#normalize-and-convert); `json` minimal, else each format's feature
 - `roundtrip`: [check a declared inverse](#roundtrip); both profiles must be installed.
+- `workload`: [deployment review](#workload-review) or [startup planning and observation checks](#startup-plan-review); requires the `workload` feature.
 - `rules`, `model`, `measure`, `trace`: [rule tables, format models, transformation metrics and element traces](#measure-rules-and-model); the formats' features; `measure --explore` needs `diagram`
 - `capabilities`: [what this build offers](#capabilities-and-mcp), one `regen.capabilities/2` record; minimal
 - `evidence list`, `evidence read`, `evidence unpack`: [read a run record](#run-record-commands); `evidence-zip`, in the default build
@@ -36,7 +37,7 @@ For pointer commands, `render` and `site`, the generated output maximum is `min(
 
 ## Feature selection
 
-The [prebuilt executable and container](../start.md#install-a-prebuilt-executable) have every CLI feature. Run `regen capabilities` to inspect the installed build.
+Run `regen capabilities` to inspect the installed build. The [published 2.1.1 executable and container](../start.md#install-a-prebuilt-executable) predate workload review.
 
 `cargo install --locked regen-cli` installs the default `regen` command with the dependency versions tested for this release. Add `--no-default-features` for a minimal build or `--features executable` for the local adapter commands. The checkout builds below write `target/debug/regen`.
 
@@ -86,6 +87,29 @@ These refusals return exit 3 before source capture or installation:
 - Source build: the checkout pins Rust 1.100.1 (edition 2024). Run from the repository root with a native linker and locked cached Cargo dependencies; `--offline` installs nothing missing.
 - Compiler cache: workspace `dev`, `test`, `release` profiles disable incremental compilation so wrappers such as sccache reuse eligible compilations; wrapper and cache location are host Cargo settings, not repository paths; Cargo links binaries normally.
 - The default binary includes every format profile, `site`, `scss`, `preview`, `watch` with `--http`, `roundtrip`, `graph`, `diagram`, `diagram-png`, `documentation`, `imports`, `evidence-zip`, and `mcp`; add `--features executable` for local executable adapters.
+
+## Workload review
+
+Build 2.2 with `--features workload`. This local CLI operation has no server or platform client. Both `--public-data` and `--ack-projection-only` are required before reading input. Use a private, exclusively controlled `--root` and relative paths. Do not select a live configuration, secret or synchronization folder. [Worked example](../reference.md#workload).
+
+`regen workload --from SOURCE --to TARGET --input FILE --public-data --ack-projection-only` requires two distinct names from `pod`, `nixos` and `quadlet`. The `critx.public-workload/1` review compares four properties: logical name, digest-pinned image string, ordered arguments including duplicates, and public environment. It checks canonical target parsing and exact reverse bytes. Fixed fields and omitted platform semantics are separate from that result.
+
+- Supply up to 16,384 ASCII bytes. JSON has sorted unique keys, compact separators and exactly one trailing LF. Use one lowercase workload ID (1–32 letters, digits or internal hyphens; letter first), a full DNS registry and repository with `@sha256:` and 64 lowercase hex digits, 1–16 literal words or long flags and up to 16 sorted unique `PUBLIC_` bindings. No quoting, expansion, credentials, entrypoint replacement or extra options.
+- `pod` is a `v1` Pod with `metadata.name`, `spec.restartPolicy` set to `Never` and one `main` container with `args`, `env` and `image`. `nixos` is the supplied JSON selection `backend=podman` and one `containers` key with `autoStart=false`, `entrypoint=null`, `cmd`, `environment` and `image`. `quadlet` is one `[Container]` section, then `Image=`, `Label=io.critx.workload=`, `Exec=` with single spaces and one `Environment=` line per binding, each terminated by LF.
+- Omit output options to inspect the proposed receipt. `--candidate FILE` compares a supplied canonical target by field. `--output NEW_DIR` exports the passive candidate and `receipt.json`, plus an unevaluated `candidate.nix` for NixOS. The Quadlet candidate ends in `.container.review`. `--verify DIR` recalculates and checks the exact file set and bytes, including supplements. These options are mutually exclusive. A mismatch returns 4. After an uncertain installation (8), inspect the directory and recovery record before any further use.
+- For a detached stack, replace `--from`, `--to` and the launch input with `--input STACK --launch POD`. `critx.stack-review/1` admits a closed inventory of up to 32,768 bytes with one Deployment, Service, ConfigMap and Secret (handles only). `launchRef` is a symbolic link to the separately supplied launch, never a path to open. An invalid scope, identity, revision, binding, selector or policy is refused. A valid inventory returns `critx.stack-verdict/1` and exit 4. Each `nixos` or `quadlet` route retains the required controller, rollout, placement, readiness, service, configuration and credential obligations even if the request names only the image. No candidate can be exported. Save `.diagram` with `jq '.diagram' report.json > graph.json` and use `regen diagram --input graph.json --output view` to inspect directed dependencies.
+
+A public-data declaration is the caller's classification. A projection does not establish image integrity, secret safety, effective settings, admission, availability or authority.
+
+### Startup plan review
+
+`regen workload --plan FILE [--observations FILE] --public-data --ack-projection-only --json` reads a typed, detached plan and optional evidence. No output directory, launch reader or candidate selector applies. Select `--root DIR` to resolve paths below a different trusted root.
+
+- Supply exactly `generation`, `catalog`, `selected` and `edges`. Keys are `[backend, realm, kind, name]`; `backend` is `kubernetes`, `nixos` or `quadlet`. Retain the dictionary that assigned the other three identifiers. Use unsigned 64-bit integers for identifiers, serials, generations, waves and conditions.
+- Select 1–256 distinct jobs in a catalog of at most 1,024 distinct keys. Each of at most 1,024 edges has `serial`, `provider`, `consumer`, `mode` and `condition`. Serials must be unique. See the [five dependency modes](../orchestration.md#read-the-dependencies). A consumer must be selected. A strict cycle or invalid plan returns 2.
+- An observation file is an array of at most 1,024 rows with `generation`, `edge` (the complete occurrence), `boundary` (the consumer wave) and `passed` (Boolean). Each file is limited to 262,144 bytes. Unknown or repeated fields are invalid.
+- Read `critx.rollout-review/1` on stdout. Without observations, status is `proposal`. An exact positive observation bag gives `supported` in any order. Both return 0. Unavailable, malformed, missing, repeated, stale, negative or extra observations give `unsupported` and exit 4. Inspect `diagnostics` as well as `outstanding`: an extra row can invalidate an otherwise complete set.
+- `slots` lists jobs in selection order. `strict_dependencies` contains precedence between selected jobs. `membership`, `advisories` and `external_providers` preserve the other relationships. `obligations` gives the expected generation, edge and boundary without claiming a positive result. The native `diagram` shows strict dependencies for up to nine selected jobs and twelve strict edges. Beyond that limit use the full lists; `diagram_omitted` reports `graph_limits`.
 
 ## Roots, paths and output replacement
 
@@ -470,10 +494,25 @@ regen roundtrip --from FORMAT --via FORMAT --input FILE --output DIR
 
 `roundtrip` reconstructs from the actual forward output and checks the selected relation before installing the two outputs and `regen-roundtrip.json` (`regen.roundtrip/2`) together. The evidence level changes the companion, not these three files. `--records` and `--mode` are refused with the level that replaces them. Sources: `--help` and observation.
 
-- Select a pair with conversions in both directions plus, outside requirements profiles, a forward adapter declaring the reverse mode as its inverse: JSON via TOML, YAML, JSON Lines, or XML; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON or CSV; CSV via JSON Lines; CommonMark via HTML or HTML via XHTML (`document-values`; the reverse routes have no declared inverse); XML via JSON or XHTML; XHTML via XML; and requirements pairs with a conversion each way. See [conversion matrix](formats.md#conversion-matrix). An unsupported route gives `roundtrip_profile` (exit 3), and a packed `.reqifz` input gives `chain_packed` (exit 3; use direct conversion for attachments or supply an unpacked `.reqif` file). The `--evidence`, `--capacity` and resource options work as in `convert`.
+- Select a pair with conversions in both directions plus, outside requirements profiles, a forward adapter declaring the reverse mode as its inverse: JSON via TOML, YAML, JSON Lines, or XML; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON or CSV; CSV via JSON Lines; CommonMark via HTML or HTML via XHTML (`document-values`; the reverse routes have no declared inverse); XML via JSON or XHTML; XHTML via XML; and requirements pairs with a conversion each way. TOML via JSON is an opt-in check described below. An unsupported route gives `roundtrip_profile` (exit 3), and a packed `.reqifz` input gives `chain_packed` (exit 3; use direct conversion for attachments or supply an unpacked `.reqif` file). The `--evidence`, `--capacity` and resource options work as in `convert`.
 - `--conversion MODE` selects a particular forward conversion. The round trip uses its declared inverse. If none is declared, it uses the reverse conversion only when the unnamed round trip for that format pair uses the same forward conversion. If there is no applicable inverse, `roundtrip_forward_only` returns a `next.command` for `regen convert` with `--json`.
 - `--relation`: source values or `bytes`. The default is `document-values` for CommonMark and HTML. For data, XML, XHTML and requirements profiles, append `-values` to the source name, for example `json-values`, `xml-values` or `rst-needs-values`. A relation other than the source relation or `bytes` gives `roundtrip_relation`. `json-values`: member order significant, numbers compared as exact lexemes; JSON formatting and string escape spelling ignored (*observed:* `{"a":"\u007f"}` passes). `bytes`: reconstruction byte-identical to the compared input.
 - `--preformat`: `native` or `none` (*observed*); else `roundtrip_preformat`; omitted means no preformat stage. `native` first writes the input through its source writer (`formatted.EXT`), keeps and identifies the original bytes, and compares the reconstruction with the formatted input. A byte comparison still requires identical reconstructed bytes. HTML has no normalizer. With `--from html`, omit `--preformat native` or the command returns `roundtrip_preformat` (exit 3).
+
+### Check a TOML projection into JSON
+
+Use `--from toml --via json --relation toml-values` in a build with the TOML reader. The check runs `toml-to-json-checked` and then `json-to-toml-checked` on the actual forward artifact. You can name the forward conversion explicitly. Consume `forward.json` directly; it is byte-identical to the checked direct conversion of the compared input. This route does not change `conversions[].inverse` or enable `measure --inverse` for TOML to JSON.
+
+The relation compares ordered members and array items, decoded strings, booleans, integer versus float kinds, and exact numeric lexemes. For example, `1e+2`, `-0.0` and `9007199254740993` can survive; `+1e+2`, `-0` and `9_007_199_254_740_993` fail when their spellings change. Dates, times and nonfinite floats have no encoding in the checked projection. Comments, layout and source bytes are outside this relation.
+
+| Outcome | Exit and diagnostic | Comparison |
+| --- | --- | --- |
+| TOML reader unavailable | 3, `format_feature` | Not run |
+| Explicit `--relation toml-values` absent | 3, `roundtrip_profile` (`roundtrip_forward_only` if the conversion is named) | Not run |
+| Native TOML grammar or encoding refusal | 2, `toml_syntax`, `toml_inline_pair_layout` or `utf8`; 3, `toml_json_datetime` or `toml_json_nonfinite` | `relation.verdict: "not_run"` |
+| Reconstruction differs | 2, `roundtrip_relation_failed` | `relation.verdict: "fail"` |
+
+Failures install nothing and retain prior output. In `--json`, `location.path` is a JSON Pointer using decoded TOML keys and zero-based array indices; it can be `null` if the location is not available or the path exceeds 512 bytes. For malformed grammar it can identify the enclosing location known to the parser. `location.reason` names the first difference (for example `number_spelling`) or the native refusal code. `byte_offset`, when supplied, refers to the TOML presented to the failing stage. Diagnostics do not include scalar values.
 
 ### Interpret the comparison
 
@@ -635,6 +674,7 @@ cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
 ### Resolve overrides, dependencies and asset names
 
 - Source JSON: never wrapped, normalized or reserialized through a generic value. Admitted: unique-key UTF-8 JSON objects, exactly representable Tera values (precise large integers included). Rejected, never coerced or filled: unsupported shapes, duplicate keys, lossy numeric conversion, missing referenced variables (`tera`: template rendering failed).
+- Template numbers: JSON integer tokens and template integer literals must fit `[-9223372036854775808, 18446744073709551615]`. For two integer operands, check the result of each `+`, `-`, `*`, `/` and `%` before evaluating the next operation; integral results and all six integer comparisons are exact. Fractional quotients and operations with floating-point operands use binary64. Remainder truncates the quotient toward zero. Out-of-range integer results and zero divisors for `/` or `%` refuse with exit 2 (`invalid_input`), without replacing an installed result.
 - A missing variable in a bare, negated or nested `if` condition stops rendering with exit 3 (`unsupported`). Test optional values with `{% if hold is defined and hold %}`. Direct interpolation of a missing value, such as `{{ hold }}`, returns exit 2 (`invalid_input`).
 - Site `--source NAME=FILE`: overrides one logical resource's default file. `FILE` is root-relative, not config-relative: `--source en/home.json=alternate/home.json` replaces only that source.
 - Template closure: includes, imports, parents are never scanned, downloaded or loaded from an ambient directory, and no alternate Tera parser guesses a target. Declare each with an extra `--source` under the exact logical name the template uses: `--source partials/nav.html=templates/nav.html`. `dependency_incomplete` (*observed*): one lies outside the declared closure; admission names the missing logical target or candidate group with `--source` guidance.

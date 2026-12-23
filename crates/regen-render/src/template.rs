@@ -1136,6 +1136,12 @@ pub(crate) fn to_tera(node: &Node<'_>, cancel: &dyn Cancellation) -> Result<Valu
                 Value::from(value)
             } else if let Ok(value) = token.parse::<u64>() {
                 Value::from(value)
+            } else if !token.contains(['.', 'e', 'E']) {
+                return Err(Error::invalid(
+                    "tera_number",
+                    "JSON integer outside Tera range (-9223372036854775808 through 18446744073709551615)",
+                )
+                .at(node.span.start));
             } else {
                 let value: f64 = token.parse().map_err(|_| {
                     Error::invalid(

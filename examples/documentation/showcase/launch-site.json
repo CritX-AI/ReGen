@@ -1,0 +1,20 @@
+{
+  "format": "regen.site-config/1",
+  "site_id": "ledger-launch-review",
+  "site": {
+    "title": "Ledger launch review",
+    "base_url": "https://example.invalid/",
+    "default_language": "en"
+  },
+  "languages": [
+    {"code": "en", "name": "English", "direction": "ltr", "data": "launch-settings.json"}
+  ],
+  "pages": [
+    {"translation_id": "home", "language": "en", "slug": "", "template": "launch-pod.json.tera", "data": "launch-settings.json"},
+    {"translation_id": "ledger-pod", "language": "en", "slug": "", "file": "ledger.pod.json", "template": "launch-pod.json.tera", "data": "launch-settings.json"}
+  ],
+  "shared": "deployment.json",
+  "assets": [],
+  "mode": "offline",
+  "adapted_origins": []
+}

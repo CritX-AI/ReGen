@@ -17,7 +17,7 @@ For a smaller executable, start with the tasks you need. For example, a conversi
   "views": [
     {
       "id": "builds",
-      "title": "Five build choices",
+      "title": "Build choices",
       "description": "An arrow points to a build that contains the other. Open a build to see its features; select a feature for what it adds.",
       "layout": {"kind":"architecture","direction":"right","groups":[{"id":"small","label":"Smaller builds"},{"id":"default","label":"Default"},{"id":"large","label":"Additions"}]},
       "size": "fit",
@@ -26,12 +26,14 @@ For a smaller executable, start with the tasks you need. For example, a conversi
         {"id":"minimal","label":"Minimal","technical":"--no-default-features","child":"minimal","description":"32 packages. JSON only, with the reshaping and expert commands.","group":"small"},
         {"id":"conversion","label":"Conversion only","technical":"--no-default-features --features yaml,toml,jsonl","child":"conversion","description":"57 packages. JSON, YAML and TOML convert in either direction, as do JSON Lines and JSON arrays. Use roundtrip for pairs with a declared inverse.","group":"small"},
         {"id":"docs","label":"Documentation tools","technical":"--no-default-features --features documentation","child":"docs","description":"140 packages. Includes docs-dev, documentation, inspect, site, render, run, preview, watch, diagram and TOML.","group":"small"},
+        {"id":"workload","label":"Workload review","technical":"--features workload","description":"Compare launch declarations, inspect blocked stacks, plan startup waves and check supplied observations. No activation.","group":"large"},
         {"id":"more","label":"Additions","technical":"--features …","child":"more","description":"Inspect the format features and the executable adapter option.","group":"large"}
       ],
       "edges": [
         {"id":"minimal-conversion","from":"minimal","to":"conversion"},
         {"id":"conversion-default","from":"conversion","to":"default","label":"CONTAINED IN"},
         {"id":"docs-default","from":"docs","to":"default"},
+        {"id":"default-workload","from":"default","to":"workload"},
         {"id":"default-more","from":"default","to":"more"}
       ]
     },
@@ -178,3 +180,4 @@ A missing feature stops the command and tells you what to add. For example, if y
 - `xml` exchanges XML with its JSON tree. `xhtml` includes `xml` and adds named entities. Neither fetches schemas or installs a DTD. Add `html-convert` for CommonMark and HTML or combine it with `xhtml` for [HTML fragment exchange](convert.md#convert-markup-through-xhtml). Guides need neither.
 - `sql` streams SQL dumps. `toml` reads TOML 1.1. `sysml-json` includes textual SysML and [API element arrays](agents/formats.md#sysml-v2-element-arrays).
 - `evidence-zip` adds complete records and their reader. Plain conversion and summaries work without it. See [Tuning size limits](agents/workload-size.md) for budgets and [Feature sets and builds](agents/features.md) for crate dependencies.
+- In 2.2, `workload` adds [deployment review](deployment.md), a stack obligation report and [startup planning](orchestration.md) with a separate observation check. It is separate from the default build and the `executable` feature.

@@ -2,16 +2,16 @@
   "format": "critx.assurance-case/2",
   "case": {
     "id": "regen",
-    "title": "ReGen 2.1 conversion and delivery assurance case",
-    "subject": "ReGen 2.1: conversion, rendering, record selection and installation for the selected fixtures and profiles",
+    "title": "ReGen 2.2 conversion and delivery assurance case",
+    "subject": "ReGen 2.2: conversion, rendering, deployment and orchestration review, and file installation for the selected fixtures and profiles",
     "root_goal": "G1",
-    "revision": {"number": 30, "predecessor_sha256": "sha256:0ede8982ad8e1eccdb7348a2a1f812e66cca1dae73031319e3354990b7cdc38d"},
+    "revision": {"number": 32, "predecessor_sha256": "sha256:fb982e0154308cad8389c038f51b4183dcfc6afa4e2f81004e7ad923c8a6978c"},
     "modules": []
   },
   "nodes": [
     {
       "id": "G1", "kind": "goal", "claim_kind": "design_goal",
-      "statement": "For the selected fixtures and profiles, ReGen 2.1 installs outputs matching the declared transformation, rendering and delivery contracts, and preserves any prior output on pre-installation refusal.",
+      "statement": "For the selected fixtures and profiles, ReGen 2.2 delivers the declared transformations, preserves prior output on pre-installation refusal and distinguishes a proposed launch or startup order from supported observations.",
       "status": "supported", "undeveloped": false, "uninstantiated": false
     },
     {
@@ -34,7 +34,7 @@
     },
     {
       "id": "S1", "kind": "strategy",
-      "statement": "Check forward values and links, page delivery and reuse, diagram notation and routing, interface agreement and late refusals, then evidence levels and installation recovery.",
+      "statement": "Check forward values and links, page delivery and reuse, diagrams, interface agreement, refusals and recovery. Compare selected outputs with independent model predictions so that agreeing readers cannot hide a shared error.",
       "status": "supported", "undeveloped": false, "uninstantiated": false
     },
     {
@@ -96,6 +96,16 @@
         "sha256": "sha256:2a0c442be7d1816c93a517a4f094fdadaeb0ab7b486eb925c7974e9c3c692335",
         "kind": "design", "dimension": "evidence_linked", "class": "design_record"
       }
+    },
+    {
+      "id": "G24", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "For the selected site and diagram fixtures, the reader gets the intended assets, current page references and distinguishable argument elements after a build.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "S2", "kind": "strategy",
+      "statement": "Compare installed assets and links with their sources, change a declared input and compare with a cold build, then inspect diagram marks and routing against the notation rules.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false
     },
     {
       "id": "G4", "kind": "goal", "claim_kind": "design_goal",
@@ -226,6 +236,74 @@
         "sha256": "sha256:b58ab41217904998b1dd4220c838ff2f430e1533d5bd1a66c8fd8d30ade8608b",
         "kind": "design", "dimension": "evidence_linked", "class": "design_record"
       }
+    },
+    {
+      "id": "G23", "kind": "goal", "claim_kind": "design_goal",
+      "statement": "The selected 2.2 checks detect arithmetic and forward-byte errors, preserve mandatory stack obligations and distinguish feasible startup waves from independently supported readiness.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false
+    },
+    {
+      "id": "C2", "kind": "context",
+      "statement": "Lean theorems concern the model. Executable agreement covers only the enumerated inputs and the tested binary. The launch profile covers public static data, not platform execution or deployment.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "cites": [
+        {"path": "proofs/lean/assessment.sha256", "sha256": "sha256:62497be84dc200a18ac7c94b362a7fb13da49ba716e2c72c66af8fa7044e9633"},
+        {"path": "proofs/lean/Observe.lean", "sha256": "sha256:af98c3f8021dec92a85fbc66abffdaea4f794c5fc1c6001903b5ffd2bdc20800"},
+        {"path": "examples/deployment/plan.json", "sha256": "sha256:d2890fdd3fd323bb97358472de025ce5048b2c7e02eb3f1e7a6ad206fe90265e"},
+        {"path": "examples/deployment/observations.json", "sha256": "sha256:b81db91ea2c7f36e7200e96af93a19a486398bc733d03a81649f254fe3aa0a9f"},
+        {"path": "crates/regen-cli/tests/rollout.rs", "sha256": "sha256:3f047e613081cc37211a14c908dbad02f77cefb6d98716e4fcb12912702c0b07"},
+        {"path": "proofs/lean/stack.json", "sha256": "sha256:a14ec2b193bb76655eae0726b46e6f8bec0e9338d8d1a2521f52ccc3666d6e24"}
+      ]
+    },
+    {
+      "id": "Sn43", "kind": "solution",
+      "statement": "The model binds the shown threshold to the expression and forward bytes. A mandatory stack feature prevents a launch preview. A supported startup proposal is minimal and has exactly the required positive observations.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "proofs/lean/Release22.lean",
+        "sha256": "sha256:4c58f0566164be1b897f7b24415247f8f29bd1ca342f8ed19fd41146e018b99e",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn44", "kind": "solution",
+      "statement": "The driver compares integer decisions, compact JSON, six launch products and seven startup observation sets with Lean predictions. It also checks changed candidates and all eight unresolved stack obligations on both routes.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "proofs/lean/check.py",
+        "sha256": "sha256:620b4c21ecebc7c2bf6de10e005bae5793ade9c0cc971c87d0ac04b6b5bb89f1",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn45", "kind": "solution",
+      "statement": "Stack tests narrow the requested claim, vary owner claims and change scoped bindings. Mandatory obligations remain open or the input is refused.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/tests/stack.rs",
+        "sha256": "sha256:24cde1561d66b88397a8b6516c362e5f0a87c549a78dce22a8a4a26fddcf0e1f",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn46", "kind": "solution",
+      "statement": "CLI tests compare checked JSON bytes with the direct conversion, check that refusal leaves prior output intact and change an exported launch directory before verification.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-cli/tests/projects.rs",
+        "sha256": "sha256:3e2ff8bbec37480c94f1ec8f3245bfd43b223634a0ef341e68b2920e51d6a143",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn47", "kind": "solution",
+      "statement": "The orchestration tests separate membership from strict order, reject cycles and duplicate identities, and vary the generation, edge, boundary, multiplicity and outcome of the supplied observations.",
+      "status": "supported", "undeveloped": false, "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/tests/rollout.rs",
+        "sha256": "sha256:760f83b1baf1143b0d3fd80e10647c6ae4f956f1c36807809dc73e2c32ee9ce9",
+        "kind": "design", "dimension": "evidence_linked", "class": "design_record"
+      }
     }
   ],
   "links": [
@@ -234,11 +312,14 @@
     {"id": "L-G1-S1", "kind": "supported_by", "from": "G1", "to": "S1"},
     {"id": "L-S1-G2", "kind": "supported_by", "from": "S1", "to": "G2"},
     {"id": "L-S1-G3", "kind": "supported_by", "from": "S1", "to": "G3"},
-    {"id": "L-S1-G4", "kind": "supported_by", "from": "S1", "to": "G4"},
-    {"id": "L-S1-G17", "kind": "supported_by", "from": "S1", "to": "G17"},
-    {"id": "L-S1-G5", "kind": "supported_by", "from": "S1", "to": "G5"},
+    {"id": "L-S1-G24", "kind": "supported_by", "from": "S1", "to": "G24"},
     {"id": "L-S1-G6", "kind": "supported_by", "from": "S1", "to": "G6"},
     {"id": "L-S1-G22", "kind": "supported_by", "from": "S1", "to": "G22"},
+    {"id": "L-S1-G23", "kind": "supported_by", "from": "S1", "to": "G23"},
+    {"id": "L-G24-S2", "kind": "supported_by", "from": "G24", "to": "S2"},
+    {"id": "L-S2-G4", "kind": "supported_by", "from": "S2", "to": "G4"},
+    {"id": "L-S2-G17", "kind": "supported_by", "from": "S2", "to": "G17"},
+    {"id": "L-S2-G5", "kind": "supported_by", "from": "S2", "to": "G5"},
     {"id": "L-G2-Sn3", "kind": "supported_by", "from": "G2", "to": "Sn3"},
     {"id": "L-G2-Sn40", "kind": "supported_by", "from": "G2", "to": "Sn40"},
     {"id": "L-G3-Sn5", "kind": "supported_by", "from": "G3", "to": "Sn5"},
@@ -255,7 +336,13 @@
     {"id": "L-G6-Sn42", "kind": "supported_by", "from": "G6", "to": "Sn42"},
     {"id": "L-G6-Sn36", "kind": "supported_by", "from": "G6", "to": "Sn36"},
     {"id": "L-G22-Sn22", "kind": "supported_by", "from": "G22", "to": "Sn22"},
-    {"id": "L-G22-Sn40", "kind": "supported_by", "from": "G22", "to": "Sn40"}
+    {"id": "L-G22-Sn40", "kind": "supported_by", "from": "G22", "to": "Sn40"},
+    {"id": "L-G23-C2", "kind": "in_context_of", "from": "G23", "to": "C2"},
+    {"id": "L-G23-Sn43", "kind": "supported_by", "from": "G23", "to": "Sn43"},
+    {"id": "L-G23-Sn44", "kind": "supported_by", "from": "G23", "to": "Sn44"},
+    {"id": "L-G23-Sn45", "kind": "supported_by", "from": "G23", "to": "Sn45"},
+    {"id": "L-G23-Sn46", "kind": "supported_by", "from": "G23", "to": "Sn46"},
+    {"id": "L-G23-Sn47", "kind": "supported_by", "from": "G23", "to": "Sn47"}
   ],
   "authority_boundary": {
     "domain_acceptance": false,
