@@ -23,7 +23,7 @@ mod served {
     };
 
     const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    const TOOLS: [&str; 10] = [
+    const TOOLS: [&str; 12] = [
         "regen_capabilities",
         "regen_convert",
         "regen_rules",
@@ -34,9 +34,132 @@ mod served {
         "regen_requirement_set",
         "regen_map",
         "regen_source_index",
+        "regen_workload",
+        "regen_edit",
     ];
     const MODERN: &str = "2026-07-28";
     const GUIDE: &str = "https://regen.critx.ai/guide/workload-size/";
+    #[cfg(not(feature = "workload"))]
+    #[test]
+    fn workload_refuses_before_input_without_feature() {
+        let mut session = Session::open();
+        let failure = session.failure("regen_workload", json!({"plan_path":"absent"}));
+        assert_eq!(failure["diagnostics"][0]["code"], "workload_unavailable");
+        assert_eq!(
+            failure["next"],
+            json!({"action":"needs_feature","feature":"workload"})
+        );
+        assert!(session.finish().is_empty());
+    }
+
+    #[cfg(feature = "workload")]
+    #[test]
+    fn workload_reviews_match_cli_for_supplied_and_rooted_inputs() {
+        let dir = Directory::new();
+        let pod = file("examples/deployment/source.pod.json");
+        dir.write("pod", &pod);
+        dir.write("stack", &file("proofs/lean/stack.json"));
+        dir.write("plan", &file("examples/deployment/plan.json"));
+        dir.write("obs", &file("examples/deployment/observations.json"));
+        dir.write("changed", &file("examples/deployment/source.nixos.json"));
+        dir.write("huge", &vec![b' '; 262_145]);
+        let flags = ["--json", "--public-data", "--ack-projection-only"];
+        let attest = || json!({"public_data":true,"ack_projection_only":true});
+        let mut plain = Session::open();
+        let mut rooted = Session::rooted(&dir);
+        let compare = |session: &mut Session, args: Value, options: &[&str], code| {
+            let cli = dir.run("workload", &[options, &flags].concat());
+            assert_eq!(cli.status.code(), Some(code));
+            let (answer, error) = session.answered("regen_workload", with(attest(), args));
+            assert_eq!(error, code != 0);
+            if code == 2 {
+                let record: Value = serde_json::from_slice(&answer).unwrap();
+                let expected: Value = serde_json::from_slice(&cli.stdout).unwrap();
+                assert_eq!(
+                    record["diagnostics"][0]["code"],
+                    expected["diagnostics"][0]["code"]
+                );
+            } else {
+                assert_eq!(Some(answer.as_slice()), cli.stdout.strip_suffix(b"\n"));
+                if options.contains(&"--launch") {
+                    // The original inventory and Pod must retain the complete 2.2 verdict.
+                    assert_eq!(
+                        regen_core::sha256(&cli.stdout),
+                        "e336dc9de1c7844190c3ebc88d168185e45190895a752277eaa96ea9f2120000"
+                    );
+                }
+            }
+        };
+        let route = ["--from", "pod", "--to", "nixos", "--input", "pod"];
+        compare(
+            &mut plain,
+            json!({"from":"pod","to":"nixos","input":text(&pod)}),
+            &route,
+            0,
+        );
+        let candidate =
+            || json!({"from":"pod","to":"nixos","input_path":"pod","candidate_path":"changed"});
+        let options = [&route[..], &["--candidate", "changed"]].concat();
+        compare(&mut rooted, candidate(), &options, 0);
+        dir.write(
+            "changed",
+            format!(" {}", text(&dir.read("changed"))).as_bytes(),
+        );
+        compare(&mut rooted, candidate(), &options, 4);
+        compare(
+            &mut rooted,
+            json!({"stack_path":"stack","launch":text(&pod)}),
+            &["--input", "stack", "--launch", "pod"],
+            4,
+        );
+        compare(
+            &mut plain,
+            json!({"plan":text(&dir.read("plan"))}),
+            &["--plan", "plan"],
+            0,
+        );
+        for (file, code) in [("obs", 0), ("missing", 4), ("huge", 4)] {
+            compare(
+                &mut rooted,
+                json!({"plan_path":"plan","observations_path":file}),
+                &["--plan", "plan", "--observations", file],
+                code,
+            );
+        }
+        for file in ["missing", "huge", "pod"] {
+            compare(&mut rooted, json!({"plan_path":file}), &["--plan", file], 2);
+        }
+        compare(
+            &mut rooted,
+            json!({"from":"pod","to":"pod","input_path":"pod"}),
+            &["--from", "pod", "--to", "pod", "--input", "pod"],
+            2,
+        );
+        for args in [
+            json!({"input_path":"pod","input":"a","from":"pod","to":"nixos"}),
+            json!({"plan_path":"plan","stack_path":"stack"}),
+            json!({"plan_path":"plan","output":"out"}),
+        ] {
+            assert_eq!(
+                rooted.failure("regen_workload", with(attest(), args))["diagnostics"][0]["code"],
+                "invalid_arguments"
+            );
+        }
+        assert_eq!(
+            plain.failure(
+                "regen_workload",
+                with(attest(), json!({"plan_path":"plan"}))
+            )["diagnostics"][0]["code"],
+            "invalid_arguments"
+        );
+        assert_eq!(
+            rooted.failure("regen_workload", json!({"plan_path":"missing"}))["diagnostics"][0]["code"],
+            "workload_attestation"
+        );
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 6);
+        assert!(plain.finish().is_empty() && rooted.finish().is_empty());
+    }
+
     #[cfg(feature = "imports")]
     #[test]
     fn import_examples_match_cli_and_mcp() -> Result<(), Box<dyn std::error::Error>> {
@@ -1495,7 +1618,12 @@ mod served {
     fn whole(tool: &str, mut arguments: Value) -> Value {
         if !matches!(
             tool,
-            "regen_model" | "regen_map" | "regen_requirement_set" | "regen_source_index"
+            "regen_model"
+                | "regen_map"
+                | "regen_requirement_set"
+                | "regen_source_index"
+                | "regen_workload"
+                | "regen_edit"
         ) && arguments.get("detail").is_none()
             && arguments.get("select").is_none()
         {
@@ -1567,6 +1695,31 @@ mod served {
             "format",
         ]);
         (input, directory.read("format/result.json"), null)
+    }
+
+    #[test]
+    fn inline_surgical_edits_keep_openings_explicit() -> Result<(), Box<dyn std::error::Error>> {
+        let mut session = Session::open();
+        let patch =
+            json!({"format":"regen.edit-patch/1","operations":[{"op":"redact","pointer":"/name"}]});
+        let source = r#"{ "name": "local secret", "n": 1 }"#;
+        let mut request = json!({"format":"json","input":source,"patch":patch.to_string(),"salt_seed":"53".repeat(32),"hide_original_digest":true});
+        assert_eq!(
+            session.failure("regen_edit", request.clone())["diagnostics"][0]["code"],
+            "openings_path_required"
+        );
+        request["return_openings"] = json!(true);
+        let result: Value = serde_json::from_slice(&session.record("regen_edit", request))?;
+        let trace = result["trace"].to_string();
+        assert!(!trace.contains("local secret"));
+        let public: Value = serde_json::from_slice(&session.record(
+            "regen_edit",
+            json!({"mode":"verify","trace":trace,"edited":result["edited"]}),
+        ))?;
+        assert_eq!(public["withheld_hunks"], 1);
+        let restored:Value=serde_json::from_slice(&session.record("regen_edit",json!({"mode":"reverse","trace":trace,"input":result["edited"],"openings":result["openings"].to_string(),"disclosure":result["disclosure"].to_string()})))?;
+        assert_eq!(restored["restored"], source);
+        Ok(())
     }
 
     #[test]
@@ -1644,7 +1797,7 @@ mod served {
             }
         }
         assert!(
-            serde_json::to_vec(&listed["result"]).unwrap().len() <= 18 << 10,
+            serde_json::to_vec(&listed["result"]).unwrap().len() <= 20 << 10,
             "the tool list keeps its budget"
         );
         for tool in tools {
@@ -1672,9 +1825,9 @@ mod served {
                 assert_eq!(
                     additions,
                     if cfg!(feature = "sql") {
-                        "csv, html, xml, sql-pg, sql-sqlite, xhtml, reqif, rst, rst-needs, needs-json, sysml, sysml-json"
+                        "csv, asciidoc, rst, html, xml, sql-pg, sql-sqlite, xhtml, reqif, rst-needs, needs-json, sysml, sysml-json, compose, quadlet, k8s, pod, nixos, ansible, terraform, puppet, chef, salt, inventory, packet, binder, plan, add-bundle, record"
                     } else {
-                        "csv, html, xml, xhtml, reqif, rst, rst-needs, needs-json, sysml, sysml-json"
+                        "csv, asciidoc, rst, html, xml, xhtml, reqif, rst-needs, needs-json, sysml, sysml-json, compose, quadlet, k8s, pod, nixos, ansible, terraform, puppet, chef, salt, inventory, packet, binder, plan, add-bundle, record"
                     }
                 );
                 let formats = session.record("regen_capabilities", json!({"select":["formats"]}));
@@ -1727,6 +1880,45 @@ mod served {
             members(&served, &mut names);
             if cfg!(feature = "sql") && tool.get("name") == Some(&json!("regen_convert")) {
                 names.retain(|name| name != "strict");
+            }
+            if tool["name"] == "regen_workload" {
+                names.retain(|name| {
+                    ![
+                        "public_data",
+                        "ack_projection_only",
+                        "allow_loss",
+                        "include_trace",
+                        "input",
+                        "stack",
+                        "launch",
+                        "plan",
+                        "rollout",
+                        "observations",
+                    ]
+                    .contains(&name.as_str())
+                });
+            }
+            if tool["name"] == "regen_edit" {
+                names.retain(|name| {
+                    ![
+                        "mode",
+                        "input",
+                        "patch",
+                        "edited",
+                        "original",
+                        "openings",
+                        "disclosure",
+                        "predecessor_trace",
+                        "salt_seed",
+                        "allow_withheld",
+                        "canonical",
+                        "hide_original_digest",
+                        "return_openings",
+                        "all_hunks",
+                        "pointers",
+                    ]
+                    .contains(&name.as_str())
+                });
             }
             if tool["name"] == "regen_map" {
                 // Bindings supply bytes under a logical URI; no URI is fetched.
@@ -3126,8 +3318,8 @@ mod served {
         let capabilities: Value =
             serde_json::from_slice(&session.viewed("regen_capabilities", json!({}))).unwrap();
         assert!(
-            serde_json::to_vec(&capabilities).unwrap().len() < 3 << 10,
-            "the capability summary stays under 3 KB"
+            serde_json::to_vec(&capabilities).unwrap().len() < 3328,
+            "the capability summary stays under 3,328 bytes"
         );
         assert_eq!(
             capabilities["record"]["operations"]
@@ -3279,7 +3471,7 @@ mod served {
                 })
                 .count()
         };
-        assert_eq!((file(&mut session), file(&mut plain)), (TOOLS.len() - 1, 0));
+        assert_eq!((file(&mut session), file(&mut plain)), (TOOLS.len() - 3, 0));
         assert_eq!(
             plain.refused(
                 "regen_measure",

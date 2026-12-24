@@ -1,13 +1,16 @@
 {
   "format": "regen-skill-calls/1",
   "calls": [
+    {"id":"verify-edit","tool":"regen_edit","server":"supplied","arguments":{"mode":"verify","trace":"{\"canonicalized\":false,\"format\":\"regen.surgical-edit/1\",\"hunks\":[{\"after_sha256\":\"sha256:d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35\",\"after_span\":{\"end\":24,\"start\":23},\"after_utf8\":\"2\",\"before_sha256\":\"sha256:6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b\",\"before_span\":{\"end\":24,\"start\":23},\"before_utf8\":\"1\",\"id\":\"hunk-0001\",\"op\":\"replace\",\"pointer\":\"/count\",\"redacted\":false}],\"id\":\"edit-1\",\"original\":{\"bytes\":26,\"sha256\":\"sha256:59e27dc9a56a4ee6e198f615af44bca8f85509f2d7b19439855e3fa94a3ffba3\"},\"output\":{\"bytes\":26,\"sha256\":\"sha256:e99c3364761429048ae41390596273f9e4f5edc75d4f2b7d0461c8527e08e480\"},\"reversible\":{\"mode\":\"bytes\",\"requires_openings\":false},\"target_format\":\"json\",\"unchanged_segments\":[{\"after_start\":0,\"before_start\":0,\"bytes\":23,\"sha256\":\"sha256:23eeebb6d78f949b3a47f3871a4ef10906713cceb07756d7f58a3098efaaf4ff\"},{\"after_start\":24,\"before_start\":24,\"bytes\":2,\"sha256\":\"sha256:412ca345ccf75bf9c0806bce695be8de808b79984251a7a54d202cf6101dd451\"}]}","edited":"{\"team\":\"blue\",\"count\":2}\n","original":"{\"team\":\"blue\",\"count\":1}\n"},"equals":"verify-edit"},
+    {"id":"launch","tool":"regen_workload","server":"rooted","arguments":{"from":"pod","to":"nixos","input_path":"examples/deployment/source.pod.json","public_data":true,"ack_projection_only":true},"equals":"launch"},
+    {"id":"startup","tool":"regen_workload","server":"rooted","arguments":{"plan_path":"examples/deployment/plan.json","public_data":true,"ack_projection_only":true},"equals":"startup"},
     {"id":"source-index","tool":"regen_source_index","server":"supplied","arguments":{"format":"json","source":{"file":"null.json"}},"equals":"source-index"},
     {"id":"specification","tool":"regen_requirement_set","server":"rooted","arguments":{"format":"markdown","source":{"file":"spec.md"}},"equals":"specification"},
     {"id":"tool-report","tool":"regen_map","server":"rooted","arguments":{"mapping":{"file":"clippy-jsonl.toml"},"source":{"file":"clippy.jsonl"}},"equals":"tool-report"},
     {"id":"sarif","tool":"regen_map","server":"rooted","arguments":{"mapping":{"file":"sarif.toml"},"source":{"file":"sample.sarif"},"sources":[{"uri":"file:///C:/work/sample.txt","artifact":{"file":"sample.txt"}}]},"equals":"sarif"},
     {"id":"junit","tool":"regen_map","server":"supplied","arguments":{"mapping":{"file":"junit.toml"},"source":{"file":"junit.xml"},"sources":[{"uri":"counts_cases.py","artifact":{"file":"counts_cases.py"}}]},"equals":"junit"},
     {"id": "capabilities", "tool": "regen_capabilities", "server": "supplied", "arguments": {}, "equals": "capabilities"},
-    {"id": "conversions", "tool": "regen_capabilities", "server": "rooted", "arguments": {"select": ["conversions"]}, "equals": "conversions"},
+    {"id": "conversions", "tool": "regen_capabilities", "server": "rooted", "arguments": {"select": ["conversions"], "max_result_bytes": 65536}, "equals": "conversions"},
     {"id": "route", "tool": "regen_convert", "server": "supplied",
      "arguments": {"from": "yaml", "to": "jsonl", "via": "json", "source": {"file": "rows.yaml"}, "evidence": "none", "detail": "full"}, "equals": "route"},
     {"id": "supplied-convert", "tool": "regen_convert", "server": "supplied",

@@ -12,7 +12,7 @@ Both site and guide inspection need complete evidence and a private catalog. Ord
 
 ## Install the extensions
 
-Use the default ReGen 2.1 CLI. Use a [ReGen release](https://github.com/CritX-AI/ReGen/releases) that includes the packages below. Compare the SHA-256 of each download with its entry in that release’s `SHA256SUMS` before installing.
+Use the default ReGen 2.2 CLI. Use a [ReGen release](https://github.com/CritX-AI/ReGen/releases) that includes the packages below. Compare the SHA-256 of each download with its entry in that release’s `SHA256SUMS` before installing.
 
 1. In desktop VSCodium, run **Extensions: Install from VSIX…** and select `critx.regen-2.1.3.vsix`. **ReGen Source Navigation** (`critx.regen`) stays installed in that profile. It needs VS Code API `^1.101.0` and a trusted local workspace. Installation starts no listener.
 2. Install **ReGen Dev Inspector**:
@@ -34,7 +34,9 @@ The default preview port is 8522. Use `./serve.sh --open 8523` for a second proj
 
 Check the origins and private catalogs in the pairing dialog. **Pair Once** follows running guides for this session. Choose **Always Pair This Workspace** or **Always Pair This Folder** to remember the same set of folders across sessions. VSCodium saves the workspace choice locally and issues a single-use link for the browser.
 
-One link pairs up to 16 previews and opens the first one. Open the other preview addresses in separate tabs. If a guide starts or restarts, ReGen refreshes the attachments and opens the new preview. Existing tabs for other guides stay paired. **ReGen: Attach Running Guide** rescans immediately. **ReGen: Forget Automatic Pairing** clears the saved choice and ends the automatic session. **ReGen: Detach Preview** closes all current attachments and keeps the saved choice.
+One link pairs up to 16 previews and opens the first one. Open the other preview addresses in separate tabs. If a guide starts or restarts, ReGen refreshes the attachments and opens the new preview. Existing tabs for other guides stay paired.
+
+**ReGen: Attach Running Guide** rescans immediately. **ReGen: Forget Automatic Pairing** clears the saved choice and ends the automatic session. **ReGen: Detach Preview** closes all current attachments and keeps the saved choice.
 
 If no browser opens, check that the VSIX is enabled in the trusted workspace. The terminal’s reading address alone does not pair the inspector. Use **ReGen: Open Paired Preview** from an attached editor or **ReGen: Copy Pairing Link** for another browser.
 

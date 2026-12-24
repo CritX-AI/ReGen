@@ -93,8 +93,36 @@ pub fn declared(profile: Profile) -> Option<Model> {
 pub fn declared_beside(profile: Profile, peer: Option<Profile>) -> Option<Model> {
     #[cfg(not(feature = "html-convert"))]
     let _ = peer;
+    #[cfg(all(feature = "rst", feature = "markdown"))]
+    if matches!(profile, Profile::Rst | Profile::CommonMark)
+        && peer.is_some_and(|other| crate::rst_markup_pair(profile, other))
+    {
+        return Some(Model {
+            format: FORMAT.to_owned(),
+            profile: profile.id().to_owned(),
+            kinds: crate::asciidoc::KINDS
+                .iter()
+                .filter(|(kind, _)| {
+                    !kind.ends_with("/hard-break")
+                        && (profile == Profile::Rst || !kind.starts_with("asciidoc/table"))
+                })
+                .map(|(kind, class)| Kind {
+                    kind: kind.replace(
+                        "asciidoc/",
+                        if profile == Profile::Rst {
+                            "rst/"
+                        } else {
+                            "commonmark/"
+                        },
+                    ),
+                    class: (*class).to_owned(),
+                    universe: "typed_values".to_owned(),
+                })
+                .collect(),
+        });
+    }
     let kinds = match profile {
-        Profile::Json => JSON.as_slice(),
+        p if p == Profile::Json || crate::is_foundation(p) => JSON.as_slice(),
         #[cfg(feature = "sql")]
         Profile::SqlPg | Profile::SqlSqlite => &[("document", "document")],
         #[cfg(feature = "csv")]
@@ -129,14 +157,20 @@ pub fn declared_beside(profile: Profile, peer: Option<Profile>) -> Option<Model>
             ("yaml/null", "null"),
             ("yaml/alias-expansion", "other"),
         ],
+        #[cfg(feature = "markdown")]
+        Profile::AsciiDoc => crate::asciidoc::KINDS,
         #[cfg(feature = "html-convert")]
         Profile::Html => crate::html_conversion::tables::HTML,
         #[cfg(feature = "html-convert")]
-        Profile::CommonMark if peer == Some(Profile::Html) => crate::html_conversion::tables::MD,
+        Profile::CommonMark if matches!(peer, Some(Profile::Html | Profile::AsciiDoc)) => {
+            crate::html_conversion::tables::MD
+        }
         #[cfg(feature = "xml")]
         Profile::Xml | Profile::Xhtml if profile.available() => crate::xml::inventory::KINDS,
         #[cfg(feature = "toml")]
         Profile::Toml => TOML,
+        #[cfg(feature = "workload")]
+        p if crate::is_workload(p) && profile.available() => crate::workload_spec::profile::KINDS,
         #[cfg(feature = "reqif")]
         Profile::Reqif if profile.available() => {
             <crate::reqif::Reqif as crate::requirements::view::Format>::KINDS

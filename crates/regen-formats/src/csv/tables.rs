@@ -26,7 +26,7 @@ const HELD: &[HeldBy] = &[HeldBy {
     file: "crates/regen-formats/tests/csv.rs",
     corpus: "authored CSV and JSON Lines",
 }];
-pub(crate) const ALL: [Adapter; 4] = [
+pub(crate) const ALL: [Adapter; 5] = [
     Adapter {
         id: "same-profile",
         source: Profile::Csv,
@@ -114,7 +114,63 @@ pub(crate) const ALL: [Adapter; 4] = [
                 "header without records",
             ),
         ],
-        round_trip: None,
+        round_trip: Some(RoundTrip {
+            inverse: "json-to-csv-checked",
+            preformatted: "bytes",
+            otherwise: "csv-values",
+            except: "",
+        }),
+        held_by: HELD,
+    },
+    Adapter {
+        id: "json-to-csv-checked",
+        source: Profile::Json,
+        target: Profile::Csv,
+        rules: &[
+            value(&[], &[]),
+            Rule {
+                when: "at least one record",
+                ..value(&["json", "array"], &["csv", "table"])
+            },
+            Rule {
+                when: "same columns in order",
+                ..value(&["json", "object"], &["csv", "record"])
+            },
+            Rule {
+                when: "nonempty name",
+                ..value(&["json", "string-key"], &["csv", "name"])
+            },
+            value(&["json", "string"], &["csv", "field"]),
+            SPELLING[0],
+            SPELLING[1],
+            SPELLING[2],
+            refuse(None, "csv_array", "non-array root"),
+            refuse(Some(&["json", "array"]), "csv_no_records", "empty array"),
+            refuse(None, "csv_object", "non-object record"),
+            refuse(
+                Some(&["json", "object"]),
+                "csv_no_columns",
+                "first object empty",
+            ),
+            refuse(
+                Some(&["json", "string-key"]),
+                "csv_empty_name",
+                "empty name",
+            ),
+            refuse(
+                Some(&["json", "object"]),
+                "csv_columns",
+                "different members or order",
+            ),
+            refuse(None, "csv_nul", "name or field contains NUL"),
+            refuse(None, "csv_string", "non-string member"),
+        ],
+        round_trip: Some(RoundTrip {
+            inverse: "csv-to-json-checked",
+            preformatted: "bytes",
+            otherwise: "json-values",
+            except: "",
+        }),
         held_by: HELD,
     },
     Adapter {

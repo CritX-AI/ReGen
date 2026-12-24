@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check that a built guide holds the required human pages and the agent-track entry points.
+"""Check built guide routes, fragments, examples and the agent track.
 
-Reads a documentation output (the directory holding guide/, as scripts/documentation.py
-writes it) and nothing else. Each required human page must exist, be marked as a guide page,
-be linked from the guide navigation (not merely from the entry page’s body) and carry its
-rendered diagram, showcase or example table. The agent entry
-page must link the MCP page, the five skills and both agent index files, which must exist in
-the tree; the JSON index must name only pages the tree holds, and the plain-text index must
-list the same pages. No page may mention the retired licence or an earlier major line.
+Compare both axes of the source format matrix and the installed operation and MCP
+tool lists with the selected regen executable. Check internal anchors on the
+landing page and every guide page. For an assembly, verify the retained matrix,
+measured figures and assurance projection against the bound source archive.
 """
 import struct
 import argparse
@@ -16,13 +13,19 @@ import hashlib
 import html
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
+import subprocess
 import sys
 import tarfile
 from urllib.parse import unquote, urlsplit
 
+import agent_index
+import documentation
+
+MATRIX = "docs/data/format-matrix.json"
 FORMAT = "regen.guide-page-check/1"
 # id, route, what the page is for
 HUMAN_PAGES = (
@@ -36,6 +39,7 @@ HUMAN_PAGES = (
     ("format-profiles", "guide/formats/index.html", "format profiles"),
     ("metrics", "guide/metrics/index.html", "metrics"),
     ("adapters", "guide/adapters/index.html", "adapters"),
+    ("integration", "guide/integration/index.html", "third-party tooling import, export and proprietary format relief"),
     ("assumptions", "guide/assumptions/index.html", "individually addressable assumptions of use"),
     ("edit-from-browser", "guide/edit-from-browser/index.html", "static and live source navigation"),
     ("model", "guide/model/index.html", "model and specification example"),
@@ -74,7 +78,7 @@ SHOWCASE = (r'class="regen-showcase"', r'<a [^>]*data-rgs-select="artifact:[^"]+
                             "prepare-pod", "nixos-options", "podman-quadlet")))
 DEPLOYMENT = (*SHOWCASE[:2], r'<a class="rgs-edge" [^>]*aria-label="[^"]*\d+ of \d+ requirements',
               *(f'id="doc-showcase-1~level-{stage}"' for stage in
-                ("design", "prepare-pod", "nixos-options", "podman-quadlet", "trace", "render")),
+                ("k8s-manifest", "terraform-hcl", "ansible-playbook", "reconstruct", "nixos-options", "podman-quadlet", "refuse-unpinned", "render")),
               'showcase/deployment-review/report.html')
 EXAMPLES = {
     **dict.fromkeys(("start", "convert", "verify", "trace"), SHOWCASE),
@@ -99,6 +103,8 @@ EXAMPLES = {
     "documentation": (r'<article data-rge-moment [^>]+><h\d [^>]+>[^<]+</h\d><p>[^<]+</p>',),
     "intermediate-representations": ('id="compare-two-conversions-of-the-same-table"',
                                      r'<code>/links/parent/TEMP\.1/TEMP\.2</code>', '<code>records_identifier</code>'),
+    "integration": (*DIAGRAM, 'id="choose-an-integration-seam"', 'id="build-an-import-and-export-pipeline"',
+                    'id="relieve-proprietary-format-lock-in"'),
     "decisions": ("json_toml_null", r"<th>Decision</th><th>Gives you</th><th>Costs you</th>",
                   'id="bound-the-work-per-view"', 'id="build-time-and-executable-size"'),
     "qualification": (*DIAGRAM, 'id="read-the-assurance-case"', 'id="doc-diagram-1-view-regen-v4-node-Sn3"'),
@@ -126,6 +132,7 @@ class Links(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.hrefs = []
+        self.anchors = set()
         self.navigation = []
         self.agent_navigation = []
         self._agent_depth = 0
@@ -136,6 +143,8 @@ class Links(HTMLParser):
         self._nav = 0
 
     def handle_starttag(self, tag, attributes):
+        self.anchors.update(value for name, value in attributes
+                            if value and (name == "id" or (tag == "a" and name == "name")))
         if tag == "span":
             self.missing_targets.extend(value for name, value in attributes if name == "data-regen-missing")
         if tag == "meta":
@@ -176,16 +185,96 @@ def parse(path):
 
 
 def resolve(page, href):
-    """Tree-relative target of a relative link from page, or None for external and fragment links."""
-    parts = urlsplit(href)
-    if parts.scheme or href.startswith(("/", "#")) or not parts.path:
+    """Return a local route relative to the build root, including directory indexes."""
+    parts = urlsplit(href.strip())
+    if parts.scheme or parts.netloc:
         return None
-    target = posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(parts.path)))
-    if target.startswith("../") or target == "..":
-        return None
-    if parts.path.endswith("/"):
+    if not parts.path:
+        return page
+    path = unquote(parts.path)
+    base = "" if path.startswith("/") else posixpath.dirname(page)
+    target = posixpath.normpath(posixpath.join(base, path.lstrip("/")))
+    if path.endswith("/") or posixpath.basename(path) in (".", ".."):
         return "index.html" if target == "." else target + "/index.html"
     return target
+
+
+def check_links(root, documents, record):
+    """Resolve each anchor against the destination document, including same-page links."""
+    problems = []
+    count = 0
+    destinations = dict(documents)
+    for page, doc in documents.items():
+        for href in doc.hrefs:
+            target = resolve(page, href)
+            if target is None:
+                continue
+            count += 1
+            if (target.startswith("../") or target == ".." or "\x00" in target or "\\" in target
+                    or not (root / target).is_file()):
+                problems.append(f"{page} -> {href} (missing file)")
+                continue
+            fragment = unquote(urlsplit(href.strip()).fragment)
+            if fragment:
+                if target not in destinations:
+                    destinations[target] = parse(root / target)
+                if fragment not in destinations[target].anchors:
+                    problems.append(f"{page} -> {href} (missing fragment)")
+    record("internal links and fragments", not problems,
+           f"{count} local links, {len(problems)} unresolved" + ("; " + "; ".join(problems[:12]) if problems else ""))
+
+
+def check_matrix(matrix, capabilities, record):
+    frontmatter = {"yaml-frontmatter", "toml-frontmatter"}
+    names = [row["name"] for row in capabilities["formats"] if row["name"] not in frontmatter]
+    expected = set(names)
+    rows, columns, cells = matrix["rows"]["items"], matrix["columns"]["items"], matrix["cells"]
+    problems = []
+    if len(names) != 34 or len(expected) != 34:
+        problems.append(f"expected 34 distinct formats in matrix, got {len(expected)} in {len(names)} entries")
+    for label, items in (("rows", rows), ("columns", columns), ("cells", cells)):
+        if len(items) != len(expected) or set(items) != expected:
+            problems.append(f"{label}: {len(items)} entries, missing {sorted(expected - set(items))}, "
+                            f"unexpected {sorted(set(items) - expected)}")
+    groups = [["General data", 3], ["Records", 2], ["Markup", 6], ["SQL dumps", 2],
+              ["Requirements", 5], ["Deployment", 10], ["CritX Foundation", 6]]
+    markup = ["commonmark", "asciidoc", "rst", "html", "xhtml", "xml"]
+    requirements = ["reqif", "rst-needs", "needs-json", "sysml", "sysml-json"]
+    if (rows != columns or rows[5:11] != markup or rows[13:18] != requirements
+            or any(matrix[axis].get("groups") != groups for axis in ("rows", "columns"))):
+        problems.append("expected plain RST in Markup and five requirements profiles on both axes")
+    foundation = ["inventory", "packet", "binder", "plan", "add-bundle", "record"]
+    if rows[28:] != foundation:
+        problems.append("expected six Foundation profiles after Deployment")
+    routes = {(r["from"], r["to"]): "C" for r in capabilities.get("chains", [])}
+    for r in capabilities.get("conversions", []):
+        if r["from"] != r["to"]:
+            routes[r["from"], r["to"]] = "D"
+        elif r["mode"] == "same-profile":
+            routes[r["from"], r["to"]] = "N"
+    for name, row in cells.items():
+        if not isinstance(row, str) or len(row) != len(columns) or set(row) - matrix["symbols"].keys():
+            problems.append(f"{name}: expected {len(columns)} declared cell symbols")
+        elif routes and row != "".join(routes.get((name, target), "-") for target in columns):
+            problems.append(f"{name}: matrix row differs from the checked routes")
+        elif name in requirements and "-" in row[13:18]:
+            problems.append(f"{name}: incomplete requirements routes")
+    record("format matrix matches capabilities", not problems,
+           "; ".join(problems) or f"{len(rows)} sources and {len(columns)} targets")
+
+
+def check_operations(index, capabilities, record):
+    expected = agent_index.operations(capabilities)
+    actual = index.get("operations", [])
+    by_id = {op["id"]: op for op in actual}
+    wanted = {op["id"]: op for op in expected}
+    changed = sorted(key for key in by_id.keys() | wanted.keys() if by_id.get(key) != wanted.get(key))
+    record("agent operations match capabilities", not changed and len(by_id) == len(actual) == len(expected),
+           f"{len(actual)} operations, differences {changed}")
+    tools = [tool["name"] for tool in index.get("mcp", {}).get("tools", [])]
+    required = {op["mcp"] for op in capabilities["operations"] if op.get("mcp")}
+    record("agent MCP tools match capabilities", len(tools) == len(required) and set(tools) == required,
+           f"{len(tools)} tools, missing {sorted(required - set(tools))}, unexpected {sorted(set(tools) - required)}")
 
 
 PROJECTS = {
@@ -227,7 +316,7 @@ def figure_mismatches(page, model, identity):
 def check_figures(root, record):
     paths = {case: (f"examples/documentation/showcase/{case}.json" if case in ("document-engine", "deployment-review")
                     else f"examples/{case}/showcase.json") for cases in PROJECTS.values() for case in cases}
-    paths.update(case="assurance-case.json", book="docs/data/diagram-data.json")
+    paths.update(case="assurance-case.json", book="docs/data/diagram-data.json", matrix=MATRIX)
     inventory = json.loads((root / "SOURCE.json").read_bytes())["files"]
     models = {}
     with tarfile.open(root / "source.tar.gz", "r|gz") as archive:
@@ -240,6 +329,7 @@ def check_figures(root, record):
                 if hashlib.sha256(raw).hexdigest() != pin["sha256"]:
                     raise ValueError(f"{member.name}: retained model differs from its binding")
                 models[member.name] = json.loads(raw)
+    record("retained format matrix", models[MATRIX] == json.loads((documentation.ROOT / MATRIX).read_bytes()), MATRIX)
     qualification = (root / "guide/qualification/index.html").read_text(encoding="utf-8")
     expected = {node["id"] for node in models[paths["case"]]["nodes"]}
     rendered = set()
@@ -265,7 +355,7 @@ def check_figures(root, record):
         record(f"measured figures on {slug}", not problems, "; ".join(problems) or f"{len(cases)} verified")
 
 
-def check(root):
+def check(root, capabilities=None):
     root = Path(root)
     findings, failures = [], []
 
@@ -274,18 +364,32 @@ def check(root):
         if not ok:
             failures.append(f"{requirement}: {detail}")
 
+    if capabilities is None:
+        binary = documentation.guide_binary(None, os.environ)
+        capabilities = agent_index.capabilities_of(binary)
+    try:
+        check_matrix(json.loads((documentation.ROOT / MATRIX).read_bytes()), capabilities, record)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        record("format matrix matches capabilities", False, str(error)[:200])
+
     mentions = []
-    for page in sorted((root / "guide" if (root / "guide").is_dir() else root).rglob("*.html"), key=lambda p: p.parts):
+    documents = {}
+    pages = set((root / "guide").rglob("*.html"))
+    if (root / "index.html").is_file():
+        pages.add(root / "index.html")
+    for page in sorted(pages, key=lambda p: p.parts):
         document = parse(page)
+        documents[page.relative_to(root).as_posix()] = document
         text = " ".join(document.text)
         for label, pattern in FORBIDDEN:
             if pattern.search(text):
                 mentions.append(f"{page.relative_to(root).as_posix()}: {label}")
         for target in document.missing_targets:
             record("complete guide", False, f"{page.relative_to(root).as_posix()}: supply {target}")
+    check_links(root, documents, record)
     home = "guide/index.html"
     index_page = root / home
-    index_links = parse(index_page) if index_page.is_file() else Links()
+    index_links = documents.get(home, Links())
     navigation = [resolve(home, href) for href in index_links.navigation]
     agent_navigation = {resolve(home, href) for href in index_links.agent_navigation}
     record("guide entry", index_page.is_file(), home)
@@ -322,8 +426,8 @@ def check(root):
         return report(root, findings, failures)
     entry_text = entry.read_text(encoding="utf-8", errors="replace")
     record("agent entry", AGENT_BADGE in entry_text, AGENT_ENTRY + ("" if AGENT_BADGE in entry_text else " lacks the agent-track badge"))
-    targets = {resolve(AGENT_ENTRY, href) for href in parse(entry).hrefs} - {None}
-    present = {target for target in targets if (root / target).is_file()}
+    targets = {resolve(AGENT_ENTRY, href) for href in documents[AGENT_ENTRY].hrefs} - {None}
+    present = {target for target in targets if not target.startswith("../") and (root / target).is_file()}
     record("agent entry links MCP", MCP_PAGE in present, MCP_PAGE)
     for skill in SKILLS:
         linked = sorted(target for target in present if re.search(rf"(^|/){re.escape(skill)}/SKILL\.md(\.txt)?$", target))
@@ -353,7 +457,7 @@ def check(root):
             issues = []
             descriptions = set()
             for route in ["index.html", *routes]:
-                meta = parse(root / route).meta if (root / route).is_file() else {}
+                meta = documents[route].meta if route in documents else {}
                 description = meta.get("description", "").strip()
                 if not (description and description not in descriptions and not description.endswith((":", "…"))
                         and meta.get("twitter:description") == description and meta.get("twitter:title") == meta.get("og:title")
@@ -372,6 +476,7 @@ def check(root):
                    all(index.get(key) for key in ("operations", "skills", "schemas")) and bool(index.get("mcp", {}).get("tools")),
                    ", ".join(f"{key} {len(index.get(key, []))}" for key in ("operations", "skills", "schemas"))
                    + f", tools {len(index.get('mcp', {}).get('tools', []))}")
+            check_operations(index, capabilities, record)
             expected = sorted((name, f"skills/{name}/SKILL.md") for name in SKILLS)
             packaged = sorted((skill["name"], skill["path"]) for skill in index.get("skills", []))
             record("agent index lists portable skills", packaged == expected, str(packaged))
@@ -400,10 +505,17 @@ def report(root, findings, failures):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("output", type=Path, help="a built documentation output holding guide/")
+    parser.add_argument("output", nargs="?", type=Path, default=documentation.DEFAULT_GUIDE_OUTPUT,
+                        help="built documentation containing guide/ (default: target/guide)")
+    parser.add_argument("--regen", type=Path, help="executable for capabilities, otherwise REGEN_BIN or the workspace build")
     parser.add_argument("--report", type=Path, help="also write the full JSON record to this NEW path")
     arguments = parser.parse_args()
-    result = check(arguments.output)
+    try:
+        binary = documentation.guide_binary(arguments.regen, os.environ)
+        capabilities = agent_index.capabilities_of(binary)
+        result = check(arguments.output, capabilities)
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+        sys.exit(f"guide page check failed: {error}")
     if arguments.report:
         with arguments.report.open("x", encoding="utf-8") as stream:
             json.dump(result, stream, indent=2)

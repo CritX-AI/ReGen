@@ -987,7 +987,7 @@ pub fn data_json(
         DataFormat::Yaml => regen_formats::yaml::Document::parse_with_cancel(bytes, limits, cancel)
             .and_then(|document| document.to_json_checked(limits, cancel))
             .map_err(named),
-        #[allow(unreachable_patterns)]
+        #[cfg(not(all(feature = "yaml", feature = "toml")))]
         _ => Err(Error::new(
             regen_core::contracts::Disposition::Unsupported,
             "format_feature",

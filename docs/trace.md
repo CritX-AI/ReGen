@@ -3,7 +3,9 @@
 
 A [trace](glossary.md#trace) answers two different questions. Which requirement explains a value, and which source bytes supplied it?
 
-In the [deployment report](deployment.md#from-requirements-to-a-routing-check), start with `Environment=PUBLIC_REGION=eu-west` in the Quadlet. Find that value under **Podman Quadlet** in the requirement trace. The same row identifies `regions[0]` in the design and `REQ-DEP-4` in the original table. Check the Pod and NixOS entries before accepting a region change.
+In the [verification-cell review](deployment.md#from-compose-to-multi-target-review), open **Explore** and search for `cert-gate.ports`. Follow `services.cert-gate.ports[0]` to `PublishPort=8443:8443/tcp` in Quadlet, into the CSV service table, or through Terraform HCL to **Rebuilt Compose**. The target audit links these values to the `REQ-REL-2` report row; select a report range to inspect its UTF-8 byte offsets.
+
+`regen-mcp` and `cert-gate` each carry a `256M` memory limit. Search by service name to distinguish their source ranges, then follow each value to the budget check in `REQ-REL-5`. The refusal branch locates `cert-gate`'s mutable `:latest` tag in a separate input.
 
 For a byte-level trace, start with the title in the routing example:
 
@@ -17,7 +19,7 @@ For a byte-level trace, start with the title in the routing example:
 
 **Rule use** shows how often each rule ran and counts units at both ends of the listed links. Open a rule for its condition and site, or expand folded rules to find unused ones. **Step coverage** compares counts; **Text view** lists the drawing in reading order.
 
-For the deployment branch, follow `service.port` through TOML to **Rebuilt JSON**. Choose [Prepare Pod](#doc-showcase-1~level-prepare-pod) and compare `--port=8443` in the NixOS `cmd` list and Quadlet `Exec` line. The [deployment review](deployment.md#from-requirements-to-a-routing-check) starts with `REQ-DEP-2` instead and checks actual target fields against its acceptance value.
+For the deployment branch, follow `service.port` through TOML to **Rebuilt JSON**. Choose [Prepare Pod](#doc-showcase-1~level-prepare-pod) and compare `--port=8443` in the NixOS `cmd` list and Quadlet `Exec` line.
 
 The example’s shared schema record identifies the [frozen profile catalog](../crates/regen-core/contracts/profiles-v1.json) by path and SHA-256 digest.
 

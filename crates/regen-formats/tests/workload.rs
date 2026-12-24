@@ -187,6 +187,30 @@ fn refuses_duplicates_before_interpretation_without_showing_submitted_keys() -> 
 }
 
 #[test]
+fn sensitive_words_are_screened_at_every_literal_boundary() -> Result<()> {
+    let pod = POD.replace("PINNED", IMAGE);
+    for value in ["pass.txt", "a.KEY", "a.Pem-demo", "demo_Cert.bin"] {
+        refusal(
+            parse("pod", pod.replace("wide", value).as_bytes()),
+            "sensitive_name",
+        )?;
+    }
+    for value in [
+        "--view=pass",
+        "--view=key.txt",
+        "--view=pem-demo",
+        "--view=cert",
+    ] {
+        refusal(
+            parse("pod", pod.replace("--view=brief", value).as_bytes()),
+            "sensitive_name",
+        )?;
+    }
+    parse("pod", pod.replace("wide", "compass.monkey").as_bytes())?;
+    Ok(())
+}
+
+#[test]
 fn refuses_noncanonical_unknown_fixed_and_sensitive_fields() -> Result<()> {
     let pod = POD.replace("PINNED", IMAGE);
     let nixos = NIXOS.replace("PINNED", IMAGE);

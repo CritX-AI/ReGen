@@ -19,9 +19,9 @@ Keep `input.json` and `out/result.toml` for the examples below. A ReGen round tr
 
 ## Supported conversions
 
-Find the source row and target column. Hover over a cell, tap it or move to it with the arrow keys to see the required features and any intermediate formats. The **Deployment** group has its own operation: **Workload review** compares public launch fields without activating anything.
+Find the source row and target column across the 34 format profiles in the matrix. Hover over a cell, tap it, or move to it with the arrow keys to inspect the required features and any intermediate `--via` formats. Check the inverse listed by `regen capabilities` before selecting a round trip.
 
-For [Mermaid and PlantUML](diagrams.md#support-matrix), use `regen diagram`. For Markdown headers, see [front matter](#markdown-with-front-matter).
+For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use `regen diagram`. Markdown headers (`yaml-frontmatter` and `toml-frontmatter`) stay separate from the 34-profile grid; see [front matter](#markdown-with-front-matter).
 
 ```regen-include
 format-matrix
@@ -30,11 +30,27 @@ format-matrix
 Check which routes your build offers with `regen capabilities --select conversions --select chains`. Choose the command for the cell:
 
 - Direct: `regen convert --from SOURCE --to TARGET --input FILE --output DIR`.
-- Chain: add `--via auto` or the [listed intermediates](#convert-through-an-intermediate-format).
+- Chain: add `--via auto` or the [listed intermediates](#convert-through-an-intermediate-format), such as `--from compose --via k8s --to nixos`.
 - Normalize: `regen normalize --format FORMAT --input FILE --output DIR`. HTML has no normalizer.
-- Workload review: `regen workload --from SOURCE --to TARGET --input FILE --public-data --ack-projection-only --json`. Use the 2.2 `workload` feature and only inputs you have classified as public. The [deployment example](deployment.md) explains the acknowledgements.
+- Disposition and rollout audit: `regen workload` adds a four-tier disposition ledger (`critx.workload-review/2`) and static `--rollout` wave analysis across the ten deployment profiles; see the [deployment guide](deployment.md).
 
 A listed route can still refuse values the target cannot represent. See the [format profiles](agents/formats.md) for exact rules.
+
+### Exchange Foundation records
+
+Use `regen convert --from inventory --to csv --input inventory.json --output rows` to review file bindings in a table, or chain `--via auto` to `html`, `xhtml`, `xml`, `asciidoc`, and `rst`. Convert back from CSV, JSON Lines, or markup tables to write sorted wire entries. Project any deployment stack to `inventory`, `packet`, or `record`, and project `plan` criteria to `rst-needs` or `--via auto` to `reqif`, `needs-json`, `sysml`, `sysml-json`, `csv`, and `jsonl`. A [Foundation profile](formats.md#critx-foundation) checks the selected record before conversion.
+
+### Edit and restore a file
+
+Change a value while keeping the surrounding spelling and comments. Save the original under a different name when you reverse the edit.
+
+```sh
+regen edit --format json --input input.json --output edited --set '/name="Public"' --pii /name --openings private.json --hide-original-digest
+regen edit verify --trace edited/edit-trace.json --edited edited/input.json --original input.json
+regen edit reverse --input edited/input.json --trace edited/edit-trace.json --openings private.json --output restored
+```
+
+Use a document with an existing `name` field. Keep the private file separate. Public verification counts withheld hunks and checks untouched spans against the supplied files. Use `--redact /name` to insert a commitment marker, or [redact an existing trace](agents/cli.md#surgical-edits) before sharing it. Check the product separately for sensitive values outside the selected spans.
 
 ### Markdown with front matter
 
@@ -42,19 +58,22 @@ Choose `yaml-frontmatter` for metadata between `---` lines or `toml-frontmatter`
 
 ```sh
 regen normalize --format yaml-frontmatter --input post.md --output tidy
+regen convert --from yaml-frontmatter --to toml-frontmatter --input post.md --output toml-post
+regen convert --from yaml-frontmatter --to json --input post.md --output json-post
 regen source-index --format yaml-frontmatter < post.md
 ```
 
-`normalize` checks the metadata and rewrites both header and body. `source-index` reports original byte ranges for delimiters, metadata and Markdown elements. Both profiles ship by default. Neither converts to other formats. See [framing and encodings](agents/formats.md#yaml-and-toml-frontmatter).
+`normalize` checks the metadata and rewrites both header and body. Converting between YAML and TOML front matter transforms the header mapping under YAML and TOML value rules while preserving the CommonMark body byte for byte; converting to or from JSON exchanges `{"frontmatter": ..., "body": "..."}` and chains via JSON to YAML, TOML, and XML. `source-index` reports original byte ranges for delimiters, metadata, and Markdown elements. See [framing and encodings](agents/formats.md#yaml-and-toml-frontmatter).
 
 ### Features and named conversions
 
-The default CLI includes the document conversions in the matrix. The six deployment directions need `--features workload`. For a smaller build, select the [CLI features](agents/features.md#the-regen-executable) for the entire route. For example, `sysml-json` includes textual SysML support, but `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
+The default CLI includes all 34 matrix profiles plus the two front-matter profiles (`yaml-frontmatter` and `toml-frontmatter`). For a smaller build starting from `--no-default-features`, select the [CLI features](agents/features.md#the-regen-executable) for the entire route (including `--features workload` for deployment profiles). For example, `sysml-json` includes textual SysML support, while `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
 
 Some pairs have several modes. Add `--conversion MODE` to select one:
 
-- SQL dumps and JSON use typed data by default. For plain rows, use `sql-to-json-rows` or `json-rows-to-sql` with `--mapping tables.toml` on the way back. A dump converted to TOML supplies the mapping.
-- With `reqif` and `rst`, `--from reqif --to toml --conversion reqif-to-needs-config` writes the Sphinx-Needs configuration. Check the [requirements resources](agents/formats.md#resources) for configurations, mappings and loss selections.
+- SQL dumps exchange `regen.db.typed-dump/1` bidirectionally with both JSON (`sql-to-json-typed` / `json-typed-to-sql`, the default) and TOML (`sql-to-toml-typed` / `toml-to-sql-typed`). By default, SQL dump to TOML uses `sql-to-toml-mapping` for the plain-rows table mapping; pass `--conversion sql-to-toml-typed` (or `regen roundtrip --from sql-pg --via toml`) for lossless typed TOML round trips.
+- CSV exchanges flat uniform arrays of string-valued objects directly with JSON Lines and JSON (`csv-to-json-checked` / `json-to-csv-checked`), single-table HTML fragments (`csv-to-html-checked` / `html-to-csv-checked`), Compose service tables (`compose-to-csv-checked` / `csv-to-compose-checked`), and Sphinx-Needs requirement tables (`rst-needs-to-csv-checked` / `csv-to-rst-needs-checked`).
+- With ReqIF and Sphinx-Needs, `--from reqif --to toml --conversion reqif-to-needs-config` writes the Sphinx-Needs configuration, while `--via json` exchanges the requirements view bidirectionally between ReqIF and TOML. Check the [requirements resources](agents/formats.md#resources) for configurations, mappings, and loss selections.
 - With `reqif`, `rst` or `sysml`, JSON to JSON also supports `json-records-to-requirements`, `json-table-to-requirements` and `requirements-to-json-records`. These are named conversions, not normalization. For CSV or JSON Lines to JSON, `csv-table-to-requirements` or `jsonl-table-to-requirements` selects the requirements mapping instead of the ordinary array.
 
 ## Convert through an intermediate format
@@ -103,7 +122,7 @@ The second step reads the first step’s output. Inspect [the trace](trace.md#fi
 
 ### Convert markup through XHTML
 
-The default build includes `html-convert` and `xhtml`, so you can convert a Markdown note to an XML document directly. Save this as `note.md`:
+The default build includes `markdown` (`commonmark` and `asciidoc`), `html-convert`, and `xhtml`, so CommonMark and AsciiDoc convert directly to one another, exchange body fragments with HTML, and chain through XHTML and XML. Save this as `note.md`:
 
 ```markdown
 # Clock
@@ -112,6 +131,7 @@ Read *time*.
 ```
 
 ```sh
+regen convert --from commonmark --to asciidoc --input note.md --output adoc
 regen convert --from commonmark --via html,xhtml --to xml --input note.md --output page
 regen convert --from xml --via auto --to commonmark --input page/result.xml --output restored
 ```

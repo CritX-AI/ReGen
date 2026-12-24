@@ -818,9 +818,9 @@ enum NativeStatus {
     Observed(Verdict),
     Failed(Error),
 }
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "one native observation; the arguments are its independent inputs"
+    reason = "J-INTERFACE: one native observation; the arguments are its independent inputs"
 )]
 fn observe_native(
     case: &Case,

@@ -7,14 +7,13 @@ The default executable includes every supported format, graph viewing and PNG ex
 
 ## Named builds
 
-Start with `cargo install --locked regen-cli` to install `regen`, or `cargo build --locked --release -p regen-cli` to build from a checkout. Both commands accept the flags below. The counts include `regen-cli` and each distinct package reached through normal dependencies in the ReGen 2.1.1 lockfile on Linux x86_64. The default `site` feature already selects `regen-build/executable`, so enabling the adapter commands adds no packages.
+Start with `cargo install --locked regen-cli` to install `regen`, or `cargo build --locked --release -p regen-cli` to build from a checkout. Both commands accept the flags below. The counts include `regen-cli` and each distinct package reached through normal dependencies in the ReGen 2.2 lockfile on Linux x86_64. The default `site` feature already selects `regen-build/executable`, so enabling the adapter commands adds no packages.
 
 | Build | Flags | Commands | Packages |
 | --- | --- | --- | --- |
-| Default | None | Format conversion, measurement, imports, graphs, diagrams, sites, reports, documentation, preview and MCP | 221 |
+| Default | None | Format conversion, workload review, measurement, imports, graphs, diagrams, sites, reports, documentation, preview and MCP | 221 |
 | With executable adapters | `--features executable` | Default commands plus executable adapters | 221 |
-| Workload review | `--features workload` | Default commands plus deployment and orchestration review | 221 |
-| Full | `--all-features` | Every CLI command, including executable adapters and workload review | 221 |
+| Full | `--all-features` | Every CLI command, including executable adapters | 221 |
 | Minimal | `--no-default-features` | JSON operations and expert commands | 32 |
 | Conversion only | `--no-default-features --features yaml,toml,jsonl` | JSON, YAML and TOML conversions, JSON Lines and declared inverses | 57 |
 | Documentation tools | `--no-default-features --features documentation` | Guide assembly, site and report rendering, preview, diagrams and TOML | 140 |
@@ -195,12 +194,12 @@ Follow the diagram from a CLI feature to the features it selects. The tables bel
     {
       "id": "optional",
       "title": "CLI and library features",
-      "description": "The executable adapter commands and the offline workload preview require separate feature selections.",
+      "description": "Only executable adapter commands sit outside the default build; workload ships in default and can be selected individually with --no-default-features.",
       "layout": {"kind":"architecture","direction":"down"},
       "size": "fit",
       "nodes": [
         {"id":"executable","label":"executable","technical":"regen-cli","description":"Enable this CLI feature for executable-build, executable-identity, executable-assure and catalog."},
-        {"id":"workload","label":"workload","technical":"regen-cli","description":"Enable the offline workload reader, startup planner and observation checker."},
+        {"id":"workload","label":"workload","technical":"regen-cli default","description":"Included in default; enable explicitly when building with --no-default-features for offline workload projection, stack review, and rollout planning."},
         {"id":"graph","label":"graph","technical":"regen graph","child":"rendering","description":"Selects regen-render's graph feature."},
         {"id":"requirements","label":"reqif, rst, sysml, sysml-json","technical":"requirements formats","child":"requirements","description":"Each CLI feature selects the regen-formats feature of the same name."},
         {"id":"site","label":"site","technical":"regen-cli default","child":"rendering","description":"Runs the image helper without enabling the CLI's executable feature."},
@@ -221,8 +220,9 @@ Follow the diagram from a CLI feature to the features it selects. The tables bel
 
 | Feature | Selects | Adds |
 | --- | --- | --- |
-| `default` | `site`, `scss`, `watch-http`, `documentation`, `yaml`, `toml`, `jsonl`, `mcp`, `imports`, `evidence-zip`, `csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json`, `graph`, `diagram`, `diagram-png`, `highlight`, `fonts` | The product build |
+| `default` | `site`, `scss`, `watch-http`, `documentation`, `yaml`, `toml`, `jsonl`, `mcp`, `imports`, `evidence-zip`, `csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json`, `graph`, `diagram`, `diagram-png`, `highlight`, `fonts`, `workload` | The product build |
 | `imports` | `ctrlc`, `markdown`, `toml`, `yaml`, `jsonl`, `regen-formats/requirement-set` and `regen-formats/report-map` | `requirement-set`, `map` |
+| `foundation` | `regen-formats/foundation` | Six CritX Foundation profiles, enabled by default |
 | `jsonl` | `regen-formats/jsonl` | JSON Lines to and from a JSON array |
 | `yaml` | `regen-formats/yaml`, `regen-render/yaml` with `site` | JSON to and from YAML; with `toml`, YAML to and from TOML; YAML site data |
 | `toml` | `regen-formats/toml`, `regen-render/toml` with `site` | JSON to and from TOML; with `yaml`, TOML to and from YAML; TOML site data and include data |
@@ -234,7 +234,7 @@ Follow the diagram from a CLI feature to the features it selects. The tables bel
 | `xml` | `regen-formats/xml` | XML 1.0 and its checked JSON tree |
 | `xhtml` | `xml`, `regen-formats/xhtml` | XML with an XHTML root and named entities |
 | `reqif` | `regen-formats/reqif` | The `reqif` format |
-| `rst` | `regen-formats/rst` | The `rst`, `rst-needs` and `needs-json` formats |
+| `rst` | `regen-formats/rst` | Markup `rst` and requirements `rst-needs` and `needs-json`. Add `markdown` or `html-convert` for markup conversions. |
 | `sysml-json` | `sysml`, `regen-formats/sysml-json` | SysML API element arrays and textual requirements |
 | `sysml` | `regen-formats/sysml` | The `sysml` format |
 | `site` | `regen-render` with `site`, `regen-build/executable`, `regen-state/browser-host` | `render`, `site`, `run`, `site-descriptor`, `site-build` |
@@ -246,10 +246,10 @@ Follow the diagram from a CLI feature to the features it selects. The tables bel
 | `watch-http` | `watch`, `regen-dev/http`, `regen-dev/inspection`, `tokio` | `watch --http`, `preview`, `inspect` |
 | `highlight` | `regen-render/highlight` | Syntax classes for fenced code and the shared token stylesheet |
 | `fonts` | `regen-render/fonts` | The Terminess subset and its `@font-face` rules |
-| `documentation` | `site`, `diagram`, `toml`, `highlight`, `fonts`, `watch-http`, `regen-render/exploration`, `regen-render/terms`, `regen-render/review`, `regen-formats/requirement-set`, `regen-formats/workload`, `regen-dev/editor`, `pulldown-cmark`, `toml` | `docs-dev`, `documentation`, including recording the guide’s requirements and deployment review. The `workload` command still needs its own CLI feature. |
+| `documentation` | `site`, `diagram`, `toml`, `highlight`, `fonts`, `watch-http`, `regen-render/exploration`, `regen-render/terms`, `regen-render/review`, `regen-formats/requirement-set`, `regen-formats/workload`, `regen-dev/editor`, `pulldown-cmark`, `toml` | `docs-dev`, `documentation`, including recording the guide’s requirements and deployment review. |
 | `executable` | `regen-build/executable` | `executable-build`, `executable-identity`, `executable-assure`, `catalog` |
-| `workload` | `regen-formats/workload` | `workload` for public launch, stack and startup plan review |
-| `mcp` | Nothing | `regen mcp`: ten tools, in the default build |
+| `workload` | `regen-formats/workload` | `regen workload` and, with `mcp`, `regen_workload` for 5-format deployment projection, stack obligations, and manifest or plan rollout review (included in `default`) |
+| `mcp` | Nothing | `regen mcp` lists twelve tools, including `regen_workload` in the default build (`--no-default-features --features mcp` returns `workload_unavailable`) |
 | `evidence-zip` | `regen-core/evidence-zip` | Write complete run records with `--evidence complete` and inspect or unpack them with `regen evidence`. Without this feature, `Recording::parse("complete")` refuses with `evidence_zip_unavailable` |
 
 ## Library features
@@ -264,6 +264,7 @@ Select features on the crate your application calls. A library may ship without 
 | --- | --- | --- | --- |
 | `default` | Nothing | No additional features | Implemented |
 | `json` | Nothing | Strict JSON, the provider, `rules`, `model`, `measure` | Implemented |
+| `foundation` | `json` | Closed Foundation 0.3.0 records and file projections | Implemented |
 | `jsonl` | `json` | JSON Lines | Implemented |
 | `yaml` | `json`, the vendored `granit-parser` and `serde-saphyr` | YAML 1.2 core, string keys | Implemented |
 | `toml` | `json`, `toml`, `toml_edit`, `toml_parser` | TOML 1.1 | Implemented |
@@ -276,12 +277,12 @@ Select features on the crate your application calls. A library may ship without 
 | `xhtml` | `xml` | XHTML root check and built-in named character entities | Implemented |
 | `requirements` | `json` | The shared requirements view | Implemented |
 | `reqif` | `requirements`, `flate2`, `zip` | ReqIF 1.2 documents and packed `.reqifz` exchanges | Implemented |
-| `rst` | `requirements`, `toml` | reStructuredText, with Sphinx-Needs directives, and `needs.json` | Implemented |
+| `rst` | `requirements`, `toml` | Plain reStructuredText, Sphinx-Needs directives and `needs.json` | Implemented |
 | `sysml-json` | `sysml` | Systems Modeling API element arrays | Implemented |
 | `sysml` | `requirements` | SysML v2 textual notation | Implemented |
 | `requirement-set` | `requirements`, `markdown` | Specification imports | Implemented |
 | `report-map` | `toml`, `yaml`, `jsonl` | Tool report mappings | Implemented |
-| `workload` | `json`, `regex` | Public launch projection, stack obligations and startup waves | Preview |
+| `workload` | `json`, `yaml`, `regex` | Offline deployment projection (`compose`, `k8s`, `pod`, `nixos`, `quadlet`), stack obligations, and startup rollout review | Implemented |
 
 `Profile::available()` in [`lib.rs`](../../crates/regen-formats/src/lib.rs) answers for each profile; with its feature each requirements profile is available. `regen-cli` passes the features through as `reqif`, `rst`, `sysml` and `sysml-json`, all included in the default build. What each reads and writes: [Requirements formats](formats.md#requirements-formats).
 

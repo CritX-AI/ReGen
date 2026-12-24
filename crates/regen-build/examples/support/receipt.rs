@@ -5,9 +5,9 @@ use regen_build::{self as build, AcceptedArtifact, verification::*};
 use regen_core::{contracts::*, *};
 use serde_json::Value;
 use std::{cell::Cell, collections::BTreeMap};
-#[allow(
+#[expect(
     dead_code,
-    reason = "shared test support; the receipt fixture uses its setup, not its runners"
+    reason = "J-TEST: shared test support; the receipt fixture uses its setup, not its runners"
 )]
 #[path = "../../tests/support/assurance.rs"]
 mod fixture;

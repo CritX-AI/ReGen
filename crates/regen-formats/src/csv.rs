@@ -259,6 +259,18 @@ impl<'a> Table<'a> {
     }
 }
 impl Document<'_> {
+    /// Borrow the decoded header names and data rows in document order.
+    pub(crate) fn rows_with_header(&self) -> Result<(Vec<&str>, Vec<Vec<&str>>)> {
+        let table = self.whole()?;
+        let header = table.header.iter().map(|f| f.text.as_ref()).collect();
+        let rows = table
+            .rows
+            .iter()
+            .map(|row| row.iter().map(|f| f.text.as_ref()).collect())
+            .collect();
+        Ok((header, rows))
+    }
+
     /// Borrow the header and decoded cells; all spans remain in the supplied CSV.
     #[cfg(feature = "requirements")]
     pub(crate) fn table(&self) -> Result<json::Node<'_>> {
@@ -349,6 +361,73 @@ impl Document<'_> {
         jsonl::collect(Profile::Csv, target, self.source, final_lf, limits, cancel)
     }
 }
+pub(crate) fn encode_table<H: AsRef<str>, C: AsRef<str>>(
+    header: &[H],
+    rows: &[Vec<C>],
+    final_lf: bool,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    if header.is_empty() {
+        return Err(invalid("csv_header", "supply a header record", 0));
+    }
+    if header.len() > MAX_FIELDS {
+        return Err(source::exceeded(
+            "fields_per_record",
+            "CSV exceeds 4096 fields per record",
+            header.len() as u64,
+            MAX_FIELDS as u64,
+            regen_core::Quantity::Fields,
+        ));
+    }
+    let mut budget = Budget::new(limits, cancel, 0)?;
+    let mut seen = BTreeSet::new();
+    for (col, name) in header.iter().enumerate() {
+        let text = name.as_ref();
+        if text.is_empty() {
+            return Err(Error::invalid(
+                "csv_empty_name",
+                format!("empty header at column {}; supply a name", col + 1),
+            ));
+        }
+        stream::csv_text(text, 0)?;
+        budget.charge(128)?;
+        if !seen.insert(text) {
+            return Err(invalid(
+                "csv_duplicate_name",
+                "use distinct column names",
+                0,
+            ));
+        }
+    }
+    let maximum = limits.output_bytes;
+    let mut out = Vec::new();
+    for (col, name) in header.iter().enumerate() {
+        stream::write_field(&mut out, name.as_ref(), col, maximum)?;
+    }
+    for row in rows {
+        check_cancel(cancel)?;
+        if row.len() != header.len() {
+            return Err(invalid(
+                "csv_width",
+                "use the header field count for every record",
+                0,
+            ));
+        }
+        source::append(&mut out, b"\n", maximum)?;
+        for (col, cell) in row.iter().enumerate() {
+            let text = cell.as_ref();
+            stream::csv_text(text, 0)?;
+            stream::write_field(&mut out, text, col, maximum)?;
+        }
+    }
+    if final_lf {
+        source::append(&mut out, b"\n", maximum)?;
+    }
+    budget.charge_named(out.capacity(), "CSV encoded table output")?;
+    Ok(out)
+}
+
 pub(super) fn equal(
     left: &[u8],
     right: &[u8],
@@ -524,6 +603,124 @@ pub fn from_jsonl(
         limits,
         cancel,
     )
+}
+
+/// Write a uniform JSON array of flat string-valued objects as a CSV table.
+///
+/// # Errors
+/// Refuses malformed JSON, a non-array root, an empty array, non-object elements, incompatible column
+/// names or non-string values, cancellation or an exceeded limit.
+pub fn from_json(
+    bytes: &[u8],
+    final_lf: bool,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    let doc = json::Document::parse_with_cancel(bytes, limits, cancel)?;
+    let mut budget = Budget::new(
+        limits,
+        cancel,
+        (bytes.len() as u64).saturating_add(doc.storage_bytes()),
+    )?;
+    let root = doc.root();
+    let json::Kind::Array(items) = &root.kind else {
+        return Err(unsupported(
+            "csv_array",
+            "use a JSON array of objects",
+            root.span.start,
+        ));
+    };
+    let Some(first) = items.first() else {
+        return Err(unsupported(
+            "csv_no_records",
+            "supply an object to define the header",
+            root.span.start,
+        ));
+    };
+    let json::Kind::Object(header) = &first.kind else {
+        return Err(unsupported(
+            "csv_object",
+            "use an object for every record",
+            first.span.start,
+        ));
+    };
+    if header.is_empty() {
+        return Err(unsupported(
+            "csv_no_columns",
+            "supply at least one named string member",
+            first.span.start,
+        ));
+    }
+    if header.len() > MAX_FIELDS {
+        return Err(source::Refusal {
+            limit: "fields_per_record",
+            what: "CSV exceeds 4096 fields per record",
+            observed: header.len() as u64,
+            allowed: source::MAX_FIELDS_PER_RECORD,
+            quantity: regen_core::Quantity::Fields,
+            exact: true,
+        }
+        .record()
+        .at(first.span.start));
+    }
+    let per_record: usize = header.iter().map(|m| m.key.len()).sum();
+    charge_names(&mut budget, per_record, items.len())?;
+    let maximum = limits
+        .output_bytes
+        .min(limits.memory_bytes.saturating_sub(budget.charged()));
+    let mut out = Vec::new();
+    for (col, member) in header.iter().enumerate() {
+        if member.key.is_empty() {
+            return Err(unsupported(
+                "csv_empty_name",
+                "name every column",
+                member.key_span.start,
+            ));
+        }
+        stream::csv_text(&member.key, member.key_span.start)?;
+        stream::write_field(&mut out, &member.key, col, maximum)?;
+    }
+    for item in items {
+        check_cancel(cancel)?;
+        let json::Kind::Object(members) = &item.kind else {
+            return Err(unsupported(
+                "csv_object",
+                "use an object for every record",
+                item.span.start,
+            ));
+        };
+        source::append(&mut out, b"\n", maximum)?;
+        for (col, m) in members.iter().enumerate() {
+            if header.get(col).is_none_or(|h| h.key != m.key) {
+                return Err(unsupported(
+                    "csv_columns",
+                    "use the first object's member names in order",
+                    m.key_span.start,
+                ));
+            }
+            let json::Kind::String(text) = &m.value.kind else {
+                return Err(unsupported(
+                    "csv_string",
+                    "use a string value in every column",
+                    m.value.span.start,
+                ));
+            };
+            stream::csv_text(text, m.value.span.start)?;
+            stream::write_field(&mut out, text, col, maximum)?;
+        }
+        if members.len() < header.len() {
+            return Err(unsupported(
+                "csv_columns",
+                "include every member of the first object",
+                item.span.end.saturating_sub(1),
+            ));
+        }
+    }
+    if final_lf {
+        source::append(&mut out, b"\n", maximum)?;
+    }
+    budget.charge_named(out.capacity(), "retained row output")?;
+    Ok(out)
 }
 
 #[cfg(test)]

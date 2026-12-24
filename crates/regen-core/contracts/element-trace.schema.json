@@ -6,6 +6,24 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "title", "summary", "layers", "steps", "listing"],
+  "if": {"properties": {"format": {"const": "regen.element-trace/2"}}},
+  "then": {
+    "properties": {
+      "steps": {
+        "items": {
+          "properties": {
+            "evidence": {
+              "items": {
+                "properties": {
+                  "role": {"not": {"enum": ["dispositions", "provenance"]}}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "properties": {
     "format": {"enum": ["regen.element-trace/1", "regen.element-trace/2"], "description": "/2 is what 2.1 delivers: steps name no evidence of the format records the links were read from, which a kept run record holds instead."},
     "title": {"type": "string", "minLength": 1, "maxLength": 80},

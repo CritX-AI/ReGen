@@ -53,6 +53,7 @@ Start at **What ReGen does** for a worked conversion. If you already have a resu
 - [Format profiles: what ReGen reads](formats.md)
 - [Metrics: what ReGen counts](metrics.md)
 - [Adapters: add a format](adapters.md)
+- [Integrate ReGen into third-party tooling](integration.md)
 - [Design decisions and trade-offs](decisions.md)
 - [Qualification and testing](qualification.md), including [ReGen’s assurance case](qualification.md#read-the-assurance-case)
 

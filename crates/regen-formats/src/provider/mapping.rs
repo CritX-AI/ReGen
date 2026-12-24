@@ -108,7 +108,12 @@ fn models<'a>(
     ledgers
         .iter()
         .map(|ledger| {
-            let profile = super::profile_from_id(ledger.alias.profile.id.0, provider.profile)?;
+            let profile = super::profile_from_id(
+                ledger.alias.profile.id.0,
+                provider.profile,
+                Some(&ledger.bytes),
+                None,
+            )?;
             super::check_profile(
                 ledger.alias.profile,
                 profile.id(),
@@ -147,7 +152,12 @@ fn verify<'a, 'm>(
     let mut indices = Vec::with_capacity(ledgers.len());
     let mut metadata = Vec::with_capacity(ledgers.len());
     for (ledger, model) in ledgers.iter().zip(models) {
-        let profile = super::profile_from_id(ledger.alias.profile.id.0, provider.profile)?;
+        let profile = super::profile_from_id(
+            ledger.alias.profile.id.0,
+            provider.profile,
+            Some(&ledger.bytes),
+            None,
+        )?;
         let report = Document::parse_with_cancel(&ledger.units, limits, context.cancellation)?;
         let mut unit_metadata =
             UnitMetadata::inspect(report.root(), &ledger.units, ledger.alias, limits)?;
@@ -592,10 +602,14 @@ pub(super) fn execute(
                                     super::profile_from_id(
                                         originals[source_index].alias.profile.id.0,
                                         provider.profile,
+                                        Some(&originals[source_index].bytes),
+                                        None,
                                     )?,
                                     super::profile_from_id(
                                         outputs[0].alias.profile.id.0,
                                         provider.profile,
+                                        Some(&outputs[0].bytes),
+                                        None,
                                     )?,
                                 );
                                 let selected = invocation.evaluation.equivalence;
@@ -739,10 +753,14 @@ pub(super) fn execute(
                                 let source_profile = super::profile_from_id(
                                     originals[source_index].alias.profile.id.0,
                                     provider.profile,
+                                    Some(&originals[source_index].bytes),
+                                    None,
                                 )?;
                                 let target_profile = super::profile_from_id(
                                     outputs[output_index_number].alias.profile.id.0,
                                     provider.profile,
+                                    Some(&outputs[output_index_number].bytes),
+                                    None,
                                 )?;
                                 let cross = policy
                                     .as_ref()

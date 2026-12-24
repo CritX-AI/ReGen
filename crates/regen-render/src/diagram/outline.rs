@@ -226,7 +226,10 @@ fn node(outline: &Outline<'_>, at: usize, focal: bool, opens: Option<&str>) -> V
         "description": clip(&source.description, DESCRIPTION), "focal": focal})
 }
 
-#[allow(clippy::too_many_arguments)] // one call site; the parameters are the part being emitted
+#[expect(
+    clippy::too_many_arguments,
+    reason = "J-INTERFACE: independent source, target and execution controls on the existing conversion interface"
+)] // one call site; the parameters are the part being emitted
 fn book(
     outline: &Outline<'_>,
     branch: usize,

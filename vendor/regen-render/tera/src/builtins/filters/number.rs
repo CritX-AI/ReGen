@@ -7,14 +7,20 @@ use serde_json::value::{to_value, Value};
 
 use crate::errors::{Error, Result};
 
+fn finite(value: f64) -> Result<Value> {
+    serde_json::Number::from_f64(value)
+        .map(Value::Number)
+        .ok_or_else(|| Error::msg("Nonfinite number"))
+}
+
 /// Returns the absolute value of the argument.
 pub fn abs(value: &Value, _: &HashMap<String, Value>) -> Result<Value> {
     if value.as_u64().is_some() {
         Ok(value.clone())
     } else if let Some(num) = value.as_i64() {
-        Ok(to_value(num.abs()).unwrap())
+        Ok(Value::from(num.unsigned_abs()))
     } else if let Some(num) = value.as_f64() {
-        Ok(to_value(num.abs()).unwrap())
+        finite(num.abs())
     } else {
         Err(Error::msg(
             "Filter `abs` was used on a value that isn't a number.",
@@ -26,7 +32,14 @@ pub fn abs(value: &Value, _: &HashMap<String, Value>) -> Result<Value> {
 /// suffix otherwise. The plural suffix defaults to `s` and the singular suffix
 /// defaults to the empty string (i.e nothing).
 pub fn pluralize(value: &Value, args: &HashMap<String, Value>) -> Result<Value> {
-    let num = try_get_value!("pluralize", "value", f64, value);
+    let is_plural = if let Some(n) = value.as_i64() {
+        i128::from(n) != 1 && i128::from(n) != -1
+    } else if let Some(n) = value.as_u64() {
+        n != 1
+    } else {
+        let num = try_get_value!("pluralize", "value", f64, value);
+        (num.abs() - 1.).abs() > f64::EPSILON
+    };
 
     let plural = match args.get("plural") {
         Some(val) => try_get_value!("pluralize", "plural", String, val),
@@ -38,8 +51,8 @@ pub fn pluralize(value: &Value, args: &HashMap<String, Value>) -> Result<Value> 
         None => "".to_string(),
     };
 
-    // English uses plural when it isn't one
-    if (num.abs() - 1.).abs() > f64::EPSILON {
+    // English uses plural when it isn't ±1.
+    if is_plural {
         Ok(to_value(plural).unwrap())
     } else {
         Ok(to_value(singular).unwrap())
@@ -67,9 +80,9 @@ pub fn round(value: &Value, args: &HashMap<String, Value>) -> Result<Value> {
     };
 
     match method.as_ref() {
-        "common" => Ok(to_value((multiplier * num).round() / multiplier).unwrap()),
-        "ceil" => Ok(to_value((multiplier * num).ceil() / multiplier).unwrap()),
-        "floor" => Ok(to_value((multiplier * num).floor() / multiplier).unwrap()),
+        "common" => finite((multiplier * num).round() / multiplier),
+        "ceil" => finite((multiplier * num).ceil() / multiplier),
+        "floor" => finite((multiplier * num).floor() / multiplier),
         _ => Err(Error::msg(format!(
             "Filter `round` received an incorrect value for arg `method`: got `{:?}`, \
              only common, ceil and floor are allowed",

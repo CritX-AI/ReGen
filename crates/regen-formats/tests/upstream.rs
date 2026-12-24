@@ -222,11 +222,20 @@ fn json_test_suite() {
 }
 
 #[cfg(feature = "yaml")]
+fn held_replacement(id: &str) -> Option<&'static [u8]> {
+    match id {
+        "yaml-test-suite/JEF9/02" => Some(br#"[""]"#),
+        "yaml-test-suite/L24T/01" => Some(br#"{"foo":"x\n "}"#),
+        _ => None,
+    }
+}
+
+#[cfg(feature = "yaml")]
 fn yaml_case_mismatch(
     case: &Case,
     bytes: &[u8],
     limits: &Limits,
-) -> Result<Option<String>, String> {
+) -> Result<Option<Vec<u8>>, String> {
     let parsed = regen_formats::yaml::Document::parse(bytes, limits);
     disposition(case, parsed.as_ref().err())?;
     if case.expected_disposition == "completed" {
@@ -282,19 +291,6 @@ fn yaml_case_mismatch(
         if composed != actual {
             return Err("JSON through YAML differs from the direct YAML-to-JSON output".into());
         }
-        let physical_eof: Option<&[u8]> = match case.id.as_str() {
-            "yaml-test-suite/JEF9/02" => Some(br#"[""]"#),
-            "yaml-test-suite/L24T/01" => Some(br#"{"foo":"x\n "}"#),
-            _ => None,
-        };
-        if let Some(pinned) = physical_eof
-            && actual != pinned
-        {
-            return Err(format!(
-                "physical EOF output changed: {}",
-                String::from_utf8_lossy(&actual)
-            ));
-        }
         // Values are authored upstream; the candidate never writes an oracle.
         if !regen_formats::compare(
             Profile::Json,
@@ -306,11 +302,7 @@ fn yaml_case_mismatch(
         )
         .map_err(|e| e.to_string())?
         {
-            return Ok(Some(format!(
-                "decoded YAML differs from upstream oracle: actual={}, upstream={}",
-                String::from_utf8_lossy(&actual),
-                String::from_utf8_lossy(&expected_bytes)
-            )));
+            return Ok(Some(actual));
         }
     }
     Ok(None)
@@ -440,11 +432,14 @@ fn yaml_test_suite_selected_core_profile() -> regen_core::Result<()> {
         // conflicts, also executes independent upstream value comparison.
         match yaml_case_mismatch(case, &read(&case.input), &limits) {
             Ok(None) if conflict.is_none() => matched += 1,
-            Ok(Some(mismatch)) if conflict.is_some() => {
+            Ok(Some(actual))
+                if conflict.is_some() && held_replacement(&case.id) == Some(actual.as_slice()) =>
+            {
                 held += 1;
                 eprintln!(
-                    "{}: HELD upstream-oracle conflict: {mismatch}; {}",
+                    "{}: HELD upstream-oracle conflict: actual={}; {}",
                     case.id,
+                    String::from_utf8_lossy(&actual),
                     conflict.unwrap()
                 );
             }
@@ -452,7 +447,11 @@ fn yaml_test_suite_selected_core_profile() -> regen_core::Result<()> {
                 "{}: held oracle now matches; resolve its classification explicitly",
                 case.id
             )),
-            Ok(Some(mismatch)) => failures.push(format!("{}: {mismatch}", case.id)),
+            Ok(Some(actual)) => failures.push(format!(
+                "{}: unexpected YAML value {}",
+                case.id,
+                String::from_utf8_lossy(&actual)
+            )),
             Err(error) => failures.push(format!("{}: {error}", case.id)),
         }
     }
@@ -480,7 +479,7 @@ fn yaml_held_upstream_oracles_strict() {
         let case = manifest.cases.iter().find(|case| case.id == id).unwrap();
         assert!(yaml_oracle_conflict(case).unwrap().is_some());
         match yaml_case_mismatch(case, &read(&case.input), &limits) {
-            Ok(Some(_)) => (),
+            Ok(Some(actual)) => assert_eq!(Some(actual.as_slice()), held_replacement(id), "{id}"),
             Ok(None) => failures.push(format!("{id}: expected a difference from upstream")),
             Err(error) => failures.push(format!("{id}: {error}")),
         }

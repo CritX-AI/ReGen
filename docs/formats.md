@@ -3,9 +3,15 @@
 
 Choose a profile for each side of a conversion. It sets the grammar, number representation and source locations. For example, a [CSV table](#csv-tables) treats `007` as text, while a [SQL dump](#sql-dumps) can carry a column type as well as a value. To compare launch declarations across platforms, use [deployment review](#review-deployment-configurations).
 
+## CritX Foundation
+
+Use `inventory` for file bindings, `packet` for occurrences and relations, and `binder` for attestations and disclosure records. Select `plan` or `add-bundle` to check a work plan or handoff. The default `foundation` feature also provides `record` for any of the [21 supported records](agents/formats.md#critx-foundation); legacy `critx-*` format names remain accepted as CLI and MCP aliases.
+
+Convert through JSON, YAML, or TOML, exchange file-binding rows with CSV, JSON Lines, and markup tables, project deployment stacks into `inventory`, or project `plan` criteria into `rst-needs`. TOML cannot carry null. Projecting a packet to an inventory keeps complete bindings and drops packet metadata. Use [surgical edits](convert.md#edit-and-restore-a-file) when you need the exact original spelling back.
+
 ## Find a checked conversion
 
-List the conversion profiles your build reads. The full archives and container include the standard conversion profiles below. Deployment review requires the optional `workload` feature. For a Cargo build, check the [required features](features.md).
+List the 36 conversion profiles your build reads. The default build, release archives, and container include every profile below — structured data, CSV, SQL dumps, markup (including plain reStructuredText, AsciiDoc and front matter), requirements, all ten deployment and configuration-management profiles, and six CritX Foundation profiles. For a smaller Cargo build, check the [required features](features.md).
 
 ```sh
 regen capabilities --select formats
@@ -34,9 +40,9 @@ Select a format to see its restrictions. For a pair without a checked conversion
         {"id":"jsonl","label":"JSON Lines","technical":"jsonl-utf8-any-value","group":"default","data":{"kind":"component","role":"input"},"description":"One JSON value per line. Convert to one ordered JSON array, or write each array element as one record. Objects with identical ordered string fields also write to CSV."},
         {"id":"csv","label":"CSV","technical":"csv-rfc4180-header-utf8","group":"default","data":{"kind":"component","role":"input"},"description":"A UTF-8 table with named columns and text fields; included in the default build via the csv feature."},
         {"id":"xml-family","label":"XML and XHTML","group":"families","child":"xml-tree","data":{"kind":"component","role":"input"},"description":"Included in the default build. Exchange an ordered XML tree with JSON or read XHTML with its named entities."},
-        {"id":"text-family","label":"Markup and metadata","group":"families","child":"documents","data":{"kind":"component","role":"input"},"description":"Included in the default build. Read CommonMark and front matter, or convert through HTML fragments, XHTML documents, and XML."},
+        {"id":"text-family","label":"Markup and metadata","group":"families","child":"documents","data":{"kind":"component","role":"input"},"description":"Included in the default build. Convert CommonMark, AsciiDoc, reStructuredText and YAML/TOML front matter directly or through HTML fragments, XHTML documents, XML, and JSON."},
         {"id":"req","label":"Requirements","group":"families","child":"requirements","data":{"kind":"component","role":"input"},"description":"Included in the default build. Open the requirements profiles to see which ones exchange a requirements view with JSON."},
-        {"id":"deployment","label":"Deployment","group":"families","child":"launch-review","data":{"kind":"component","role":"input"},"description":"The optional workload command compares one Pod, selected NixOS OCI options or one Podman Quadlet declaration without applying it."}
+        {"id":"deployment","label":"Deployment","group":"families","child":"launch-review","data":{"kind":"component","role":"input"},"description":"Included in the default build. Convert bidirectionally across 10 deployment and CM formats and JSON, YAML, or TOML."}
       ],
       "edges": [
         {"id":"yaml-json","from":"yaml","to":"json","label":"BOTH WAYS"},
@@ -44,7 +50,7 @@ Select a format to see its restrictions. For a pair without a checked conversion
         {"id":"yaml-toml","from":"yaml","to":"toml","label":"BOTH WAYS"},
         {"id":"jsonl-json","from":"jsonl","to":"json","label":"BOTH WAYS"},
         {"id":"csv-jsonl","from":"csv","to":"jsonl","label":"BOTH WAYS"},
-        {"id":"csv-json","from":"csv","to":"json"}
+        {"id":"csv-json","from":"csv","to":"json","label":"BOTH WAYS"}
       ]
     },
     {
@@ -59,17 +65,19 @@ Select a format to see its restrictions. For a pair without a checked conversion
       "edges":[{"id":"entities","from":"xhtml","to":"xml","label":"BOTH WAYS"},{"id":"tree-xml","from":"xml","to":"tree","label":"BOTH WAYS"}]
     },
     {
-      "id":"documents","title":"Markup and metadata","description":"An HTML fragment holds the body content. XHTML wraps it in a document that XML can represent. Each arrow applies to a supported subset.",
-      "layout":{"kind":"architecture","direction":"right","groups":[{"id":"default","label":"Markdown"},{"id":"extra","label":"HTML and XML"}]},
+      "id":"documents","title":"Markup and metadata","description":"CommonMark, AsciiDoc and plain reStructuredText convert directly to one another and to HTML fragments. Front matter converts between YAML and TOML headers and JSON.",
+      "layout":{"kind":"architecture","direction":"right","groups":[{"id":"default","label":"Text and front matter"},{"id":"extra","label":"HTML and XML"}]},
       "size":"fit",
       "nodes":[
-        {"id":"commonmark","label":"CommonMark","technical":"commonmark0312","group":"default","data":{"kind":"component","role":"input"},"description":"CommonMark 0.31.2 without GitHub extensions. References are written inline when normalized."},
-        {"id":"frontmatter","label":"Front matter","technical":"commonmark0312-frontmatter","group":"default","data":{"kind":"component","role":"input"},"description":"Normalize a Markdown page with a YAML or TOML header. The index locates the delimiters, header syntax and individual body elements in the original file."},
-        {"id":"html","label":"HTML fragment","technical":"whatwg-html-body-fragment-utf8-noscript","group":"extra","data":{"kind":"component","role":"input"},"description":"A body fragment with scripting disabled. Conversion back to CommonMark refuses content the writer cannot represent. Neither direction sanitizes HTML."},
+        {"id":"commonmark","label":"CommonMark","technical":"commonmark0312","group":"default","data":{"kind":"component","role":"input"},"description":"CommonMark 0.31.2 without GitHub extensions. Exchanges directly with AsciiDoc, reStructuredText and HTML body fragments."},
+        {"id":"asciidoc","label":"AsciiDoc","technical":"asciidoc-blocks-utf8","group":"default","data":{"kind":"component","role":"input"},"description":"Bounded deterministic AsciiDoc headings, inline spans, lists, code blocks, quotes, admonitions, and pipe tables."},
+        {"id":"rst","label":"reStructuredText","technical":"rst-docutils023-blocks","group":"default","data":{"kind":"component","role":"input"},"description":"Plain Docutils markup with checked block and inline conversions. Use rst-needs for Sphinx-Needs."},
+        {"id":"frontmatter","label":"Front matter","technical":"commonmark0312-frontmatter","group":"default","data":{"kind":"component","role":"input"},"description":"YAML and TOML front matter convert bidirectionally with each other and JSON while preserving the CommonMark body."},
+        {"id":"html","label":"HTML fragment","technical":"whatwg-html-body-fragment-utf8-noscript","group":"extra","data":{"kind":"component","role":"input"},"description":"A body fragment with scripting disabled. Exchanges directly with CommonMark, AsciiDoc, reStructuredText and XHTML."},
         {"id":"xhtml","label":"XHTML document","technical":"xhtml10-entities-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"Exchanges XHTML with XML, and exchanges a document with an HTML body fragment without extra document metadata."},
         {"id":"xml","label":"XML document","technical":"xml10-ns10-utf8","group":"extra","data":{"kind":"component","role":"input"},"description":"XML must already have an html root in the XHTML namespace to become XHTML."}
       ],
-      "edges":[{"id":"render","from":"commonmark","to":"html","label":"BOTH WAYS"},{"id":"wrap","from":"html","to":"xhtml","label":"BOTH WAYS"},{"id":"xml-source","from":"xhtml","to":"xml","label":"BOTH WAYS"}]
+      "edges":[{"id":"rst-html","from":"rst","to":"html","label":"BOTH WAYS"},{"id":"cm-rst","from":"commonmark","to":"rst","label":"BOTH WAYS"},{"id":"adoc-rst","from":"asciidoc","to":"rst","label":"BOTH WAYS"},{"id":"cm-adoc","from":"commonmark","to":"asciidoc","label":"BOTH WAYS"},{"id":"render","from":"commonmark","to":"html","label":"BOTH WAYS"},{"id":"adoc-html","from":"asciidoc","to":"html","label":"BOTH WAYS"},{"id":"wrap","from":"html","to":"xhtml","label":"BOTH WAYS"},{"id":"xml-source","from":"xhtml","to":"xml","label":"BOTH WAYS"}]
     },
     {
       "id": "requirements",
@@ -79,7 +87,7 @@ Select a format to see its restrictions. For a pair without a checked conversion
       "size": "fit",
       "nodes": [
         {"id":"reqif","label":"ReqIF","technical":"reqif12-xsd20110401-utf8","group":"files","data":{"kind":"component","role":"input"},"description":"ReqIF 1.2 with its XHTML text. Written as result.reqif with a media type browsers do not run."},
-        {"id":"rst","label":"Sphinx-Needs","technical":"rst-needs","group":"files","data":{"kind":"component","role":"input"},"description":"Use rst-docutils023-blocks for reStructuredText or rst-sphinx-needs92 for Sphinx-Needs directives."},
+        {"id":"rst-needs","label":"Sphinx-Needs","technical":"rst-needs","group":"files","data":{"kind":"component","role":"input"},"description":"Use rst-sphinx-needs92 and the project configuration for Sphinx-Needs directives."},
         {"id":"needs","label":"needs.json","technical":"needs-json-format1","group":"files","data":{"kind":"component","role":"input"},"description":"The Sphinx-Needs exchange file. Convert it to rst-needs before converting to the JSON requirements view."},
         {"id":"sysml","label":"SysML v2","technical":"sysml20-textual-requirements","group":"files","data":{"kind":"component","role":"input"},"description":"Select sysml for textual notation."},
         {"id":"api","label":"SysML elements","technical":"sysml20-api-20250201-elements","group":"files","data":{"kind":"component","role":"input"},"description":"Select sysml-json for Systems Modeling API element arrays."},
@@ -87,27 +95,31 @@ Select a format to see its restrictions. For a pair without a checked conversion
       ],
       "edges": [
         {"id":"reqif-view","from":"reqif","to":"view"},
-        {"id":"rst-view","from":"rst","to":"view"},
-        {"id":"needs-rst","from":"needs","to":"rst"},
+        {"id":"rst-view","from":"rst-needs","to":"view"},
+        {"id":"needs-rst","from":"needs","to":"rst-needs"},
         {"id":"sysml-view","from":"sysml","to":"view"},
         {"id":"api-view","from":"api","to":"view"}
       ]
     },
     {
       "id": "launch-review",
-      "title": "Deployment configuration review",
-      "description": "Each pair works in both directions with regen workload. The comparison checks a launch projection; it never applies a candidate.",
+      "title": "Deployment and CM profiles",
+      "description": "All 10 deployment profiles convert bidirectionally with one another and with JSON, YAML, and TOML via regen convert, without mutating hosts or clusters.",
       "layout": {"kind":"architecture","direction":"right"},
       "size": "fit",
       "nodes": [
-        {"id":"pod","label":"Kubernetes Pod","technical":"pod","data":{"kind":"component","role":"input"},"description":"Canonical JSON for a single Pod with one container."},
-        {"id":"nixos","label":"NixOS OCI options","technical":"nixos","data":{"kind":"component","role":"input"},"description":"Selected option values as JSON. Export adds an unevaluated Nix snippet."},
-        {"id":"quadlet","label":"Podman Quadlet","technical":"quadlet","data":{"kind":"component","role":"input"},"description":"One Container section. Export uses the passive .container.review suffix."}
+        {"id":"orchestrators","label":"Compose, Kubernetes, Pod","technical":"compose, k8s, pod","data":{"kind":"component","role":"input"},"description":"Single- and multi-service container orchestrator declarations with SHA-256 image pins."},
+        {"id":"hosts","label":"NixOS and Quadlet","technical":"nixos, quadlet","data":{"kind":"component","role":"input"},"description":"NixOS virtualisation.oci-containers JSON and Podman Quadlet systemd units."},
+        {"id":"iac","label":"Terraform, Ansible, Puppet, Chef, Salt","technical":"terraform, ansible, puppet, chef, salt","data":{"kind":"component","role":"input"},"description":"Declarative IaC and CM profiles with fail-closed screening against imperative shell and template escapes."},
+        {"id":"spec","label":"JSON, YAML and TOML","technical":"critx.workload-spec/2","data":{"kind":"component","role":"store"},"focal":true,"description":"Canonical structured workload specification exchanged bidirectionally with every deployment profile."}
       ],
       "edges": [
-        {"id":"pod-nixos","from":"pod","to":"nixos","label":"BOTH WAYS"},
-        {"id":"pod-quadlet","from":"pod","to":"quadlet","label":"BOTH WAYS"},
-        {"id":"nixos-quadlet","from":"nixos","to":"quadlet","label":"BOTH WAYS"}
+        {"id":"orch-hosts","from":"orchestrators","to":"hosts","label":"BOTH WAYS"},
+        {"id":"orch-iac","from":"orchestrators","to":"iac","label":"BOTH WAYS"},
+        {"id":"hosts-iac","from":"hosts","to":"iac","label":"BOTH WAYS"},
+        {"id":"orch-spec","from":"orchestrators","to":"spec","label":"BOTH WAYS"},
+        {"id":"hosts-spec","from":"hosts","to":"spec","label":"BOTH WAYS"},
+        {"id":"iac-spec","from":"iac","to":"spec","label":"BOTH WAYS"}
       ]
     }
   ]
@@ -128,17 +140,25 @@ A reader can accept a document that the target writer cannot represent. [Format 
 | TOML to YAML | Negative NaN or float overflow | `toml_yaml_nonfinite` |
 | JSON to JSON Lines | A root other than an array | `json_jsonl_root` |
 
+## Convert plain reStructuredText
+
+Select `rst` for Docutils markup and `rst-needs` for Sphinx-Needs directives. Plain RST exchanges headings, paragraphs, inline markup, links, images, nested lists, quotes, code, admonitions and transitions with CommonMark, AsciiDoc and HTML. For tables, use HTML or AsciiDoc. Unsupported directives, computed roles and substitutions stop the conversion.
+
+```sh
+regen convert --from rst --to commonmark --input manual.rst --output markdown
+regen roundtrip --from rst --via html --input manual.rst --output checked
+regen convert --from xml --via xhtml,html --to rst --input manual.xml --output restored --evidence none
+```
+
+For XHTML, pass `--via html` in either direction. For XML, use `--via html,xhtml` going out and `--via xhtml,html` coming back. The direct JSON conversion retains the Docutils document view. YAML and TOML use `--via json`.
+
+The five requirements profiles are `reqif`, `rst-needs`, `needs-json`, `sysml` and `sysml-json`. All pairs have routes in both directions. When converting `needs-json` to ReqIF through `rst-needs`, supply the missing specification identifier in the [mapping](agents/formats.md#resources).
+
 ## Review deployment configurations
 
-Use [workload review](deployment.md) to compare a Kubernetes Pod’s name, pinned image reference, ordered arguments and public environment with a NixOS or Podman declaration. The optional CLI feature supports all six directions between three distinct formats:
+All ten deployment and configuration-management profiles (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`) ship in the default build as first-class `regen convert`, `regen normalize`, `regen roundtrip`, `regen trace`, and `regen measure` profiles. Every pair among the ten formats (90 direct two-way routes), every pair with `json`, `yaml`, and `toml` (60 direct two-way `critx.workload-spec/2` routes), bidirectional service-table routes with `csv`, `jsonl`, `html`, `xhtml`, and `xml`, and projections into `inventory`, `packet`, and `record` run deterministically offline; use `regen workload` when you also want a four-tier disposition receipt (`critx.workload-review/2`), the unevaluated `candidate.nix` module supplement, or static `--rollout` wave analysis ([Compare deployment inputs](deployment.md)).
 
-| Format | What ReGen reads or proposes |
-| --- | --- |
-| `pod` | Canonical Kubernetes JSON for one Pod and one container |
-| `nixos` | Selected NixOS OCI options in JSON; exporting adds an unevaluated `candidate.nix` snippet |
-| `quadlet` | One Podman Quadlet `[Container]` section; exported as a passive `.container.review` file |
-
-`regen workload` never applies the candidate, evaluates Nix or starts a service. The [JSON/TOML example](convert.md) renders a Pod explicitly with a template before review. Generic `regen convert` has no route from JSON or TOML to these formats.
+ReGen never applies an output, evaluates Nix, or starts a service; `critx-workflow` consumes ReGen's deterministic outputs to stage and provision runner and verification infrastructure.
 
 ## SQL dumps
 
@@ -150,8 +170,10 @@ For a round trip through JSON, keep the schema and typed cells together. To edit
 | --- | --- | --- |
 | `sql-to-json-typed` | dump, `json` (the default) | The typed form: schema and typed rows, exact |
 | `sql-to-json-rows` | dump, `json` | Plain rows: an array of objects per table |
-| `sql-to-toml-mapping` | dump, `toml` | The table mapping that reads those plain rows back |
-| `json-typed-to-sql` | `json`, dump (the default) | A dump from the typed form, without a mapping or type inference |
+| `sql-to-toml-mapping` | dump, `toml` (the default) | The table mapping that reads those plain rows back |
+| `sql-to-toml-typed` | dump, `toml` | The typed form in TOML (`regen.db.typed-dump/1`), invertible with `toml-to-sql-typed` |
+| `json-typed-to-sql` | `json`, dump (the default) | A dump from the typed JSON form, without a mapping or type inference |
+| `toml-to-sql-typed` | `toml`, dump (the default) | A dump from the typed TOML form, without a mapping or type inference |
 | `json-rows-to-sql` | `json`, dump | A dump from plain rows, with `--mapping tables.toml` (`mapping` in MCP) |
 | `sql-pg-to-sqlite`, `sql-sqlite-to-pg` | dump, the other dump | The other engine's dump, by named type rules |
 | `same-profile` | dump, the same dump | The dump in the writer's one spelling |
@@ -289,7 +311,7 @@ Compare the CSV, XML and HTML examples at the intermediate step and after recons
 
 ### CSV tables
 
-Convert a CSV table to JSON Lines or a JSON array. The first record names the columns, and `007` stays the string `"007"`. To write CSV from JSON Lines, supply identical ordered string fields in every object; a mismatch stops conversion at that record. For header costs and limits, see the [CSV profile](agents/formats.md#csv).
+Convert a CSV table to JSON Lines, a JSON array, or a single-table HTML fragment (`<table><thead><tr><th>...</th></tr></thead><tbody>...</tbody></table>`), and back in either direction. The first record names the columns, and `007` stays the string `"007"`. To write CSV from JSON Lines (`jsonl-to-csv-checked`) or a JSON array (`json-to-csv-checked`), supply identical ordered string fields in every object; a mismatch stops conversion at that record. For header costs and limits, see the [CSV profile](agents/formats.md#csv).
 
 ReGen writes cells beginning with `=`, `+`, `-`, `@`, a tab or a carriage return unchanged. A spreadsheet may evaluate them as formulas. Import them as text or neutralize them in the receiving tool ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)); prefixing them here would change the data.
 

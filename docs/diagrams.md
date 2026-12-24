@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Draw and exchange diagrams
 
-Choose the source you want to edit. A native ReGen diagram can link an overview to detail views. To work in Mermaid or PlantUML, check the [support matrix](#support-matrix) or [exchange a review decision](#exchange-a-review-decision). You can [export an image](#export-a-vector-image-or-bitmap) or [prepare a figure for a paper](#use-a-figure-in-a-paper) from any supported source.
+Choose the source you want to edit. A native ReGen diagram links an overview to detail views; `regen diagram` also generates multi-depth transformation, deployment, and repository-overview diagrams directly from element traces, deployment reviews, rollout plans, and repository graphs (`--from repo-graph`). To work in Mermaid or PlantUML, check the [support matrix](#support-matrix) or [exchange a review decision](#exchange-a-review-decision). You can [export an image](#export-a-vector-image-or-bitmap) or [prepare a figure for a paper](#use-a-figure-in-a-paper) from any supported source.
 
 If you already have a `regen.diagram/1` file, run this from its directory with your filename:
 
@@ -127,9 +127,13 @@ Select a box or arrow to read its description. If the panel would cover the sele
 | Inspect a connection | Select its caption, or Tab to the arrow label in the panel and press Enter. Select the neighbor’s name to follow it instead. |
 | Open a detail view | Choose **Open** and the child’s title, press Shift+Enter or double-click the box. On touch screens, tap the same box twice, less than 400 ms apart. A double press on an arrow or a box without a child opens its full record. |
 | Return to the parent | Choose **Up to** and the parent’s title. Select the current title for **All views** and, from the third level, your **Path**. Escape dismisses an open menu, panel or selection before going up. |
-| Pan and zoom | Press the drawing, then drag with the middle button and zoom with the wheel. On a touch screen, tap before dragging or pinching. Tap outside to scroll the article again. With the drawing focused, use the arrows and `+` or `-`. |
+| Pan and zoom | Press the drawing or tap it on a touch screen. Drag to pan, pinch to zoom, or use the arrow keys and `+` or `-`. |
 | See the whole drawing | Choose **Fit the whole drawing** or press `0`. **Back to the opening view** restores the original position and zoom. |
 | Read without the drawing | Open **Text and settings** for the text alternative, **Color key**, options and complete records. **Key** explains special lines where used. |
+
+Before you interact, the wheel scrolls the article. After a press, the wheel scrolls the drawing under the pointer while it has room to move. At the top or bottom, scrolling continues on the page. Hold Ctrl, Meta or Alt while turning the wheel to zoom. When the drawing fits, the wheel alone zooms.
+
+Press Escape or click outside the drawing to release it. In full screen, the drawing responds immediately. In a detail dialog, scroll over the map to read the rest of the panel.
 
 Hover or focus an icon to read its name. **Enter full screen** sits in the top bar for diagrams with several views and for all assurance cases. For other diagrams, look in the bottom bar. Use **Exit full screen** to return. See [Read the colors](diagram-styling.md#read-the-colors) for the symbols and palette, and [reading controls](agents/diagrams.md#reading-controls) for keyboard resizing, the minimap and Escape in full screen.
 
@@ -145,6 +149,47 @@ regen diagram --input examples/diagrams/graph/architecture.json \
 ```
 
 Keep an overview to nine boxes and twelve arrows. Split a larger picture into detail views and check the [limits for your layout](agents/diagrams.md#budgets).
+
+## Generate diagrams from traces and deployments
+
+Reviewers often need to see how a transformation step operates and how source and target artifacts are structured without hand-authoring diagram JSON. `regen diagram` constructs deterministic, bounded multi-view `regen.diagram/1` books from element traces (`--from trace`), workload reviews (`--from workload`), and startup-wave rollout reviews (`--from rollout`), at four selectable depths via `--depth`.
+
+| Depth | Views included | What it explains |
+| --- | --- | --- |
+| `summary` | Overview only | Source, intermediate, and target artifacts linked through each transformation step or startup wave |
+| `steps` | Overview and per-step views | Admission checks, rule dispositions, loss policies, secret screening, and conflict or readback gates |
+| `structure` | Overview and per-artifact views | Internal anatomy of each artifact (services, requirements, resources, or top-level path groups) with UTF-8 byte ranges |
+| `full` (default) | Three-tier interactive book | Both step views and artifact structure views, plus field-level source-to-target byte-span mapping views |
+
+Generated sources can occupy up to 4 MiB by default or 16 MiB with `--capacity large`. Both limits include the entire JSON file. The view and layout limits stay the same.
+
+Generate a book from a saved trace or review record and render it to HTML, SVG, PNG, TikZ, CeTZ, native JSON, or topology Mermaid and PlantUML:
+
+```sh
+regen diagram --from trace --depth full --input trace.json --output trace-book
+regen diagram --from workload --depth steps --input receipt.json --to svg --output workload-svg
+regen diagram --from rollout --depth summary --input rollout.json --to mermaid --projection topology --output waves
+```
+
+You can also install a standalone interactive HTML book directly from `regen workload` or `regen trace` with `--diagram NEW_DIR` and optional `--diagram-depth`:
+
+```sh
+regen workload --from compose --to terraform --input examples/deployment/source.compose.yaml --diagram tf-diagram --diagram-depth full --public-data --ack-projection-only --json
+regen trace --from json --to toml --input examples/transformations/inputs/toml-compatible.json --diagram json-toml-diagram --diagram-depth structure > trace.json
+```
+
+`regen workload ... --diagram` combines the deployment receipt gates and the UTF-8 byte-span element trace into one interactive book; `regen trace ... --diagram` installs the HTML book while keeping standard output as the `regen.element-trace/2` JSON record.
+
+### Generate repository overview books
+
+To maintain an architectural overview that agents update automatically and humans inspect or forge with architectural annotations, supply either a `critx.repo-graph/1` JSON artifact (such as one emitted by `critx-workflow repo-graph` with `.critx/repo-graph.forge.json` overlays) or a `regen.graph/1` lineage graph to `regen diagram --from repo-graph`:
+
+```sh
+regen diagram --from repo-graph --depth full --input repo-graph.json --output repo-book
+regen diagram --from repo-graph --depth summary --to svg --input repo-graph.json --output repo-svg
+```
+
+Each depth produces a bounded `regen.diagram/1` book within nine nodes, twelve edges, and three groups per view: `summary` draws top-level subsystems and packages; `steps` adds build and verification workflow stages alongside forged notes; `structure` adds per-package module and contract views; and `full` links exported symbols, tests, requirement IDs, and GSN assurance nodes. Use `regen graph` when you also want the zero-JavaScript occurrence ledger and conjunctive path obligation check over a `regen.graph/1` file.
 
 ## Exchange diagrams
 
@@ -353,11 +398,15 @@ cp latex/view-1-review/figure.tex paper/review.tex
 cp typst/view-1-review/figure.typ paper/review.typ
 ```
 
-**LaTeX:** [TikZ source](../examples/diagrams/publication/figure.tex) and [compiled PDF](../examples/diagrams/publication/tikz.pdf). The examples were compiled with Tectonic 0.15.0 (XeTeX). Try `tectonic preview.tex` inside `latex/view-1-review`. The preview uses the `standalone` class and `fontspec`, so it needs Tectonic, XeLaTeX or LuaLaTeX. The figure alone needs only `tikz` and `\usetikzlibrary{calc,arrows.meta}`. Load those in the paper and use `\input{review.tex}` inside a `figure`. Choose a font that covers your labels. pdfLaTeX has not been tested.
+**LaTeX:** [TikZ source](../examples/diagrams/publication/figure.tex) and [compiled PDF](../examples/diagrams/publication/tikz.pdf). The examples were compiled with Tectonic 0.15.0 (XeTeX). Try `tectonic preview.tex` inside `latex/view-1-review`. The preview uses the `standalone` class and `fontspec`, so it needs Tectonic, XeLaTeX or LuaLaTeX.
+
+The figure alone needs only `tikz` and `\usetikzlibrary{calc,arrows.meta}`. Load those in the paper and use `\input{review.tex}` inside a `figure`. Choose a font that covers your labels. pdfLaTeX has not been tested.
 
 **Typst:** [CeTZ source](../examples/diagrams/publication/figure.typ) and [compiled PDF](../examples/diagrams/publication/cetz.pdf). The examples were compiled with Typst 0.15.1 and CeTZ 0.4.2. Try `typst compile preview.typ` inside `typst/view-1-review`. The preview sets the page size; only the figure and its imported CeTZ package are needed in the paper. Use `#figure(include "review.typ", caption: [Review a draft])`.
 
-Node names start at 9 pt. The first comment gives the natural layout width. For a smaller print, change `\rgUnit` from `.75pt` in TikZ or `unit` from `0.75pt` in CeTZ. For example, `0.6pt` prints at 80% and reduces node names to 7.2 pt. For a wide view, span both columns or turn the page first. A much wider view, such as the 38.1 cm assurance argument in this guide, will not fit at a legible size. Draw part of it as a detail view and export just that view with `--view ID`.
+Node names start at 9 pt. The first comment gives the natural layout width. For a smaller print, change `\rgUnit` from `.75pt` in TikZ or `unit` from `0.75pt` in CeTZ. For example, `0.6pt` prints at 80% and reduces node names to 7.2 pt.
+
+For a wide view, span both columns or turn the page first. A much wider view, such as the 38.1 cm assurance argument in this guide, will not fit at a legible size. Draw part of it as a detail view and export just that view with `--view ID`.
 
 To widen a node, edit `\rgFrame` (TikZ) or `width-…` (CeTZ). Titles wrap and frames grow equally up and down. Detail rows and ports follow the frame; neighboring frames and zones stay put. Move a neighbor by changing its center. Bends and labels use offsets from the endpoints’ midpoint.
 

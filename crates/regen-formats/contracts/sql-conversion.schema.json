@@ -7,6 +7,7 @@
   "properties": {
     "format": {"const": "regen.format-conversion/1", "type": "string"},
     "mode": {"enum": ["same-profile", "sql-to-json-typed", "sql-to-json-rows", "sql-to-toml-mapping",
-      "json-typed-to-sql", "json-rows-to-sql", "sql-pg-to-sqlite", "sql-sqlite-to-pg"], "type": "string"}
+      "sql-to-toml-typed", "json-typed-to-sql", "json-rows-to-sql", "toml-to-sql-typed",
+      "sql-pg-to-sqlite", "sql-sqlite-to-pg"], "type": "string"}
   }
 }

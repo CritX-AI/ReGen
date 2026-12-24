@@ -1,0 +1,47 @@
+{
+  "format": "regen.grammar-profiles/1",
+  "profiles": [
+    {
+      "id": "critx-inventory",
+      "version": "1.0.0",
+      "feature": "foundation",
+      "grammar": "CritX Foundation 0.3.0 critx-inventory unique-key UTF-8 JSON",
+      "media_type": "application/json"
+    },
+    {
+      "id": "critx-packet",
+      "version": "1.0.0",
+      "feature": "foundation",
+      "grammar": "CritX Foundation 0.3.0 critx-packet unique-key UTF-8 JSON",
+      "media_type": "application/json"
+    },
+    {
+      "id": "critx-binder",
+      "version": "1.0.0",
+      "feature": "foundation",
+      "grammar": "CritX Foundation 0.3.0 critx-binder unique-key UTF-8 JSON",
+      "media_type": "application/json"
+    },
+    {
+      "id": "critx-plan",
+      "version": "1.0.0",
+      "feature": "foundation",
+      "grammar": "CritX Foundation 0.3.0 critx-plan unique-key UTF-8 JSON",
+      "media_type": "application/json"
+    },
+    {
+      "id": "critx-add-bundle",
+      "version": "1.0.0",
+      "feature": "foundation",
+      "grammar": "CritX Foundation 0.3.0 critx-add-bundle unique-key UTF-8 JSON",
+      "media_type": "application/json"
+    },
+    {
+      "id": "critx-record",
+      "version": "1.0.0",
+      "feature": "foundation",
+      "grammar": "CritX Foundation 0.3.0 critx-record unique-key UTF-8 JSON",
+      "media_type": "application/json"
+    }
+  ]
+}

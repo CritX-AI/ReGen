@@ -53,7 +53,13 @@ struct Steps {
 /// `regen trace --from A --to B --input FILE [the pair options of measure] [--inverse]`, or
 /// `regen trace --steps STEPS.json`; both with `[--max-elements N] [--capacity NAME] [--root DIR]
 /// [--evidence LEVEL] [--output DIR]`.
-pub(super) fn run(args: &Args) -> Result<(served::Outcome, kept_cli::Pending)> {
+pub(super) fn run(
+    args: &Args,
+) -> Result<(
+    served::Outcome,
+    kept_cli::Pending,
+    Option<(String, &'static str)>,
+)> {
     if let Some((error, next)) = kept_cli::removed(
         "trace",
         |name| args.values.get(&format!("--{name}")).cloned(),
@@ -62,6 +68,7 @@ pub(super) fn run(args: &Args) -> Result<(served::Outcome, kept_cli::Pending)> {
         return Ok((
             Err(served::Refused::from(error).next(next)),
             kept_cli::Pending::nothing(),
+            None,
         ));
     }
     let mut allowed = vec![
@@ -75,9 +82,52 @@ pub(super) fn run(args: &Args) -> Result<(served::Outcome, kept_cli::Pending)> {
         "--evidence",
         "--output",
         "--conversion",
+        "--diagram",
+        "--diagram-depth",
     ];
     allowed.extend(FILES.iter().chain(&RESOURCES).map(|(flag, _)| *flag));
     args.allowed(&allowed, false)?;
+    let diagram_req = {
+        let dir = args.values.get("--diagram").map(String::as_str);
+        let depth_raw = args.values.get("--diagram-depth").map(String::as_str);
+        if depth_raw.is_some() && dir.is_none() {
+            return Err(Error::invalid(
+                "usage",
+                "use --diagram-depth only with --diagram NEW_DIR",
+            ));
+        }
+        if let Some(dir) = dir {
+            let depth = match depth_raw {
+                Some(name) => diagram_cli::validate_depth(name)?,
+                None => "full",
+            };
+            args.protect_inputs(dir, Some(args.root_path()))?;
+            if let Some(out) = args.values.get("--output") {
+                let o = out.trim_end_matches('/');
+                let d = dir.trim_end_matches('/');
+                if d == o || d.starts_with(&format!("{o}/")) || o.starts_with(&format!("{d}/")) {
+                    return Err(Error::invalid(
+                        "usage",
+                        "--diagram must name a fresh directory distinct from --output",
+                    ));
+                }
+            }
+            project_cli::output_path(args.root_path(), dir, true)?;
+            #[cfg(not(feature = "diagram"))]
+            {
+                let _ = depth;
+                return Err(Error::new(
+                    Disposition::Unsupported,
+                    "diagram_unavailable",
+                    "diagram requires an explicitly diagram-enabled regen binary; rebuild regen-cli with --features diagram",
+                ));
+            }
+            #[cfg(feature = "diagram")]
+            Some((dir.to_owned(), depth))
+        } else {
+            None
+        }
+    };
     let root = HostRoot::authorize(Path::new(
         args.values.get("--root").map_or(".", String::as_str),
     ))?;
@@ -190,5 +240,29 @@ pub(super) fn run(args: &Args) -> Result<(served::Outcome, kept_cli::Pending)> {
         companion: call.attachment.take(),
         level,
     };
-    Ok((traced, pending))
+    Ok((traced, pending, diagram_req))
+}
+
+#[cfg(feature = "diagram")]
+pub(super) fn install_diagram(
+    root_path: &Path,
+    dir: &str,
+    depth_str: &str,
+    record: &[u8],
+    limits: &Limits,
+) -> Result<()> {
+    use regen_render::diagram::transformation::{self, TransformationDepth};
+    let root = HostRoot::authorize(root_path)?;
+    let depth = TransformationDepth::named(depth_str).unwrap_or(TransformationDepth::Full);
+    let generated = transformation::from_trace(record, depth, limits, &NeverCancel)?;
+    let (_, code) =
+        diagram_cli::install_generated_book(&root, dir, &generated.book, depth_str, limits)?;
+    if code != 0 {
+        return Err(Error::new(
+            Disposition::ProviderError,
+            "diagram_install",
+            "could not install the trace diagram directory",
+        ));
+    }
+    Ok(())
 }

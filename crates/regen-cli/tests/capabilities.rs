@@ -111,6 +111,27 @@ fn the_record_is_what_the_build_does() {
             "{mode}"
         );
         // A table mapping must not inherit the direct writer of its endpoint pair.
+        let is_workload = |f: &str| {
+            matches!(
+                f,
+                "compose"
+                    | "quadlet"
+                    | "k8s"
+                    | "pod"
+                    | "nixos"
+                    | "ansible"
+                    | "terraform"
+                    | "puppet"
+                    | "chef"
+                    | "salt"
+            )
+        };
+        let is_foundation = |f: &str| {
+            matches!(
+                f,
+                "inventory" | "packet" | "binder" | "plan" | "add-bundle" | "record"
+            )
+        };
         let (model, plain) = match (from, to, mode) {
             ("json", "json", "same-profile") => ("json-events", "buffered"),
             ("sysml-json", "sysml-json", "same-profile") => ("sysml-graph", "buffered"),
@@ -120,15 +141,26 @@ fn the_record_is_what_the_build_does() {
             ("sql-pg" | "sql-sqlite", _, _) | (_, "sql-pg" | "sql-sqlite", _) => {
                 ("sql-tables", "sql-sort")
             }
+            (f, t, _) if is_foundation(f) || is_foundation(t) => ("source-tree", "buffered"),
+            (f, t, _) if is_workload(f) || is_workload(t) => ("workload-spec", "buffered"),
+            ("csv", "html", _) | ("html", "csv", _) => ("html-fragment", "buffered"),
+            ("rst-needs", "csv", _) | ("csv", "rst-needs", _) => ("requirements-view", "buffered"),
             ("jsonl" | "csv", _, _) => ("records", "record-stream"),
             ("json", "xml", _) => ("xml-tree", "buffered"),
+            ("json", "yaml-frontmatter" | "toml-frontmatter", _) => {
+                ("commonmark-events", "buffered")
+            }
             ("json" | "yaml" | "toml", _, _) => ("source-tree", "buffered"),
             ("xml", _, _) => ("xml-events", "buffered"),
             ("xhtml", _, _) => ("xhtml-document", "buffered"),
+            ("rst", "commonmark" | "asciidoc" | "html", _) => ("rst-blocks", "buffered"),
+            ("asciidoc", _, _) => ("asciidoc-events", "buffered"),
             ("commonmark" | "yaml-frontmatter" | "toml-frontmatter", _, _) => {
                 ("commonmark-events", "buffered")
             }
-            ("html", "commonmark" | "xhtml", _) => ("html-fragment", "buffered"),
+            ("html", "rst" | "asciidoc" | "commonmark" | "xhtml", _) => {
+                ("html-fragment", "buffered")
+            }
             _ => ("requirements-view", "buffered"),
         };
         assert_eq!(
@@ -185,10 +217,69 @@ fn the_record_is_what_the_build_does() {
         ("reqif-to-needs-config", reads("reqif") && reads("rst")),
         ("jsonl-to-json-checked", reads("jsonl")),
         ("csv-to-json-checked", reads("csv")),
+        ("json-to-csv-checked", reads("csv")),
+        (
+            "rst-to-commonmark-checked",
+            reads("rst") && reads("commonmark"),
+        ),
+        (
+            "commonmark-to-rst-checked",
+            reads("commonmark") && reads("rst"),
+        ),
+        ("rst-to-asciidoc-checked", reads("rst") && reads("asciidoc")),
+        ("asciidoc-to-rst-checked", reads("asciidoc") && reads("rst")),
+        ("rst-to-html-checked", reads("rst") && reads("html")),
+        ("html-to-rst-checked", reads("html") && reads("rst")),
+        ("asciidoc-to-commonmark-checked", reads("asciidoc")),
+        ("commonmark-to-asciidoc-checked", reads("asciidoc")),
+        (
+            "asciidoc-to-html-checked",
+            reads("asciidoc") && reads("html"),
+        ),
+        (
+            "html-to-asciidoc-checked",
+            reads("asciidoc") && reads("html"),
+        ),
         ("html-to-xhtml-checked", reads("html") && reads("xhtml")),
         ("xhtml-to-html-checked", reads("html") && reads("xhtml")),
+        ("csv-to-html-checked", reads("csv") && reads("html")),
+        ("html-to-csv-checked", reads("html") && reads("csv")),
+        (
+            "rst-needs-to-csv-checked",
+            reads("rst-needs") && reads("csv"),
+        ),
+        (
+            "csv-to-rst-needs-checked",
+            reads("csv") && reads("rst-needs"),
+        ),
+        (
+            "compose-to-csv-checked",
+            reads("compose") && reads("csv"),
+        ),
+        (
+            "csv-to-compose-checked",
+            reads("csv") && reads("compose"),
+        ),
+        (
+            "compose-to-jsonl-checked",
+            reads("compose") && reads("jsonl"),
+        ),
+        (
+            "jsonl-to-compose-checked",
+            reads("jsonl") && reads("compose"),
+        ),
+        (
+            "compose-to-critx-inventory-checked",
+            reads("compose") && reads("inventory"),
+        ),
+        (
+            "critx-plan-to-rst-needs-checked",
+            reads("plan") && reads("rst-needs"),
+        ),
         ("sql-to-json-typed", reads("sql-pg")),
         ("sql-to-json-rows", reads("sql-pg")),
+        ("sql-to-toml-typed", reads("sql-pg")),
+        ("toml-to-sql-typed", reads("sql-pg")),
     ] {
         assert_eq!(
             conversions
@@ -208,7 +299,24 @@ fn the_record_is_what_the_build_does() {
         if cfg!(feature = "diagram") {
             assert_eq!(
                 operation.get("sources"),
-                Some(&serde_json::json!(["regen", "mermaid", "plantuml"]))
+                Some(&serde_json::json!([
+                    "regen",
+                    "mermaid",
+                    "plantuml",
+                    "trace",
+                    "workload",
+                    "rollout",
+                    "repo-graph"
+                ]))
+            );
+            assert_eq!(
+                operation.get("depths"),
+                Some(&serde_json::json!([
+                    "summary",
+                    "steps",
+                    "structure",
+                    "full"
+                ]))
             );
             let expected = [
                 "html",
@@ -275,7 +383,7 @@ fn the_record_is_what_the_build_does() {
             items(&capabilities["protocol"], "mcp").len()
         ),
         if cfg!(feature = "mcp") {
-            (10, true, 3)
+            (12, true, 3)
         } else {
             (0, false, 0)
         }
@@ -430,7 +538,7 @@ fn the_summary_cites_the_record_and_the_command_takes_nothing_else() {
         summary["record"]["operations"].as_array().unwrap().len() as u64 + counted,
         items(&record, "operations").len() as u64
     );
-    assert!(serde_json::to_vec(&summary).unwrap().len() < 3 << 10);
+    assert!(serde_json::to_vec(&summary).unwrap().len() < 3328);
     let selected: Value = serde_json::from_slice(
         &regen(&["capabilities", "--select", "formats", "--select", "limits"]).stdout,
     )

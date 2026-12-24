@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:regen:cli:mcp:regen-model:2",
   "title": "Format model",
-  "description": "Read a declared model or check a candidate, optionally against its elements. A mismatch returns accepted false and isError.",
+  "description": "Read or check a format model.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -12,7 +12,7 @@
     },
     "candidate": {
       "$ref": "#/$defs/artifact",
-      "description": "A model to check (regen.format-model/2), without format."
+      "description": "Supplied output."
     },
     "elements": {
       "$ref": "#/$defs/artifact",

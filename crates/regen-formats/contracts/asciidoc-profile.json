@@ -1,0 +1,35 @@
+{
+  "format": "regen.grammar-profiles/1",
+  "profiles": [
+    {
+      "id": "asciidoc-blocks-utf8",
+      "version": "1.0.0",
+      "package": "regen-formats",
+      "feature": "markdown",
+      "grammar": "Bounded deterministic UTF-8 AsciiDoc block and inline subset: section headings (= through ======), paragraphs, emphasis, strong, monospace code spans, inline links and images, unordered and ordered lists, listing and fenced code blocks, delimited and quoted blockquotes, single-line and delimited admonitions (NOTE, TIP, IMPORTANT, WARNING, CAUTION), thematic breaks, hard line breaks and pipe tables (|===)",
+      "boundaries": [
+        "No include:: directives, passthrough macro execution, external attributes or filesystem access",
+        "No NUL bytes or unclosed delimited blocks",
+        "Bounded by selected capacity limits (stream_bytes, input_resource_bytes, memory_bytes, output_bytes, units, depth and scalar_bytes)"
+      ],
+      "comparison_policy": "asciidoc-values: canonical normalized AST comparison over decoded headings, blocks, lists, admonitions, tables and inline spans",
+      "lexical_population": [
+        "heading markers and block delimiters",
+        "list markers and attribute headers",
+        "inline emphasis, code, link and table cell delimiters"
+      ],
+      "operations": [
+        "parse",
+        "serialize",
+        "index",
+        "compare",
+        "asciidoc-to-commonmark-checked",
+        "commonmark-to-asciidoc-checked",
+        "asciidoc-to-html-checked",
+        "html-to-asciidoc-checked"
+      ],
+      "qualification": "not_run",
+      "media_type": "text/asciidoc"
+    }
+  ]
+}

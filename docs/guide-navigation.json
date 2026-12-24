@@ -81,6 +81,7 @@
       "format-profiles",
       "metrics",
       "adapters",
+      "integration",
       "decisions",
       "qualification"
     ]

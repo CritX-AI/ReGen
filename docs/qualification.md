@@ -41,7 +41,7 @@ ReGen’s [assurance case](../assurance-case.json) marks its design goal **G1** 
 
 Follow a goal in the outline to its test source or choose **Diagram** to inspect the support links.
 
-- Compare the [expected JSON-to-TOML counts](#doc-diagram-1-view-regen-v4-node-Sn3) with the [installed values and measured bytes](#doc-diagram-1-view-regen-v4-node-Sn40). For the medical model, inspect the [verification targets](#doc-diagram-1-view-regen-v5-node-Sn8).
+- Compare the [expected JSON-to-TOML counts](#doc-diagram-1-view-regen-v4-node-Sn3) with the [installed values and measured bytes](#doc-diagram-1-view-regen-v4-node-Sn40). For the medical and flight-control requirements mappings, inspect the [verification targets and exclusions](#doc-diagram-1-view-regen-v5-node-Sn8).
 - Follow the [stylesheet link after a rebuild](#doc-diagram-1-view-regen-v8-node-Sn30) and check [which nodes ran again](#doc-diagram-1-view-regen-v9-node-Sn11).
 - Inspect [diagram notation and routing](#doc-diagram-1-view-regen-v10-node-G5), including the six-bend limit for the tested arrangements.
 - Compare CLI and MCP [diagnostics over stdio](#doc-diagram-1-view-regen-v11-node-Sn15) and [records across views](#doc-diagram-1-view-regen-v11-node-Sn42). Check [what survives a malformed last row](#doc-diagram-1-view-regen-v11-node-Sn36).
@@ -54,12 +54,12 @@ regen-assurance-case
 
 ### Check it yourself
 
-The [case set](assurance-set.json) binds the case by length and SHA-256. Generate the views in a new directory, then build the guide to check the projection and each solution’s cited file against its digest.
+The [case set](assurance-set.json) binds the case by length and SHA-256. Generate the views in a new directory, then build the guide to check the projection and verify every solution and context citation against the retained source bytes.
 
 ```sh
 "$REGEN" gsn --input docs/assurance-set.json --source regen=assurance-case.json --output target/argument
 REGEN_BIN="$REGEN" python3 scripts/documentation.py --profile guide --output target/checked-guide
-python3 scripts/check_guide_pages.py target/checked-guide
+python3 scripts/check_guide_pages.py target/checked-guide --regen "$REGEN"
 ```
 
 ## Scope and assumptions
@@ -72,10 +72,15 @@ Compare the cited fixtures and profiles with your workload ([RG-AoU-6](assumptio
 
 ## Cited files
 
+- The [assumptions table](plates/assumptions.md) gives the checks that bound the claims in context C1.
 - The [JSON input](../examples/transformations/inputs/toml-compatible.json), [expected counts](../examples/transformations/expected/measure-json-to-toml.json) and [evidence-level tests](../crates/regen-cli/tests/evidence_levels.rs) define the forward comparison.
 - The [medical exchange](../examples/transformations/inputs/requirements/projects/medical/delivery.reqif), [mapping](../examples/transformations/inputs/requirements/projects/medical/mapping.json), [loss rules](../examples/transformations/inputs/requirements/projects/medical/loss.json) and [model](../examples/transformations/inputs/requirements/projects/medical/acquisition-gate.sysml) accompany the [ReqIF](../crates/regen-formats/tests/reqif.rs), [SysML](../crates/regen-formats/tests/sysml.rs) and [endpoint tests](../crates/regen-cli/tests/measure.rs).
-- [Site copies](../crates/regen-cli/tests/site_copies.rs), [incremental builds](../crates/regen-cli/tests/incremental.rs), [memo reuse](../crates/regen-build/tests/memo.rs) and [installation](../crates/regen-build/tests/baseline.rs) cover delivery.
+- [Site copies](../crates/regen-cli/tests/site_copies.rs), [incremental builds](../crates/regen-cli/tests/incremental.rs), [guide and agent-index closure](../scripts/check_guide_pages.py), [memo reuse](../crates/regen-build/tests/memo.rs) and [installation](../crates/regen-build/tests/baseline.rs) cover delivery and documentation parity.
 - [Diagram tests](../crates/regen-render/src/diagram/tests.rs), [graph layout](../crates/regen-render/src/diagram/graph_layout.rs) and [routing](../crates/regen-render/src/diagram/routing.rs) cover notation and geometry.
 - [Transport parity](../crates/regen-cli/tests/mcp_parity.rs), [tool records](../crates/regen-cli/tests/in_process/mcp_parity.rs) and [streaming refusals](../crates/regen-cli/tests/plain_stream.rs) cover the interfaces.
 - The [model](../proofs/lean/Release22.lean) builds on the [assessment manifest](../proofs/lean/assessment.sha256). The [vector generator](../proofs/lean/Observe.lean) and [agreement driver](../proofs/lean/check.py) compare a finite population with a named executable. [CLI checks](../crates/regen-cli/tests/projects.rs) exercise the installed files. The [image-only request](../proofs/lean/stack.json) and [stack checks](../crates/regen-formats/tests/stack.rs) try to waive mandatory obligations.
-- The [orchestration checks](../crates/regen-formats/tests/rollout.rs) distinguish a strict cycle from a membership dependency and challenge the generation and boundary of each observation. The [CLI checks](../crates/regen-cli/tests/rollout.rs) separate a proposal from supported evidence.
+- The [plan](../examples/deployment/plan.json) and [observations](../examples/deployment/observations.json) supply the startup example. The [orchestration checks](../crates/regen-formats/tests/rollout.rs) distinguish a strict cycle from a membership dependency and challenge the generation and boundary of each observation. The [CLI checks](../crates/regen-cli/tests/rollout.rs) separate a proposal from supported evidence.
+- The [Foundation tests](../crates/regen-formats/tests/foundation.rs) cover the [21 record examples](../crates/regen-formats/tests/fixtures/foundation.jsonl). The [edit checks](../crates/regen-cli/tests/surgical_edit.rs) compare restored bytes and inspect public records for selected private values.
+- The [format tests](../crates/regen-cli/tests/formats.rs) and [chain tests](../crates/regen-cli/tests/support/chains.rs) check installed products, round trips and selected intermediate formats. The [workload tests](../crates/regen-formats/tests/workload_spec.rs) check all 90 directed deployment pairs and their byte spans.
+- The [external validator checks](../crates/regen-formats/tests/workload_external_validators.rs) require the pinned local bundle. They cover single-service Compose projections to nine targets and multi-service projections to eight, plus two return paths to Compose.
+- The [CLI and report tests](../crates/regen-cli/tests/workload_extended_and_industrial_map.rs) exercise selected traces, rollout inputs and report mappings. The [diagram tests](../crates/regen-cli/tests/transformation_diagrams.rs) check the four depths and navigation through generated repository views.

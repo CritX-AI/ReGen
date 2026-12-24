@@ -121,7 +121,7 @@ The recorder replays the seven project figures in temporary directories, writes 
 
 ### Refresh the two native records
 
-- Job: `regen documentation --record-showcase SOURCE_ROOT` measures both cases before writing either one. Under `examples/documentation/showcase/` it writes `deployment-review.json` and `document-engine.json` (`regen.documentation-showcase-case/1`). Each binds the producing version, its own inputs and captured records by length and SHA-256. Captures live in the directory named after the case. The command returns the document record binding and the deployment binding under `deployment`.
+- Job: `regen documentation --record-showcase SOURCE_ROOT` measures both cases before writing either one. For each case, the recorder renames new captures into place, replaces the case record and then removes obsolete captures. Under `examples/documentation/showcase/` it writes `deployment-review.json` and `document-engine.json` (`regen.documentation-showcase-case/1`). Each binds the producing version, its own inputs and captured records by length and SHA-256. Captures live in the directory named after the case. The command returns the document record binding and the deployment binding under `deployment`.
 - Build: a guide build and `docs-dev` read the selected records and run no conversion. A missing record, unsupported producer version, changed input or changed capture stops the build and identifies the job to run.
 - The record binds the measurement and display code by version. Editing those sources alone does not stop a guide build.
 
@@ -133,11 +133,14 @@ A per-generation cache shares the static case across pages. After editing an inp
 
 ## Stage checks
 
-The landing page and the deployment and report chapters use [deployment-review](../deployment.md#from-requirements-to-a-routing-check). Its six inputs are `requirements.md`, the launch configuration, Pod template, launch settings, HTML report template and rendering policy.
+The landing page and the deployment and report chapters use [deployment-review](../deployment.md#from-compose-to-multi-target-review). Its four inputs are `requirements.md`, `compose.yaml`, `deployment-report.html`, and `render-policy.json`.
 
-- **Design** imports the Markdown table by ID. The acceptance literals supply `service.name`, `service.port`, `revision`, `regions[0]` and the expected image reference. Every row must declare the deployment domain and all three targets. The image pin must agree with the separate settings.
-- **Prepare Pod**, **NixOS** and **Quadlet** render and project the routing check. **Trace** parses each generated declaration, checks it against the requirements and retains the observed values and target field names in `field-trace.txt`. The module is a supplement, not a fourth parsed profile.
-- **Render** produces `guide/assets/showcase/deployment-review/report.html` from the field trace. Missing or changed report text for any trace cell or inventory entry stops recording. `render-coverage.txt` records the context pointers and report byte ranges. These checks do not evaluate the Nix module or establish runtime behavior.
+- `workload_spec::project_spec` projects `bundle-store`, `regen-mcp`, and `cert-gate` into `k8s-manifest`, `terraform-hcl`, `ansible-playbook`, `nixos-options`, and `podman-quadlet`. Each projection retains a `critx.workload-review/2` receipt, and the NixOS supplement is an unevaluated module. `compose-to-csv-checked` and `csv-to-compose-checked` exchange and verify `service-table`.
+- `reconstruct` reads the generated HCL as Terraform and projects it back to Compose. Recording compares the normalized specification and both `service_healthy` edges. `rollout::review_manifest` must yield three ordered slots, two ready dependencies, and no port or mount conflicts; health remains unobserved.
+- `surgical-edit` splices `/operator_contact` in `gate-policy` to a salted SHA-256 commitment (`edited-policy` and `edit-trace`), verifies public trace geometry with 1 withheld hunk, and restores exact original UTF-8 bytes with private openings. `release-inventory` binds all 15 installed sibling files in canonical `critx.inventory/1` JSON for offline `critx-cert audit` verification.
+- `refuse-unpinned` changes only the `cert-gate` image scalar. The refusal records `sha256_pin_required`, its UTF-8 byte offset, and zero target bytes.
+- `target-audit` and `host-audit` each read four inputs and compare service readbacks with the expected target semantics, including Kubernetes `Always` and NixOS startup ordering. `field-trace` joins the six requirements, rollout waves, and CSV table to the audit. `template_measure::measure` checks every emitted value and file digest against `report.html`. The report views group expressions under `render-rows`, `render-files`, and `render-sources`.
+- **Explore** reads `element-trace.txt` and its bound metrics on the landing, deployment, and report pages. Published files include `ansible-playbook.txt`, `rebuilt-compose.txt`, `service-table.txt`, `edited-policy.txt`, and `release-inventory.txt`.
 
 The conversion, verification, trace and getting-started chapters retain `document-engine` to teach a different question: what survives a JSON-to-TOML round trip? Its two branches consume the same reconstructed bytes.
 
@@ -229,8 +232,8 @@ Omit `symbols` to display the legend marks. To draw icons, assign a different sy
 
 The fence takes one JSON object with the fields described here. Limits are inclusive:
 
-- The fence body fits in 16,384 UTF-8 bytes, including line endings. Each axis has 1 to 24 distinct item names. The title, axis labels, item names and legend descriptions each take 1 to 64 UTF-8 bytes, without control characters or leading or trailing whitespace.
-- If present, `groups` takes 1 to 24 pairs. Group names follow the same text limits as item names and must be distinct within the axis. Omit `groups` for an ungrouped axis.
+- The fence body fits in 40,960 UTF-8 bytes, including line endings. Each axis has 1 to 36 distinct item names. The title, axis labels, item names and legend descriptions each take 1 to 64 UTF-8 bytes, without control characters or leading or trailing whitespace.
+- If present, `groups` takes 1 to 32 pairs. Group names follow the same text limits as item names and must be distinct within the axis. Omit `groups` for an ungrouped axis.
 - The legend has 1 to 8 distinct marks and distinct descriptions. Each mark is one ASCII letter, digit or hyphen. Case matters. An empty cell is not a status.
 - Each axis hint takes 1 to 160 UTF-8 bytes and each pair hint takes 1 to 240. Use declared item names only. Control characters and leading or trailing whitespace are invalid.
 - Supply each declared row exactly once. An unknown row, missing or extra mark, undeclared mark or invalid field stops the build (`docs_matrix`). Malformed JSON and duplicate members use the JSON reader’s diagnostics. For `limit_exceeded`, shorten labels or divide the matrix into smaller fences.
@@ -255,9 +258,9 @@ A guide may name one `regen.glossary/1` glossary and the selected page it fills:
 
 ## Generation
 
-From the checkout root, `regen run --root . --capacity large` builds the [guide project](../../regen.project.json) in `public/`. Its [reader library](../../libraries/regen-docs/library.json) declares the shell, styles, scripts, artwork and licenses. The [navigation resource](../guide-navigation.json) orders the text edition and the 2.1.1 reader. The published 2.1.0 project reader shows a flat contents list. For the landing page and grouped navigation on both versions, use the assembler below.
+From the checkout root, `regen run --root . --capacity large` builds the [guide project](../../regen.project.json) in `public/`. Its [reader library](../../libraries/regen-docs/library.json) declares the shell, styles, scripts, artwork and licenses. The [navigation resource](../guide-navigation.json) orders the text edition and the 2.2 reader. The published 2.1.0 project reader shows a flat contents list. For the landing page and grouped navigation on both versions, use the assembler below.
 
-The assurance diagram comes from the root `assurance-case.json`. The assembler runs `regen gsn` with [the case set](../assurance-set.json) and checks that the result matches the [diagram data](../data/diagram-data.json) used by the guide. After editing a case, update its byte count and SHA-256 in the set. Run `regen gsn --input docs/assurance-set.json --source regen=assurance-case.json --output target/argument` and use the resulting `diagram-data.json` in `docs/data/`.
+The assurance diagram comes from the root `assurance-case.json`. The assembler runs `regen gsn` with [the case set](../assurance-set.json) and checks that the result matches the [diagram data](../data/diagram-data.json) used by the guide. The assembler checks each solution’s `evidence` and each context’s `cites` against the source archive and the copies linked from the guide. After editing a case, update its byte count and SHA-256 in the set. Run `regen gsn --input docs/assurance-set.json --source regen=assurance-case.json --output target/argument` and use the resulting `diagram-data.json` in `docs/data/`.
 
 Choose `--profile guide` for the manual and exact public sources. The default, `full`, also builds the API reference and collects dependency notices. Both require a new output directory; see [prerequisites](#prerequisites).
 
@@ -291,7 +294,9 @@ Both `--profile` selections produce the native guide under `guide/`, package REA
 
 ### Reuse a guide or API build
 
-Set `--cache DIR` to keep a persistent cache. In a checkout, put it below `target/` and always outside the output. `guide/` holds the native guide memo. `api/` holds rustdoc trees. Cargo uses a fresh target directory and keeps intermediates in `api/cargo-build`. On a hit, the assembler verifies each file and reads it back after copying. The summary gains `incremental`, one outcome per node; `ASSEMBLY.json` stays unchanged.
+Set `--cache DIR` to keep a persistent cache. In a checkout, put it below `target/` and always outside the output. `guide/` holds the native guide memo. `api/` holds rustdoc trees.
+
+Cargo uses a fresh target directory and keeps intermediates in `api/cargo-build`. On a hit, the assembler verifies each file and reads it back after copying. The summary gains `incremental`, one outcome per node; `ASSEMBLY.json` stays unchanged.
 
 The `regen.documentation-api-key/2` key binds the following inputs:
 
@@ -311,7 +316,7 @@ In the public scope the assembler removes rustdoc Source anchors for source page
 
 ### Prerequisites
 
-- Both profiles: Python 3.11 or newer; this checkout's scripts and a ReGen 2.1 executable; exclusive source and output-parent custody, since path checks and the final rename are no sandbox ([host limits](installation.md#host-authorization-and-durability-limits)); sufficient caller-owned temporary build space.
+- Both profiles: Python 3.11 or newer; this checkout's scripts and a ReGen 2.2 executable; exclusive source and output-parent custody, since path checks and the final rename are no sandbox ([host limits](installation.md#host-authorization-and-durability-limits)); sufficient caller-owned temporary build space.
 - `full` only: Rust 1.100.1, the locked offline Cargo dependencies, a native linker and rustdoc; `rust-docs` for original Rust notices; a case-sensitive output filesystem.
 - `--output`: a new directory. Existing output is refused. An output that contains an input, source, configuration, declaration or control file is refused with `input_output_overlap`; nothing is replaced. In-checkout development output is allowed only below `target/`.
 - The normal CLI includes the `regen-cli/documentation` feature (existing native site renderer, pinned `pulldown-cmark`); minimal builds omit it unless explicitly selected.
@@ -444,7 +449,7 @@ The landing page and guide have separate reports. For a live landing page, the e
 `docs/guide-pages.json`, format `regen.guide-selection/1`; unknown fields refuse with `docs_selection`:
 
 - `pages[]` in the [selection schema](../../crates/regen-cli/contracts/guide-selection.schema.json): `source` (root-relative Markdown), `title`, `slug` (`""` is the entry page), `id`, optional `description` and optional `features` (an ordered array of build feature names used by the page and its examples). The page template receives `page.data.features`, empty when omitted. Every product package needs a row with `source` `MEMBER/README.md` and `id` `crate-NAME`, or the assembler refuses.
-- `groups[]` optionally orders page IDs under named headings in ReGen 2.1.1. See [the shell context](component-libraries.md#use-a-library-shell-and-its-assets). Projects targeting 2.1.0 keep navigation in a separate resource.
+- `groups[]` optionally orders page IDs under named headings in ReGen 2.2. See [the shell context](component-libraries.md#use-a-library-shell-and-its-assets). Projects targeting 2.1.0 keep navigation in a separate resource.
 - `supplementary_roots`: at most 8 directories. Every other `.md` below them becomes a page with `id` and `slug` `source-PATH` (path without `.md`, `/` as `-`, lowercase) and title `PARENT: first heading`. Symlinks refuse.
 - `excluded_components`: at most 128 lowercase names. A directory or file with that name, or one starting with `.env`, is skipped below the supplementary roots and cannot be named by a retained showcase artifact. `supplementary_exclusions` skips names only during page discovery.
 - `missing_links`: `"refuse"` (default) or `"placeholder"`. Supply a string, never an object or `null`.
@@ -507,7 +512,9 @@ This profile is separate from `commonmark0312`. Its records do not establish gen
 
 Select a file named `SKILL.md` at the root or in a subdirectory. A leading YAML block delimited by `---` supplies `page.data.skill`. The reader uses `skill.html` when the shell exports it and the regular page template otherwise. The skill summary sits above the article. Its description also supplies the HTML description unless the page selection specifies one. Heading ranges and editor links count UTF-8 bytes from the start of the original file, including the frontmatter.
 
-Use a nonempty `name` and optional `description`, `license` and `metadata.version`. Indent `version` under `metadata`. Display fields accept plain text, single or double quotes, and indented literal (`|`) or folded (`>`) blocks. The reader ignores other keys. For `docs_skill`, correct the named scalar or remove a duplicate field. The fixed limits are 16,384 UTF-8 bytes for the fenced block and 4,096 bytes per decoded field, both inclusive. Shorten the block or field if it exceeds its limit.
+Use a nonempty `name` and optional `description`, `license` and `metadata.version`. Indent `version` under `metadata`. Display fields accept plain text, single or double quotes, and indented literal (`|`) or folded (`>`) blocks. The reader ignores other keys.
+
+For `docs_skill`, correct the named scalar or remove a duplicate field. The fixed limits are 16,384 UTF-8 bytes for the fenced block and 4,096 bytes per decoded field, both inclusive. Shorten the block or field if it exceeds its limit.
 
 ### Route links and retain attachments
 

@@ -57,4 +57,20 @@ A missing outcome alone is not a pass. The [shipped mapping](../examples/report-
 
 For an inferred pass, `case.outcome_basis` names the convention and `row.bytes` covers the case. There is no `fields.outcome` span. If inference fails, `row.ambiguous_outcome_at` identifies the ambiguity. Omit the key to preserve earlier records.
 
+## Built-in coverage, compiler, test-event, and SBOM readers
+
+Alongside mapping-file imports (`--mapping`), `regen map --format FORMAT` reads six industrial report formats directly offline in the default build:
+
+- **Coverage (`lcov`, `cobertura`, `llvm-cov`):** reads LCOV `.info`, Cobertura XML, and `llvm-cov export` JSON into `regen.mapped-report/1`, or pass `--output-format critx.coverage-report/1` to emit a digest-bound coverage summary for `critx-cert` offline examination.
+- **C/C++ compiler diagnostics (`gcc-json`):** maps GCC and Clang `-fdiagnostics-format=json` findings with file, line, column, kind, option, and message spans.
+- **Open Test Reporting (`otr`):** reads Open Test Reporting XML event streams, enforcing unique event IDs, acyclic `parentId` trees, and closed `started` to `finished` pairs while withholding pass credit for `ABORTED`, `SKIPPED`, or incomplete events.
+- **CycloneDX SBOM (`cyclonedx@1.6`):** inspects CycloneDX 1.5/1.6 JSON bills of materials, verifying unique `bom-ref` identifiers, component hashes and PURLs, dependency references, and `compositions[].aggregate` completeness.
+
+```sh
+regen map --root . --format lcov --input coverage.info \
+  --source src/lib.rs=src/lib.rs --output-format critx.coverage-report/1
+```
+
+For SARIF 2.1.0 (`--mapping sarif.toml`), ReGen also checks `invocations[].executionSuccessful == false` and emits an explicit `sarif.invocation.failed` error row so an aborted analyzer run cannot appear clean.
+
 See the [mapping reference](agents/formats.md#mapping-a-tool-report) for source bindings, line numbering, and limits, and [Evidence and authority](agents/evidence.md) for what a mapped report establishes.

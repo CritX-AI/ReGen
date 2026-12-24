@@ -20,7 +20,13 @@ Use the command line offline or explore worked examples in the [ReGen guide](htt
 regen convert --from json --to toml --input input.json --output out
 ```
 
-The **2.2 development preview** adds offline workload review. [Compare deployment inputs](docs/deployment.md) across Kubernetes, NixOS and Quadlet or [plan startup waves](docs/orchestration.md) and check a separate set of observations. Build with `--features workload`. ReGen does not activate services.
+ReGen **2.2** ships offline deployment and orchestration review in the default build. [Compare deployment inputs](docs/deployment.md) across ten formats (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, and `salt` — 90 directed pairs) with a four-tier disposition ledger, byte-span element traces (`--trace`), and fail-closed secret and imperative-hook screening, or [plan startup waves](docs/orchestration.md) directly from manifests in any of the ten formats and verify supplied readiness observations. ReGen does not activate services or contact clusters.
+
+## Role in the CritX suite
+
+ReGen gives Workflow a common requirements view (`regen.requirement-set/1`), GSN projections and offline manuals. Teams can follow an identifier across ReqIF, SysML v2 and Sphinx-Needs and check where a field or verification link changed.
+
+For CERT review, retain the original inputs alongside `regen.transformation-metrics/2`, `regen.element-trace/2` and `regen.roundtrip/2`. Compare expected JUnit tests and SARIF findings with mapped rows to find omissions. Check receiver hazards even when a number survives reconstruction, since a binary64 reader can still round it. The 2.2 launch, stack and rollout reviews distinguish Kubernetes, NixOS and Quadlet configuration drift from missing readiness or deployment evidence.
 
 ## Quickstart
 
@@ -42,7 +48,7 @@ cargo build --locked --release -p regen-cli
 $env:Path = "$PWD\target\release;$env:Path"
 ```
 
-The 2.1.1 default build converts JSON, YAML, TOML, JSON Lines, CSV, CommonMark, HTML fragments, XML, XHTML, SQL dumps, ReqIF, Sphinx-Needs, and SysML v2 (text and API element arrays). Add `--via json` to connect formats through a JSON array, or `--via auto` to let ReGen [choose an advertised route](https://regen.critx.ai/guide/convert/); no route connects JSON Lines to TOML because TOML requires a table at the root.
+The 2.2 default build converts JSON, YAML, TOML, JSON Lines, CSV, CommonMark, HTML fragments, XML, XHTML, SQL dumps, ReqIF, Sphinx-Needs, and SysML v2 (text and API element arrays). Add `--via json` to connect formats through a JSON array, or `--via auto` to let ReGen [choose an advertised route](https://regen.critx.ai/guide/convert/); no route connects JSON Lines to TOML because TOML requires a table at the root.
 
 Convert a file, then check the way back. The examples assume `REGEN_EVIDENCE` is unset.
 
@@ -91,7 +97,7 @@ Why did the [byte check](https://regen.critx.ai/guide/verify/) pass when the mea
 
 In the [guide’s larger example](https://regen.critx.ai/guide/start/#see-a-transformation), all 12 values come back from TOML, but only 11 reach the HTML report. Select **Render** to see why: neither template reads `owner`. Select **Refuse null** to see why TOML refuses a separate input.
 
-The [deployment review](docs/deployment.md#from-requirements-to-a-routing-check) starts with five requirements for the ledger service. Follow its port and exact release revision into a Kubernetes Pod, NixOS OCI options and a Podman Quadlet. The standalone HTML report connects each requirement to the fields read from those files. No service starts.
+The [deployment review](docs/deployment.md#from-compose-to-multi-target-review) projects a hardened `ledger` Compose service into Kubernetes, Terraform HCL, NixOS OCI, and Podman Quadlet while verifying six operational requirements on independent readback and refusing an unpinned `:latest` tag fail-closed. The standalone HTML report connects every requirement to the exact projected fields and file digests without activating any service.
 
 ![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-light.png#gh-light-mode-only)
 ![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-dark.png#gh-dark-mode-only)
@@ -211,6 +217,7 @@ On Linux, if the ReGen checkout includes `serve.sh`, [run `./serve.sh --open`](h
 |                 | [Format profiles: what ReGen reads](https://regen.critx.ai/guide/formats/)                                     | The input each reader accepts                                                                                                             |
 |                 | [Metrics: what ReGen counts](https://regen.critx.ai/guide/metrics/)                                            | The counts behind a measurement                                                                                                           |
 |                 | [Adapters: add a format](https://regen.critx.ai/guide/adapters/)                                               | A way to add a format and check its conversions                                                                                           |
+|                 | [Integrate ReGen into third-party tooling](docs/integration.md)                                                | Reliable import and export seams for applications, pipelines, and proprietary format migrations                                           |
 |                 | [Design decisions and trade-offs](https://regen.critx.ai/guide/decisions/)                                     | Why ReGen stops where it does and what each rule costs                                                                                    |
 |                 | [Qualification and testing](https://regen.critx.ai/guide/qualification/)                                       | How to run the checks and review the evidence and gaps in ReGen’s assurance case                                                          |
 | Look up         | [Command reference](https://regen.critx.ai/guide/reference/)                                                   | Commands, options and exit codes, with the corresponding MCP tools and skills                                                             |
@@ -220,7 +227,7 @@ On Linux, if the ReGen checkout includes `serve.sh`, [run `./serve.sh --open`](h
 
 ## For coding agents and integrators
 
-[Tuning size limits](https://regen.critx.ai/guide/workload-size/) explains which settings can resolve a refusal and when to split the input instead.
+[Integrate ReGen into third-party tooling](docs/integration.md) shows how applications and platform teams embed ReGen for multi-format import and export and migrate off proprietary file formats. [Tuning size limits](https://regen.critx.ai/guide/workload-size/) explains which settings can resolve a refusal and when to split the input instead.
 
 Start at [Agents: what to read](https://regen.critx.ai/guide/agent/) for exact contracts, limits, refusal codes and evidence boundaries. Use [Commands, MCP tools and skills](https://regen.critx.ai/guide/agent-interfaces/) to choose an interface.
 
@@ -230,7 +237,7 @@ The workspace contains ten product packages (nine publishable crates plus the st
 
 ## Status and license
 
-Use the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) and check `regen --version`. The [installation guide](https://regen.critx.ai/guide/start/#install) lists the targets for ReGen 2.1. See [supported workflows](https://regen.critx.ai/guide/agent-qualification/#supported-user-paths) and the [assurance case](https://regen.critx.ai/guide/qualification/#read-the-assurance-case) for the checks that apply to your build.
+Use the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) and check `regen --version`. The [installation guide](https://regen.critx.ai/guide/start/#install) lists the targets for ReGen 2.2. See [supported workflows](https://regen.critx.ai/guide/agent-qualification/#supported-user-paths) and the [assurance case](https://regen.critx.ai/guide/qualification/#read-the-assurance-case) for the checks that apply to your build.
 
 Code and documentation are [Apache-2.0](LICENSE) with a [NOTICE](NOTICE). The ReGen artwork, fonts and third-party material keep their own terms: see [Licenses and notices](https://regen.critx.ai/guide/license/).
 

@@ -3,7 +3,7 @@
 
 > **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-Choose checks by the behavior that changed. For a local fix, pair a successful consumer task with a consequential refusal. For a release, match the observations to the shipped configurations and the claims in [ReGen’s assurance case](../qualification.md#read-the-assurance-case). The case binds each 2.1 claim to fixtures and test sources by digest. See [Building assurance cases](../assurance-cases.md) for notation and cross-case links.
+Choose checks by the behavior that changed. For a local fix, pair a successful consumer task with a consequential refusal. For a release, match the observations to the shipped configurations and the claims in [ReGen’s assurance case](../qualification.md#read-the-assurance-case). The case binds each 2.2 claim to fixtures and test sources by digest. See [Building assurance cases](../assurance-cases.md) for notation and cross-case links.
 
 ## Select the smallest useful check
 
@@ -13,7 +13,7 @@ Use `cargo nextest run` with the affected packages and test targets for local Ru
 
 ## Current status
 
-ReGen 2.1 pins Rust 1.100.1 for source builds. The [hosted workflow](../../.github/workflows/ci.yml) selects the following systems. Record hosted and native results at the release commit for each shipped feature selection, including skipped tests and their reasons.
+ReGen 2.2 pins Rust 1.100.1 for source builds. The [hosted workflow](../../.github/workflows/ci.yml) selects the following systems. Record hosted and native results at the release commit for each shipped feature selection, including skipped tests and their reasons.
 
 | Target | Hosted configuration | Native release check |
 | --- | --- | --- |
@@ -63,17 +63,17 @@ A demonstrated integrity, authorization, recovery or incorrect-output defect on 
 Use the pinned `leanprover/lean4:v4.33.0` toolchain with `lake`, `lean` and `leanchecker` available. From the repository root:
 
 ```sh
-cargo build --locked --release -p regen-cli --features workload
+cargo build --locked --release -p regen-cli
 python3 -B proofs/lean/check.py --regen target/release/regen
 ```
 
-The 45 assessment modules in `proofs/lean/assessment` retain the bytes supplied in CritX Assessment NJ–26–06 (December 23, 2026), under Apache-2.0. Their manifest is `assessment.sha256`. The original standalone suite inventory digest is `e618fcf1b7d323d7e4217b844d55bb240fdbf818d605dd8f4430536cc644f090`. Historical examples include observations of incorrect results in 2.1.1. They are not results for this build.
+The 45 assessment modules in `proofs/lean/assessment` retain the bytes supplied in CritX Assessment NJ-26-06 (December 23, 2026), under Apache-2.0. Their manifest is `assessment.sha256`. The original standalone suite inventory digest is `e618fcf1b7d323d7e4217b844d55bb240fdbf818d605dd8f4430536cc644f090`. Historical examples include observations of incorrect results in 2.1.1. They are not results for this build.
 
 `Release22.lean` joins the two canonical document comparisons to the source expression and threshold, proves uniqueness of the forward bytes and separates directed projection from stack eligibility. The launch theorem covers a typed model. Its Quadlet text result requires the framing predicate. The stack argument derives mandatory obligations from present features, independent of the requested subset. The model never authorizes an operational deployment.
 
 `Observe.lean` emits predictions before the driver starts the CLI. The driver checks the source inventory, rebuilds and replays the modules, checks the new theorems for extra axioms and compares the executable’s outputs with the predictions.
 
-- For each of 778 exact integral results, render JSON operands and literals. Compare all six decisions at the result and each adjacent representable integer. Fractional division lies outside this predicate.
+- For each of 778 exact integral results, render JSON operands and literals. Compare all six decisions at the result and each adjacent representable integer. Lean also predicts 215 refusals for overflow and zero divisors. Fractional division lies outside the integer model. The driver separately checks a fraction that would round to an integer, a nonfinite product, grouped negation, absolute value and divisibility.
 - For 48 ordered documents, compare the TOML, compact JSON and recovered TOML bytes. Lean emits the compact bytes from tokens without parsing the numbers a second time. This covers the restricted ASCII language, not general TOML.
 - For one public workload, compare all six directed launch products and receipts, then alter each product and require a blocked result. In a separate stack, request only the image. Both routes must still report the eight demands that Lean derives from the inventory. Neither may offer a candidate.
 - For the [startup plan](../orchestration.md), compare the proposed waves and obligations with `Rollout.propose` and check seven observation bags against `Rollout.review`. Both orders of the two positive rows must pass. Omissions, duplication, a stale generation, a shifted boundary and negative observations must fail.
@@ -289,7 +289,7 @@ Check the required pages and agent entry points of the built guide:
 python3 scripts/check_guide_pages.py /tmp/regen-guide
 ```
 
-`check_guide_pages.py` checks navigation and worked examples on the pages its `HUMAN_PAGES` list names. It also checks the agent entry, its MCP, skill and index links, and the pages named in both index files. After changing a selected page, skill, schema or MCP input schema, run `python3 scripts/agent_index.py write --regen "$CARGO_TARGET_DIR/release/regen"` with the default build before `check`. Without `--regen`, `check` skips the operations.
+`check_guide_pages.py` checks navigation and worked examples on the pages its `HUMAN_PAGES` list names. It resolves internal links and fragments, checks the retained format matrix against the 36 advertised profiles and compares installed agent operations and MCP tools with the selected executable. Use `--regen PATH` or `REGEN_BIN` to select the same binary as the guide build. It also checks the agent entry, its MCP, skill and index links, and the pages named in both index files. After changing a selected page, skill, schema or MCP input schema, run `python3 scripts/agent_index.py write --regen "$CARGO_TARGET_DIR/release/regen"` with the default build before `check`. Without `--regen`, `check` skips the operations.
 
 Source-owned regressions (Markdown tables/fences/heading IDs/relative links, attachment path escape, duplicate headings, output refusal, local fragment failure, unchanged prior output, figures against their source records, feature badges against commands, and refusal of missing or changed case citations):
 
@@ -326,7 +326,7 @@ python3 scripts/diagram_smoke.py --binary /absolute/path/to/regen
 3. Inspect native output in browser: keyboard selection and child links, the title's path and views menu, **Up to** the parent view and browser Back, focus/reset, light/dark appearance, reduced motion, narrow local scroller, complete no-script/print output. Wide canvases at full width and at phone width: viewport screenshot cannot show content beyond local scrollbar. Fit and arrangements: [Diagram contract](diagrams.md).
 4. Generate owning product manuals; check actual routes, exact source downloads and single shared CSS/controller capture. Hosted mounts stay at their declared origin routes; different local mount uses explicit offline producer, never rewritten generated HTML.
 
-- `regen-default` checks the sixteen diagram examples inline, shared-child navigation and eight refusals. `regen-minimal` checks the YAML refusal instead.
+- The diagram smoke job checks the sixteen examples, shared-child navigation and eight refusals. `regen-minimal` checks the YAML refusal instead.
 - Generated HTML is qualification output, not a source or release-bundle member.
 - Native consumer admits only exact product-owned exploration controller and approved local font masters; rejects unbound active containers/event attributes and external resource URLs; checks complete DOM/fragment geometry. Browser qualification separately covers actual interactions, local fonts and network-free reading.
 - Result: intended-use qualification of reader's path; not universal accessibility, clinical usability, deployed-system correctness or independent evidence acceptance.
@@ -348,19 +348,19 @@ Use this table to identify where a check runs. For a manual activity, retain the
 | Activity | Runs in | Scope and command |
 | --- | --- | --- |
 | Requirement trace | Not applicable | ReGen reads and traces supplied requirements. It ships no requirement set of its own to check. |
-| Documentation | Native suite checks: Build and check the guide | Record all eight showcase cases with the all-features release CLI and check the agent index with the default release CLI. `python scripts/documentation.py --profile guide --output NEW_DIR` builds the guide, including glossary and local links. `python scripts/check_guide_pages.py NEW_DIR` checks the required pages and index. |
+| Documentation | Native suite checks: Build and check the guide | Record all nine showcase cases with the all-features release CLI and check the agent index with the default release CLI. `python scripts/documentation.py --profile guide --output NEW_DIR` builds the guide, including glossary and local links. `python scripts/check_guide_pages.py NEW_DIR` checks the required pages and index. |
 | Miri | By hand before a release; no workflow runs it. | Append the selector for the host to `cargo +nightly-2026-11-15 miri test --locked --offline`: Linux: `-p regen-allocation-tests --test html_admission object_budget_covers_measured_tree_allocations`; Linux x86_64 and macOS arm64: `-p regen-build --features executable --lib an_empty_worker_pipe_is_nonblocking`; Windows x64: `-p regen-build --features executable --lib system_nonce_is_a_hex_digest`. A run reporting zero passed tests is not a Miri pass. Miri cannot execute `host_fs` directory sync or `CreateDirectoryW`, CPU accounting via `getrusage`, or the WebAssembly linear-memory intrinsic. These tests do not exercise native sandbox setup or child startup; use native tests for those paths. |
 | Dependencies | Native suite checks: Audit locked dependencies | `cargo deny --locked check bans licenses sources` checks the locked all-feature graph against `deny.toml`. The advisories command runs cargo-audit against the pinned RustSec database and records the lock digest and database revision in `CHECKS.json`. |
 | Rust formatting | Native suite checks: Formatting and recorded lint sites | `cargo fmt --all -- --check` on the toolchain in `rust-toolchain.toml`. |
 | Rust lints | Native suite checks: Formatting and recorded lint sites | `python ci/lint-sites.py --base REV` compares Linux x86_64 Clippy sites across four builds. [Review the added sites](#review-recorded-lint-sites) even when totals hold. |
-| Native suite | Native suite checks on each hosted system; `library-msrv` on Linux | Every hosted system runs `regen-default`, `regen-minimal`, `regen-optional-formats` and `regen-full`. An empty nextest selection fails. Default and minimal also run doc tests, build a release CLI and exercise it inline. On Linux, `library-msrv` builds eight libraries and the nine forks as roots with Rust 1.98.1, and the CLI with 1.100.0. |
+| Native suite | Native suite checks on each hosted system; `library-msrv` on Linux | Every hosted system runs `regen-default`, `regen-minimal`, `regen-optional-formats` and `regen-full`. An empty nextest selection fails. Default and minimal also run doc tests, build a release CLI and exercise it with `scripts/native_ci.py smoke`. The full job tests both `regen-cli` and `regen-formats` with all features. On Linux, `library-msrv` builds eight libraries and the nine forks as roots with Rust 1.98.1, and the CLI with 1.100.0. |
 | Native portable | Native archive installation | Build, unpack and install the full CLI at the same commit on Linux x86_64, Windows 11 x64 and macOS on Apple silicon. Hosted Windows Server does not establish a Windows 11 result. |
 | Native extended | Native suite checks: First-use examples, `regen-node`, `regen-python`; `regen-embedded` on Linux | Each platform checks guide sources, release contracts and Node components before building the Rust profiles. The Python product tests run after the default CLI build. A separate Linux job checks the guide, extensions and browsers in parallel with the native profiles. Chromium covers native full-screen double clicks and timed double taps. Firefox covers the full-window layer. CI warns about skipped cases and names any missing Chromium-only scenario. For release use results from the exact release commit. |
 | Kani | Not applicable | No Kani harness ships in this workspace. No bounded-proof result is claimed. |
 | Lean build and Lean–Rust agreement | [2.2 correspondence check](#lean-agreement) | Build with Lean 4.33.0, replay the model and compare the selected executable's actual outputs with the model's finite test population. |
 | Fuzzing | By hand before a release; no workflow runs it. | On Linux x86_64, run the [parser campaign](#run-the-parser-campaign) for 3,600 seconds per target. An interrupted or short run does not meet the default budget. |
 | Editor and browser extensions | Native suite checks on Linux | Build the shared WebAssembly reader, VSIX, Chromium ZIP and unsigned Firefox ZIP. Exercise the reader and pairing with the packaged editor. Compare the Firefox ZIP with the submitted digest. Linux sealing also checks the signed XPI. |
-| GSN completeness | Native suite checks: Build and check the self-hosted guide | The guide build checks the structure of [ReGen’s own case](../qualification.md#read-the-assurance-case) and compares each solution’s citation with the SHA-256 of the file at that path in the source archive. A missing file or a different digest stops the build. A match does not establish the claim. See [the scope of the assurance case](assurance.md#scope-of-the-assurance-case). |
+| GSN completeness | Native suite checks: Build and check the self-hosted guide | The guide build checks the structure of [ReGen’s own case](../qualification.md#read-the-assurance-case) and compares each solution and context citation with the SHA-256 of the file at that path in the source archive. A missing file or a different digest stops the build. A match does not establish the claim. See [the scope of the assurance case](assurance.md#scope-of-the-assurance-case). |
 | Upstream suites | By hand before a release; no workflow runs it. | `python3 scripts/native_ci.py conformance --target TARGET --output NEW_DIR` |
 | Reference engines | By hand before a release; no workflow runs it. | `python3 scripts/native_ci.py engines --target TARGET --output NEW_DIR` |
 | Process fixtures | By hand before a release; no workflow runs it. | `python3 scripts/native_ci.py process --target TARGET --output NEW_DIR` |

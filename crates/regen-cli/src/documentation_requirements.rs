@@ -1,78 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Trace the closed deployment requirement set to values read from passive review artifacts.
+//! Verify operational verification-cell requirements (`REQ-REL-1..6`) against Compose
+//! and independent readback of five deployment targets and the Compose reconstruction.
 use super::*;
 use regen_core::requirement_set::Requirement;
-use regen_formats::{requirement_set, workload};
+use regen_formats::{
+    requirement_set,
+    workload_spec::{self, ServiceSpec, SpecFormat, WorkloadSpec},
+};
 
 pub(super) const INPUT: &str = "examples/documentation/showcase/requirements.md";
-const IDS: [&str; 5] = [
-    "REQ-DEP-1",
-    "REQ-DEP-2",
-    "REQ-DEP-3",
-    "REQ-DEP-4",
-    "REQ-DEP-5",
+const IDS: [&str; 6] = [
+    "REQ-REL-1",
+    "REQ-REL-2",
+    "REQ-REL-3",
+    "REQ-REL-4",
+    "REQ-REL-5",
+    "REQ-REL-6",
 ];
-const REGION: &str = "PUBLIC_REGION";
-const LINKS: [[&str; 4]; 5] = [
-    [
-        "service.name",
-        "metadata.name",
-        " (key)",
-        "Container.Label.io.critx.workload",
-    ],
-    [
-        "service.port",
-        "spec.containers[0].args[1]",
-        ".cmd[1]",
-        "Container.Exec[1]",
-    ],
-    [
-        "revision",
-        "spec.containers[0].args[2]",
-        ".cmd[2]",
-        "Container.Exec[2]",
-    ],
-    [
-        "regions[0]",
-        "spec.containers[0].env[0].value (PUBLIC_REGION)",
-        ".environment.PUBLIC_REGION",
-        "Container.Environment.PUBLIC_REGION",
-    ],
-    [
-        "image",
-        "spec.containers[0].image",
-        ".image",
-        "Container.Image",
-    ],
+pub(super) const NAMES: [&str; 3] = ["bundle-store", "regen-mcp", "cert-gate"];
+const TARGETS: [&str; 6] = [
+    "k8s",
+    "terraform",
+    "ansible",
+    "nixos",
+    "quadlet",
+    "rebuilt-compose",
 ];
-
 #[derive(Debug)]
 pub(super) struct Requirements {
-    rows: [Requirement; 5],
-    port: u16,
-    revision: u64,
+    rows: [Requirement; 6],
 }
 
 fn invalid(message: impl Into<String>) -> Error {
     Error::invalid("docs_showcase_requirements", message)
-}
-
-fn decimal(text: &str) -> Option<u64> {
-    if (text.len() > 1 && text.starts_with('0')) || !text.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
-}
-
-fn lower_alnum(b: u8) -> bool {
-    b.is_ascii_lowercase() || b.is_ascii_digit()
-}
-
-fn label(text: &str, max: usize) -> bool {
-    text.len() <= max
-        && text.bytes().next().is_some_and(lower_alnum)
-        && text.bytes().next_back().is_some_and(lower_alnum)
-        && text.bytes().all(|b| lower_alnum(b) || b == b'-')
 }
 
 pub(super) fn import(source: &[u8], limits: &Limits) -> Result<Requirements> {
@@ -85,308 +45,330 @@ pub(super) fn import(source: &[u8], limits: &Limits) -> Result<Requirements> {
     )?
     .set
     .requirements;
-    let ids = || invalid("expected exactly REQ-DEP-1 through REQ-DEP-5");
+    let ids = || invalid("expected exactly REQ-REL-1 through REQ-REL-6");
     rows.sort_unstable_by(|a, b| a.id.cmp(&b.id));
-    let rows: [Requirement; 5] = rows.try_into().map_err(|_| ids())?;
+    let rows: [Requirement; 6] = rows.try_into().map_err(|_rows| ids())?;
     for (row, id) in rows.iter().zip(IDS) {
         if row.id != id {
             return Err(ids());
         }
         if row.domain.as_deref() != Some("deployment")
             || !row.targets.as_ref().is_some_and(|targets| {
-                targets.len() == 3
-                    && ["pod", "nixos", "quadlet"]
+                targets.len() == TARGETS.len()
+                    && TARGETS
                         .iter()
                         .all(|&target| targets.iter().any(|t| t == target))
             })
         {
             return Err(invalid(format!(
-                "{id} must declare deployment and targets pod, nixos, quadlet"
+                "{id} must declare deployment and all deployment targets including rebuilt-compose"
             )));
         }
     }
-    let [name, port, revision, region, image] = &rows;
-    if !name
-        .acceptance
-        .as_bytes()
-        .first()
-        .is_some_and(u8::is_ascii_lowercase)
-        || !label(&name.acceptance, 32)
+    Ok(Requirements { rows })
+}
+
+pub(super) fn service<'a>(spec: &'a WorkloadSpec, name: &str) -> Result<&'a ServiceSpec> {
+    spec.services
+        .iter()
+        .find(|s| s.id == name)
+        .ok_or_else(|| invalid(format!("missing service {name}")))
+}
+
+/// Validate the two observed dependency edges and their earliest slots. A
+/// proposal has no live readiness observations and has two open obligations.
+pub(super) fn schedule(report: &Value) -> Result<Vec<Value>> {
+    let fail = || invalid("expected three startup waves and two health gates without conflicts");
+    let slots = report["slots"].as_array().ok_or_else(fail)?;
+    let edges = report["strict_dependencies"].as_array().ok_or_else(fail)?;
+    if report["status"] != "proposal"
+        || report["applied"] != false
+        || slots.len() != 3
+        || edges.len() != 2
+        || report["condition_dictionary"]["2"] != "service_healthy"
+        || ["port_conflicts", "mount_conflicts", "diagnostics"]
+            .iter()
+            .any(|key| report[key] != json!([]))
     {
-        return Err(invalid("REQ-DEP-1 requires a lowercase workload name"));
+        return Err(fail());
     }
-    let port = decimal(&port.acceptance)
-        .and_then(|n| u16::try_from(n).ok())
-        .filter(|&n| n != 0)
-        .ok_or_else(|| invalid("REQ-DEP-2 requires a decimal port from 1 through 65535"))?;
-    let revision = decimal(&revision.acceptance)
-        .ok_or_else(|| invalid("REQ-DEP-3 requires a decimal unsigned 64-bit revision"))?;
-    if !label(&region.acceptance, 64) {
-        return Err(invalid("REQ-DEP-4 requires one lowercase region label"));
+    let mut keys = Vec::new();
+    let mut schedule = Vec::new();
+    for (wave, name) in NAMES.into_iter().enumerate() {
+        let slot = slots
+            .iter()
+            .find(|slot| slot["wave"] == wave)
+            .ok_or_else(fail)?;
+        let key = &slot["key"];
+        if report["key_dictionary"][format!("compose/0/1/{}", key[3])] != name
+            || key != &json!(["compose", 0, 1, key[3]])
+        {
+            return Err(fail());
+        }
+        if let Some(prev) = keys.last()
+            && !edges.iter().any(|edge| {
+                &edge["provider"] == *prev
+                    && &edge["consumer"] == key
+                    && edge["mode"] == "ready"
+                    && edge["condition"] == 2
+            })
+        {
+            return Err(fail());
+        }
+        keys.push(key);
+        let gate = wave.checked_sub(1).and_then(|i| NAMES.get(i)).map_or_else(
+            || "Initial service".to_owned(),
+            |prev| format!("{prev} healthy"),
+        );
+        schedule.push(json!({"wave":wave+1,"service":name,"gate":gate}));
     }
-    // The matched launch must also pass the workload reader's full registry grammar.
-    if !image
-        .acceptance
-        .split_once("@sha256:")
-        .is_some_and(|(_, digest)| {
-            digest.len() == 64
-                && digest
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        })
-    {
-        return Err(invalid(
-            "REQ-DEP-5 requires an explicit registry image with a SHA-256 digest pin",
-        ));
-    }
-    Ok(Requirements {
-        rows,
-        port,
-        revision,
-    })
+    Ok(schedule)
 }
 
 impl Requirements {
-    pub(super) fn design(&self) -> Value {
-        let [name, _, _, region, image] = &self.rows;
-        json!({
-            "service": {"name": name.acceptance, "port": self.port},
-            "revision": self.revision,
-            "regions": [region.acceptance],
-            "image": image.acceptance,
-        })
+    pub(super) fn rows(&self) -> &[Requirement; 6] {
+        &self.rows
     }
 
-    pub(super) fn trace(&self, design: &Value, launch: &launch::Launch) -> Result<Vec<Value>> {
-        let [name, _, _, region, image] = &self.rows;
-        let service = &design["service"];
-        if design.as_object().is_none_or(|fields| fields.len() != 4)
-            || service.as_object().is_none_or(|fields| fields.len() != 2)
-            || service["name"].as_str() != Some(name.acceptance.as_str())
-            || service["port"].as_u64() != Some(u64::from(self.port))
-            || design["revision"].as_u64() != Some(self.revision)
-            || !matches!(design["regions"].as_array().map(Vec::as_slice),
-                Some([value]) if value.as_str() == Some(region.acceptance.as_str()))
-            || design["image"].as_str() != Some(image.acceptance.as_str())
-        {
-            return Err(invalid(
-                "design fields do not match the deployment requirements",
+    pub(super) fn verify(&self, spec: &WorkloadSpec) -> Result<()> {
+        use workload_spec::{DependencyCondition, MountKind, ProbeAction, RestartPolicy};
+        let mut users = Vec::new();
+        let mut mounts = Vec::new();
+        let mut memory = 0u32;
+        let mut tenths = 0u32;
+        let mut published = Vec::new();
+        if spec.services.len() != 3 {
+            return Err(invalid("expected three services"));
+        }
+        for (i, name) in NAMES.into_iter().enumerate() {
+            let svc = service(spec, name)?;
+            let fail = || {
+                invalid(format!(
+                    "check the image, listeners, mounts, hardening, limits and health dependencies of {name}"
+                ))
+            };
+            let db = i == 0;
+            let uid = if db { "70" } else { "65532" };
+            let user = svc.user.as_ref().ok_or_else(fail)?;
+            if !user.run_as_non_root
+                || user.user.as_deref() != Some(uid)
+                || user.group.as_deref() != Some(uid)
+                || !svc.read_only_rootfs
+                || !svc.no_new_privileges
+                || svc.cap_drop != ["ALL"]
+                || svc.replicas != 1
+                || !svc
+                    .image
+                    .split_once("@sha256:")
+                    .is_some_and(|(_, pin)| regen_core::valid_digest(pin))
+            {
+                return Err(fail());
+            }
+            users.push(format!("{uid}:{uid}"));
+            let [p] = svc.ports.as_slice() else {
+                return Err(fail());
+            };
+            if p.protocol != "tcp"
+                || p.host_ip.is_some()
+                || p.target != [5432, 8787, 8443][i]
+                || p.published.is_some() != (name == "cert-gate")
+            {
+                return Err(fail());
+            }
+            if let Some(host) = p.published {
+                published.push(format!("{host}:{}/{}", p.target, p.protocol));
+            }
+            let mut volumes = svc.mounts.iter().filter(|m| m.kind == MountKind::Volume);
+            let m = volumes.next().ok_or_else(fail)?;
+            if volumes.next().is_some()
+                || m.read_only == db
+                || !svc
+                    .mounts
+                    .iter()
+                    .any(|v| v.kind == MountKind::Tmpfs && v.target == "/tmp")
+                || (db
+                    && !svc
+                        .mounts
+                        .iter()
+                        .any(|v| v.kind == MountKind::Tmpfs && v.target == "/var/run/postgresql"))
+            {
+                return Err(fail());
+            }
+            mounts.push(format!(
+                "{}:{}:{}",
+                m.source.as_deref().ok_or_else(fail)?,
+                m.target,
+                if m.read_only { "ro" } else { "rw" }
             ));
-        }
-
-        // The native readers enforce restartPolicy Never, autoStart false, and a
-        // Quadlet Container-only definition; the comparison also checks the command.
-        let pod = workload::parse("pod", &launch.pod)?;
-        let nixos = workload::parse("nixos", &launch.nixos.candidate)?;
-        let quadlet = workload::parse("quadlet", &launch.quadlet.candidate)?;
-        let pod_values = self.readback("Pod", &pod)?;
-        let nixos_values = self.readback("NixOS options", &nixos)?;
-        let quadlet_values = self.readback("Quadlet", &quadlet)?;
-        Ok(self
-            .rows
-            .iter()
-            .zip(LINKS)
-            .zip(pod_values.into_iter().zip(nixos_values).zip(quadlet_values))
-            .map(|((row, [field, pod, nixos_field, quadlet]), ((p, n), q))| {
-                json!({
-                    "id": row.id,
-                    "shall": row.shall,
-                    "acceptance": row.acceptance,
-                    "field": field,
-                    "pod": format!("{pod} = {p}"),
-                    "nixos": format!("containers.{}{nixos_field} = {n}", nixos.workload_id),
-                    "quadlet": format!("{quadlet} = {q}"),
+            let (mem, cpu) = if db { (512, 10) } else { (256, 5) };
+            if svc.limits.memory != Some(format!("{mem}M"))
+                || svc.limits.cpus != Some(format!("{}.{}", cpu / 10, cpu % 10))
+            {
+                return Err(fail());
+            }
+            memory += mem;
+            tenths += cpu;
+            let ProbeAction::Exec { command } = &svc.healthcheck.as_ref().ok_or_else(fail)?.action
+            else {
+                return Err(fail());
+            };
+            if svc.restart != RestartPolicy::OnFailure
+                || !command
+                    .iter()
+                    .any(|w| w.contains(["pg_isready", "--health-http", "--health"][i]))
+                || svc.depends_on.len() != usize::from(!db)
+                || svc.depends_on.first().is_some_and(|d| {
+                    d.service != NAMES[i - 1] || d.condition != DependencyCondition::ServiceHealthy
                 })
-            })
-            .collect())
-    }
-
-    fn readback<'a>(&self, target: &str, value: &'a workload::Workload) -> Result<[&'a str; 5]> {
-        let guard = || {
-            invalid(format!(
-                "{target} must use the passive release-routing command"
-            ))
-        };
-        let [program, port, revision, mode] = value.args.as_slice() else {
-            return Err(guard());
-        };
-        if program != "check-release-routing" || mode != "--no-activate" {
-            return Err(guard());
+            {
+                return Err(fail());
+            }
         }
-        let region = value
-            .env
-            .get(REGION)
-            .filter(|_| value.env.len() == 1)
-            .ok_or_else(|| invalid(format!("{target} must set only {REGION}")))?;
-        for (row, actual) in self.rows.iter().zip([
-            Some(value.workload_id.as_str()),
-            port.strip_prefix("--port="),
-            revision.strip_prefix("--revision="),
-            Some(region.as_str()),
-            Some(value.image.as_str()),
-        ]) {
-            if actual != Some(row.acceptance.as_str()) {
+        let acceptance = [
+            format!("{} SHA-256 pins", spec.services.len()),
+            published.join(", "),
+            mounts.join(", "),
+            users.join(", "),
+            format!("{memory}M / {}.{} CPU", tenths / 10, tenths % 10),
+            format!("{}, on-failure", NAMES.join(" -> ")),
+        ];
+        for (row, actual) in self.rows.iter().zip(acceptance) {
+            if row.acceptance != actual {
                 return Err(invalid(format!(
-                    "{target} readback does not match {}",
-                    row.id
+                    "{} expected {}, read {actual}",
+                    row.id, row.acceptance
                 )));
             }
         }
-        Ok([&value.workload_id, port, revision, region, &value.image])
+        Ok(())
+    }
+
+    /// Compare all service values, with the two documented runtime differences
+    /// applied to the expected view only. Terraform and rebuilt Compose must
+    /// also restore every top-level declaration.
+    pub(super) fn readback(
+        &self,
+        spec: &WorkloadSpec,
+        format: SpecFormat,
+        bytes: &[u8],
+    ) -> Result<[String; 6]> {
+        let got = workload_spec::parse_spec(format, bytes)?;
+        let mut expected = spec.clone();
+        for svc in &mut expected.services {
+            if format == SpecFormat::K8s {
+                svc.restart = workload_spec::RestartPolicy::Always;
+            }
+            if format == SpecFormat::Nixos {
+                for dep in &mut svc.depends_on {
+                    dep.condition = workload_spec::DependencyCondition::ServiceStarted;
+                }
+            }
+        }
+        if got.services != expected.services
+            || (matches!(format, SpecFormat::Terraform | SpecFormat::Compose) && got != expected)
+        {
+            return Err(invalid(format!(
+                "{} readback differs from the expected verification cell specification",
+                format.as_str()
+            )));
+        }
+        let [pin, port, mount, user, budget, start] = self.rows.each_ref().map(|r| &r.acceptance);
+        let (images, ports, volumes, hardening, quota, order) = match format {
+            SpecFormat::K8s => (
+                "Deployment images",
+                "ClusterIP Service port (external ingress required)",
+                "PVCs and volumeMounts",
+                "securityContext",
+                "resources.limits",
+                "Readiness probes and dependency annotations. Deployment restart is Always.",
+            ),
+            SpecFormat::Terraform => (
+                "docker_container images",
+                "ports block",
+                "volumes blocks",
+                "security_opts and capabilities",
+                "cpus and memory",
+                "depends_on orders creation. Labels retain both health gates. Restart on failure.",
+            ),
+            SpecFormat::Ansible => (
+                "Podman images",
+                "ports",
+                "volume",
+                "security_opt and cap_drop",
+                "cpus and memory",
+                "Ordered Podman tasks with probe settings and dependency labels. Restart on failure.",
+            ),
+            SpecFormat::Nixos => (
+                "OCI images",
+                "ports",
+                "volumes",
+                "extraOptions",
+                "Podman limits",
+                "dependsOn, after and requires order startup. Health requires a separate check. Restart on failure.",
+            ),
+            SpecFormat::Quadlet => (
+                "Image",
+                "PublishPort",
+                "Volume",
+                "ReadOnly and DropCapability",
+                "PodmanArgs",
+                "After and Requires with Notify=healthy. Restart on failure.",
+            ),
+            SpecFormat::Compose => (
+                "services.*.image",
+                "services.cert-gate.ports[0]",
+                "volumes",
+                "user and security_opt",
+                "deploy.resources.limits",
+                start.as_str(),
+            ),
+            _ => return Err(invalid("unexpected deployment target")),
+        };
+        Ok([
+            format!("{images} ({pin})"),
+            format!("{ports} = {port}"),
+            format!("{volumes} = {mount}"),
+            format!("{hardening} ({user})"),
+            format!("{quota} = {budget}"),
+            order.to_owned(),
+        ])
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, path::Path};
-
-    type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
-    const IMAGE: &str = concat!(
-        "registry.example.invalid/releases/ledger-routing-check@sha256:",
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    );
-
-    fn source() -> std::io::Result<String> {
-        fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../..")
-                .join(INPUT),
-        )
-    }
-
-    fn launch(port: u16, region: &str) -> Result<launch::Launch> {
-        let pod = workload::canonical(&json!({
-            "apiVersion": "v1", "kind": "Pod", "metadata": {"name": "ledger"},
-            "spec": {"containers": [{"name": "main", "image": IMAGE,
-                "args": ["check-release-routing", format!("--port={port}"),
-                    "--revision=9007199254740993", "--no-activate"],
-                "env": [{"name": "PUBLIC_REGION", "value": region}]}], "restartPolicy": "Never"},
-        }))?;
-        let nixos = workload::project("pod", "nixos", &pod, true, true)?;
-        let quadlet = workload::project("pod", "quadlet", &pod, true, true)?;
-        Ok(launch::Launch {
-            pod,
-            nixos,
-            quadlet,
-        })
-    }
-
     #[test]
-    fn changed_requirements_drive_typed_design_and_trace() -> TestResult {
-        let spec = source()?
-            .replace("`8443`", "`9443`")
-            .replace("`eu-west`", "`us-central`");
-        let is_row = |line: &&str| line.starts_with("| REQ-DEP-");
-        let source = spec
-            .lines()
-            .take_while(|line| !is_row(line))
-            .chain(spec.lines().rev().filter(is_row))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let requirements = import(source.as_bytes(), &Limits::bounded())?;
-        let design = requirements.design();
-        assert_eq!(
-            design,
-            json!({"service":{"name":"ledger","port":9443},
-            "revision":9007199254740993_u64,"regions":["us-central"],"image":IMAGE})
-        );
-        let trace = requirements.trace(&design, &launch(9443, "us-central")?)?;
-        assert_eq!(
-            trace
-                .iter()
-                .filter_map(|row| row["id"].as_str())
-                .collect::<Vec<_>>(),
-            IDS
-        );
-        let port = trace.get(1).ok_or("missing port trace")?;
-        let region = trace.get(3).ok_or("missing region trace")?;
-        assert_eq!(port["nixos"], "containers.ledger.cmd[1] = --port=9443");
-        assert_eq!(
-            region["quadlet"],
-            "Container.Environment.PUBLIC_REGION = us-central"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn refuses_wrong_design_wrong_candidate_and_activation_directives() -> TestResult {
-        let requirements = import(source()?.as_bytes(), &Limits::bounded())?;
-        let design = requirements.design();
-        let mut wrong_design = design.clone();
-        wrong_design["revision"] = json!(9007199254740992_u64);
-        assert!(
-            requirements
-                .trace(&wrong_design, &launch(8443, "eu-west")?)
-                .is_err()
-        );
-        let mut output = launch(8443, "eu-west")?;
-        output.nixos.candidate = std::str::from_utf8(&output.nixos.candidate)?
-            .replace("eu-west", "us-central")
-            .into_bytes();
-        assert!(
-            matches!(requirements.trace(&design, &output), Err(error) if error.message.contains("NixOS options") && error.message.contains("REQ-DEP-4"))
-        );
-        let mut output = launch(8443, "eu-west")?;
-        output
-            .quadlet
-            .candidate
-            .extend_from_slice(b"[Install]\nWantedBy=default.target\n");
-        assert!(requirements.trace(&design, &output).is_err());
-        let mut output = launch(8443, "eu-west")?;
-        output.pod = std::str::from_utf8(&output.pod)?
-            .replace("--no-activate", "--other-mode")
-            .into_bytes();
-        assert!(
-            matches!(requirements.trace(&design, &output), Err(error) if error.message.contains("passive"))
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn refuses_unknown_missing_and_duplicate_ids() -> TestResult {
-        let spec = source()?;
-        let missing = spec
-            .lines()
-            .filter(|line| !line.contains("REQ-DEP-4"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        for input in [
-            spec.replace("REQ-DEP-4", "REQ-DEP-8"),
-            missing,
-            spec.replace("REQ-DEP-4", "REQ-DEP-3"),
+    fn requirements_verify_compose_and_projected_targets()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let req = import(&fs::read(root.join(INPUT))?, &Limits::bounded())?;
+        let source = fs::read(root.join("examples/documentation/showcase/compose.yaml"))?;
+        let spec = workload_spec::parse_spec(SpecFormat::Compose, &source)?;
+        req.verify(&spec)?;
+        for format in [
+            SpecFormat::K8s,
+            SpecFormat::Terraform,
+            SpecFormat::Ansible,
+            SpecFormat::Nixos,
+            SpecFormat::Quadlet,
         ] {
-            assert!(import(input.as_bytes(), &Limits::bounded()).is_err());
+            let projected = workload_spec::project_spec(
+                SpecFormat::Compose,
+                format,
+                &source,
+                workload_spec::ProjectOptions {
+                    public_data: true,
+                    projection_only: true,
+                    allow_loss: false,
+                },
+            )?;
+            let candidate = projected.candidate.ok_or("missing candidate")?;
+            let cells = req.readback(&spec, format, &candidate)?;
+            assert!(cells.get(1).is_some_and(|v| v.contains("8443:8443/tcp")));
+            let changed = std::str::from_utf8(&candidate)?.replace("pg_isready", "wrong_probe");
+            assert!(req.readback(&spec, format, changed.as_bytes()).is_err());
         }
-        Ok(())
-    }
-
-    #[test]
-    fn refuses_invalid_literals_and_scope() -> TestResult {
-        let spec = source()?;
-        for (expected, invalid) in [
-            ("`ledger`", "`bad name`"),
-            ("`8443`", "`8443.0`"),
-            ("`8443`", "`65536`"),
-            ("`9007199254740993`", "`09007199254740993`"),
-            ("`eu-west`", "`eu-west, us-central`"),
-            (
-                IMAGE,
-                "registry.example.invalid/releases/ledger-routing-check:latest",
-            ),
-            ("| deployment |", "| review |"),
-            ("pod, nixos, quadlet", "pod, nixos"),
-        ] {
-            assert!(
-                import(
-                    spec.replacen(expected, invalid, 1).as_bytes(),
-                    &Limits::bounded()
-                )
-                .is_err(),
-                "accepted {invalid}"
-            );
-        }
-        assert!(import(b"\xff", &Limits::bounded()).is_err());
         Ok(())
     }
 }

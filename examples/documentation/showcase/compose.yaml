@@ -1,0 +1,80 @@
+services:
+  bundle-store:
+    image: "ghcr.io/critx-ai/regen-bundle-store:2.2.0@sha256:7f4e9c31b2a804d56e193f7c82a410b9d6e35f18c74a29e0b13d6854c9a27e11"
+    user: "70:70"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    expose: ["5432/tcp"]
+    volumes: ["release-bundles:/var/lib/postgresql/data:rw"]
+    tmpfs: ["/tmp", "/var/run/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-p", "5432"]
+      interval: "10s"
+      timeout: "3s"
+      retries: 5
+      start_period: "20s"
+    restart: "on-failure"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: "512M"
+
+  regen-mcp:
+    image: "ghcr.io/critx-ai/regen:2.2.0@sha256:3c9a71d4e8025f6b91c4a3e72d805b16f49e2c71a83d06b5e94c12f87a3b60d2"
+    command: ["--mcp-http=127.0.0.1:8787", "--profiles=/etc/regen/profiles.toml"]
+    environment:
+      PGHOST: "bundle-store"
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    expose: ["8787/tcp"]
+    volumes: ["regen-profiles:/etc/regen:ro"]
+    tmpfs: ["/tmp"]
+    depends_on:
+      bundle-store:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/regen", "--health-http=127.0.0.1:8787"]
+      interval: "10s"
+      timeout: "3s"
+      retries: 3
+      start_period: "5s"
+    restart: "on-failure"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: "256M"
+
+  cert-gate:
+    image: "ghcr.io/critx-ai/critx-cert-gate:0.2.0@sha256:9e2d5b84c17a30f648d92e51b7c30a89f4e612d7c83b50a16e94d2c78b31f5a4"
+    command: ["--listen=0.0.0.0:8443", "--inventory=/etc/cert/release-inventory.json", "--upstream=regen-mcp:8787"]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["8443:8443/tcp"]
+    volumes: ["cert-policy:/etc/cert:ro"]
+    tmpfs: ["/tmp"]
+    depends_on:
+      regen-mcp:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/critx-cert-gate", "--health"]
+      interval: "15s"
+      timeout: "3s"
+      retries: 3
+      start_period: "5s"
+    restart: "on-failure"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: "256M"
+volumes:
+  release-bundles: {}
+  regen-profiles: {}
+  cert-policy: {}

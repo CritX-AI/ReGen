@@ -1,0 +1,37 @@
+{
+  "format": "regen.grammar-profiles/1",
+  "profiles": [
+    {
+      "cli": "rst",
+      "id": "rst-docutils023-blocks",
+      "feature": "rst",
+      "media_type": "text/x-rst",
+      "extension": "rst",
+      "value_relation": "rst-values",
+      "version": "1.0.0",
+      "package": "regen-formats",
+      "grammar": "Docutils reStructuredText in UTF-8. The markup adapters admit six underline heading styles, paragraphs, inline emphasis, strong text, literals, explicit links, image directives with alt text, bullet and numbered lists, quotes, code, five admonitions, transitions and rectangular tables.",
+      "boundaries": [
+        "Markup adapters refuse opaque directives, substitutions, computed roles, raw HTML and target readback drift.",
+        "At most 24 RST block levels within caller byte, memory, scalar, unit and depth limits.",
+        "Strict CommonMark has no table syntax."
+      ],
+      "comparison_policy": "Ordered block and inline values on markup routes. Native normalization and the JSON bridge retain the Docutils document view without a Needs configuration.",
+      "operations": [
+        "parse",
+        "serialize",
+        "index",
+        "compare",
+        "rst-needs-to-json-checked",
+        "json-to-rst-needs-checked",
+        "rst-to-commonmark-checked",
+        "commonmark-to-rst-checked",
+        "rst-to-asciidoc-checked",
+        "asciidoc-to-rst-checked",
+        "rst-to-html-checked",
+        "html-to-rst-checked"
+      ],
+      "qualification": "not_run"
+    }
+  ]
+}

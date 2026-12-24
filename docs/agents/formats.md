@@ -16,11 +16,12 @@ Run `regen capabilities` to see which profiles and conversions your executable p
 | Feature | Also enables | Pinned parser dependencies: package (alias), version, features; upstream defaults off |
 | --- | --- | --- |
 | `json` | none | none |
+| `foundation` | `json` | none |
 | `csv` | `jsonl` | none |
 | `sql` | `json` | Embedding supplies the dump codecs |
 | `jsonl` | `json` | none |
 | `yaml` | `json` (control decoder) | `regen-vendor-granit-parser` (`granit-parser`), `2.0.0-regen.3`, `std,comments`; `regen-vendor-serde-saphyr` (`serde-saphyr`), `2.0.0-regen.2`, `deserialize,serialize` |
-| `toml` | `json` (control decoder) | `toml`, `1.1.8+spec-1.1.0`, `parse,serde,display,preserve_order`; `toml_edit`, `0.24.1+spec-1.1.0`, `parse,display` |
+| `toml` | `json` (control decoder) | `toml`, `1.1.8+spec-1.1.0`, `parse,serde,display,preserve_order`; `toml_edit`, `0.24.1+spec-1.1.0`, `parse,display` and `toml_parser =1.1.5` |
 | `markdown` | `json` (control decoder) | `pulldown-cmark`, `0.13.6`, `html` |
 | `frontmatter` | `markdown`, `yaml`, `toml` | those of the three |
 | `xml` | `json` | none; bounded XML reader |
@@ -50,6 +51,8 @@ A format outside the core catalog carries its own profile document, bound by its
 | `Yaml` | `yaml` | `yaml12-core-single-string-keys` | `yaml` | YAML 1.2.2 core resolution, one document, string keys |
 | `Toml` | `toml` | `toml11` | `toml` | TOML 1.1 |
 | `CommonMark` | `commonmark` | `commonmark0312` | `markdown` | CommonMark 0.31.2 without GFM |
+| `AsciiDoc` | `asciidoc` | `asciidoc-blocks-utf8` | `markdown` | Bounded deterministic AsciiDoc headings, inline spans, lists, code blocks, quotes, admonitions, and pipe tables |
+| `Rst` | `rst` | `rst-docutils023-blocks` | `rst` | reStructuredText as Docutils 0.23 reads it |
 | `Html` | `html` | `whatwg-html-body-fragment-utf8-noscript` | `html-convert` | WHATWG HTML tree construction, UTF-8 body fragment, scripting disabled; see [known differences](#html-fragments) |
 | `YamlFrontmatter` | `yaml-frontmatter` | `commonmark0312-frontmatter` | `markdown` and `yaml` | YAML metadata framing, CommonMark body |
 | `TomlFrontmatter` | `toml-frontmatter` | `commonmark0312-frontmatter` | `markdown` and `toml` | TOML metadata framing, CommonMark body |
@@ -59,11 +62,12 @@ A format outside the core catalog carries its own profile document, bound by its
 | `Xml` | `xml` | `xml10-ns10-utf8` | `xml` | XML 1.0 Fifth Edition with Namespaces 1.0 Third Edition, UTF-8 |
 | `Xhtml` | `xhtml` | `xhtml10-entities-utf8` | `xhtml` | The XML profile with an XHTML `html` root and XHTML named entities |
 | `Reqif` | `reqif` | `reqif12-xsd20110401-utf8` | `reqif` | ReqIF 1.2, `reqif.xsd` of 2011-04-01, UTF-8 |
-| `Rst` | `rst` | `rst-docutils023-blocks` | `rst` | reStructuredText as Docutils 0.23 reads it |
-| `RstNeeds` | `rst-needs` | `rst-sphinx-needs92` | `rst` | The same, with need directives of Sphinx-Needs 9.2.0 |
+| `RstNeeds` | `rst-needs` | `rst-sphinx-needs92` | `rst` | Docutils markup with need directives of Sphinx-Needs 9.2.0 |
 | `NeedsJson` | `needs-json` | `needs-json-format1` | `rst` | `needs.json` as the exchange contract `ub-needs-exchange` 1.1.0 reads it |
 | `SysmlJson` | `sysml-json` | `sysml20-api-20250201-elements` | `sysml-json` | Systems Modeling API element array and its requirements view |
 | `Sysml` | `sysml` | `sysml20-textual-requirements` | `sysml` | SysML 2.0 textual notation: the requirement members, the rest carried |
+| `CritxInventory` .. `CritxRecord` | Six [Foundation profiles](#critx-foundation) | CLI name | `foundation` | Closed Foundation 0.3.0 UTF-8 JSON |
+| `Compose` .. `Salt` | `compose` .. `salt` (10 names) | `<name>-workload-v2` | `workload` | Bounded deterministic deployment and CM profiles over `critx.workload-spec/2` |
 
 - *Observed* in `format-inventory.json` (first four rows): binding version `1.0.0`; media types `application/json`, `application/x-ndjson`, `application/yaml`, `application/toml`. CommonMark ids are read from `Profile::id` in [`crates/regen-formats/src/lib.rs`](../../crates/regen-formats/src/lib.rs); not compiled into the observed build.
 - Frontmatter variants share one frozen composition profile id; each is configured independently before parsing; delimiter content never selects a mode.
@@ -100,7 +104,9 @@ Syntax tokens cover the input from the BOM onward. Text merged across a comment 
 
 ### Ordered JSON tree
 
-The JSON tree is a document object with a `children` array. An element has `name` (qualified name), `namespace` (URI, or the empty string), `attributes` (in source order) and `children` (in document order). Each attribute has `name`, `namespace` and `value`; namespace declarations use `http://www.w3.org/2000/xmlns/`. The local part of `name` and the URI give the expanded name. Text is a string. A comment is `{"comment":"note"}`, a processing instruction is `{"target":"layout","instruction":"compact"}`, and a document type is `{"doctype":"<!DOCTYPE note>"}` before the root. Comment and instruction data use LF for CRLF and CR (XML 2.11). Extra members are refused, not ignored.
+The JSON tree is a document object with a `children` array. An element has `name` (qualified name), `namespace` (URI, or the empty string), `attributes` (in source order) and `children` (in document order). Each attribute has `name`, `namespace` and `value`; namespace declarations use `http://www.w3.org/2000/xmlns/`. The local part of `name` and the URI give the expanded name.
+
+Text is a string. A comment is `{"comment":"note"}`, a processing instruction is `{"target":"layout","instruction":"compact"}`, and a document type is `{"doctype":"<!DOCTYPE note>"}` before the root. Comment and instruction data use LF for CRLF and CR (XML 2.11). Extra members are refused, not ignored.
 
 The measurement links each XML comment to its JSON string, each processing instruction to its target and data strings, the document type to its declaration string and each namespace declaration to its attribute object. The markup around those values is spelling. On the way back, JSON wrappers, arrays and member names stay in the denominator even when XML needs no separate value for them.
 
@@ -218,7 +224,7 @@ Use the following schemas for [transformation metrics](metrics.md):
 
 ### Installed report files
 
-ReGen 2.1 does not install format records as separate files. With `--evidence complete`, `regen normalize`, `regen convert`, `regen measure`, `regen roundtrip` and `regen trace` retain them under the same names inside `regen-evidence.zip`. Find each conversion's records under its stage (`forward/`, `inverse/`, `preformat/`, `case/N/forward/`, `layer/N/forward/`). See [compact records](#compact-records) and the [run record](run-record.md).
+ReGen 2.2 does not install format records as separate files. With `--evidence complete`, `regen normalize`, `regen convert`, `regen measure`, `regen roundtrip` and `regen trace` retain them under the same names inside `regen-evidence.zip`. Find each conversion's records under its stage (`forward/`, `inverse/`, `preformat/`, `case/N/forward/`, `layer/N/forward/`). See [compact records](#compact-records) and the [run record](run-record.md).
 
 The following *observed* shapes describe the inventory and the logical per-unit reports:
 
@@ -265,15 +271,26 @@ Optional, predeclared, unique `checked-policy-dispositions` report of the first-
 
 ## Deployment review formats
 
-`regen workload` with the optional CLI feature `workload` reviews all six directed pairs between distinct `pod`, `nixos` and `quadlet` formats. These are not `regen convert` profiles, intermediate formats, or normalization targets. JSON and TOML can provide data to an explicit Pod template; they have no generic conversion route to a workload format.
+All ten deployment and configuration-management profiles (`compose`, `quadlet`, `k8s`, `pod`, `nixos`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`, enabled by default under feature `workload`) participate as first-class `Profile`s in `regen convert`, `regen normalize`, `regen roundtrip`, `regen trace`, `regen measure`, `regen rules`, `regen model`, and `regen convert --via` chains — covering all 90 direct two-way deployment pairs, 10 `same-profile` normalizers, and 60 direct two-way routes with JSON, YAML, and TOML (`critx.workload-spec/2`).
 
-| Name | Accepted declaration | Exported candidate |
-| --- | --- | --- |
-| `pod` | Canonical `v1` Pod JSON with one `main` container and `restartPolicy: Never` | `candidate.pod.json` |
-| `nixos` | Canonical JSON selecting NixOS OCI container options for `backend=podman` | `candidate.nixos.json` and unevaluated `candidate.nix` |
-| `quadlet` | One Podman Quadlet `[Container]` section with a literal argument vector | `candidate.container.review` |
+For per-field disposition receipts (`critx.workload-review/2`), canonical four-field `critx.public-workload/1` checks across `pod`, `nixos`, and `quadlet`, detached stack obligation verdicts (`critx.stack-verdict/1`), and static startup-wave analyses (`critx.rollout-review/1`), pass `--public-data` and `--ack-projection-only` to `regen workload`. ReGen never applies candidates, evaluates external runtimes, resolves images, or mutates live systems; see the [CLI grammar, file inventory, and refusal codes](cli.md#workload-review) and the [deployment guide](../deployment.md).
 
-Supply `--public-data` and `--ack-projection-only`. The check compares the logical name, digest-pinned image string, ordered arguments and public environment, then checks exact reverse bytes for a proposed candidate. It does not apply the output, evaluate Nix, resolve the image or observe live settings. See the [CLI grammar and receipt](cli.md#workload-review) and the [deployment example](../deployment.md).
+## CritX Foundation
+
+The six profiles share a unique-key JSON value model (internal profile IDs `critx-inventory` through `critx-record`; CLI/MCP format names `inventory` through `record`, with `critx-*` accepted as aliases). The checked bridges to JSON, YAML and TOML revalidate the receiving schema. TOML refuses null with `json_toml_null` and requires representable numbers.
+
+| Format (`profile`) | Accepted records and projections |
+| --- | --- |
+| `inventory` (`critx-inventory`) | `critx.inventory/1`, ordered `entries` containing `key`, `byte_len` and bare lowercase SHA-256. Imports ordered `files` with `bytes` and `sha256`, or projects deterministic `compose.yaml` and `services/<id>.container` digests from `compose`. CSV and JSON Lines use `key,bytes,sha256`. |
+| `packet` (`critx-packet`) | `critx-wire.packet/1` with roots, relations and 1 to 255 occurrences. An inventory yields public opaque occurrences. Projection back keeps file bindings and refuses missing digests. |
+| `binder` (`critx-binder`) | Wire attestation, derivation, disclosure and openings records, each at version 1. |
+| `plan` (`critx-plan`) | `critx.plan/1` with checked revision, criteria, scope and orchestration. Projects criteria into Sphinx-Needs `req` directives (`critx-plan-to-rst-needs-checked`). |
+| `add-bundle` (`critx-add-bundle`) | `critx.add-bundle/1` up to 1 MiB. Checks gate order, trace counts, policy version, authority boundaries and single-original bindings before inventory or packet projection. Deferred notes start with `J-DEFERRED: ` and fit 512 bytes. |
+| `record` (`critx-record`) | The preceding records plus wire trust pins, assurance plans and profiles, native v2 envelopes, runs, decisions, profiles, critic verdicts, both release authorizations, reviews, review requirements and proof receipts. Unknown formats fail. |
+
+Widen to `record` and narrow only to a matching profile. Normalization uses Foundation's recursively sorted compact JSON without a final newline. Use `foundation-values` for normalized equality, or `bytes` for exact reconstruction. A binding identifies declared bytes. Audit the originals separately with CERT before relying on them.
+
+For the local interoperability check, run `python3 scripts/check_foundation.py` with the release CLI and sibling Foundation and CERT checkouts. It compares all 21 canonical records, audits two inventories and verifies the ADD bundle. The packet analysis selects both binder carriers and verifies disclosure commitments with the private openings. The script identifies any unsupported standalone report readers.
 
 ## Conversion matrix
 
@@ -291,18 +308,25 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 | JSON Lines to JSON | `jsonl-to-json-checked` | No framing guess: one array, one element per record, including nested values. Empty stream gives `[]`. |
 | JSON to JSON Lines | `json-to-jsonl-checked` | `json_jsonl_root`: root is not an array. Empty array gives zero bytes. Order, duplicates, and nested values stay intact. |
 | CSV to JSON Lines or JSON | `csv-to-jsonl-checked`, `csv-to-json-checked` | `csv_header_only`: no record can carry the names. |
-| JSON Lines to CSV | `jsonl-to-csv-checked` | `csv_no_records`, `csv_object`, `csv_no_columns`, `csv_empty_name`, `csv_columns`, `csv_string`, `csv_nul` ([CSV](#csv)). |
+| JSON Lines or JSON to CSV | `jsonl-to-csv-checked`, `json-to-csv-checked` | `csv_no_records`, `csv_object`, `csv_no_columns`, `csv_empty_name`, `csv_columns`, `csv_string`, `csv_nul`, `json_jsonl_root` ([CSV](#csv)). |
 | SQL dump to JSON | `sql-to-json-typed` (default), `sql-to-json-rows` | The typed form `regen.db.typed-dump/1` (schema and typed rows, `basis`: dump text, consistency not observed; not a capture package), or an array of objects per table. |
-| SQL dump to TOML | `sql-to-toml-mapping` | Writes the mapping for that dump's plain rows. |
-| JSON to SQL dump | `json-typed-to-sql` (default), `json-rows-to-sql` | The typed form without a mapping; plain rows only with `--mapping tables.toml` (`mapping` in MCP). |
+| SQL dump to TOML | `sql-to-toml-mapping` (default), `sql-to-toml-typed` | Writes the plain-rows table mapping by default, or the lossless typed form `regen.db.typed-dump/1` in TOML under `sql-to-toml-typed`. |
+| JSON or TOML to SQL dump | `json-typed-to-sql` (default), `json-rows-to-sql`, `toml-to-sql-typed` (default from `toml`) | Reconstructs a dump from the typed JSON or TOML form without a mapping; plain rows only with `--mapping tables.toml` (`mapping` in MCP). |
 | PostgreSQL to SQLite and back | `sql-pg-to-sqlite`, `sql-sqlite-to-pg` | Every column needs a rule; SQLite types by affinity, `DATE`, `DATETIME` and `JSON` columns holding only text kept as text. `sql_rule_missing` names both formats, the table and the column, type or row, and the plain-rows next step. |
 | CommonMark to HTML | `commonmark-to-html-checked` | The pinned Markdown renderer. Raw HTML and link destinations pass into the output; no sanitizer runs. |
 | HTML to CommonMark | `html-to-commonmark-checked` | Unrepresentable native content or a different read-back tree; see [HTML fragments](#html-fragments). |
+| Plain RST with CommonMark, AsciiDoc or HTML in either direction | `<from>-to-<to>-checked` | Checked block values and UTF-8 spans. See [plain RST](#plain-rst). |
+| AsciiDoc to CommonMark or HTML and back | `<from>-to-<to>-checked` | Bounded deterministic AsciiDoc block and inline exchange with CommonMark and HTML fragments. |
+| YAML and TOML frontmatter, among themselves and with JSON | `<from>-to-<to>` / `<from>-to-json-checked` / `json-to-<to>-checked` | Converts frontmatter mappings under YAML/TOML value rules while preserving the CommonMark body byte for byte, or exchanges `{frontmatter, body}` with JSON. |
+| CSV to HTML, HTML to CSV | `csv-to-html-checked`, `html-to-csv-checked` | Exchanges RFC 4180 tables with single-table `<table><thead><tr><th>...</th></tr></thead><tbody>...</tbody></table>` fragments; refuses embedded cell carriage returns (`csv_html_cr`), attributes (`html_table_attribute`), non-table fragments (`html_table_fragment`), missing `<thead>` (`html_table_section`), ragged rows (`html_table_width`) and nested cell tags (`html_table_cell`). |
+| Compose with CSV or JSON Lines, and Compose to `inventory` | `compose-to-csv-checked`, `csv-to-compose-checked`, `compose-to-jsonl-checked`, `jsonl-to-compose-checked`, `compose-to-critx-inventory-checked` | Exchanges 10-column service rows (`service,image,ports,user,read_only,restart,cpus,memory,depends_on,spec`), refusing scalar/spec contradictions (`workload_row_mismatch`), or emits canonical `critx.inventory/1` digests for `compose.yaml` and `services/<id>.container`. |
+| Sphinx-Needs RST with CSV, and `plan` to Sphinx-Needs RST | `rst-needs-to-csv-checked`, `csv-to-rst-needs-checked`, `critx-plan-to-rst-needs-checked` | Exchanges `id,kind,title,status,links,statement` requirement rows under `--needs-config` or the built-in Sphinx-Needs defaults (excluding outer document outline headers by default unless `--loss` selects `residue="refuse"`, and refusing non-need prose with `req_residue_refused` unless `residue="exclude"`), and projects `critx.plan/1` criteria into `req` directives. |
+| Deployment profiles, among themselves and with JSON, YAML, or TOML | `<from>-to-<to>-checked` | Bidirectional transformations across all 10 deployment profiles and `critx.workload-spec/2` JSON, YAML, and TOML; refuses mutable tags (`sha256_pin_required`), inline secrets, imperative host hooks, and multi-service stacks targeting `pod` (`workload_multi_service_pod`). |
 | XML to JSON, JSON to XML | `xml-to-json-checked`, `json-to-xml-checked` | [Document and tree refusals](#xml-and-xhtml) |
 | XML to XHTML, XHTML to XML | `xml-to-xhtml-checked`, `xhtml-to-xml-checked` | Document refusals and `xhtml_root` |
 | HTML to XHTML, XHTML to HTML | `html-to-xhtml-checked`, `xhtml-to-html-checked` | [Body and document constraints](#html-fragments-and-xhtml-documents) |
 | Requirements formats, among themselves and to and from JSON | [Requirements conversions](#requirements-conversions) | The codes listed there. |
-| Any other pair | none | `conversion_profile`. No direct pair connects JSON Lines with YAML or TOML, or a front-matter profile (`yaml-frontmatter`, `toml-frontmatter`) with another profile. For JSON Lines and YAML, give `convert` the intermediate `--via json`. JSON Lines and TOML have no route: TOML needs a table at the root, not an array. |
+| Any other pair | none | `conversion_profile`. No direct pair connects JSON Lines with YAML or TOML; for JSON Lines and YAML, pass `--via json`. JSON Lines and TOML have no route because TOML requires a root table rather than an array. |
 
 ### Rule tables and declared inverses
 
@@ -401,7 +425,9 @@ The reader differs from the pinned html5lib suite in 14 runs. With scripting off
 
 `commonmark-to-html-checked` writes the pinned renderer's bytes, including raw block and inline HTML; a link is not a fetch. Source event spans are offsets in the original Markdown. Writer positions and native HTML token positions locate generated opening tags. An implied node has no source span; an event with no individual output unit is not proof that a value arrived. HTML tag spelling, Markdown delimiters, reference definitions and inter-block layout are not byte-preservation claims. No front-matter conversion or GFM extensions.
 
-Consecutive lines of a raw block are measured together. Where original and emitted bytes agree, complete token and text intervals are paired. The convert report at `--evidence summary` or `complete` counts carried and unknown raw pieces under `convenience.raw_pieces`; at `none` the report has no such member, because no disposition is built to count. Neither count measures execution or semantic preservation. A partial interval remains unpaired. HTML block boundary events and reference definitions are syntax. A link or image destination and its title have separate typed values paired with their output attributes. A carried URL is not a safety check.
+Consecutive lines of a raw block are measured together. Where original and emitted bytes agree, complete token and text intervals are paired. The convert report at `--evidence summary` or `complete` counts carried and unknown raw pieces under `convenience.raw_pieces`; at `none` the report has no such member, because no disposition is built to count. Neither count measures execution or semantic preservation.
+
+A partial interval remains unpaired. HTML block boundary events and reference definitions are syntax. A link or image destination and its title have separate typed values paired with their output attributes. A carried URL is not a safety check.
 
 #### Read the Markdown candidate back
 
@@ -487,6 +513,7 @@ Normalization drops the BOM and optional quotes, doubles embedded quotes and use
 | `csv_no_records`, `csv_object`, `csv_no_columns` | From JSON Lines: empty stream, non-object record or empty first object. Supply at least one nonempty object. |
 | `csv_columns`, `csv_empty_name` | From JSON Lines: first differing name, short object's closing brace, or empty member name. Keep the first object's names and order. |
 | `csv_string`, `csv_nul` | Start of the non-string value or NUL-bearing name or value. Supply text without NUL; nothing is stringified. |
+| `csv_html_cr` | Into HTML: carriage return inside a header or cell (`\r`), which WHATWG input-stream preprocessing would normalize to `\n`. Normalize cell line breaks to LF before converting to HTML. |
 
 `regen convert --from csv --to jsonl --input inputs/test-records.csv --output out` writes `{"id":"007","result":"false","note":"needs review, again"}` and LF. `--to json` puts the same ordered objects in an array. CSV through JSON Lines and back yields normalized CSV bytes, not necessarily the input spelling. See the [input](../../examples/transformations/inputs/test-records.csv) and [expected JSON Lines](../../examples/transformations/expected/test-records.jsonl).
 
@@ -555,13 +582,15 @@ Integer radix conversion is deferred: parsing, source indexing and same-profile 
 - Normalizes: may write tables and AOT as inline tables and arrays; complete typed comparison relates both forms. *Observed*: quoted keys; `[t]` becomes `"t" = {"n" = 1}`; `[[aot]]` becomes `"aot" = [{"k" = 1}, {"k" = 2}]`; lexemes `-0`, `+0`, `07:32` and a 12-digit fraction are kept; `"\e\x41"` becomes `"\u001bA"`.
 - `Document::raw` and `Document::scalar` require native-node ownership, not merely an in-bounds span: foreign or cloned nodes reject even when spans and document lengths coincide, also for nested arrays, inline tables, ordinary tables and AOT values.
 
+The [checked JSON projection](cli.md#check-a-toml-projection-into-json) reports numbers a binary64 receiver cannot represent exactly. `regen_formats::toml::fits_binary64` checks a signed decimal token of up to 1,200 bytes using integer arithmetic. After canceling factors of five, the odd significand can have at most 53 bits. Its lowest and highest set bits must lie between exponents −1074 and 1023. Both signs of zero fit. The short decimal `5e-324` rounds to the smallest positive subnormal, whose exact value is 2⁻¹⁰⁷⁴.
+
 #### Inline pairs and diagnostic precedence
 
 - Permitted (TOML 1.1): physical newlines and comments between inline-table pairs, including after trailing commas, and within array, inline-table and multiline-string values.
 - Not permitted: a physical newline within a key, or between a key, its equals sign and the start of its value, also for dotted and quoted keys and pairs nested in arrays or inline tables. Escaped newlines in quoted keys remain data.
 - Refusal: `InvalidInput` / `toml_inline_pair_layout`, Input phase, at the first offending newline's original byte offset (the CR for CRLF), keeping the ordinary provider's Source diagnostic binding. Code, phase, both offsets *observed*; exit 2.
-- Order: input, memory and UTF-8 admission first; lexical depth exhaustion (fixed 64-frame preflight stack) anywhere in the scan precedes layout rejection.
-- The grammar parser enforces `Limits.depth` on descent into arrays and inline tables, including during error recovery. Both named capacities allow at most 64 open collections.
+- Order: input, memory and UTF-8 admission first; lexical depth exhaustion at the selected `Limits.depth` anywhere in the scan precedes layout rejection.
+- The grammar parser enforces `Limits.depth` on descent into arrays and inline tables, including during error recovery. Both named capacities allow at most 64 open collections. The standalone TOML reader accepts an explicit depth up to 128. A dotted key can extend an existing dotted table. It cannot reopen an implicit parent created by a table header.
 - Other grammar is the pinned parser's: a duplicate key gives `toml_syntax` with the parser's message (*observed*).
 
 ### CommonMark
@@ -588,24 +617,34 @@ The default build can [normalize and index](../convert.md#markdown-with-front-ma
 - Original metadata and body offsets include CRLF; wide metadata does not shift body reference identities.
 - A valid standalone YAML document need not stay valid after raw framing appends a newline: those bytes are decoded without stripping or repairing the suffix.
 
+## Plain RST
+
+The `rst` feature installs `rst-docutils023-blocks`. Add `markdown` for `rst-to-commonmark-checked`, `commonmark-to-rst-checked`, `rst-to-asciidoc-checked` and `asciidoc-to-rst-checked`. Add `html-convert` for `rst-to-html-checked` and `html-to-rst-checked`. Each conversion reparses its output and compares ordered block and inline values.
+
+Select `rst-values` for a round trip starting in RST. On the CommonMark and HTML routes through RST, `document-values` compares the ordered block and inline values. It ignores layout whitespace between HTML blocks, line wrapping and tight versus loose list spelling. Use `bytes` to check original spelling.
+
+The six heading levels use `=`, `-`, `~`, `^`, `"` and `'` underlines. The reader accepts emphasis, strong text, literal spans, explicit links, image directives with alt text, bullet and numbered lists, quotes, literal and code blocks, transitions and five standard admonitions. Rectangular simple and pipe tables require a table-capable peer. The reader limits block nesting to 24 levels and respects smaller caller limits. Unsupported constructs stop with a declared refusal, including `rst_directive`, `rst_inline`, `rst_structure`, `rst_table`, `rst_commonmark_table`, `rst_markup_peer` and `rst_unrepresentable`. Inspect `regen rules --from html --to rst` for the specific unsupported HTML elements.
+
+XHTML uses the HTML intermediate. XML uses HTML then XHTML, reversing the sequence on import. The existing JSON document view and native normalization retain their separate reader. YAML and TOML use JSON as the only intermediate.
+
 ## Requirements formats
 
 ReqIF, reStructuredText with Sphinx-Needs, `needs.json` and SysML v2 share a requirements view. A requirement keeps one address across formats, so you can measure the supported conversions element by element.
 
-The 2.1.1 default build includes `reqif`, `rst`, `sysml`, and `sysml-json` ([feature sets](features.md)). Run these examples from `examples/transformations/inputs/requirements/`. [`requirements_pages.rs`](../../crates/regen-cli/tests/requirements_pages.rs) runs each command with the built binary and compares its output with the quotation (`…` elides).
+The default build includes `reqif`, `rst-needs`, `needs-json`, `sysml` and `sysml-json` ([feature sets](features.md)). Run these examples from `examples/transformations/inputs/requirements/`. [`requirements_pages.rs`](../../crates/regen-cli/tests/requirements_pages.rs) runs each command with the built binary and compares its output with the quotation (`…` elides).
 
 ```sh
 regen capabilities --select formats
 ```
 
 ```text
-{"format":"regen.view/1", … {"name":"reqif","read":true,"profile":"reqif12-xsd20110401-utf8","model":true},{"name":"rst","read":true,"profile":"rst-docutils023-blocks","model":true},{"name":"rst-needs","read":true,"profile":"rst-sphinx-needs92","model":true},{"name":"needs-json","read":true,"profile":"needs-json-format1","model":true},{"name":"sysml","read":true,"profile":"sysml20-textual-requirements","model":true}…]}}
+{"format":"regen.view/1", … {"name":"reqif","read":true,"profile":"reqif12-xsd20110401-utf8","model":true},{"name":"rst-needs","read":true,"profile":"rst-sphinx-needs92","model":true},{"name":"needs-json","read":true,"profile":"needs-json-format1","model":true},{"name":"sysml","read":true,"profile":"sysml20-textual-requirements","model":true}…]}}
 ```
 
 | CLI name | Media type | Result file | Grounds |
 | --- | --- | --- | --- |
 | `reqif` | `application/x-reqif` | `result.reqif` | OMG ReqIF 1.2 (formal/2016-07-01), `reqif.xsd` (dtc/11-04-05) and its XHTML driver (dtc/11-04-06); prostep ivip Implementation Guide 1.10, non-normative |
-| `rst`, `rst-needs` | `text/x-rst` | `result.rst` | reStructuredText as shipped in Docutils 0.23; Sphinx-Needs 9.2.0 |
+| `rst-needs` | `text/x-rst` | `result.rst` | reStructuredText as shipped in Docutils 0.23; Sphinx-Needs 9.2.0 |
 | `needs-json` | `application/json` | `needs.json` | *The `needs.json` exchange contract*, `ub-needs-exchange` 1.1.0, in Sphinx-Needs 9.2.0 |
 | `sysml-json` | `application/json` | `result.sysml.json` | Systems Modeling API metamodel `20250201` |
 | `sysml` | `text/x-sysml` | `result.sysml` | OMG SysML 2.0 Part 1 (formal/2026-03-02), KerML 1.0 (formal/2026-03-01) |
@@ -661,7 +700,7 @@ The closed loss document requires all three members: `residue` `exclude|refuse`,
 
 ### ReqIF
 
-- Reads one XML 1.0 document in UTF-8 (a BOM accepted) whose root is `REQ-IF` in the namespace `http://www.omg.org/spec/ReqIF/20110401/reqif.xsd`, `REQ-IF-VERSION` `1.0`, with every complex type of `reqif.xsd`. A file valid against the schema is read unless it is unsafe or exceeds a limit.
+- Reads one XML 1.0 document in UTF-8 (a BOM accepted) whose root is `REQ-IF` in the namespace `http://www.omg.org/spec/ReqIF/20110401/reqif.xsd`, `REQ-IF-VERSION` `1.0`, with every complex type of `reqif.xsd`. Beyond XML Schema validity, the profile enforces ReqIF graph and typing constraints: duplicate relation endpoints (`reqif_relation_duplicate`), wrong-kind or conflicting references (`reqif_reference`), values outside their declared datatype or repeated for a single definition (`reqif_value`), and disallowed XHTML markup (`reqif_xhtml`). Unsafe XML constructs and limit violations are also refused.
 - With the `reqif` feature, the CLI commands `convert`, `normalize`, `measure`, and `trace` read a `.reqifz` input as a ZIP exchange; chained `--via` conversions and `roundtrip` refuse packed `.reqifz` inputs with `chain_packed` (exit 3). Exactly one regular file must end in `.reqif` (case-insensitive). For `reqifz_multiple_documents`, extract the named component you intend to convert. Names must be portable and distinct without regard to ASCII case. Encrypted members, links and special files are refused.
 - The evaluator sees the XML member. Unit addresses, spans and artifact digests refer to those bytes, not ZIP offsets. `convert` and `normalize` stream other regular members as opaque copies and install them with the result. Their paths, sizes and SHA-256 digests are in the command's `exchange` report. A plain `.reqif` never opens sibling attachments. Inline `data:` URIs remain XML attribute text.
 - MCP `regen_measure`, `regen_measure_set`, and `regen_trace` accept rooted `.reqifz` files for artifacts declared as ReqIF. MCP `regen_convert` returns `next.action: use_cli` for a `.reqifz` source; use the CLI to install the result and its attachments together.
@@ -757,7 +796,7 @@ regen measure --from rst-needs --to rst-needs --input rst/manual.rst \
 - Links: fields whose schema property has `field_type: links`; without a schema, the link types of `--needs-config`, else `links`. Back links, the fields a build computes and values that are objects are residue; every other field is an attribute, `null` included.
 - Stricter than the contract, each a refusal: a duplicated key (`duplicate_key`); a finding the contract reports and reads past (`needs_json_record_not_object`, `needs_json_id_mismatch`, `needs_json_defaults_removed_without_schema`); `NaN`, `Infinity`, lone surrogates. The contract's own refusals keep their names with the prefix `needs_json_`; a record without a string `title` and `type` is `needs_json_record`.
 - Written as the needs builder writes: keys sorted, `", "` and `": "`, non-ASCII escaped, one line; a need without a title as `"title": ""`, the one value the format demands. A file with more than one version is refused in same-profile writing (`needs_json_versions`).
-- Converts to and from `rst-needs` only; there is no `needs-json` to JSON conversion.
+- The direct peer is `rst-needs`. Use `--via rst-needs` for the JSON document view, SysML or ReqIF. A Needs exchange has no specification identifier. For ReqIF, supply `reqif.specification_id` in the mapping alongside the timestamp, tool and title. The writer accepts this identifier only for one unlabeled document and checks its syntax and uniqueness.
 
 ```sh
 regen convert --from rst-needs --to needs-json --input rst/trace.rst \
@@ -797,13 +836,17 @@ regen: provider_operation: compiled provider did not complete
 
 `sysml-json` reads one UTF-8 JSON array of element payloads or `{identity,payload}` records. Each payload has a nonempty string `@id` and `@type`; its record identity is an object holding only the matching `@id`. Supply an array, not an API page, commit or project wrapper. Nothing is fetched. The writer's member names and wire types follow the [Systems Modeling API schemas](https://github.com/Systems-Modeling/SysML-v2-API-Services/tree/0af711b14bbcea7b240bb0a3a65817ae68302092/conf/json/schema/metamodel) (`20250201`). The reader checks identity, ownership and the members it projects, not complete metaclass objects.
 
-`owningRelationship` names the relationship, not the owner of its related element. `owningRelatedElement` names the element that owns a relationship. Their opposites `ownedRelationship` and `ownedRelatedElement` supply containment order; owning membership ends also identify parent and child. If supplied, `owner`, `owningNamespace`, `owningMembership` and `ownedElement` must agree with those ends. A package or an independently keyed item can start the outline when its owning relationship is outside the export. Library records with external ownership stay in the records; members of a locally owned library package are read like other members. Every ownership end of a non-root element without this exemption must resolve locally.
+`owningRelationship` names the relationship, not the owner of its related element. `owningRelatedElement` names the element that owns a relationship. Their opposites `ownedRelationship` and `ownedRelatedElement` supply containment order; owning membership ends also identify parent and child.
+
+If supplied, `owner`, `owningNamespace`, `owningMembership` and `ownedElement` must agree with those ends. A package or an independently keyed item can start the outline when its owning relationship is outside the export. Library records with external ownership stay in the records; members of a locally owned library package are read like other members. Every ownership end of a non-root element without this exemption must resolve locally.
 
 #### Whole-file and named-root exports
 
 The [destination key rules](#choose-keys-that-the-destination-accepts) apply to element arrays too. An exported requirement can use its requirement identifier if it lacks a short name. Without either, an item in a package uses its qualified name.
 
-With the pinned Pilot Implementation 2026-09.1, use `python3 scripts/reference_engines.py run sysml-v2-pilot FILE --export-elements --result OUT` for whole-file payloads. Use Jupyter `%export NAME` or `--export-root NAME` instead of `--export-elements` for named-root records. A named package may omit its enclosing namespace and sibling statements. Its items keep the keys they have in the whole file. Writing text refuses `req_sysml_view` (exit 3) where an item is keyed by its qualified name and the export omits an enclosing package; export the whole file (`--export-elements`) for that conversion. The [reference-engine test](../../crates/regen-formats/tests/sysml_json_engine.rs) compares project items, values, links and ordered outlines. It sets aside API records, imports, default public visibility and opaque outline members that hide no requirement.
+With the pinned Pilot Implementation 2026-09.1, use `python3 scripts/reference_engines.py run sysml-v2-pilot FILE --export-elements --result OUT` for whole-file payloads. Use Jupyter `%export NAME` or `--export-root NAME` instead of `--export-elements` for named-root records. A named package may omit its enclosing namespace and sibling statements.
+
+Its items keep the keys they have in the whole file. Writing text refuses `req_sysml_view` (exit 3) where an item is keyed by its qualified name and the export omits an enclosing package; export the whole file (`--export-elements`) for that conversion. The [reference-engine test](../../crates/regen-formats/tests/sysml_json_engine.rs) compares project items, values, links and ordered outlines. It sets aside API records, imports, default public visibility and opaque outline members that hide no requirement.
 
 #### Project items, documentation and attributes
 
@@ -812,7 +855,9 @@ Packages give the document and outline. Named requirement, part and verification
 Conflicting keys or a control character other than tab, newline, backspace or form feed in a path name give `sysml_json_member` (exit 2). ReGen never changes a key between export forms. An item without a declared name or short name stays in the records. The declared name supplies the title.
 
 - Local typing, specialization, subsetting, redefinition and literal multiplicity give notation residue when the declaration can be spelled. Otherwise the declaration remains in the records without a partial specialization.
-- All documentation of an item joins in its text; the textual reader uses its first `doc` and carries later ones. Blank lines separate paragraphs. Each line loses leading and trailing space, tab and form feed; consecutive lines join with one space. A direct, named attribute assigned a string, integer, rational or Boolean literal gives a view attribute. Unary `-` with one numeric literal gives its negative. Default and initial values, other expressions, quantities, enumeration values, valueless or redefining attributes, and attributes or documentation inside another feature stay in the records. Conversions out declare `format-residue-loss` once for the element records (`/sysml`), not per construct. Subjects, constraints and untagged connections are not requirement links.
+- All documentation of an item joins in its text; the textual reader uses its first `doc` and carries later ones. Blank lines separate paragraphs. Each line loses leading and trailing space, tab and form feed; consecutive lines join with one space. A direct, named attribute assigned a string, integer, rational or Boolean literal gives a view attribute.
+
+  Unary `-` with one numeric literal gives its negative. Default and initial values, other expressions, quantities, enumeration values, valueless or redefining attributes, and attributes or documentation inside another feature stay in the records. Conversions out declare `format-residue-loss` once for the element records (`/sysml`), not per construct. Subjects, constraints and untagged connections are not requirement links.
 
 #### Resolve local references and link endpoints
 
@@ -836,7 +881,9 @@ An export records the engine's resolution as a link, even where an import, speci
 A `carried-element` syntax unit counts each unrecognized metaclass. ReGen does not validate these elements against their metaclass. Captured IDs survive write-back. For generated identities:
 
 - The writer uses `/file` for the file namespace. Append `/{role}:{size}:{name}` per path component, with `size` the decimal UTF-8 byte length of `name`. A `package` uses its declared name, or short name if it has no name; `unnamed-package` uses its zero-based ordinal among unnamed siblings. An `item` uses its requirements-view key, never its title. For `/file/package:4:Demo/item:1:R`, SHA-256 of the UTF-8 path is `764061a37633bd0509187884123f9f54a1dec79c52577d1faee127ba3898875c`. Take the first 16 bytes, set the version nibble to 8 and the high two variant bits to `10`: `764061a3-7633-8d05-8918-7884123f9f54`.
-- A named `attribute` and numbered `documentation` extend the item path. `value`, named for its literal metaclass, extends the attribute path. `membership`, named for its membership metaclass, extends the path of the member it owns. `implicit` uses `result` or `subjectParameter`. Links start at the source's UUID string (not its path) and append the link kind and target UUID as a component. The shared verification objective uses `implicit:9:objective` under the verification UUID. Derivation ends add `original` or `derive` with the endpoint UUID. Other components are `relationship` (`annotation`, `references`, `typing`) and `metadata` (classifier name); a local classifier starts at `/library:{size}:{library}`. Captured IDs are preserved.
+- A named `attribute` and numbered `documentation` extend the item path. `value`, named for its literal metaclass, extends the attribute path. `membership`, named for its membership metaclass, extends the path of the member it owns. `implicit` uses `result` or `subjectParameter`.
+
+  Links start at the source's UUID string (not its path) and append the link kind and target UUID as a component. The shared verification objective uses `implicit:9:objective` under the verification UUID. Derivation ends add `original` or `derive` with the endpoint UUID. Other components are `relationship` (`annotation`, `references`, `typing`) and `metadata` (classifier name); a local classifier starts at `/library:{size}:{library}`. Captured IDs are preserved.
 
 #### Element graph diagnostics and limits
 
@@ -901,6 +948,8 @@ The engine test converts exports with `residue: exclude` (`format-residue-loss`)
 | `sysml-to-rst-needs` | `sysml` to `rst-needs` | `rst-needs-to-sysml` |
 | `rst-needs-to-needs-json` | `rst-needs` to `needs-json` | None |
 | `needs-json-to-rst-needs` | `needs-json` to `rst-needs` | `rst-needs-to-needs-json` |
+| `rst-needs-to-csv-checked`, `csv-to-rst-needs-checked` | `rst-needs` and `csv` (`id,kind,title,status,links,statement`) | Each other's |
+| `critx-plan-to-rst-needs-checked` | `plan` (`critx.plan/1` criteria) to `rst-needs` | None |
 | `reqif-to-needs-config` | `reqif` to `toml`, by `--conversion` | None |
 | `json-records-to-requirements` | `json` to `json`, by `--conversion` | `requirements-to-json-records` |
 | `requirements-to-json-records` | `json` to `json`, by `--conversion` | None |
@@ -962,7 +1011,7 @@ A conversion between two requirements formats drops a value only under a named p
 | `outline-loss` | Sections and nesting, into `needs.json` | The conversion (*observed*: `rst-needs` to `needs-json` without `--loss`) |
 | `mapping-exclusion` | Items, links and attributes of a type the mapping maps to `null` | The mapping |
 
-- The first value only an unselected policy may drop stops the conversion with `req_loss_unselected`, exit 3. Its message names the policy and the document to write. Without `--loss`, every conversion from ReqIF into RST or SysML stops this way at the header.
+- The first value only an unselected policy may drop stops the conversion with `req_loss_unselected`, exit 3. Its message names the policy and the document to write. Without `--loss`, every conversion from ReqIF into RST or SysML stops this way at the header. Into flat CSV requirement rows (`rst-needs-to-csv-checked`), top-level document outline headers (`id`, `title`, `kind`) are omitted by default unless `--loss` sets `residue: "refuse"`, whereas non-item prose or sections outside needs always stop with `req_residue_refused` unless `residue: "exclude"` is selected.
 
 #### Refusals that a loss policy cannot override
 
@@ -1018,8 +1067,8 @@ Reading back a file ReGen wrote checks agreement between its reader and writer o
 
 | Reference engine | Agreement observed |
 | --- | --- |
-| Docutils 0.23 | Block structure of 69 of the 72 readable Docutils sources; 3 not comparable (Docutils reports an error, or disables file insertion) |
-| Sphinx 9.2.0 with Sphinx-Needs 9.2.0 | 130 of the pinned Sphinx-Needs sources built alone agree on needs and fields or on a refusal; the rest are listed by cause in `rst_engines.rs` |
+| Docutils 0.23 | Single-file block structure agrees on 69 of the 72 readable Docutils sources; 3 are not comparable because Docutils reports an error or disables file insertion |
+| Sphinx 9.2.0 with Sphinx-Needs 9.2.0 | Across all 289 pinned Sphinx-Needs sources organized into 157 configured projects (`sphinx_needs_outcomes.json`, `sphinx_projects.json`), 90 files agree on needs and fields (63 non-empty matches and 27 zero-need files) and 4 agree on a joint refusal; 178 hit a stricter static ReGen refusal (122 computed config, 25 missing ID, 16 computed directive, 5 dynamic value, 3 unsupported RST syntax, 2 ambiguous directive, 2 duplicate ID, 2 value typing, 1 template), 14 are incomparable (6 non-TOML config, 5 config differences, 3 Sphinx refusals), and 3 differ only where Sphinx retains a nested need inside the holding need's content. Single-file Docutils runs check standalone RST block trees, whereas Sphinx-Needs comparisons run configured multi-file project builds. |
 | `xmllint` with `reqif.xsd` | Schema validity of every pinned input and of each file written from one, as above |
 | strictdoc `reqif` 0.1.0 | Items, links, documents and values equal on the files both read (64 XHTML values compared as trees, 153 other values; none differs); the parser fails on four fragment files ReGen reads |
 | SysML v2 Pilot Implementation 2026-09.1 | Accepts textual fixtures and their canonical notation; supplies whole-file and named-root element exports for the requirements comparisons. |
@@ -1164,7 +1213,9 @@ regen requirement-set --format rst-needs --input examples/transformations/inputs
 regen requirement-set --format sysml --input examples/specification/lock.sysml
 ```
 
-The SysML source declares its own conforming IDs, acceptance and strength. On mapped imports, `mapped_claims` identifies acceptance or strength supplied by the bound mapping. Markdown always supplies its own claims. The report lists skipped native IDs in `skipped`; a mapping naming an absent item is refused. Each imports the same two IDs and requirement texts. If a reader is unavailable, select a build with `imports` and `reqif`, `rst`, `sysml` or `sysml-json`. `regen_requirement_set` takes the same inputs as supplied artifacts over MCP; `key` names an inline artifact for binding without reading a file.
+The SysML source declares its own conforming IDs, acceptance and strength. On mapped imports, `mapped_claims` identifies acceptance or strength supplied by the bound mapping. Markdown always supplies its own claims.
+
+The report lists skipped native IDs in `skipped`; a mapping naming an absent item is refused. Each imports the same two IDs and requirement texts. If a reader is unavailable, select a build with `imports` and `reqif`, `rst`, `sysml` or `sysml-json`. `regen_requirement_set` takes the same inputs as supplied artifacts over MCP; `key` names an inline artifact for binding without reading a file.
 
 `RequirementSet::path` takes a requirement ID and typed modules and checks with their qualified paths, original doc comments and source byte bindings. A module counts only `//! Implements: REQ-LOCK-1`. A check counts `Verifies: REQ-LOCK-1` in either `///` or `//!` documentation. Each link names its `path` and `source`; `missing` lists the absent kinds (`implements`, `verifies`), not a test result. An unknown ID is refused. The caller collects these tags from source.
 
@@ -1198,7 +1249,9 @@ byte_end = "byte_end:integer"
 
 Select members with `.key`, iterate an array with `[*]`, and keep exact scalar matches with `[key=value]` after iteration. Filter keys use `[A-Za-z0-9_-]+`. A missing or null member does not match. Other members must have the literal's JSON type; numbers match only the same lexeme (`1`, `1.0` and `1e0` are distinct). A non-object candidate, an unrepresentable member such as a TOML datetime, or a type mismatch is refused.
 
-An array selected by `rows` without iteration contributes each element. Scalar selectors accept `string`, `integer` or `boolean` without coercion. For optional fields or an explicit enum translation use, for example, `level = { select = "message.level:string", optional = true, translate = { warning = "warning", error = "error" } }`. Missing or null members on optional paths stay absent. A translation must list every selected value. SARIF levels are `none`, `note`, `warning`, `error`; JUnit outcomes are `passed`, `failed`, `skipped`, `error`. Zero spans give no sites. Each JUnit `case` uses the selected `suite`, `class`, `case`, `outcome` and `text` slots. Only `junit_implicit_pass` can supply an outcome without a selected value. Every selected scalar carries a half-open byte range **in the original report**, distinct from the source-file byte range the diagnostic describes.
+An array selected by `rows` without iteration contributes each element. Scalar selectors accept `string`, `integer` or `boolean` without coercion. For optional fields or an explicit enum translation use, for example, `level = { select = "message.level:string", optional = true, translate = { warning = "warning", error = "error" } }`. Missing or null members on optional paths stay absent. A translation must list every selected value.
+
+SARIF levels are `none`, `note`, `warning`, `error`; JUnit outcomes are `passed`, `failed`, `skipped`, `error`. Zero spans give no sites. Each JUnit `case` uses the selected `suite`, `class`, `case`, `outcome` and `text` slots. Only `junit_implicit_pass` can supply an outcome without a selected value. Every selected scalar carries a half-open byte range **in the original report**, distinct from the source-file byte range the diagnostic describes.
 
 Put any `completed_subjects` and `omissions` selectors next to `completion`; all three start at `$`, even for zero finding rows. `completion` requires one value; the lists may select many. On refusal, inspect the code, `mapping_line` (one-based) and `byte_offset` (zero-based, absent or null without an input location). `next.action` distinguishes `fix_mapping`, `fix_report` and `raise_limit`; the last names the budget in `next.limit`. Never substitute a success value. Completion is not a verdict about unreported subjects.
 
@@ -1232,13 +1285,17 @@ SARIF 2.1.0 §3.14.27 requires a column unit for text results and defines no def
 
 There is no single JUnit XML standard. `source = "junit"` needs the `xml` feature and uses the same bounded XML reader as the XML-to-JSON conversion. Selectors see an array of case records, not serialized JSON or XPath. Element, attribute-value and character-data spans address the original XML. Check `regen capabilities` for `junit` under the `regen.map` operation's `mappings`.
 
-The root must be an unqualified `testsuite` or `testsuites`. Each unqualified `testcase` must be a direct child of an unqualified `testsuite`. `suite` is that suite's `name`; `name` (required by this mapping), `classname`, `time`, `file` and `line` come from the case. Attribute values remain strings. Cases appear in document order. Each direct `failure`, `error` or `skipped` child supplies its element name (`kind`), `type`, `message` and text-only content (`body`, including CDATA). A body containing child elements is not selected. `rows = "$[*]"` keeps every case, with one row per explicit outcome. Rows from one case share its `bytes`. A diagnostic-only mapping can select `$[*][kind="failure"]`. Clippy selects compiler messages, not passing checks; SARIF retains explicitly reported pass results.
+The root must be an unqualified `testsuite` or `testsuites`. Each unqualified `testcase` must be a direct child of an unqualified `testsuite`. `suite` is that suite's `name`; `name` (required by this mapping), `classname`, `time`, `file` and `line` come from the case. Attribute values remain strings. Cases appear in document order.
+
+Each direct `failure`, `error` or `skipped` child supplies its element name (`kind`), `type`, `message` and text-only content (`body`, including CDATA). A body containing child elements is not selected. `rows = "$[*]"` keeps every case, with one row per explicit outcome. Rows from one case share its `bytes`. A diagnostic-only mapping can select `$[*][kind="failure"]`. Clippy selects compiler messages, not passing checks; SARIF retains explicitly reported pass results.
 
 ### JUnit passes by convention
 
 Without `junit_implicit_pass`, a case with no outcome child supplies no `kind`. To state a pass by convention, set `junit_implicit_pass = "passed"` before `[fields]` and select `kind:string` in the `outcome` slot (use `optional = true` to include cases without `kind`). The record header repeats `junit_implicit_pass: "passed"`.
 
-With no outcome child, only `properties`, `system-out` and `system-err` children are allowed for a pass. `status` must be absent or `run` and `result` absent or `completed`. In 2.2, a present `disabled` or `skipped` attribute must be `false` or `0`; a present `executed` or `enabled` must be `true` or `1`. Any other spelling blocks inference. Explicit outcome children keep their own rows. A pass inferred by convention has `case.outcome: "passed"` and `case.outcome_basis: "junit_implicit_pass"`, with the enclosing case span at `bytes` and no `fields.outcome`. Otherwise `ambiguous_outcome_at` locates the blocking value or child in the XML. Neither form establishes that the test ran.
+With no outcome child, only `properties`, `system-out` and `system-err` children are allowed for a pass. `status` must be absent or `run` and `result` absent or `completed`. In 2.2, a present `disabled` or `skipped` attribute must be `false` or `0`; a present `executed` or `enabled` must be `true` or `1`. Any other spelling blocks inference.
+
+Explicit outcome children keep their own rows. A pass inferred by convention has `case.outcome: "passed"` and `case.outcome_basis: "junit_implicit_pass"`, with the enclosing case span at `bytes` and no `fields.outcome`. Otherwise `ambiguous_outcome_at` locates the blocking value or child in the XML. Neither form establishes that the test ran.
 
 ReGen does not reconcile suite totals or interpret `properties`, `system-out` or `system-err`. Other unrecognized element children of a case, including `rerunFailure`, `flakyFailure`, `rerunError` and `flakyError`, are counted once per occurrence under their XML names in the report's `ignored_case_children`. They are not outcomes.
 
@@ -1283,7 +1340,9 @@ Each used bound file counts its length against `work` once, including its digest
 
 `regen_map` accepts `mapping` and `source` as MCP artifacts. In Rust, enable `regen-formats/report-map` and call `report_map::apply(mapping, raw, &limits, cancel)`. All surfaces use the same defaults: 64 KiB of mapping, 4 MiB of report, 64 steps per selector, 100,000 rows per selection and total sites, 16 million work units for selector visits, member comparisons and source bytes, and an 8 MiB result budget (retained fields and encoded bytes). The report records these limits. Select them with `--mapping-bytes`, `--report-bytes`, `--steps`, `--rows`, `--work` and `--output-bytes`, or the underscore names under MCP `limits`.
 
-MCP permits zero through 4 MiB per input, 1,024 steps, 100,000 rows, 16 million work and 8 MiB output, inclusive. `max_result_bytes` separately bounds the response. Larger budgets require the CLI or Rust API. The native parsers keep their own storage and nesting limits (maximum depth 64), independent of selector length. Over-limit inputs are refused, not truncated. Ctrl-C cancels the command; the tool honours request cancellation. Arbitrary XML and CSV are not mapped.
+MCP permits zero through 4 MiB per input, 1,024 steps, 100,000 rows, 16 million work and 8 MiB output, inclusive. `max_result_bytes` separately bounds the response. Larger budgets require the CLI or Rust API.
+
+The native parsers keep their own storage and nesting limits (maximum depth 64), independent of selector length. Over-limit inputs are refused, not truncated. Ctrl-C cancels the command; the tool honours request cancellation. Arbitrary XML and CSV are not mapped.
 
 ## Composition and other profiles
 

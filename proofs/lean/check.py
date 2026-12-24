@@ -65,7 +65,7 @@ def models():
                 f'unexpected or unavailable axiom evidence for {name}')
     vectors = lake('env', 'lean', '--run', 'Observe.lean')
     rows = [line.split('\t') for line in vectors.splitlines()]
-    require(Counter(row[0] for row in rows) == {'math': 778, 'codec': 48, 'launch': 6, 'stack': 1, 'startup': 1},
+    require(Counter(row[0] for row in rows) == {'math': 778, 'refuse': 215, 'codec': 48, 'launch': 6, 'stack': 1, 'startup': 1},
             'incomplete model panel')
     require(len(set(map(tuple, rows))) == len(rows), 'duplicate model vector')
     return rows, {'lean': version, 'modules_replayed': len(modules), 'release_theorems': names,
@@ -110,6 +110,33 @@ def arithmetic(work, cli, rows):
             actual = (work / out / 'index.html').read_bytes()
             require(actual == (start + ''.join(expected) + end).encode(), f'{mode} arithmetic differs in batch at {pos}')
     return comparisons
+
+
+def arithmetic_boundaries(work, cli, rows):
+    start = '<!doctype html><html lang="en"><head><title>Test</title></head><body>'
+    end = '</body></html>'
+    (work / 'data.json').write_bytes(b'{}')
+    page = work / 'page.html'
+    render = ('render', '--template', 'page.html', '--input', 'data.json', '--output', 'boundary', '--json')
+    refusals = []
+    for _, a, op, b in rows:
+        reason = 'Integer out of bounds'
+        if b == '0' and op in ('/', '%'):
+            reason = 'Division by zero' if op == '/' else 'Modulo by zero'
+        refusals.append((f'{a} {op} {b}', reason))
+    refusals.extend([('1e308 * 10.0', 'Nonfinite product'), ('18014398509481985 / 2', 'Inexact integer quotient')])
+    for expression, reason in refusals:
+        page.write_bytes((start + '{{ ' + expression + ' }}' + end).encode())
+        failure = json.loads(cli(*render, status=2))
+        require(any(d['code'] == 'tera' and reason in d['message']
+                    for provider in failure['provider_diagnostics'] for d in provider['diagnostics']),
+                f'wrong arithmetic refusal for {expression}')
+    page.write_bytes((start + '{{ (not true) }}|{{ -9223372036854775808 | abs }}|'
+                      '{{ 9007199254740993 is divisibleby(2) }}' + end).encode())
+    cli(*render)
+    require((work / 'boundary/index.html').read_bytes() == (start + 'false|9223372036854775808|false' + end).encode(),
+            'negation, absolute value or divisibility differs')
+    return len(refusals)
 
 
 def codec(work, cli, row, index):
@@ -242,6 +269,7 @@ def main():
         require(caps['package_sha256'] == fingerprint and caps['version'] == '2.2.0' and
                 {'site','toml','workload'} <= set(caps['features']), 'select the 2.2 CLI with site, toml and workload')
         comparisons = arithmetic(work, cli, [r for r in rows if r[0] == 'math'])
+        refusals = arithmetic_boundaries(work, cli, [r for r in rows if r[0] == 'refuse'])
         for i, row in enumerate(r for r in rows if r[0] == 'codec'):
             codec(work, cli, row, i)
         pending = launches(work, cli, rows)
@@ -249,7 +277,7 @@ def main():
     require(digest(binary) == fingerprint, 'the executable changed during the check')
     receipt.update(artifact_sha256=fingerprint, version=caps['version'], features=caps['features'],
                    system=platform.system(), machine=platform.machine(), arithmetic={'json':778, 'literal':778},
-                   comparison_decisions=comparisons, codec_pairs=48, directed_launches=6,
+                   comparison_decisions=comparisons, arithmetic_refusals=refusals, codec_pairs=48, directed_launches=6,
                    changed_candidates_blocked=6, stack_routes_blocked=2, mandatory_unresolved=pending,
                    startup=schedule,
                    scope='model replay and finite executable agreement; no operational or release authority')

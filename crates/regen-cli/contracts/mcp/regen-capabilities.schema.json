@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:regen:cli:mcp:regen-capabilities:3",
   "title": "What this build offers",
-  "description": "Call first: formats, checked pairs, chains, commands, tools, features, limits and package_sha256.",
+  "description": "List formats, routes, features, tools and limits first.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

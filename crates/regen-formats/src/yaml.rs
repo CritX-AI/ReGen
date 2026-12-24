@@ -1795,3 +1795,374 @@ fn unsigned(value: &str) -> &str {
         .or_else(|| value.strip_prefix('-'))
         .unwrap_or(value)
 }
+
+/// Inclusive ceiling on the number of YAML documents admitted in one multi-document stream.
+pub const MAX_STREAM_DOCUMENTS: usize = 256;
+
+/// A bounded YAML 1.2.2 multi-document stream (`---` / `...`), keeping per-document
+/// anchor isolation, duplicate-key checking, and expansion budgets across all documents.
+pub struct DocumentStream<'a> {
+    document: Document<'a>,
+    roots: Vec<usize>,
+}
+
+impl std::fmt::Debug for DocumentStream<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DocumentStream")
+            .field("documents", &self.roots.len())
+            .field("nodes", &self.document.nodes.len())
+            .finish()
+    }
+}
+
+impl<'a> DocumentStream<'a> {
+    /// Parse a bounded multi-document YAML stream (0 to [`MAX_STREAM_DOCUMENTS`] documents).
+    ///
+    /// # Errors
+    /// Refuses encoding/syntax errors, duplicate keys within any mapping, cross-document
+    /// aliases, or streams exceeding [`MAX_STREAM_DOCUMENTS`] or `limits`.
+    pub fn parse(bytes: &'a [u8], limits: &Limits) -> Result<Self> {
+        Self::parse_with_cancel(bytes, limits, &regen_core::NeverCancel)
+    }
+
+    /// Parse a bounded multi-document YAML stream with cancellation.
+    ///
+    /// # Errors
+    /// Same as [`Self::parse`], plus cancellation.
+    pub fn parse_with_cancel(
+        bytes: &'a [u8],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<Self> {
+        let source = encoding::decode(bytes, limits, cancel)?;
+        let storage = source.storage();
+        let encoding::Source {
+            text,
+            offsets,
+            original_len,
+        } = source;
+        let (nodes, number_spans, roots) = match &text {
+            Cow::Borrowed(text) => {
+                Self::parse_stream_nodes(text, &offsets, original_len, storage, limits, cancel)?
+            }
+            Cow::Owned(text) => {
+                let (nodes, number_spans, roots) = DocumentStream::parse_stream_nodes(
+                    text,
+                    &offsets,
+                    original_len,
+                    storage + text.len(),
+                    limits,
+                    cancel,
+                )?;
+                (
+                    nodes.into_iter().map(owned_node).collect(),
+                    number_spans,
+                    roots,
+                )
+            }
+        };
+        let first_root = roots.first().copied().unwrap_or(0);
+        let document = Document {
+            source: text,
+            offsets,
+            original_len,
+            nodes,
+            number_spans,
+            root: first_root,
+        };
+        let mut traversal = Traversal::new(limits, cancel);
+        let has_aliases = document
+            .nodes
+            .iter()
+            .any(|node| matches!(node.kind, Kind::Alias(_)));
+        if has_aliases {
+            for &root in &roots {
+                document.walk_expanded(
+                    root,
+                    0,
+                    0,
+                    &mut [0; 32],
+                    &mut traversal,
+                    &mut |_, _, _| Ok(()),
+                )?;
+            }
+        } else if traversal.every_node && document.nodes.len() as u64 > limits.expansion_nodes {
+            traversal.count = limits.expansion_nodes;
+            traversal.count(true, "YAML expansion nodes")?;
+        }
+        Ok(Self { document, roots })
+    }
+
+    fn parse_stream_nodes(
+        source: &'a str,
+        offsets: &encoding::Offsets,
+        original_len: usize,
+        storage: usize,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<(Vec<Node<'a>>, Vec<NumberSpan>, Vec<usize>)> {
+        let budget = Budget::new(
+            limits,
+            cancel,
+            (original_len as u64)
+                .saturating_add(storage as u64)
+                .saturating_add(LIBRARY_STATE_BYTES)
+                .saturating_add(16 * IN_FLIGHT_PER_SOURCE_BYTE),
+        )?;
+        let extent = granit_parser::ScalarExtent::new(0);
+        let mut options = parser_options(limits);
+        options.scalar_extent = Some(extent.clone());
+        let parser = Parser::new_from_str_with_options(source, options);
+        let mut builder = Builder {
+            parser,
+            extent,
+            offsets,
+            nodes: Vec::new(),
+            number_spans: Vec::new(),
+            scalar_span: None,
+            anchors: Vec::new(),
+            items: Vec::new(),
+            entries: Vec::new(),
+            budget,
+        };
+        let mut roots = Vec::new();
+        while let Some((event, event_span)) = builder.next()? {
+            match event {
+                Event::StreamStart | Event::DocumentEnd => (),
+                Event::DocumentStart(_, version) => {
+                    if roots.len() >= MAX_STREAM_DOCUMENTS {
+                        return Err(Refusal {
+                            limit: "yaml_stream_documents",
+                            what: "YAML stream documents",
+                            observed: (roots.len() + 1) as u64,
+                            allowed: MAX_STREAM_DOCUMENTS as u64,
+                            quantity: Quantity::Records,
+                            exact: true,
+                        }
+                        .record()
+                        .at(event_span.start));
+                    }
+                    if version.is_some_and(|v| v.major != 1 || !matches!(v.minor, 1 | 2)) {
+                        return Err(Error::invalid(
+                            "yaml_version",
+                            "only YAML 1.1 and 1.2 directives are admitted, using YAML 1.2 rules",
+                        )
+                        .at(event_span.start));
+                    }
+                    // YAML 1.2.2 §9.1: anchors are scoped to a single document.
+                    builder.anchors.clear();
+                    let Some((next_event, start)) = builder.next()? else {
+                        return Err(Error::invalid("yaml_document", "missing document root")
+                            .at(original_len));
+                    };
+                    let root = if matches!(next_event, Event::DocumentEnd) {
+                        builder.insert(Kind::Null, start, None, 0, None)?
+                    } else {
+                        builder.node(next_event, start, 0)?
+                    };
+                    roots.push(root);
+                }
+                Event::StreamEnd => break,
+                _ => {
+                    return Err(Error::invalid(
+                        "yaml_document",
+                        "unexpected event outside document",
+                    )
+                    .at(event_span.start));
+                }
+            }
+        }
+        let Builder {
+            mut nodes,
+            number_spans,
+            mut budget,
+            ..
+        } = builder;
+        let (held, grown) = (
+            nodes.len() * size_of::<Node<'_>>(),
+            nodes.capacity() * size_of::<Node<'_>>(),
+        );
+        if held < grown {
+            budget.charge(held)?;
+            nodes.shrink_to_fit();
+            budget.release(grown);
+        }
+        Ok((nodes, number_spans, roots))
+    }
+
+    /// Number of YAML documents in this stream.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.roots.len()
+    }
+
+    /// Whether the stream contained zero documents.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.roots.is_empty()
+    }
+
+    /// Root node indices of each document in stream order.
+    #[must_use]
+    pub fn roots(&self) -> &[usize] {
+        &self.roots
+    }
+
+    /// Look up a node by arena index.
+    #[must_use]
+    pub fn node(&self, index: usize) -> Option<&Node<'a>> {
+        self.document.node(index)
+    }
+
+    /// Convert all documents in the stream to a single checked JSON array.
+    ///
+    /// # Errors
+    /// Refuses nonfinite YAML floats, exceeded output/expansion limits, or cancellation.
+    pub fn to_json_array_checked(
+        &self,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<Vec<u8>> {
+        let maximum = limits.output_bytes.min(limits.memory_bytes / 2);
+        let mut output = Vec::new();
+        let mut traversal = Traversal::new(limits, cancel);
+        append(&mut output, b"[", maximum)?;
+        for (index, &root) in self.roots.iter().enumerate() {
+            if index > 0 {
+                append(&mut output, crate::json::VALUE_SEPARATOR, maximum)?;
+            }
+            self.document.write(
+                root,
+                crate::Profile::Json,
+                &mut output,
+                &mut traversal,
+                1,
+                false,
+            )?;
+        }
+        append(&mut output, b"]", maximum)?;
+        Ok(output)
+    }
+
+    /// Convert all documents in the stream to JSON Lines (one JSON value per line).
+    ///
+    /// # Errors
+    /// Refuses nonfinite YAML floats, exceeded output/expansion limits, or cancellation.
+    pub fn to_jsonl_checked(&self, limits: &Limits, cancel: &dyn Cancellation) -> Result<Vec<u8>> {
+        let maximum = limits.output_bytes.min(limits.memory_bytes / 2);
+        let mut output = Vec::new();
+        let mut traversal = Traversal::new(limits, cancel);
+        for &root in &self.roots {
+            self.document.write(
+                root,
+                crate::Profile::Json,
+                &mut output,
+                &mut traversal,
+                0,
+                false,
+            )?;
+            append(&mut output, b"\n", maximum)?;
+        }
+        Ok(output)
+    }
+
+    /// Parse each document in the stream into an owned `serde_json::Value`, preserving exact
+    /// document order and rejecting nonfinite numbers.
+    ///
+    /// # Errors
+    /// Refuses nonfinite numbers, exceeded output/expansion limits, or cancellation.
+    pub fn to_json_values(
+        &self,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<Vec<serde_json::Value>> {
+        let array_bytes = self.to_json_array_checked(limits, cancel)?;
+        serde_json::from_slice(&array_bytes).map_err(|_err| {
+            Error::invalid("yaml_stream_json", "cannot decode checked YAML stream JSON")
+        })
+    }
+}
+
+/// Parse a bounded multi-document YAML stream (`---` / `...`).
+///
+/// # Errors
+/// See [`DocumentStream::parse_with_cancel`].
+pub fn parse_documents<'a>(
+    bytes: &'a [u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<DocumentStream<'a>> {
+    DocumentStream::parse_with_cancel(bytes, limits, cancel)
+}
+
+/// Emit a JSON array of documents as a `---`-delimited YAML 1.2.2 multi-document stream.
+///
+/// # Errors
+/// Refuses non-array JSON roots, streams beyond [`MAX_STREAM_DOCUMENTS`], or exceeded limits.
+pub fn from_json_array_to_stream(
+    doc: &crate::json::Document<'_>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    let crate::json::Kind::Array(items) = &doc.root().kind else {
+        return Err(Error::invalid(
+            "yaml_stream_root",
+            "supply a JSON array of documents to emit a YAML stream",
+        ));
+    };
+    if items.len() > MAX_STREAM_DOCUMENTS {
+        return Err(Refusal {
+            limit: "yaml_stream_documents",
+            what: "YAML stream documents",
+            observed: items.len() as u64,
+            allowed: MAX_STREAM_DOCUMENTS as u64,
+            quantity: Quantity::Records,
+            exact: true,
+        }
+        .record());
+    }
+    let maximum = limits.output_bytes.min(limits.memory_bytes / 2);
+    let mut output = Vec::new();
+    for item in items {
+        check_cancel(cancel)?;
+        append(&mut output, b"---\n", maximum)?;
+        emit_json_node_as_yaml(item, &mut output, maximum, cancel)?;
+        append(&mut output, b"\n", maximum)?;
+    }
+    Ok(output)
+}
+
+fn emit_json_node_as_yaml(
+    node: &crate::json::Node<'_>,
+    out: &mut Vec<u8>,
+    maximum: u64,
+    cancel: &dyn Cancellation,
+) -> Result<()> {
+    use crate::json::Kind;
+    check_cancel(cancel)?;
+    match &node.kind {
+        Kind::Object(members) => {
+            append(out, b"{", maximum)?;
+            for (i, member) in members.iter().enumerate() {
+                if i != 0 {
+                    append(out, b", ", maximum)?;
+                }
+                yaml_key(out, &member.key, maximum)?;
+                emit_json_node_as_yaml(&member.value, out, maximum, cancel)?;
+            }
+            append(out, b"}", maximum)
+        }
+        Kind::Array(items) => {
+            append(out, b"[", maximum)?;
+            for (i, item) in items.iter().enumerate() {
+                if i != 0 {
+                    append(out, b", ", maximum)?;
+                }
+                emit_json_node_as_yaml(item, out, maximum, cancel)?;
+            }
+            append(out, b"]", maximum)
+        }
+        Kind::String(value) => quoted(out, value, maximum),
+        _ => crate::json::Value::Source(node).write_json(out, maximum),
+    }
+}

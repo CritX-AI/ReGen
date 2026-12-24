@@ -4,12 +4,61 @@
 use crate::{json_support, source::*};
 use regen_core::{Cancellation, Error, Result, contracts::*};
 use std::borrow::Cow;
+mod binary64;
+pub use binary64::fits_binary64;
 mod reader;
 mod syntax;
 mod tree;
 use tree::Form;
 pub(crate) use tree::Kind;
 pub use tree::{Array, Node, Table};
+
+/// Numeric hazards for a receiver that parses all forward JSON numbers as binary64.
+#[derive(Debug, Default, serde::Serialize)]
+pub struct ReceiverHazards {
+    pub binary64_inexact: u64,
+    pub first_inexact_byte: Option<usize>,
+    pub negative_zeros: u64,
+    pub unchecked_numbers: u64,
+}
+
+/// Count each numeric occurrence once. Offsets refer to the unrounded JSON bytes.
+///
+/// # Errors
+/// Returns the JSON reader's grammar, cancellation and limit refusals.
+pub fn receiver_hazards(
+    bytes: &[u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<ReceiverHazards> {
+    use crate::json::{Event, stream_with};
+    let mut hazards = ReceiverHazards::default();
+    stream_with(bytes, limits, cancel, None, 0, &mut |event, _| {
+        if let Event::Leaf {
+            kind: b'-' | b'0'..=b'9',
+            input,
+            ..
+        } = event
+        {
+            let start = input.start;
+            let number = bytes
+                .get(input)
+                .and_then(|b| std::str::from_utf8(b).ok())
+                .ok_or_else(|| Error::invalid("json_span", "expected a JSON number"))?;
+            match binary64::classify(number) {
+                Some((false, _)) => {
+                    hazards.binary64_inexact += 1;
+                    hazards.first_inexact_byte.get_or_insert(start);
+                }
+                Some((true, true)) => hazards.negative_zeros += 1,
+                Some((true, false)) => (),
+                None => hazards.unchecked_numbers += 1,
+            }
+        }
+        Ok(())
+    })?;
+    Ok(hazards)
+}
 
 #[derive(Clone, Copy, Debug)]
 pub enum ExactFloat<'a> {
@@ -38,7 +87,31 @@ pub struct Document<'a> {
     source: &'a str,
     tree: Node<'a>,
 }
+// Only the standalone TOML reader admits a larger nesting budget. Validate
+// byte, unit and storage limits under the common contract, then use the
+// checked TOML depth for both parsing and the counting inventory.
+fn admission_limits(limits: &Limits) -> Result<Limits> {
+    const MAX_DEPTH: u64 = 128;
+    if limits.depth > MAX_DEPTH {
+        return Err(exceeded(
+            "depth",
+            "TOML parser depth",
+            limits.depth,
+            MAX_DEPTH,
+            Quantity::Levels,
+        ));
+    }
+    Ok(Limits {
+        depth: limits.depth.min(Limits::bounded().depth),
+        ..*limits
+    })
+}
+
 impl<'a> Document<'a> {
+    /// Parse a TOML document with a caller-selected depth of at most 128.
+    ///
+    /// # Errors
+    /// Refuses malformed input and documents that exceed a selected limit.
     pub fn parse(bytes: &'a [u8], limits: &Limits) -> Result<Self> {
         Self::parse_with_cancel(bytes, limits, &regen_core::NeverCancel)
     }
@@ -47,8 +120,10 @@ impl<'a> Document<'a> {
         limits: &Limits,
         cancel: &dyn Cancellation,
     ) -> Result<Self> {
-        let source = admit(bytes, limits, 1, cancel)?;
-        let mut budget = Budget::new(limits, cancel, bytes.len() as u64)?;
+        let admission = admission_limits(limits)?;
+        let source = admit(bytes, &admission, 1, cancel)?;
+        let mut budget = Budget::new(&admission, cancel, bytes.len() as u64)?;
+        budget.limits = limits;
         let Ok(depth) = u32::try_from(limits.depth) else {
             return Err(Error::limit("TOML lexical nesting"));
         };
@@ -59,7 +134,8 @@ impl<'a> Document<'a> {
         // their spans; it builds no unit reference. A plain conversion has no such limit and counts nothing.
         if limits.unit_ceiling().is_some() {
             let mut inventory =
-                Inventory::counting("toml-admission", bytes, limits, cancel, |_| Ok(()))?;
+                Inventory::counting("toml-admission", bytes, &admission, cancel, |_| Ok(()))?;
+            inventory.budget.limits = limits;
             document.inventory(0, &mut inventory)?;
         }
         Ok(document)
@@ -313,7 +389,11 @@ impl<'a> Document<'a> {
             Kind::Boolean(b) => append(out, if *b { b"true" } else { b"false" }, maximum),
             Kind::Integer(integer) if target != crate::Profile::Toml => {
                 let raw = self.lexeme(value)?;
-                if raw == "-0" || raw.starts_with(['+', '0']) || raw.contains('_') {
+                if raw == "-0"
+                    || raw.starts_with('+')
+                    || (raw.starts_with('0') && raw.len() > 1)
+                    || raw.contains('_')
+                {
                     append(out, integer.to_string().as_bytes(), maximum)
                 } else {
                     append(out, raw.as_bytes(), maximum)
@@ -706,8 +786,10 @@ pub fn diagnostic_pointer(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Option<String> {
-    let source = admit(bytes, limits, 1, cancel).ok()?;
-    let mut budget = Budget::new(limits, cancel, bytes.len() as u64).ok()?;
+    let admission = admission_limits(limits).ok()?;
+    let source = admit(bytes, &admission, 1, cancel).ok()?;
+    let mut budget = Budget::new(&admission, cancel, bytes.len() as u64).ok()?;
+    budget.limits = limits;
     let depth = u32::try_from(limits.depth).ok()?;
     reader::diagnostic_pointer(source, depth, &mut budget, offset)
 }

@@ -7,11 +7,17 @@ Install `regen`, convert a JSON configuration to TOML and check that a large int
 regen convert --from json --to toml --input input.json --output out
 ```
 
+## Role in the CritX suite
+
+Use ReGen to give Workflow a shared `regen.requirement-set/1`, GSN projections and offline manuals. Compare requirement IDs, fields and verification targets across ReqIF, SysML v2 and Sphinx-Needs before updating a baseline.
+
+For CERT, keep `regen.transformation-metrics/2` for counts, `regen.element-trace/2` for individual links and `regen.roundtrip/2` for the reconstruction verdict. Reconcile JUnit and SARIF rows with the expected population to expose silent gaps. In the [TOML projection](agents/cli.md#check-a-toml-projection-into-json), check whether a binary64 receiver can preserve each number. Include the 2.2 [launch and stack reviews](deployment.md) and [rollout observations](orchestration.md) when comparing Kubernetes, NixOS and Quadlet deployments.
+
 ## Install
 
 Install a [prebuilt executable](#install-a-prebuilt-executable), unpack a [release archive](#install-from-an-archive) or run the [Linux container](#run-the-container). To select individual features, [build `regen-cli` with Cargo](#build-with-cargo).
 
-Choose the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) for your system. Run `regen --version` to check which executable your shell finds. The [deployment](deployment.md) and [orchestration](orchestration.md) previews need the 2.2 development checkout with `--features workload`. They are absent from 2.1.1.
+Choose the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) for your system. Run `regen --version` to check which executable your shell finds. The default 2.2 build includes [deployment](deployment.md) and [orchestration](orchestration.md) review alongside all document formats.
 
 | System | Archive target | Release check |
 | --- | --- | --- |
@@ -29,7 +35,7 @@ Install [rustup](https://rustup.rs) and a native linker for your system:
 - macOS: the Xcode command-line tools (`xcode-select --install`).
 - Linux: a C toolchain such as GCC or Clang.
 
-`cargo install --locked regen-cli` installs the latest crates.io version with its tested dependencies. Archives and images can appear before crates; check `regen --version`. The 2.1.1 default build includes XML, XHTML, ReqIF, Sphinx-Needs and SysML v2 text and API arrays.
+`cargo install --locked regen-cli` installs the latest crates.io version with its tested dependencies. Archives and images can appear before crates; check `regen --version`. The 2.2 default build includes XML, XHTML, ReqIF, Sphinx-Needs, SysML v2 text and API arrays, and offline deployment and rollout review (`workload`).
 
 To build from a checkout instead, run `git clone https://github.com/CritX-AI/ReGen` and `cd ReGen` in either shell. The first release build can take several minutes while Cargo downloads and compiles the dependencies. Add `--offline` when the locked dependencies are already on your machine.
 
@@ -75,8 +81,8 @@ Install [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), then run
 The `linux/amd64` image contains the full build on Debian 13. For a conversion in a directory containing `input.json`, run either command:
 
 ```sh
-docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.1 convert --from json --to toml --input input.json --output out
-podman run --rm --network=none --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.1 convert --from json --to toml --input input.json --output out
+docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.2.0 convert --from json --to toml --input input.json --output out
+podman run --rm --network=none --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.2.0 convert --from json --to toml --input input.json --output out
 ```
 
 `--user` runs ReGen with your user and group IDs so it can write to the mounted directory; `--userns=keep-id` preserves those IDs in Podman. See [container mounts and users](agents/cli.md#container-mounts-and-users).
@@ -85,7 +91,7 @@ In a workflow with the input in the current directory:
 
 ```yaml
 - name: Convert input to TOML
-  run: docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.1 convert --from json --to toml --input input.json --output out
+  run: docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.2.0 convert --from json --to toml --input input.json --output out
 ```
 
 ## Convert a file

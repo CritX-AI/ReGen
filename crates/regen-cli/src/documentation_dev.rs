@@ -189,7 +189,7 @@ pub(super) fn select(
 /// the only preparation, plan, render and installation implementation.
 struct Discovery {
     sources: Sources,
-    fingerprints: BTreeMap<regen_dev::service::Binding, String>,
+    fingerprints: BTreeMap<service::Binding, String>,
     topology: Option<Topology>,
 }
 pub struct GuideBuilder {

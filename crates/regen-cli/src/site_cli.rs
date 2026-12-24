@@ -125,7 +125,7 @@ pub(crate) mod enabled {
             bytes: u64,
             maximum: u64,
         }
-        impl io::Write for Counter {
+        impl Write for Counter {
             fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
                 self.bytes = self.bytes.saturating_add(bytes.len() as u64);
                 if self.bytes > self.maximum {

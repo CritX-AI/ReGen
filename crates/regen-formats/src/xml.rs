@@ -473,7 +473,10 @@ impl<'a, 'c> Tokenizer<'a, 'c> {
         self.source
     }
     /// The next token; `None` after the last one of a well-formed document.
-    #[allow(clippy::should_implement_trait)]
+    #[expect(
+        clippy::should_implement_trait,
+        reason = "J-INTERFACE: the XML cursor returns a fallible borrowed event tied to this read"
+    )]
     pub fn next(&mut self) -> Result<Option<Token<'a>>> {
         check_cancel(self.cancel)?;
         let result = self.token();

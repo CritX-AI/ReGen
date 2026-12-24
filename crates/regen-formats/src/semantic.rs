@@ -17,7 +17,7 @@ pub(crate) enum Native<'a> {
     #[cfg(feature = "csv")]
     CsvField(&'a str),
     Key(&'a str),
-    #[cfg(feature = "html-convert")]
+    #[cfg(feature = "markdown")]
     Mark(Option<&'a str>),
     #[cfg(feature = "xml")]
     XmlElement,
@@ -32,9 +32,8 @@ pub(crate) enum Native<'a> {
     Toml(&'a crate::toml::Document<'a>, &'a crate::toml::Node<'a>),
     #[cfg(feature = "jsonl")]
     Stream,
-    /// One typed value of a requirements view (`requirements::tree`).
-    #[cfg(feature = "requirements")]
-    Tree(&'a crate::requirements::tree::Node),
+    /// One typed value of an addressed domain view (`addressed_tree`).
+    Tree(&'a crate::addressed_tree::Node),
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Step<'a> {
@@ -352,7 +351,6 @@ impl<'a> Index<'a> {
     /// The stated text of a leaf whose reader keeps it beside the bytes: a number's or a date's lexeme, an opaque unit.
     pub(crate) fn lexeme(&self, node: usize) -> Option<&'a str> {
         match self.entries[node].native {
-            #[cfg(feature = "requirements")]
             Native::Tree(node) => node.text.as_deref(),
             _ => None,
         }
@@ -366,16 +364,24 @@ impl<'a> Index<'a> {
     /// Whether [`Index::compare`] has a value relation between this profile and another's.
     pub(crate) fn comparable(&self, other: &Index<'_>) -> bool {
         self.profile == other.profile
+            || crate::rst_markup_pair(self.profile, other.profile)
             || self.body_pair(other)
+            || self.carries_to(other, true)
             || matches!(
                 (self.profile, other.profile),
-                (Profile::Html, Profile::CommonMark) | (Profile::CommonMark, Profile::Html)
+                (Profile::Html, Profile::CommonMark)
+                    | (Profile::CommonMark, Profile::Html)
+                    | (Profile::AsciiDoc, Profile::CommonMark | Profile::Html)
+                    | (Profile::CommonMark | Profile::Html, Profile::AsciiDoc)
             )
             || matches!(
                 (self.profile, other.profile),
-                (Profile::Json, Profile::Yaml | Profile::Toml | Profile::Xml)
-                    | (Profile::Yaml | Profile::Toml, Profile::Json)
-                    | (Profile::Csv, Profile::Jsonl | Profile::Json)
+                (
+                    Profile::Json,
+                    Profile::Yaml | Profile::Toml | Profile::Xml | Profile::Csv
+                ) | (Profile::Yaml | Profile::Toml, Profile::Json)
+                    | (Profile::Csv, Profile::Jsonl | Profile::Json | Profile::Html)
+                    | (Profile::Html, Profile::Csv)
                     | (Profile::Jsonl, Profile::Csv)
                     | (Profile::Xml, Profile::Json | Profile::Xhtml)
                     | (Profile::Xhtml, Profile::Xml)
@@ -383,10 +389,7 @@ impl<'a> Index<'a> {
     }
     /// Whether the nodes come from a view in document order, with no span for a container.
     pub(crate) fn ordered(&self) -> bool {
-        #[cfg(feature = "requirements")]
-        return crate::requirements::is(self.profile);
-        #[cfg(not(feature = "requirements"))]
-        false
+        crate::has_document_view(self.profile) || crate::is_workload(self.profile)
     }
     /// The JSON pointer of a node, as measurement and a requirements tree address it.
     pub(crate) fn pointer(&self, node: usize) -> String {
@@ -618,9 +621,7 @@ impl<'a> Index<'a> {
                 Class::Stream => "sequence",
                 #[cfg(feature = "toml")]
                 Class::Datetime => "datetime",
-                #[cfg(feature = "requirements")]
                 Class::Stamp => "datetime",
-                #[cfg(feature = "requirements")]
                 Class::Markup => "markup",
                 #[cfg(any(feature = "yaml", feature = "toml"))]
                 Class::Reference => "other",
@@ -734,6 +735,14 @@ impl<'a> Index<'a> {
         if self.body_pair(other) {
             return None;
         }
+        if matches!(
+            (self.profile, other.profile),
+            (Profile::Html, Profile::Csv) | (Profile::Csv, Profile::Html)
+        ) {
+            return (self.entries[node].step == Step::Document)
+                .then(|| other.document().ok())
+                .flatten();
+        }
         let mut candidate = other.addresses.get(&self.entries[node].hash).copied();
         while let Some(target) = candidate {
             if self.address_equal(node, other, target) {
@@ -796,7 +805,6 @@ impl<'a> Index<'a> {
         cancel: &dyn Cancellation,
     ) -> Result<bool> {
         check_cancel(cancel)?;
-        #[cfg(feature = "requirements")]
         if self.carries_to(other, cross) {
             return Ok((!addressed || self.address_equal(node, other, target))
                 && self.carried(node, other, target));
@@ -824,6 +832,25 @@ impl<'a> Index<'a> {
                 return Ok(!addressed);
             }
         }
+        #[cfg(all(feature = "csv", feature = "html-convert"))]
+        if cross
+            && matches!(
+                (self.profile, other.profile),
+                (Profile::Csv, Profile::Html) | (Profile::Html, Profile::Csv)
+            )
+        {
+            let a = self
+                .entries
+                .get(node)
+                .ok_or_else(|| Error::invalid("semantic_document", "missing source node"))?;
+            let b = other
+                .entries
+                .get(target)
+                .ok_or_else(|| Error::invalid("semantic_document", "missing target node"))?;
+            if a.step == Step::Document || b.step == Step::Document {
+                return Ok(a.step == b.step);
+            }
+        }
         if !self.compares_with(other, cross)
             || (self.body_pair(other)
                 && (addressed || self.text(node).is_none() || other.text(target).is_none()))
@@ -839,20 +866,29 @@ impl<'a> Index<'a> {
         }
         self.values(node, other, target, policy, cancel)
     }
-    /// Whether a checked conversion with a requirements format is compared by [`Index::carried`]: a requirements format
-    /// against another, or against JSON, TOML or YAML.
-    #[cfg(feature = "requirements")]
+    /// Whether a checked conversion with an addressed domain view (requirements or deployment specification)
+    /// is compared by [`Index::carried`]: a domain format against another of its family, or against JSON, TOML or YAML.
     fn carries_to(&self, other: &Index<'_>, cross: bool) -> bool {
         let profiles = [self.profile, other.profile];
+        let req_family = profiles.iter().any(|p| crate::has_document_view(*p))
+            && profiles.iter().all(|p| {
+                matches!(p, Profile::Json | Profile::Toml | Profile::Yaml | Profile::Csv)
+                    || crate::has_document_view(*p)
+            });
+        let wl_family = profiles.iter().any(|p| crate::is_workload(*p))
+            && profiles.iter().all(|p| {
+                matches!(
+                    p,
+                    Profile::Json
+                        | Profile::Toml
+                        | Profile::Yaml
+                        | Profile::Csv
+                        | Profile::Jsonl
+                ) || crate::is_workload(*p)
+            });
         self.profile != other.profile
             && cross
-            && profiles
-                .iter()
-                .any(|profile| crate::requirements::is(*profile))
-            && profiles.iter().all(|profile| {
-                matches!(profile, Profile::Json | Profile::Toml | Profile::Yaml)
-                    || crate::requirements::is(*profile)
-            })
+            && (req_family || wl_family || profiles.into_iter().any(crate::is_foundation))
     }
     /// [`Index::carried`] of two nodes, at the same address where `addressed`: the relation of a record conversion of the
     /// requirements formats, JSON on both sides, whose records and items are containers of members each compared on its
@@ -865,19 +901,11 @@ impl<'a> Index<'a> {
         target: usize,
         addressed: bool,
     ) -> bool {
-        #[cfg(feature = "requirements")]
-        return (!addressed || self.address_equal(node, other, target))
-            && self.carried(node, other, target);
-        #[cfg(not(feature = "requirements"))]
-        {
-            let _ = (node, other, target, addressed);
-            false
-        }
+        (!addressed || self.address_equal(node, other, target)) && self.carried(node, other, target)
     }
     /// Whether [`Index::compare`] has a relation between the values of this profile and another's under a checked
     /// conversion (`cross`) or none; where it has none, every comparison is refused as unsupported.
     pub(crate) fn compares_with(&self, other: &Index<'_>, cross: bool) -> bool {
-        #[cfg(feature = "requirements")]
         if self.carries_to(other, cross) {
             return true;
         }
@@ -886,11 +914,10 @@ impl<'a> Index<'a> {
                 && crate::data_conversions()
                     .any(|(_, from, to)| *from == self.profile && *to == other.profile))
     }
-    /// What a checked conversion of the requirements formats carries from one node to the node at the same
+    /// What a checked conversion of an addressed domain view carries from one node to the node at the same
     /// address of another profile: a container as a container of the same shape, each child being a unit of its
     /// own; a leaf by its text, where a string, a date and an opaque unit are text and a number is its lexeme.
     /// A class that changes on the way (a timestamp written as a JSON string) is carried, and measured as changed.
-    #[cfg(feature = "requirements")]
     fn carried(&self, node: usize, other: &Index<'_>, target: usize) -> bool {
         let (a, b) = (&self.entries[node], &other.entries[target]);
         if a.step == Step::Document || b.step == Step::Document {
@@ -899,6 +926,8 @@ impl<'a> Index<'a> {
         let group = |class: Class| match class {
             Class::Mapping => 0,
             Class::Sequence => 1,
+            #[cfg(feature = "jsonl")]
+            Class::Stream => 1,
             Class::Key => 2,
             Class::String | Class::Stamp | Class::Markup => 3,
             Class::Number => 4,
@@ -955,10 +984,8 @@ impl<'a> Index<'a> {
             Class::Null => Ok(true),
             Class::Boolean => Ok(a.native.boolean() == b.native.boolean()),
             Class::String | Class::Key => Ok(a.native.text() == b.native.text()),
-            // The value relations of the requirements profiles: numbers and dates by exact lexeme, opaque units verbatim.
-            #[cfg(feature = "requirements")]
+            // The value relations of the addressed domain profiles: numbers and dates by exact lexeme, opaque units verbatim.
             Class::Stamp | Class::Markup => Ok(a.native.text() == b.native.text()),
-            #[cfg(feature = "requirements")]
             Class::Number
                 if matches!(a.native, Native::Tree(_)) || matches!(b.native, Native::Tree(_)) =>
             {
@@ -1038,18 +1065,15 @@ enum Class {
     Stream,
     #[cfg(feature = "toml")]
     Datetime,
-    /// A date or timestamp a requirements format keeps as its lexeme.
-    #[cfg(feature = "requirements")]
+    /// A date or timestamp an addressed domain format keeps as its lexeme.
     Stamp,
-    /// A unit a requirements format carries verbatim.
-    #[cfg(feature = "requirements")]
+    /// A unit an addressed domain format carries verbatim.
     Markup,
     #[cfg(any(feature = "yaml", feature = "toml"))]
     Reference,
 }
 impl<'a> Native<'a> {
-    /// The lexeme of a number where its reader keeps one: JSON and the requirements trees.
-    #[cfg(feature = "requirements")]
+    /// The lexeme of a number where its reader keeps one: JSON and the addressed domain trees.
     fn number_lexeme(self) -> Option<&'a str> {
         match self {
             Self::Json(node) => {
@@ -1088,7 +1112,6 @@ impl<'a> Native<'a> {
             Self::XmlElement | Self::XmlPresentation(None) => Class::Mapping,
             #[cfg(feature = "xml")]
             Self::XmlValue(_) | Self::XmlPresentation(Some(_)) => Class::String,
-            #[cfg(feature = "requirements")]
             Self::Tree(node) => match node.class {
                 "map" => Class::Mapping,
                 "sequence" => Class::Sequence,
@@ -1105,9 +1128,9 @@ impl<'a> Native<'a> {
             Self::CsvRecord => Class::Mapping,
             #[cfg(feature = "csv")]
             Self::CsvField(_) => Class::String,
-            #[cfg(feature = "html-convert")]
+            #[cfg(feature = "markdown")]
             Self::Mark(Some(_)) => Class::String,
-            #[cfg(feature = "html-convert")]
+            #[cfg(feature = "markdown")]
             Self::Mark(None) => Class::Mapping,
             Self::Json(node) => match node.kind {
                 Kind::Null => Class::Null,
@@ -1142,7 +1165,6 @@ impl<'a> Native<'a> {
     }
     fn boolean(self) -> Option<bool> {
         match self {
-            #[cfg(feature = "requirements")]
             Self::Tree(node) => node.boolean,
             Self::Json(n) => {
                 if let Kind::Bool(v) = n.kind {
@@ -1172,14 +1194,13 @@ impl<'a> Native<'a> {
             Self::XmlValue(v) => Some(v),
             #[cfg(feature = "xml")]
             Self::XmlPresentation(text) => text,
-            #[cfg(feature = "requirements")]
             Self::Tree(node) => node.text.as_deref(),
             Self::Key(v) => Some(v),
             #[cfg(feature = "csv")]
             Self::CsvRecord => None,
             #[cfg(feature = "csv")]
             Self::CsvField(v) => Some(v),
-            #[cfg(feature = "html-convert")]
+            #[cfg(feature = "markdown")]
             Self::Mark(text) => text,
             Self::Json(n) => {
                 if let Kind::String(v) = &n.kind {
@@ -1428,6 +1449,8 @@ fn compare_numbers(
 
 pub(crate) enum Model<'a> {
     Json(json::Document<'a>),
+    #[cfg(feature = "markdown")]
+    AsciiDoc(crate::asciidoc::AsciiDocMarks),
     #[cfg(feature = "html-convert")]
     Markup(crate::html_conversion::Marks),
     #[cfg(feature = "xml")]
@@ -1440,9 +1463,8 @@ pub(crate) enum Model<'a> {
     Jsonl(crate::jsonl::Document<'a>),
     #[cfg(feature = "csv")]
     Csv(crate::csv::Document<'a>),
-    /// The tree of a requirements view, with the resources the artifact was read under.
-    #[cfg(feature = "requirements")]
-    Tree(crate::requirements::tree::Tree, crate::Context<'a>),
+    /// The addressed typed-value tree of a domain view, with the resources the artifact was read under.
+    Tree(crate::addressed_tree::Tree, crate::Context<'a>),
 }
 impl<'a> Model<'a> {
     pub(crate) fn parse(
@@ -1463,6 +1485,12 @@ impl<'a> Model<'a> {
     ) -> Result<Option<Self>> {
         let _ = context;
         Ok(Some(match profile {
+            #[cfg(all(feature = "rst", feature = "markdown"))]
+            Profile::Rst | Profile::CommonMark if context.rst_markup => Self::AsciiDoc(
+                crate::asciidoc::rst_markup::marks(profile, bytes, limits, cancel)?,
+            ),
+            #[cfg(feature = "markdown")]
+            Profile::AsciiDoc => Self::AsciiDoc(crate::asciidoc::marks(bytes, limits, cancel)?),
             #[cfg(feature = "html-convert")]
             Profile::Html => {
                 Self::Markup(crate::html_conversion::reader(context)?.marks(bytes, limits, cancel)?)
@@ -1482,15 +1510,28 @@ impl<'a> Model<'a> {
                 grammar,
             ),
             #[cfg(feature = "requirements")]
-            profile if crate::requirements::is(profile) => {
+            profile if crate::has_document_view(profile) => {
                 profile.require()?;
                 Self::Tree(
                     crate::requirements::tree(profile, bytes, context, limits, cancel)?,
                     *context,
                 )
             }
+            #[cfg(feature = "workload")]
+            profile if crate::is_workload(profile) => {
+                profile.require()?;
+                Self::Tree(
+                    crate::workload_spec::profile::tree(profile, bytes, limits, cancel)?,
+                    *context,
+                )
+            }
             #[cfg(feature = "csv")]
             Profile::Csv => Self::Csv(crate::csv::Document::parse(bytes, limits, cancel)?),
+            #[cfg(feature = "foundation")]
+            p if crate::is_foundation(p) => {
+                crate::foundation::read(p, bytes, limits, cancel)?;
+                Self::Json(json::Document::parse_with_cancel(bytes, limits, cancel)?)
+            }
             Profile::Json => Self::Json(json::Document::parse_with_cancel(bytes, limits, cancel)?),
             #[cfg(feature = "yaml")]
             Profile::Yaml => Self::Yaml(crate::yaml::Document::parse_with_cancel(
@@ -1575,7 +1616,7 @@ impl<'a> Model<'a> {
     }
     /// Check the artifact's units as [`Model::visit_as`] emits them, against the unit limit and their spans,
     /// without building a unit reference.
-    #[cfg(feature = "html-convert")]
+    #[cfg(feature = "markdown")]
     pub(crate) fn check_as(
         &self,
         profile: Profile,
@@ -1632,25 +1673,27 @@ impl<'a> Model<'a> {
         bindings: &mut B,
         inventory: &mut Inventory<'_, F>,
     ) -> Result<()> {
-        let native = match self {
-            #[cfg(feature = "xml")]
-            Self::Xml(..) => Native::XmlElement,
-            Self::Json(d) => Native::Json(d.root()),
-            #[cfg(feature = "html-convert")]
-            Self::Markup(_) => Native::Mark(None),
-            #[cfg(feature = "yaml")]
-            Self::Yaml(d) => Native::Yaml(d, d.root_index()),
-            #[cfg(feature = "toml")]
-            Self::Toml(d) => Native::Toml(d, d.root_item()),
-            #[cfg(feature = "jsonl")]
-            Self::Jsonl(_) => Native::Stream,
-            #[cfg(feature = "csv")]
-            Self::Csv(_) => Native::Stream,
-            #[cfg(feature = "requirements")]
-            Self::Tree(tree, _) => Native::Tree(tree.nodes.first().ok_or_else(|| {
-                Error::invalid("semantic_tree", "a requirements tree has a root")
-            })?),
-        };
+        let native =
+            match self {
+                #[cfg(feature = "xml")]
+                Self::Xml(..) => Native::XmlElement,
+                Self::Json(d) => Native::Json(d.root()),
+                #[cfg(feature = "markdown")]
+                Self::AsciiDoc(_) => Native::Mark(None),
+                #[cfg(feature = "html-convert")]
+                Self::Markup(_) => Native::Mark(None),
+                #[cfg(feature = "yaml")]
+                Self::Yaml(d) => Native::Yaml(d, d.root_index()),
+                #[cfg(feature = "toml")]
+                Self::Toml(d) => Native::Toml(d, d.root_item()),
+                #[cfg(feature = "jsonl")]
+                Self::Jsonl(_) => Native::Stream,
+                #[cfg(feature = "csv")]
+                Self::Csv(_) => Native::Stream,
+                Self::Tree(tree, _) => Native::Tree(tree.nodes.first().ok_or_else(|| {
+                    Error::invalid("semantic_tree", "an addressed tree has a root")
+                })?),
+            };
         inventory.root(profile.id())?;
         inventory.emit(Universe::Syntax, Some(0..bytes.len()), &[])?;
         let mut parent = 0;
@@ -1679,9 +1722,16 @@ impl<'a> Model<'a> {
             #[cfg(feature = "yaml")]
             Self::Yaml(document) => document.lexical(0, inventory)?,
             // The format's own lexical leaves and syntax units; the same sequence `source_units` emits.
-            #[cfg(feature = "requirements")]
             Self::Tree(_, context) => {
-                crate::requirements::source_inventory(profile, bytes, context, inventory)?
+                let _ = context;
+                #[cfg(feature = "requirements")]
+                if crate::has_document_view(profile) {
+                    crate::requirements::source_inventory(profile, bytes, context, inventory)?;
+                }
+                #[cfg(feature = "workload")]
+                if crate::is_workload(profile) {
+                    crate::workload_spec::profile::source_inventory(profile, bytes, inventory)?;
+                }
             }
             _ => crate::source::lexical(
                 std::str::from_utf8(bytes).map_err(|e| {
@@ -1692,6 +1742,17 @@ impl<'a> Model<'a> {
             )?,
         }
         match self {
+            #[cfg(feature = "markdown")]
+            Self::AsciiDoc(marks) => marks.inventory(
+                match profile {
+                    Profile::Rst => "rst",
+                    Profile::CommonMark => "commonmark",
+                    _ => "asciidoc",
+                },
+                parent,
+                bindings,
+                inventory,
+            )?,
             #[cfg(feature = "html-convert")]
             Self::Markup(marks) => marks.inventory(profile, parent, bindings, inventory)?,
             #[cfg(feature = "xml")]
@@ -1725,7 +1786,6 @@ impl<'a> Model<'a> {
             Self::Jsonl(d) => d.inventory_bound(inventory, bindings, Some(parent))?,
             #[cfg(feature = "csv")]
             Self::Csv(d) => d.inventory(inventory, bindings, Some(parent))?,
-            #[cfg(feature = "requirements")]
             Self::Tree(tree, _) => tree.inventory(inventory, bindings, Some(parent))?,
         }
         Ok(())
@@ -1768,10 +1828,8 @@ impl Class {
             Self::Stream => "stream",
             #[cfg(feature = "toml")]
             Self::Datetime => "datetime",
-            #[cfg(feature = "requirements")]
             Self::Stamp => "datetime",
-            #[cfg(feature = "requirements")]
-            Self::Markup => "markup",
+            Class::Markup => "markup",
             #[cfg(any(feature = "yaml", feature = "toml"))]
             Self::Reference => "reference",
         })

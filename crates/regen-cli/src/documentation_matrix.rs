@@ -120,9 +120,9 @@ impl Axis {
 
     fn check(&self, field: &str) -> Result<()> {
         plain_text(field, &self.label, 64)?;
-        if self.items.len() > 24 {
+        if self.items.len() > 36 {
             return Err(Error::limit(format!(
-                "{field} has {} items; split the matrix into groups of at most 24",
+                "{field} has {} items; split the matrix into groups of at most 36",
                 self.items.len()
             )));
         }
@@ -137,9 +137,9 @@ impl Axis {
             }
         }
         if !self.groups.is_empty() {
-            if self.groups.len() > 24 {
+            if self.groups.len() > 32 {
                 return Err(Error::limit(format!(
-                    "{field}.groups has {} groups; use at most 24",
+                    "{field}.groups has {} groups; use at most 32",
                     self.groups.len()
                 )));
             }
@@ -193,9 +193,9 @@ impl Axis {
 }
 
 pub(super) fn check_size(bytes: u64) -> Result<()> {
-    if bytes > 16_384 {
+    if bytes > 40_960 {
         return Err(Error::limit(format!(
-            "regen-matrix fence exceeds 16384 bytes ({bytes} so far); split it into smaller matrices"
+            "regen-matrix fence exceeds 40960 bytes ({bytes} so far); split it into smaller matrices"
         )));
     }
     Ok(())
@@ -380,7 +380,7 @@ impl Matrix {
                     .filter(|g| previous.insert(mark, g.index) != Some(g.index))
                     .map(|g| attribute(g.name));
                 by_status.entry(mark).or_default().push(json!({
-                    "name":self.columns.heading(column), "group":heading, "refs":refs
+                    "name":attribute(column), "group":heading, "refs":refs
                 }));
             }
             let statuses: Vec<_> = self
@@ -529,7 +529,7 @@ mod tests {
             Err(e) if e.code == "limit_exceeded"
                 && e.message.contains("group name in columns.groups has 65 UTF-8 bytes")
                 && e.message.contains("at most 64")));
-        let many = serde_json::json!(vec![("A", 1); 25]);
+        let many = serde_json::json!(vec![("A", 1); 33]);
         for (label, axis) in [("OS", "rows"), ("Target", "columns")] {
             let source = SMALL.replace(
                 &format!(r#""{label}""#),
@@ -537,8 +537,8 @@ mod tests {
             );
             assert!(matches!(fragment(&source, "m", &limits, false),
                 Err(e) if e.code == "limit_exceeded"
-                    && e.message.contains(&format!("{axis}.groups has 25 groups"))
-                    && e.message.contains("at most 24")));
+                    && e.message.contains(&format!("{axis}.groups has 33 groups"))
+                    && e.message.contains("at most 32")));
         }
         Ok(())
     }
@@ -637,11 +637,11 @@ mod tests {
             Matrix::parse(&data(1, 0, "A"), &limits),
             Err(e) if e.code == "docs_matrix" && e.message.contains("legend entry")
         ));
-        let maximum = data(24, 8, &"é".repeat(32));
+        let maximum = data(32, 8, &"é".repeat(32));
         let html = String::from_utf8(fragment(&maximum, "test", &limits, true)?)?;
-        assert_eq!(html.matches("<td ").count(), 24 * 24);
+        assert_eq!(html.matches("<td ").count(), 32 * 32);
         let mut grouped: Value = serde_json::from_str(&maximum)?;
-        let groups: Vec<_> = (0..24).map(|i| (format!("Group {i}"), 1)).collect();
+        let groups: Vec<_> = (0..32).map(|i| (format!("Group {i}"), 1)).collect();
         for axis in ["rows", "columns"] {
             grouped
                 .get_mut(axis)
@@ -650,9 +650,9 @@ mod tests {
                 .insert("groups".into(), serde_json::json!(groups));
         }
         let html = String::from_utf8(fragment(&grouped.to_string(), "m", &limits, true)?)?;
-        assert!(html.contains("m-rg23 m-r23 m-cg23 m-c23 m-key-1"));
+        assert!(html.contains("m-rg31 m-r31 m-cg31 m-c31 m-key-1"));
         for source in [
-            data(25, 1, "A"),
+            data(37, 1, "A"),
             data(1, 9, "A"),
             data(1, 2, &"é".repeat(33)),
         ] {
@@ -681,7 +681,6 @@ mod tests {
             ('D', "right", "Direct"),
             ('C', "right-filled", "Chain"),
             ('N', "align-middle", "Normalize"),
-            ('W', "box-arrow", "Workload review"),
             ('-', "dash", "No listed route"),
         ] {
             assert_eq!(matrix.symbols.get(&mark).map(String::as_str), Some(symbol));
@@ -693,16 +692,22 @@ mod tests {
             );
         }
         let optional: BTreeMap<_, _> = format_cli::FEATURE_FORMATS.iter().copied().collect();
-        let deployment = ["pod", "nixos", "quadlet"];
+        let deployment = [
+            "compose",
+            "k8s",
+            "pod",
+            "nixos",
+            "quadlet",
+            "ansible",
+            "terraform",
+            "puppet",
+            "chef",
+            "salt",
+        ];
         // Only profiles with a different-format partner need an axis. Keep the
         // optional names even in builds without their adapter declarations.
-        // Workload review adds a separate block, not new convert profiles.
-        for name in deployment {
-            assert!(
-                format_cli::profile(name).is_err(),
-                "{name} is not a convert profile"
-            );
-        }
+        // Separate front-matter profiles remain in CLI/MCP capabilities while
+        // staying off the rendered 34x34 matrix grid.
         let all: BTreeSet<_> = regen_formats::route::Route::checked()
             .flat_map(|route| {
                 let (_, from, to) = route.key();
@@ -711,18 +716,20 @@ mod tests {
             .filter_map(format_cli::format_name)
             .chain(optional.keys().copied())
             .chain(deployment)
+            .filter(|name| !matches!(*name, "yaml-frontmatter" | "toml-frontmatter"))
             .collect();
         for axis in [&matrix.rows, &matrix.columns] {
             assert_eq!(
                 axis.groups
                     .last()
                     .map(|(name, count)| (name.as_str(), *count)),
-                Some(("Deployment", 3))
+                Some(("CritX Foundation", 6))
             );
             assert!(
                 axis.items
                     .iter()
-                    .skip(axis.items.len().saturating_sub(deployment.len()))
+                    .skip(18)
+                    .take(deployment.len())
                     .map(String::as_str)
                     .eq(deployment)
             );
@@ -752,28 +759,6 @@ mod tests {
                     .and_then(|note| note.split('.').next())
                     .and_then(|first| first.trim_matches('`').strip_prefix("--via "));
                 assert_eq!(via_note.is_some(), mark == 'C', "{from} to {to}");
-                let (launch_source, launch_target) =
-                    (deployment.contains(&from), deployment.contains(&to));
-                if launch_source || launch_target {
-                    assert!(!supported, "{from} to {to} is not a convert route");
-                    let expected = if launch_source && launch_target && from != to {
-                        'W'
-                    } else {
-                        '-'
-                    };
-                    assert_eq!(mark, expected, "{from} to {to}");
-                    if mark == 'W' {
-                        assert!(
-                            matrix
-                                .hints_for(from, to, mark)
-                                .into_iter()
-                                .flatten()
-                                .any(|hint| mentions_feature(hint, "workload")),
-                            "{from} to {to}: missing workload feature"
-                        );
-                    }
-                    continue;
-                }
                 if mark != '-' {
                     // Check intermediate readers even if both endpoints ship by default.
                     let hints = matrix.hints_for(from, to, mark);

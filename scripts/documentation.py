@@ -33,6 +33,7 @@ from documentation_notices import TOOLCHAIN, collect_licenses
 from documentation_sources import BRAND_FILES, FORBIDDEN, is_name_link, link_free_tree, public_path, reject_link_components
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_GUIDE_OUTPUT = ROOT / "target/guide"
 MAX_FILES = 65536
 MAX_FILE = 64 * 1024 * 1024
 MAX_TOTAL = 1024 * 1024 * 1024
@@ -41,7 +42,7 @@ SOURCE_DIRS = ("assets/readme", "libraries", "crates", "extensions", "providers/
 SOURCE_FILES = ("regen.project.json", "assurance-case.json", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "SECURITY.md", "CONTRIBUTING.md", ".gitignore") + tuple(f"assets/brand/{name}" for name in BRAND_FILES)
 # Include the replay inputs, never the local Lake cache or run receipts.
 SOURCE_FILES += tuple(f"proofs/lean/{name}" for name in (
-    "Release22.lean", "Observe.lean", "check.py", "lean-toolchain",
+    "Release22.lean", "Observe.lean", "check.py", "replay.py", "lean-toolchain",
     "assessment.sha256", "lakefile.toml", "lake-manifest.json", "stack.json",
 ))
 EXCLUDED = FORBIDDEN
@@ -286,47 +287,55 @@ def retain_sources(stage):
 
 
 def check_case_evidence(case, sources):
-    """Match the original solutions against the same source closure that readers receive."""
+    """Match solution evidence and context citations against the same source closure that readers receive."""
     if case.get("format") != "critx.assurance-case/2":
         raise RuntimeError(f"{CASE_SOURCE}: expected critx.assurance-case/2")
     problems = []
     copies = []
-    for node in case["nodes"]:
-        if node["kind"] != "solution":
-            continue
-        solution = node["id"]
-        evidence = node.get("evidence")
+
+    def check(identifier, evidence):
         if evidence is None:
-            problems.append(f"{solution}: no evidence; cite a retained source file and its SHA-256")
-            continue
+            problems.append(f"{identifier}: no evidence; cite a retained source file and its SHA-256")
+            return
         missing = [key for key in ("path", "sha256") if not isinstance(evidence, dict)
                    or not isinstance(evidence.get(key), str) or not evidence[key]]
         if missing:
-            problems.append(f"{solution}: supply the missing evidence {', '.join(missing)}")
-            continue
+            problems.append(f"{identifier}: supply the missing evidence {', '.join(missing)}")
+            return
         path, digest = evidence["path"], evidence["sha256"]
         cited = digest.removeprefix("sha256:")
         if path not in sources:
-            problems.append(f"{solution}: {path}: cited {cited}; not in the retained sources")
+            problems.append(f"{identifier}: {path}: cited {cited}; not in the retained sources")
         elif digest != "sha256:" + (retained := sources[path]["sha256"]):
-            problems.append(f"{solution}: {path}: cited {cited}; retained {retained}")
+            problems.append(f"{identifier}: {path}: cited {cited}; retained {retained}")
         else:
-            copies.append((solution, path, cited))
+            copies.append((identifier, path, cited))
+
+    for node in case["nodes"]:
+        if node["kind"] == "solution":
+            check(node["id"], node.get("evidence"))
+        elif node["kind"] == "context":
+            citations = node.get("cites", [])
+            if not isinstance(citations, list):
+                problems.append(f"{node['id']}: expected a list of citations")
+                continue
+            for citation in citations:
+                check(node["id"], citation)
     if problems:
         raise RuntimeError("Check the assurance case citations:\n" + "\n".join(problems))
-    if not copies:
+    if not any(node["kind"] == "solution" for node in case["nodes"]):
         raise RuntimeError(f"{CASE_SOURCE}: cite retained evidence for the assurance case")
     return copies
 
 
 def check_case_copies(root, copies):
-    for solution, path, cited in copies:
+    for identifier, path, cited in copies:
         # Markdown and program sources are delivered as plain text.
         copy = root / path
         if not copy.is_file():
             copy = root / (path + ".txt")
         if not copy.resolve().is_relative_to(root.resolve()) or not copy.is_file() or binding(copy)["sha256"] != cited:
-            raise RuntimeError(f"{solution}: {path}: retain the cited bytes at assets/source/{path}")
+            raise RuntimeError(f"{identifier}: {path}: retain the cited bytes at assets/source/{path}")
 
 
 def pages():
@@ -1395,7 +1404,7 @@ def build(output, case_sensitive_output=False, profile="full", regen_binary=None
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", required=True, type=Path, help="NEW dedicated output; never replaces prior documentation")
+    parser.add_argument("--output", type=Path, help="NEW dedicated output (guide default: target/guide); never replaces prior documentation")
     parser.add_argument("--profile", choices=("guide", "full"), default="full",
                         help="guide: native manuals and exact sources only; full (default): also build all workspace/dependency APIs and notices")
     parser.add_argument("--regen-binary", type=Path,
@@ -1413,6 +1422,10 @@ def main():
                         help="none (default): the guide's pages and downloads only; complete: also keep the guide's records "
                              "(index, page reports, adapter record and native inputs) in the assembly for source inspection")
     args = parser.parse_args()
+    if args.output is None:
+        if args.profile != "guide":
+            parser.error("--output is required for a full build")
+        args.output = DEFAULT_GUIDE_OUTPUT
     build(args.output, args.case_sensitive_output, args.profile, args.regen_binary, args.cache, args.api_scope, args.evidence, args.guide_library)
 
 

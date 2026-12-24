@@ -19,7 +19,7 @@ Each of the five portable skills in [`skills/`](../../skills/regen-convert/SKILL
 | [`regen-transformation-verification`](../../skills/regen-transformation-verification/SKILL.md) | Verify a transformation, chain, conformance, coverage, loss, round trip or consumer without overstating the evidence |
 | [`regen-adapter-engineering`](../../skills/regen-adapter-engineering/SKILL.md) | Implement or review a compiled provider or executable adapter and its measured loop |
 
-`regen mcp [--root DIR]` serves ten read-only tools on standard input and output: `regen_capabilities`, `regen_convert`, `regen_rules`, `regen_model`, `regen_measure`, `regen_measure_set`, `regen_trace`, `regen_requirement_set`, `regen_map`, `regen_source_index`. See [MCP server and adapter loop](mcp.md) for registration, protocol revisions, arguments, limits and refusals, and [Commands, MCP tools and skills](interfaces.md) for examples through both interfaces.
+`regen mcp [--root DIR]` serves twelve read-only tools on standard input and output: `regen_capabilities`, `regen_convert`, `regen_rules`, `regen_model`, `regen_measure`, `regen_measure_set`, `regen_trace`, `regen_requirement_set`, `regen_map`, `regen_source_index`, and `regen_workload` (all enabled in the default build; add `--features workload` only with `--no-default-features`). See [MCP server and adapter loop](mcp.md) for registration, protocol revisions, arguments, limits and refusals, and [Commands, MCP tools and skills](interfaces.md) for examples through both interfaces.
 
 ## Load the machine-readable index
 
@@ -30,7 +30,7 @@ Use the index to locate a page or schema by digest. Use the capability record to
 | [`agent-index.json`](index/agent-index.json) | `regen.agent-index/1`: every guide page with its track, route and source SHA-256; every operation with its command and tool; the MCP tools with their input schemas; the skills; every schema with its `$id` and SHA-256 |
 | [`agent-index.jsonl`](index/agent-index.jsonl) | The same as plain text, one entry a line: `{"kind":"page"…}`, `operation`, `tool`, `skill`, `schema`; `grep` it |
 | `regen capabilities` | `regen.capabilities/2` of the build you run: features, formats, conversions, limits, protocol revisions, operations |
-| [`crates/regen-cli/contracts/mcp/`](../../crates/regen-cli/contracts/mcp/regen-measure.schema.json) | The closed input schemas of the ten tools |
+| [`crates/regen-cli/contracts/mcp/`](../../crates/regen-cli/contracts/mcp/regen-measure.schema.json) | The closed input schemas of the twelve tools |
 
 `python3 scripts/agent_index.py write --regen /absolute/path/to/regen` collects the index and uses `regen normalize` to write both files. `python3 scripts/agent_index.py check` refuses an index that no longer matches the tree.
 

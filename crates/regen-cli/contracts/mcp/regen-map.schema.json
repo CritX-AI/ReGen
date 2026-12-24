@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:regen:cli:mcp:regen-map:2",
   "title": "Map a report",
-  "description": "Map Clippy JSON Lines, SARIF 2.1.0 or JUnit XML (xml feature) with a supplied TOML mapping. Fields address the original report; bind analyzed files in sources for source ranges.",
+  "description": "Map Clippy, SARIF or JUnit with TOML and supplied sources.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

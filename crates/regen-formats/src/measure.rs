@@ -26,6 +26,8 @@ pub use elements::{ElementList, RuleTrace};
 pub use record::{AdapterEntry, Artifact, Evidence, Metric, Part, Record, Reference, Set, Timing};
 use regen_core::{Error, Result};
 pub use set::{Expectation, Frozen, MemberInput, MissingCase, SetInput, manifest_sha256, set};
+#[cfg(test)]
+pub(crate) use step::exact_policy;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use step::passes;
@@ -250,7 +252,7 @@ pub fn layer_of_in(
     layer::read(
         bound,
         context,
-        crate::is_requirements(bound.profile),
+        crate::has_document_view(bound.profile),
         true,
         limits,
         cancel,
@@ -276,6 +278,7 @@ pub fn models() -> Vec<crate::model::Model> {
         Profile::Yaml,
         Profile::Jsonl,
         Profile::Csv,
+        Profile::AsciiDoc,
         Profile::Xml,
         Profile::Xhtml,
         Profile::Reqif,
@@ -283,6 +286,22 @@ pub fn models() -> Vec<crate::model::Model> {
         Profile::NeedsJson,
         Profile::Sysml,
         Profile::SysmlJson,
+        Profile::Compose,
+        Profile::Quadlet,
+        Profile::K8s,
+        Profile::Pod,
+        Profile::Nixos,
+        Profile::Ansible,
+        Profile::Terraform,
+        Profile::Puppet,
+        Profile::Chef,
+        Profile::Salt,
+        Profile::CritxInventory,
+        Profile::CritxPacket,
+        Profile::CritxBinder,
+        Profile::CritxPlan,
+        Profile::CritxAddBundle,
+        Profile::CritxRecord,
     ]
     .into_iter()
     .filter_map(crate::model::declared)

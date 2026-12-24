@@ -42,10 +42,13 @@ The table follows the order of `regen capabilities`. Check `available: false` an
 | `regen.measure-set` | examine | `regen measure --cases` | `regen_measure_set` | `regen.transformation-metrics-set/2`, `regen.mcp-measure-set/1` |
 | `regen.trace` | examine | `regen trace` | `regen_trace` | `regen.element-trace/2` |
 | `regen.requirement-set` | produce | `regen requirement-set` | `regen_requirement_set` | `regen.requirement-import/1`, `regen.requirement-set/1` |
-| `regen.map` | produce | `regen map` | `regen_map` | `regen.mapped-report/1` |
+| `regen.map` | produce | `regen map` | `regen_map` | `regen.mapped-report/1`, `critx.coverage-report/1` |
 | `regen.measure-time` | examine | `regen measure --time` | None | `regen.transformation-metrics/2`, `regen.timing/1` |
 | `regen.explore` | write | `regen measure --explore` | None | None |
+| `regen.edit` | produce | `regen edit` | `regen_edit` | `regen.edit-result/1`, `regen.edit-verification/1` |
 | `regen.roundtrip` | write | `regen roundtrip` | None | `regen.roundtrip/2` |
+| `regen.workload` | examine | `regen workload` | `regen_workload` | `critx.public-workload/1`, `critx.workload-review/2`, `critx.stack-verdict/1` |
+| `regen.rollout` | examine | `regen workload --plan` | `regen_workload` | `critx.rollout-review/1` |
 | `regen.select` | write | `regen select\|extract-text` | None | None |
 | `regen.operate` | write | `regen project\|rename\|collect\|order\|index\|resolve` | None | None |
 | `regen.source-index` | examine | `regen source-index` | `regen_source_index` | `regen.source-index/1` |
@@ -97,7 +100,7 @@ Read `disposition`, `transformation: not_accepted` and `installation: not_attemp
 
 Follow `next`: `fix_input`, `supply_artifact` (with `artifact`), `select_less`, `raise_limit` (with `limit`), `use_cli` (with `command`), `needs_feature` (with `feature`), `retry_later` or `report`. For `map` / `regen_map`, distinguish `fix_mapping` from `fix_report`; `raise_limit` names a selectable budget in `next.limit`.
 
-For a result over `max_result_bytes`, expect `select_less` for selectable views. A companion, a full `regen_measure_set` or a whole record from `regen_model`, `regen_map`, `regen_requirement_set` or `regen_source_index` may require `raise_limit` or `use_cli`. Distinguish tool refusals from JSON-RPC errors such as malformed messages or unknown tools. See [CLI contract](cli.md#refusal-and-diagnostic-codes) and [MCP server](mcp.md#refusals-and-limits).
+For a result over `max_result_bytes`, expect `select_less` for selectable views. A companion, a full `regen_measure_set` or a whole record from `regen_model`, `regen_map`, `regen_requirement_set`, `regen_source_index` or `regen_workload` may require `raise_limit` or `use_cli`. Distinguish tool refusals from JSON-RPC errors such as malformed messages or unknown tools. See [CLI contract](cli.md#refusal-and-diagnostic-codes) and [MCP server](mcp.md#refusals-and-limits).
 
 ## What the server does not offer
 

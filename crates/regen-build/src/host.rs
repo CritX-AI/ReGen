@@ -472,7 +472,16 @@ impl HostRoot {
                         observed.len(),
                         maximum,
                         "reduce the input file size",
-                    ));
+                    )
+                    .with_refusal(regen_core::LimitRefusal {
+                        budget: "capture_bytes",
+                        what: "host capture length",
+                        observed: observed.len(),
+                        ceiling: maximum,
+                        unit: regen_core::Quantity::Bytes,
+                        exact: true,
+                        for_record: false,
+                    }));
                 }
             }
         }

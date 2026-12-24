@@ -260,6 +260,85 @@ fn mapping_toml(mapping: &rows::Mapping, b: &Budget<'_>) -> Result<Vec<u8>> {
     }
     Ok(text.into_bytes())
 }
+fn typed_dump_format_limits(b: &Budget<'_>) -> Limits {
+    let mut limits = Limits::bounded();
+    limits.stream_bytes = b.limits.input_resource_bytes;
+    limits.input_resource_bytes = b.limits.input_resource_bytes;
+    limits.output_bytes = b.limits.output_bytes;
+    limits.memory_bytes = limits.memory_bytes.max(b.limits.rss_bytes);
+    limits.units = limits.units.max(1 << 22);
+    limits
+}
+
+fn typed_json_to_toml(typed_json: &[u8], b: &Budget<'_>) -> Result<Vec<u8>> {
+    let mut val: Value = serde_json::from_slice(typed_json)
+        .map_err(|e| Error::invalid("sql_typed_toml", e.to_string()))?;
+    if let Some(tables) = val
+        .get_mut("schema")
+        .and_then(|s| s.get_mut("tables"))
+        .and_then(Value::as_array_mut)
+    {
+        for table in tables {
+            if let Some(columns) = table.get_mut("columns").and_then(Value::as_array_mut) {
+                for col in columns {
+                    if let Some(nt) = col.get_mut("native_type").and_then(Value::as_object_mut) {
+                        for key in ["precision", "scale", "length", "strict_type"] {
+                            if nt.get(key) == Some(&Value::Null) {
+                                nt.remove(key);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let stripped =
+        serde_json::to_vec(&val).map_err(|e| Error::invalid("sql_typed_toml", e.to_string()))?;
+    let limits = typed_dump_format_limits(b);
+    let doc = regen_formats::json::Document::parse_with_cancel(&stripped, &limits, b.cancellation)?;
+    regen_formats::toml::from_json_checked(&doc, &limits, b.cancellation)
+}
+
+fn typed_toml_to_json(toml_bytes: &[u8], b: &Budget<'_>) -> Result<Vec<u8>> {
+    let limits = typed_dump_format_limits(b);
+    let doc =
+        regen_formats::toml::Document::parse_with_cancel(toml_bytes, &limits, b.cancellation)?;
+    let json_bytes = doc.to_json_checked(&limits, b.cancellation)?;
+    let mut val: Value = serde_json::from_slice(&json_bytes)
+        .map_err(|e| Error::invalid("sql_typed_toml", e.to_string()))?;
+    if let Some(tables) = val
+        .get_mut("schema")
+        .and_then(|s| s.get_mut("tables"))
+        .and_then(Value::as_array_mut)
+    {
+        for table in tables {
+            if let Some(columns) = table.get_mut("columns").and_then(Value::as_array_mut) {
+                for col in columns {
+                    if let Some(nt) = col.get_mut("native_type").and_then(Value::as_object_mut) {
+                        match nt.get("engine").and_then(Value::as_str) {
+                            Some("postgresql") => match nt.get("name").and_then(Value::as_str) {
+                                Some("numeric") => {
+                                    nt.entry("precision").or_insert(Value::Null);
+                                    nt.entry("scale").or_insert(Value::Null);
+                                }
+                                Some("varchar") => {
+                                    nt.entry("length").or_insert(Value::Null);
+                                }
+                                _ => {}
+                            },
+                            Some("sqlite") => {
+                                nt.entry("strict_type").or_insert(Value::Null);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+    serde_json::to_vec(&val).map_err(|e| Error::invalid("sql_typed_toml", e.to_string()))
+}
+
 fn file_error(error: io::Error) -> Error {
     Error::invalid("host_io", error.to_string())
 }
@@ -365,11 +444,13 @@ impl<'s, 'b, 'c> Prepared<'s, 'b, 'c> {
         if !matches!(
             mode,
             route::TYPED
+                | route::TYPED_TOML
                 | route::ROWS
                 | route::MAPPING
                 | route::TO_SQLITE
                 | route::TO_PG
                 | route::FROM_TYPED
+                | route::FROM_TYPED_TOML
                 | route::FROM_ROWS
                 | "same-profile"
         ) {
@@ -378,7 +459,7 @@ impl<'s, 'b, 'c> Prepared<'s, 'b, 'c> {
                 "unknown SQL conversion",
             ));
         }
-        let order = if mode == route::TYPED {
+        let order = if matches!(mode, route::TYPED | route::TYPED_TOML) {
             dump::Order::Ids
         } else {
             dump::Order::Names
@@ -440,6 +521,9 @@ impl<'s, 'b, 'c> Prepared<'s, 'b, 'c> {
                     summary.insert("rules".into(), json!(read.counts));
                     summary.insert("mapping_ignored".into(), json!(read.ignored));
                     read.schema
+                } else if mode == route::FROM_TYPED_TOML {
+                    let json_bytes = typed_toml_to_json(bytes, b)?;
+                    rows::typed_rows(&json_bytes, b, &mut |table, row| rows.push(table, &row))?
                 } else {
                     rows::typed_rows(bytes, b, &mut |table, row| rows.push(table, &row))?
                 }
@@ -474,6 +558,16 @@ impl<'s, 'b, 'c> Prepared<'s, 'b, 'c> {
                 let mut sink = rows::TypedSink::new(&schema, b)?;
                 rows.drain(&schema, &mut sink)?;
                 sink.finish()?
+            }
+            route::TYPED_TOML => {
+                summary.insert(
+                    "plain_rows".into(),
+                    json!({"to":"json","conversion":route::ROWS,"mapping":{"to":"toml","conversion":route::MAPPING}}),
+                );
+                let mut sink = rows::TypedSink::new(&schema, b)?;
+                rows.drain(&schema, &mut sink)?;
+                let typed_json = sink.finish()?;
+                typed_json_to_toml(&typed_json, b)?
             }
             route::ROWS | route::MAPPING => {
                 let mut sink = rows::PlainSink::new(&schema, target != Profile::Toml, b)?;

@@ -26,8 +26,24 @@ pub fn sql_conversion_named(name: &str) -> bool {
 pub const LOSS_SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/loss.schema.json");
 pub const COMMONMARK_HTML_POLICY_BYTES: &[u8] =
     include_bytes!("../contracts/commonmark-html-policy.json");
+/// Default Sphinx-Needs TOML configuration applied when converting between `rst-needs` and
+/// tabular records (`csv`, `jsonl`) or `critx.plan/1` without an explicit `--needs-config`.
+pub const DEFAULT_NEEDS_CONFIG: &[u8] =
+    b"[needs]\nid_required = true\nid_regex = \"^[A-Za-z_][A-Za-z0-9_.:-]*$\"\ntitle_optional = true\n";
+#[cfg(feature = "json")]
+pub mod addressed_tree;
+#[cfg(feature = "json")]
+mod canonical;
+#[cfg(feature = "json")]
+pub mod edit;
+#[cfg(feature = "json")]
+use canonical::{canonical, json_value};
+#[cfg(feature = "markdown")]
+pub mod asciidoc;
 #[cfg(feature = "csv")]
 pub mod csv;
+#[cfg(feature = "markdown")]
+pub mod frontmatter;
 #[cfg(feature = "html-convert")]
 pub mod html_conversion;
 #[cfg(feature = "rst")]
@@ -60,6 +76,8 @@ pub mod reqifz;
 pub mod requirements;
 #[cfg(feature = "rst")]
 pub mod rst;
+#[cfg(all(feature = "rst", feature = "csv"))]
+pub mod rst_csv;
 #[cfg(feature = "requirements")]
 #[path = "rst/markers.rs"]
 mod rst_markers;
@@ -91,6 +109,8 @@ pub mod sysml_json;
 pub mod toml;
 #[cfg(feature = "workload")]
 pub mod workload;
+#[cfg(feature = "workload")]
+pub mod workload_spec;
 #[cfg(any(feature = "reqif", feature = "xml"))]
 pub mod xml;
 #[cfg(feature = "yaml")]
@@ -103,6 +123,9 @@ use regen_core::{Cancellation, Error, Result, contracts::*};
 /// and a reference are read under the same resources.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Context<'a> {
+    /// Select the block model only for checked RST markup peers. The JSON
+    /// bridge and native RST normalization keep the Docutils document view.
+    pub rst_markup: bool,
     /// The embedding's HTML reader. No reader is discovered or installed globally.
     #[cfg(feature = "html-convert")]
     pub html: Option<&'a dyn html_conversion::Reader>,
@@ -493,6 +516,7 @@ pub const CSV_CONVERSIONS: &[(&str, Profile, Profile)] = &[
     ("csv-to-jsonl-checked", Profile::Csv, Profile::Jsonl),
     ("csv-to-json-checked", Profile::Csv, Profile::Json),
     ("jsonl-to-csv-checked", Profile::Jsonl, Profile::Csv),
+    ("json-to-csv-checked", Profile::Json, Profile::Csv),
 ];
 /// The conversion modes of the requirements formats (`contracts/conversion.schema.json`).
 pub const REQUIREMENTS_MODES: [&str; 28] = [
@@ -532,11 +556,22 @@ pub const fn is_requirements(profile: Profile) -> bool {
     matches!(
         profile,
         Profile::Reqif
-            | Profile::Rst
             | Profile::RstNeeds
             | Profile::NeedsJson
             | Profile::Sysml
             | Profile::SysmlJson
+    )
+}
+/// Formats with a document view, including the plain RST to JSON bridge.
+pub const fn has_document_view(profile: Profile) -> bool {
+    is_requirements(profile) || matches!(profile, Profile::Rst)
+}
+/// Select by endpoints, never by scanning the input for a directive.
+pub const fn rst_markup_pair(a: Profile, b: Profile) -> bool {
+    use Profile::{AsciiDoc, CommonMark, Html, Rst};
+    matches!(
+        (a, b),
+        (Rst, AsciiDoc | CommonMark | Html) | (AsciiDoc | CommonMark | Html, Rst)
     )
 }
 pub const XML_CONVERSIONS: &[(&str, Profile, Profile)] = &[
@@ -568,16 +603,479 @@ pub const MARKUP_CONVERSIONS: &[(&str, Profile, Profile)] = &[
         Profile::Html,
         Profile::CommonMark,
     ),
+    (
+        "asciidoc-to-commonmark-checked",
+        Profile::AsciiDoc,
+        Profile::CommonMark,
+    ),
+    (
+        "commonmark-to-asciidoc-checked",
+        Profile::CommonMark,
+        Profile::AsciiDoc,
+    ),
+    ("asciidoc-to-html-checked", Profile::AsciiDoc, Profile::Html),
+    ("html-to-asciidoc-checked", Profile::Html, Profile::AsciiDoc),
+    (
+        "rst-to-commonmark-checked",
+        Profile::Rst,
+        Profile::CommonMark,
+    ),
+    (
+        "commonmark-to-rst-checked",
+        Profile::CommonMark,
+        Profile::Rst,
+    ),
+    ("rst-to-asciidoc-checked", Profile::Rst, Profile::AsciiDoc),
+    ("asciidoc-to-rst-checked", Profile::AsciiDoc, Profile::Rst),
+    ("rst-to-html-checked", Profile::Rst, Profile::Html),
+    ("html-to-rst-checked", Profile::Html, Profile::Rst),
+    ("csv-to-html-checked", Profile::Csv, Profile::Html),
+    ("html-to-csv-checked", Profile::Html, Profile::Csv),
     ("html-to-xhtml-checked", Profile::Html, Profile::Xhtml),
     ("xhtml-to-html-checked", Profile::Xhtml, Profile::Html),
 ];
-/// Checked data and markup conversions, including feature-gated profiles.
+/// Checked bidirectional requirement-row projections between Sphinx-Needs RST and CSV.
+pub const REQUIREMENTS_RECORD_CONVERSIONS: &[(&str, Profile, Profile)] = &[
+    ("rst-needs-to-csv-checked", Profile::RstNeeds, Profile::Csv),
+    ("csv-to-rst-needs-checked", Profile::Csv, Profile::RstNeeds),
+];
+/// Checked conversions for YAML and TOML frontmatter CommonMark documents.
+pub const FRONTMATTER_CONVERSIONS: &[(&str, Profile, Profile)] = &[
+    (
+        "yaml-frontmatter-to-toml-frontmatter",
+        Profile::YamlFrontmatter,
+        Profile::TomlFrontmatter,
+    ),
+    (
+        "toml-frontmatter-to-yaml-frontmatter",
+        Profile::TomlFrontmatter,
+        Profile::YamlFrontmatter,
+    ),
+    (
+        "yaml-frontmatter-to-json-checked",
+        Profile::YamlFrontmatter,
+        Profile::Json,
+    ),
+    (
+        "json-to-yaml-frontmatter-checked",
+        Profile::Json,
+        Profile::YamlFrontmatter,
+    ),
+    (
+        "toml-frontmatter-to-json-checked",
+        Profile::TomlFrontmatter,
+        Profile::Json,
+    ),
+    (
+        "json-to-toml-frontmatter-checked",
+        Profile::Json,
+        Profile::TomlFrontmatter,
+    ),
+];
+macro_rules! workload_routes {
+    (@cross $src_name:literal $src:ident; $(($dst_name:literal, $dst:ident)),+ $(,)?) => {
+        &[
+            $(
+                (
+                    concat!($src_name, "-to-", $dst_name, "-checked"),
+                    Profile::$src,
+                    Profile::$dst,
+                ),
+            )+
+            (concat!($src_name, "-to-json-checked"), Profile::$src, Profile::Json),
+            (concat!("json-to-", $src_name, "-checked"), Profile::Json, Profile::$src),
+            (concat!($src_name, "-to-yaml-checked"), Profile::$src, Profile::Yaml),
+            (concat!("yaml-to-", $src_name, "-checked"), Profile::Yaml, Profile::$src),
+            (concat!($src_name, "-to-toml-checked"), Profile::$src, Profile::Toml),
+            (concat!("toml-to-", $src_name, "-checked"), Profile::Toml, Profile::$src),
+        ]
+    };
+}
+const WL_COMPOSE: &[(&str, Profile, Profile)] = workload_routes!(@cross "compose" Compose; ("quadlet", Quadlet), ("k8s", K8s), ("pod", Pod), ("nixos", Nixos), ("ansible", Ansible), ("terraform", Terraform), ("puppet", Puppet), ("chef", Chef), ("salt", Salt));
+const WL_QUADLET: &[(&str, Profile, Profile)] = workload_routes!(@cross "quadlet" Quadlet; ("compose", Compose), ("k8s", K8s), ("pod", Pod), ("nixos", Nixos), ("ansible", Ansible), ("terraform", Terraform), ("puppet", Puppet), ("chef", Chef), ("salt", Salt));
+const WL_K8S: &[(&str, Profile, Profile)] = workload_routes!(@cross "k8s" K8s; ("compose", Compose), ("quadlet", Quadlet), ("pod", Pod), ("nixos", Nixos), ("ansible", Ansible), ("terraform", Terraform), ("puppet", Puppet), ("chef", Chef), ("salt", Salt));
+const WL_POD: &[(&str, Profile, Profile)] = workload_routes!(@cross "pod" Pod; ("compose", Compose), ("quadlet", Quadlet), ("k8s", K8s), ("nixos", Nixos), ("ansible", Ansible), ("terraform", Terraform), ("puppet", Puppet), ("chef", Chef), ("salt", Salt));
+const WL_NIXOS: &[(&str, Profile, Profile)] = workload_routes!(@cross "nixos" Nixos; ("compose", Compose), ("quadlet", Quadlet), ("k8s", K8s), ("pod", Pod), ("ansible", Ansible), ("terraform", Terraform), ("puppet", Puppet), ("chef", Chef), ("salt", Salt));
+const WL_ANSIBLE: &[(&str, Profile, Profile)] = workload_routes!(@cross "ansible" Ansible; ("compose", Compose), ("quadlet", Quadlet), ("k8s", K8s), ("pod", Pod), ("nixos", Nixos), ("terraform", Terraform), ("puppet", Puppet), ("chef", Chef), ("salt", Salt));
+const WL_TERRAFORM: &[(&str, Profile, Profile)] = workload_routes!(@cross "terraform" Terraform; ("compose", Compose), ("quadlet", Quadlet), ("k8s", K8s), ("pod", Pod), ("nixos", Nixos), ("ansible", Ansible), ("puppet", Puppet), ("chef", Chef), ("salt", Salt));
+const WL_PUPPET: &[(&str, Profile, Profile)] = workload_routes!(@cross "puppet" Puppet; ("compose", Compose), ("quadlet", Quadlet), ("k8s", K8s), ("pod", Pod), ("nixos", Nixos), ("ansible", Ansible), ("terraform", Terraform), ("chef", Chef), ("salt", Salt));
+const WL_CHEF: &[(&str, Profile, Profile)] = workload_routes!(@cross "chef" Chef; ("compose", Compose), ("quadlet", Quadlet), ("k8s", K8s), ("pod", Pod), ("nixos", Nixos), ("ansible", Ansible), ("terraform", Terraform), ("puppet", Puppet), ("salt", Salt));
+const WL_SALT: &[(&str, Profile, Profile)] = workload_routes!(@cross "salt" Salt; ("compose", Compose), ("quadlet", Quadlet), ("k8s", K8s), ("pod", Pod), ("nixos", Nixos), ("ansible", Ansible), ("terraform", Terraform), ("puppet", Puppet), ("chef", Chef));
+
+const WL_COMPOSE_RECORDS: &[(&str, Profile, Profile)] = &[
+    ("compose-to-csv-checked", Profile::Compose, Profile::Csv),
+    ("csv-to-compose-checked", Profile::Csv, Profile::Compose),
+    ("compose-to-jsonl-checked", Profile::Compose, Profile::Jsonl),
+    ("jsonl-to-compose-checked", Profile::Jsonl, Profile::Compose),
+];
+
+const fn build_workload_conversions() -> [(&'static str, Profile, Profile); 154] {
+    let groups: [&[(&str, Profile, Profile)]; 11] = [
+        WL_COMPOSE,
+        WL_COMPOSE_RECORDS,
+        WL_QUADLET,
+        WL_K8S,
+        WL_POD,
+        WL_NIXOS,
+        WL_ANSIBLE,
+        WL_TERRAFORM,
+        WL_PUPPET,
+        WL_CHEF,
+        WL_SALT,
+    ];
+    let mut out = [("", Profile::Json, Profile::Json); 154];
+    let mut idx = 0;
+    let mut g = 0;
+    while g < 11 {
+        let slice = groups[g];
+        let mut i = 0;
+        while i < slice.len() {
+            out[idx] = slice[i];
+            idx += 1;
+            i += 1;
+        }
+        g += 1;
+    }
+    assert!(idx == 154);
+    out
+}
+const WORKLOAD_CONVERSIONS_ARRAY: [(&str, Profile, Profile); 154] = build_workload_conversions();
+/// Checked bidirectional conversions across all 10 deployment/IaC/CM profiles and JSON, YAML and TOML.
+pub const WORKLOAD_CONVERSIONS: &[(&str, Profile, Profile)] = &WORKLOAD_CONVERSIONS_ARRAY;
+
+/// Whether a profile is one of the 10 deployment/IaC/CM formats, installed or not.
+#[must_use]
+pub const fn is_workload(profile: Profile) -> bool {
+    matches!(
+        profile,
+        Profile::Compose
+            | Profile::Quadlet
+            | Profile::K8s
+            | Profile::Pod
+            | Profile::Nixos
+            | Profile::Ansible
+            | Profile::Terraform
+            | Profile::Puppet
+            | Profile::Chef
+            | Profile::Salt
+    )
+}
+
+#[cfg(feature = "foundation")]
+pub mod foundation;
+#[must_use]
+pub const fn is_foundation(p: Profile) -> bool {
+    matches!(
+        p,
+        Profile::CritxInventory
+            | Profile::CritxPacket
+            | Profile::CritxBinder
+            | Profile::CritxPlan
+            | Profile::CritxAddBundle
+            | Profile::CritxRecord
+    )
+}
+pub const FOUNDATION_PROFILES: &[Profile] = &[
+    Profile::CritxInventory,
+    Profile::CritxPacket,
+    Profile::CritxBinder,
+    Profile::CritxPlan,
+    Profile::CritxAddBundle,
+    Profile::CritxRecord,
+];
+pub const FOUNDATION_CONVERSIONS: &[(&str, Profile, Profile)] = &[
+    (
+        "critx-inventory-to-json-checked",
+        Profile::CritxInventory,
+        Profile::Json,
+    ),
+    (
+        "critx-inventory-to-yaml-checked",
+        Profile::CritxInventory,
+        Profile::Yaml,
+    ),
+    (
+        "critx-inventory-to-toml-checked",
+        Profile::CritxInventory,
+        Profile::Toml,
+    ),
+    (
+        "critx-packet-to-json-checked",
+        Profile::CritxPacket,
+        Profile::Json,
+    ),
+    (
+        "critx-packet-to-yaml-checked",
+        Profile::CritxPacket,
+        Profile::Yaml,
+    ),
+    (
+        "critx-packet-to-toml-checked",
+        Profile::CritxPacket,
+        Profile::Toml,
+    ),
+    (
+        "critx-binder-to-json-checked",
+        Profile::CritxBinder,
+        Profile::Json,
+    ),
+    (
+        "critx-binder-to-yaml-checked",
+        Profile::CritxBinder,
+        Profile::Yaml,
+    ),
+    (
+        "critx-binder-to-toml-checked",
+        Profile::CritxBinder,
+        Profile::Toml,
+    ),
+    (
+        "critx-plan-to-json-checked",
+        Profile::CritxPlan,
+        Profile::Json,
+    ),
+    (
+        "critx-plan-to-yaml-checked",
+        Profile::CritxPlan,
+        Profile::Yaml,
+    ),
+    (
+        "critx-plan-to-toml-checked",
+        Profile::CritxPlan,
+        Profile::Toml,
+    ),
+    (
+        "critx-add-bundle-to-json-checked",
+        Profile::CritxAddBundle,
+        Profile::Json,
+    ),
+    (
+        "critx-add-bundle-to-yaml-checked",
+        Profile::CritxAddBundle,
+        Profile::Yaml,
+    ),
+    (
+        "critx-add-bundle-to-toml-checked",
+        Profile::CritxAddBundle,
+        Profile::Toml,
+    ),
+    (
+        "critx-record-to-json-checked",
+        Profile::CritxRecord,
+        Profile::Json,
+    ),
+    (
+        "critx-record-to-yaml-checked",
+        Profile::CritxRecord,
+        Profile::Yaml,
+    ),
+    (
+        "critx-record-to-toml-checked",
+        Profile::CritxRecord,
+        Profile::Toml,
+    ),
+    (
+        "critx-record-to-critx-inventory-checked",
+        Profile::CritxRecord,
+        Profile::CritxInventory,
+    ),
+    (
+        "critx-record-to-critx-packet-checked",
+        Profile::CritxRecord,
+        Profile::CritxPacket,
+    ),
+    (
+        "critx-record-to-critx-binder-checked",
+        Profile::CritxRecord,
+        Profile::CritxBinder,
+    ),
+    (
+        "critx-record-to-critx-plan-checked",
+        Profile::CritxRecord,
+        Profile::CritxPlan,
+    ),
+    (
+        "critx-record-to-critx-add-bundle-checked",
+        Profile::CritxRecord,
+        Profile::CritxAddBundle,
+    ),
+    (
+        "critx-inventory-to-jsonl-checked",
+        Profile::CritxInventory,
+        Profile::Jsonl,
+    ),
+    (
+        "critx-inventory-to-csv-checked",
+        Profile::CritxInventory,
+        Profile::Csv,
+    ),
+    (
+        "critx-inventory-to-critx-packet-checked",
+        Profile::CritxInventory,
+        Profile::CritxPacket,
+    ),
+    (
+        "json-to-critx-inventory-checked",
+        Profile::Json,
+        Profile::CritxInventory,
+    ),
+    (
+        "yaml-to-critx-inventory-checked",
+        Profile::Yaml,
+        Profile::CritxInventory,
+    ),
+    (
+        "toml-to-critx-inventory-checked",
+        Profile::Toml,
+        Profile::CritxInventory,
+    ),
+    (
+        "json-to-critx-packet-checked",
+        Profile::Json,
+        Profile::CritxPacket,
+    ),
+    (
+        "yaml-to-critx-packet-checked",
+        Profile::Yaml,
+        Profile::CritxPacket,
+    ),
+    (
+        "toml-to-critx-packet-checked",
+        Profile::Toml,
+        Profile::CritxPacket,
+    ),
+    (
+        "json-to-critx-binder-checked",
+        Profile::Json,
+        Profile::CritxBinder,
+    ),
+    (
+        "yaml-to-critx-binder-checked",
+        Profile::Yaml,
+        Profile::CritxBinder,
+    ),
+    (
+        "toml-to-critx-binder-checked",
+        Profile::Toml,
+        Profile::CritxBinder,
+    ),
+    (
+        "json-to-critx-plan-checked",
+        Profile::Json,
+        Profile::CritxPlan,
+    ),
+    (
+        "yaml-to-critx-plan-checked",
+        Profile::Yaml,
+        Profile::CritxPlan,
+    ),
+    (
+        "toml-to-critx-plan-checked",
+        Profile::Toml,
+        Profile::CritxPlan,
+    ),
+    (
+        "json-to-critx-add-bundle-checked",
+        Profile::Json,
+        Profile::CritxAddBundle,
+    ),
+    (
+        "yaml-to-critx-add-bundle-checked",
+        Profile::Yaml,
+        Profile::CritxAddBundle,
+    ),
+    (
+        "toml-to-critx-add-bundle-checked",
+        Profile::Toml,
+        Profile::CritxAddBundle,
+    ),
+    (
+        "json-to-critx-record-checked",
+        Profile::Json,
+        Profile::CritxRecord,
+    ),
+    (
+        "yaml-to-critx-record-checked",
+        Profile::Yaml,
+        Profile::CritxRecord,
+    ),
+    (
+        "toml-to-critx-record-checked",
+        Profile::Toml,
+        Profile::CritxRecord,
+    ),
+    (
+        "critx-inventory-to-critx-record-checked",
+        Profile::CritxInventory,
+        Profile::CritxRecord,
+    ),
+    (
+        "critx-packet-to-critx-record-checked",
+        Profile::CritxPacket,
+        Profile::CritxRecord,
+    ),
+    (
+        "critx-binder-to-critx-record-checked",
+        Profile::CritxBinder,
+        Profile::CritxRecord,
+    ),
+    (
+        "critx-plan-to-critx-record-checked",
+        Profile::CritxPlan,
+        Profile::CritxRecord,
+    ),
+    (
+        "critx-add-bundle-to-critx-record-checked",
+        Profile::CritxAddBundle,
+        Profile::CritxRecord,
+    ),
+    (
+        "jsonl-to-critx-inventory-checked",
+        Profile::Jsonl,
+        Profile::CritxInventory,
+    ),
+    (
+        "csv-to-critx-inventory-checked",
+        Profile::Csv,
+        Profile::CritxInventory,
+    ),
+    (
+        "critx-packet-to-critx-inventory-checked",
+        Profile::CritxPacket,
+        Profile::CritxInventory,
+    ),
+    (
+        "critx-add-bundle-to-critx-inventory-checked",
+        Profile::CritxAddBundle,
+        Profile::CritxInventory,
+    ),
+    (
+        "critx-add-bundle-to-critx-packet-checked",
+        Profile::CritxAddBundle,
+        Profile::CritxPacket,
+    ),
+    (
+        "compose-to-critx-inventory-checked",
+        Profile::Compose,
+        Profile::CritxInventory,
+    ),
+    (
+        "critx-plan-to-rst-needs-checked",
+        Profile::CritxPlan,
+        Profile::RstNeeds,
+    ),
+];
+/// Checked data, markup, frontmatter and deployment conversions, including feature-gated profiles.
 pub fn data_conversions() -> impl Iterator<Item = &'static (&'static str, Profile, Profile)> {
     let pairs = DATA_CONVERSIONS
         .iter()
         .chain(CSV_CONVERSIONS)
         .chain(MARKUP_CONVERSIONS)
-        .chain(XML_CONVERSIONS);
+        .chain(FRONTMATTER_CONVERSIONS)
+        .chain(XML_CONVERSIONS)
+        .chain(WORKLOAD_CONVERSIONS)
+        .chain(REQUIREMENTS_RECORD_CONVERSIONS)
+        .chain(FOUNDATION_CONVERSIONS);
     #[cfg(feature = "sql")]
     let pairs = pairs.chain(sql::PAIRS);
     pairs
@@ -611,6 +1109,9 @@ pub enum Profile {
     SqlPg,
     SqlSqlite,
     CommonMark,
+    AsciiDoc,
+    /// Plain Docutils markup. The JSON bridge retains opaque blocks.
+    Rst,
     Html,
     YamlFrontmatter,
     TomlFrontmatter,
@@ -618,8 +1119,6 @@ pub enum Profile {
     Xhtml,
     /// ReqIF 1.2.
     Reqif,
-    /// reStructuredText block structure; every directive is carried uninterpreted.
-    Rst,
     /// reStructuredText with need directives under a Sphinx-Needs configuration resource.
     RstNeeds,
     /// The needs exchange file.
@@ -628,6 +1127,32 @@ pub enum Profile {
     Sysml,
     /// Systems Modeling API element array.
     SysmlJson,
+    /// Docker / OCI Compose multi-service YAML.
+    Compose,
+    /// Podman Quadlet systemd `.container` unit files.
+    Quadlet,
+    /// Kubernetes multi-document Deployment/Service/ConfigMap YAML.
+    K8s,
+    /// Standalone Kubernetes/Podman Pod v1 JSON.
+    Pod,
+    /// NixOS `virtualisation.oci-containers` JSON options.
+    Nixos,
+    /// Ansible container playbook YAML.
+    Ansible,
+    /// Terraform / OpenTofu HCL2 container resource configuration.
+    Terraform,
+    /// Puppet container resource manifest (`.pp`).
+    Puppet,
+    /// Chef container recipe (`.rb`).
+    Chef,
+    /// SaltStack `docker_container.running` SLS YAML (`.sls`).
+    Salt,
+    CritxInventory,
+    CritxPacket,
+    CritxBinder,
+    CritxPlan,
+    CritxAddBundle,
+    CritxRecord,
 }
 struct ProfileDocument {
     bytes: &'static [u8],
@@ -644,7 +1169,7 @@ impl ProfileDocument {
 impl Profile {
     fn document(self) -> &'static ProfileDocument {
         static CORE: ProfileDocument = ProfileDocument::new(regen_core::PROFILES_BYTES);
-        static EXTENSIONS: [(Profile, ProfileDocument); 6] = [
+        static EXTENSIONS: [(Profile, ProfileDocument); 8] = [
             (
                 Profile::Reqif,
                 ProfileDocument::new(regen_core::CURRENT_PROFILES_BYTES),
@@ -652,6 +1177,14 @@ impl Profile {
             (
                 Profile::Csv,
                 ProfileDocument::new(include_bytes!("../contracts/csv-profile.json")),
+            ),
+            (
+                Profile::AsciiDoc,
+                ProfileDocument::new(include_bytes!("../contracts/asciidoc-profile.json")),
+            ),
+            (
+                Profile::Rst,
+                ProfileDocument::new(include_bytes!("../contracts/rst-profile.json")),
             ),
             (
                 Profile::Html,
@@ -666,6 +1199,16 @@ impl Profile {
                 )),
             ),
         ];
+        if is_foundation(self) {
+            static FOUNDATION: ProfileDocument =
+                ProfileDocument::new(include_bytes!("../contracts/foundation-profiles.json"));
+            return &FOUNDATION;
+        }
+        if is_workload(self) {
+            static WORKLOAD: ProfileDocument =
+                ProfileDocument::new(include_bytes!("../contracts/workload-profiles.json"));
+            return &WORKLOAD;
+        }
         #[cfg(feature = "sql")]
         if sql::is_dump(self) {
             static SQL: ProfileDocument =
@@ -679,6 +1222,12 @@ impl Profile {
     }
     pub fn id(self) -> &'static str {
         match self {
+            Self::CritxInventory => "critx-inventory",
+            Self::CritxPacket => "critx-packet",
+            Self::CritxBinder => "critx-binder",
+            Self::CritxPlan => "critx-plan",
+            Self::CritxAddBundle => "critx-add-bundle",
+            Self::CritxRecord => "critx-record",
             Self::Json => "json-rfc8259-unique-utf8",
             Self::Yaml => "yaml12-core-single-string-keys",
             Self::Toml => "toml11",
@@ -687,6 +1236,7 @@ impl Profile {
             Self::SqlPg => "sql-pg-plain-utf8",
             Self::SqlSqlite => "sql-sqlite-dump-utf8",
             Self::CommonMark => "commonmark0312",
+            Self::AsciiDoc => "asciidoc-blocks-utf8",
             Self::Html => "whatwg-html-body-fragment-utf8-noscript",
             Self::YamlFrontmatter | Self::TomlFrontmatter => "commonmark0312-frontmatter",
             Self::Xml => "xml10-ns10-utf8",
@@ -697,6 +1247,16 @@ impl Profile {
             Self::NeedsJson => "needs-json-format1",
             Self::Sysml => "sysml20-textual-requirements",
             Self::SysmlJson => "sysml20-api-20250201-elements",
+            Self::Compose => "workload-compose-v2",
+            Self::Quadlet => "workload-quadlet-v2",
+            Self::K8s => "workload-k8s-v2",
+            Self::Pod => "workload-pod-v2",
+            Self::Nixos => "workload-nixos-v2",
+            Self::Ansible => "workload-ansible-v2",
+            Self::Terraform => "workload-terraform-v2",
+            Self::Puppet => "workload-puppet-v2",
+            Self::Chef => "workload-chef-v2",
+            Self::Salt => "workload-salt-v2",
         }
     }
     /// Contract bytes bound by this profile. An optional extension leaves the frozen core catalog unchanged.
@@ -718,12 +1278,14 @@ impl Profile {
             Self::Jsonl => cfg!(feature = "jsonl"),
             Self::Csv => cfg!(feature = "csv"),
             Self::SqlPg | Self::SqlSqlite => cfg!(feature = "sql"),
-            Self::CommonMark => cfg!(feature = "markdown"),
+            Self::CommonMark | Self::AsciiDoc => cfg!(feature = "markdown"),
             Self::Html => cfg!(feature = "html-convert"),
             Self::YamlFrontmatter => cfg!(feature = "markdown") && cfg!(feature = "yaml"),
             Self::TomlFrontmatter => cfg!(feature = "markdown") && cfg!(feature = "toml"),
             Self::Xml => cfg!(feature = "xml"),
             Self::Xhtml => cfg!(feature = "xhtml"),
+            p if is_foundation(p) => cfg!(feature = "foundation"),
+            p if is_workload(p) => cfg!(feature = "workload"),
             // A requirements profile is available once its feature is selected and its package has implemented it.
             #[cfg(feature = "requirements")]
             _ => requirements::implemented(self),
@@ -896,11 +1458,18 @@ pub fn check(
         return xml::Document::validate(bytes, limits, cancel, grammar);
     }
     #[cfg(feature = "requirements")]
-    if requirements::is(profile) {
+    if has_document_view(profile) {
+        #[cfg(all(feature = "rst", feature = "markdown"))]
+        if profile == Profile::Rst && context.rst_markup {
+            return asciidoc::rst_markup::check(bytes, limits, cancel);
+        }
         return requirements::check(profile, bytes, context, limits, cancel);
     }
     let _ = context;
     match profile {
+        #[cfg(feature = "foundation")]
+        p if is_foundation(p) => foundation::read(p, bytes, limits, cancel).map(drop),
+        #[cfg(feature = "json")]
         Profile::Json => json::check(bytes, limits, cancel),
         #[cfg(feature = "csv")]
         Profile::Csv => csv::Document::parse(bytes, limits, cancel).map(drop),
@@ -911,9 +1480,13 @@ pub fn check(
         #[cfg(feature = "toml")]
         Profile::Toml => toml::Document::parse_with_cancel(bytes, limits, cancel).map(drop),
         #[cfg(feature = "markdown")]
+        Profile::AsciiDoc => asciidoc::check(bytes, limits, cancel),
+        #[cfg(feature = "markdown")]
         Profile::CommonMark | Profile::YamlFrontmatter | Profile::TomlFrontmatter => {
             markdown::check(bytes, profile.frontmatter(), limits, cancel)
         }
+        #[cfg(feature = "workload")]
+        p if is_workload(p) => workload_spec::profile::check(p, bytes, limits, cancel),
         _ => Err(source::unsupported(
             "format_feature",
             "format is not installed",
@@ -1017,7 +1590,10 @@ fn invalid_utf8<F: FnMut(&UnitRef<'_>) -> Result<()>>(
     inventory.end_groups()?;
     Err(Error::invalid("utf8", "malformed UTF-8").at(at))
 }
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "J-INTERFACE: independent source, target and execution controls on the existing conversion interface"
+)]
 fn source_units_as(
     profile: Profile,
     bytes: &[u8],
@@ -1031,6 +1607,26 @@ fn source_units_as(
 ) -> Result<()> {
     profile.require()?;
     let _ = context;
+    #[cfg(all(feature = "markdown", feature = "json"))]
+    if profile == Profile::AsciiDoc
+        || (context.rst_markup && matches!(profile, Profile::Rst | Profile::CommonMark))
+    {
+        let model = semantic::Model::parse_in(profile, bytes, context, limits, cancel)?
+            .ok_or_else(|| Error::missing("the AsciiDoc occurrence model"))?;
+        return if counting {
+            model.check_as(profile, bytes, grouped, artifact_id, limits, cancel)
+        } else {
+            model.visit_as(
+                profile,
+                bytes,
+                grouped,
+                artifact_id,
+                limits,
+                cancel,
+                visitor,
+            )
+        };
+    }
     #[cfg(feature = "html-convert")]
     if profile == Profile::Html || (profile == Profile::CommonMark && context.html.is_some()) {
         let model = semantic::Model::parse_in(profile, bytes, context, limits, cancel)?
@@ -1068,9 +1664,15 @@ fn source_units_as(
         }
         // A requirements format emits its lexical leaves and syntax units; its typed values are the tree of its view.
         #[cfg(feature = "requirements")]
-        profile if requirements::is(profile) => {
+        profile if has_document_view(profile) => {
             requirements::source_inventory(profile, bytes, context, &mut inventory)
                 .and_then(|()| requirements::tree(profile, bytes, context, limits, cancel))
+                .and_then(|tree| tree.inventory(&mut inventory, &mut semantic::Ignore, None))
+        }
+        #[cfg(all(feature = "workload", feature = "json"))]
+        profile if is_workload(profile) => {
+            workload_spec::profile::source_inventory(profile, bytes, &mut inventory)
+                .and_then(|()| workload_spec::profile::tree(profile, bytes, limits, cancel))
                 .and_then(|tree| tree.inventory(&mut inventory, &mut semantic::Ignore, None))
         }
         _ => {
@@ -1087,8 +1689,10 @@ fn source_units_as(
                     xml::inventory::values(&doc, bytes, &mut inventory, &mut semantic::Ignore, None)
                 }
                 #[cfg(feature = "json")]
-                Profile::Json => json::Document::parse_with_cancel(bytes, limits, cancel)
-                    .and_then(|d| json_support::inventory(&d, 0, &mut inventory)),
+                p if p == Profile::Json || is_foundation(p) => {
+                    json::Document::parse_with_cancel(bytes, limits, cancel)
+                        .and_then(|d| json_support::inventory(&d, 0, &mut inventory))
+                }
                 #[cfg(feature = "csv")]
                 Profile::Csv => csv::Document::parse(bytes, limits, cancel)
                     .and_then(|d| d.inventory(&mut inventory, &mut semantic::Ignore, None)),
@@ -1098,7 +1702,7 @@ fn source_units_as(
                 #[cfg(feature = "toml")]
                 Profile::Toml => toml::Document::parse_with_cancel(bytes, limits, cancel)
                     .and_then(|d| d.inventory(0, &mut inventory)),
-                #[allow(unreachable_patterns)]
+
                 _ => Err(source::unsupported(
                     "format_feature",
                     "format is not installed",
@@ -1150,6 +1754,12 @@ pub fn compare_in(
 ) -> Result<bool> {
     profile.require()?;
     let _ = (left, right, context, policy, limits, cancel);
+    #[cfg(all(feature = "rst", feature = "markdown"))]
+    if context.rst_markup && matches!(profile, Profile::Rst | Profile::CommonMark | Profile::Html) {
+        return asciidoc::rst_markup::compare(
+            profile, left, right, context, policy, limits, cancel,
+        );
+    }
     match profile {
         #[cfg(feature = "sql")]
         p if sql::is_dump(p) => {
@@ -1172,6 +1782,10 @@ pub fn compare_in(
             cancel,
         ),
         #[cfg(feature = "json")]
+        #[cfg(feature = "foundation")]
+        p if is_foundation(p) => Ok(foundation::normalize(p, left, limits, cancel)?
+            == foundation::normalize(p, right, limits, cancel)?),
+        #[cfg(feature = "json")]
         Profile::Json => json_support::compare(left, right, policy, limits, cancel),
         #[cfg(feature = "csv")]
         Profile::Csv => csv::equal(left, right, limits, cancel),
@@ -1182,14 +1796,20 @@ pub fn compare_in(
         #[cfg(feature = "toml")]
         Profile::Toml => toml::compare(left, right, policy, limits, cancel),
         #[cfg(feature = "markdown")]
+        Profile::AsciiDoc => asciidoc::compare(left, right, policy, limits, cancel),
+        #[cfg(feature = "markdown")]
         Profile::CommonMark | Profile::YamlFrontmatter | Profile::TomlFrontmatter => {
             markdown::compare(left, right, profile.frontmatter(), policy, limits, cancel)
         }
+        #[cfg(feature = "workload")]
+        p if is_workload(p) => {
+            workload_spec::profile::compare(p, left, right, policy, limits, cancel)
+        }
         #[cfg(feature = "requirements")]
-        profile if requirements::is(profile) => {
+        profile if has_document_view(profile) => {
             requirements::compare(profile, left, right, context, policy, limits, cancel)
         }
-        #[allow(unreachable_patterns)]
+
         _ => Err(source::unsupported(
             "format_feature",
             "format is not installed",
@@ -1244,6 +1864,9 @@ pub fn serialize_in(
             xml::profile::serialize_in(bytes, grammar, grammar, limits, cancel, context)
         }
         #[cfg(feature = "json")]
+        #[cfg(feature = "foundation")]
+        p if is_foundation(p) => return foundation::normalize(p, bytes, limits, cancel),
+        #[cfg(feature = "json")]
         Profile::Json => json_support::serialize(bytes, limits, cancel),
         #[cfg(feature = "csv")]
         Profile::Csv => {
@@ -1270,14 +1893,18 @@ pub fn serialize_in(
             toml::Document::parse_with_cancel(bytes, limits, cancel)?.serialize(limits, cancel)
         }
         #[cfg(feature = "markdown")]
+        Profile::AsciiDoc => asciidoc::serialize(bytes, limits, cancel),
+        #[cfg(feature = "markdown")]
         Profile::CommonMark | Profile::YamlFrontmatter | Profile::TomlFrontmatter => {
             markdown::serialize(bytes, profile.frontmatter(), limits, cancel)
         }
+        #[cfg(feature = "workload")]
+        p if is_workload(p) => workload_spec::profile::serialize(p, bytes, limits, cancel),
         #[cfg(feature = "requirements")]
-        profile if requirements::is(profile) => {
+        profile if has_document_view(profile) => {
             requirements::serialize(profile, bytes, context, limits, cancel)
         }
-        #[allow(unreachable_patterns)]
+
         _ => Err(source::unsupported(
             "format_feature",
             "format is not installed",

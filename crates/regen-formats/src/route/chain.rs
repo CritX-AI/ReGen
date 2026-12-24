@@ -42,18 +42,111 @@ impl Chain {
     #[must_use]
     pub fn select(source: Profile, target: Profile) -> Option<Self> {
         use Profile::{
-            CommonMark, Csv, Html, Json, Jsonl, NeedsJson, Reqif, Rst, RstNeeds, SqlPg, SqlSqlite,
-            Sysml, SysmlJson, Toml, Xhtml, Xml, Yaml,
+            AsciiDoc, CommonMark, Csv, Html, Json, Jsonl, NeedsJson, Reqif, Rst, RstNeeds, SqlPg,
+            SqlSqlite, Sysml, SysmlJson, Toml, TomlFrontmatter, Xhtml, Xml, Yaml, YamlFrontmatter,
         };
         let via: &[Profile] = match (source, target) {
-            // Records require an array; TOML's root is always a table.
-            (Json, Csv) => &[Jsonl],
-            (Yaml, Csv) => &[Json, Jsonl],
-            (CommonMark | Html | Xhtml | Xml, _) | (_, CommonMark | Html | Xhtml | Xml) => {
-                // One ordered path in either direction. YAML and TOML are leaves
-                // of the JSON tree representation, never intermediates.
+            (
+                Profile::CritxPacket | Profile::CritxAddBundle | Profile::CritxRecord,
+                Csv | Jsonl,
+            )
+            | (Csv | Jsonl, Profile::CritxPacket | Profile::CritxRecord) => {
+                &[Profile::CritxInventory]
+            }
+            // CritX Foundation <-> Markup tables (via inventory, csv, html, xhtml)
+            (Profile::CritxInventory, Html) | (Html, Profile::CritxInventory) => &[Csv],
+            (Profile::CritxInventory, AsciiDoc | Rst | Xhtml) => &[Csv, Html],
+            (AsciiDoc | Rst | Xhtml, Profile::CritxInventory) => &[Html, Csv],
+            (Profile::CritxInventory, Xml) => &[Csv, Html, Xhtml],
+            (Xml, Profile::CritxInventory) => &[Xhtml, Html, Csv],
+            (
+                Profile::CritxPacket | Profile::CritxAddBundle | Profile::CritxRecord,
+                Html,
+            ) => &[Profile::CritxInventory, Csv],
+            (Html, Profile::CritxPacket | Profile::CritxRecord) => {
+                &[Csv, Profile::CritxInventory]
+            }
+            (
+                Profile::CritxPacket | Profile::CritxAddBundle | Profile::CritxRecord,
+                AsciiDoc | Rst | Xhtml,
+            ) => &[Profile::CritxInventory, Csv, Html],
+            (AsciiDoc | Rst | Xhtml, Profile::CritxPacket | Profile::CritxRecord) => {
+                &[Html, Csv, Profile::CritxInventory]
+            }
+            (
+                Profile::CritxPacket | Profile::CritxAddBundle | Profile::CritxRecord,
+                Xml,
+            ) => &[Profile::CritxInventory, Csv, Html, Xhtml],
+            (Xml, Profile::CritxPacket | Profile::CritxRecord) => {
+                &[Xhtml, Html, Csv, Profile::CritxInventory]
+            }
+            // CritX Foundation (plan) -> Requirements & Records
+            (Profile::CritxPlan, Reqif | NeedsJson | Sysml | SysmlJson | Csv) => &[RstNeeds],
+            (Profile::CritxPlan, Jsonl) => &[RstNeeds, Csv],
+            // Deployment (all 10 profiles) -> CritX Foundation (inventory, packet, record)
+            (Profile::Compose, Profile::CritxPacket | Profile::CritxRecord) => {
+                &[Profile::CritxInventory]
+            }
+            (w, Profile::CritxInventory) if crate::is_workload(w) && w != Profile::Compose => {
+                &[Profile::Compose]
+            }
+            (w, Profile::CritxPacket | Profile::CritxRecord)
+                if crate::is_workload(w) && w != Profile::Compose =>
+            {
+                &[Profile::Compose, Profile::CritxInventory]
+            }
+            // Deployment (all 10 profiles) <-> Records (csv, jsonl) and Markup tables (html, xhtml, xml)
+            (w, Csv | Jsonl) | (Csv | Jsonl, w)
+                if crate::is_workload(w) && w != Profile::Compose =>
+            {
+                &[Profile::Compose]
+            }
+            (Profile::Compose, Html) | (Html, Profile::Compose) => &[Csv],
+            (Profile::Compose, Xhtml) => &[Csv, Html],
+            (Xhtml, Profile::Compose) => &[Html, Csv],
+            (Profile::Compose, Xml) => &[Csv, Html, Xhtml],
+            (Xml, Profile::Compose) => &[Xhtml, Html, Csv],
+            (w, Html) if crate::is_workload(w) && w != Profile::Compose => &[Profile::Compose, Csv],
+            (Html, w) if crate::is_workload(w) && w != Profile::Compose => &[Csv, Profile::Compose],
+            (w, Xhtml) if crate::is_workload(w) && w != Profile::Compose => {
+                &[Profile::Compose, Csv, Html]
+            }
+            (Xhtml, w) if crate::is_workload(w) && w != Profile::Compose => {
+                &[Html, Csv, Profile::Compose]
+            }
+            (w, Xml) if crate::is_workload(w) && w != Profile::Compose => {
+                &[Profile::Compose, Csv, Html, Xhtml]
+            }
+            (Xml, w) if crate::is_workload(w) && w != Profile::Compose => {
+                &[Xhtml, Html, Csv, Profile::Compose]
+            }
+            // Records (csv, jsonl) <-> Markup (asciidoc, rst, html, xhtml, xml)
+            (Csv, AsciiDoc | Rst | Xhtml) | (AsciiDoc | Rst | Xhtml, Csv) => &[Html],
+            (Csv, Xml) => &[Html, Xhtml],
+            (Xml, Csv) => &[Xhtml, Html],
+            (Jsonl, Html) | (Html, Jsonl) => &[Csv],
+            (Jsonl, AsciiDoc | Rst | Xhtml) => &[Csv, Html],
+            (AsciiDoc | Rst | Xhtml, Jsonl) => &[Html, Csv],
+            (Jsonl, Xml) => &[Csv, Html, Xhtml],
+            (Xml, Jsonl) => &[Xhtml, Html, Csv],
+            // Requirements <-> Records (csv, jsonl)
+            (RstNeeds, Jsonl) | (Jsonl, RstNeeds) => &[Csv],
+            (Reqif | NeedsJson | Sysml | SysmlJson, Csv)
+            | (Csv, Reqif | NeedsJson | Sysml | SysmlJson) => &[RstNeeds],
+            (Reqif | NeedsJson | Sysml | SysmlJson, Jsonl) => &[RstNeeds, Csv],
+            (Jsonl, Reqif | NeedsJson | Sysml | SysmlJson) => &[Csv, RstNeeds],
+            (
+                AsciiDoc | CommonMark | Rst | Html | Xhtml | Xml | Json | Yaml | Toml,
+                AsciiDoc | CommonMark | Rst | Html | Xhtml | Xml | Json | Yaml | Toml,
+            ) if matches!(source, AsciiDoc | CommonMark | Html | Xhtml | Xml)
+                || matches!(target, AsciiDoc | CommonMark | Html | Xhtml | Xml) =>
+            {
+                // One ordered path in either direction. AsciiDoc, RST and CommonMark
+                // sit at the markup leaf of HTML -> XHTML -> XML -> JSON, while
+                // YAML and TOML sit at the structured-data leaf of the JSON tree.
                 let path = [CommonMark, Html, Xhtml, Xml, Json];
                 let position = |p| match p {
+                    AsciiDoc | CommonMark | Rst => Some(0),
                     Yaml | Toml => Some(path.len()),
                     _ => path.iter().position(|&item| item == p),
                 };
@@ -68,22 +161,139 @@ impl Chain {
                     Self::connect(source, target, via.rev())
                 };
             }
+            // Frontmatter CommonMark documents project to/from {"frontmatter", "body"} JSON.
+            (YamlFrontmatter | TomlFrontmatter, Yaml | Toml)
+            | (Yaml | Toml, YamlFrontmatter | TomlFrontmatter) => &[Json],
             // The Needs exchange file is not the JSON requirements view.
             (NeedsJson, Yaml | Toml) => &[RstNeeds, Json],
             (Yaml | Toml, NeedsJson) => &[Json, RstNeeds],
-            // Needs has no specification ID. ReqIF requires one and does
-            // not invent it for the unlabeled RST produced from Needs.
-            (NeedsJson, Json | Sysml | SysmlJson)
+            // A Needs exchange has no specification ID. Supply it explicitly
+            // in the ReqIF mapping for the unlabelled document.
+            (NeedsJson, Json | Reqif | Sysml | SysmlJson)
             | (Json | Reqif | Sysml | SysmlJson, NeedsJson) => &[RstNeeds],
             // A view, ordered tree or typed dump must fit the receiving
             // profile. ReqIF to TOML is already a configuration export.
             (Jsonl | Csv | SqlPg | SqlSqlite | Reqif, Yaml)
-            | (Yaml, Jsonl | SqlPg | SqlSqlite)
+            | (Yaml, Jsonl | Csv | SqlPg | SqlSqlite)
             | (Yaml | Toml, Reqif | Rst | RstNeeds | Sysml | SysmlJson)
             | (Rst | RstNeeds | Sysml | SysmlJson, Yaml | Toml) => &[Json],
             _ => return None,
         };
         Self::connect(source, target, via.iter().copied())
+    }
+
+    /// Resolve an explicit caller-requested `--via` path (`via != "auto"`):
+    /// admits every canonical `Chain::select` path as well as explicit multi-hop
+    /// chains within shape-compatible families (deployment `critx.workload-spec/2`,
+    /// markup `AsciiDoc`/`CommonMark`/`Rst`/`Html`/`Xhtml`, and `Reqif --via json --to Toml`
+    /// requirement view symmetry).
+    #[must_use]
+    pub fn select_explicit(source: Profile, target: Profile, via: &[Profile]) -> Option<Self> {
+        if source == target || via.is_empty() || via.len() >= 15 {
+            return None;
+        }
+        for (i, &hop) in via.iter().enumerate() {
+            if hop == source
+                || hop == target
+                || via.get(..i).is_some_and(|prev| prev.contains(&hop))
+            {
+                return None;
+            }
+        }
+        if let Some(canonical) = Self::select(source, target)
+            && canonical.via().eq(via.iter().copied())
+        {
+            return Some(canonical);
+        }
+        let all_nodes = || {
+            std::iter::once(source)
+                .chain(via.iter().copied())
+                .chain(std::iter::once(target))
+        };
+        let workload_family = all_nodes().any(crate::is_workload)
+            && all_nodes().all(|p| {
+                crate::is_workload(p)
+                    || matches!(
+                        p,
+                        Profile::Json
+                            | Profile::Yaml
+                            | Profile::Toml
+                            | Profile::Csv
+                            | Profile::Jsonl
+                            | Profile::Html
+                            | Profile::Xhtml
+                            | Profile::Xml
+                            | Profile::CritxInventory
+                            | Profile::CritxPacket
+                            | Profile::CritxRecord
+                    )
+            });
+        let records_via_jsonl = matches!(
+            (source, via, target),
+            (Profile::Yaml, [Profile::Json, Profile::Jsonl], Profile::Csv)
+                | (Profile::Csv, [Profile::Jsonl, Profile::Json], Profile::Yaml)
+        );
+        let reqif_toml_view =
+            (source, via, target) == (Profile::Reqif, &[Profile::Json], Profile::Toml);
+        let requirements_hops = all_nodes().any(crate::is_requirements)
+            && all_nodes().all(|p| {
+                crate::is_requirements(p)
+                    || matches!(p, Profile::Csv | Profile::Jsonl | Profile::CritxPlan)
+            });
+        let markup_family = all_nodes().all(|p| {
+            matches!(
+                p,
+                Profile::AsciiDoc
+                    | Profile::Rst
+                    | Profile::CommonMark
+                    | Profile::YamlFrontmatter
+                    | Profile::TomlFrontmatter
+                    | Profile::Html
+                    | Profile::Xhtml
+                    | Profile::Xml
+                    | Profile::Csv
+                    | Profile::Jsonl
+            )
+        });
+        let foundation_family = all_nodes().any(crate::is_foundation)
+            && all_nodes().all(|p| {
+                crate::is_foundation(p)
+                    || matches!(
+                        p,
+                        Profile::Json
+                            | Profile::Yaml
+                            | Profile::Toml
+                            | Profile::Csv
+                            | Profile::Jsonl
+                            | Profile::Html
+                            | Profile::Xhtml
+                            | Profile::Xml
+                            | Profile::AsciiDoc
+                            | Profile::Rst
+                    )
+            });
+        if !(foundation_family
+            || workload_family
+            || records_via_jsonl
+            || reqif_toml_view
+            || requirements_hops
+            || markup_family)
+        {
+            return None;
+        }
+        let mut steps = Vec::with_capacity(via.len() + 1);
+        let mut from = source;
+        for to in via.iter().copied().chain([target]) {
+            let route = Route::select(None, from, to)?;
+            route.plain()?;
+            steps.push(route);
+            from = to;
+        }
+        Some(Self {
+            source,
+            target,
+            steps,
+        })
     }
 
     fn connect(
@@ -156,7 +366,18 @@ impl Chain {
                 "no step reads this --mapping; use a direct conversion with the matching mode",
             ));
         }
-        if loss && !uses(NeedsJson) && !matches!(self.target, Reqif | Rst | RstNeeds | Sysml) {
+        if loss
+            && !uses(NeedsJson)
+            && !matches!(self.target, Reqif | RstNeeds | Sysml)
+            && !(self.target == Rst && uses(Json))
+            && !self.steps.iter().any(|r| {
+                matches!(
+                    r.key(),
+                    (_, Reqif | Sysml | SysmlJson, RstNeeds)
+                        | (_, RstNeeds, Reqif | Sysml | Profile::Csv)
+                )
+            })
+        {
             return Err(Error::invalid(
                 "usage",
                 "no step reads a requirements --loss selection; omit it",
@@ -274,11 +495,35 @@ impl Chain {
                 }
                 stage.output_bytes = available;
                 source::check_cancel(cancel)?;
+                let default_needs_context;
+                let step_context = if context.needs_configuration.is_none()
+                    && (from == Profile::RstNeeds || to == Profile::RstNeeds)
+                    && (matches!(
+                        self.source,
+                        Profile::Csv | Profile::Jsonl | Profile::CritxPlan
+                    ) || matches!(self.target, Profile::Csv | Profile::Jsonl))
+                {
+                    default_needs_context = Context {
+                        needs_configuration: Some(crate::DEFAULT_NEEDS_CONFIG),
+                        ..*context
+                    };
+                    &default_needs_context
+                } else {
+                    context
+                };
                 #[cfg(feature = "requirements")]
-                check_resources(from, to, context, &stage)?;
-                let produced =
-                    crate::convert_plain(mode, from, to, &bytes, context, &stage, cancel, true)
-                        .map_err(|error| source::bind_output(error, limit, allowed, available))?;
+                check_resources(from, to, step_context, &stage)?;
+                let produced = crate::convert_plain(
+                    mode,
+                    from,
+                    to,
+                    &bytes,
+                    step_context,
+                    &stage,
+                    cancel,
+                    true,
+                )
+                .map_err(|error| source::bind_output(error, limit, allowed, available))?;
                 // Also cover adapters that return a buffer directly (CSV).
                 let mut live = source::Budget::new(&stage, cancel, bytes.len() as u64)?;
                 live.charge_named(produced.capacity(), "retained chain output")?;

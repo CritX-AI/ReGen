@@ -14,11 +14,14 @@ Without a compiler, [install the full executable with cargo-binstall or run the 
 
 The default installation includes the document formats (JSON, YAML, TOML,
 JSON Lines, CSV, CommonMark, HTML fragments, front matter, XML, XHTML, SQL dumps,
-ReqIF, Sphinx-Needs, and SysML v2 text and API arrays), sites, reports, guides,
-graphs, diagrams with SVG and PNG export, and `regen mcp`. In the 2.2 checkout,
-`--features workload` adds public launch comparison, stack obligations and
-read-only startup planning with independent observation checks. Local executable adapters
-require `--features executable`. XML readers never fetch or apply a DTD; see the
+ReqIF, Sphinx-Needs, and SysML v2 text and API arrays), offline deployment and
+orchestration review (`workload`: ten bidirectional formats — Compose,
+Kubernetes, Pod, NixOS OCI, Podman Quadlet, Ansible, Terraform/OpenTofu HCL,
+Puppet, Chef, and Salt — across 90 directed pairs with `--trace` byte-span
+traceability, stack obligations, and manifest or plan rollout analysis),
+sites, reports, guides, graphs, diagrams with SVG and PNG export, and `regen mcp`.
+Local executable adapters require `--features executable`. XML readers never fetch
+or apply a DTD; see the
 [ReGen guide](https://regen.critx.ai/guide/start/) for worked conversions and reports.
 
 ## Start a local project
@@ -216,10 +219,11 @@ Use `--detail summary` or `--select PART` to request a view of the record from
 `rules`, `model`, `measure`, `trace` or `capabilities`. A summary identifies
 the full record by digest.
 
-`regen mcp [--root DIR]` (feature `mcp`, enabled by default) serves ten Model
+`regen mcp [--root DIR]` (feature `mcp`, enabled by default) serves twelve Model
 Context Protocol tools on stdin and stdout: `regen_capabilities`, `regen_convert`,
 `regen_rules`, `regen_model`, `regen_measure`, `regen_measure_set`, `regen_trace`,
-`regen_map`, `regen_requirement_set` and `regen_source_index`.
+`regen_map`, `regen_requirement_set`, `regen_source_index`, and `regen_workload`
+(enabled by default; `--no-default-features --features mcp` returns `workload_unavailable`).
 
 Each tool returns the record its command prints or installs for the same bytes,
 or the command's refusal. Tools write no files. With `--root`, a call may name
@@ -259,9 +263,10 @@ The default build enables every feature below except `executable`; combine
 | `graph` | Read-only graph presentation over supplied data (`regen graph`) |
 | `watch`, `watch-http` | Document/site source watch and output-only loopback preview (`preview`, `watch --http`, `inspect`) |
 | `diagram`, `diagram-png` | `regen diagram`, `regen gsn`, `measure --explore`, and PNG export |
-| `imports` | `requirement-set` and `map` (specification and report imports) |
+| `imports` | `requirement-set` and `map` (specification and report imports, including built-in `lcov`, `cobertura`, `llvm-cov`, `gcc-json`, `otr`, and `cyclonedx@1.6`) |
+| `workload` | Offline 5-format deployment projection (`compose`, `k8s`, `pod`, `nixos`, `quadlet`), stack obligations, and manifest/plan rollout analysis (enabled by default) |
 | `evidence-zip` | Complete run archives (`--evidence complete` and `regen evidence`) |
-| `mcp` | `regen mcp`: the operations of `regen capabilities` as ten MCP tools; adds no dependency |
+| `mcp` | `regen mcp`: the operations of `regen capabilities` as twelve MCP tools; adds no dependency |
 | `documentation`, `highlight`, `fonts` | `documentation`, `docs-dev`, syntax highlighting, and bundled machine-text fonts |
 | `executable` | Local executable adapter registration and transport (`executable-*`, `catalog`); outside the default build |
 

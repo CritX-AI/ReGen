@@ -66,7 +66,7 @@ The ten matching values and names are the four values and six names that arrived
 
 Use `regen measure --cases` to repeat the comparison on a fixed set with explicit expectations. A refused or missing case stays in the total. The [`regen-adapter-engineering` skill](../skills/regen-adapter-engineering/SKILL.md) follows the same [MCP measurement loop](agents/mcp.md).
 
-Once the results match the intended behavior, register a compiled provider through `OperationProvider` or a local executable with its exact path, arguments and runtime files. See [Executable adapters](agents/adapters.md) for registration, framing and conformance.
+Once the results match the intended behavior, register a compiled provider through `OperationProvider` or a local executable with its exact path, arguments and runtime files. See [Executable adapters](agents/adapters.md) for registration, framing and conformance, and [Integrate ReGen into third-party tooling](integration.md) to embed multi-format import, export and proprietary format migration workflows inside your own application.
 
 ## Related tools
 

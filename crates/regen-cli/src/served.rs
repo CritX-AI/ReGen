@@ -127,7 +127,7 @@ impl Refused {
             .report_json(limits.report_bytes.min(limits.memory_bytes / 8))
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .map_or(Value::Null, crate::bounded_diagnostics);
+            .map_or(Value::Null, bounded_diagnostics);
         if let Some(record) = metrics {
             document["metrics"] = serde_json::from_slice(record).unwrap_or(Value::Null);
         }
@@ -192,8 +192,11 @@ pub(super) fn advise(document: &mut Value, formats: &[&str]) {
             json!({"action":"retry_later"})
         }
         ("format_feature", _) => {
-            json!({"action":"needs_feature","feature":formats.iter().find_map(|name| crate::capabilities::missing_feature(name))})
+            json!({"action":"needs_feature","feature":formats.iter().find_map(|name| capabilities::missing_feature(name))})
         }
+        ("workload_unavailable", _) => json!({"action":"needs_feature","feature":"workload"}),
+        ("executable_unavailable", _) => json!({"action":"needs_feature","feature":"executable"}),
+        ("site_unavailable", _) => json!({"action":"needs_feature","feature":"site"}),
         ("sql_unavailable", _) => json!({"action":"needs_feature","feature":"sql"}),
         ("mcp_unavailable", _) => json!({"action":"needs_feature","feature":"mcp"}),
         ("output_disk_space", _) => json!({"action":"needs_operator"}),
@@ -311,7 +314,7 @@ pub(super) fn imported(name: &str, args: &Value, call: &mut Call<'_>) -> Outcome
             })?;
             files.insert(uri.to_owned(), bytes);
         }
-        crate::import_cli::map(
+        import_cli::map(
             compiled,
             &call
                 .taken("source", args.get("source"))?
@@ -329,7 +332,7 @@ pub(super) fn imported(name: &str, args: &Value, call: &mut Call<'_>) -> Outcome
             needs_configuration: borrowed(&config),
             properties: property.as_slice(),
         };
-        crate::import_cli::import(
+        import_cli::import(
             text(args, "format").ok_or_else(invalid)?,
             (&key, &source),
             &resources,
@@ -786,7 +789,19 @@ fn refused(error: Error, arguments: &Value) -> Refused {
 
 /// `regen capabilities`: the record of this build.
 pub(super) fn capabilities(call: &Call<'_>) -> Outcome {
-    Ok((encoded(&crate::capabilities::record(call.limits)?)?, 0))
+    Ok((encoded(&capabilities::record(call.limits)?)?, 0))
+}
+#[cfg(all(feature = "workload", feature = "mcp"))]
+pub(super) fn workload(arguments: &Value, root: Option<&HostRoot>) -> Outcome {
+    let (report, code) = workload_cli::mcp(arguments, root)?;
+    Ok((encoded(&report)?, code))
+}
+
+#[cfg(feature = "mcp")]
+/// In-memory edits return the trace and artifact in one bounded response.
+pub(super) fn edit(arguments: &Value) -> Outcome {
+    let record = edit_cli::inline(arguments)?;
+    Ok((encoded(&record)?, 0))
 }
 /// `regen source-index --format FORMAT < source`, without the stdout line ending.
 pub(super) fn source_index(arguments: &Value, call: &mut Call<'_>) -> Outcome {
@@ -1828,17 +1843,31 @@ fn frontend(args: &Args, run: fn(&Args) -> Result<(CliOutput, u8)>) -> Result<(C
         };
         match args.command.as_str() {
             "capabilities" => {
-                let (record, code) = crate::capabilities::run(&plain, &limits)?;
+                let (record, code) = capabilities::run(&plain, &limits)?;
                 printed(&whole(&record)?, "regen.capabilities", code)
             }
-            "trace" => match crate::trace_cli::run(&plain)? {
-                (Ok((record, code)), pending) => {
+            "trace" => match trace_cli::run(&plain)? {
+                (Ok((record, code)), pending, diagram_req) => {
                     // The view is formed first; the companion is installed only for a product that is printed.
                     let product = printed(&record, "regen.trace", code)?;
                     pending.finish()?;
+                    #[cfg(feature = "diagram")]
+                    if code == 0
+                        && let Some((dir, depth)) = diagram_req
+                    {
+                        trace_cli::install_diagram(
+                            plain.root_path(),
+                            &dir,
+                            depth,
+                            &record,
+                            &limits,
+                        )?;
+                    }
+                    #[cfg(not(feature = "diagram"))]
+                    let _ = diagram_req;
                     Ok(product)
                 }
-                (Err(refused), _) => {
+                (Err(refused), _, _) => {
                     if !args.json {
                         let top = refused
                             .document
@@ -2258,8 +2287,7 @@ mod tests {
         let refused: Refused = Error::invalid("json_member", long.clone()).into();
         assert_eq!(refused.document["diagnostics"][0]["message"], json!(cut));
         assert_eq!(
-            crate::bounded_diagnostics(json!([{"diagnostics":[{"message":long}]}]))[0]["diagnostics"]
-                [0]["message"],
+            bounded_diagnostics(json!([{"diagnostics":[{"message":long}]}]))[0]["diagnostics"][0]["message"],
             json!(cut)
         );
     }

@@ -217,10 +217,11 @@
             <strong>Convert</strong>
             <p>
               Exchange <a href="guide/formats/index.html">JSON, TOML, XML and Markdown</a>
-              or add an <a href="guide/adapters/index.html">adapter</a>.
+              or add an <a href="guide/adapters/index.html">adapter</a>{% if page.data.guides is defined %}{% for guide in page.data.guides %}{% if guide.href == "guide/integration/index.html" %}, or integrate <a href="{{ guide.href }}">third-party import and export</a>{% endif %}{% endfor %}{% endif %}.
               {% if page.data.format_matrix is defined and page.data.format_matrix %}
               See <a href="#supported-formats">supported formats</a>, including
-              Pod, NixOS and Quadlet review in 2.2.
+              10 deployment and CM profiles across Compose, Kubernetes, Terraform,
+              Ansible, Puppet, Chef, Salt, NixOS and Quadlet.
               {% endif %}
             </p>
           </li>
@@ -262,14 +263,29 @@
           </li>
         </ul>
         {{ page.data.showcase | safe }}
+        <p id="verification-cell" class="support-note">
+          In this ReGen 2.2 and CritX CERT verification cell, <code>bundle-store</code>
+          starts first; <code>regen-mcp</code> waits for store health, and
+          <code>cert-gate</code> waits for <code>regen-mcp</code> before serving
+          HTTPS on port 8443. Open <strong>Explore</strong> to trace the published
+          listener across five deployment targets, a CSV service table, a surgical
+          PII policy edit, and a CritX CERT inventory.
+        </p>
         <p class="support-note">
-          <strong><a href="guide/assets/showcase/deployment-review/report.html">Open the deployment design report</a></strong>{% for guide in page.data.guides %}{% if guide.href == "guide/deployment/index.html" %}
-          or <a href="{{ guide.href }}#from-requirements-to-a-routing-check">rebuild it from the requirements</a>{% endif %}{% endfor %}.
+          <strong><a href="guide/assets/showcase/deployment-review/report.html">Open the verification-cell transformation report</a></strong>{% if page.data.guides is defined %}{% for guide in page.data.guides %}{% if guide.href == "guide/deployment/index.html" %}
+          or <a href="{{ guide.href }}#from-compose-to-multi-target-review">rebuild it from the Compose stack</a>{% endif %}{% endfor %}{% endif %}.
           Compare the
-          <a href="guide/assets/showcase/deployment-review/launch-pod.txt">Pod JSON</a>,
-          <a href="guide/assets/showcase/deployment-review/nixos-options.txt">NixOS options</a>,
-          <a href="guide/assets/showcase/deployment-review/nixos-module.txt">Nix module</a>
-          and <a href="guide/assets/showcase/deployment-review/podman-quadlet.txt">Podman Quadlet</a>.
+          <a href="guide/assets/showcase/deployment-review/compose.txt">Compose YAML</a>,
+          <a href="guide/assets/showcase/deployment-review/service-table.txt">Service CSV</a>,
+          <a href="guide/assets/showcase/deployment-review/k8s-manifest.txt">Kubernetes YAML</a>,
+          <a href="guide/assets/showcase/deployment-review/terraform-hcl.txt">Terraform HCL</a>,
+          <a href="guide/assets/showcase/deployment-review/ansible-playbook.txt">Ansible Playbook</a>,
+          <a href="guide/assets/showcase/deployment-review/nixos-options.txt">NixOS OCI</a>,
+          <a href="guide/assets/showcase/deployment-review/nixos-module.txt">Nix module</a>,
+          <a href="guide/assets/showcase/deployment-review/podman-quadlet.txt">Podman Quadlet</a>,
+          <a href="guide/assets/showcase/deployment-review/rebuilt-compose.txt">Rebuilt Compose</a>,
+          <a href="guide/assets/showcase/deployment-review/edited-policy.txt">Redacted gate policy</a>,
+          and <a href="guide/assets/showcase/deployment-review/release-inventory.txt">CERT inventory</a>.
         </p>
         <h2 id="keep-exploring">Keep exploring</h2>
         {# Each figure shows what its linked page produces. #}
@@ -282,30 +298,28 @@
               ><span class="fig-stack">
                 <span class="fig-pane" data-name="sh"
                   ><span class="fig-code">
-                    <i class="q">$</i> <b>cargo</b> build --release -p regen-cli
-                    <i class="k">--features</i> workload<br />
-                    <i class="q">$</i> <b>target/release/regen</b> documentation
-                    <i class="k">--record-showcase</i> .
+                    <i class="q">$</i> <b>regen</b> convert <i class="k">--from</i> compose <i class="k">--to</i> quadlet <i class="k">--input</i> compose.yaml <i class="k">--output</i> out<br />
+                    <i class="q">$</i> <b>regen</b> convert <i class="k">--from</i> compose <i class="k">--via</i> k8s <i class="k">--to</i> nixos <i class="k">--input</i> compose.yaml <i class="k">--output</i> nix
                   </span></span
                 >
                 <span class="fig-pair">
-                  <span class="fig-pane" data-name="requirements.md"
+                  <span class="fig-pane" data-name="compose.yaml"
                     ><span class="fig-code">
-                      <i class="k">REQ-DEP-2</i><br />
-                      Port argument<br />
-                      <i class="n">8443</i>
+                      <i class="k">ports</i>: [<i class="s">"8443:8443/tcp"</i>]<br />
+                      <i class="k">read_only</i>: <i class="n">true</i><br />
+                      <i class="k">restart</i>: <i class="s">"on-failure"</i>
                     </span></span
                   >
                   <span class="fig-step"></span>
-                  <span class="fig-pane" data-name="candidate.container.review"
+                  <span class="fig-pane" data-name="out/result.container"
                     ><span class="fig-code">
                       <i class="k">[Container]</i><br />
-                      Exec=check-release-routing<br />
-                      &nbsp;&nbsp;<i class="s">--port=8443</i> &hellip;
+                      PublishPort=<i class="s">8443:8443/tcp</i><br />
+                      ReadOnly=<i class="n">true</i> &hellip;
                     </span></span
                   >
                 </span>
-                <span class="fig-records"><i>deployment-review.json</i></span>
+                <span class="fig-records"><i>regen.conversion/2</i></span>
               </span></span
             >
             <span
@@ -315,8 +329,9 @@
               >Getting started: installing ReGen</span
             >
             <span class="explore-note"
-              >Build ReGen 2.2 with <code>--features workload</code> to compare
-              launch declarations without starting a service.</span
+              >Install ReGen 2.2 for deterministic two-way conversions,
+              multi-hop --via chains, surgical edits, round-trip checks, and
+              byte-span traces across 34 matrix profiles and two front-matter profiles.</span
             >
           </a>
           <a class="explore-entry" href="guide/verify/index.html">
@@ -370,12 +385,12 @@
           <a class="explore-entry" href="guide/trace/index.html">
             <span class="explore-figure" aria-hidden="true">
               <span class="fig-stack fig-trace">
-                <span class="fig-pane" data-name="REQ-DEP-4">
-                  <span class="fig-code">regions[0] = <i class="trace-number">eu-west</i></span>
+                <span class="fig-pane" data-name="REQ-REL-2">
+                  <span class="fig-code">cert-gate.ports[0] = <i class="trace-number">8443:8443/tcp</i></span>
                 </span>
-                <span class="trace-route">PUBLIC_REGION</span>
+                <span class="trace-route">PublishPort</span>
                 <span class="fig-pane" data-name="Podman Quadlet">
-                  <span class="fig-code"><i class="k">Environment</i>=PUBLIC_REGION=<i class="trace-number">eu-west</i></span>
+                  <span class="fig-code"><i class="k">PublishPort</i>=<i class="trace-number">8443:8443/tcp</i></span>
                 </span>
               </span>
             </span>
@@ -386,8 +401,8 @@
               >Trace a result to its source</span
             >
             <span class="explore-note"
-              >Follow the region back from a deployment file to its
-              requirement, or inspect a report’s source bytes.</span
+              >Follow a port or hardening requirement from a deployment target
+              back to its Compose source and specification.</span
             >
           </a>
           <a
@@ -465,8 +480,9 @@
               >Draw and exchange diagrams</span
             >
             <span class="explore-note"
-              >Exchange diagrams with Mermaid and PlantUML, or export a figure
-              for a page or paper.</span
+              >Generate multi-depth transformation and deployment structure
+              diagrams, exchange Mermaid and PlantUML, or export SVG and
+              TikZ.</span
             >
           </a>
           {# The step counts come from docs/model.md, run and checked by
@@ -638,116 +654,22 @@
         {% if page.data.format_matrix is defined and page.data.format_matrix %}
         <h2 id="supported-formats">Supported formats</h2>
         <p class="support-note">
-          The default build covers 17 document profiles and normalizes
-          <code>yaml-frontmatter</code> and <code>toml-frontmatter</code>.
-          The three deployment profiles use <code>regen workload</code> with
-          <code>--features workload</code>. Select a cell for the route and its limits.
-          {% for guide in page.data.guides %}
+          The 34-profile support matrix covers <code>regen convert</code>, <code>regen workload</code>, and <code>regen edit</code>:
+          18 data, record, markup, SQL, and requirements profiles, 10 deployment and configuration-management profiles
+          (<code>compose</code>, <code>k8s</code>, <code>pod</code>, <code>nixos</code>, <code>quadlet</code>,
+          <code>ansible</code>, <code>terraform</code>, <code>puppet</code>, <code>chef</code>, and <code>salt</code> with 90 directed pairs),
+          and 6 CritX Foundation profiles (<code>inventory</code>, <code>packet</code>, <code>binder</code>,
+          <code>plan</code>, <code>add-bundle</code>, and <code>record</code>).
+          Separate Markdown front-matter profiles (<code>yaml-frontmatter</code> and <code>toml-frontmatter</code>) remain available in the CLI and MCP tools without crowding the matrix grid.
+          Plain reStructuredText belongs to Markup, while Sphinx-Needs and its JSON exchange belong to Requirements; select a cell for the route and its limits.
+          {% if page.data.guides is defined %}{% for guide in page.data.guides %}
           {% if guide.href == "guide/deployment/index.html" %}<a href="{{ guide.href }}">Compare deployment inputs</a>.
           {% elif guide.href == "guide/orchestration/index.html" %}<a href="{{ guide.href }}">Plan startup waves</a>.
-          {% endif %}{% endfor %}
+          {% endif %}{% endfor %}{% endif %}
         </p>
         <section class="landing-support" aria-labelledby="supported-formats">
           <div class="landing-formats">
             {{ page.data.format_matrix | safe }}
-          </div>
-          <div class="landing-diagrams">
-            <h3>Diagram support</h3>
-            <p>Compare the same review decision in three editable sources.</p>
-            <fieldset class="exchange-source" aria-label="Diagram source">
-              <div class="exchange-choices">
-                <label
-                  ><input
-                    id="show-mermaid"
-                    type="radio"
-                    name="notation"
-                    checked
-                  />Mermaid</label
-                >
-                <span aria-hidden="true">⇄</span>
-                <label
-                  ><input
-                    id="show-plantuml"
-                    type="radio"
-                    name="notation"
-                  />PlantUML</label
-                >
-                <span aria-hidden="true">⇄</span>
-                <label
-                  ><input
-                    id="show-regen"
-                    type="radio"
-                    name="notation"
-                  />ReGen</label
-                >
-              </div>
-              <div class="exchange-panel mermaid-source">
-                <pre><code tabindex="0" aria-label="Mermaid source">{{ page.data.exchange.mermaid }}</code></pre>
-                <a
-                  href="guide/assets/source/examples/documentation/exchange/review.mmd.txt"
-                  download="review.mmd"
-                  data-icon="download"
-                  >review.mmd</a
-                >
-              </div>
-              <div class="exchange-panel plantuml-source">
-                <pre><code tabindex="0" aria-label="PlantUML source">{{ page.data.exchange.plantuml }}</code></pre>
-                <a
-                  href="guide/assets/source/examples/documentation/exchange/review.puml.txt"
-                  download="review.puml"
-                  data-icon="download"
-                  >review.puml</a
-                >
-              </div>
-              <div class="exchange-panel regen-source">
-                <pre><code tabindex="0" aria-label="ReGen source">{{ page.data.exchange.regen }}</code></pre>
-                <a
-                  href="guide/assets/source/examples/documentation/exchange/review.json"
-                  download="review.json"
-                  data-icon="download"
-                  >review.json</a
-                >
-              </div>
-            </fieldset>
-            <a
-              class="exchange-output"
-              href="guide/assets/source/examples/documentation/exchange/review.svg"
-            >
-              <span class="trace-route">SVG rendering</span>
-              <span class="fig-pane exchange-preview" data-name="review.svg" role="img"
-                aria-label="An approved draft goes to Publish. Otherwise it goes to Revise.">
-                {% if page.data.exchange.preview is defined %}
-                {{ page.data.exchange.preview | safe }}
-                {% else %}
-                <img src="guide/assets/source/examples/documentation/exchange/review.svg" alt="" />
-                {% endif %}
-              </span>
-            </a>
-            <div class="exchange-resources">
-              <p class="render-targets">
-                Render to
-                <a href="guide/diagram-layouts/index.html">interactive HTML</a>,
-                <a
-                  href="guide/diagrams/index.html#export-a-vector-image-or-bitmap"
-                  >SVG or PNG</a
-                >, or
-                <a href="guide/diagrams/index.html#use-a-figure-in-a-paper"
-                  >TikZ or CeTZ</a
-                >.
-              </p>
-              <div class="exchange-links">
-                <a
-                  href="guide/diagrams/index.html#exchange-a-review-decision"
-                  data-icon-end="arrow-right"
-                  >Run the example</a
-                >
-                <a
-                  href="guide/diagrams/index.html#support-matrix"
-                  data-icon-end="arrow-right"
-                  >Support by diagram type</a
-                >
-              </div>
-            </div>
           </div>
         </section>
         {% endif %}

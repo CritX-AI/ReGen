@@ -555,9 +555,9 @@ fn axes(values: &mut Vec<f64>, maximum: f64) {
     values.sort_by(f64::total_cmp);
     values.dedup_by(|a, b| (*a - *b).abs() < 0.01);
 }
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "one route search; the arguments are its independent inputs"
+    reason = "J-INTERFACE: one route search; the arguments are its independent inputs"
 )]
 fn route(
     out: &Canvas,

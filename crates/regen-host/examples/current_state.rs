@@ -3,9 +3,9 @@
 #[path = "support/current_state.rs"]
 mod consumer;
 // Shared native model registration also serves mutation/reconciliation consumers.
-#[allow(
+#[expect(
     dead_code,
-    reason = "shared with the current_state test, which uses the request helpers"
+    reason = "J-TEST: shared with the current_state test, which uses the request helpers"
 )]
 mod support;
 

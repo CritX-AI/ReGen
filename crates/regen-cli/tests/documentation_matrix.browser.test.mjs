@@ -21,15 +21,23 @@ test('each advertised workload command exports the independent target fixture', 
   t.after(() => rmSync(root, {recursive:true, force:true}));
   mkdirSync(join(root, 'examples/deployment'), {recursive:true});
   const fixtures = new Map([
+    ['compose', ['compose.yaml','candidate.compose.yaml']],
+    ['k8s', ['k8s.yaml','candidate.k8s.yaml']],
     ['pod', ['pod.json','candidate.pod.json']],
     ['nixos', ['nixos.json','candidate.nixos.json']],
-    ['quadlet', ['container.review','candidate.container.review']]
+    ['quadlet', ['container.review','candidate.container.review']],
+    ['ansible', ['ansible.yaml','candidate.ansible.yaml']],
+    ['terraform', ['tf','candidate.tf']],
+    ['puppet', ['pp','candidate.pp']],
+    ['chef', ['rb','candidate.rb']],
+    ['salt', ['sls','candidate.sls']]
   ].map(([format, [extension, candidate]]) => {
     const input = `examples/deployment/source.${extension}`;
     const fixture = new URL(`../../../${input}`, import.meta.url);
     copyFileSync(fixture, join(root, input));
     return [format, {candidate, fixture}];
   }));
+  const legacy = new Set(['pod','nixos','quadlet']);
   const projection = {
     workload_id:'reviewer',
     image:'registry.example.invalid/critx/reviewer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
@@ -49,8 +57,6 @@ test('each advertised workload command exports the independent target fixture', 
       assert.equal(report.candidate.format, to, route);
       assert.equal(report.decision, 'projection-only-review', route);
       assert.equal(report.applied, false, route);
-      assert.equal(report.checks.exact_reverse_bytes, true, route);
-      assert.deepEqual(report.projection, projection, route);
       const paths = [target.candidate, 'receipt.json'];
       if (to === 'nixos') {
         paths.push('candidate.nix');
@@ -58,7 +64,14 @@ test('each advertised workload command exports the independent target fixture', 
       }
       const dir = join(root, output);
       assert.deepEqual(readdirSync(dir).sort(), paths.sort(), route);
-      assert.deepEqual(readFileSync(join(dir, target.candidate)), readFileSync(target.fixture), route);
+      if (legacy.has(from) && legacy.has(to)) {
+        assert.equal(report.checks.exact_reverse_bytes, true, route);
+        assert.deepEqual(report.projection, projection, route);
+        assert.deepEqual(readFileSync(join(dir, target.candidate)), readFileSync(target.fixture), route);
+      } else {
+        assert.equal(report.format, 'critx.workload-review/2', route);
+        assert.equal(report.checks.readback_equal, true, route);
+      }
     }
   }
 });
@@ -83,6 +96,28 @@ async function guide(t, matrices) {
 }
 
 const phone = {offline:true, viewport:{width:390,height:540}, reducedMotion:'reduce'};
+
+test('plain RST exposes both markup paths and keeps the five requirements profiles together', {skip}, async t => {
+  const matrix = JSON.parse(readFileSync(new URL('../../../docs/data/format-matrix.json', import.meta.url), 'utf8'));
+  const {browser, url} = await guide(t, [matrix]);
+  const page = await browser.newPage({...phone, hasTouch:true});
+  await page.goto(url);
+  const rows = page.locator('.rgm-scroll tr').filter({has:page.locator('td')});
+  assert.equal(await rows.count(),36);
+  const names = matrix.columns.items;
+  assert.equal(names.indexOf('rst'),7);
+  for (const [from,to,pattern] of [
+    ['rst','asciidoc',/Direct/],['html','rst',/Direct/],['rst','xml',/--via html,xhtml/],
+    ['xml','rst',/--via xhtml,html/],['yaml','rst',/--via json/],['needs-json','reqif',/specification_id/]
+  ]) {
+    const cell=rows.nth(names.indexOf(from)).locator('td').nth(names.indexOf(to));
+    await cell.tap();
+    const text=await page.locator('.rgm-tip').innerText();
+    assert.match(text,pattern);
+    assert.match(text,from==='needs-json' ? /Requirements/ : /Markup/);
+    await page.keyboard.press('Escape');
+  }
+});
 
 test('symbols preserve the status and its conditions across reading modes', {skip}, async t => {
   const legend = [['D','Direct'],['C','Chain'],['N','Normalize'],['W','Workload review'],['-','Absent']];

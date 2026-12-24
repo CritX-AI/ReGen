@@ -2228,3 +2228,61 @@ fn recorded_population_failure_preserves_guidance_and_binding_across_transports(
     assert!(!message.contains("more characters)") && !message.contains("invocation_sha256"));
     Ok(())
 }
+
+#[cfg(all(feature = "rst", feature = "markdown"))]
+#[test]
+fn plain_rst_markup_keeps_the_same_product_on_both_transports()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = "Mühle\n=====\n\nRead *time*.\n";
+    let dir = Directory::new(&[("in", source.into())]);
+    let mut server = Server::start(None);
+    for (target, via) in [
+        ("commonmark", None),
+        ("asciidoc", Some("commonmark")),
+        #[cfg(feature = "html-convert")]
+        ("html", None),
+        #[cfg(all(feature = "html-convert", feature = "xhtml"))]
+        ("xhtml", Some("html")),
+    ] {
+        let mut cli = Command::new(crate::testing::binary());
+        cli.current_dir(&dir.0).env_remove("REGEN_EVIDENCE").args([
+            "convert",
+            "--from",
+            "rst",
+            "--to",
+            target,
+            "--input",
+            "in",
+            "--output",
+            "out",
+            "--destination",
+            "converted",
+            "--evidence",
+            "none",
+            "--json",
+        ]);
+        let mut args =
+            json!({"from":"rst","to":target,"source":{"content":source},"detail":"full"});
+        if let Some(hop) = via {
+            cli.args(["--via", hop]);
+            args["via"] = json!(hop);
+        }
+        let output = cli.invoke()?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        let (bytes, failed) = server.call("regen_convert", &args);
+        let reply: Value = serde_json::from_slice(&bytes)?;
+        assert!(!failed, "{reply}");
+        assert_eq!(
+            reply["output"]["content"]
+                .as_str()
+                .ok_or("product")?
+                .as_bytes(),
+            dir.read("out/converted")
+        );
+    }
+    Ok(())
+}

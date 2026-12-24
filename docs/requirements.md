@@ -12,7 +12,7 @@ Select a step for its counts or choose **Explore**, then **Element trace**, to f
 
 ## Take the example
 
-[Install `regen-cli`](start.md#install); the 2.1.1 default build includes `reqif`, `rst`, `sysml`, and `sysml-json`. Start in a ReGen checkout without an existing `satellite/` directory:
+[Install `regen-cli`](start.md#install); the 2.2 default build includes `reqif`, `rst`, `sysml`, and `sysml-json`. Start in a ReGen checkout without an existing `satellite/` directory:
 
 ```sh
 cp -r examples/transformations/inputs/requirements/projects/satellite satellite

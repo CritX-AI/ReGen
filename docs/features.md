@@ -22,25 +22,23 @@ For a smaller executable, start with the tasks you need. For example, a conversi
       "layout": {"kind":"architecture","direction":"right","groups":[{"id":"small","label":"Smaller builds"},{"id":"default","label":"Default"},{"id":"large","label":"Additions"}]},
       "size": "fit",
       "nodes": [
-        {"id":"default","label":"Default","technical":"no flags","child":"default","description":"221 packages. All formats, sites, reports, imports, guides and regen mcp.","group":"default","focal":true},
+        {"id":"default","label":"Default","technical":"no flags","child":"default","description":"221 packages. All formats, workload review, sites, reports, imports, guides and regen mcp.","group":"default","focal":true},
         {"id":"minimal","label":"Minimal","technical":"--no-default-features","child":"minimal","description":"32 packages. JSON only, with the reshaping and expert commands.","group":"small"},
         {"id":"conversion","label":"Conversion only","technical":"--no-default-features --features yaml,toml,jsonl","child":"conversion","description":"57 packages. JSON, YAML and TOML convert in either direction, as do JSON Lines and JSON arrays. Use roundtrip for pairs with a declared inverse.","group":"small"},
         {"id":"docs","label":"Documentation tools","technical":"--no-default-features --features documentation","child":"docs","description":"140 packages. Includes docs-dev, documentation, inspect, site, render, run, preview, watch, diagram and TOML.","group":"small"},
-        {"id":"workload","label":"Workload review","technical":"--features workload","description":"Compare launch declarations, inspect blocked stacks, plan startup waves and check supplied observations. No activation.","group":"large"},
         {"id":"more","label":"Additions","technical":"--features …","child":"more","description":"Inspect the format features and the executable adapter option.","group":"large"}
       ],
       "edges": [
         {"id":"minimal-conversion","from":"minimal","to":"conversion"},
         {"id":"conversion-default","from":"conversion","to":"default","label":"CONTAINED IN"},
         {"id":"docs-default","from":"docs","to":"default"},
-        {"id":"default-workload","from":"default","to":"workload"},
         {"id":"default-more","from":"default","to":"more"}
       ]
     },
     {
       "id": "default",
       "title": "Default: no flags",
-      "description": "221 packages. All formats, sites, reports, imports, guides and regen mcp. An arrow reads selects.",
+      "description": "221 packages. All formats, workload review, sites, reports, imports, guides and regen mcp. An arrow reads selects.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"},{"id":"pages","label":"Pages and figures"},{"id":"run","label":"Serve and extend"}]},
       "size": "fit",
       "nodes": [
@@ -51,7 +49,7 @@ For a smaller executable, start with the tasks you need. For example, a conversi
         {"id":"site","label":"site, scss","technical":"render, site, run","description":"Templates, sites and reports, including Sass and SCSS compilation for sites and component libraries.","group":"pages"},
         {"id":"watch-http","label":"watch, watch-http","technical":"watch, preview, inspect","description":"regen preview, watch --http and inspect: rebuild on save and serve on loopback. Selects watch and site.","group":"run"},
         {"id":"documentation","label":"documentation","child":"docs","technical":"diagram, highlight, fonts","description":"Markdown guides like this one: regen docs-dev and regen documentation. Selects site, diagram, toml, highlight, fonts and watch-http, with exploration, terms and review rendering.","focal":true,"group":"pages"},
-        {"id":"imports","label":"imports, markdown","technical":"requirement-set, map","description":"Imports specifications and tool reports. Selects Markdown, YAML, TOML and JSON Lines; the default build reads both front matter formats.","group":"formats"},
+        {"id":"imports","label":"imports, workload","technical":"requirement-set, map, workload","description":"Imports specifications and industrial tool reports, plus offline deployment and rollout review across compose, k8s, pod, nixos, and quadlet.","group":"formats"},
         {"id":"mcp","label":"mcp","technical":"regen mcp","description":"The MCP tools on standard input and output. Adds no dependency.","group":"run"}
       ],
       "edges": [
@@ -122,7 +120,7 @@ For a smaller executable, start with the tasks you need. For example, a conversi
     {
       "id": "more",
       "title": "Formats, figures and adapters",
-      "description": "The default build includes all the features shown here except executable. To run local adapters, add --features executable.",
+      "description": "221 packages. Select executable for local adapters; the default build already includes workload and every format and figure feature shown here.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"},{"id":"pages","label":"Pages and figures"},{"id":"run","label":"Serve and extend"}]},
       "size": "fit",
       "nodes": [
@@ -148,7 +146,7 @@ For a smaller executable, start with the tasks you need. For example, a conversi
       "nodes": [
         {"id":"sysml-json","label":"sysml-json","technical":"--features sysml-json","description":"Read Systems Modeling API element arrays and textual requirements."},
         {"id":"reqif","label":"reqif","technical":"ReqIF 1.2","description":"The reqif format and its conversions.","focal":true},
-        {"id":"rst","label":"rst","technical":"rst, rst-needs, needs-json","description":"reStructuredText with Sphinx-Needs directives and needs.json."},
+        {"id":"rst","label":"rst","technical":"rst, rst-needs, needs-json","description":"Plain Docutils markup plus the Sphinx-Needs and needs.json requirements profiles."},
         {"id":"sysml","label":"sysml","technical":"SysML v2","description":"The sysml feature reads and writes SysML 2.0 textual requirements. Add sysml-json for API element arrays."}
       ],
       "edges": []
@@ -159,9 +157,11 @@ For a smaller executable, start with the tasks you need. For example, a conversi
 
 A feature badge links to the build option an example needs beyond the default installation.
 
+The `rst` feature enables plain `rst` in Markup and both `rst-needs` and `needs-json` in Requirements. Combine `rst` with `markdown` for CommonMark and AsciiDoc exchange or with `html-convert` for HTML. Add `xhtml` for chains through XHTML and XML.
+
 ## Select features with Cargo
 
-Install with `cargo install --locked regen-cli`, or build from a checkout with `cargo build --locked --release -p regen-cli`. Both use the dependency versions tested for this release. Add the same flags to either command. The counts include `regen-cli` and its normal dependencies in the ReGen 2.1.1 lockfile on Linux x86_64.
+Install with `cargo install --locked regen-cli`, or build from a checkout with `cargo build --locked --release -p regen-cli`. Both use the dependency versions tested for this release. Add the same flags to either command. The counts include `regen-cli` and its normal dependencies in the ReGen 2.2 lockfile on Linux x86_64.
 
 | Build | Flags | Packages |
 | --- | --- | --- |
@@ -180,4 +180,4 @@ A missing feature stops the command and tells you what to add. For example, if y
 - `xml` exchanges XML with its JSON tree. `xhtml` includes `xml` and adds named entities. Neither fetches schemas or installs a DTD. Add `html-convert` for CommonMark and HTML or combine it with `xhtml` for [HTML fragment exchange](convert.md#convert-markup-through-xhtml). Guides need neither.
 - `sql` streams SQL dumps. `toml` reads TOML 1.1. `sysml-json` includes textual SysML and [API element arrays](agents/formats.md#sysml-v2-element-arrays).
 - `evidence-zip` adds complete records and their reader. Plain conversion and summaries work without it. See [Tuning size limits](agents/workload-size.md) for budgets and [Feature sets and builds](agents/features.md) for crate dependencies.
-- In 2.2, `workload` adds [deployment review](deployment.md), a stack obligation report and [startup planning](orchestration.md) with a separate observation check. It is separate from the default build and the `executable` feature.
+- In 2.2, `workload` ships in the default CLI build and provides [deployment review](deployment.md) across `compose`, `k8s`, `pod`, `nixos`, and `quadlet`, stack obligation reports, and [startup rollout planning](orchestration.md) with observation checks. Select `--features workload` explicitly only when starting from `--no-default-features`. Only `executable` remains outside the default build.

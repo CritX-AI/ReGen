@@ -109,7 +109,7 @@ impl Literals {
             repository: Regex::new(r"\A[a-z0-9]+(?:[._-][a-z0-9]+)*\z")?,
             sensitive: Regex::new(concat!(
                 r"(?i-u:secret|password|passwd|passphrase|token|credential|private",
-                r"|api[_-]?key|access[_-]?key|bearer|auth|cookie|(?:\A|[_-])(?:pass|key|pem|cert)(?:[_=-]|\z))",
+                r"|api[_-]?key|access[_-]?key|bearer|auth|cookie|(?:\A|[_=.-])(?:pass|key|pem|cert)(?:[_=.-]|\z))",
             ))?,
         })
     }
@@ -484,6 +484,27 @@ pub fn parse(format: &str, input: &[u8]) -> Result<Workload> {
 }
 
 fn parse_profile(format: Format, input: &[u8]) -> Result<Workload> {
+    let workload = decode(format, input)?;
+    require(
+        encode(format, &workload) == input,
+        "noncanonical_bytes",
+        "Supply the exact canonical spelling with a single trailing LF",
+    )?;
+    Ok(workload)
+}
+
+/// Decode a candidate for comparison, preserving structural and literal checks.
+/// Callers must also compare its bytes to the canonical target before accepting it.
+///
+/// # Errors
+/// Returns the same profile refusals as [`parse`] except for byte spelling.
+pub fn parse_candidate(format: &str, input: &[u8]) -> Result<Workload> {
+    let format =
+        Format::named(format).ok_or_else(|| invalid("format", "Select pod, nixos or quadlet"))?;
+    decode(format, input)
+}
+
+fn decode(format: Format, input: &[u8]) -> Result<Workload> {
     if input.len() > MAX_INPUT_BYTES {
         return Err(Error::limit("Supply at most 16,384 workload bytes")
             .with_code("input_size")
@@ -523,11 +544,6 @@ fn parse_profile(format: Format, input: &[u8]) -> Result<Workload> {
             }
         }
     };
-    require(
-        encode(format, &workload) == input,
-        "noncanonical_bytes",
-        "Supply the exact canonical spelling with a single trailing LF",
-    )?;
     Ok(workload)
 }
 
@@ -757,12 +773,96 @@ pub fn project(
     })
 }
 
-/// Serialize compact, recursively key-sorted JSON using ASCII escapes and one final LF.
+/// Outcome of a directed deployment projection across either the exact 4-field
+/// `critx.public-workload/1` profile or the extended multi-service `critx.workload-spec/2` profile.
+#[derive(Debug)]
+pub enum ProjectOutcome {
+    Legacy(Projection),
+    Extended(crate::workload_spec::SpecProjection),
+}
+
+impl ProjectOutcome {
+    /// Receipt JSON value (`critx.public-workload/1` or `critx.workload-review/2`).
+    #[must_use]
+    pub fn receipt(&self) -> &Value {
+        match self {
+            Self::Legacy(p) => &p.receipt,
+            Self::Extended(p) => &p.receipt,
+        }
+    }
+
+    /// Whether the projection was blocked by unresolved target obligations.
+    #[must_use]
+    pub const fn is_blocked(&self) -> bool {
+        match self {
+            Self::Legacy(_) => false,
+            Self::Extended(p) => p.blocked,
+        }
+    }
+}
+
+/// Project a deployment manifest across any two distinct formats from
+/// `compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`,
+/// `puppet`, `chef`, and `salt`.
+///
+/// Exact 4-field canonical `pod`, `nixos`, and `quadlet` pairs preserve byte-for-byte
+/// `critx.public-workload/1` receipts and candidates; all other routes and rich/multi-service
+/// inputs use `critx.workload-spec/2` (`critx.workload-review/2`).
 ///
 /// # Errors
-/// Refuses JSON beyond 16 levels or 16,384 serialized bytes, including the final LF.
-pub fn canonical(value: &Value) -> Result<Vec<u8>> {
-    let mut out = BoundedBytes::new(MAX_INPUT_BYTES as u64);
+/// Refuses missing acknowledgements, unsupported routes, invalid/unpinned/secret-bearing input,
+/// and readback drift.
+pub fn project_any(
+    source: &str,
+    target: &str,
+    input: &[u8],
+    options: crate::workload_spec::ProjectOptions,
+) -> Result<ProjectOutcome> {
+    if !options.projection_only {
+        return Err(Error::invalid(
+            "ack_projection_only_required",
+            "Acknowledge the projection-only review boundary",
+        ));
+    }
+    if !options.public_data {
+        return Err(Error::invalid(
+            "public_data_attestation_required",
+            "Attest that every supplied value is public",
+        ));
+    }
+    let (from_spec, to_spec) = crate::workload_spec::SpecFormat::named(source)
+        .zip(crate::workload_spec::SpecFormat::named(target))
+        .filter(|(from, to)| from != to)
+        .ok_or_else(|| {
+            Error::invalid(
+                "directed_route",
+                "Select two distinct profiles from compose, k8s, pod, nixos, quadlet, ansible, terraform, puppet, chef and salt",
+            )
+        })?;
+    if Format::named(source).is_some()
+        && Format::named(target).is_some()
+        && !crate::workload_spec::is_extended_input(source, input)
+    {
+        return project(
+            source,
+            target,
+            input,
+            options.public_data,
+            options.projection_only,
+        )
+        .map(ProjectOutcome::Legacy);
+    }
+    crate::workload_spec::project_spec(from_spec, to_spec, input, options)
+        .map(ProjectOutcome::Extended)
+}
+
+/// Serialize compact, recursively key-sorted JSON using ASCII escapes and one final LF,
+/// up to `max_bytes` bytes (for extended `critx.workload-review/2` receipts).
+///
+/// # Errors
+/// Refuses JSON beyond 16 levels or `max_bytes` serialized bytes.
+pub fn canonical_bounded(value: &Value, max_bytes: usize) -> Result<Vec<u8>> {
+    let mut out = BoundedBytes::new(max_bytes as u64);
     Canonical { value, depth: 0 }
         .serialize(&mut serde_json::Serializer::with_formatter(&mut out, Ascii))
         .map_err(|_| {
@@ -778,6 +878,14 @@ pub fn canonical(value: &Value) -> Result<Vec<u8>> {
         )
     })?;
     Ok(out.into_bytes())
+}
+
+/// Serialize compact, recursively key-sorted JSON using ASCII escapes and one final LF.
+///
+/// # Errors
+/// Refuses JSON beyond 16 levels or 16,384 serialized bytes, including the final LF.
+pub fn canonical(value: &Value) -> Result<Vec<u8>> {
+    canonical_bounded(value, MAX_INPUT_BYTES)
 }
 
 struct Canonical<'a> {

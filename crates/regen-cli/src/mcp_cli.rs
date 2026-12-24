@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `regen mcp [--root DIR]`: the operations `regen capabilities` lists with a
-//! tool, as Model Context Protocol tools on standard input and output. Ten
+//! tool, as Model Context Protocol tools on standard input and output. Twelve
 //! tools (`regen_capabilities`, `regen_convert`, `regen_rules`, `regen_model`,
-//! `regen_measure`, `regen_measure_set`, `regen_trace`, `regen_map`, `regen_requirement_set`, `regen_source_index`), each returning the
+//! `regen_measure`, `regen_measure_set`, `regen_trace`, `regen_map`, `regen_requirement_set`, `regen_source_index`, `regen_workload`, `regen_edit`), each returning the
 //! record its command gives for the same bytes and parameters, in the view the
 //! caller asks for, or the failure document of the command.
 //!

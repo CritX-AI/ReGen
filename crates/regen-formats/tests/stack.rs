@@ -397,3 +397,47 @@ fn symbolic_launch_ref_binds_the_supplied_pod_workload() -> Test {
     );
     Ok(())
 }
+
+#[test]
+fn deployment_and_launch_must_both_bind_the_supplied_workload() -> Test {
+    for id in ["ledger", "a1234567890123456789012345678901"] {
+        let pod = POD.replace("reviewer", id);
+        let mut input: Value =
+            serde_json::from_str(&inventory().to_string().replace("reviewer", id))?;
+        set(&mut input, "/launchRef/fixture", json!("ledger.pod.json"))?;
+        set(&mut input, "/resources/3/templateApp", json!(id))?;
+        set(&mut input, "/resources/2/selectorApp", json!(id))?;
+        let report = review(input.to_string().as_bytes(), pod.as_bytes())?;
+        assert_eq!(report["status"], "BLOCKED");
+        assert_eq!(
+            report["routes"],
+            json!([blocked_route("nixos"), blocked_route("quadlet")])
+        );
+        set(&mut input, "/resources/3/launch", json!("reviewer"))?;
+        refuse(input.to_string().as_bytes(), pod.as_bytes(), "launch_link")?;
+        refuse(input.to_string().as_bytes(), POD.as_bytes(), "launch_link")?;
+    }
+    Ok(())
+}
+
+#[test]
+fn fixture_is_a_bounded_symbolic_filename() -> Test {
+    let mut input = inventory();
+    set(&mut input, "/launchRef/fixture", json!("x".repeat(128)))?;
+    review(input.to_string().as_bytes(), POD.as_bytes())?;
+    for name in [
+        "",
+        ".",
+        "a..b",
+        "a/b",
+        "a\\b",
+        "a\nb",
+        "x\u{7f}",
+        "é",
+        &"x".repeat(129),
+    ] {
+        set(&mut input, "/launchRef/fixture", json!(name))?;
+        refuse(input.to_string().as_bytes(), POD.as_bytes(), "closed_shape")?;
+    }
+    Ok(())
+}

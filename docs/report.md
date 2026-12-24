@@ -4,7 +4,9 @@
 
 Send a review as one HTML page that opens and prints offline. The report starter embeds its styles, fonts and artwork. For several pages with shared navigation and translations, [build a site](site.md).
 
-In this [deployment review](deployment.md#from-requirements-to-a-routing-check), a team needs to know which release revision a routing check will use. Follow `REQ-DEP-3` from the requirements to the Pod, NixOS and Quadlet files. Open [Render](#doc-showcase-1~level-render) to inspect the byte checks, then download **Design report**. The report includes the target files, field trace and source digests.
+The [verification-cell review](deployment.md#from-compose-to-multi-target-review) shows which services can start, how the 1 GiB and 2.0 vCPU budget is partitioned, and how each deployment target expresses the same settings. Follow `REQ-REL-2` from `cert-gate`'s `8443:8443/tcp` port through Kubernetes, Terraform, Ansible, NixOS, Quadlet, and the CSV service table. Open [Rebuild](#doc-showcase-1~level-reconstruct) to compare the original Compose values with the reconstruction from HCL.
+
+Open [Report](#doc-showcase-1~level-render) to inspect the template expressions and measured HTML byte ranges. Download **Trace report** alongside **CERT inventory** (`release-inventory.txt`) to keep the six requirement rows, disposition counts, redacted gate policy, source files, and SHA-256 bindings together.
 
 ```regen-showcase
 {"producer":"deployment-review","layout":"stack"}

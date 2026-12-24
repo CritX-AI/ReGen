@@ -16,12 +16,15 @@ pub enum Model {
     Records,
     SqlTables,
     CommonmarkEvents,
+    AsciidocEvents,
+    RstBlocks,
     HtmlFragment,
     XmlEvents,
     XmlTree,
     XhtmlDocument,
     RequirementsView,
     SysmlGraph,
+    WorkloadSpec,
 }
 
 /// How the command converts an opened file without evidence. The provider and inline
@@ -92,15 +95,22 @@ impl Route {
     // table-to-requirements entry never acquires the direct record writer here.
     fn data(key: (&'static str, Profile, Profile)) -> Self {
         use Profile::{
-            CommonMark, Csv, Html, Json, Jsonl, NeedsJson, Reqif, Rst, RstNeeds, SqlPg, SqlSqlite,
-            Sysml, SysmlJson, Toml, TomlFrontmatter, Xhtml, Xml, Yaml, YamlFrontmatter,
+            AsciiDoc, CommonMark, Csv, Html, Json, Jsonl, NeedsJson, Reqif, Rst, RstNeeds, SqlPg,
+            SqlSqlite, Sysml, SysmlJson, Toml, TomlFrontmatter, Xhtml, Xml, Yaml, YamlFrontmatter,
         };
         let model = match (key.1, key.2) {
             (SqlPg | SqlSqlite, _) | (_, SqlPg | SqlSqlite) => Model::SqlTables,
+            (p, q) if crate::is_foundation(p) || crate::is_foundation(q) => Model::SourceTree,
+            (p, q) if crate::is_workload(p) || crate::is_workload(q) => Model::WorkloadSpec,
+            (Csv, Html) | (Html, Csv) => Model::HtmlFragment,
+            (RstNeeds, Csv) | (Csv, RstNeeds) => Model::RequirementsView,
             (Json, Json) => Model::JsonEvents,
             (Json, Xml) => Model::XmlTree,
+            (Json, YamlFrontmatter | TomlFrontmatter) => Model::CommonmarkEvents,
             (Json | Yaml | Toml, _) => Model::SourceTree,
             (Jsonl | Csv, _) => Model::Records,
+            (Rst, AsciiDoc | CommonMark | Html) => Model::RstBlocks,
+            (AsciiDoc, _) => Model::AsciidocEvents,
             (CommonMark | YamlFrontmatter | TomlFrontmatter, _) => Model::CommonmarkEvents,
             (Html, _) => Model::HtmlFragment,
             (Xml, _) => Model::XmlEvents,
@@ -108,6 +118,7 @@ impl Route {
             // Normalization checks the view but writes the original element graph.
             (SysmlJson, _) => Model::SysmlGraph,
             (Reqif | Rst | RstNeeds | NeedsJson | Sysml, _) => Model::RequirementsView,
+            _ => Model::WorkloadSpec,
         };
         Self { key, model }
     }
@@ -130,6 +141,7 @@ impl Route {
         if !source.available()
             || !target.available()
             || (self.model == Model::RequirementsView && !cfg!(feature = "requirements"))
+            || (self.model == Model::WorkloadSpec && !cfg!(feature = "workload"))
             || (mode == "reqif-to-needs-config" && !cfg!(feature = "rst"))
         {
             return None;
@@ -154,9 +166,9 @@ mod tests {
 
     #[test]
     fn only_a_declared_triple_can_select_a_writer() {
+        assert!(Route::select(None, Json, Csv).is_some());
         for (named, source, target) in [
             (None, Html, Html),
-            (None, Json, Csv),
             (None, Xml, Yaml),
             (Some("same-profile"), Json, Json),
             (Some("jsonl-to-json-checked"), Csv, Json),

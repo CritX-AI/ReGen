@@ -22,9 +22,12 @@ pub fn input(
     )
 }
 #[cfg(feature = "four-part")]
-#[allow(
-    dead_code,
-    reason = "used by four_part_prepare in model_native; the tests that include this module do not"
+#[cfg_attr(
+    test,
+    expect(
+        dead_code,
+        reason = "J-TEST: only model_native uses the fixture inventory path"
+    )
 )]
 pub fn input_with_inventory(
     identity: &wire::Identity,

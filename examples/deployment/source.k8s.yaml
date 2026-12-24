@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reviewer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: reviewer
+  template:
+    metadata:
+      labels:
+        app: reviewer
+    spec:
+      containers:
+        - name: reviewer
+          image: "registry.example.invalid/critx/reviewer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          args:
+            - "inspect"
+            - "--mode=offline"
+            - "--limit=2"
+          env:
+            - name: PUBLIC_LEVEL
+              value: "info"
+            - name: PUBLIC_REGION
+              value: "eu-test"
+      restartPolicy: Always

@@ -81,7 +81,31 @@ fn unavailable_workload_reader_refuses_before_input() {
     assert_eq!(result.status.code(), Some(3));
     let report: Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(report["diagnostics"][0]["code"], "workload_unavailable");
+    assert_eq!(
+        report["next"],
+        serde_json::json!({"action":"needs_feature","feature":"workload"})
+    );
     assert_eq!(report["installation"], "not_attempted");
+}
+
+#[cfg(any(not(feature = "site"), not(feature = "executable")))]
+#[test]
+fn unavailable_commands_name_the_needed_feature() {
+    let dir = Directory::new();
+    for (command, feature) in [
+        #[cfg(not(feature = "site"))]
+        ("site-descriptor", "site"),
+        #[cfg(not(feature = "executable"))]
+        ("catalog", "executable"),
+    ] {
+        let result = dir.run(&[command, "--root", ".", "--json"]);
+        assert_eq!(result.status.code(), Some(3));
+        let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(
+            report["next"],
+            serde_json::json!({"action":"needs_feature","feature":feature})
+        );
+    }
 }
 
 #[cfg(feature = "workload")]
@@ -116,7 +140,26 @@ fn workload_export_is_opt_in_and_review_detects_changes() -> Result<(), Box<dyn 
         success(run(&["--verify", "review"]))["inventory_matches"],
         true
     );
+    for path in ["review/", "./review", "review/."] {
+        assert_eq!(success(run(&["--verify", path]))["inventory_matches"], true);
+    }
+    assert_eq!(run(&["--verify", "."]).status.code(), Some(4));
     let candidate = fs::read_to_string(review.join("candidate.nixos.json"))?;
+    fs::write(review.join("candidate.nixos.json"), vec![b'x'; 65_537])?;
+    let oversized = run(&["--verify", "review/"]);
+    assert_eq!(oversized.status.code(), Some(4));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&oversized.stdout)?["inventory_matches"],
+        false
+    );
+    fs::write(review.join("candidate.nixos.json"), &candidate)?;
+    fs::write(dir.0.join("alternative"), format!(" {candidate}"))?;
+    let spelling = run(&["--candidate", "alternative"]);
+    assert_eq!(spelling.status.code(), Some(4));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&spelling.stdout)?["comparison"]["differences"],
+        serde_json::json!(["canonical_bytes"])
+    );
     fs::write(
         dir.0.join("alternative"),
         candidate.replace("\"inspect\",\"x\"", "\"x\",\"inspect\""),
@@ -437,6 +480,37 @@ const TOML_JSON_ROUNDTRIP: &[&str] = &[
     "--output",
     "checked",
 ];
+
+#[cfg(feature = "toml")]
+#[test]
+fn checked_projection_warns_about_receiver_rounding_without_changing_the_relation()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    fs::write(
+        dir.0.join("policy.toml"),
+        "v = [0.125, 0.1, 9007199254740993, -0.0]\n",
+    )?;
+    let run = success(
+        dir.run(
+            &[
+                TOML_JSON_ROUNDTRIP,
+                &["--relation", "toml-values", "--evidence", "none", "--json"],
+            ]
+            .concat(),
+        ),
+    );
+    let record: Value =
+        serde_json::from_slice(&fs::read(dir.0.join("checked/regen-roundtrip.json"))?)?;
+    assert_eq!(record["relation"]["verdict"], "pass");
+    assert_eq!(run["receiver_hazards"], record["receiver_hazards"]);
+    assert_eq!(
+        record["receiver_hazards"],
+        serde_json::json!({
+            "binary64_inexact":2, "first_inexact_byte":12, "negative_zeros":1, "unchecked_numbers":0
+        })
+    );
+    Ok(())
+}
 
 #[cfg(feature = "toml")]
 #[test]

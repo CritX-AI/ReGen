@@ -238,22 +238,51 @@ pub(crate) const CORPUS_TEST: &str =
     "rules::tests::tables_agree_with_the_conversions_on_the_example_corpus";
 #[cfg(feature = "toml")]
 pub(crate) const ROUND_TRIP_TEST: &str = "rules::tests::round_trip_relations_hold_as_declared";
+#[cfg(feature = "foundation")]
+fn foundation_tables(base: &[&'static Adapter]) -> &'static [Adapter] {
+    static TABLES: std::sync::OnceLock<Vec<Adapter>> = std::sync::OnceLock::new();
+    TABLES.get_or_init(||{
+        let proxy=|p|if crate::is_foundation(p){Profile::Json}else{p};
+        crate::FOUNDATION_PROFILES.iter().map(|&p|("same-profile",p,p)).chain(crate::FOUNDATION_CONVERSIONS.iter().copied())
+            .filter(|&(_,a,b)|a.available()&&b.available()).map(|(id,source,target)|{
+                let rules=base.iter().find(|table|table.source==proxy(source)&&table.target==proxy(target))
+                    .map_or(JSON_FORMAT.rules,|t|t.rules);
+                let rules=crate::foundation::projection::rules(source,target).unwrap_or(rules);
+                let round_trip=crate::conversion_mode(target,source).map(|inverse|RoundTrip{
+                    inverse,preformatted:"bytes",otherwise:crate::measure::laws::value_relation(source),
+                    except:"only canonical bindings survive packet and row projections; narrowing checks the format"
+                });
+                Adapter{id,source,target,rules,round_trip,held_by:&[HeldBy{test:"foundation_records",file:"crates/regen-formats/tests/foundation.rs",corpus:"Foundation 0.3.0 records and projections"}]}
+            }).collect()
+    })
+}
 /// Every rule table this build holds, in a fixed order.
 pub fn all() -> &'static [&'static Adapter] {
     static ALL: std::sync::OnceLock<Vec<&'static Adapter>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
-        #[allow(unused_mut)]
-        let mut all: Vec<&'static Adapter> = vec![&JSON_FORMAT];
+        let mut all: Vec<&'static Adapter> = Vec::new();
+        all.push(&JSON_FORMAT);
         #[cfg(feature = "toml")]
         all.extend([&crate::toml::JSON_TO_TOML, &crate::toml::TOML_TO_JSON]);
         #[cfg(any(feature = "yaml", feature = "toml", feature = "jsonl"))]
         data::register(&mut all);
         #[cfg(feature = "csv")]
         all.extend(crate::csv::tables::ALL.iter());
+        #[cfg(feature = "markdown")]
+        all.extend(crate::asciidoc::tables());
+        #[cfg(all(feature = "rst", feature = "markdown"))]
+        all.extend(crate::asciidoc::rst_markup::tables());
+        #[cfg(feature = "markdown")]
+        all.extend(crate::frontmatter::tables());
         #[cfg(feature = "html-convert")]
         all.extend([
             &crate::html_conversion::tables::FORWARD,
             &crate::html_conversion::tables::REVERSE,
+        ]);
+        #[cfg(all(feature = "csv", feature = "html-convert"))]
+        all.extend([
+            &crate::html_conversion::tables::CSV_TO_HTML,
+            &crate::html_conversion::tables::HTML_TO_CSV,
         ]);
         #[cfg(all(feature = "html-convert", feature = "xhtml"))]
         all.extend([&crate::xml::body::FROM_HTML, &crate::xml::body::TO_HTML]);
@@ -271,9 +300,18 @@ pub fn all() -> &'static [&'static Adapter] {
         ]);
         #[cfg(feature = "sql")]
         all.extend(crate::sql::TABLES);
+        #[cfg(feature = "workload")]
+        all.extend(crate::workload_spec::profile::tables().iter().copied());
         // The requirements formats register a table beside each conversion they implement.
         #[cfg(feature = "requirements")]
         all.extend(crate::requirements::tables());
+        #[cfg(all(feature = "rst", feature = "csv"))]
+        all.extend([
+            &crate::rst_csv::RST_NEEDS_TO_CSV,
+            &crate::rst_csv::CSV_TO_RST_NEEDS,
+        ]);
+        #[cfg(feature = "foundation")]
+        all.extend(foundation_tables(&all));
         all
     })
 }
@@ -1286,6 +1324,7 @@ mod tests {
         };
         let mut inputs = corpus(extension);
         let witness: &[u8] = match source {
+            Profile::Json if target == Profile::Csv => br#" [{"id":"007"}]"#,
             Profile::Json => br#" [{"a":-0},null,[],[]]"#,
             Profile::Jsonl if target == Profile::Csv => br#"{"id":"007"}"#,
             Profile::Jsonl => b" -0\r\n[1]",
@@ -1391,13 +1430,35 @@ mod tests {
         Ok(())
     }
     fn base_table_count() -> usize {
+        #[cfg(feature = "markdown")]
+        let extra_md = 1 + crate::frontmatter::tables().len();
+        #[cfg(not(feature = "markdown"))]
+        let extra_md = 0;
+        #[cfg(feature = "workload")]
+        let extra_wl = crate::workload_spec::profile::tables().len();
+        #[cfg(not(feature = "workload"))]
+        let extra_wl = 0;
         4 + 5 * usize::from(cfg!(feature = "yaml"))
             + 3 * usize::from(cfg!(feature = "jsonl"))
-            + 4 * usize::from(cfg!(feature = "csv"))
-            + 14 * usize::from(cfg!(feature = "sql"))
+            + 5 * usize::from(cfg!(feature = "csv"))
+            + 18 * usize::from(cfg!(feature = "sql"))
             + crate::MARKUP_CONVERSIONS
                 .iter()
-                .filter(|(_, from, to)| from.available() && to.available())
+                .filter(|(mode, from, to)| {
+                    from.available()
+                        && to.available()
+                        && (!matches!(
+                            *mode,
+                            "asciidoc-to-html-checked" | "html-to-asciidoc-checked"
+                        ) || cfg!(feature = "html-convert"))
+                })
+                .count()
+            + extra_md
+            + extra_wl
+            + 2 * usize::from(cfg!(all(feature = "rst", feature = "csv")))
+            + super::all()
+                .iter()
+                .filter(|t| crate::is_foundation(t.source) || crate::is_foundation(t.target))
                 .count()
             + 3 * (usize::from(cfg!(feature = "xml")) + usize::from(cfg!(feature = "xhtml")))
     }

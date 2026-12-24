@@ -1,0 +1,738 @@
+// SPDX-License-Identifier: Apache-2.0
+#![cfg(feature = "workload")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::format_push_string,
+    reason = "J-TEST: integration tests assert exact workload receipts and build test fixture strings"
+)]
+
+use regen_core::{NeverCancel, contracts::Limits};
+use regen_formats::{
+    rollout::{self, Observations, Status},
+    workload::{self, ProjectOutcome},
+    workload_spec::{self, ProjectOptions, SpecFormat},
+    yaml,
+};
+use serde_json::Value;
+
+const PINNED_APP: &str = "registry.internal:5000/org/ledger:v2.2@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const PINNED_DB: &str = "registry.example.invalid/data/postgres@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+fn single_service_compose() -> String {
+    format!(
+        r#"services:
+  ledger:
+    image: "{PINNED_APP}"
+    entrypoint:
+      - "/usr/local/bin/ledger-gw"
+    command:
+      - "--listen=0.0.0.0:8443"
+      - "--config=/etc/ledger/routes.toml"
+    working_dir: "/srv/ledger"
+    user: "65532:65532"
+    environment:
+      RUST_LOG: "info"
+      LISTEN_ADDR: "0.0.0.0:8443"
+      OTEL_SERVICE_NAME: "ledger"
+    ports:
+      - "8443:8443/tcp"
+    volumes:
+      - "routes-config:/etc/ledger:ro"
+    tmpfs:
+      - "/tmp"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/ledger-gw", "--health"]
+      interval: "15s"
+      timeout: "3s"
+      retries: 3
+      start_period: "5s"
+    restart: "on-failure"
+    read_only: true
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: "256M"
+volumes:
+  routes-config: {{}}
+"#
+    )
+}
+
+#[test]
+fn yaml_stream_handles_19_doc_k8s_and_quoted_delimiters_with_bounds()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut manifest = String::new();
+    for i in 0..19 {
+        if i > 0 {
+            manifest.push_str("---\n");
+        }
+        manifest.push_str(&format!(
+            "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm-{i}\ndata:\n  note: |\n    line one\n    ---\n    ...\n  quoted: \"---\"\n"
+        ));
+    }
+    let limits = Limits::bounded();
+    let stream = yaml::parse_documents(manifest.as_bytes(), &limits, &NeverCancel)?;
+    assert_eq!(stream.len(), 19);
+    let arr: Vec<Value> = stream.to_json_values(&limits, &NeverCancel)?;
+    assert_eq!(arr.len(), 19);
+    assert_eq!(arr[18]["metadata"]["name"], "cm-18");
+    assert!(arr[0]["data"]["note"].as_str().unwrap().contains("---"));
+
+    let jsonl = stream.to_jsonl_checked(&limits, &NeverCancel)?;
+    assert_eq!(std::str::from_utf8(&jsonl)?.lines().count(), 19);
+
+    // Round-trip JSON array -> YAML stream -> JSON array.
+    let json_arr_bytes = stream.to_json_array_checked(&limits, &NeverCancel)?;
+    let json_doc = regen_formats::json::Document::parse(&json_arr_bytes, &limits)?;
+    let emitted_stream = yaml::from_json_array_to_stream(&json_doc, &limits, &NeverCancel)?;
+    let reparsed = yaml::parse_documents(&emitted_stream, &limits, &NeverCancel)?;
+    assert_eq!(reparsed.len(), 19);
+
+    // Exceeding MAX_STREAM_DOCUMENTS (256) refuses cleanly.
+    let mut too_many = String::new();
+    for i in 0..=yaml::MAX_STREAM_DOCUMENTS {
+        too_many.push_str(&format!("---\nid: {i}\n"));
+    }
+    let err = yaml::parse_documents(too_many.as_bytes(), &limits, &NeverCancel).unwrap_err();
+    assert_eq!(err.code, "limit_exceeded");
+
+    // Cross-document anchor leak is refused.
+    let cross_anchor = b"---\na: &shared 1\n---\nb: *shared\n";
+    assert!(yaml::parse_documents(cross_anchor, &limits, &NeverCancel).is_err());
+    Ok(())
+}
+
+#[test]
+fn all_ninety_directed_deployment_pairs_and_byte_span_traces_succeed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let compose_bytes = single_service_compose().into_bytes();
+    let opts = ProjectOptions {
+        public_data: true,
+        projection_only: true,
+        allow_loss: false,
+    };
+    let formats = SpecFormat::ALL;
+    assert_eq!(formats.len(), 10);
+
+    // Generate one valid rich fixture in each of the 10 formats from the Compose source.
+    let mut fixtures: Vec<(SpecFormat, Vec<u8>)> =
+        vec![(SpecFormat::Compose, compose_bytes.clone())];
+    for &target in &formats[1..] {
+        let proj = workload_spec::project_spec(SpecFormat::Compose, target, &compose_bytes, opts)?;
+        assert!(!proj.blocked, "compose -> {}", target.as_str());
+        assert_eq!(proj.receipt["format"], workload_spec::REVIEW_FORMAT);
+        assert_eq!(proj.receipt["checks"]["readback_equal"], true);
+        fixtures.push((target, proj.candidate.unwrap()));
+    }
+
+    // Exercise ALL 10 × 9 = 90 directed routes + verify byte-span element traces!
+    let mut pairs = 0;
+    for (from, src_bytes) in &fixtures {
+        for &to in &formats {
+            if *from == to {
+                continue;
+            }
+            let outcome = workload::project_any(from.as_str(), to.as_str(), src_bytes, opts)?;
+            let ProjectOutcome::Extended(proj) = outcome else {
+                panic!(
+                    "expected extended projection for {} -> {}",
+                    from.as_str(),
+                    to.as_str()
+                );
+            };
+            assert!(
+                !proj.blocked,
+                "{} -> {} unexpectedly blocked: {}",
+                from.as_str(),
+                to.as_str(),
+                proj.receipt["dispositions"]["blocked"]
+            );
+            assert_eq!(proj.receipt["decision"], "projection-only-review");
+            assert_eq!(proj.receipt["applied"], false);
+            assert_eq!(proj.receipt["checks"]["secret_screen_passed"], true);
+            assert_eq!(proj.receipt["checks"]["readback_equal"], true);
+            if to == SpecFormat::Nixos {
+                assert!(proj.supplement.is_some());
+                assert_eq!(proj.receipt["supplement"]["evaluated"], false);
+            } else {
+                assert!(proj.supplement.is_none());
+            }
+
+            // Verify byte-span element traceability across every single directed pair!
+            let candidate_bytes = proj.candidate.as_ref().unwrap();
+            let trace = workload_spec::trace_spec_projection(
+                *from,
+                to,
+                src_bytes,
+                candidate_bytes,
+                &proj.receipt,
+            )?;
+            assert_eq!(trace.format, "regen.element-trace/1");
+            assert_eq!(trace.layers.len(), 2);
+            assert_eq!(trace.steps.len(), 1);
+            assert!(trace.steps[0].totals.carried >= 10);
+            let src_text = std::str::from_utf8(src_bytes)?;
+            let cand_text = std::str::from_utf8(candidate_bytes)?;
+            for (layer, text) in [(&trace.layers[0], src_text), (&trace.layers[1], cand_text)] {
+                let mut spanned = 0usize;
+                for elem in &layer.elements {
+                    if let Some(span) = elem.span {
+                        let s = usize::try_from(span.start)?;
+                        let e = usize::try_from(span.end)?;
+                        assert!(
+                            s < e && e <= text.len(),
+                            "{} -> {} invalid span {:?} in {} (len {})",
+                            from.as_str(),
+                            to.as_str(),
+                            span,
+                            layer.id,
+                            text.len()
+                        );
+                        assert!(
+                            text.get(s..e).is_some(),
+                            "{} -> {} non-UTF8 boundary span {:?} in {}",
+                            from.as_str(),
+                            to.as_str(),
+                            span,
+                            layer.id
+                        );
+                        spanned += 1;
+                    }
+                }
+                assert!(
+                    spanned >= 8,
+                    "{} -> {} expected >= 8 exact spans in {}, got {}",
+                    from.as_str(),
+                    to.as_str(),
+                    layer.id,
+                    spanned
+                );
+            }
+            pairs += 1;
+        }
+    }
+    assert_eq!(pairs, 90);
+    Ok(())
+}
+
+#[test]
+fn cm_and_iac_formats_refuse_imperative_escapes_templates_and_secrets_and_support_rollout()
+-> Result<(), Box<dyn std::error::Error>> {
+    let opts = ProjectOptions {
+        public_data: true,
+        projection_only: true,
+        allow_loss: false,
+    };
+
+    // 1. Ansible refuses shell/raw/command tasks & Jinja lookups without echoing secrets.
+    let ansible_shell =
+        b"- hosts: all\n  tasks:\n    - name: bad\n      ansible.builtin.shell: echo nope\n";
+    let err = workload_spec::project_spec(
+        SpecFormat::Ansible,
+        SpecFormat::Quadlet,
+        ansible_shell,
+        opts,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "imperative_shell_forbidden");
+
+    let ansible_lookup = format!(
+        "- hosts: all\n  tasks:\n    - name: bad\n      containers.podman.podman_container:\n        name: api\n        image: \"{PINNED_APP}\"\n        env:\n          APP_CFG: \"{{{{ lookup('env', 'MY_SECRET') }}}}\"\n"
+    );
+    let err = workload_spec::project_spec(
+        SpecFormat::Ansible,
+        SpecFormat::Quadlet,
+        ansible_lookup.as_bytes(),
+        opts,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "inline_secret_forbidden");
+
+    // 2. Terraform refuses provisioner "local-exec" & data "external", accepts .tf.json & kubernetes_deployment_v1.
+    let tf_exec = format!(
+        "resource \"docker_container\" \"api\" {{\n  name = \"api\"\n  image = \"{PINNED_APP}\"\n  provisioner \"local-exec\" {{\n    command = \"id\"\n  }}\n}}\n"
+    );
+    let err = workload_spec::project_spec(
+        SpecFormat::Terraform,
+        SpecFormat::Quadlet,
+        tf_exec.as_bytes(),
+        opts,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "imperative_provisioner_forbidden");
+
+    let tf_external = format!(
+        "data \"external\" \"leak\" {{\n  program = [\"sh\"]\n}}\nresource \"docker_container\" \"api\" {{\n  name = \"api\"\n  image = \"{PINNED_APP}\"\n}}\n"
+    );
+    let err = workload_spec::project_spec(
+        SpecFormat::Terraform,
+        SpecFormat::Quadlet,
+        tf_external.as_bytes(),
+        opts,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "external_data_source_forbidden");
+
+    let tf_json = serde_json::json!({
+        "resource": {
+            "docker_container": {
+                "api": {
+                    "name": "api",
+                    "image": PINNED_APP,
+                    "read_only": true,
+                    "restart": "on-failure",
+                    "env": ["RUST_LOG=info"]
+                }
+            }
+        }
+    });
+    let tf_json_proj = workload_spec::project_spec(
+        SpecFormat::Terraform,
+        SpecFormat::K8s,
+        serde_json::to_vec(&tf_json)?.as_slice(),
+        opts,
+    )?;
+    assert!(!tf_json_proj.blocked);
+
+    // 3. Puppet refuses exec { ... }, accepts legacy docker::run with extra_parameters and chaining arrows `->`.
+    let puppet_exec = b"exec { 'pwn': command => '/bin/sh' }\n";
+    let err =
+        workload_spec::project_spec(SpecFormat::Puppet, SpecFormat::Quadlet, puppet_exec, opts)
+            .unwrap_err();
+    assert_eq!(err.code, "imperative_exec_forbidden");
+
+    let brownfield_puppet = format!(
+        "docker::run {{ 'postgres':\n  image => '{PINNED_DB}',\n  ports => ['5432:5432'],\n  restart => 'always',\n}}\n->\ndocker::run {{ 'ledger':\n  image => '{PINNED_APP}',\n  ports => ['8443:8443'],\n  extra_parameters => ['--read-only', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--memory=256M'],\n  restart => 'on-failure',\n}}\n"
+    );
+    let puppet_to_quadlet = workload_spec::project_spec(
+        SpecFormat::Puppet,
+        SpecFormat::Quadlet,
+        brownfield_puppet.as_bytes(),
+        opts,
+    )?;
+    assert!(!puppet_to_quadlet.blocked);
+    let q_text = String::from_utf8(puppet_to_quadlet.candidate.unwrap())?;
+    assert!(q_text.contains("After=postgres.service"));
+    assert!(q_text.contains("ReadOnly=true"));
+
+    // 4. Chef refuses ruby_block / execute / backticks, accepts repo+tag pinned digest.
+    let chef_ruby = b"ruby_block 'bad' do\n  block do\n    system('id')\n  end\nend\n";
+    let err = workload_spec::project_spec(SpecFormat::Chef, SpecFormat::Quadlet, chef_ruby, opts)
+        .unwrap_err();
+    assert_eq!(err.code, "imperative_ruby_forbidden");
+
+    let chef_exec = b"execute 'bad' do\n  command 'id'\nend\n";
+    let err = workload_spec::project_spec(SpecFormat::Chef, SpecFormat::Quadlet, chef_exec, opts)
+        .unwrap_err();
+    assert_eq!(err.code, "imperative_exec_forbidden");
+
+    let chef_repo_tag = "docker_container 'api' do\n  repo 'registry.example.invalid/org/api'\n  tag 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'\n  read_only true\n  action :run\nend\n";
+    let chef_ok = workload_spec::project_spec(
+        SpecFormat::Chef,
+        SpecFormat::Nixos,
+        chef_repo_tag.as_bytes(),
+        opts,
+    )?;
+    assert!(!chef_ok.blocked);
+
+    // 5. Salt refuses cmd.run & Jinja {{ ... }}.
+    let salt_cmd = b"bad:\n  cmd.run:\n    - name: id\n";
+    let err = workload_spec::project_spec(SpecFormat::Salt, SpecFormat::Quadlet, salt_cmd, opts)
+        .unwrap_err();
+    assert_eq!(err.code, "imperative_cmd_forbidden");
+
+    let salt_jinja =
+        format!("api:\n  docker_container.running:\n    - image: \"{{{{ pillar['img'] }}}}\"\n");
+    let err = workload_spec::project_spec(
+        SpecFormat::Salt,
+        SpecFormat::Quadlet,
+        salt_jinja.as_bytes(),
+        opts,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "salt_template_forbidden");
+
+    // 6. Rollout works across ALL 10 formats!
+    let multi_compose = format!(
+        "services:\n  postgres:\n    image: \"{PINNED_DB}\"\n    ports: [\"5432:5432/tcp\"]\n  ledger:\n    image: \"{PINNED_APP}\"\n    ports: [\"8443:8443/tcp\"]\n    depends_on:\n      postgres:\n        condition: service_healthy\n"
+    );
+    for fmt in SpecFormat::ALL {
+        let manifest_bytes = if fmt == SpecFormat::Compose {
+            multi_compose.as_bytes().to_vec()
+        } else if fmt == SpecFormat::Pod {
+            let p = workload_spec::project_spec(
+                SpecFormat::Compose,
+                SpecFormat::Pod,
+                single_service_compose().as_bytes(),
+                opts,
+            )?;
+            p.candidate.unwrap()
+        } else {
+            let p = workload_spec::project_spec(
+                SpecFormat::Compose,
+                fmt,
+                multi_compose.as_bytes(),
+                opts,
+            )?;
+            p.candidate.unwrap()
+        };
+        let rev =
+            rollout::review_manifest(fmt.as_str(), &manifest_bytes, Observations::NotSupplied)?;
+        assert_eq!(
+            rev.status,
+            Status::Proposal,
+            "rollout failed for {}",
+            fmt.as_str()
+        );
+        assert_eq!(rev.report["source_format"], fmt.as_str());
+        if fmt != SpecFormat::Pod {
+            assert_eq!(rev.report["slots"].as_array().unwrap().len(), 2);
+            assert_eq!(rev.report["slots"][0]["wave"], 1);
+            assert_eq!(rev.report["slots"][1]["wave"], 0);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn refuses_unpinned_tags_inline_secrets_and_k8s_secret_data_without_echoing() {
+    let opts = ProjectOptions {
+        public_data: true,
+        projection_only: true,
+        allow_loss: false,
+    };
+
+    // Unpinned :latest tag refused with sha256_pin_required.
+    let unpinned = b"services:\n  api:\n    image: registry.example.invalid/org/api:latest\n";
+    let err = workload_spec::project_spec(SpecFormat::Compose, SpecFormat::K8s, unpinned, opts)
+        .unwrap_err();
+    assert_eq!(err.code, "sha256_pin_required");
+
+    // Sensitive env key + literal secret refused without echoing the secret.
+    let env_secret = format!(
+        "services:\n  api:\n    image: \"{PINNED_APP}\"\n    environment:\n      API_KEY: \"top-secret-sentinel-987\"\n"
+    );
+    let err = workload_spec::project_spec(
+        SpecFormat::Compose,
+        SpecFormat::Quadlet,
+        env_secret.as_bytes(),
+        opts,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "sensitive_name");
+    assert!(!err.message.contains("top-secret-sentinel-987"));
+
+    // Embedded AWS key in an innocuously named env var refused fail-closed without echo.
+    let aws_secret = format!(
+        "services:\n  api:\n    image: \"{PINNED_APP}\"\n    environment:\n      APP_CONFIG: \"AKIAIOSFODNN7EXAMPLE\"\n"
+    );
+    let err = workload_spec::project_spec(
+        SpecFormat::Compose,
+        SpecFormat::Quadlet,
+        aws_secret.as_bytes(),
+        opts,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "inline_secret_forbidden");
+    assert!(!err.message.contains("AKIAIOSFODNN7EXAMPLE"));
+
+    // Kubernetes Secret with stringData refused fail-closed.
+    let k8s_secret = format!(
+        "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db-creds\nstringData:\n  pw: \"super-secret-value\"\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\nspec:\n  template:\n    spec:\n      containers:\n        - name: api\n          image: \"{PINNED_APP}\"\n"
+    );
+    let err = workload_spec::project_spec(
+        SpecFormat::K8s,
+        SpecFormat::Compose,
+        k8s_secret.as_bytes(),
+        opts,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "inline_secret_forbidden");
+    assert!(!err.message.contains("super-secret-value"));
+
+    // Handle-only Kubernetes Secret (no data/stringData) + secretKeyRef IS admitted.
+    let k8s_handle_only = format!(
+        "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db-creds\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\nspec:\n  template:\n    spec:\n      containers:\n        - name: api\n          image: \"{PINNED_APP}\"\n          env:\n            - name: DB_PASSWORD\n              valueFrom:\n                secretKeyRef:\n                  name: db-creds\n                  key: password\n"
+    );
+    let ok = workload_spec::project_spec(
+        SpecFormat::K8s,
+        SpecFormat::Quadlet,
+        k8s_handle_only.as_bytes(),
+        opts,
+    )
+    .unwrap();
+    assert!(!ok.blocked);
+    let quadlet_text = String::from_utf8(ok.candidate.unwrap()).unwrap();
+    assert!(quadlet_text.contains("Secret=db-creds"));
+}
+
+#[test]
+fn blocks_multi_replica_on_single_host_unless_allow_loss_is_supplied() {
+    let multi_replica = format!(
+        r#"services:
+  ledger:
+    image: "{PINNED_APP}"
+    deploy:
+      replicas: 3
+      update_config:
+        order: start-first
+        max_surge: 1
+"#
+    );
+    let blocked = workload_spec::project_spec(
+        SpecFormat::Compose,
+        SpecFormat::Quadlet,
+        multi_replica.as_bytes(),
+        ProjectOptions {
+            public_data: true,
+            projection_only: true,
+            allow_loss: false,
+        },
+    )
+    .unwrap();
+    assert!(blocked.blocked);
+    assert!(blocked.candidate.is_none());
+    assert_eq!(blocked.receipt["decision"], "blocked");
+    assert!(
+        blocked.receipt["dispositions"]["blocked"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty())
+    );
+
+    let partial = workload_spec::project_spec(
+        SpecFormat::Compose,
+        SpecFormat::Quadlet,
+        multi_replica.as_bytes(),
+        ProjectOptions {
+            public_data: true,
+            projection_only: true,
+            allow_loss: true,
+        },
+    )
+    .unwrap();
+    assert!(!partial.blocked);
+    assert!(partial.candidate.is_some());
+    assert_eq!(partial.receipt["decision"], "partial-review-with-loss");
+}
+
+#[test]
+fn rollout_from_compose_computes_waves_conflicts_cycles_and_formal_availability()
+-> Result<(), Box<dyn std::error::Error>> {
+    let stack = format!(
+        r#"services:
+  postgres:
+    image: "{PINNED_DB}"
+    healthcheck:
+      test: ["CMD", "pg_isready"]
+    ports:
+      - "5432:5432/tcp"
+  ledger:
+    image: "{PINNED_APP}"
+    ports:
+      - "8443:8443/tcp"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      replicas: 2
+      update_config:
+        order: start-first
+        max_surge: 1
+"#
+    );
+    let review = rollout::review_manifest("compose", stack.as_bytes(), Observations::NotSupplied)?;
+    assert_eq!(review.status, Status::Proposal);
+    assert_eq!(review.report["format"], rollout::REPORT_FORMAT);
+    assert_eq!(review.report["key_dictionary"]["compose/0/1/1"], "ledger");
+    assert_eq!(review.report["key_dictionary"]["compose/0/1/2"], "postgres");
+    // postgres is wave 0, ledger depends on postgres so wave 1.
+    assert_eq!(review.report["slots"][0]["wave"], 1);
+    assert_eq!(review.report["slots"][1]["wave"], 0);
+    // Availability analysis matches OrchestratorRollout.lean:
+    // ledger: desired=2, surge=1, floor=2 -> feasible, full_overlap_hosts=3, convergence_steps=6.
+    // postgres: desired=1, surge=0, floor=0 -> single_slot_gap=true.
+    let avail = review.report["rollout_availability"].as_array().unwrap();
+    let ledger_av = avail.iter().find(|a| a["service"] == "ledger").unwrap();
+    assert_eq!(ledger_av["feasible"], true);
+    assert_eq!(ledger_av["single_slot_gap"], false);
+    assert_eq!(ledger_av["deadlocked"], false);
+    assert_eq!(ledger_av["full_overlap_hosts"], 3);
+    assert_eq!(ledger_av["convergence_steps"], 6);
+    let pg_av = avail.iter().find(|a| a["service"] == "postgres").unwrap();
+    assert_eq!(pg_av["single_slot_gap"], true);
+
+    // Cycle detection reports human-readable service names.
+    let cyclic = format!(
+        "services:\n  api:\n    image: \"{PINNED_APP}\"\n    depends_on: [worker]\n  worker:\n    image: \"{PINNED_DB}\"\n    depends_on: [api]\n"
+    );
+    let err = rollout::review_manifest("compose", cyclic.as_bytes(), Observations::NotSupplied)
+        .unwrap_err();
+    assert_eq!(err.code, "rollout_strict_cycle");
+    assert!(err.message.contains("api") && err.message.contains("worker"));
+
+    // Duplicate published host port flags unsupported with port_conflicts.
+    let colliding = format!(
+        "services:\n  a:\n    image: \"{PINNED_APP}\"\n    ports: [\"8443:8443\"]\n  b:\n    image: \"{PINNED_DB}\"\n    ports: [\"8443:9000\"]\n"
+    );
+    let conflict =
+        rollout::review_manifest("compose", colliding.as_bytes(), Observations::NotSupplied)?;
+    assert_eq!(conflict.status, Status::Unsupported);
+    assert_eq!(
+        conflict.report["port_conflicts"].as_array().unwrap().len(),
+        1
+    );
+    Ok(())
+}
+
+/// A health gate must survive the *generated* HCL and the Compose reader.
+/// Match the entire normalized value instead of just the image and service count.
+#[test]
+fn edge_stack_reconstructs_and_only_the_gateway_publishes() -> Result<(), Box<dyn std::error::Error>>
+{
+    let source = include_bytes!("../../../examples/documentation/showcase/compose.yaml");
+    let opts = ProjectOptions {
+        public_data: true,
+        projection_only: true,
+        allow_loss: false,
+    };
+    let spec = workload_spec::parse_spec(SpecFormat::Compose, source)?;
+    assert_eq!(spec.services.len(), 3);
+    for format in [
+        SpecFormat::K8s,
+        SpecFormat::Ansible,
+        SpecFormat::Terraform,
+        SpecFormat::Nixos,
+        SpecFormat::Quadlet,
+    ] {
+        let product = workload_spec::project_spec(SpecFormat::Compose, format, source, opts)?;
+        let bytes = product.candidate.ok_or("no candidate")?;
+        let text = std::str::from_utf8(&bytes)?;
+        let target = workload_spec::parse_spec(format, &bytes)?;
+        for service in &target.services {
+            assert_eq!(service.ports.len(), 1);
+            let port = &service.ports[0];
+            assert_eq!(port.published, (service.id == "cert-gate").then_some(8443));
+            assert_eq!(
+                port.target,
+                match service.id.as_str() {
+                    "cert-gate" => 8443,
+                    "bundle-store" => 5432,
+                    "regen-mcp" => 8787,
+                    _ => return Err("unexpected service".into()),
+                }
+            );
+        }
+        match format {
+            SpecFormat::Terraform => {
+                assert_eq!(text.matches("resource \"docker_container\"").count(), 3);
+                assert_eq!(text.matches("  ports {").count(), 1);
+                assert_eq!(spec, target);
+                let rebuilt =
+                    workload_spec::project_spec(format, SpecFormat::Compose, &bytes, opts)?
+                        .candidate
+                        .ok_or("no Compose")?;
+                assert_eq!(
+                    spec,
+                    workload_spec::parse_spec(SpecFormat::Compose, &rebuilt)?
+                );
+                let review =
+                    rollout::review_manifest("compose", &rebuilt, Observations::NotSupplied)?;
+                assert_eq!(review.status, Status::Proposal);
+                let original =
+                    rollout::review_manifest("compose", source, Observations::NotSupplied)?;
+                for key in ["key_dictionary", "slots", "strict_dependencies"] {
+                    assert_eq!(original.report[key], review.report[key]);
+                }
+            }
+            SpecFormat::K8s => {
+                assert_eq!(text.matches("kind: \"Deployment\"").count(), 3);
+                assert_eq!(text.matches("kind: \"Service\"").count(), 3);
+            }
+            SpecFormat::Ansible => {
+                let tasks = text
+                    .lines()
+                    .filter_map(|s| s.trim().strip_prefix("- name: \"Manage container "))
+                    .map(|s| s.trim_end_matches('"'))
+                    .collect::<Vec<_>>();
+                assert_eq!(tasks, ["bundle-store", "regen-mcp", "cert-gate"]);
+                assert_eq!(
+                    text.matches("containers.podman.podman_container:").count(),
+                    3
+                );
+            }
+            SpecFormat::Nixos => {
+                let module = String::from_utf8(product.supplement.ok_or("no module")?)?;
+                for (consumer, provider) in
+                    [("regen-mcp", "bundle-store"), ("cert-gate", "regen-mcp")]
+                {
+                    for key in ["after", "requires"] {
+                        assert!(module.contains(&format!(
+                            "\"podman-{consumer}\".{key} = [ \"podman-{provider}.service\" ]"
+                        )));
+                    }
+                }
+            }
+            SpecFormat::Quadlet => {
+                assert_eq!(text.matches("PublishPort=").count(), 1);
+                for name in ["bundle-store", "regen-mcp"] {
+                    assert!(
+                        text.contains(&format!("After={name}.service\nRequires={name}.service"))
+                    );
+                }
+            }
+            _ => return Err("unexpected target".into()),
+        }
+    }
+    let text = std::str::from_utf8(source)?;
+    for dynamic in [
+        "ports: [5432]",
+        "ports: [\"5432/tcp\"]",
+        "ports: [{target: 5432}]",
+    ] {
+        let input = text.replace("expose: [\"5432/tcp\"]", dynamic);
+        assert_eq!(
+            workload_spec::parse_spec(SpecFormat::Compose, input.as_bytes())
+                .unwrap_err()
+                .code,
+            "workload_dynamic_port"
+        );
+    }
+    let bad_port = text.replace("5432/tcp", "5432:5432/tcp");
+    assert_eq!(
+        workload_spec::parse_spec(SpecFormat::Compose, bad_port.as_bytes())
+            .unwrap_err()
+            .code,
+        "invalid_port"
+    );
+    let gate = spec
+        .services
+        .iter()
+        .find(|s| s.id == "cert-gate")
+        .ok_or("cert-gate")?;
+    let unpinned = format!(
+        "# Mühle\n{}",
+        text.replace(&gate.image, "ghcr.io/critx-ai/critx-cert-gate:latest")
+    );
+    let error = workload_spec::project_spec(
+        SpecFormat::Compose,
+        SpecFormat::Terraform,
+        unpinned.as_bytes(),
+        opts,
+    )
+    .unwrap_err();
+    assert_eq!(error.code, "sha256_pin_required");
+    assert_eq!(
+        error.offset,
+        unpinned
+            .find("\"ghcr.io/critx-ai/critx-cert-gate:latest\"")
+            .map(|n| n as u64)
+    );
+    Ok(())
+}

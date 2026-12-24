@@ -2579,12 +2579,6 @@ fn keep_showcase(
     let directory = root.join(case.captures);
     fs::create_dir_all(&directory).map_err(io)?;
     let kept: BTreeSet<_> = files.iter().map(|(path, _)| root.join(path)).collect();
-    for entry in fs::read_dir(&directory).map_err(io)? {
-        let path = entry.map_err(io)?.path();
-        if !kept.contains(&path) && path.extension().is_some_and(|e| e == "txt") {
-            fs::remove_file(&path).map_err(io)?;
-        }
-    }
     for (path, content) in files
         .iter()
         .map(|(p, b)| (root.join(p), b))
@@ -2593,6 +2587,12 @@ fn keep_showcase(
         let pending = path.with_extension("pending");
         write_new(&pending, content)?;
         fs::rename(&pending, &path).map_err(io)?;
+    }
+    for entry in fs::read_dir(&directory).map_err(io)? {
+        let path = entry.map_err(io)?.path();
+        if !kept.contains(&path) && path.extension().is_some_and(|e| e == "txt") {
+            fs::remove_file(&path).map_err(io)?;
+        }
     }
     Ok(json!({"record":case.path,"bytes":bytes.len(),"sha256":sha256(&bytes)}))
 }
@@ -4330,9 +4330,6 @@ fn run_memoised(
                     template,
                     &showcases[documentation_showcase::DEPLOYMENT.name],
                     &landing_matrix,
-                    diagram_palette
-                        .as_ref()
-                        .ok_or_else(|| Error::missing("palette"))?,
                     &pages,
                     &products,
                     evidence,
@@ -5648,10 +5645,10 @@ mod tests {
                 " ".repeat(size - example.len() - 1)
             )
         };
-        assert!(rendered(&padded(16_384)).contains("<dt>Archive</dt>"));
-        let (dir, args) = generic_consumer(&padded(16_385), &[]);
+        assert!(rendered(&padded(40_960)).contains("<dt>Archive</dt>"));
+        let (dir, args) = generic_consumer(&padded(40_961), &[]);
         assert!(
-            matches!(run(&args), Err(e) if e.code == "limit_exceeded" && e.message.contains("16384"))
+            matches!(run(&args), Err(e) if e.code == "limit_exceeded" && e.message.contains("40960"))
         );
         assert!(!dir.0.join("stage/guide").exists());
         let (dir, args) = generic_consumer(&fence.repeat(17), &[]);

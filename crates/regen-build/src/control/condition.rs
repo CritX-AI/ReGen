@@ -296,9 +296,9 @@ impl Schemas {
         let mut work = 1_000_000u64;
         self.condition_at(root, schema, references, 0, false, &mut active, &mut work)
     }
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
-        reason = "recursive schema walk carrying its traversal state"
+        reason = "J-INTERFACE: recursive schema walk carrying its traversal state"
     )]
     fn condition_at(
         &self,

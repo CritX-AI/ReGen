@@ -103,17 +103,29 @@ impl<'de, T: Deserialize<'de>, const MAX: usize> Deserialize<'de> for List<T, MA
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Backend {
+    Compose,
     Kubernetes,
     Nixos,
     Quadlet,
+    Ansible,
+    Terraform,
+    Puppet,
+    Chef,
+    Salt,
 }
 
 impl Backend {
     const fn name(self) -> &'static str {
         match self {
+            Self::Compose => "compose",
             Self::Kubernetes => "kubernetes",
             Self::Nixos => "nixos",
             Self::Quadlet => "quadlet",
+            Self::Ansible => "ansible",
+            Self::Terraform => "terraform",
+            Self::Puppet => "puppet",
+            Self::Chef => "chef",
+            Self::Salt => "salt",
         }
     }
 }
@@ -617,29 +629,249 @@ fn reconcile(obligations: &[Obligation<'_>], supplied: Observations<'_>) -> Evid
     }
 }
 
-fn diagram(slots: &[Slot], strict: &[&Edge]) -> Option<Value> {
+fn diagram_with_labels(
+    slots: &[Slot],
+    strict: &[&Edge],
+    names: Option<&BTreeMap<Key, String>>,
+) -> Option<Value> {
     // The native architecture renderer has a fixed view inventory budget independent of rollout.
     if slots.len() > 9 || strict.len() > 12 {
         return None;
     }
-    let nodes: Vec<_> = slots.iter().map(|slot| json!({
-        "id":slot.key.diagram_id(), "label":format!("Wave {}", slot.wave), "technical":slot.key.to_string(),
-    })).collect();
+    let nodes: Vec<_> = slots
+        .iter()
+        .map(|slot| {
+            let technical = names
+                .and_then(|map| map.get(&slot.key))
+                .cloned()
+                .unwrap_or_else(|| slot.key.to_string());
+            json!({
+                "id": slot.key.diagram_id(),
+                "label": format!("Wave {}", slot.wave),
+                "technical": technical,
+            })
+        })
+        .collect();
     let edges: Vec<_> = strict
         .iter()
         .map(|edge| {
             json!({
-                "id":format!("edge-{}", edge.serial), "from":edge.provider.diagram_id(),
-                "to":edge.consumer.diagram_id(), "label":edge.mode, "relation":"dependency",
+                "id": format!("edge-{}", edge.serial),
+                "from": edge.provider.diagram_id(),
+                "to": edge.consumer.diagram_id(),
+                "label": edge.mode,
+                "relation": "dependency",
             })
         })
         .collect();
     let description = "Arrows show strict precedence between selected jobs. External providers have no startup slot; membership, advisory references and observations are reported separately.";
     Some(json!({
-        "format":"regen.diagram/1", "id":"rollout-review", "root":"startup",
-        "title":"Earliest startup waves", "description":description,
-        "views":[{"id":"startup", "title":"Selected jobs", "description":description,
-            "size":"fit", "layout":{"kind":"architecture", "direction":"right"},
-            "nodes":nodes, "edges":edges}]
+        "format": "regen.diagram/1", "id": "rollout-review", "root": "startup",
+        "title": "Earliest startup waves", "description": description,
+        "views": [{"id": "startup", "title": "Selected jobs", "description": description,
+            "size": "fit", "layout": {"kind": "architecture", "direction": "right"},
+            "nodes": nodes, "edges": edges}]
     }))
+}
+
+fn diagram(slots: &[Slot], strict: &[&Edge]) -> Option<Value> {
+    diagram_with_labels(slots, strict, None)
+}
+
+/// Extract a `critx.rollout-review/1` startup-wave, conflict, and formal rollout-availability
+/// review directly from a deployment manifest in any of the 10 supported formats.
+///
+/// # Errors
+/// Refuses unsupported formats, malformed/unpinned/secret-bearing manifests, unknown dependency
+/// targets, and strict dependency cycles (with human-readable service names in the cycle path).
+#[expect(
+    clippy::indexing_slicing,
+    reason = "J-FALSE-POSITIVE: service indices are assigned sequentially from the same service vector used to size the graph"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "J-INTERFACE: single-pass manifest rollout review binds keys, edges, availability, conflicts, and diagram coherently"
+)]
+pub fn review_manifest(
+    format: &str,
+    bytes: &[u8],
+    observations: Observations<'_>,
+) -> Result<Review> {
+    use crate::workload_spec::{self, DependencyCondition, SpecFormat};
+
+    let Some(spec_format) = SpecFormat::named(format) else {
+        return Err(Error::invalid(
+            "rollout_manifest_format",
+            "Select compose, k8s, pod, nixos, quadlet, ansible, terraform, puppet, chef, or salt for --rollout",
+        ));
+    };
+    let backend = match spec_format {
+        SpecFormat::Compose => Backend::Compose,
+        SpecFormat::K8s | SpecFormat::Pod => Backend::Kubernetes,
+        SpecFormat::Nixos => Backend::Nixos,
+        SpecFormat::Quadlet => Backend::Quadlet,
+        SpecFormat::Ansible => Backend::Ansible,
+        SpecFormat::Terraform => Backend::Terraform,
+        SpecFormat::Puppet => Backend::Puppet,
+        SpecFormat::Chef => Backend::Chef,
+        SpecFormat::Salt => Backend::Salt,
+    };
+
+    let spec = workload_spec::parse_spec(spec_format, bytes)?;
+    let mut service_keys: BTreeMap<String, (Key, usize)> = BTreeMap::new();
+    let mut key_to_name: BTreeMap<Key, String> = BTreeMap::new();
+    let mut key_dictionary: BTreeMap<String, String> = BTreeMap::new();
+    let mut selected_keys: Vec<Key> = Vec::with_capacity(spec.services.len());
+    for (idx, svc) in spec.services.iter().enumerate() {
+        let key = Key(backend, 0, 1, (idx + 1) as u64);
+        service_keys.insert(svc.id.clone(), (key, idx));
+        key_to_name.insert(key, svc.id.clone());
+        key_dictionary.insert(key.to_string(), svc.id.clone());
+        selected_keys.push(key);
+    }
+
+    let mut outgoing = vec![Vec::new(); selected_keys.len()];
+    let mut indegree = vec![0usize; selected_keys.len()];
+    let mut edges: Vec<Object<Edge>> = Vec::new();
+    let mut next_serial = 1u64;
+
+    for (consumer_idx, svc) in spec.services.iter().enumerate() {
+        let consumer_key = selected_keys[consumer_idx];
+        for dep in &svc.depends_on {
+            let Some(&(provider_key, provider_idx)) = service_keys.get(&dep.service) else {
+                return Err(Error::invalid(
+                    "rollout_provider_unknown",
+                    format!(
+                        "service {} depends on undeclared service {}",
+                        svc.id, dep.service
+                    ),
+                ));
+            };
+            let (mode, condition) = match dep.condition {
+                DependencyCondition::ServiceStarted => (Mode::Order, 1),
+                DependencyCondition::ServiceHealthy => (Mode::Ready, 2),
+                DependencyCondition::ServiceCompletedSuccessfully => (Mode::Resource, 3),
+            };
+            outgoing[provider_idx].push(consumer_idx);
+            indegree[consumer_idx] += 1;
+            edges.push(Object(Edge {
+                serial: next_serial,
+                provider: provider_key,
+                consumer: consumer_key,
+                mode,
+                condition,
+            }));
+            next_serial += 1;
+        }
+    }
+
+    // Compute earliest permissible startup waves; map any cycle to human-readable service names.
+    let waves = match earliest(&selected_keys, &outgoing, indegree) {
+        Ok(w) => w,
+        Err(mut err) => {
+            if err.code == "rollout_strict_cycle" {
+                let mut readable = err.message.clone();
+                for (key_str, svc_name) in &key_dictionary {
+                    readable = readable.replace(key_str, svc_name);
+                }
+                err.message = readable;
+            }
+            return Err(err);
+        }
+    };
+
+    let slots: Vec<Slot> = selected_keys
+        .iter()
+        .copied()
+        .zip(waves)
+        .map(|(key, wave)| Slot { key, wave })
+        .collect();
+    let selected_map: BTreeMap<Key, usize> = selected_keys
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(i, k)| (k, i))
+        .collect();
+    let mut strict = Vec::new();
+    let mut obligations = Vec::new();
+    for Object(edge) in &edges {
+        if edge.mode.strict() {
+            strict.push(edge);
+        }
+        if edge.mode.guarded() {
+            obligations.push(Obligation {
+                generation: 1,
+                edge,
+                boundary: slots[selected_map[&edge.consumer]].wave,
+            });
+        }
+    }
+    obligations.sort_unstable_by_key(|row| (row.boundary, row.edge.serial));
+
+    let checked = reconcile(&obligations, observations);
+    let port_conflicts = workload_spec::detect_port_conflicts(&spec);
+    let mount_conflicts = workload_spec::detect_mount_conflicts(&spec);
+    let availability = workload_spec::rollout_availability(&spec);
+    let has_conflicts = !port_conflicts.is_empty() || !mount_conflicts.is_empty();
+    let has_deadlock = availability.iter().any(|a| a.deadlocked);
+    let status = if has_conflicts || has_deadlock {
+        Status::Unsupported
+    } else {
+        checked.status
+    };
+    let mut diagnostics = serde_json::to_value(&checked.diagnostics).unwrap_or_else(|_| json!([]));
+    if let Some(arr) = diagnostics.as_array_mut() {
+        for _ in &port_conflicts {
+            arr.push(json!({"code": "rollout_port_conflict"}));
+        }
+        for _ in &mount_conflicts {
+            arr.push(json!({"code": "rollout_mount_conflict"}));
+        }
+        for entry in &availability {
+            if entry.deadlocked {
+                arr.push(json!({
+                    "code": "rollout_availability_deadlock",
+                    "service": entry.service
+                }));
+            }
+        }
+    }
+
+    let diagram = diagram_with_labels(&slots, &strict, Some(&key_to_name));
+    let diagram_omitted = diagram.is_none().then_some("graph_limits");
+    let condition_dictionary = json!({
+        "1": "service_started",
+        "2": "service_healthy",
+        "3": "service_completed_successfully",
+        "4": "required_key"
+    });
+
+    Ok(Review {
+        status,
+        report: json!({
+            "format": REPORT_FORMAT,
+            "generation": 1,
+            "source_format": spec_format.as_str(),
+            "status": status,
+            "applied": false,
+            "scope": "Offline only. Supplied rows are not authenticated; no deployment or activation was performed.",
+            "input": Binding::of(bytes),
+            "evidence": checked.binding,
+            "key_dictionary": key_dictionary,
+            "condition_dictionary": condition_dictionary,
+            "slots": slots,
+            "strict_dependencies": strict,
+            "membership": [],
+            "advisories": [],
+            "external_providers": [],
+            "obligations": obligations,
+            "outstanding": checked.outstanding,
+            "diagnostics": diagnostics,
+            "port_conflicts": port_conflicts,
+            "mount_conflicts": mount_conflicts,
+            "rollout_availability": availability,
+            "diagram": diagram,
+            "diagram_omitted": diagram_omitted,
+        }),
+    })
 }

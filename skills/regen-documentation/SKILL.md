@@ -13,17 +13,10 @@ Use `regen run` for a project. Use `regen preview` to edit a site or report and 
 | Operation | Command | Tool |
 | --- | --- | --- |
 | Capabilities | `regen capabilities` | `regen_capabilities` |
-| Init | `regen init --kind site --output DIR` | None: local files |
 | Build a project | `regen run --root DIR` | None: local files |
-| Render | `regen render --input DATA.json --template PAGE.html --output DIR` | None: local files |
-| Site | `regen site --config SITE.json --output DIR` | None: local files |
-| Prepare a private catalog | `regen editor-session --root DIR --report-root public --report regen-site.json --config site.json --json` | None: local files |
-| Inspect a fixed guide | `regen inspect --root DIR --inventory FILE --layout regen-guide --session ID` | None: local service |
-| Draw a graph | `regen graph --input FILE --output DIR` | None: local files |
-| Watch | `regen watch --input DATA.json --template PAGE.html --output DIR` | None: local files |
 | Preview | `regen preview --root DIR` | None: local service |
-| Develop a Markdown guide | `regen docs-dev --source-root DIR --output NEW_DIR --session ID` | None: local service |
-| Documentation | `regen documentation SOURCE_ROOT PREPARED_INPUT_ROOT NEW_ASSEMBLY_STAGE` | None: local files |
+
+See [additional commands and tools](references/interfaces.md).
 
 Use the tool when the session offers it and either the server has a root or the bytes are small enough to supply exactly: at most 8 KiB of text a model retypes. Otherwise run the command by the path the workspace selects. Both return the same record. A file that will be bound as evidence is written by a command, never retyped by a model. Expect the command when the output exceeds 64 KiB or the record exceeds `max_result_bytes`.
 
@@ -40,7 +33,7 @@ Use trusted templates and explicit resources. Choose a dedicated output disjoint
 
 ## Open a source from the browser
 
-Follow [source navigation](references/inspection.md) for a trusted local project. Install ReGen Source Navigation in VSCodium and ReGen Dev Inspector in Firefox or Chromium. A static site needs `--evidence complete` and `editor-session` with the original build bindings. A live guide needs `docs-dev --evidence complete` and a current `editor_session`. Ordinary `preview` does not pair. Have the user authorize the exact paths and origin. Ctrl+click selects content; Alt+click selects the template.
+Follow [source navigation](references/inspection.md) for a trusted local project. Install ReGen Source Navigation in VSCodium and ReGen Dev Inspector in Firefox or Chromium; a static site needs `--evidence complete` and `editor-session` with the original build bindings, while a live guide needs `docs-dev --evidence complete` and a current `editor_session`. Ordinary `preview` does not pair. Have the user authorize the exact paths and origin: Ctrl+click selects content and Alt+click selects the template.
 
 ## Report
 

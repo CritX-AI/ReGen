@@ -57,26 +57,47 @@ fn discovery_requires_every_reader_and_a_non_direct_pair() -> Test {
     for (from, to, via) in [
         ("yaml", "jsonl", vec!["json"]),
         ("jsonl", "yaml", vec!["json"]),
-        ("yaml", "csv", vec!["json", "jsonl"]),
+        ("yaml", "csv", vec!["json"]),
+        ("csv", "yaml", vec!["json"]),
         ("yaml", "sysml", vec!["json"]),
         ("sysml-json", "yaml", vec!["json"]),
         ("yaml", "xhtml", vec!["json", "xml"]),
         ("html", "xml", vec!["xhtml"]),
+        ("rst", "yaml", vec!["json"]),
+        ("toml", "rst", vec!["json"]),
+        ("rst", "xhtml", vec!["html"]),
+        ("xml", "rst", vec!["xhtml", "html"]),
+        ("needs-json", "reqif", vec!["rst-needs"]),
         ("xhtml", "commonmark", vec!["html"]),
         ("xml", "commonmark", vec!["xhtml", "html"]),
         ("commonmark", "toml", vec!["html", "xhtml", "xml", "json"]),
         ("yaml", "commonmark", vec!["json", "xml", "xhtml", "html"]),
+        ("asciidoc", "toml", vec!["html", "xhtml", "xml", "json"]),
+        ("yaml", "asciidoc", vec!["json", "xml", "xhtml", "html"]),
+        ("yaml-frontmatter", "toml", vec!["json"]),
+        ("toml-frontmatter", "yaml", vec!["json"]),
         ("needs-json", "yaml", vec!["rst-needs", "json"]),
         ("sql-sqlite", "yaml", vec!["json"]),
+        ("csv", "xhtml", vec!["html"]),
+        ("csv", "xml", vec!["html", "xhtml"]),
+        ("jsonl", "html", vec!["csv"]),
+        ("jsonl", "xml", vec!["csv", "html", "xhtml"]),
+        ("k8s", "csv", vec!["compose"]),
+        ("csv", "k8s", vec!["compose"]),
+        ("k8s", "inventory", vec!["compose"]),
+        ("compose", "packet", vec!["inventory"]),
+        ("sysml", "csv", vec!["rst-needs"]),
+        ("csv", "sysml", vec!["rst-needs"]),
+        ("plan", "sysml", vec!["rst-needs"]),
     ] {
         assert_eq!(
             chains.contains(&json!({"from":from,"to":to,"via":via})),
-            present(from) && present(to) && via.into_iter().all(present)
+            present(from) && present(to) && via.into_iter().all(present),
+            "{from} -> {to}"
         );
     }
     for (from, to) in [
         ("jsonl", "toml"),
-        ("csv", "sysml"),
         ("xml", "sysml"),
         ("html", "reqif"),
         ("commonmark", "jsonl"),
@@ -543,7 +564,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         "convert",
         &[
             "--from",
-            "jsonl",
+            "sql-pg",
             "--via",
             "auto",
             "--to",
@@ -560,7 +581,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
     assert_eq!(
         malformed.status.code(),
         Some(3),
-        "do not substitute the named requirements-table adapter"
+        "do not substitute an unapproved SQL-to-requirements chain"
     );
     dir.write("in", b"- count: 7\n");
     let refused = dir.run(
@@ -655,7 +676,38 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         "sku\n005\n"
     );
     convert("csv", "yaml", "sku\n005\n", &[], "005")?;
-    convert("json", "csv", r#"[{"sku":"005"}]"#, &[], "005")?;
+    // Direct json <-> csv conversion (no --via auto chain needed).
+    dir.write("direct-json.json", br#"[{"sku":"005"}]"#);
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "json",
+            "--to",
+            "csv",
+            "--input",
+            "direct-json.json",
+            "--output",
+            "direct-csv-out",
+            "--evidence",
+            "none",
+            "--json",
+        ],
+    ));
+    assert_eq!(
+        std::fs::read_to_string(dir.0.join("direct-csv-out/result.csv"))?,
+        "sku\n005\n"
+    );
+    for (fm, sample) in [
+        ("yaml-frontmatter", "---\ntitle: \"Clock\"\n---\n# Clock\n"),
+        ("toml-frontmatter", "+++\ntitle = \"Clock\"\n+++\n# Clock\n"),
+    ] {
+        for pivot in ["yaml", "toml"] {
+            let projected = convert(fm, pivot, sample, &[], "Clock")?;
+            let back = convert(pivot, fm, &projected, &[], "Clock")?;
+            assert!(back.contains("# Clock"), "{fm} <-> {pivot}: {back}");
+        }
+    }
     for sql in ["sql-pg", "sql-sqlite"] {
         let typed = convert(
             sql,
@@ -721,9 +773,14 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
     #[cfg(feature = "html-convert")]
     for (from, sample) in [
         ("commonmark", "# Clock\n\nRead *time*.\n"),
+        ("rst", "Clock\n=====\n\nRead *time*.\n"),
+        ("asciidoc", "= Clock\n\nRead __time__.\n"),
         ("html", "<h1>Clock</h1><p>Read <em>time</em>.</p>"),
     ] {
         for to in ["xhtml", "xml", "json", "yaml", "toml"] {
+            if from == "rst" && !matches!(to, "xml" | "xhtml") {
+                continue;
+            }
             if from == "html" && to == "xhtml" {
                 continue; // direct pair
             }
@@ -731,6 +788,13 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
             let back = convert(to, from, &product, &[], "Clock")?;
             if from == "html" {
                 assert!(back.contains("<em>time</em>"), "{back}");
+            } else if from == "rst" {
+                assert!(
+                    back.contains("Clock\n=====") && back.contains("*time*"),
+                    "{back}"
+                );
+            } else if from == "asciidoc" {
+                assert!(back.contains("= Clock") && back.contains("time"), "{back}");
             } else {
                 assert!(back.contains("# Clock") && back.contains("time"), "{back}");
             }
@@ -746,7 +810,976 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         let result = convert("needs-json", target, exchange, mapped, "TIME17")?;
         convert(target, "needs-json", &result, mapped, "TIME17")?;
     }
+    let mut mapping: Value =
+        serde_json::from_slice(&std::fs::read(fixtures.join("mapping.json"))?)?;
+    dir.write("missing-id", exchange.as_bytes());
+    let refused = dir.run(
+        "convert",
+        &[
+            &[
+                "--from",
+                "needs-json",
+                "--via",
+                "auto",
+                "--to",
+                "reqif",
+                "--input",
+                "missing-id",
+                "--output",
+                "no-spec",
+                "--evidence",
+                "none",
+                "--json",
+            ][..],
+            mapped,
+        ]
+        .concat(),
+    );
+    assert!(!refused.status.success() && !dir.0.join("no-spec").exists());
+    let error: Value = serde_json::from_slice(&refused.stdout)?;
+    assert_eq!(error.pointer("/where/step"), Some(&json!(2)));
+    mapping["reqif"]["specification_id"] = json!("ClockSpec");
+    dir.write("mapping.json", &serde_json::to_vec(&mapping)?);
+    let reqif = convert("needs-json", "reqif", exchange, mapped, "TIME17")?;
+    assert!(reqif.contains("ClockSpec"));
+    let present = |name: &str| {
+        caps.get("formats")
+            .and_then(Value::as_array)
+            .is_some_and(|fs| {
+                fs.iter().any(|f| {
+                    f.get("name") == Some(&json!(name)) && f.get("read") == Some(&json!(true))
+                })
+            })
+    };
+    let chain_offered = |from: &str, to: &str| {
+        paths
+            .iter()
+            .any(|p| p.get("from") == Some(&json!(from)) && p.get("to") == Some(&json!(to)))
+    };
+
+    // Records (csv, jsonl) <-> Markup (asciidoc, rst, html, xhtml, xml)
+    let csv_sample = "sku,label\n005,Clock\n";
+    let jsonl_sample = "{\"sku\":\"005\",\"label\":\"Clock\"}\n";
+    for markup in ["asciidoc", "rst", "xhtml", "xml"] {
+        if chain_offered("csv", markup) {
+            let m = convert("csv", markup, csv_sample, &[], "Clock")?;
+            let restored = convert(markup, "csv", &m, &[], "Clock")?;
+            assert_eq!(restored, csv_sample, "csv <-> {markup}");
+        }
+    }
+    for markup in ["html", "asciidoc", "rst", "xhtml", "xml"] {
+        if chain_offered("jsonl", markup) {
+            let m = convert("jsonl", markup, jsonl_sample, &[], "Clock")?;
+            let restored = convert(markup, "jsonl", &m, &[], "Clock")?;
+            assert_eq!(restored, jsonl_sample, "jsonl <-> {markup}");
+        }
+    }
+
+    // Requirements <-> Records (csv, jsonl)
+    if chain_offered("rst-needs", "jsonl") {
+        let rst_sample = ".. req:: Timer\n   :id: TIME17\n   :status: approved\n\n   Read the clock.\n";
+        let jl = convert("rst-needs", "jsonl", rst_sample, &[], "TIME17")?;
+        let back = convert("jsonl", "rst-needs", &jl, &[], "TIME17")?;
+        assert_eq!(back, rst_sample);
+    }
+    let lock_reqif = std::fs::read_to_string(fixtures.join("lock.reqif"))?;
+    dir.write(
+        "orig-mapping.json",
+        &std::fs::read(fixtures.join("mapping.json"))?,
+    );
+    dir.write(
+        "loss-reduce.json",
+        br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"reduce","computed":"refuse"}"#,
+    );
+    let reqif_out_flags: &[&str] = &[
+        "--needs-config",
+        "ubproject.toml",
+        "--mapping",
+        "orig-mapping.json",
+        "--loss",
+        "loss-reduce.json",
+    ];
+    let req_sources: [(&str, &str, &[&str]); 4] = [
+        ("reqif", &lock_reqif, reqif_out_flags),
+        ("needs-json", exchange, &[]),
+        (
+            "sysml",
+            "package <T> Clock { requirement <TIME17> Timer; }",
+            &["--mapping", "orig-mapping.json"],
+        ),
+        (
+            "sysml-json",
+            api,
+            &["--mapping", "orig-mapping.json", "--loss", "loss-reduce.json"],
+        ),
+    ];
+    for (req_fmt, req_sample, out_flags) in req_sources {
+        let marker = if req_fmt == "reqif" {
+            "LOCK-R01"
+        } else {
+            "TIME17"
+        };
+        let in_flags: &[&str] = if req_fmt == "reqif" {
+            mapped
+        } else if matches!(req_fmt, "sysml" | "sysml-json") {
+            &["--mapping", "orig-mapping.json"]
+        } else {
+            &[]
+        };
+        let row_csv = "id,kind,title,status,links,statement\nTIME17,req,Timer,approved,,Read the clock.\n";
+        let row_jsonl = "{\"id\":\"TIME17\",\"kind\":\"req\",\"title\":\"Timer\",\"status\":\"approved\",\"links\":\"\",\"statement\":\"Read the clock.\"}\n";
+        if chain_offered(req_fmt, "csv") {
+            convert(req_fmt, "csv", req_sample, out_flags, marker)?;
+            convert("csv", req_fmt, row_csv, in_flags, "TIME17")?;
+        }
+        if chain_offered(req_fmt, "jsonl") {
+            convert(req_fmt, "jsonl", req_sample, out_flags, marker)?;
+            convert("jsonl", req_fmt, row_jsonl, in_flags, "TIME17")?;
+        }
+    }
+
+    // Deployment <-> Records (csv, jsonl), Markup (html, xhtml, xml), and CritX Foundation
+    if present("compose") {
+        let single_compose = "services:\n  api:\n    image: registry.example.org/critx/runner@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    ports:\n      - \"8080:8080\"\n    read_only: true\n";
+        dir.write("single.compose.yaml", single_compose.as_bytes());
+        let other_workloads = [
+            "quadlet",
+            "k8s",
+            "pod",
+            "nixos",
+            "ansible",
+            "terraform",
+            "puppet",
+            "chef",
+            "salt",
+        ];
+        for wl in other_workloads {
+            let dest = format!("sample-{wl}");
+            let receipt = success(dir.run(
+                "convert",
+                &[
+                    "--from",
+                    "compose",
+                    "--to",
+                    wl,
+                    "--input",
+                    "single.compose.yaml",
+                    "--output",
+                    &dest,
+                    "--destination",
+                    "sample",
+                    "--evidence",
+                    "none",
+                    "--json",
+                ],
+            ));
+            let _ = receipt;
+            let wl_sample = std::fs::read_to_string(dir.0.join(format!("{dest}/sample")))?;
+            for rec in ["csv", "jsonl"] {
+                if chain_offered(wl, rec) {
+                    let rows = convert(wl, rec, &wl_sample, &[], "api")?;
+                    convert(rec, wl, &rows, &[], "api")?;
+                }
+            }
+            for markup in ["html", "xhtml", "xml"] {
+                if chain_offered(wl, markup) {
+                    let table = convert(wl, markup, &wl_sample, &[], "api")?;
+                    convert(markup, wl, &table, &[], "api")?;
+                }
+            }
+            for fnd in ["inventory", "packet", "record"] {
+                if chain_offered(wl, fnd) {
+                    convert(wl, fnd, &wl_sample, &[], "compose.yaml")?;
+                }
+            }
+        }
+        for markup in ["html", "xhtml", "xml"] {
+            if chain_offered("compose", markup) {
+                let table = convert("compose", markup, single_compose, &[], "api")?;
+                let restored = convert(markup, "compose", &table, &[], "api")?;
+                assert!(restored.contains("8080:8080"), "{restored}");
+            }
+        }
+        for fnd in ["packet", "record"] {
+            if chain_offered("compose", fnd) {
+                convert("compose", fnd, single_compose, &[], "compose.yaml")?;
+            }
+        }
+    }
+
+    #[cfg(feature = "foundation")]
+    {
+        let records = include_str!("../../../regen-formats/tests/fixtures/foundation.jsonl");
+        let fixture = |name: &str| {
+            records
+                .lines()
+                .find(|line| {
+                    serde_json::from_str::<Value>(line)
+                        .is_ok_and(|v| v.get("format").is_some_and(|id| id == name))
+                })
+                .ok_or("missing Foundation fixture")
+        };
+        let inventory = fixture("critx.inventory/1")?;
+        let packet = fixture("critx-wire.packet/1")?;
+        let add = fixture("critx.add-bundle/1")?;
+        for format in ["csv", "jsonl"] {
+            let rows = convert("record", format, inventory, &[], "src/a")?;
+            let back = convert(format, "record", &rows, &[], "critx.inventory/1")?;
+            assert_eq!(back.trim_end(), inventory);
+            let projected = convert("packet", format, packet, &[], "doc/readme")?;
+            convert(format, "packet", &projected, &[], "doc/readme")?;
+            convert("add-bundle", format, add, &[], "graph")?;
+        }
+        for markup in ["html", "asciidoc", "rst", "xhtml", "xml"] {
+            if chain_offered("inventory", markup) {
+                let table = convert("inventory", markup, inventory, &[], "src/a")?;
+                let restored = convert(markup, "inventory", &table, &[], "src/a")?;
+                assert_eq!(restored.trim_end(), inventory);
+            }
+            if chain_offered("packet", markup) {
+                let table = convert("packet", markup, packet, &[], "doc/readme")?;
+                convert(markup, "packet", &table, &[], "doc/readme")?;
+            }
+            if chain_offered("record", markup) {
+                let table = convert("record", markup, inventory, &[], "src/a")?;
+                let restored = convert(markup, "record", &table, &[], "critx.inventory/1")?;
+                assert_eq!(restored.trim_end(), inventory);
+            }
+            if chain_offered("add-bundle", markup) {
+                convert("add-bundle", markup, add, &[], "graph")?;
+            }
+        }
+        // Plan with criteria -> requirements and records
+        let mut plan_val: Value = serde_json::from_str(fixture("critx.plan/1")?)?;
+        plan_val["scope"]["outputs"] = json!(["out/report.json"]);
+        plan_val["criteria"] = json!([{
+            "id": "REQ-REL-1",
+            "subject": "out/report.json",
+            "basis": "evidence",
+            "claim": "Pinned release inventory binds every generated artifact digest",
+            "condition": "All inventory entries match installed SHA-256 digests",
+            "checks": []
+        }]);
+        let plan_with_criteria = serde_json::to_string(&plan_val)?;
+        for target in ["reqif", "needs-json", "sysml", "sysml-json", "csv", "jsonl"] {
+            if chain_offered("plan", target) {
+                let flags: &[&str] = if matches!(target, "reqif" | "sysml" | "sysml-json") {
+                    &["--mapping", "orig-mapping.json"]
+                } else {
+                    &[]
+                };
+                convert("plan", target, &plan_with_criteria, flags, "REQ-REL-1")?;
+            }
+        }
+    }
     assert_eq!(exercised.len(), paths.len(), "duplicate route");
     assert_eq!(exercised, paths.iter().map(Value::to_string).collect());
+
+    // Also verify typed SQL <-> TOML round-trip, AsciiDoc <-> CommonMark/HTML round-trip,
+    // and explicit multi-hop --via deployment & requirements chaining!
+    dir.write(
+        "typed.sql",
+        b"CREATE TABLE meters (id integer PRIMARY KEY, label varchar(32), reading numeric);\nINSERT INTO meters VALUES (1, 'alpha', 42.5);\n",
+    );
+    success(dir.run(
+        "roundtrip",
+        &[
+            "--from",
+            "sql-pg",
+            "--via",
+            "toml",
+            "--input",
+            "typed.sql",
+            "--output",
+            "rt-sql-toml",
+            "--evidence",
+            "none",
+            "--json",
+        ],
+    ));
+    dir.write(
+        "doc.adoc",
+        b"= Architecture\n\nVerify **deterministic** `sha256`.\n",
+    );
+    success(dir.run(
+        "roundtrip",
+        &[
+            "--from",
+            "asciidoc",
+            "--via",
+            "commonmark",
+            "--input",
+            "doc.adoc",
+            "--output",
+            "rt-adoc-md",
+            "--evidence",
+            "none",
+            "--json",
+        ],
+    ));
+    #[cfg(feature = "workload")]
+    {
+        dir.write(
+            "app.compose.yaml",
+            b"services:\n  api:\n    image: registry.example.org/critx/runner@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    ports:\n      - \"8080:8080\"\n    read_only: true\n",
+        );
+        let direct_tf = success(dir.run(
+            "convert",
+            &[
+                "--from",
+                "compose",
+                "--to",
+                "terraform",
+                "--input",
+                "app.compose.yaml",
+                "--output",
+                "out-tf",
+                "--evidence",
+                "none",
+                "--json",
+            ],
+        ));
+        assert_eq!(
+            direct_tf.pointer("/destinations/0/relative_path"),
+            Some(&json!("result.tf"))
+        );
+        let chained_nix = success(dir.run(
+            "convert",
+            &[
+                "--from",
+                "compose",
+                "--via",
+                "k8s",
+                "--to",
+                "nixos",
+                "--input",
+                "app.compose.yaml",
+                "--output",
+                "out-nix",
+                "--evidence",
+                "none",
+                "--json",
+            ],
+        ));
+        assert_eq!(chained_nix.pointer("/chain/via"), Some(&json!(["k8s"])));
+        assert_eq!(
+            chained_nix.pointer("/destinations/0/relative_path"),
+            Some(&json!("result.nixos.json"))
+        );
+        success(dir.run(
+            "roundtrip",
+            &[
+                "--from",
+                "compose",
+                "--via",
+                "terraform",
+                "--input",
+                "app.compose.yaml",
+                "--output",
+                "rt-compose-tf",
+                "--evidence",
+                "none",
+                "--json",
+            ],
+        ));
+    }
+    // Explicit ReqIF --via json --to TOML requirements-view chain (complementing direct reqif-to-needs-config).
+    dir.write("lock.reqif", reqif.as_bytes());
+    let reqif_toml_view = success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "reqif",
+            "--via",
+            "json",
+            "--to",
+            "toml",
+            "--input",
+            "lock.reqif",
+            "--output",
+            "out-reqif-toml",
+            "--evidence",
+            "none",
+            "--json",
+        ],
+    ));
+    assert_eq!(
+        reqif_toml_view.pointer("/chain/via"),
+        Some(&json!(["json"]))
+    );
+    Ok(())
+}
+
+/// Each authored source has the same pinned image, arguments and environment.
+/// Kubernetes also specifies Always, which must survive its Compose projection.
+#[cfg(feature = "workload")]
+#[test]
+fn all_ten_deployment_sources_convert_and_roundtrip_against_authored_products() -> Test {
+    let dir = Directory::new();
+    let fixtures =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/deployment");
+    for (from, source) in [
+        ("compose", "source.compose.yaml"),
+        ("k8s", "source.k8s.yaml"),
+        ("pod", "source.pod.json"),
+        ("nixos", "source.nixos.json"),
+        ("quadlet", "source.container.review"),
+        ("ansible", "source.ansible.yaml"),
+        ("terraform", "source.tf"),
+        ("puppet", "source.pp"),
+        ("chef", "source.rb"),
+        ("salt", "source.sls"),
+    ] {
+        dir.write(source, &std::fs::read(fixtures.join(source))?);
+        let (via, product, expected) = if from == "compose" {
+            ("terraform", "result.tf", "source.tf")
+        } else {
+            ("compose", "result.compose.yaml", "source.compose.yaml")
+        };
+        let mut bytes = std::fs::read(fixtures.join(expected))?;
+        if from == "k8s" {
+            bytes.extend_from_slice(b"    restart: \"always\"\n");
+        }
+        let direct = success(dir.run(
+            "convert",
+            &[
+                "--from",
+                from,
+                "--to",
+                via,
+                "--input",
+                source,
+                "--output",
+                "converted",
+                "--evidence",
+                "none",
+                "--json",
+            ],
+        ));
+        assert_eq!(
+            direct.pointer("/destinations/0/relative_path"),
+            Some(&json!(product)),
+            "{from}"
+        );
+        assert_eq!(
+            std::fs::read(dir.0.join("converted").join(product))?,
+            bytes,
+            "{from}"
+        );
+        let trip = success(dir.run(
+            "roundtrip",
+            &[
+                "--from",
+                from,
+                "--via",
+                via,
+                "--input",
+                source,
+                "--output",
+                "trip",
+                "--evidence",
+                "none",
+                "--json",
+            ],
+        ));
+        assert_eq!(
+            trip.pointer("/relation/selected"),
+            Some(&json!("workload-values")),
+            "{from}"
+        );
+        assert_eq!(
+            trip.pointer("/relation/verdict"),
+            Some(&json!("pass")),
+            "{from}"
+        );
+        let forward = trip
+            .pointer("/forward_output/id")
+            .and_then(Value::as_str)
+            .ok_or("missing forward product")?;
+        assert_eq!(
+            std::fs::read(dir.0.join("trip").join(forward))?,
+            bytes,
+            "{from}"
+        );
+        let back = trip
+            .pointer("/reconstructed_output/id")
+            .and_then(Value::as_str)
+            .ok_or("missing reconstruction")?;
+        let reconstructed = std::fs::read_to_string(dir.0.join("trip").join(back))?;
+        for field in [
+            "reviewer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "--mode=offline",
+            "--limit=2",
+            "PUBLIC_REGION",
+            "eu-test",
+        ] {
+            assert!(
+                reconstructed.contains(field),
+                "{from} reconstruction lost {field}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "rst", feature = "markdown"))]
+#[test]
+fn rst_markup_roundtrips() -> Test {
+    let dir = Directory::new();
+    let rst = "Mühle\n=====\n\nRead *time* and **power** with ``probe`` at `site <doc/guide>`_.\n\n.. image:: plant.png\n   :alt: Mühle\n\n- First\n\n  1. Nested\n  2. Child\n- Next\n\nQuote follows.\n\n   Quoted text.\n\n.. code-block:: rust\n\n   let x = 1;\n\n.. note:: Detail.\n\n----\n\nDone.\n";
+    for (peer, marker) in [
+        ("commonmark", "[site](<doc/guide>)"),
+        ("asciidoc", "link:doc/guide[site]"),
+        #[cfg(feature = "html-convert")]
+        ("html", "<a href=\"doc/guide\">site</a>"),
+    ] {
+        dir.write("manual", rst.as_bytes());
+        let trip = success(dir.run(
+            "roundtrip",
+            &[
+                "--from",
+                "rst",
+                "--via",
+                peer,
+                "--input",
+                "manual",
+                "--output",
+                "trip",
+                "--evidence",
+                "none",
+                "--json",
+            ],
+        ));
+        assert_eq!(trip["relation"]["verdict"], "pass", "{peer}");
+        let product = std::fs::read_to_string(
+            dir.0
+                .join("trip")
+                .join(trip["forward_output"]["id"].as_str().ok_or("product")?),
+        )?;
+        for word in [
+            marker,
+            "Mühle",
+            "Nested",
+            "plant.png",
+            "probe",
+            "power",
+            "Detail",
+        ] {
+            assert!(product.contains(word), "{word} in {product}");
+        }
+        dir.write("projected", product.as_bytes());
+        let inverse = success(dir.run(
+            "roundtrip",
+            &[
+                "--from",
+                peer,
+                "--via",
+                "rst",
+                "--input",
+                "projected",
+                "--output",
+                "back",
+                "--evidence",
+                "none",
+                "--json",
+            ],
+        ));
+        assert_eq!(inverse["relation"]["verdict"], "pass", "{peer}");
+        for (from, to, input, text) in [
+            ("rst", peer, "manual", rst),
+            (peer, "rst", "projected", product.as_str()),
+        ] {
+            let args = ["--from", from, "--to", to, "--input", input];
+            let trace = success(dir.run("trace", &args));
+            let list = trace["layers"][0]["elements"]
+                .as_array()
+                .ok_or("missing source elements")?;
+            let slices = list
+                .iter()
+                .filter_map(|e| {
+                    let s = &e["span"];
+                    text.get(s["start"].as_u64()? as usize..s["end"].as_u64()? as usize)
+                })
+                .collect::<Vec<_>>();
+            assert!(slices.contains(&"Mühle"), "{from} {to} {slices:?}");
+            assert!(
+                trace["steps"][0]["links"]
+                    .as_array()
+                    .is_some_and(|links| links.len() > 25)
+            );
+            success(
+                dir.run(
+                    "measure",
+                    &[
+                        &args[..],
+                        &["--output", "measurement", "--inverse", "--trace", "--json"],
+                    ]
+                    .concat(),
+                ),
+            );
+            let saved: Value = serde_json::from_slice(&std::fs::read(
+                dir.0.join("measurement/regen-trace.json"),
+            )?)?;
+            assert_eq!(saved["steps"].as_array().ok_or("no inverse")?.len(), 2);
+            #[cfg(feature = "evidence-zip")]
+            success(
+                dir.run(
+                    "convert",
+                    &[
+                        &args[..],
+                        &["--output", "complete", "--evidence", "complete", "--json"],
+                    ]
+                    .concat(),
+                ),
+            );
+        }
+    }
+    dir.write("manual", b"Clock\n=====\n\nFirst *tick*.\n");
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "rst",
+            "--via",
+            "commonmark",
+            "--to",
+            "asciidoc",
+            "--input",
+            "manual",
+            "--output",
+            "via",
+            "--evidence",
+            "none",
+            "--json",
+        ],
+    ));
+    assert!(std::fs::read_to_string(dir.0.join("via/result.adoc"))?.contains("__tick__"));
+    Ok(())
+}
+
+#[cfg(all(feature = "rst", feature = "markdown"))]
+#[test]
+fn rst_tables_and_refusals() -> Test {
+    let dir = Directory::new();
+    for text in [
+        "=====  =====\nName   Unit\n=====  =====\nInlet  kPa\n=====  =====\n",
+        "| Name | Unit |\n| --- | --- |\n| Inlet | kPa |\n",
+    ] {
+        dir.write("in", text.as_bytes());
+        for peer in [
+            "asciidoc",
+            #[cfg(feature = "html-convert")]
+            "html",
+        ] {
+            let result = success(dir.run(
+                "roundtrip",
+                &[
+                    "--from", "rst", "--via", peer, "--input", "in", "--output", "out", "--json",
+                ],
+            ));
+            assert_eq!(result["relation"]["verdict"], "pass");
+        }
+    }
+    for (from, to, input) in [
+        ("rst", "commonmark", ".. req:: Hidden\n   :id: R1"),
+        ("rst", "asciidoc", ".. include:: private.rst"),
+        ("rst", "commonmark", "| a | b |\n| c | d |"),
+        ("rst", "asciidoc", ".. [1] note"),
+        ("rst", "commonmark", "Read :ref:`clock`"),
+        ("rst", "commonmark", ".. raw:: html\n\n   <div>text</div>"),
+        ("rst", "commonmark", "- parent\n - bad indent"),
+        ("rst", "commonmark", "A |substitution|."),
+        ("commonmark", "rst", ".. include:: private.rst"),
+        ("commonmark", "rst", "<div>hidden</div>"),
+        ("commonmark", "rst", "[text](path \"lost title\")"),
+        ("asciidoc", "rst", "link:doc[title,role=external]"),
+        #[cfg(feature = "html-convert")]
+        ("html", "rst", "<p id=\"keep\">body</p>"),
+        #[cfg(feature = "html-convert")]
+        (
+            "html",
+            "rst",
+            "<table><thead><tr><th>A</th><th>B</th></tr><tr><th>C</th><th>D</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>",
+        ),
+        #[cfg(feature = "html-convert")]
+        (
+            "html",
+            "rst",
+            "<table><tbody><tr><th>Heading</th><td>A</td></tr></tbody></table>",
+        ),
+    ] {
+        dir.write("in", input.as_bytes());
+        let output = dir.run(
+            "convert",
+            &[
+                "--from", from, "--to", to, "--input", "in", "--output", "refused", "--json",
+            ],
+        );
+        let report: Value = serde_json::from_slice(&output.stdout)?;
+        assert!(
+            !output.status.success() && !dir.0.join("refused").exists(),
+            "{input} {report}"
+        );
+        let code = report
+            .pointer("/provider_diagnostics/0/diagnostics/0/code")
+            .and_then(Value::as_str)
+            .ok_or("no refusal code")?;
+        let mode = format!("{from}-to-{to}-checked");
+        let table = regen_formats::rules::all()
+            .iter()
+            .find(|t| t.id == mode)
+            .ok_or("table")?;
+        assert!(table.refusal(code).is_some(), "{from} {input} {code}");
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "rst", feature = "markdown"))]
+#[test]
+fn independently_authored_markup_keeps_block_values_via_rst() -> Test {
+    let dir = Directory::new();
+    for (from, input, word) in [
+        ("commonmark", "- first\n  - sub\n- second\n", "sub"),
+        ("commonmark", "1. one\n2. two\n", "two"),
+        ("commonmark", "First line\nother line\n", "other line"),
+        (
+            "asciidoc",
+            "= Head\n\nNOTE: Check __limits__.\n",
+            "*limits*",
+        ),
+        #[cfg(feature = "html-convert")]
+        (
+            "html",
+            "<h1>Mühle</h1><p><strong>Read</strong> now.</p>",
+            "**Read**",
+        ),
+        #[cfg(feature = "html-convert")]
+        (
+            "html",
+            "<img src=\"valve.svg\" alt=\"Valve\">",
+            ".. image:: valve.svg",
+        ),
+        #[cfg(feature = "html-convert")]
+        ("html", "<ol><li>one</li><li>two</li></ol>", "two"),
+    ] {
+        dir.write("peer", input.as_bytes());
+        let rt = success(dir.run(
+            "roundtrip",
+            &[
+                "--from", from, "--via", "rst", "--input", "peer", "--output", "trip", "--json",
+            ],
+        ));
+        assert_eq!(rt["relation"]["verdict"], "pass", "{input}");
+        let bytes = std::fs::read_to_string(dir.0.join("trip/forward.rst"))?;
+        assert!(bytes.contains(word), "{bytes}");
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "csv", feature = "html-convert"))]
+#[test]
+fn cross_group_csv_html_and_chains_round_trip() -> Test {
+    let dir = Directory::new();
+    let csv_in = "service,port,note\napi,8443,\"TLS & <strict>\"\nstore,5432,primary\n";
+    dir.write("table.csv", csv_in.as_bytes());
+    let rt = success(dir.run(
+        "roundtrip",
+        &[
+            "--from",
+            "csv",
+            "--via",
+            "html",
+            "--input",
+            "table.csv",
+            "--output",
+            "rt-csv-html",
+            "--json",
+        ],
+    ));
+    assert_eq!(rt["relation"]["verdict"], "pass", "{rt}");
+    let html_bytes = std::fs::read_to_string(dir.0.join("rt-csv-html/forward.html"))?;
+    assert!(
+        html_bytes.starts_with("<table><thead><tr><th>service</th>")
+            && html_bytes.contains("TLS &amp; &lt;strict&gt;")
+    );
+
+    // Refusal checks on invalid HTML table inputs
+    for (bad_html, expected_code) in [
+        ("<p>not a table</p>", "html_table_fragment"),
+        (
+            "<table><thead><tr><th colspan=\"2\">a</th></tr></thead></table>",
+            "html_table_attribute",
+        ),
+        (
+            "<table><tbody><tr><td>1</td></tr></tbody></table>",
+            "html_table_section",
+        ),
+        (
+            "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>",
+            "html_table_width",
+        ),
+        (
+            "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td><em>1</em></td></tr></tbody></table>",
+            "html_table_cell",
+        ),
+    ] {
+        dir.write("bad.html", bad_html.as_bytes());
+        let out = dir.run(
+            "convert",
+            &[
+                "--from",
+                "html",
+                "--to",
+                "csv",
+                "--input",
+                "bad.html",
+                "--output",
+                "bad-out",
+                "--json",
+            ],
+        );
+        let doc: Value = serde_json::from_slice(&out.stdout)?;
+        assert!(!out.status.success(), "{bad_html}: {doc}");
+        assert_eq!(
+            doc.pointer("/provider_diagnostics/0/diagnostics/0/code"),
+            Some(&json!(expected_code)),
+            "{bad_html}: {doc}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(all(
+    feature = "rst",
+    feature = "csv",
+    feature = "workload",
+    feature = "foundation"
+))]
+#[test]
+fn cross_group_requirements_records_and_plan_chains_round_trip() -> Test {
+    let dir = Directory::new();
+
+    // 1. rst-needs <-> csv lossless roundtrip + measure
+    let rst_in = ".. req:: Verify digest\n   :id: REQ-REL-1\n   :links: REQ-REL-2\n   :status: approved\n\n   Every release artifact shall carry a verified SHA-256 digest.\n";
+    dir.write("reqs.rst", rst_in.as_bytes());
+    let rt_req = success(dir.run(
+        "roundtrip",
+        &[
+            "--from",
+            "rst-needs",
+            "--via",
+            "csv",
+            "--input",
+            "reqs.rst",
+            "--output",
+            "rt-req-csv",
+            "--json",
+        ],
+    ));
+    assert_eq!(rt_req["relation"]["verdict"], "pass", "{rt_req}");
+
+    // 2. compose <-> csv & jsonl lossless roundtrip, hand-authored CSV, and mismatch refusal
+    let compose_in = "services:\n  gate:\n    image: ghcr.io/critx-ai/critx-cert-gate:0.2.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    user: \"65532:65532\"\n    ports:\n      - \"8443:8443/tcp\"\n    read_only: true\n    restart: on-failure\n";
+    dir.write("stack.compose.yaml", compose_in.as_bytes());
+    for pivot in ["csv", "jsonl"] {
+        let rt_wl = success(dir.run(
+            "roundtrip",
+            &[
+                "--from",
+                "compose",
+                "--via",
+                pivot,
+                "--input",
+                "stack.compose.yaml",
+                "--output",
+                &format!("rt-wl-{pivot}"),
+                "--json",
+            ],
+        ));
+        assert_eq!(rt_wl["relation"]["verdict"], "pass", "{pivot}: {rt_wl}");
+    }
+    // Hand-authored CSV without `spec` column constructs canonical Compose
+    let hand_csv = "service,image,ports,read_only\ngate,ghcr.io/critx-ai/critx-cert-gate:0.2.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef,8443:8443/tcp,true\n";
+    dir.write("hand.csv", hand_csv.as_bytes());
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "csv",
+            "--to",
+            "compose",
+            "--input",
+            "hand.csv",
+            "--output",
+            "hand-compose",
+            "--evidence",
+            "none",
+            "--json",
+        ],
+    ));
+    assert!(
+        std::fs::read_to_string(dir.0.join("hand-compose/result.compose.yaml"))?
+            .contains("8443:8443")
+    );
+    // Tampering scalar column while keeping `spec` fails closed with workload_row_mismatch
+    let exported_csv = std::fs::read_to_string(dir.0.join("rt-wl-csv/forward.csv"))?;
+    let tampered = exported_csv.replacen("8443:8443/tcp", "9443:9443/tcp", 1);
+    dir.write("tampered.csv", tampered.as_bytes());
+    let mismatch = dir.run(
+        "convert",
+        &[
+            "--from",
+            "csv",
+            "--to",
+            "compose",
+            "--input",
+            "tampered.csv",
+            "--output",
+            "mismatch-out",
+            "--json",
+        ],
+    );
+    let mismatch_doc: Value = serde_json::from_slice(&mismatch.stdout)?;
+    assert!(!mismatch.status.success());
+    assert_eq!(
+        mismatch_doc.pointer("/provider_diagnostics/0/diagnostics/0/code"),
+        Some(&json!("workload_row_mismatch")),
+        "{mismatch_doc}"
+    );
+
+    // 3. compose -> inventory & backward-compatible critx-inventory alias
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "compose",
+            "--to",
+            "inventory",
+            "--input",
+            "stack.compose.yaml",
+            "--output",
+            "inv-out",
+            "--evidence",
+            "none",
+            "--json",
+        ],
+    ));
+    let inv: Value = serde_json::from_slice(&std::fs::read(dir.0.join("inv-out/result.json"))?)?;
+    assert_eq!(inv["format"], "critx.inventory/1");
+    assert_eq!(inv["entries"].as_array().map(Vec::len), Some(2));
+    success(dir.run(
+        "normalize",
+        &[
+            "--format",
+            "critx-inventory",
+            "--input",
+            "inv-out/result.json",
+            "--output",
+            "inv-alias-norm",
+            "--evidence",
+            "none",
+            "--json",
+        ],
+    ));
     Ok(())
 }

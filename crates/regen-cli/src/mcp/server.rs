@@ -20,7 +20,6 @@
 //! at a time, with at most four waiting. Nothing is kept between calls but the
 //! package identity of the running executable, and the tool list depends on how
 //! the operator started the server and on nothing else.
-use super::tools;
 use super::wire::{self, Line};
 use super::*;
 use crate::capabilities::{PROTOCOLS, WAITING};

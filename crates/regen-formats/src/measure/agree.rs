@@ -132,6 +132,7 @@ pub fn agreement_in(
             layer::read(output, context, false, true, limits, cancel, |actual| {
                 let (mut found, mut parts, mut matched): (u64, Vec<Part>, BTreeMap<usize, usize>) =
                     (0, Vec::new(), BTreeMap::new());
+                let mut counted = vec![false; expected.layer.elements.len()];
                 let unread = || {
                     Error::invalid(
                         "measure_reference",
@@ -184,9 +185,12 @@ pub fn agreement_in(
                         differ("value differs", expected, element);
                         continue;
                     }
+                    if let Some(slot) = counted.get_mut(element) {
+                        *slot = true;
+                    }
                     found += 1;
                 }
-                // A container whose members come in another order still holds them; the order is listed apart.
+                // A container whose members come in another order fails element agreement and is listed apart.
                 for (group, entry) in expected.layer.groups.iter().enumerate() {
                     let places: Vec<usize> = expected
                         .layer
@@ -203,15 +207,28 @@ pub fn agreement_in(
                     if !places.windows(2).all(|pair| pair[0] < pair[1])
                         && let Some(container) = entry.element
                     {
-                        differ("order differs", expected, container as usize);
+                        let idx = container as usize;
+                        if let Some(slot) = counted.get_mut(idx)
+                            && *slot
+                        {
+                            *slot = false;
+                            found = found.saturating_sub(1);
+                        }
+                        differ("order differs", expected, idx);
                     }
                 }
+                let mut extra_count: u64 = 0;
                 for element in 0..actual.layer.elements.len() {
                     if !matched.contains_key(&element) {
+                        extra_count += 1;
                         differ("extra", actual, element);
                     }
                 }
-                Ok((found, expected.layer.elements.len() as u64, parts))
+                Ok((
+                    found,
+                    expected.layer.elements.len() as u64 + extra_count,
+                    parts,
+                ))
             })
         },
     )?;

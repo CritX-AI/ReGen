@@ -10,7 +10,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-const MAX_INPUT: usize = 32_768;
+/// Maximum size of a stack inventory in bytes.
+pub const MAX_INPUT: usize = 32_768;
 const LIMITS: Limits = Limits {
     stream_bytes: MAX_INPUT as u64,
     input_resource_bytes: MAX_INPUT as u64,
@@ -22,7 +23,6 @@ const LIMITS: Limits = Limits {
 const MAX_REVISION: i32 = 1_000_000;
 const MAX_PORT: i32 = 65_535;
 const WORKLOAD_PROFILE: &str = "critx.public-workload/1";
-const WORKLOAD_ID: &str = "reviewer";
 const SHARED: [&str; 4] = ["logical", "image", "argv", "env"];
 const MANDATORY: [(&str, &str); 8] = [
     ("configBinding", "key-update-and-delivery"),
@@ -114,14 +114,19 @@ fn literal(node: &Node<'_>, expected: &str) -> Result<()> {
     }
 }
 
-fn label<'a>(node: &'a Node<'_>, prefix: &str, punctuation: &[u8]) -> Result<&'a str> {
+fn label<'a>(
+    node: &'a Node<'_>,
+    prefix: &str,
+    punctuation: &[u8],
+    maximum: usize,
+) -> Result<&'a str> {
     let value = text(node)?;
     let (first, rest) = value
         .strip_prefix(prefix)
         .and_then(|value| value.as_bytes().split_first())
         .ok_or_else(shape)?;
     if first.is_ascii_lowercase()
-        && rest.len() <= 30
+        && rest.len() < maximum
         && rest.iter().all(|byte| {
             byte.is_ascii_lowercase() || byte.is_ascii_digit() || punctuation.contains(byte)
         })
@@ -133,11 +138,11 @@ fn label<'a>(node: &'a Node<'_>, prefix: &str, punctuation: &[u8]) -> Result<&'a
 }
 
 fn name<'a>(node: &'a Node<'_>) -> Result<&'a str> {
-    label(node, "", b"-")
+    label(node, "", b"-", 31)
 }
 
 fn key_name<'a>(node: &'a Node<'_>) -> Result<&'a str> {
-    label(node, "", b".-")
+    label(node, "", b".-", 31)
 }
 
 fn integer(node: &Node<'_>, min: i32, max: i32) -> Result<i32> {
@@ -233,7 +238,12 @@ impl<'a> Stamp<'a> {
         Ok(Self {
             kind,
             namespace: name(namespace)?,
-            name: name(id)?,
+            // The supplied Pod validates the full logical ID (up to 32 bytes).
+            name: if kind == ResourceKind::Deployment {
+                label(id, "", b"-", 32)?
+            } else {
+                name(id)?
+            },
             revision: integer(revision, 1, MAX_REVISION)?,
         })
     }
@@ -274,6 +284,7 @@ impl<'a> Binding<'a> {
 }
 
 struct Deployment<'a> {
+    launch: &'a str,
     template_app: &'a str,
     replicas: i32,
     container_port: i32,
@@ -349,12 +360,11 @@ impl<'a> Resource<'a> {
             ],
         )?;
         literal(api, "apps/v1")?;
-        literal(launch, WORKLOAD_ID)?;
         literal(placement, "distinct-hosts")?;
         let [surge, unavailable] = fields(update, ["maxSurge", "maxUnavailable"])?;
         let [path, readiness_port, threshold] =
             fields(readiness, ["path", "port", "successThreshold"])?;
-        label(path, "/", b"/-")?;
+        label(path, "/", b"/-", 31)?;
         integer(threshold, 1, 10)?;
         let Kind::Array(bindings) = &bindings.kind else {
             return Err(shape());
@@ -365,7 +375,8 @@ impl<'a> Resource<'a> {
         Ok(Self {
             stamp: Stamp::new(ResourceKind::Deployment, namespace, id, revision)?,
             body: Body::Deployment(Deployment {
-                template_app: name(template_app)?,
+                launch: text(launch)?,
+                template_app: label(template_app, "", b"-", 32)?,
                 replicas: integer(replicas, 1, 100)?,
                 container_port: integer(container_port, 1, MAX_PORT)?,
                 readiness_port: integer(readiness_port, 1, MAX_PORT)?,
@@ -408,7 +419,7 @@ impl<'a> Resource<'a> {
         Ok(Self {
             stamp: Stamp::new(ResourceKind::Service, namespace, id, revision)?,
             body: Body::Service(Service {
-                selector_app: name(selector)?,
+                selector_app: label(selector, "", b"-", 32)?,
                 target_port: integer(target_port, 1, MAX_PORT)?,
                 serial: integer(serial, 1, MAX_REVISION)?,
                 backend: Stamp::reference(backend)?,
@@ -570,7 +581,7 @@ fn graph<'a>(
     };
     let workload_id = crate::workload::parse("pod", launch)?.workload_id;
     require(
-        app_stamp.name == WORKLOAD_ID && app_stamp.name == workload_id,
+        app_stamp.name == workload_id && app.launch == workload_id,
         "launch_link",
         "Deployment does not bind the supplied standalone workload",
     )?;
@@ -696,8 +707,17 @@ pub fn review(input: &[u8], launch: &[u8]) -> Result<Value> {
     let scope = Scope::parse(source)?;
     let [profile, fixture] = fields(launch_ref, ["profile", "fixture"])?;
     literal(profile, WORKLOAD_PROFILE)?;
-    // This is a fixed symbolic reference, never a path used to open the supplied launch.
-    literal(fixture, "source.pod.json")?;
+    // The label never selects a file. The caller supplies the Pod bytes separately.
+    let fixture = text(fixture)?;
+    if !(1..=128).contains(&fixture.len())
+        || fixture == "."
+        || fixture.contains("..")
+        || fixture.contains(['/', '\\'])
+        || !fixture.is_ascii()
+        || fixture.bytes().any(|b| b.is_ascii_control())
+    {
+        return Err(shape());
+    }
     let resources = array(resources, 1, 12)?
         .iter()
         .map(Resource::parse)

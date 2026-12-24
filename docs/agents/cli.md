@@ -13,8 +13,9 @@ Use `regen --help` for the short command list, `regen --help-expert` for feature
 - `select`, `extract-text`: [pointer](#pointer-commands), one value or one string's exact bytes; minimal
 - `project`, `rename`, `collect`, `order`, `index`, `resolve`: [direct structured operations](#direct-operations); minimal
 - `normalize`, `convert`: [serializer rewrite; checked conversion](#normalize-and-convert); `json` minimal, else each format's feature
+- `edit` applies, verifies, reverses and [redacts surgical edits](#surgical-edits).
 - `roundtrip`: [check a declared inverse](#roundtrip); both profiles must be installed.
-- `workload`: [deployment review](#workload-review) or [startup planning and observation checks](#startup-plan-review); requires the `workload` feature.
+- `workload`: [deployment review](#workload-review) or [startup planning and observation checks](#startup-plan-review); in the default build (`workload` feature).
 - `rules`, `model`, `measure`, `trace`: [rule tables, format models, transformation metrics and element traces](#measure-rules-and-model); the formats' features; `measure --explore` needs `diagram`
 - `capabilities`: [what this build offers](#capabilities-and-mcp), one `regen.capabilities/2` record; minimal
 - `evidence list`, `evidence read`, `evidence unpack`: [read a run record](#run-record-commands); `evidence-zip`, in the default build
@@ -37,9 +38,9 @@ For pointer commands, `render` and `site`, the generated output maximum is `min(
 
 ## Feature selection
 
-Run `regen capabilities` to inspect the installed build. The [published 2.1.1 executable and container](../start.md#install-a-prebuilt-executable) predate workload review.
+Run `regen capabilities` to inspect the installed build. Check `features` before using a [prebuilt executable or container](../start.md#install-a-prebuilt-executable).
 
-`cargo install --locked regen-cli` installs the default `regen` command with the dependency versions tested for this release. Add `--no-default-features` for a minimal build or `--features executable` for the local adapter commands. The checkout builds below write `target/debug/regen`.
+`cargo install --locked regen-cli` installs the default `regen` command with the dependency versions tested for this release (including `workload`). Add `--no-default-features` for a minimal build, `--features executable` for local adapter commands, or `--no-default-features --features workload` for a minimal workload-review build. The checkout builds below write `target/debug/regen`.
 
 ```sh
 cargo +1.100.1 build --locked --offline -p regen-cli --bin regen
@@ -59,7 +60,7 @@ cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --features jsonl,yaml,toml,markdown,frontmatter --bin regen
 ```
 
-- Default: all format profiles (`yaml`, `toml`, `jsonl`, `csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json`), site rendering, Sass compilation, loopback preview, documentation, `graph`, `diagram`, `diagram-png`, `highlight`, `fonts`, `imports`, `evidence-zip`, and `mcp`. Only `executable` sits outside the default build.
+- Default: all format profiles (`yaml`, `toml`, `jsonl`, `csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json`), `workload`, site rendering, Sass compilation, loopback preview, documentation, `graph`, `diagram`, `diagram-png`, `highlight`, `fonts`, `imports`, `evidence-zip`, and `mcp`. Only `executable` sits outside the default build.
 - Minimal (`regen-cli --no-default-features`), library defaults: JSON only, with no `regen-render` or HTML/site dependency.
 - Formats in smaller builds: `markdown` adds `commonmark`; `frontmatter` selects the parsers for `yaml-frontmatter` and `toml-frontmatter`; the third block above builds JSON, YAML, TOML, JSON Lines, and Markdown without sites or diagrams. [Profiles](formats.md#profiles).
 - `watch-http` adds `watch` and the bounded loopback HTTP server.
@@ -75,7 +76,9 @@ These refusals return exit 3 before source capture or installation:
 
 | Code | Requested operation and missing feature |
 | --- | --- |
-| `site_unavailable` | `render` or `site` without `site` (stated in sources, not observed) |
+| `site_unavailable` | Site operations without `site` |
+| `executable_unavailable` | Local adapter commands without `executable` |
+| `workload_unavailable` | `workload` or `regen_workload` without `workload` |
 | `diagram_unavailable` | `diagram` or `gsn` without `diagram` |
 | `diagram_png_unavailable` | PNG without `diagram-png` |
 | `graph_unavailable` | `graph` without `graph`; the message includes rebuild guidance |
@@ -86,30 +89,43 @@ These refusals return exit 3 before source capture or installation:
 
 - Source build: the checkout pins Rust 1.100.1 (edition 2024). Run from the repository root with a native linker and locked cached Cargo dependencies; `--offline` installs nothing missing.
 - Compiler cache: workspace `dev`, `test`, `release` profiles disable incremental compilation so wrappers such as sccache reuse eligible compilations; wrapper and cache location are host Cargo settings, not repository paths; Cargo links binaries normally.
-- The default binary includes every format profile, `site`, `scss`, `preview`, `watch` with `--http`, `roundtrip`, `graph`, `diagram`, `diagram-png`, `documentation`, `imports`, `evidence-zip`, and `mcp`; add `--features executable` for local executable adapters.
+- The default binary includes every format profile, `workload`, `site`, `scss`, `preview`, `watch` with `--http`, `roundtrip`, `graph`, `diagram`, `diagram-png`, `documentation`, `imports`, `evidence-zip`, and `mcp`; add `--features executable` for local adapters.
 
 ## Workload review
 
-Build 2.2 with `--features workload`. This local CLI operation has no server or platform client. Both `--public-data` and `--ack-projection-only` are required before reading input. Use a private, exclusively controlled `--root` and relative paths. Do not select a live configuration, secret or synchronization folder. [Worked example](../reference.md#workload).
+`workload` ships in the default 2.2 build; builds compiled with `--no-default-features` without `--features workload` return `workload_unavailable` before reading input (CLI exit 3, `next.action=needs_feature`, `next.feature=workload`). Both `--public-data` and `--ack-projection-only` are required before reading input. Use a private, exclusively controlled `--root` and relative paths. Do not select a live configuration, secret or synchronization folder. [Worked example](../reference.md#workload).
 
-`regen workload --from SOURCE --to TARGET --input FILE --public-data --ack-projection-only` requires two distinct names from `pod`, `nixos` and `quadlet`. The `critx.public-workload/1` review compares four properties: logical name, digest-pinned image string, ordered arguments including duplicates, and public environment. It checks canonical target parsing and exact reverse bytes. Fixed fields and omitted platform semantics are separate from that result.
+`regen workload --from SOURCE --to TARGET --input FILE --public-data --ack-projection-only [--allow-loss] [--trace FILE] [--diagram NEW_DIR [--diagram-depth summary|steps|structure|full]]` accepts two distinct names from `compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, and `salt` (90 directed pairs).
 
-- Supply up to 16,384 ASCII bytes. JSON has sorted unique keys, compact separators and exactly one trailing LF. Use one lowercase workload ID (1–32 letters, digits or internal hyphens; letter first), a full DNS registry and repository with `@sha256:` and 64 lowercase hex digits, 1–16 literal words or long flags and up to 16 sorted unique `PUBLIC_` bindings. No quoting, expansion, credentials, entrypoint replacement or extra options.
-- `pod` is a `v1` Pod with `metadata.name`, `spec.restartPolicy` set to `Never` and one `main` container with `args`, `env` and `image`. `nixos` is the supplied JSON selection `backend=podman` and one `containers` key with `autoStart=false`, `entrypoint=null`, `cmd`, `environment` and `image`. `quadlet` is one `[Container]` section, then `Image=`, `Label=io.critx.workload=`, `Exec=` with single spaces and one `Environment=` line per binding, each terminated by LF.
-- Omit output options to inspect the proposed receipt. `--candidate FILE` compares a supplied canonical target by field. `--output NEW_DIR` exports the passive candidate and `receipt.json`, plus an unevaluated `candidate.nix` for NixOS. The Quadlet candidate ends in `.container.review`. `--verify DIR` recalculates and checks the exact file set and bytes, including supplements. These options are mutually exclusive. A mismatch returns 4. After an uncertain installation (8), inspect the directory and recovery record before any further use.
-- For a detached stack, replace `--from`, `--to` and the launch input with `--input STACK --launch POD`. `critx.stack-review/1` admits a closed inventory of up to 32,768 bytes with one Deployment, Service, ConfigMap and Secret (handles only). `launchRef` is a symbolic link to the separately supplied launch, never a path to open. An invalid scope, identity, revision, binding, selector or policy is refused. A valid inventory returns `critx.stack-verdict/1` and exit 4. Each `nixos` or `quadlet` route retains the required controller, rollout, placement, readiness, service, configuration and credential obligations even if the request names only the image. No candidate can be exported. Save `.diagram` with `jq '.diagram' report.json > graph.json` and use `regen diagram --input graph.json --output view` to inspect directed dependencies.
+- Canonical launch profile (`critx.public-workload/1`): when both formats are in `pod`, `nixos`, and `quadlet` and the input matches the four-field canonical launch grammar, ReGen emits `critx.public-workload/1` and preserves exact reverse-byte equivalence (up to 16,384 ASCII bytes, sorted unique JSON keys, one lowercase workload ID, full DNS registry and repository with `@sha256:` and 64 lowercase hex digits, 1–16 literal words or long flags, and up to 16 sorted unique `PUBLIC_` bindings).
+- Extended multi-service deployment profile (`critx.workload-spec/2`): all routes involving `compose`, `k8s`, `ansible`, `terraform`, `puppet`, `chef`, or `salt`, as well as rich or multi-service `pod`, `nixos`, or `quadlet` inputs, admit up to 262,144 bytes (and multi-document YAML streams up to 256 documents) and emit `critx.workload-review/2`.
+- Every `critx.workload-review/2` receipt includes a four-tier field disposition ledger (`preserved`, `reconstructed`, `context_only`, `blocked`), secret-screen and readback checks, and port and mount conflict lists. Mutable image tags fail closed with `sha256_pin_required`; embedded credentials fail closed with `inline_secret_forbidden` or `sensitive_name` without echoing values; imperative CM/IaC host hooks and unrendered templates fail closed before emitting any bytes. When `dispositions.blocked` is non-empty, ReGen sets `"decision": "blocked"`, `"candidate": null`, and exits `4` unless `--allow-loss` is supplied (`"decision": "partial-review-with-loss"`).
+- Omit output options to inspect the proposed receipt. `--trace FILE` writes a `regen.element-trace/1` record with exact UTF-8 byte spans across source and candidate (passing `--trace DIR/element-trace.json` alongside `--output DIR` bundles the trace inside `DIR` for `--verify DIR`). `--diagram NEW_DIR` (with optional `--diagram-depth`, default `full`) installs a multi-depth HTML book and records its path, depth, and view count under `diagram` in stdout JSON (refuses with `diagram_unavailable` without feature `diagram`). `--candidate FILE` compares a supplied target by field and byte (`canonical_bytes` marks byte-only canonical differences). `--output NEW_DIR` exports the target candidate file (plus unevaluated `candidate.nix` for `nixos`) and `receipt.json`; `--verify DIR` recalculates and checks the exact file set and bytes. `--candidate`, `--output`, and `--verify` are mutually exclusive; a mismatch returns 4, and after an uncertain installation (8) inspect the directory and recovery record before further use.
+- For a detached stack, replace `--from`, `--to` and the launch input with `--input STACK --launch POD`. `critx.stack-review/1` admits a closed inventory of up to 32,768 bytes with one Deployment, Service, ConfigMap and Secret (handles only). `launchRef.fixture` labels the separately supplied Pod. Use one ASCII filename of 1–128 bytes without slashes, backslashes, control characters or `..`. The label cannot be `.` and never selects a file. Deployment `name` and `launch` must both equal the Pod’s `metadata.name`. An invalid scope, identity, revision, binding, selector or policy is refused. A valid inventory returns `critx.stack-verdict/1` and exit 4. Each `nixos` or `quadlet` route retains all eight obligations (`configBinding`, `credentials`, `launchPolicy`, `placement`, `readiness`, `replicas`, `rollout` and `service`) even if the request names only the image. No candidate can be exported. Save `.diagram` with `jq '.diagram' report.json > graph.json` and use `regen diagram --input graph.json --output view` to inspect directed dependencies.
+
+For MCP, set `public_data` and `ack_projection_only` to true. Use `from`, `to`, `input`, optional `candidate`, optional `allow_loss`, and optional `include_trace` (embeds `element_trace` as `regen.element-trace/1`) for projection; `stack` and `launch` for inventory review; `rollout` (with optional `from` and `observations`) for manifest rollout review; or `plan` and optional `observations` for typed startup-plan review. Supply each document as exact text or, with a server root, its `_path` alternative (`input_path`, `candidate_path`, `stack_path`, `launch_path`, `plan_path`, `rollout_path`, `observations_path`). Export and directory verification are CLI-only. Exit 4 returns the full review with `isError: true`.
 
 A public-data declaration is the caller's classification. A projection does not establish image integrity, secret safety, effective settings, admission, availability or authority.
 
 ### Startup plan review
 
-`regen workload --plan FILE [--observations FILE] --public-data --ack-projection-only --json` reads a typed, detached plan and optional evidence. No output directory, launch reader or candidate selector applies. Select `--root DIR` to resolve paths below a different trusted root.
+`regen workload --plan FILE [--observations FILE] [--diagram NEW_DIR [--diagram-depth DEPTH]] --public-data --ack-projection-only --json` reads a typed, detached plan and optional evidence. Alternatively, `regen workload --rollout MANIFEST [--from FORMAT] [--observations FILE] [--diagram NEW_DIR [--diagram-depth DEPTH]] --public-data --ack-projection-only --json` extracts the dependency graph directly from any of the ten deployment formats and appends `key_dictionary`, `condition_dictionary`, `port_conflicts`, `mount_conflicts`, and per-service `rollout_availability`. Both forms require `--json` (omitting it gives `usage`, exit 2) and enforce a 262,144-byte input ceiling (`rollout_plan_bytes`, exit 2). No output directory, launch reader, or candidate selector applies; optional `--diagram NEW_DIR` installs a fresh multi-depth startup-wave HTML book. Select `--root DIR` to resolve paths below a different trusted root.
 
-- Supply exactly `generation`, `catalog`, `selected` and `edges`. Keys are `[backend, realm, kind, name]`; `backend` is `kubernetes`, `nixos` or `quadlet`. Retain the dictionary that assigned the other three identifiers. Use unsigned 64-bit integers for identifiers, serials, generations, waves and conditions.
-- Select 1–256 distinct jobs in a catalog of at most 1,024 distinct keys. Each of at most 1,024 edges has `serial`, `provider`, `consumer`, `mode` and `condition`. Serials must be unique. See the [five dependency modes](../orchestration.md#read-the-dependencies). A consumer must be selected. A strict cycle or invalid plan returns 2.
-- An observation file is an array of at most 1,024 rows with `generation`, `edge` (the complete occurrence), `boundary` (the consumer wave) and `passed` (Boolean). Each file is limited to 262,144 bytes. Unknown or repeated fields are invalid.
-- Read `critx.rollout-review/1` on stdout. Without observations, status is `proposal`. An exact positive observation bag gives `supported` in any order. Both return 0. Unavailable, malformed, missing, repeated, stale, negative or extra observations give `unsupported` and exit 4. Inspect `diagnostics` as well as `outstanding`: an extra row can invalidate an otherwise complete set.
-- `slots` lists jobs in selection order. `strict_dependencies` contains precedence between selected jobs. `membership`, `advisories` and `external_providers` preserve the other relationships. `obligations` gives the expected generation, edge and boundary without claiming a positive result. The native `diagram` shows strict dependencies for up to nine selected jobs and twelve strict edges. Beyond that limit use the full lists; `diagram_omitted` reports `graph_limits`.
+- Supply `generation`, `catalog`, `selected`, and `edges`. Keys are `[backend, realm, kind, name]` where `backend` is `kubernetes`, `nixos`, or `quadlet`; use unsigned 64-bit integers for identifiers, serials, generations, waves, and conditions.
+- Select 1–256 distinct jobs in a catalog of at most 1,024 distinct keys. Each of at most 1,024 edges has unique `serial`, `provider`, `consumer`, `mode`, and `condition` ([five dependency modes](../orchestration.md#read-the-dependencies)); every consumer must be selected, and a strict cycle or invalid plan returns 2.
+- An observation file is an array of at most 1,024 rows (up to 262,144 bytes) with `generation`, `edge`, `boundary`, and Boolean `passed`; unknown or repeated fields are invalid.
+- Read `critx.rollout-review/1` on stdout: without observations, status is `proposal` (exit 0); an exact positive observation bag gives `supported` in any order (exit 0); unavailable, malformed, missing, repeated, stale, negative, or extra observations give `unsupported` (exit 4).
+- `slots` lists jobs in selection order, `strict_dependencies` lists precedence between selected jobs, `membership`, `advisories`, and `external_providers` preserve remaining relationships, and `obligations` records expected generation, edge, and boundary. The native `diagram` renders up to nine selected jobs and twelve strict edges (`diagram_omitted` reports `graph_limits` beyond that bound).
+
+### Workload diagnostics
+
+| Exit | Codes and corrective action |
+| --- | --- |
+| 2 | Check `workload_attestation` flags and `directed_route` format names. Repair spelling or shape on `noncanonical_bytes`, `duplicate_key`, `unknown_or_missing_field`, or `lf_required`. Remove credentials on `sensitive_name` or `inline_secret_forbidden`. Replace host execution hooks or dynamic templates with static declarative container declarations on `imperative_*_forbidden`, `external_data_source_forbidden`, `unrendered_template_forbidden`, or `salt_template_forbidden`. Check `logical_id`, `sha256_pin_required`, and `argument_literal` against the workload grammar. |
+| 2 | For `closed_shape`, `invalid_json`, `duplicate_json_key`, `number_syntax` or `launch_link`, check the inventory and Pod identity. Check object and edge counts for `missing_root`, `identity_collision`, `unsupported_cardinality`, `duplicate_requested`, `duplicate_targets` or `serial_collision`. Check `wrong_provider_kind`, `incomplete_bindings`, `ambiguous_key` or `wrong_service_owner` against the declared objects. Resolve `scope_mismatch`, `cross_namespace`, `dangling_reference`, `stale_reference` or `missing_key` against the same snapshot. Check `selector_disagreement`, `service_port`, `probe_port` and `rollout_bound` against the Deployment. |
+| 2 | For `rollout_plan_capture` or `rollout_plan_json`, check the file and closed JSON shape. Resolve `rollout_catalog_duplicate`, `rollout_selection_empty`, `rollout_selection_unknown`, `rollout_selection_duplicate` and `rollout_serial_duplicate` in the plan. Check `rollout_consumer_unselected`, `rollout_required_unselected`, `rollout_provider_unknown` and `rollout_strict_cycle` before collecting observations. |
+| 4 | Inspect a blocked candidate, inventory mismatch or stack’s unresolved obligations. For an unsupported rollout, check `observation_capture`, `observation_bytes` or `observation_json` first. Reconcile `observation_missing`, `observation_duplicate`, `observation_extra`, `observation_generation`, `observation_edge`, `observation_boundary` and `observation_negative` with the independent records. |
+| 5 | Reduce an oversized launch or inventory (`limit_exceeded`, `input_size` or `json_budget`). An oversized file inside a verification directory is an inventory mismatch (exit 4). |
 
 ## Roots, paths and output replacement
 
@@ -162,7 +178,7 @@ For commands that install files, the exit code and human status reflect the fina
 - 0, complete/new: completed, synchronized, clean installation or verification; `completed`
 - 2, invalid/usage; `invalid_input` (*observed*)
 - 3, unsupported: format, pair, value or absent feature; `unsupported` (*observed*)
-- 4, dependency incomplete or unsatisfied case set: an undeclared template prerequisite, or a `measure --cases` run with missing cases, failed measurements, or unsatisfied `expect` predicates (`dependency_incomplete` or installed set records) (*observed*)
+- 4, dependency incomplete, unsatisfied case set or blocked review. Check undeclared template prerequisites, missing cases, failed measurements and unsatisfied `expect` predicates. For workload reviews inspect candidate or inventory differences, unresolved stack obligations or unsupported rollout observations.
 - 5, limit exceeded; `limit_exceeded` (*observed* for `measure --trace` with a listing budget too small for the trace)
 - 6, cancelled
 - 7, host/provider failure: other host, protocol or report failure; `provider_error` (*observed*)
@@ -177,6 +193,7 @@ Unless stated: refused before installation, nothing installed, prior output byte
 | 2 | Arguments and values | `usage`, `type`, `constant` |
 | 2 | [Paths](#roots-paths-and-output-replacement) | `input_output_overlap`, `destination`, `host_path`, `symlink` |
 | 2 | [Pointer](#pointer-commands) | `pointer_missing`, `pointer_index`, `pointer_escape`, `pointer_type` |
+| 2 | [Workload, stack and rollout](#workload-diagnostics) | `workload_attestation`, `directed_route`, `workload_inventory`, `launch_link`, `rollout_plan_bytes`, `rollout_plan_json`, `rollout_strict_cycle` and the profile diagnostics above |
 | 2 | [Roundtrip](#roundtrip) | `roundtrip_relation`, `roundtrip_preformat`, `roundtrip_relation_failed` |
 | 2 | [Project](#project-commands) | `project_exists`, `project_path`, `project_kind` |
 | 2 | [Render](#render-and-site) | `render_resource`, `tera` |
@@ -186,12 +203,13 @@ Unless stated: refused before installation, nothing installed, prior output byte
 | 2 | [Inventory](#inventory-verification) | `source_type`, `inventory_digest`, `undeclared_source` |
 | 2 | [Measure](#measure-rules-and-model) | `rule_table`, `rule_conflict`, `reference_origin`, `population_changed`, `measure_cases`, `measure_candidate`, `element_list`, `rule_trace`, `format_model`, `trace_steps`, `chain_broken`, `view_select` |
 | 2 | [Run records](#run-record-commands) | `run_record`, `compact_record`, `changed_source`, `evidence_path`, `evidence_expand` |
-| 3 | [Features](#feature-selection) | `format_feature`, `site_unavailable`, `graph_unavailable`, `diagram_unavailable`, `diagram_png_unavailable`, `mcp_unavailable`, `explore_unavailable`, `evidence_zip_unavailable` |
+| 3 | [Features](#feature-selection) | `format_feature`, `site_unavailable`, `executable_unavailable`, `workload_unavailable`, `graph_unavailable`, `diagram_unavailable`, `diagram_png_unavailable`, `mcp_unavailable`, `explore_unavailable`, `evidence_zip_unavailable` |
 | 3 | [Chained conversion](#chained-conversion) | `chain_evidence`, `chain_packed` |
 | 3 | [Diagram](#diagram) | `diagram_exchange_unsupported` |
 | 3 | [Run records](#run-record-commands) | `unpack_unavailable` (stated in sources) |
 | 3 | [Roundtrip](#roundtrip) | `roundtrip_profile`, `roundtrip_forward_only`, `chain_packed` |
 | 3 | [Measure](#measure-rules-and-model) | `rule_table_undeclared`, `format_model_undeclared`, `inverse_undeclared`, `format_unreadable` |
+| 4 | [Workload review](#workload-diagnostics) | `blocked`, `BLOCKED` or `unsupported` review with details |
 | 4 | [Render](#render-and-site), [GSN](#gsn), [inventory](#inventory-verification) | `dependency_incomplete` |
 | 5 | [Measure](#measure-rules-and-model), [run records](#run-record-commands) | `limit_exceeded` |
 | 7 | Missing root, input, manifest, site resource, recovery journal or run record file | `host_io` |
@@ -230,6 +248,7 @@ Supply a valid ID with `--request ID` or use the command's default. No default d
 - `render`: `render-<sha256>`; `regen.render-cli-request/1\n<completed_plan_sha256>`
 - `site`: `site-<sha256>`; `regen.site-cli-request/1\n<completed_plan_sha256>`
 - `graph`: `graph-<sha256>`; `regen.graph-cli-request/1\n<plan_sha256>` (domain-separated)
+- `edit` applies, verifies, reverses and [redacts surgical edits](#surgical-edits).
 - `roundtrip`: `roundtrip-<sha256>` (*observed;* same ID for the same input in two output directories); preimage not stated
 - `measure`: `measure-<sha256>` (*observed*); `regen.measure/2\n<conversion>\n<input_sha256>\n<metrics_record_sha256>`; with `--cases`, `regen.measure-cases/2\n<conversion>\n<population_sha256>\n<metrics_set_sha256>`. `<conversion>` is the conversion mode, the id of a table supplied with `--rules`, or `supplied-pair`
 - `diagram`: `diagram-<sha256>` (*observed*); preimage not stated
@@ -421,7 +440,7 @@ cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
 
 ### Select a direct conversion
 
-Always specify `FORMAT`; file names and extensions never select a format or front matter. Run `regen capabilities` to list the formats compiled into your build; all format profiles in [Format profiles and providers](formats.md) are enabled in the 2.1.1 default build.
+Always specify `FORMAT`; file names and extensions never select a format or front matter. Run `regen capabilities` to list the formats compiled into your build; all format profiles in [Format profiles and providers](formats.md) are enabled in the 2.2 default build.
 
 - `convert` accepts every direct pair listed under `conversions` in `regen capabilities`, plus same-profile conversion (*observed:* equal `--from` and `--to` completes). Any other direct pair returns `conversion_profile`; use `--conversion MODE` when the two formats alone do not select a single conversion.
 - For `xml` and `xhtml` (default files `result.xml` and `result.xhtml`), `select` and `extract-text` still use JSON Pointers on JSON rather than XPath on XML; convert XML to its JSON tree first to use those operations.
@@ -483,6 +502,33 @@ The [runner](../../examples/transformations/README.md) uses a fresh scratch chil
 - `--json` returns `chain.steps` with one-based `step`, `from`, `to` and `mode`. `chain.layers` identifies the input and each product by profile, length and SHA-256. `chain.resources` binds the supplied resources. On an adapter refusal, inspect `where.step` and `provider_diagnostics`. A parser offset belongs to that step’s input, not necessarily the original file.
 - The intermediate bytes must fit the receiving reader. The stream budget includes resources, source and products. All products share the output budget. A chain through SQL uses an in-memory sort. Only the final product enters the installer.
 
+## Surgical edits
+
+Choose a source format and a new output directory. Apply resolves all spans against the same UTF-8 input, checks the resulting document, then stages the product with its trace and derivation.
+
+```text
+regen edit [apply] --format FORMAT --input FILE --output NEW_DIR [--destination NAME]
+  [--patch PATCH.json] [--set POINTER=JSON] [--insert POINTER=JSON] [--remove POINTER]
+  [--redact POINTER] [--pii POINTER] [--canonical] [--allow-withheld]
+  [--openings PRIVATE_FILE] [--hide-original-digest] [--salt-seed HEX64] [--predecessor-trace TRACE]
+regen edit verify --trace TRACE [--original FILE] [--edited FILE] [--openings PRIVATE_FILE]
+regen edit reverse --trace TRACE --input EDITED --output NEW_DIR [--destination NAME] [--openings PRIVATE_FILE]
+regen edit redact-trace --trace TRACE --output NEW_DIR --openings PRIVATE_FILE
+  [--pointer POINTER ... | --all-hunks] [--previous-openings PRIVATE_FILE] [--hide-original-digest]
+```
+
+All modes accept `--root DIR` and `--json`. Use `--reverse` as an alias for the reverse subcommand. The default destination uses the input basename. Repeat pointer flags for disjoint changes to JSON, Foundation, TOML and YAML. Use RFC 6901 escaping and `/-` to append to an array.
+
+A `regen.edit-patch/1` object holds an `operations` array. Use `op` with `pointer` and, for `set`, `replace` or `insert`, a JSON `value`. For other UTF-8 profiles, choose `replace_span` with zero-based half-open `start`, `end`, `expect_sha256` and `replacement`, or `anchored_replace` with a unique `expect_text`, optional adjacent `prefix` and `suffix`, and `replacement`. The reader must accept the postimage. The batch limit is 1,024 changes, 4 MiB per artifact and 128 MiB of input length times operation count.
+
+Mark a change with `pii: true` or `--pii` to seal its trace. Only `redact` also substitutes a marker in the product. JSON uses `critx-wire.withheld` by default. Choose `marker: "string"` to keep a string, or use `--allow-withheld` for Foundation regions.
+
+Enabling `--allow-withheld` checks the rest of the record with the original values in place. Canonicalization can change the entire JSON document, so its trace can contain one full-document replacement. If sorting would reverse two marker positions, `canonical_marker_order` refuses the batch. Normalize first or omit `--canonical`.
+
+Keep the new private `regen.edit-openings/1` file outside the public directory. It contains both hunk preimages and the `critx-wire.openings/1` object bound to the exact `disclosure.json` bytes. Each commitment hashes a 32-byte salt followed by the raw SHA-256 digest. Use deterministic seeds only in tests. With `--hide-original-digest`, the derivation cites the disclosure, which commits to the original.
+
+Verify checks geometry and available bindings. Supply both files to compare unchanged spans and the private vault to check withheld bytes and dry-run reversal. A reported `withheld_hunks` count identifies unopened changes. A mismatch exits 1 and malformed input exits 2. Authenticate the trace independently before relying on its claims.
+
 ## Roundtrip
 
 ```text
@@ -504,6 +550,8 @@ regen roundtrip --from FORMAT --via FORMAT --input FILE --output DIR
 Use `--from toml --via json --relation toml-values` in a build with the TOML reader. The check runs `toml-to-json-checked` and then `json-to-toml-checked` on the actual forward artifact. You can name the forward conversion explicitly. Consume `forward.json` directly; it is byte-identical to the checked direct conversion of the compared input. This route does not change `conversions[].inverse` or enable `measure --inverse` for TOML to JSON.
 
 The relation compares ordered members and array items, decoded strings, booleans, integer versus float kinds, and exact numeric lexemes. For example, `1e+2`, `-0.0` and `9007199254740993` can survive; `+1e+2`, `-0` and `9_007_199_254_740_993` fail when their spellings change. Dates, times and nonfinite floats have no encoding in the checked projection. Comments, layout and source bytes are outside this relation.
+
+Read `receiver_hazards` in both `--json` and the installed comparison. `binary64_inexact` counts forward numbers that would change in a binary64 receiver. `first_inexact_byte` is the first such offset in `forward.json` (zero-based, otherwise null). `negative_zeros` counts signed negative zeros. `unchecked_numbers` counts tokens beyond the 1,200-byte check. A passing relation can have receiver hazards. Use an exact decimal reader if those values matter.
 
 | Outcome | Exit and diagnostic | Comparison |
 | --- | --- | --- |
@@ -593,7 +641,7 @@ regen measure --from json --to toml --input examples/transformations/inputs/toml
 
 `trace` accepts one transformation with the options of `measure`, or a chain of 1 to 15 conversions in a `regen.trace-steps/1` file (`{"format":"regen.trace-steps/1","steps":[{"from","to","input","candidate"}]}`). Supply `input` on the first step. Later steps read the previous output. A stated input that differs from it gives `chain_broken`; a document outside that shape gives `trace_steps`.
 
-The trace (`regen.element-trace/2`) goes to standard output at every level, including in a pipe. At `--evidence summary` or `complete`, ReGen first installs the companion under `--output DIR` (the current directory by default). It replaces only a trace companion there. If another file has that name, the command refuses and prints nothing. `measure --trace` installs the trace of one transformation beside its metrics.
+The trace (`regen.element-trace/2`) goes to standard output at every level, including in a pipe. At `--evidence summary` or `complete`, ReGen first installs the companion under `--output DIR` (the current directory by default). It replaces only a trace companion there. If another file has that name, the command refuses and prints nothing. Supply `--diagram NEW_DIR` (with optional `--diagram-depth summary|steps|structure|full`, default `full`) on single-hop or `--steps` chain traces to install a standalone multi-depth HTML transformation diagram book into a fresh directory while keeping standard output unchanged. `measure --trace` installs the trace of one transformation beside its metrics.
 
 - `--detail summary` prints the record without its long parts (`regen.view/1`): every number with its denominator, basis, scope and checker, every caveat, the digest of the full record under `cite`, what was left out under `omitted`, and the parts to ask for under `more`. `--select PART` (repeatable, at most 16) prints named parts: `metric:ID`, `metric:PREFIX.`, `address:PREFIX`, `kind:KIND`, `ended`, `table:ID`, `member:ID` or a member name; a selector the record does not answer is `view_select`, exit 2. With either, `measure` prints the view of the record it installed. Default: `full`, the record.
 - Every option, installed file, refusal, the metric catalogue and the record contracts: [transformation metrics](metrics.md). The measurement and trace schemas may still change between releases.
@@ -605,7 +653,7 @@ regen capabilities [--detail summary|full] [--select PART]...
 regen mcp [--root DIR]
 ```
 
-`capabilities` reads only the executable and prints `regen.capabilities/2` (summary under 3 KB). It identifies the version, `package_sha256` (digest of the executable that printed it), compiled features, protocol revisions, server limits and views. In 2.1, `evidence` replaces the `modes` member of `regen.capabilities/1`.
+`capabilities` reads only the executable and prints `regen.capabilities/2` (summary under 3,328 bytes). It identifies the version, `package_sha256` (digest of the executable that printed it), compiled features, protocol revisions, server limits and views. In 2.1, `evidence` replaces the `modes` member of `regen.capabilities/1`.
 
 Use `--select` to request specific parts:
 
@@ -615,7 +663,7 @@ Use `--select` to request specific parts:
 - `records`: record files and `per_unit_source_bytes` for `measure`, `roundtrip` and `trace`.
 - `schemas`, `limits`: schemas by `$id` and digest, and server limits.
 
-`mcp` serves the operations of `capabilities` that name a tool as ten Model Context Protocol tools on stdin and stdout. Calls return the records and refusals of the corresponding commands. An absolute `--root DIR` lets calls name files under that directory; the server writes no caller files. See [MCP server and adapter loop](mcp.md) for registration, protocol, tools and limits.
+`mcp` serves the operations of `capabilities` that name a tool as twelve Model Context Protocol tools on stdin and stdout. Calls return the records and refusals of the corresponding commands. An absolute `--root DIR` lets calls name files under that directory; the server writes no caller files. See [MCP server and adapter loop](mcp.md) for registration, protocol, tools and limits.
 
 ## Render and site
 
@@ -815,18 +863,20 @@ A refusal (`limit_exceeded`, *graph drawing admission*) gives each product's siz
 ## Diagram
 
 ```text
-regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml]
+regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml|trace|workload|rollout|repo-graph]
+    [--depth summary|steps|structure|full]
     [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml] [--root DIR] [--config CONFIG.json]
     [--projection topology]
     [--view ID] [--capacity bounded|large] [--request ID] [--json]
 ```
 
 - `--view ID`: the opening view for HTML, the only exported view with `--to tikz`, `--to cetz`, `--to svg`, `--to png`, `--to mermaid` or `--to plantuml`. Omit `--view` with `--to regen`. `--config CONFIG.json`: cannot mix with `--view`. Default: `regen.diagram-config/1`, theme `critx-ai-2026`, appearance `system`.
-- Exit 2: `diagram_render` for a native validation or layout error, `diagram_exchange` for malformed exchange input or an ambiguous view selection. Exit 3: `diagram_exchange_unsupported` for a construct outside the selected profile, `diagram_unavailable` for a build without `diagram`, `diagram_png_unavailable` for PNG export without `diagram-png`.
-- The default source is a `regen.diagram/1` JSON diagram. For [portable text diagrams](diagrams.md#portable-source-notation), specify `--from mermaid` or `--from plantuml`. The extension is not a selector.
-- HTML (default): installs `index.html`, `diagram-data.json` (original native source or imported model) and `regen-diagram.json` (`regen.diagram-results/1`, `evidence_status: "presentation-not-evidence"`). `--json` returns `regen.diagram-publication/1` with `convenience.entry`, `destinations`, the `diagram` geometry and the installation outcome.
-- Source outputs: `--to regen` writes the complete diagram. `--to mermaid` or `--to plantuml` writes one view; select it with `--view` for a diagram with several views. Omit `--config`. Text inputs and source outputs include `diagram-exchange.json`, bound by `exchange` in the command report.
-- `--projection topology`: native source to Mermaid or PlantUML only. The output is a graph, not the original typed view. `diagram-exchange.json` lists the source layout, pairs of original and emitted node IDs under `aliases`, and omissions under `omitted_from_text`. Ranges retain the original identifiers.
+- `--depth summary|steps|structure|full` (default `full`): valid only with `--from trace`, `workload`, `rollout`, or `repo-graph`; refused with `usage` (exit 2) for `regen`, `mermaid`, or `plantuml`.
+- Exit 2: `diagram_render` for a native validation or layout error, `diagram_exchange` for malformed exchange input or an ambiguous view selection, `diagram_source_*` / `diagram_workload_format` / `diagram_rollout_format` / `diagram_repo_graph_*` for malformed generated-diagram inputs. Exit 3: `diagram_exchange_unsupported` for a construct outside the selected profile, `diagram_unavailable` for a build without `diagram`, `diagram_png_unavailable` for PNG export without `diagram-png`.
+- The default source is a `regen.diagram/1` JSON diagram. For [portable text diagrams](diagrams.md#portable-source-notation), specify `--from mermaid` or `--from plantuml`. For [generated transformation, deployment, and repository diagrams](diagrams.md#generated-transformation-and-deployment-diagrams), specify `--from trace`, `--from workload`, `--from rollout`, or `--from repo-graph` (accepting `critx.repo-graph/1` with forged overlays or `regen.graph/1`). The extension is not a selector.
+- HTML (default): installs `index.html`, `diagram-data.json` (original native source, imported model, or generated book) and `regen-diagram.json` (`regen.diagram-results/1`, `evidence_status: "presentation-not-evidence"`). `--json` returns `regen.diagram-publication/1` with `convenience.entry`, `destinations`, the `diagram` geometry and the installation outcome.
+- Source outputs: `--to regen` writes the complete diagram. `--to mermaid` or `--to plantuml` writes one view; select it with `--view` for a diagram with several views. Omit `--config`. Text inputs, generated sources (`trace`, `workload`, `rollout`), and source outputs include `diagram-exchange.json`, bound by `exchange` in the command report.
+- `--projection topology`: native or generated (`trace`, `workload`, `rollout`) source to Mermaid or PlantUML only. The output is a graph, not the original typed view. `diagram-exchange.json` lists the source layout, pairs of original and emitted node IDs under `aliases`, and omissions under `omitted_from_text`. Ranges retain the original identifiers.
 - `--to svg` and `--to png`: one `view-N-ID/figure.svg` or `view-N-ID/figure.png` per exported view. Select one with `--view` or `config.view`. PNG requires `diagram-png`; if missing, `diagram_png_unavailable` (exit 3) names the feature.
 - TikZ and CeTZ: `view-N-ID/{figure,preview}.tex` or `.typ` per view. `--view` or `config.view` filters the output without renumbering. `--json` lists the installed paths and the first preview entry. No HTML or evaluation receipt.
 - `--capacity bounded|large` (default `bounded`): the [named capacity](#documentation-commands) of the run, stated as `convenience.capacity` for HTML.

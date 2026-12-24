@@ -107,14 +107,24 @@ fn models_are_closed_data_and_equal_the_compiled_kinds() {
         );
     }
     let profiles = json(&contracts().join("profiles.json"));
+    assert_eq!(profiles["profiles"].as_array().map(Vec::len), Some(5));
+    let markup: Value = serde_json::from_slice(Profile::Rst.contract()).unwrap();
+    let plain = &markup["profiles"][0];
+    assert_eq!(plain["cli"], "rst");
+    assert_eq!(plain["id"], Profile::Rst.id());
+    assert_eq!(
+        plain["value_relation"],
+        regen_formats::measure::laws::value_relation(Profile::Rst)
+    );
+    assert!(!regen_formats::is_requirements(Profile::Rst));
     for (cli, profile) in [
         ("reqif", Profile::Reqif),
-        ("rst", Profile::Rst),
         ("rst-needs", Profile::RstNeeds),
         ("needs-json", Profile::NeedsJson),
         ("sysml", Profile::Sysml),
         ("sysml-json", Profile::SysmlJson),
     ] {
+        assert!(regen_formats::is_requirements(profile));
         let entry = profiles["profiles"]
             .as_array()
             .unwrap()
@@ -140,21 +150,48 @@ fn models_are_closed_data_and_equal_the_compiled_kinds() {
                 .count(),
         regen_formats::requirements::tables(),
     );
+    #[cfg(feature = "markdown")]
+    let extra_markdown = 1 + regen_formats::frontmatter::tables().len();
+    #[cfg(not(feature = "markdown"))]
+    let extra_markdown = 0;
+    #[cfg(feature = "workload")]
+    let extra_workload = regen_formats::workload_spec::profile::tables().len();
+    #[cfg(not(feature = "workload"))]
+    let extra_workload = 0;
     assert_eq!(
         regen_formats::rules::all().len(),
         existing
             + registered.len()
-            + if cfg!(feature = "csv") { 4 } else { 0 }
-            + 14 * usize::from(cfg!(feature = "sql"))
+            + if cfg!(feature = "csv") { 5 } else { 0 }
+            + 18 * usize::from(cfg!(feature = "sql"))
             + regen_formats::MARKUP_CONVERSIONS
                 .iter()
-                .filter(|(_, from, to)| from.available() && to.available())
+                .filter(|(mode, from, to)| {
+                    from.available()
+                        && to.available()
+                        && (!matches!(
+                            *mode,
+                            "asciidoc-to-html-checked" | "html-to-asciidoc-checked"
+                        ) || cfg!(feature = "html-convert"))
+                })
+                .count()
+            + extra_markdown
+            + extra_workload
+            + 2 * usize::from(cfg!(all(feature = "rst", feature = "csv")))
+            + regen_formats::FOUNDATION_CONVERSIONS
+                .iter()
+                .filter(|(_, a, b)| a.available() && b.available())
+                .count()
+            + regen_formats::FOUNDATION_PROFILES
+                .iter()
+                .filter(|p| p.available())
                 .count()
             + 3 * (usize::from(cfg!(feature = "xml")) + usize::from(cfg!(feature = "xhtml")))
     );
     for table in &registered {
         assert!(
-            regen_formats::requirements::is(table.source)
+            (table.source == Profile::Rst && table.target == Profile::Rst)
+                || regen_formats::requirements::is(table.source)
                 || regen_formats::requirements::is(table.target)
                 || regen_formats::REQUIREMENTS_MODES.contains(&table.id),
             "{}",

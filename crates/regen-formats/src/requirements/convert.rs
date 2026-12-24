@@ -188,9 +188,9 @@ fn undeclared(mode: &str, source: Profile, target: Profile) -> Error {
     )
 }
 /// One conversion between two of the formats: the source's view, turned into the target's, written by the target.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "the independent inputs of one conversion, as in convert/source.rs"
+    reason = "J-INTERFACE: the independent inputs of one conversion, as in convert/source.rs"
 )]
 fn pair(
     mode: &str,

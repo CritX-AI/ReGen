@@ -225,8 +225,21 @@ impl Case {
                 .as_str()
                 .ok_or_else(|| Error::missing("canonical showcase asset path"))?;
             artifact["href"] = json!(relative(from, &format!("{asset_root}/{file}")));
+            // The standalone audit already embeds every projection. Keep the
+            // canonical manifest and download intact without embedding the
+            // same HTML, inert preview and source a second time on each page.
+            if asset_root.ends_with("/deployment-review")
+                && artifact["id"] == "report"
+                && let Some(Value::String(body)) =
+                    artifact.as_object_mut().and_then(|o| o.remove("content"))
+            {
+                artifact["bytes"] = json!(body.len());
+            }
         }
         Ok(model)
+    }
+    pub(super) fn capture_bytes(&self, id: &str) -> Option<&[u8]> {
+        self.captures.get(id).map(Vec::as_slice)
     }
 }
 
@@ -245,7 +258,7 @@ fn size_breakdown(case: &Value, maximum: u64) -> Result<String> {
         bytes: u64,
         maximum: u64,
     }
-    impl std::io::Write for Counter {
+    impl Write for Counter {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
             self.bytes = self
                 .bytes
@@ -1642,13 +1655,7 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
         refusal_step,
     ];
     let summary_of_trace = "Every typed value of the original JSON, followed through formatting, conversion to TOML and reconstruction, and every scalar value from there into the report; one value ends at the template, and a null stops a second conversion.";
-    let draft = trace::Trace::assemble(
-        TITLE,
-        summary_of_trace,
-        None,
-        all_layers.clone(),
-        steps.clone(),
-    )?;
+    let mut draft = trace::Trace::assemble(TITLE, summary_of_trace, None, all_layers, steps)?;
     let set = measure::set(measure::SetInput {
         title: TITLE.to_owned(),
         members: vec![
@@ -1670,14 +1677,9 @@ fn measure_inputs(limits: &Limits, mut read: impl FnMut(&str) -> Result<Vec<u8>>
         },
     })?;
     let set_bytes = set.to_bytes()?;
+    draft.metrics_sha256 = Some(sha256(&set_bytes));
     let traced = trace::reduce(
-        &trace::Trace::assemble(
-            TITLE,
-            summary_of_trace,
-            Some(sha256(&set_bytes)),
-            all_layers,
-            steps,
-        )?,
+        &draft,
         trace::DEFAULT_MAX_ELEMENTS,
         trace::DEFAULT_PER_STRATUM,
     )?;

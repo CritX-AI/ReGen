@@ -137,8 +137,8 @@ fn parse_test_call(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<(String,
                         Rule::logic_expr => {
                             budget.push(&mut args, parse_logic_expr(p2, budget)?)?;
                         }
-                        Rule::array => {
-                            budget.push(&mut args, Expr::new(parse_array(p2, budget)?))?;
+                        Rule::array_filter => {
+                            budget.push(&mut args, parse_array_with_filters(p2, budget)?)?;
                         }
                         _ => unreachable!("Invalid arg type for test {:?}", p2.as_rule()),
                     }
@@ -162,6 +162,10 @@ fn parse_test(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<Test> {
     for p in pair.into_inner() {
         match p.as_rule() {
             Rule::dotted_square_bracket_ident => ident = Some(budget.string(p.as_str())?),
+            Rule::int => {
+                parse_integer(p.as_str())?;
+                ident = Some(budget.string(p.as_str())?);
+            }
             Rule::test_call => {
                 let (_name, _args) = parse_test_call(p, budget)?;
                 name = Some(_name);
@@ -185,6 +189,15 @@ fn parse_integer(token: &str) -> TeraResult<ExprVal> {
         .map(ExprVal::Int)
         .or_else(|_| token.parse().map(ExprVal::UInt))
         .map_err(|_| Error::msg(format!("Integer out of bounds: `{token}`")))
+}
+
+fn parse_float(token: &str) -> TeraResult<ExprVal> {
+    token
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .map(ExprVal::Float)
+        .ok_or_else(|| Error::msg(format!("Float out of bounds: `{token}`")))
 }
 
 fn parse_string_concat(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<ExprVal> {
@@ -212,12 +225,7 @@ fn parse_string_concat(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<Expr
                     budget.push(&mut values, ExprVal::String(current_str))?;
                     current_str = String::new();
                 }
-                budget.push(
-                    &mut values,
-                    ExprVal::Float(p.as_str().parse().map_err(|_| {
-                        Error::msg(format!("Float out of bounds: `{}`", p.as_str()))
-                    })?),
-                )?;
+                budget.push(&mut values, parse_float(p.as_str())?)?;
             }
             Rule::dotted_square_bracket_ident => {
                 if !current_str.is_empty() {
@@ -272,11 +280,7 @@ fn parse_basic_expression(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<E
 
     let expr = match pair.as_rule() {
         Rule::int => parse_integer(pair.as_str())?,
-        Rule::float => ExprVal::Float(
-            pair.as_str()
-                .parse()
-                .map_err(|_| Error::msg(format!("Float out of bounds: `{}`", pair.as_str())))?,
-        ),
+        Rule::float => parse_float(pair.as_str())?,
         Rule::boolean => match pair.as_str() {
             "true" => ExprVal::Bool(true),
             "True" => ExprVal::Bool(true),
@@ -503,7 +507,7 @@ fn parse_logic_val(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<Expr> {
     }
 
     let mut e = expr.unwrap();
-    e.negated = negated;
+    e.negated ^= negated;
     Ok(e)
 }
 
@@ -847,9 +851,7 @@ fn parse_block(pair: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<Node> {
 fn parse_macro_arg(p: Pair<Rule>, budget: &Budget<'_>) -> TeraResult<ExprVal> {
     let val = match p.as_rule() {
         Rule::int => Some(parse_integer(p.as_str())?),
-        Rule::float => Some(ExprVal::Float(p.as_str().parse().map_err(|_| {
-            Error::msg(format!("Float out of bounds: `{}`", p.as_str()))
-        })?)),
+        Rule::float => Some(parse_float(p.as_str())?),
         Rule::boolean => match p.as_str() {
             "true" => Some(ExprVal::Bool(true)),
             "True" => Some(ExprVal::Bool(true)),
@@ -1220,6 +1222,7 @@ pub(crate) fn parse_bounded(
                     Rule::EOI => "end of input".to_string(),
                     Rule::int => "an integer".to_string(),
                     Rule::float => "a float".to_string(),
+                    Rule::exponent => "an exponent".to_string(),
                     Rule::string
                     | Rule::double_quoted_string
                     | Rule::single_quoted_string

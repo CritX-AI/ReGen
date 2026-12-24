@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, ops::Range};
 mod grammar;
+pub mod industrial;
 #[cfg(feature = "xml")]
 mod junit;
 mod lines;
@@ -15,6 +16,7 @@ mod native;
 mod region;
 mod template;
 use grammar::{Path, Plan, Slot, Step};
+pub use industrial::{BuiltinFormat, COVERAGE_REPORT_FORMAT, coverage_report, map_builtin};
 use native::Node;
 pub use template::Item;
 #[derive(Debug, Clone, Copy, Serialize, serde::Deserialize)]
@@ -68,6 +70,8 @@ pub struct Report {
     pub column_units: Vec<Value>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub newline_rules: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub failed_invocations: Vec<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub junit_line_base: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -288,6 +292,52 @@ impl Eval<'_> {
             member_bytes,
         })
     }
+    fn fingerprints(&mut self, node: Node<'_>, slot: &Slot) -> Result<Selected> {
+        let line = slot.path.line;
+        let bytes = node.selected_span(line)?;
+        let Node::Json(jnode, base) = node else {
+            return Err(fault(
+                "mapping_type",
+                line,
+                node.start(),
+                "supply a JSON object of string fingerprints",
+            ));
+        };
+        let crate::json::Kind::Object(entries) = &jnode.kind else {
+            return Err(fault(
+                "mapping_type",
+                line,
+                node.start(),
+                "supply a JSON object of string fingerprints",
+            ));
+        };
+        let mut map = serde_json::Map::new();
+        let mut member_bytes = BTreeMap::new();
+        for entry in entries {
+            let child = Node::Json(&entry.value, base);
+            self.visit(line, child)?;
+            let span = child.selected_span(line)?;
+            self.charge(64 + entry.key.len() + span.len(), line, child.start())?;
+            let val = child
+                .scalar(self.limits, self.cancel)?
+                .filter(Value::is_string)
+                .ok_or_else(|| {
+                    fault(
+                        "mapping_type",
+                        line,
+                        child.start(),
+                        "partialFingerprints values must be strings",
+                    )
+                })?;
+            member_bytes.insert(format!("/{}", entry.key), span);
+            map.insert(entry.key.to_string(), val);
+        }
+        Ok(Selected {
+            value: Value::Object(map),
+            bytes,
+            member_bytes,
+        })
+    }
     fn values(&mut self, s: &Slot, base: Node<'_>, many: bool) -> Result<Vec<Selected>> {
         let nodes = self.select(&s.path, base, false, s.optional)?;
         let line = s.path.line;
@@ -303,6 +353,9 @@ impl Eval<'_> {
         nodes
             .into_iter()
             .map(|n| {
+                if s.kind == "fingerprints" {
+                    return self.fingerprints(n, s);
+                }
                 if matches!(s.kind.as_str(), "strings" | "suppressions") {
                     return self.collection(n, s);
                 }
@@ -404,6 +457,7 @@ impl Eval<'_> {
             sources: Vec::new(),
             column_units: Vec::new(),
             newline_rules: Vec::new(),
+            failed_invocations: Vec::new(),
             junit_line_base: None,
             junit_implicit_pass: None,
             ignored_case_children: BTreeMap::new(),
@@ -445,6 +499,9 @@ impl Eval<'_> {
             vec![root]
         };
         for (index, &group) in groups.iter().enumerate() {
+            if plan.source == "sarif@2.1.0" {
+                self.check_invocations(group, index, plan.source_line, &mut report)?;
+            }
             let newlines =
                 self.group_newlines(&plan.source, plan.source_line, group, &mut report)?;
             let unit = if let Some((_, _, slot)) = &plan.regions {

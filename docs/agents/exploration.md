@@ -211,7 +211,7 @@ The shared camera pans and zooms locally to frame declared anchor crops while pr
 
 Opening the investigation disclosure in story mode shows the introduction and **Start**. It does not activate a node. Choosing **Start** or an option replaces the story moment with the current investigation node in the same reading pane. Return to the story to resume the retained moment. Browser and local history restore one mode at a time with its phase, layer and anchor.
 
-Press the scene to zoom with the wheel or pan with the middle button. Tap before dragging or pinching on a touch screen. **Fit** restores the complete image. Unavailable controls stay in place, dimmed. The minimap sits beside them unless you turn off **Show minimap**. The diagram [reading controls](diagrams.md#reading-controls) also apply to the scene.
+Press the scene to pan with the middle button or scroll with the wheel. Hold Alt, Ctrl or Meta to zoom with the wheel. When the scene fits, the wheel alone zooms. Tap before dragging or pinching on a touch screen. **Fit** restores the complete image. Unavailable controls stay in place, dimmed. The minimap sits beside them unless you turn off **Show minimap**. The diagram [reading controls](diagrams.md#reading-controls) also apply to the scene.
 
 ### Static equivalence
 

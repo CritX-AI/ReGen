@@ -9,27 +9,38 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
   const active = () => view.hasAttribute('data-rg-engaged') || view.hasAttribute('data-rgv-direct') || !!full();
   let contact;
   const release = () => {
-    contact=null;view.removeAttribute('data-rg-engaged'); size.disconnect(); visibility.disconnect();intersection.disconnect();
+    contact=null;view.removeAttribute('data-rg-chain');view.removeAttribute('data-rg-engaged'); size.disconnect(); visibility.disconnect();intersection.disconnect();
     window.removeEventListener('keydown',escape,true);window.removeEventListener('pointerup',outside,true);window.removeEventListener('pointerdown',pressOutside,true);
   };
   // Capture can be lost when a drawing replaces the pressed node during a drag.
   const outside = e => {const r=boundary.getBoundingClientRect();if(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom)release()};
   const pressOutside=e=>{if(!boundary.contains(e.target))release()};
   const escape = e => {
-    if (e.key === 'Escape' && view.contains(e.target) && !full()) {
+    if (e.key === 'Escape' && !full()) {
       release();
-      if (!view.closest('.rgv-workspace[data-rgv-context="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (view.contains(e.target) && !view.closest('.rgv-workspace[data-rgv-context="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
     }
   };
-  const size = new ResizeObserver(() => { if (!view.clientWidth || !view.clientHeight) release(); });
+  // Chromium chooses the overscroll policy before it delivers the wheel.
+  // Expose an edge as soon as the preceding scroll reaches it.
+  const updateEdge = () => {
+    if (view.hasAttribute('data-rg-engaged')) {
+      view.toggleAttribute('data-rg-chain', view.scrollTop <= 0 || view.scrollTop + view.clientHeight >= view.scrollHeight - .5);
+    }
+  };
+  const size = new ResizeObserver(() => {
+    if (!view.clientWidth || !view.clientHeight) release();
+    else updateEdge();
+  });
   const visibility = new MutationObserver(() => { if (!view.isConnected || !view.checkVisibility({visibilityProperty:true})) release(); });
   const intersection=new IntersectionObserver(entries=>{if(!entries.at(-1).isIntersecting)release()});
   const engage = () => {
     if (view.hasAttribute('data-rg-engaged') || full()) return;
     for(let n=view;n;n=n.parentElement)visibility.observe(n,{childList:true,attributes:true,attributeFilter:['hidden','open','class','style']});
-    view.setAttribute('data-rg-engaged',''); size.observe(view);intersection.observe(view);window.addEventListener('pointerdown',pressOutside,true);window.addEventListener('keydown',escape,true);window.addEventListener('pointerup',outside,true);
+    view.setAttribute('data-rg-engaged',''); updateEdge(); size.observe(view);intersection.observe(view);window.addEventListener('pointerdown',pressOutside,true);window.addEventListener('keydown',escape,true);window.addEventListener('pointerup',outside,true);
   };
   const on = (type, fn) => view.addEventListener(type, fn, {signal});
+  view.addEventListener('scroll', updateEdge, {passive:true,signal});
   on('pointerdown', e => {
     if (e.pointerType === 'touch' && !active()) { contact = e.pointerId; return; }
     engage();
@@ -54,6 +65,31 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
     if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','PageUp','PageDown','Home','End'].includes(e.key)
         && !e.target.closest('input,select,textarea') && !(e.key === ' ' && e.target.closest('button'))) e.preventDefault();
   });
+  // The wheel belongs to the article until the reader engages the drawing.
+  // Leave outward deltas uncancelled so the browser can chain to the page.
+  const isScrollable = () => view.scrollHeight > view.clientHeight + 1 || view.scrollWidth > view.clientWidth + 1;
+  function wheel(e, zoomBy) {
+    if (e.defaultPrevented || !active()) return;
+    const mode = e.deltaMode;
+    const unit = mode === 1 ? 16 : mode === 2 ? view.clientHeight : 1;
+    const dy = e.deltaY * unit;
+    if (e.ctrlKey || e.metaKey || e.altKey || !isScrollable()) {
+      if (!dy) return;
+      e.preventDefault();
+      zoomBy(Math.exp(-dy * .002));
+      return;
+    }
+    const sideways = e.shiftKey && !e.deltaX;
+    const x = sideways ? dy : e.deltaX * (mode === 2 ? view.clientWidth : unit);
+    const y = sideways ? 0 : dy;
+    const travels = (delta, position, extent) => delta < 0 ? position > 0 : delta > 0 && position < extent - .5;
+    const moves = y ? travels(y, view.scrollTop, view.scrollHeight - view.clientHeight)
+                    : travels(x, view.scrollLeft, view.scrollWidth - view.clientWidth);
+    if (!moves) return;
+    e.preventDefault();
+    view.scrollBy(x, y);
+    updateEdge();
+  }
   if (scrollZoom) {
     const points=new Map();
     let moved;
@@ -75,12 +111,7 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
     });
     for (const type of ['pointercancel','pointerup']) on(type, e=>points.delete(e.pointerId));
     view.addEventListener('click', e => { if (moved && e.detail) { moved = false; e.preventDefault(); e.stopImmediatePropagation(); } }, {capture:true,signal});
-    boundary.addEventListener('wheel', e => {
-      if(!active())return;e.preventDefault();
-      const scale=e.deltaMode===1?16:e.deltaMode===2?view.clientHeight:1;
-      if(e.deltaX)view.scrollBy(e.deltaX*scale,0);
-      if(e.deltaY){if(e.shiftKey)view.scrollBy(e.deltaY*scale,0);else scrollZoom(Math.exp(-e.deltaY*scale*.002))}
-    }, {passive:false,signal});
+    boundary.addEventListener('wheel', e => wheel(e, scrollZoom), {passive:false,signal});
     on('keydown', e => {
       if (e.target !== view) return;
       if (['+','=','-','0'].includes(e.key)) { e.preventDefault(); scrollZoom(e.key==='0'?0:e.key==='-'?.8:1.25); }
@@ -88,13 +119,25 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
     });
   }
   signal?.addEventListener('abort', release, {once:true});
-  return {active,release};
+  return {active, engage, release, wheel};
 };
 // Some wheel devices chain a new gesture at the boundary even with CSS containment.
 if (typeof window !== 'undefined') window.RegenContainScroll ??= (pane,signal) => {
   pane.addEventListener('wheel', e => {
-    if (e.defaultPrevented || !e.deltaY || e.ctrlKey || e.target.closest('.rg-input-view')) return;
-    for (let n=e.target; pane.contains(n); n=n.parentElement) {
+    const start = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
+    if (e.defaultPrevented || e.ctrlKey || !start || start.closest('.rg-input-view')) return;
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+      if (!dx) return;
+      for (let n=start; pane.contains(n); n=n.parentElement) {
+        if (n.scrollWidth>n.clientWidth && /auto|scroll/.test(getComputedStyle(n).overflowX)
+            && (dx<0 ? n.scrollLeft>0 : n.scrollLeft+n.clientWidth<n.scrollWidth-1)) return;
+      }
+      e.preventDefault();
+      return;
+    }
+    if (!e.deltaY) return;
+    for (let n=start; pane.contains(n); n=n.parentElement) {
       if (n.scrollHeight>n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)
           && (e.deltaY<0 ? n.scrollTop>0 : n.scrollTop+n.clientHeight<n.scrollHeight-1)) return;
     }
@@ -287,9 +330,17 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const bar = document.createElement('div'); bar.className = 'rgs-sheet-bar';
     const back = control('Back', 'rgs-back','back'), close = control('Close', 'rgs-close','close'), sheetInfo=infoFor(sheet,'Record information'); back.hidden = true;
     const status = document.createElement('p'); status.className = 'rgs-status'; status.setAttribute('role', 'status');
+    const tabs = document.createElement('nav'); tabs.className = 'rgs-sheet-tabs'; tabs.setAttribute('aria-label', 'Records');
+    for (const item of order) {
+      const pill = document.createElement('button'); pill.type = 'button'; pill.className = 'rgs-sheet-tab';
+      pill.dataset.rgsSelect = item.dataset.rgsRecord;
+      pill.dataset.rgsKind = item.dataset.rgsRecord.startsWith('artifact:') ? 'artifact' : 'relation';
+      pill.textContent = item.querySelector('h3')?.textContent?.trim() || item.id;
+      tabs.append(pill);
+    }
     const body = document.createElement('div'); body.className = 'rgs-sheet-body';
-    bar.append(back,status,sheetInfo,close); sheet.append(bar, body);
-    const triggers = () => [...root.querySelectorAll('[data-rgs-select]')].filter(item => !item.closest('[data-rgs-record]'));
+    bar.append(back,status,sheetInfo,close); sheet.append(bar, tabs, body);
+    const triggers = () => [...root.querySelectorAll('[data-rgs-select]')].filter(item => !item.closest('[data-rgs-record],.rgs-sheet-tabs'));
     const shown = element => !!element && element.getClientRects().length > 0;
     const chips = () => [...root.querySelectorAll('a.rgs-chip')].filter(shown);
     const rove = current => { const all = chips(), stop = all.includes(current) ? current : all.find(chip => chip.getAttribute('aria-current')) || all.find(chip => chip.hasAttribute('data-rgs-entry')) || all[0];
@@ -413,15 +464,38 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         else { item.removeAttribute('aria-controls'); item.removeAttribute('aria-expanded'); }
       }
     };
+    const autoOpened = new Set();
+    const syncTabs = key => {
+      tabs.hidden = !key;
+      for (const pill of tabs.querySelectorAll('.rgs-sheet-tab')) {
+        const active = pill.dataset.rgsSelect === key;
+        if (active) {
+          pill.setAttribute('aria-current', 'location');
+          tabs.scrollLeft = pill.offsetLeft - (tabs.clientWidth - pill.offsetWidth) / 2;
+        } else pill.removeAttribute('aria-current');
+      }
+    };
     const shut = () => { sheet.open = false; };
-    const settle = () => { store.append(...order); selected = null; body.replaceChildren(); };
+    const settle = () => {
+      for (const d of autoOpened) d.open = false;
+      autoOpened.clear();
+      syncTabs(null);
+      store.append(...order); selected = null; body.replaceChildren();
+    };
     const present = () => { sheet.open = true; };
     const open = (key, inside) => {
       const next = records.get(key); if (!next) return;
-      store.append(...order); selected = next; body.replaceChildren(next); back.hidden = !trail.length;
+      for (const d of autoOpened) d.open = false;
+      autoOpened.clear();
+      store.append(...order); selected = next;
+      if (key.startsWith('artifact:')) {
+        for (const d of next.querySelectorAll('details')) if (!d.open) { d.open = true; autoOpened.add(d); }
+      }
+      body.replaceChildren(next); back.hidden = !trail.length;
       sheet.removeAttribute('data-rgs-info');sheetInfo.hidden=false;sheetInfo.setAttribute('aria-expanded','false');
-      const title = next.querySelector('h3').textContent; sheet.setAttribute('aria-label', title); status.textContent = title; sheet.scrollTop = 0;
-      mark(); present();
+      const title = next.querySelector('h3').textContent; sheet.setAttribute('aria-label', title); status.textContent = title;
+      sheet.scrollTop = 0; body.scrollTop = 0;
+      mark(); present(); syncTabs(key);
       history.replaceState(history.state, '', `#${encodeURIComponent(next.id)}`);
       next.querySelector('h3').focus({preventScroll:true});
     };
@@ -447,8 +521,9 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     };
     const browse = traced.filter(item => item.matches('.rgs-browse,.rgs-notes'));
     const showBrowse = () => {
+      syncTabs(null);
       body.replaceChildren(...browse); back.hidden = true;sheetInfo.hidden=true;status.textContent='Retained artifacts and reading notes';sheet.setAttribute('aria-label',status.textContent);
-      sheet.scrollTop = 0; present();
+      sheet.scrollTop = 0; body.scrollTop = 0; present();
     };
     const tracingTo = on => {
       tracing = on; trace?.setAttribute('aria-pressed', String(on));
@@ -491,8 +566,20 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       const item = target.closest('[data-rgs-select]');
       if (!item || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
+      if (item.classList.contains('rgs-sheet-tab')) {
+        focused = item.dataset.rgsSelect; trail = [];
+        open(focused, false); rove();
+        return;
+      }
       const inside = !!item.closest('[data-rgs-record]');
       select(item.dataset.rgsSelect, { from: inside ? null : item, inside });
+    });
+    root.addEventListener('dblclick', event => {
+      const chip = event.target instanceof Element ? event.target.closest('a.rgs-chip[data-rgs-select]') : null;
+      if (!chip || event.defaultPrevented) return;
+      event.preventDefault();
+      origin = chip; focused = chip.dataset.rgsSelect; trail = [];
+      if (!tracing) tracingTo(true); else open(focused, false);
     });
     root.addEventListener('focusin', event => { const chip = event.target instanceof Element ? event.target.closest('a.rgs-chip') : null; if (chip) rove(chip);
       const rule = event.target instanceof Element ? event.target.closest('a.rgs-rule') : null; if (rule) roveRules(rule.closest('[data-rgs-level]'), rule); glance(event, true); });
@@ -529,6 +616,12 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     });
     flow?.addEventListener('keydown', event => {
       const chip=event.target.closest('a.rgs-chip');
+      if (chip && event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        origin = chip; focused = chip.dataset.rgsSelect; trail = [];
+        if (!tracing) tracingTo(true); else open(focused, false);
+        return;
+      }
       if (!chip || !event.key.startsWith('Arrow') || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
       const next = toward(chip, event.key); if (!next) return;

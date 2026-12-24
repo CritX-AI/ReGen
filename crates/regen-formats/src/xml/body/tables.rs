@@ -104,6 +104,7 @@ names!(
     "code",
     "br",
     "hr",
+    "table",
     "div",
     "span",
     "other"

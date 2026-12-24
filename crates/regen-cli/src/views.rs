@@ -175,11 +175,11 @@ pub(super) fn of(record: &[u8], view: &View, operation: &str, limits: &Limits) -
             .filter(|layer| layer["role"] == "source")
             .map(|layer| cited(&layer["artifact"]))
             .collect(),
-        crate::served::CONVERSION_FORMAT => vec![cited(&value["input"])],
+        served::CONVERSION_FORMAT => vec![cited(&value["input"])],
         _ => Vec::new(),
     };
     let cite = json!({"operation":operation,"record":{"format":value.get("format"),"sha256":sha256(record),"bytes":record.len()},"inputs":inputs,
-        "build":{"version":env!("CARGO_PKG_VERSION"),"package_sha256":crate::capabilities::package_sha256(limits)?}});
+        "build":{"version":env!("CARGO_PKG_VERSION"),"package_sha256":capabilities::package_sha256(limits)?}});
     if !view.select.is_empty() {
         return encoded(
             &json!({"format":FORMAT,"view":"select","cite":cite,"selected":select(&value, format, &view.select)?}),
@@ -223,7 +223,7 @@ fn selectors(format: &str, record: &Value) -> &'static [&'static str] {
             "listing",
         ],
         RULES => &["table:ID", "tables", "without_table"],
-        crate::capabilities::FORMAT => &[
+        capabilities::FORMAT => &[
             "operations",
             "formats",
             "conversions",
@@ -241,7 +241,7 @@ fn selectors(format: &str, record: &Value) -> &'static [&'static str] {
                 &["output", "evidence", "chain"]
             }
         }
-        crate::served::CONVERSION_FORMAT => &[
+        served::CONVERSION_FORMAT => &[
             "output",
             #[cfg(feature = "sql")]
             "sql",
@@ -321,11 +321,18 @@ fn summary(value: &Value, format: &str) -> Option<(Value, Value)> {
                 json!({"of_each_table":["table"],"of_each_metric":METRIC_DETAIL}),
             )
         }
-        crate::capabilities::FORMAT => {
+        capabilities::FORMAT => {
             // The operations a server of this build reaches, and the rest as counts by class.
             let mut reduced = without(
                 value,
-                &["schemas", "resources", "evidence", "records", "chains"],
+                &[
+                    "schemas",
+                    "resources",
+                    "evidence",
+                    "records",
+                    "chains",
+                    "package_sha256",
+                ],
             );
             let (reached, other): (Vec<&Value>, Vec<&Value>) = items(&value["operations"])
                 .iter()
@@ -334,7 +341,12 @@ fn summary(value: &Value, format: &str) -> Option<(Value, Value)> {
                 reached
                     .into_iter()
                     // The levels each operation takes are in the full record, beside the evidence member.
-                    .map(|operation| without(operation, &["deterministic", "class", "evidence"]))
+                    .map(|operation| {
+                        without(
+                            operation,
+                            &["deterministic", "class", "evidence", "formats"],
+                        )
+                    })
                     .collect(),
             );
             let mut classes = Map::new();

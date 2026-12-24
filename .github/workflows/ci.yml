@@ -379,92 +379,7 @@ jobs:
           cargo test --doc "${common[@]}" -- --test-threads=2
           cargo build --release --bin regen -p regen-cli "${base[@]}" "${features[@]}"
 
-          python -I -B - "$binary" "$PROFILE" <<'PY'
-          import hashlib
-          import json
-          from pathlib import Path
-          import subprocess
-          import sys
-          import tempfile
-          import tomllib
-
-          binary, profile = sys.argv[1:]
-          version = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
-
-          def snapshot(directory):
-              return {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}
-
-          with tempfile.TemporaryDirectory(prefix="regen-smoke-") as temporary:
-              root = Path(temporary)
-
-              def invoke(*args, data=None, expected=0):
-                  result = subprocess.run([binary, *args], cwd=root, input=data, capture_output=True, timeout=30)
-                  assert (result.returncode != 0 if expected is None else result.returncode == expected), result
-                  return result.stdout
-
-              operations = json.loads(invoke("capabilities"))["operations"]
-              mappings = next(op["mappings"] for op in operations if op["id"] == "regen.map")
-              assert mappings == {"clippy-jsonl": profile != "minimal", "sarif": profile != "minimal", "junit": profile != "minimal"}
-              invoke("--help")
-              assert invoke("--version").decode().strip() == f"regen {version}"
-              source = b'{"title":"generic public fixture","value":false}\r\n'
-              index = ("source-index", "--format", "json", "--json")
-              observed = json.loads(invoke(*index, data=source))
-              assert observed["bytes"] == len(source) and observed["sha256"] == hashlib.sha256(source).hexdigest()
-              assert observed["nodes"] and observed["source_format"] == "json"
-              invoke(*index, data=b'{"x":1,"x":2}', expected=2)
-              invoke(*index, data=b"x" * (8 * 1024 * 1024 + 1), expected=5)
-              yaml = ("source-index", "--format", "yaml", "--json")
-              if profile == "minimal":
-                  invoke(*yaml, data=b"value: true\n", expected=3)
-              else:
-                  assert json.loads(invoke(*yaml, data=b"value: true\n"))["nodes"]
-                  for kind, name in (("site", "home.json"), ("report", "report.json")):
-                      init = ("init", "--kind", kind, "--output", kind, "--json")
-                      build = ("run", "--root", kind, "--json")
-                      invoke(*init)
-                      invoke(*build)
-                      public = root / kind / "public"
-                      assert (public / "index.html").is_file()
-                      before = snapshot(public)
-                      invoke(*init, expected=None)
-                      path = root / kind / name
-                      original = path.read_bytes()
-                      path.write_bytes(b"{broken")
-                      invoke(*build, expected=None)
-                      assert snapshot(public) == before
-                      path.write_bytes(original)
-                      events = invoke("preview", "--root", kind, "--ticks", "1", "--json", data=b"")
-                      events = [json.loads(line) for line in events.splitlines()]
-                      assert events[0]["event"] == "watch_started"
-                      assert any(event.get("status", {}).get("latest_attempt") == "installed" for event in events)
-
-                  path = root / "input.json"
-                  path.write_bytes(b'{"n":9007199254740993,"enabled":false}\n')
-                  roundtrip = ("roundtrip", "--from", "json", "--via", "toml", "--input", "input.json",
-                               "--output", "roundtrip", "--relation", "json-values", "--json")
-                  report = json.loads(invoke(*roundtrip))
-                  output = root / "roundtrip"
-                  reconstructed = (output / "reconstructed.json").read_bytes()
-                  def number(text):
-                      return ("number", text)
-
-                  parse = dict(object_pairs_hook=lambda pairs: ("object", pairs), parse_int=number, parse_float=number)
-                  assert json.loads(reconstructed, **parse) == json.loads(path.read_bytes(), **parse)
-                  assert report["relation"]["verdict"] == "pass"
-                  def binding(data):
-                      return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-
-                  assert all(report["reconstructed_output"][key] == value for key, value in binding(reconstructed).items())
-                  before = snapshot(output)
-                  path.write_bytes(b'{"value":null}')
-                  invoke(*roundtrip, expected=None)
-                  assert snapshot(output) == before
-
-                  (root / "records.jsonl").write_bytes(b' {"value":false}\r\n{"value":false}\n')
-                  invoke("normalize", "--format", "jsonl", "--input", "records.jsonl", "--output", "jsonl", "--json")
-                  assert (root / "jsonl/result.jsonl").read_bytes() == b'{"value":false}\n{"value":false}\n'
-          PY
+          python -B scripts/native_ci.py smoke --binary "$binary" --profile "$PROFILE"
       - name: Build the starter binary if needed
         id: starter-build
         if: ${{ !cancelled() && steps.overlay.outcome == 'success' }}
@@ -584,7 +499,7 @@ jobs:
         working-directory: ${{ env.PRODUCT }}
         run: |
           cargo nextest run --locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target" \
-            -p regen-cli --all-features --all-targets --config-file ci/nextest.toml --profile ci \
+            -p regen-cli -p regen-formats --all-features --all-targets --config-file ci/nextest.toml --profile ci \
             --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast
       - name: Run the transformation examples
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}

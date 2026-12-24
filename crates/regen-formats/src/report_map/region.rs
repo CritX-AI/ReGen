@@ -66,6 +66,82 @@ impl<'a> Eval<'a> {
             false,
         )
     }
+    /// SARIF 2.1.0 §3.20.14: detect aborted analyzer runs (`executionSuccessful: false`)
+    /// so an incomplete/failed invocation cannot masquerade as a clean zero-finding report.
+    pub(super) fn check_invocations(
+        &mut self,
+        run: Node<'_>,
+        run_index: usize,
+        line: usize,
+        report: &mut super::Report,
+    ) -> Result<()> {
+        let invocations = self.select(
+            &Path {
+                line,
+                steps: vec![Step::Key("invocations".into()), Step::Each],
+            },
+            run,
+            false,
+            true,
+        )?;
+        for (inv_index, inv) in invocations.into_iter().enumerate() {
+            let Some(exec) = self.optional(inv, "executionSuccessful", line)? else {
+                continue;
+            };
+            let span = inv.selected_span(line)?;
+            let exec_span = exec.selected_span(line)?;
+            let Some(Value::Bool(ok)) = exec.scalar(self.limits, self.cancel)? else {
+                return Err(fault(
+                    "mapping_type",
+                    line,
+                    exec.start(),
+                    "SARIF invocations[].executionSuccessful must be a boolean",
+                ));
+            };
+            if !ok {
+                self.charge(256, line, inv.start())?;
+                report.failed_invocations.push(serde_json::json!({
+                    "run_index": run_index,
+                    "invocation_index": inv_index,
+                    "executionSuccessful": false,
+                    "bytes": { "start": span.start, "end": span.end },
+                }));
+                let mut fields = Fields::new();
+                fields.insert(
+                    "rule".into(),
+                    selected(Value::from("sarif.invocation.failed"), exec_span.clone()),
+                );
+                fields.insert(
+                    "kind".into(),
+                    selected(Value::from("open"), exec_span.clone()),
+                );
+                fields.insert(
+                    "level".into(),
+                    selected(Value::from("error"), exec_span.clone()),
+                );
+                fields.insert(
+                    "text".into(),
+                    selected(
+                        Value::from(format!(
+                            "SARIF run {run_index} invocation {inv_index} reported executionSuccessful: false"
+                        )),
+                        exec_span,
+                    ),
+                );
+                report.rows.push(super::Row {
+                    sarif: true,
+                    #[cfg(feature = "xml")]
+                    implicit: None,
+                    run_index: Some(run_index),
+                    non_file_locations: 1,
+                    bytes: span,
+                    fields,
+                    locations: Vec::new(),
+                });
+            }
+        }
+        Ok(())
+    }
     pub(super) fn newlines(&self, run: Node<'_>, line: usize) -> Result<Newlines> {
         let Some(node) = self.optional(run, "newlineSequences", line)? else {
             return Ok(Newlines::Default);

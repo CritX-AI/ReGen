@@ -7,7 +7,37 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn shape(what: &str) -> Error {
-    crate::source::unsupported("json_sysml_json_shape", what, 0)
+    shape_at(what, 0)
+}
+pub(super) fn shape_at(what: &str, offset: usize) -> Error {
+    crate::source::unsupported("json_sysml_json_shape", what, offset)
+}
+fn offset_of<T>(spanned: &view::Spanned<T>) -> usize {
+    spanned.span.as_ref().map_or(0, |span| span.start)
+}
+fn text_offset(node: &TextNode) -> usize {
+    match node {
+        TextNode::Run(run) => offset_of(run),
+        TextNode::Element { tag, span, .. } => {
+            span.as_ref().map_or_else(|| offset_of(tag), |s| s.start)
+        }
+    }
+}
+fn value_offset(value: &view::Value) -> usize {
+    match value {
+        view::Value::String(s)
+        | view::Value::Plain(s)
+        | view::Value::Integer(s)
+        | view::Value::Real(s)
+        | view::Value::Date(s)
+        | view::Value::Enum(s) => offset_of(s),
+        view::Value::Boolean(b) => offset_of(b),
+        view::Value::EnumSet(items) | view::Value::List(items) => {
+            items.first().map_or(0, offset_of)
+        }
+        view::Value::Null(span) => span.as_ref().map_or(0, |s| s.start),
+        view::Value::Text(nodes) => nodes.first().map_or(0, text_offset),
+    }
 }
 fn uuid(name: &str) -> String {
     let digest = regen_core::sha256(name.as_bytes());
@@ -220,9 +250,10 @@ impl Writer<'_> {
             view::Value::Boolean(b) => ("LiteralBoolean", json!(b.value)),
             view::Value::Integer(n) | view::Value::Real(n) => {
                 let value: Value = serde_json::from_str(&n.value).map_err(|error| {
-                    shape(&format!(
-                        "use JSON number notation for a numeric literal: {error}"
-                    ))
+                    shape_at(
+                        &format!("use JSON number notation for a numeric literal: {error}"),
+                        offset_of(n),
+                    )
                 })?;
                 (
                     if matches!(a.value, view::Value::Integer(_)) {
@@ -233,7 +264,12 @@ impl Writer<'_> {
                     value,
                 )
             }
-            _ => return Err(shape("attribute is not a SysML literal")),
+            _ => {
+                return Err(shape_at(
+                    "attribute is not a SysML literal",
+                    value_offset(&a.value),
+                ));
+            }
         };
         let p = addr(&p, "value", class);
         let lit = self.element(class, &p)?;
@@ -256,6 +292,7 @@ impl Writer<'_> {
             self.document_body(id, path, 0, "")?;
         }
         for (i, para) in text.iter().enumerate() {
+            let at = text_offset(para);
             let TextNode::Element {
                 tag,
                 children,
@@ -263,13 +300,13 @@ impl Writer<'_> {
                 ..
             } = para
             else {
-                return Err(shape("use paragraphs for documentation"));
+                return Err(shape_at("use paragraphs for documentation", at));
             };
             let [TextNode::Run(run)] = children.as_slice() else {
-                return Err(shape("use a single text run per paragraph"));
+                return Err(shape_at("use a single text run per paragraph", at));
             };
             if tag.value != "p" || !attributes.is_empty() {
-                return Err(shape("use plain paragraphs for documentation"));
+                return Err(shape_at("use plain paragraphs for documentation", at));
             }
             self.document_body(id, path, i, &run.value)?;
         }
@@ -287,19 +324,34 @@ impl Writer<'_> {
         }
         let (id, p, residue) = match &n.content {
             Content::Item(key) => {
+                let key_at = offset_of(key);
                 let item = *self
                     .items
                     .get(key.value.as_str())
-                    .ok_or_else(|| shape("outline item is not in items"))?;
+                    .ok_or_else(|| shape_at("outline item is not in items", key_at))?;
                 let class = item
                     .kind
                     .as_ref()
                     .and_then(|k| ITEMS.iter().find_map(|&(c, s)| (s == k.value).then_some(c)))
-                    .ok_or_else(|| shape("supply a requirement, part or verification kind"))?;
+                    .ok_or_else(|| {
+                        shape_at(
+                            "supply a requirement, part or verification kind",
+                            item.kind
+                                .as_ref()
+                                .map_or_else(|| offset_of(&item.id), offset_of),
+                        )
+                    })?;
                 let title = match &item.title {
                     Some(Title::Plain(s)) => Some(s.value.as_str()),
                     None => None,
-                    _ => return Err(shape("model names must be plain strings")),
+                    Some(Title::Marked(nodes)) => {
+                        return Err(shape_at(
+                            "model names must be plain strings",
+                            nodes
+                                .first()
+                                .map_or_else(|| offset_of(&item.id), text_offset),
+                        ));
+                    }
                 };
                 let mut short = Some(item.id.value.as_str());
                 if item.residue.iter().any(|m| m.name.value == "key") {
@@ -318,7 +370,7 @@ impl Writer<'_> {
                     self.set(&id, "reqId", json!(short))?;
                 }
                 if self.placed.insert(&item.id.value, id.clone()).is_some() {
-                    return Err(shape("place each item exactly once"));
+                    return Err(shape_at("place each item exactly once", key_at));
                 }
                 self.implied(&id, &p)?;
                 if let Some(text) = &item.text {
@@ -347,9 +399,16 @@ impl Writer<'_> {
                 self.names(&id, short, (!text.value.is_empty()).then_some(&text.value))?;
                 (id, p, &n.residue)
             }
-            _ => {
-                return Err(shape(
+            Content::Body(nodes) => {
+                return Err(shape_at(
                     "opaque text or body cannot be interpreted as a model element",
+                    nodes.first().map_or(0, text_offset),
+                ));
+            }
+            Content::Opaque(s) => {
+                return Err(shape_at(
+                    "opaque text or body cannot be interpreted as a model element",
+                    offset_of(s),
                 ));
             }
         };
@@ -409,23 +468,29 @@ pub(super) fn generate(view: &View, limits: &Limits, cancel: &dyn Cancellation) 
             .placed
             .get(l.source.value.as_str())
             .cloned()
-            .ok_or_else(|| shape("link source is absent"))?;
+            .ok_or_else(|| shape_at("link source is absent", offset_of(&l.source)))?;
         let b = w
             .placed
             .get(l.target.value.as_str())
             .cloned()
-            .ok_or_else(|| shape("link target is absent"))?;
+            .ok_or_else(|| shape_at("link target is absent", offset_of(&l.target)))?;
         let p = addr(&a, &l.kind.value, &b);
         if !seen.insert(p.clone()) {
-            return Err(shape("supply distinct links"));
+            return Err(shape_at("supply distinct links", offset_of(&l.kind)));
         }
         if l.kind.value == "derives" && l.residue.iter().any(|m| m.name.value == "same_connection")
         {
             let Some((target, first)) = &connection else {
-                return Err(shape("no preceding derivation connection"));
+                return Err(shape_at(
+                    "no preceding derivation connection",
+                    offset_of(&l.kind),
+                ));
             };
             if target != &b {
-                return Err(shape("a grouped derivation must keep its original end"));
+                return Err(shape_at(
+                    "a grouped derivation must keep its original end",
+                    offset_of(&l.target),
+                ));
             }
             w.derivation_end(
                 &uuid(first),
@@ -435,7 +500,7 @@ pub(super) fn generate(view: &View, limits: &Limits, cancel: &dyn Cancellation) 
                 "derive",
             )?;
         } else {
-            w.link(&l.kind.value, &a, &b, &p)?;
+            w.link(&l.kind.value, &a, &b, &p, offset_of(&l.kind))?;
             connection = (l.kind.value == "derives").then_some((b, p));
         }
     }

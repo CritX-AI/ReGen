@@ -23,7 +23,13 @@ impl Serialize for Item<'_> {
             if let Some(rule) = value("rule") {
                 m.serialize_entry("ruleId", rule)?;
             }
-            for key in ["kind", "level", "baselineState", "suppressions"] {
+            for key in [
+                "kind",
+                "level",
+                "baselineState",
+                "partialFingerprints",
+                "suppressions",
+            ] {
                 if let Some(v) = value(key) {
                     m.serialize_entry(key, v)?;
                 }

@@ -9,11 +9,13 @@ use regen_core::{Cancellation, Result, contracts::Limits};
 /// The name of the value relation of one profile.
 pub fn value_relation(profile: Profile) -> &'static str {
     match profile {
+        p if crate::is_foundation(p) => "foundation-values",
         Profile::Json => "json-values",
         Profile::Toml => "toml-values",
         Profile::Yaml => "yaml-values",
         Profile::Jsonl => "jsonl-values",
         Profile::Csv => "csv-values",
+        Profile::AsciiDoc => "asciidoc-values",
         Profile::Xml => "xml-values",
         Profile::Xhtml => "xhtml-values",
         Profile::Reqif => "reqif-values",
@@ -22,6 +24,7 @@ pub fn value_relation(profile: Profile) -> &'static str {
         Profile::NeedsJson => "needs-json-values",
         Profile::SysmlJson => "sysml-json-values",
         Profile::Sysml => "sysml-values",
+        p if crate::is_workload(p) => "workload-values",
         _ => "document-values",
     }
 }
@@ -239,9 +242,9 @@ pub fn canonical_output(
     )
 }
 /// [`canonical_output`] under the resources of a run.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "public law signature; each argument is an independent input of the law, as in normalization_in"
+    reason = "J-INTERFACE: public law signature; each argument is an independent input of the law, as in normalization_in"
 )]
 pub fn canonical_output_in(
     profile: Profile,
@@ -274,9 +277,9 @@ pub fn canonical_output_in(
 }
 /// The laws of a same-profile step `N`: whether it changed the bytes at all,
 /// whether `N(N(a)) = N(a)`, and the strongest relation between input and output.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "public law signature; each argument is an independent input of the law, as in normalization_in"
+    reason = "J-INTERFACE: public law signature; each argument is an independent input of the law, as in normalization_in"
 )]
 pub fn normalization(
     profile: Profile,
@@ -301,7 +304,10 @@ pub fn normalization(
     )
 }
 /// [`normalization`] under the resources of a run.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "J-INTERFACE: independent source, target and execution controls on the existing conversion interface"
+)]
 pub fn normalization_in(
     profile: Profile,
     source: &[u8],

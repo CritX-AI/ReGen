@@ -78,6 +78,11 @@ def main : IO Unit := do
             let bits := String.join (decisions.map fun b => if b then "1" else "0")
             tests := tests ++ s!"\t{cut}:{bits}"
           IO.println s!"math\t{a}\t{symbol}\t{b}\t{z}{tests}"
+        else
+          -- A non-integral quotient is outside this integer model. Only zero
+          -- divisors and arithmetic overflow predict a renderer refusal here.
+          unless op = Op.div ∧ b ≠ 0 ∧ a ≠ a.tdiv b * b do
+            IO.println s!"refuse\t{a}\t{symbol}\t{b}"
   for (j,t) in CodecCases.captures do
     let some d := Codec.read .json j | throw (IO.userError "invalid canonical JSON")
     let f := Release22.compact d

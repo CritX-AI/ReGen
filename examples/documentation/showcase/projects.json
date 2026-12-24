@@ -1,10 +1,10 @@
 {
   "format": "regen.documentation-project-cases/1",
-  "regen_version": "2.1.1",
-  "executable_sha256": "511eee48efccfa09dd8d00029efc23643a1a8ad6d3aafa4816a0f17e070f5807",
+  "regen_version": "2.2.0",
+  "executable_sha256": "98c1aa930b4bc7a36459b56e5aa5995dc81a25a8ef02d8ab9ada31d51af4c874",
   "cases": {
     "transformations/inputs/requirements/projects/satellite": {
-      "model_sha256": "fd2947a08d00ebb9c1cc9db0cb97ecb37b43591303b843ec95d50c07145a23af",
+      "model_sha256": "43a1c77ce0e16ee59fe3cde85cb8158bdc5a8a3084375062467583aadffe8af0",
       "inputs": {
         "examples/transformations/inputs/requirements/projects/satellite/records.json": "66acfdfe3e5f08a9cfc0dcae8dae8290392420ccca25a651044460a1c8a1bfa8",
         "examples/transformations/inputs/requirements/projects/satellite/records-mapping.json": "2ccd4f6df5d1b4408d685c54b21f68868f436df6f5c6851831b1eda6824e7a54",
@@ -14,7 +14,7 @@
       }
     },
     "transformations/inputs/requirements/projects/medical": {
-      "model_sha256": "79faedbaa072f92b966afcfe7cf878920ac0ed047a0c07466ef167afd0dd79e9",
+      "model_sha256": "7a90d27735f408c65ea81e506db3df8f01263d3e56f83ae1a5e15ad79fe8be26",
       "inputs": {
         "examples/transformations/inputs/requirements/projects/medical/records.json": "7ce3293655f59cf2a02c2e47f9423c0bf2c31f4eb29c7f2e1f9483b84f3f2146",
         "examples/transformations/inputs/requirements/projects/medical/records-mapping.json": "8d61161d0f926afced9fd66c83c4544f74cdd75f395b154b45eb27616b31a190",

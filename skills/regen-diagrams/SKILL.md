@@ -1,6 +1,6 @@
 ---
 name: regen-diagrams
-description: Draws and renders native ReGen diagrams, exchanges Mermaid and PlantUML subsets, and traces linked GSN assurance cases. Use for "draw a flowchart", "convert Mermaid to PlantUML", "export SVG or TikZ", "trace a GSN goal".
+description: Draws native ReGen diagrams, generates multi-depth transformation and deployment diagrams from traces, workloads and rollouts, exchanges Mermaid and PlantUML, and traces GSN cases. Use for "draw a flowchart", "diagram this deployment", "export SVG or TikZ", "trace a GSN goal".
 license: Apache-2.0
 ---
 
@@ -13,8 +13,10 @@ Use `regen diagram` to draw a model or exchange source. Use `regen gsn` when the
 | Operation | Command | Tool |
 | --- | --- | --- |
 | Check the build | `regen capabilities --select operations` | `regen_capabilities` with `select` |
-| Render or exchange | `regen diagram --input FILE --output DIR [--from regen\|mermaid\|plantuml] [--to html\|tikz\|cetz\|svg\|png\|regen\|mermaid\|plantuml]` | None: local files |
+| Draw or exchange | `regen diagram --input FILE --output DIR` | None: local files |
 | Trace linked cases | `regen gsn --input SET --source KEY=FILE [--source KEY=FILE ...] --output DIR` | None: local files |
+
+See [additional commands and tools](references/interfaces.md).
 
 Use the tool when the session offers it and either the server has a root or the bytes are small enough to supply exactly: at most 8 KiB of text a model retypes. Otherwise run the command by the path the workspace selects. Both return the same record. A file that will be bound as evidence is written by a command, never retyped by a model. Expect the command when the output exceeds 64 KiB or the record exceeds `max_result_bytes`.
 
@@ -22,14 +24,16 @@ Use the tool when the session offers it and either the server has a root or the 
 
 Check `operations` for `regen.diagram` and its `sources` and `targets`, or for `regen.gsn`. Both need `diagram` and PNG needs `diagram-png` (both included in the default build). These are CLI operations, not `regen convert` pairs or MCP drawing tools. Select the reader explicitly; filenames never select it. Do not execute directives, fetch includes or fall back to another renderer.
 
-Use separate, dedicated output directories: installation replaces the whole directory. Name files and outputs relative to `--root` (default the current directory). Add `--json` to inspect the outcome. On exit 2, fix the model or layout (`diagram_render`) or the syntax or view choice (`diagram_exchange`). On exit 3, distinguish a missing feature from `diagram_exchange_unsupported`. Keep the original and report the unsupported construct. Never silently flatten a model. On exit 5, split a large view or file; `--capacity large` can raise caller budgets but not fixed layout limits.
+Use separate, dedicated output directories: installation replaces the whole directory. Name files and outputs relative to `--root` (default the current directory), and add `--json` to inspect the outcome.
+
+On exit 2, fix the model or layout (`diagram_render`) or the syntax or view choice (`diagram_exchange`). On exit 3, distinguish a missing feature from `diagram_exchange_unsupported`; keep the original, report the unsupported construct and never silently flatten a model. On exit 5, split a large view or file; `--capacity large` can raise caller budgets but not fixed layout limits.
 
 ## Choose the source and product
 
-1. For a new diagram, start with the [native example](examples/worked.md) or choose a [layout](references/native.md). Give nodes stable IDs, short labels and enough detail in `description` to explain the relationships. Use `child` to open a detail view rather than squeezing it into the overview.
-2. For [Mermaid or PlantUML](references/exchange.md), check the exact subset before editing. `regen diagram --from mermaid --input review.mmd --to regen --output native` imports one view. `--to plantuml` writes that view as text. Inspect `diagram-exchange.json` and compare the emitted roles, labels and endpoints. Request `--projection topology` only for an intentional reduction from native JSON.
-3. For an assurance case, distinguish a [native argument from linked originals](references/gsn.md). Keep open challenges and unsupported goals visible. Use the trace to find the original claim; the drawing does not verify its evidence.
-4. For offline reading, run `regen diagram --input review.json --output page` and open `page/index.html`. For print or reuse, choose [SVG, PNG, TikZ or CeTZ](references/native.md). Select a view with `--view ID` or set `view` in `--config FILE`, never both.
+1. Give [native nodes](references/native.md) stable IDs, short labels and a `child` for detail. Start with the [worked example](examples/worked.md).
+2. Check the [exchange subset](references/exchange.md) and compare endpoints and roles in the result. Use `--projection topology` only for intentional reduction.
+3. For [GSN](references/gsn.md), trace the original claims and report open challenges and unsupported goals.
+4. Choose `--from trace|workload|rollout|repo-graph` and `--depth summary|steps|structure|full` for a generated book. The default is `full`. See [sources and exports](references/interfaces.md).
 
 ## Embed and report
 

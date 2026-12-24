@@ -32,7 +32,8 @@ harness = false
 required-features = ["site"]
 
 [features]
-default = ["site", "scss", "watch-http", "documentation", "yaml", "toml", "jsonl", "mcp", "imports", "evidence-zip", "csv", "markdown", "html-convert", "frontmatter", "xml", "xhtml", "sql", "reqif", "rst", "sysml", "sysml-json", "graph", "diagram", "diagram-png", "highlight", "fonts"]
+foundation = ["regen-formats/foundation"]
+default = ["foundation", "site", "scss", "watch-http", "documentation", "workload", "yaml", "toml", "jsonl", "mcp", "imports", "evidence-zip", "csv", "markdown", "html-convert", "frontmatter", "xml", "xhtml", "sql", "reqif", "rst", "sysml", "sysml-json", "graph", "diagram", "diagram-png", "highlight", "fonts"]
 executable = ["regen-build/executable"]
 workload = ["regen-formats/workload"]
 jsonl = ["regen-formats/jsonl"]

@@ -45,6 +45,57 @@ fn records(target: usize) -> String {
 }
 
 #[test]
+fn dotted_keys_extend_only_dotted_parents() -> regen_core::Result<()> {
+    for key in ["b.d", "b.e.f"] {
+        let input = format!("[a.b.c]\nx = 1\n[a]\n{key} = 2");
+        assert_eq!(
+            refusal(Document::parse(input.as_bytes(), &plain())).code,
+            "toml_syntax"
+        );
+    }
+    Document::parse(b"[a]\nb.c.d = 1\nb.c.e = 2", &plain())?;
+    Ok(())
+}
+
+#[test]
+fn preflight_honors_the_selected_parser_depth() -> regen_core::Result<()> {
+    let source = format!("v={}{}", "[".repeat(65), "]".repeat(65));
+    assert_eq!(
+        refusal(Document::parse(source.as_bytes(), &plain())).offset,
+        Some(66)
+    );
+    let maximum = Limits {
+        depth: 128,
+        ..plain()
+    };
+    Document::parse(source.as_bytes(), &maximum)?;
+    assert_eq!(
+        refusal(Document::parse(
+            b"x=1",
+            &Limits {
+                depth: 129,
+                ..maximum
+            }
+        ))
+        .code,
+        "limit_exceeded"
+    );
+    for limits in [plain(), Limits::bounded()] {
+        let limits = Limits {
+            depth: 80,
+            ..limits
+        };
+        Document::parse(source.as_bytes(), &limits)?;
+        let too_deep = format!("v={}{}", "[".repeat(81), "]".repeat(81));
+        assert_eq!(
+            refusal(Document::parse(too_deep.as_bytes(), &limits)).offset,
+            Some(82)
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn toml_values_locates_the_first_changed_kind_spelling_or_order() -> regen_core::Result<()> {
     for (left, right, path, reason) in [
         ("v = [1, 0.0]", "v = [1.0, 0.0]", "/v/0", "value_kind"),

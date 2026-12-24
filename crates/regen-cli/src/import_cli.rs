@@ -55,6 +55,8 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<Vec<u8>> {
                 "--root",
                 "--input",
                 "--mapping",
+                "--format",
+                "--output-format",
                 "--mapping-bytes",
                 "--report-bytes",
                 "--output-bytes",
@@ -88,7 +90,7 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<Vec<u8>> {
         ("--work", &mut map_limits.work),
     ] {
         if let Some(s) = args.values.get(flag) {
-            *field = s.parse().map_err(|_| {
+            *field = s.parse().map_err(|_parse_err| {
                 Error::invalid("usage", format!("{flag} needs an unsigned integer"))
             })?;
         }
@@ -106,6 +108,65 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<Vec<u8>> {
     let key = args.get("--input")?;
     if is_map {
         let interrupt = format_cli::interrupt::command()?;
+        if let Some(builtin_name) = args.values.get("--format") {
+            if args.values.contains_key("--mapping") {
+                return Err(Error::invalid(
+                    "usage",
+                    "choose either --mapping or --format for regen map, not both",
+                ));
+            }
+            let builtin = report_map::BuiltinFormat::named(builtin_name).ok_or_else(|| {
+                Error::invalid(
+                    "mapping_source",
+                    "use lcov, cobertura, llvm-cov, gcc-json, otr, or cyclonedx@1.6 with --format",
+                )
+            })?;
+            let output_format = args
+                .values
+                .get("--output-format")
+                .map_or("regen.mapped-report/1", String::as_str);
+            if !matches!(
+                output_format,
+                "regen.mapped-report/1" | report_map::COVERAGE_REPORT_FORMAT
+            ) {
+                return Err(Error::invalid(
+                    "usage",
+                    "--output-format must be regen.mapped-report/1 or critx.coverage-report/1",
+                ));
+            }
+            let source = map_capture(
+                key,
+                map_limits.report_bytes,
+                regen_core::MapLimit::ReportBytes,
+            )?;
+            let mut files = BTreeMap::new();
+            let mut remaining = map_limits.report_bytes;
+            for (uri, path) in &args.sources {
+                let bytes = map_capture(path, remaining, regen_core::MapLimit::ReportBytes)
+                    .map_err(|mut error| {
+                        error.message = format!("--source {uri}={path}: {}", error.message);
+                        error
+                    })?;
+                remaining -= bytes.len();
+                files.insert(uri.clone(), bytes);
+            }
+            if output_format == report_map::COVERAGE_REPORT_FORMAT {
+                let value =
+                    report_map::coverage_report(builtin, &source, &files, &map_limits, &interrupt)?;
+                return serde_json::to_vec(&value)
+                    .map_err(|e| Error::invalid("internal_result", e.to_string()));
+            }
+            let report =
+                report_map::map_builtin(builtin, &source, &files, &map_limits, &interrupt)?;
+            return serde_json::to_vec(&report)
+                .map_err(|e| Error::invalid("internal_result", e.to_string()));
+        }
+        if args.values.contains_key("--output-format") {
+            return Err(Error::invalid(
+                "usage",
+                "--output-format requires --format lcov|cobertura|llvm-cov",
+            ));
+        }
         let mapping = report_map::compile(
             &map_capture(
                 args.get("--mapping")?,

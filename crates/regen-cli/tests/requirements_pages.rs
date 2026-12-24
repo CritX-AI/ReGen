@@ -1122,6 +1122,12 @@ fn every_measuring_example_of_the_other_pages_runs_at_the_three_levels()
             tree.join("input.json"),
         )?;
         let directory = tree.join(start);
+        if name == "docs/reference.md" {
+            std::fs::write(
+                directory.join("policy.toml"),
+                "name = \"policy\"\nlimit = 4\n",
+            )?;
+        }
         if name == "docs/agents/metrics.md" {
             std::fs::write(directory.join("s.yaml"), "n: 1\n")?;
             std::fs::write(directory.join("s.toml"), "n = 1\n")?;

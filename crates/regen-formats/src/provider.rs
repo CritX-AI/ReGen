@@ -20,6 +20,8 @@ mod policy;
 mod units;
 
 pub struct FormatProvider<'a> {
+    /// Bind source validation and the conversion to the same RST model.
+    pub rst_markup: bool,
     descriptor: &'a AdapterDescriptor<'a>,
     profile: Profile,
     /// Only a per-unit dispositions or provenance writer sets this at its declared byte limit.
@@ -89,6 +91,7 @@ impl<'a> FormatProvider<'a> {
             refusal: None,
             path: RunPath::Evidence,
             handoff: None,
+            rst_markup: false,
             #[cfg(feature = "html-convert")]
             html: None,
             #[cfg(feature = "sql")]
@@ -116,6 +119,7 @@ impl<'a> FormatProvider<'a> {
             refusal: None,
             path: RunPath::Evidence,
             handoff: None,
+            rst_markup: false,
             #[cfg(feature = "html-convert")]
             html: None,
             #[cfg(feature = "sql")]
@@ -237,6 +241,7 @@ impl<'a> FormatProvider<'a> {
             excluded: recorded.then_some(&exclusions),
             // Set per artifact below, where a plain run hands a check's reading to its conversion.
             handoff: None,
+            rst_markup: self.rst_markup,
         };
         match *invocation.operation.operation {
             Operation::Parse | Operation::Index => {
@@ -507,6 +512,8 @@ impl<'a> FormatProvider<'a> {
                                 .id
                                 .0,
                             self.profile,
+                            None,
+                            None,
                         )?,
                         self.profile,
                     );
@@ -591,7 +598,12 @@ impl<'a> FormatProvider<'a> {
                 }
                 let input = invocation.inputs[0];
                 let source = read(context, input, limits.stream_bytes)?;
-                let source_profile = profile_from_id(input.profile.id.0, self.profile)?;
+                let source_profile = profile_from_id(
+                    input.profile.id.0,
+                    self.profile,
+                    Some(&source),
+                    Some(&conversion),
+                )?;
                 check_profile(
                     input.profile,
                     source_profile.id(),
@@ -647,6 +659,7 @@ impl<'a> FormatProvider<'a> {
                 // A plain conversion takes what the check of this artifact read, where the run's slot holds it.
                 #[cfg(feature = "requirements")]
                 let bound = crate::Context {
+                    rst_markup: crate::rst_markup_pair(source_profile, self.profile),
                     handoff: self
                         .handoff
                         .filter(|_| self.path == RunPath::Plain)
@@ -827,8 +840,8 @@ impl<'a> FormatProvider<'a> {
                 let documents = matches!(source_profile, Profile::SqlPg | Profile::SqlSqlite)
                     || matches!(self.profile, Profile::SqlPg | Profile::SqlSqlite);
                 // A counted run groups as a compact record does, so that it counts the rows that record has.
-                let grouped = crate::is_requirements(source_profile)
-                    || crate::is_requirements(self.profile)
+                let grouped = crate::has_document_view(source_profile)
+                    || crate::has_document_view(self.profile)
                     || ((compact || self.tally.is_some())
                         && source.len() > crate::records::PER_UNIT_SOURCE_BYTES);
                 if let Some(tally) = self.tally {
@@ -2172,7 +2185,10 @@ pub fn with_descriptor<T>(
 }
 /// [`with_descriptor`] for a provider that declares other limits than the bounded ones: the limits of a named
 /// capacity the caller selected. A plan is evaluated under the lesser of its own limits and the provider's.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "J-INTERFACE: independent source, target and execution controls on the existing conversion interface"
+)]
 pub fn with_descriptor_limits<T>(
     profile: Profile,
     package_sha256: &str,
@@ -2223,7 +2239,13 @@ pub fn with_descriptor_limits<T>(
     // The profiles a serialization into this one also reads: the checked conversions that write it.
     let mut sources: Vec<Profile> = Vec::new();
     for &(_, source, target) in crate::data_conversions() {
-        if target == profile && source.available() && !sources.contains(&source) {
+        if target == profile
+            && source.available()
+            && !(source.id() == profile.id() && media_type(source) == media_type(profile))
+            && !sources
+                .iter()
+                .any(|s| s.id() == source.id() && media_type(*s) == media_type(source))
+        {
             sources.push(source);
         }
     }
@@ -2233,7 +2255,7 @@ pub fn with_descriptor_limits<T>(
             && source.available()
             && profile.available()
             && !sources.contains(source)
-            && (crate::is_requirements(*source) || crate::is_requirements(profile))
+            && (crate::has_document_view(*source) || crate::has_document_view(profile))
         {
             sources.push(*source);
         }
@@ -2340,12 +2362,25 @@ pub fn with_descriptor_limits<T>(
 /// The media type of an artifact of a profile.
 pub fn media_type(profile: Profile) -> &'static str {
     match profile {
-        Profile::Json | Profile::NeedsJson | Profile::SysmlJson => "application/json",
+        Profile::CritxInventory
+        | Profile::CritxPacket
+        | Profile::CritxBinder
+        | Profile::CritxPlan
+        | Profile::CritxAddBundle
+        | Profile::CritxRecord
+        | Profile::Json
+        | Profile::NeedsJson
+        | Profile::SysmlJson
+        | Profile::Pod
+        | Profile::Nixos => "application/json",
         Profile::Jsonl => "application/x-ndjson",
         Profile::Csv => "text/csv",
         Profile::SqlPg | Profile::SqlSqlite => "application/sql",
-        Profile::Yaml => "application/yaml",
+        Profile::Yaml | Profile::Compose | Profile::K8s | Profile::Ansible | Profile::Salt => {
+            "application/yaml"
+        }
         Profile::Toml => "application/toml",
+        Profile::AsciiDoc => "text/asciidoc",
         Profile::Html => "text/html",
         Profile::Xml => "application/xml",
         Profile::Xhtml => "application/xhtml+xml",
@@ -2353,10 +2388,16 @@ pub fn media_type(profile: Profile) -> &'static str {
         Profile::Reqif => "application/x-reqif",
         Profile::Rst | Profile::RstNeeds => "text/x-rst",
         Profile::Sysml => "text/x-sysml",
+        Profile::Quadlet | Profile::Terraform | Profile::Puppet | Profile::Chef => "text/plain",
         _ => "text/markdown",
     }
 }
-fn profile_from_id(id: &str, selected: Profile) -> Result<Profile> {
+fn profile_from_id(
+    id: &str,
+    selected: Profile,
+    bytes_hint: Option<&[u8]>,
+    mode_hint: Option<&str>,
+) -> Result<Profile> {
     let profile = match id {
         "xml10-ns10-utf8" => Profile::Xml,
         "xhtml10-entities-utf8" => Profile::Xhtml,
@@ -2374,14 +2415,55 @@ fn profile_from_id(id: &str, selected: Profile) -> Result<Profile> {
         "sql-pg-plain-utf8" => Profile::SqlPg,
         "sql-sqlite-dump-utf8" => Profile::SqlSqlite,
         "commonmark0312" => Profile::CommonMark,
+        "asciidoc-blocks-utf8" => Profile::AsciiDoc,
         "whatwg-html-body-fragment-utf8-noscript" => Profile::Html,
-        "commonmark0312-frontmatter"
-            if matches!(
+        "workload-compose-v2" => Profile::Compose,
+        "workload-quadlet-v2" => Profile::Quadlet,
+        "workload-k8s-v2" => Profile::K8s,
+        "workload-pod-v2" => Profile::Pod,
+        "workload-nixos-v2" => Profile::Nixos,
+        "workload-ansible-v2" => Profile::Ansible,
+        "workload-terraform-v2" => Profile::Terraform,
+        "workload-puppet-v2" => Profile::Puppet,
+        "workload-chef-v2" => Profile::Chef,
+        "critx-inventory" => Profile::CritxInventory,
+        "critx-packet" => Profile::CritxPacket,
+        "critx-binder" => Profile::CritxBinder,
+        "critx-plan" => Profile::CritxPlan,
+        "critx-add-bundle" => Profile::CritxAddBundle,
+        "critx-record" => Profile::CritxRecord,
+        "workload-salt-v2" => Profile::Salt,
+        "commonmark0312-frontmatter" => {
+            if mode_hint.is_some_and(|m| m.starts_with("yaml-frontmatter-")) {
+                Profile::YamlFrontmatter
+            } else if mode_hint.is_some_and(|m| m.starts_with("toml-frontmatter-")) {
+                Profile::TomlFrontmatter
+            } else if bytes_hint
+                .is_some_and(|b| b.starts_with(b"+++") || b.starts_with(b"\xef\xbb\xbf+++"))
+            {
+                Profile::TomlFrontmatter
+            } else if bytes_hint
+                .is_some_and(|b| b.starts_with(b"---") || b.starts_with(b"\xef\xbb\xbf---"))
+            {
+                Profile::YamlFrontmatter
+            } else if matches!(
                 selected,
                 Profile::YamlFrontmatter | Profile::TomlFrontmatter
-            ) =>
-        {
-            selected
+            ) {
+                selected
+            } else if mode_hint.is_none() {
+                if Profile::YamlFrontmatter.available() {
+                    Profile::YamlFrontmatter
+                } else {
+                    Profile::TomlFrontmatter
+                }
+            } else {
+                return Err(unsupported(
+                    "input_profile",
+                    "input profile has no selected format decoder",
+                    0,
+                ));
+            }
         }
         _ => {
             return Err(unsupported(
@@ -2461,7 +2543,10 @@ pub fn convert_plain(
     Ok(output)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "J-INTERFACE: independent source, target and execution controls on the existing conversion interface"
+)]
 pub(crate) fn conversion_bytes(
     mode: &str,
     target: Profile,
@@ -2475,6 +2560,18 @@ pub(crate) fn conversion_bytes(
     if mode == "same-profile" && source == target {
         return crate::serialize_in(target, bytes, bound, limits, cancel, final_newline);
     }
+    #[cfg(feature = "foundation")]
+    if crate::FOUNDATION_CONVERSIONS.contains(&(mode, source, target)) {
+        return crate::foundation::convert(
+            source,
+            target,
+            bytes,
+            bound,
+            limits,
+            cancel,
+            final_newline,
+        );
+    }
     #[cfg(feature = "csv")]
     if crate::CSV_CONVERSIONS.contains(&(mode, source, target)) {
         return if source == Profile::Csv {
@@ -2484,14 +2581,60 @@ pub(crate) fn conversion_bytes(
                 limits,
                 cancel,
             )
+        } else if source == Profile::Json {
+            crate::csv::from_json(bytes, final_newline, limits, cancel)
         } else {
             crate::csv::from_jsonl(bytes, final_newline, limits, cancel)
         };
+    }
+    #[cfg(all(feature = "rst", feature = "markdown"))]
+    if crate::rst_markup_pair(source, target)
+        && crate::MARKUP_CONVERSIONS.contains(&(mode, source, target))
+    {
+        let output =
+            crate::asciidoc::rst_markup::convert(source, target, bytes, bound, limits, cancel)?;
+        return crate::finish_lines(output, final_newline, bytes.len(), limits, cancel);
+    }
+    #[cfg(feature = "markdown")]
+    match (mode, source, target) {
+        ("asciidoc-to-commonmark-checked", Profile::AsciiDoc, Profile::CommonMark) => {
+            let output = crate::asciidoc::to_commonmark(bytes, limits, cancel)?;
+            return crate::finish_lines(output, final_newline, bytes.len(), limits, cancel);
+        }
+        ("commonmark-to-asciidoc-checked", Profile::CommonMark, Profile::AsciiDoc) => {
+            let output = crate::asciidoc::from_commonmark(bytes, limits, cancel)?;
+            return crate::finish_lines(output, final_newline, bytes.len(), limits, cancel);
+        }
+        _ => {}
+    }
+    #[cfg(feature = "markdown")]
+    if crate::FRONTMATTER_CONVERSIONS.contains(&(mode, source, target)) {
+        let output = crate::frontmatter::convert(mode, source, target, bytes, limits, cancel)?;
+        return crate::finish_lines(output, final_newline, bytes.len(), limits, cancel);
     }
     #[cfg(feature = "html-convert")]
     if crate::MARKUP_CONVERSIONS.contains(&(mode, source, target)) {
         let pair = (source, target);
         return crate::html_conversion::convert(pair, bytes, bound, limits, cancel, final_newline);
+    }
+    #[cfg(all(feature = "rst", feature = "csv"))]
+    match (mode, source, target) {
+        ("rst-needs-to-csv-checked", Profile::RstNeeds, Profile::Csv) => {
+            let output = crate::rst_csv::to_csv(bytes, bound, limits, cancel)?;
+            return crate::finish_lines(output, final_newline, bytes.len(), limits, cancel);
+        }
+        ("csv-to-rst-needs-checked", Profile::Csv, Profile::RstNeeds) => {
+            let output = crate::rst_csv::from_csv(bytes, bound, limits, cancel)?;
+            return crate::finish_lines(output, final_newline, bytes.len(), limits, cancel);
+        }
+        _ => {}
+    }
+    #[cfg(feature = "workload")]
+    if crate::WORKLOAD_CONVERSIONS.contains(&(mode, source, target)) {
+        let output = crate::workload_spec::profile::convert(
+            mode, source, target, bytes, bound, limits, cancel,
+        )?;
+        return crate::finish_lines(output, final_newline, bytes.len(), limits, cancel);
     }
     #[cfg(any(feature = "toml", feature = "yaml", feature = "jsonl"))]
     let json = || Document::parse_with_cancel(bytes, limits, cancel);

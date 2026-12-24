@@ -23,6 +23,7 @@ mod structured_layout;
 #[cfg(test)]
 mod tests;
 mod text;
+pub mod transformation;
 use canvas::{Drawing, invalid};
 pub use model::*;
 use regen_core::{ArtifactStorage, BindingStorage, Cancellation, Error, Result, contracts::Limits};
@@ -639,10 +640,6 @@ pub fn render_fragment_with_context(
     )
 }
 /// Embed under the host heading. HTML has no heading beyond h6.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the host supplies the presentation and enclosing outline"
-)]
 pub fn render_fragment_at(
     source_bytes: &[u8],
     scope: &str,

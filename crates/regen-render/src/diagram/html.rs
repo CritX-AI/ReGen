@@ -54,9 +54,9 @@ fn json_detail(out: &mut Text, value: &impl Serialize) -> Result<()> {
 }
 /// A rendered fragment: its bytes, its views and the optional preview bytes.
 type Fragment = (Vec<u8>, Vec<Value>, Option<Vec<u8>>);
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "the independent inputs of one rendered fragment"
+    reason = "J-INTERFACE: the independent inputs of one rendered fragment"
 )]
 pub(super) fn fragment(
     book: &Book,

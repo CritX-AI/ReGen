@@ -102,16 +102,28 @@ pub(crate) fn select(
     if source == target || via.split(',').take(MAX_HOPS).count() >= MAX_HOPS {
         return Err(invalid());
     }
+    let mut via_profiles = Vec::new();
     if via != "auto" {
         for (index, part) in via.split(',').enumerate() {
             if part.is_empty()
                 || part.contains(char::is_whitespace)
                 || via.split(',').take(index).any(|previous| previous == part)
-                || [source, target].contains(&profile(part)?)
             {
                 return Err(invalid());
             }
+            let intermediate = profile(part)?;
+            if [source, target].contains(&intermediate) || via_profiles.contains(&intermediate) {
+                return Err(invalid());
+            }
+            via_profiles.push(intermediate);
         }
+    }
+    if via == "auto"
+        && (regen_formats::is_foundation(source) || regen_formats::is_foundation(target))
+        && let Some(route) = Route::select(None, source, target)
+        && route.plain().is_some()
+    {
+        return Ok(Plan::Direct(route));
     }
     if via == "auto"
         && Route::select(None, source, target)
@@ -123,15 +135,13 @@ pub(crate) fn select(
             "these formats have a direct conversion; omit --via",
         ));
     }
-    Chain::select(source, target)
-        .filter(|chain| {
-            // A library enabled elsewhere in the workspace does not expose a CLI format.
-            if via == "auto" {
-                chain.via().all(|p| format_name(p).is_some())
-            } else {
-                chain.via().map(name).eq(via.split(','))
-            }
-        })
+    let resolved = if via == "auto" {
+        Chain::select(source, target)
+    } else {
+        Chain::select_explicit(source, target, &via_profiles)
+    };
+    resolved
+        .filter(|chain| chain.via().all(|p| format_name(p).is_some()))
         .map(Plan::Via)
         .ok_or_else(|| {
             Error::new(

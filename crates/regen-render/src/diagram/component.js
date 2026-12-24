@@ -1000,11 +1000,15 @@
       const cited = detail.querySelector(':scope > [data-rgd-evidence]');
       cue.evidence.replaceChildren(...(cited ? [...cited.children].map(child => child.cloneNode(true)) : [])); cue.evidence.hidden = !cited;
       if (cited) {
+        const firstDd = cue.evidence.querySelector('dd');
+        if (firstDd) firstDd.dataset.rgdEvidencePath = firstDd.textContent.trim();
         const digest=cue.evidence.querySelector('dd:nth-of-type(2) code'), disclosure=document.createElement('details');
-        disclosure.className='rgd-digest'; disclosure.append(text('summary',digest.textContent.slice(0,12)+'…'));
-        digest.replaceWith(disclosure); disclosure.append(digest);
-        const ownedDigest = {opener:disclosure.firstChild, parts:() => [disclosure], close:() => { disclosure.open = false; }};
-        watchPanel(disclosure, 'open', () => disclosure.open ? panels.opened(ownedDigest) : panels.closed(ownedDigest));
+        if (digest) {
+          disclosure.className='rgd-digest'; disclosure.append(text('summary',digest.textContent.slice(0,12)+'…'));
+          digest.replaceWith(disclosure); disclosure.append(digest);
+          const ownedDigest = {opener:disclosure.firstChild, parts:() => [disclosure], close:() => { disclosure.open = false; }};
+          watchPanel(disclosure, 'open', () => disclosure.open ? panels.opened(ownedDigest) : panels.closed(ownedDigest));
+        }
       }
       const description = detail.querySelector(':scope > [data-rgd-description]')?.textContent || '';
       cue.description.textContent = description; cue.description.hidden = !description || (!!outline && description === said);

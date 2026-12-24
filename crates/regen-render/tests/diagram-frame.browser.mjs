@@ -1773,7 +1773,10 @@ export async function sceneKeepsTheDrawing(page, url, {full = false} = {}) {
   const next = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   if (full) {
     await page.locator('.rge-exploration .rg-full-control').first().click();
-    await page.waitForFunction(()=>document.querySelector('[data-rg-full]'));
+    // Full screen first sets "pending" while the browser is still resizing.
+    // Sample hit coordinates only when the selected full-screen mode is active.
+    await page.waitForFunction(()=>document.querySelector('.rge-exploration:is([data-rg-full="native"],[data-rg-full="layer"])'));
+    await next();
   }
   const target = await page.evaluate(async () => {
     const root = document.querySelector('.rge-exploration'); root.querySelector('.rgv-workspace').scrollIntoView({block: 'start'});

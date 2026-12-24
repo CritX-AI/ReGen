@@ -124,7 +124,7 @@ pub(super) struct Stage<'a> {
     pub json_is_source: bool,
     pub rules_view: &'a str,
     /// The step's metrics record; the view's unit counts must be the record's.
-    pub record: &'a regen_formats::measure::Record,
+    pub record: &'a Record,
 }
 /// One carried typed value: where it sits and which table rule carried it.
 struct Unit {
@@ -454,7 +454,7 @@ pub(super) fn refusal_view(
     names: [&str; 2],
     rejection: &Value,
     adapter: &'static Adapter,
-    record: &regen_formats::measure::Record,
+    record: &Record,
     limits: &Limits,
 ) -> Result<Value> {
     let bad = |message: &str| Error::invalid("docs_showcase", format!("{id}: {message}"));
@@ -529,31 +529,25 @@ fn pointer_name(pointer: &str) -> String {
         text
     }
 }
-/// The report as a view, from this run's coverage record and template observations:
-/// each context value with the template expression that wrote it and the report
-/// bytes it wrote, each absent value with its recorded reason, and the bytes the
-/// templates wrote themselves.
-pub(super) fn render_view(
-    [id, verb, rules_view]: [&str; 3],
-    names: [&str; 2],
+struct RenderGroup {
+    name: String,
+    kind: String,
+    rule: String,
+    carried: bool,
+    count: u64,
+    ranges: Vec<String>,
+    places: Vec<String>,
+    exact: bool,
+    reason: String,
+}
+
+fn collect_render_groups(
+    id: &str,
     coverage: &Value,
     templates: &[(&str, &str, &[u8])],
-    rendered: &regen_render::template::Rendered,
-) -> Result<Value> {
-    use regen_render::template::Observation;
+) -> Result<Vec<RenderGroup>> {
     let bad = |message: &str| Error::invalid("docs_showcase", format!("{id}: {message}"));
-    struct Group {
-        name: String,
-        kind: String,
-        rule: String,
-        carried: bool,
-        count: u64,
-        ranges: Vec<String>,
-        places: Vec<String>,
-        exact: bool,
-        reason: String,
-    }
-    let mut groups: Vec<Group> = Vec::new();
+    let mut groups: Vec<RenderGroup> = Vec::new();
     for value in coverage["values"]
         .as_array()
         .ok_or_else(|| bad("the coverage record lists no values"))?
@@ -623,7 +617,7 @@ pub(super) fn render_view(
                     }
                 }
             }
-            None => groups.push(Group {
+            None => groups.push(RenderGroup {
                 name,
                 kind: kind.to_owned(),
                 rule,
@@ -639,24 +633,43 @@ pub(super) fn render_view(
             }),
         }
     }
-    let method = coverage["read_back"]["method"]
-        .as_str()
-        .unwrap_or("text")
-        .replace('_', " ");
-    let mut rules = Vec::new();
-    for group in groups.iter().filter(|group| group.carried) {
-        let mut ranges = group.ranges.clone();
-        if let Some(first) = ranges.first_mut() {
-            *first = format!("bytes {first}");
+    Ok(groups)
+}
+
+fn render_group_rule(group: &RenderGroup, method: &str) -> Value {
+    if !group.carried {
+        return json!({
+            "label": group.rule,
+            "state": "omitted",
+            "count": group.count,
+            "source": {"label": clip(&group.name, 48), "kind": group.kind},
+            "detail": clip(&group.reason, 200)
+        });
+    }
+    let mut ranges = group.ranges.clone();
+    if let Some(first) = ranges.first_mut() {
+        *first = format!("bytes {first}");
+    }
+    let place_kind = match group.places.as_slice() {
+        [only] => clip(only, 32),
+        many => format!("{} templates", many.len()),
+    };
+    json!({
+        "label": group.rule,
+        "state": "mapped",
+        "count": group.count,
+        "source": {"label": clip(&group.name, 48), "kind": group.kind},
+        "target": {"label": listed(&ranges), "kind": place_kind},
+        "detail": if group.exact {
+            format!("Each range reads back as the value's own text ({method}).")
+        } else {
+            "A written range does not read back as the value's own text.".to_owned()
         }
-        rules.push(json!({"label":group.rule,"state":"mapped","count":group.count,"source":{"label":clip(&group.name, 48),"kind":group.kind},
-            "target":{"label":listed(&ranges),"kind":if group.places.len() == 1 { clip(&group.places[0], 32) } else { format!("{} templates", group.places.len()) }},
-            "detail":if group.exact { format!("Each range reads back as the value's own text ({method}).") } else { "A written range does not read back as the value's own text.".to_owned() }}));
-    }
-    for group in groups.iter().filter(|group| !group.carried) {
-        rules.push(json!({"label":group.rule,"state":"omitted","count":group.count,"source":{"label":clip(&group.name, 48),"kind":group.kind},"detail":clip(&group.reason, 200)}));
-    }
-    // Bytes whose innermost writer is template text carry no context value.
+    })
+}
+
+fn template_text_totals(rendered: &regen_render::template::Rendered) -> (u64, u64) {
+    use regen_render::template::Observation;
     let kind = |enter: usize| match rendered.observations.get(enter) {
         Some(Observation::Enter { kind, .. }) => Some(*kind),
         _ => None,
@@ -675,6 +688,38 @@ pub(super) fn render_view(
             bytes += (end - start) as u64;
         }
     }
+    (runs, bytes)
+}
+
+/// The report as a view, from this run's coverage record and template observations:
+/// each context value with the template expression that wrote it and the report
+/// bytes it wrote, each absent value with its recorded reason, and the bytes the
+/// templates wrote themselves.
+pub(super) fn render_view(
+    [id, verb, rules_view]: [&str; 3],
+    names: [&str; 2],
+    coverage: &Value,
+    templates: &[(&str, &str, &[u8])],
+    rendered: &regen_render::template::Rendered,
+) -> Result<Value> {
+    let bad = |message: &str| Error::invalid("docs_showcase", format!("{id}: {message}"));
+    let groups = collect_render_groups(id, coverage, templates)?;
+    let method = coverage["read_back"]["method"]
+        .as_str()
+        .unwrap_or("text")
+        .replace('_', " ");
+    let mut rules: Vec<Value> = groups
+        .iter()
+        .filter(|group| group.carried)
+        .map(|group| render_group_rule(group, &method))
+        .collect();
+    rules.extend(
+        groups
+            .iter()
+            .filter(|group| !group.carried)
+            .map(|group| render_group_rule(group, &method)),
+    );
+    let (runs, bytes) = template_text_totals(rendered);
     if runs > 0 {
         rules.push(json!({"label":"template text","state":"mapped","count":runs,"target":{"label":"Markup and labels","kind":format!("{bytes} bytes")},
             "detail":"Report bytes the templates write themselves; no context value contributes to them."}));
@@ -693,6 +738,152 @@ pub(super) fn render_view(
         "summary":clip(&format!("{covered} of {total} scalar values of {} reach {} through the template expressions drawn here, with the report bytes each wrote; {bytes} of {} report bytes are the templates' own text.",
             names[0], names[1], rendered.bytes.len()), 280)}),
     )
+}
+
+/// Multi-level report views when a context holds more than 12 expression groups:
+/// top-level scalars stay on the main view while repeated sections open sub-views.
+pub(super) fn grouped_render_views(
+    [id, verb, rules_view]: [&str; 3],
+    names: [&str; 2],
+    coverage: &Value,
+    templates: &[(&str, &str, &[u8])],
+    rendered: &regen_render::template::Rendered,
+) -> Result<Vec<Value>> {
+    let bad = |message: &str| Error::invalid("docs_showcase", format!("{id}: {message}"));
+    let groups = collect_render_groups(id, coverage, templates)?;
+    let method = coverage["read_back"]["method"]
+        .as_str()
+        .unwrap_or("text")
+        .replace('_', " ");
+    let mut top = Vec::new();
+    let mut rows = Vec::new();
+    let mut files = Vec::new();
+    let mut sources = Vec::new();
+    let mut omitted = Vec::new();
+    for group in groups {
+        if !group.carried {
+            omitted.push(group);
+        } else if group.name.starts_with("rows[*].") {
+            rows.push(group);
+        } else if group.name.starts_with("files[*].") {
+            files.push(group);
+        } else if group.name.ends_with("_text") {
+            sources.push(group);
+        } else {
+            top.push(group);
+        }
+    }
+    let mut rules: Vec<Value> = top
+        .iter()
+        .map(|group| render_group_rule(group, &method))
+        .collect();
+    let source_names: Vec<String> = sources.iter().map(|group| group.name.clone()).collect();
+    let source_list = if source_names.is_empty() {
+        "sources".to_owned()
+    } else {
+        listed(&source_names)
+    };
+    let mut subviews = Vec::new();
+    for (sub_id, title, source_label, target_label, section_label, bucket) in [
+        (
+            format!("{id}-rows"),
+            "Requirement trace",
+            "rows[*]",
+            "Requirement trace",
+            "row expressions",
+            &rows,
+        ),
+        (
+            format!("{id}-files"),
+            "Artifact inventory",
+            "files[*]",
+            "Artifact inventory",
+            "file expressions",
+            &files,
+        ),
+        (
+            format!("{id}-sources"),
+            "Generated target files",
+            source_list.as_str(),
+            "Generated target files",
+            "file disclosures",
+            &sources,
+        ),
+    ] {
+        if bucket.is_empty() {
+            continue;
+        }
+        let count: u64 = bucket.iter().map(|group| group.count).sum();
+        let all_exact = bucket.iter().all(|group| group.exact);
+        rules.push(json!({
+            "label": format!("{} {section_label}", bucket.len()),
+            "state": "mapped",
+            "count": count,
+            "source": {"label": source_label, "kind": format!("{count} scalars")},
+            "target": {"label": target_label, "kind": "HTML section"},
+            "detail": if all_exact {
+                format!("All {count} values read back from their recorded report byte ranges ({method}).")
+            } else {
+                "At least one range did not read back as its value.".to_owned()
+            },
+            "opens": sub_id
+        }));
+        let sub_rules: Vec<Value> = bucket
+            .iter()
+            .map(|group| render_group_rule(group, &method))
+            .collect();
+        if sub_rules.is_empty() || sub_rules.len() > 12 {
+            return Err(bad("a grouped render sub-view needs 1–12 rules"));
+        }
+        subviews.push(json!({
+            "id": sub_id,
+            "level": "transformation",
+            "title": clip(title, 40),
+            "unit": "values",
+            "source": clip(&format!("{source_label} in {}", names[0]), 40),
+            "target": clip(&format!("{target_label} in {}", names[1]), 40),
+            "rules": sub_rules,
+            "summary": clip(&format!("The {count} scalar values inside {source_label}, with the exact Tera expression and report byte ranges that wrote each one."), 280)
+        }));
+    }
+    rules.extend(
+        omitted
+            .iter()
+            .map(|group| render_group_rule(group, &method)),
+    );
+    let (runs, bytes) = template_text_totals(rendered);
+    if runs > 0 {
+        rules.push(json!({
+            "label": "template text",
+            "state": "mapped",
+            "count": runs,
+            "target": {"label": "Markup and labels", "kind": format!("{bytes} bytes")},
+            "detail": "Report bytes the template writes itself; no context value contributes to them."
+        }));
+    }
+    if rules.is_empty() || rules.len() > 12 {
+        return Err(bad(
+            "the grouped report view needs 1–12 rules; group the context further",
+        ));
+    }
+    let (covered, total) = (
+        coverage["measure"]["covered"].as_u64().unwrap_or(0),
+        coverage["measure"]["total"].as_u64().unwrap_or(0),
+    );
+    let mut views = vec![json!({
+        "id": id,
+        "level": "transformation",
+        "title": verb,
+        "unit": "values",
+        "source": names[0],
+        "target": names[1],
+        "adapter": rules_view,
+        "rules": rules,
+        "summary": clip(&format!("{covered} of {total} scalar values of {} reach {} through observed Tera expressions; open a section row to inspect its expressions and byte ranges. {bytes} of {} bytes are template text.",
+            names[0], names[1], rendered.bytes.len()), 280)
+    })];
+    views.extend(subviews);
+    Ok(views)
 }
 /// The template engine's node rules as a view, with the escaping this run's policy selected.
 pub(super) fn template_rules_view(
@@ -809,6 +1000,7 @@ pub(super) fn launch_reviews(
     views: &mut Vec<Value>,
     source: &str,
 ) -> Result<[Value; 3]> {
+    let deployment = source == "design";
     let mapped = |source: &str, label: &str, target: &str| json!({"source":{"label":source},"label":label,"target":{"label":target},"state":"mapped"});
     let projection = &launch.nixos.receipt["projection"];
     let args = projection["args"]
@@ -825,8 +1017,14 @@ pub(super) fn launch_reviews(
         mapped("revision", "Exact integer", argument(2)?),
         mapped("regions[0]", "First region", "PUBLIC_REGION"),
     ];
-    let name = if source == "design" {
-        rules.push(mapped("image", "Match launch pin", "image"));
+    let name = if deployment {
+        rules.extend([
+            mapped("image + launch-settings", "Match launch pin", "image"),
+            json!({"label":"Template guard","state":"mapped","count":7,"target":{"label":"v1, Pod, main, Never, +3","kind":"passive guards"},
+                "detail":"Supplied by launch-pod.json.tera: v1, Pod, main, check-release-routing, --no-activate, PUBLIC_REGION and restartPolicy Never."}),
+            json!({"source":{"label":"title, description","kind":"launch-settings"},"label":"Outside Pod JSON","state":"excluded","count":2,
+                "detail":"Used by the HTML index branch of launch-pod.json.tera; omitted from ledger.pod.json."}),
+        ]);
         "Launch design"
     } else {
         rules.extend([
@@ -836,12 +1034,16 @@ pub(super) fn launch_reviews(
         ]);
         "Rebuilt JSON"
     };
-    views.push(json!({
+    let mut prepare_view = json!({
         "id":"prepare-pod","level":"transformation","title":"Prepare Pod",
         "source":name,"target":"Pod JSON","unit":"fields","rules":rules,
         "summary":"Render a one-shot release check, not the service. The template supplies the command and disables activation. The image pin comes from the launch settings."
-    }));
-    let prepare = json!({"from":source,"to":"launch-pod","label":"Prepare Pod","check":{
+    });
+    if deployment {
+        prepare_view["adapter"] = json!("rules-pod-template");
+    }
+    views.push(prepare_view);
+    let mut prepare_check = json!({
         "view":"prepare-pod","outcome":"held","title":"Pod matches the routing check",
         "summary":"The Pod carries the service name, port, exact revision and first region into a non-activating check.",
         "facts":[
@@ -851,15 +1053,23 @@ pub(super) fn launch_reviews(
             {"label":"PUBLIC_REGION","value":projection["env"]["PUBLIC_REGION"]},
             {"label":"Activation guard","value":argument(3)?}
         ]
-    }});
+    });
+    if deployment {
+        prepare_check["measure"] = json!({"covered":5,"total":5,"unit":"fields"});
+        prepare_check["reversible"] = json!("none");
+    }
+    let prepare =
+        json!({"from":source,"to":"launch-pod","label":"Prepare Pod","check":prepare_check});
     let mut branch = |candidate: &regen_formats::workload::Projection,
                       id: &str,
                       target: &str,
                       label: &str,
                       fields: [&str; 4],
-                      boundary: &str| {
+                      boundary: &str,
+                      adapter: &str,
+                      extra_rules: Vec<Value>| {
         let receipt = &candidate.receipt;
-        let rules = ["metadata.name", "image", "args", "env"]
+        let mut rules = ["metadata.name", "image", "args", "env"]
             .into_iter()
             .zip([
                 "Logical name",
@@ -870,13 +1080,21 @@ pub(super) fn launch_reviews(
             .zip(fields)
             .map(|((source, rule), output)| mapped(source, rule, output))
             .collect::<Vec<_>>();
-        views.push(json!({"id":id,"level":"transformation","title":label,
-            "source":"Pod JSON","target":target,"unit":"launch fields","rules":rules,"summary":boundary}));
+        if deployment {
+            rules.extend(extra_rules);
+        }
+        let mut view = json!({"id":id,"level":"transformation","title":label,
+            "source":"Pod JSON","target":target,"unit":"launch fields","rules":rules,"summary":boundary});
+        if deployment {
+            view["adapter"] = json!(adapter);
+        }
+        views.push(view);
+        let exact_reverse = receipt["checks"]["exact_reverse_bytes"] == true;
+        let equal_projection = receipt["checks"]["equal_projection"] == true;
         let mut check = json!({
             "view":id,"title":format!("{label} launch fields match"),
             "summary":boundary,
-            "outcome":if receipt["checks"]["equal_projection"] == true &&
-                receipt["checks"]["exact_reverse_bytes"] == true { "held" } else { "failed" },
+            "outcome":if equal_projection && exact_reverse { "held" } else { "failed" },
             "facts":[
                 {"label":"Candidate","value":candidate.candidate_name},
                 {"label":"Review","value":receipt["decision"]},
@@ -887,6 +1105,12 @@ pub(super) fn launch_reviews(
         });
         if candidate.supplement.is_some() {
             check["evidence"] = json!("nixos-module");
+        } else if deployment {
+            check["evidence"] = json!("quadlet-receipt");
+        }
+        if deployment {
+            check["measure"] = json!({"covered":4,"total":4,"unit":"launch fields"});
+            check["reversible"] = json!(if exact_reverse { "bytes" } else { "none" });
         }
         json!({"from":"launch-pod","to":id,"label":label,"check":check})
     };
@@ -897,6 +1121,15 @@ pub(super) fn launch_reviews(
         "NixOS",
         ["containers key", "image", "cmd", "environment"],
         "NixOS OCI options reproduce the Pod bytes; candidate.nix is an unevaluated module fragment with autoStart disabled.",
+        "rules-workload-nixos",
+        vec![
+            json!({"source":{"label":"restartPolicy: Never"},"label":"Passive guard","state":"mapped","target":{"label":"autoStart: false"},
+                "detail":"Both profiles disable activation; candidate.nix stays unevaluated."}),
+            json!({"source":{"label":"apiVersion, kind, name"},"label":"Fixed Pod guards","state":"excluded","count":3,
+                "detail":"Checked as v1, Pod and main; replaced by the NixOS OCI envelope."}),
+            json!({"label":"NixOS envelope","state":"mapped","count":2,"target":{"label":"backend, entrypoint"},
+                "detail":"Fixed passive NixOS OCI fields: backend = podman and entrypoint = null."}),
+        ],
     );
     let quadlet = branch(
         &launch.quadlet,
@@ -905,8 +1138,144 @@ pub(super) fn launch_reviews(
         "Quadlet",
         ["Label", "Image", "Exec", "Environment"],
         "The passive Quadlet reproduces the Pod bytes; the generator and service manager have not run.",
+        "rules-workload-quadlet",
+        vec![
+            json!({"source":{"label":"apiVersion, kind, name, restart"},"label":"Fixed Pod guards","state":"excluded","count":4,
+                "detail":"Checked as v1, Pod, main and restartPolicy Never; Quadlet omits [Install] so no unit is enabled."}),
+            json!({"label":"Passive section","state":"mapped","count":1,"target":{"label":"[Container]"},
+                "detail":"Container-only section header without an [Install] section."}),
+        ],
     );
     Ok([prepare, nixos, quadlet])
+}
+
+/// Level-2 adapter rule tables for the deployment-review showcase (`critx.workload-spec/2`).
+pub(super) fn deployment_adapter_views(
+    policy: &regen_render::template::Policy,
+    unread: &str,
+) -> Vec<Value> {
+    let carried = |source: &str, kind: &str, label: &str, target: &str, detail: &str| json!({"label":label,"state":"mapped","source":{"label":source,"kind":kind},"target":{"label":target},"detail":detail});
+    let refused = |source: &str, code: &str, detail: &str| json!({"label":format!("refused: {code}"),"state":"refused","source":{"label":source},"detail":detail});
+    vec![
+        json!({
+            "id":"rules-compose-k8s","level":"adapter","title":"Compose to Kubernetes rules",
+            "unit":"rules","source":"Compose YAML","target":"Kubernetes YAML",
+            "summary":"critx.workload-spec/2 Compose-to-Kubernetes projection: emits apps/v1 Deployment plus v1 Service, maps probes and securityContext, and refuses unpinned tags or inline secrets.",
+            "rules":[
+                carried("services.<id>.image","@sha256: pin","preserved","Deployment.containers[0].image","Requires an explicit registry and lowercase 64-hex SHA-256 digest pin."),
+                carried("services.<id>.ports","host:container/proto","reconstructed","Service.ports + containerPort","Splits published ports across v1 Service and containerPort."),
+                carried("services.<id>.volumes","named/bind/tmpfs","reconstructed","volumeMounts + Pod volumes","Maps named volumes to PVC claims, tmpfs to emptyDir Memory, and preserves readOnly."),
+                carried("user + read_only + cap_drop","hardening","preserved","container.securityContext","Carries runAsUser/Group, runAsNonRoot, readOnlyRootFilesystem, allowPrivilegeEscalation=false, and drop ALL."),
+                carried("healthcheck + limits","probe + limits","reconstructed","readinessProbe + resources.limits","Maps exec healthcheck and timings to readinessProbe and CPU/memory limits."),
+                refused("unpinned :latest tag","sha256_pin_required","Mutable image tags fail closed before emitting any Kubernetes manifest."),
+                refused("inline credential or Secret data","inline_secret_forbidden","Secret literals and Kubernetes Secret data/stringData fail closed without echoing.")
+            ]
+        }),
+        json!({
+            "id":"rules-compose-terraform","level":"adapter","title":"Compose to Terraform HCL rules",
+            "unit":"rules","source":"Compose YAML","target":"Terraform HCL",
+            "summary":"critx.workload-spec/2 Compose-to-Terraform projection: emits tofu fmt-exact kreuzwerker/docker HCL2 and refuses provisioners, external data sources, unpinned tags, or inline secrets.",
+            "rules":[
+                carried("services.<id>.image","@sha256: pin","preserved","docker_container.<id>.image","Carries the exact SHA-256 pinned image reference."),
+                carried("ports + volumes + tmpfs","mappings","preserved","ports / volumes / mounts blocks","Maps published ports, named/bind volumes, and tmpfs mounts to typed HCL2 blocks."),
+                carried("user + read_only + cap_drop","hardening","preserved","user / read_only / security_opts / capabilities","Carries non-root UID/GID, read_only, no-new-privileges, and capabilities.drop."),
+                carried("healthcheck + limits + restart","probe + resources","preserved","healthcheck / cpus / memory / restart","Maps healthcheck block, CPU string, MiB integer memory limit, and restart policy."),
+                refused("replicas > 1 on single host","blocked","Single-host docker_container cannot satisfy multi-replica surge obligations without --allow-loss."),
+                refused("provisioner or unpinned tag","imperative_provisioner_forbidden","Imperative local-exec/remote-exec provisioners and unpinned image tags fail closed.")
+            ]
+        }),
+        json!({
+            "id":"rules-compose-ansible","level":"adapter","title":"Compose to Ansible rules",
+            "unit":"rules","source":"Compose YAML","target":"Ansible Playbook",
+            "summary":"Order Podman tasks by dependency and retain health conditions in labels.",
+            "rules":[
+                carried("image and user","service","preserved","podman_container","Each task carries its pinned image, user and hardening."),
+                carried("expose and ports","listeners","mapped","expose and ports","Only cert-gate publishes its HTTPS verification listener."),
+                carried("depends_on","gates","reconstructed","tasks and labels","Task order alone cannot establish readiness."),
+                carried("healthcheck and limits","resources","mapped","healthcheck, cpus and memory","Read back probe commands, timings and limits for each service.")
+            ]
+        }),
+        json!({
+            "id":"rules-terraform-compose","level":"adapter","title":"Terraform to Compose rules",
+            "unit":"rules","source":"Terraform HCL","target":"Rebuilt Compose",
+            "summary":"Read each docker_container resource and compare the rebuilt service values and startup waves with the original.",
+            "rules":[
+                carried("image and user","service","preserved","image and user","Restore all three image pins and non-root identities."),
+                carried("ports and labels","listeners","reconstructed","ports and expose","Retain internal listeners separately from the published port."),
+                carried("volumes and mounts","storage","mapped","volumes and tmpfs","Restore named volume access and temporary filesystems."),
+                carried("depends_on and labels","startup","reconstructed","service_healthy","Order alone cannot restore the health condition. The label retains it."),
+                carried("memory and cpus","limits","mapped","deploy.resources.limits","Restore MiB and CPU limits and compare the aggregate budget.")
+            ]
+        }),
+        json!({
+            "id":"rules-compose-nixos","level":"adapter","title":"Compose to NixOS OCI rules",
+            "unit":"rules","source":"Compose YAML","target":"NixOS OCI",
+            "summary":"critx.workload-spec/2 Compose-to-NixOS projection: emits virtualisation.oci-containers JSON plus an unevaluated candidate.nix fragment and blocks multi-replica obligations.",
+            "rules":[
+                carried("services.<id>.image","@sha256: pin","preserved","containers.<id>.image","Carries the exact SHA-256 pinned image reference."),
+                carried("ports + volumes","mappings","preserved","containers.<id>.{ports,volumes}","Preserves published ports, mount paths, and :ro flags directly."),
+                carried("read_only + cap_drop + limits","hardening + limits","reconstructed","containers.<id>.extraOptions","Encodes --read-only, --cap-drop=ALL, --security-opt=no-new-privileges, --cpus, and --memory."),
+                carried("healthcheck","CMD + timings","reconstructed","extraOptions --health-*","Encodes healthcheck command, interval, timeout, retries, and start period as Podman flags."),
+                carried("restart","restart policy","reconstructed","autoStart + systemd.services","Maps restart policy to autoStart and systemd.services.podman-<id>.serviceConfig.Restart."),
+                refused("replicas > 1 on single host","blocked","Multi-replica or rolling-surge requirements block unless --allow-loss is explicitly supplied."),
+                refused("unpinned :latest tag","sha256_pin_required","Mutable image tags fail closed with zero candidate bytes written.")
+            ]
+        }),
+        json!({
+            "id":"rules-compose-quadlet","level":"adapter","title":"Compose to Quadlet rules",
+            "unit":"rules","source":"Compose YAML","target":"Podman Quadlet",
+            "summary":"critx.workload-spec/2 Compose-to-Quadlet projection: writes complete [Unit], [Container], and [Service] directives for offline review without enabling or activating systemd units.",
+            "rules":[
+                carried("services.<id>.image","@sha256: pin","preserved","[Container] Image=","Carries the exact SHA-256 pinned image reference."),
+                carried("ports + volumes + tmpfs","mappings","preserved","PublishPort= / Volume= / Tmpfs=","Preserves host ports, read-only volume mounts, and tmpfs paths."),
+                carried("user + hardening","security","preserved","User=/Group=/ReadOnly=/DropCapability=","Maps container hardening directly into native Quadlet systemd directives."),
+                carried("healthcheck","CMD + timings","preserved","HealthCmd= + Notify=healthy","Maps healthcheck command, interval, timeout, retries, and start period directly."),
+                carried("limits + restart","resources + service","reconstructed","PodmanArgs= + [Service] Restart=","Places CPU/memory limits in PodmanArgs= and restart policy in [Service]; omits [Install] for non-always services."),
+                refused("replicas > 1 on single host","blocked","Single-host Quadlet cannot satisfy multi-replica surge obligations without --allow-loss."),
+                refused("unpinned :latest tag","sha256_pin_required","Mutable image tags fail closed before emitting any Quadlet file.")
+            ]
+        }),
+        template_rules_view(
+            "rules-template",
+            ["Verification cell data and template", "Review report"],
+            policy,
+            unread,
+        ),
+        json!({
+            "id":"rules-compose-csv","level":"adapter","title":"Compose to CSV service rules",
+            "unit":"rules","source":"Compose YAML","target":"Service CSV",
+            "summary":"compose-to-csv-checked / csv-to-compose-checked: exchanges one RFC 4180 row per service with scalar summary columns and canonical spec JSON for lossless round trips.",
+            "rules":[
+                carried("service + image + ports","identity + network","preserved","service,image,ports","Writes service ID, SHA-256 pinned image, and semicolon-joined port mappings."),
+                carried("user + read_only + restart","hardening + lifecycle","preserved","user,read_only,restart","Writes UID:GID identity, read_only boolean, and restart policy."),
+                carried("cpus + memory + depends_on","budget + waves","preserved","cpus,memory,depends_on","Writes resource limits and health-gated dependency edges."),
+                carried("ServiceSpec + stack volumes","full specification","preserved","spec JSON cell","Retains probes, mounts, command arguments, and stack declarations for exact inverse reconstruction."),
+                refused("contradictory scalar vs spec","workload_row_mismatch","Mismatched scalar columns and embedded spec JSON fail closed.")
+            ]
+        }),
+        json!({
+            "id":"rules-compose-inventory","level":"adapter","title":"CritX CERT inventory rules",
+            "unit":"rules","source":"Generated artifacts","target":"critx.inventory/1",
+            "summary":"Binds every generated deployment target, table, policy trace, and HTML report by portable path, byte length, and lowercase SHA-256 digest for offline critx-cert audit verification.",
+            "rules":[
+                carried("portable sibling path","file key","preserved","entries[*].key","Sorts portable relative paths lexicographically without parent traversal."),
+                carried("exact UTF-8 byte count","size binding","preserved","entries[*].byte_len","Records the exact byte count of each installed showcase artifact."),
+                carried("SHA-256 hex digest","content binding","preserved","entries[*].sha256","Binds lowercase 64-hex SHA-256 content digests checked by critx-cert audit."),
+                refused("duplicate or unsafe path","foundation_schema","Non-portable paths, unsorted keys, or invalid digests fail closed.")
+            ]
+        }),
+        json!({
+            "id":"rules-surgical-edit","level":"adapter","title":"Surgical PII redaction rules",
+            "unit":"rules","source":"Gate policy JSON","target":"Redacted policy JSON",
+            "summary":"regen.surgical-edit/1: splices targeted JSON pointers in original UTF-8 coordinates, replaces sensitive fields with salted SHA-256 commitments, and restores exact bytes with private openings.",
+            "rules":[
+                carried("untouched UTF-8 spans","byte preservation","preserved","identical prefix and suffix bytes","Preserves surrounding formatting, key order, and whitespace byte for byte."),
+                carried("/operator_contact","salted commitment","reconstructed","REDACTED:sha256:<digest>","Replaces the sensitive preimage with a salted SHA-256 commitment and records 1 withheld hunk."),
+                carried("private openings + trace","byte reversal","preserved","restored original bytes","Verifies segment hashes and restores the exact original UTF-8 document when openings are supplied."),
+                refused("tampered span or commitment","edit_mismatch","Modified untouched spans or mismatched opening preimages fail closed.")
+            ]
+        }),
+    ]
 }
 
 /// What the selected relation tells apart, found by running the comparison on one

@@ -73,7 +73,7 @@ fn absent<T>() -> Result<T> {
         0,
     ))
 }
-/// Whether a profile is one of the requirements formats, installed or not.
+/// Whether the profile belongs to the five requirements formats.
 pub fn is(profile: Profile) -> bool {
     crate::is_requirements(profile)
 }
@@ -341,9 +341,8 @@ pub fn conversion(
 /// The rule tables of every conversion a format or conversions package has registered, in a fixed
 /// order. Empty until a package implements one: a table is listed only beside its conversion.
 pub fn tables() -> Vec<&'static crate::rules::Adapter> {
-    #[allow(unused_imports)]
+    #[cfg(any(feature = "reqif", feature = "rst", feature = "sysml"))]
     use view::Format;
-    #[allow(unused_mut)]
     let mut all: Vec<&'static crate::rules::Adapter> = Vec::new();
     #[cfg(feature = "reqif")]
     all.extend_from_slice(crate::reqif::Reqif::tables());

@@ -2,7 +2,16 @@
 //! Exchange a diagram or render its views, then install the complete directory.
 use super::*;
 
-pub(super) const SOURCES: &[&str] = &["regen", "mermaid", "plantuml"];
+pub(super) const SOURCES: &[&str] = &[
+    "regen",
+    "mermaid",
+    "plantuml",
+    "trace",
+    "workload",
+    "rollout",
+    "repo-graph",
+];
+pub(super) const DEPTHS: &[&str] = &["summary", "steps", "structure", "full"];
 pub(super) const TARGETS: &[&str] = &[
     "html",
     "tikz",
@@ -14,6 +23,30 @@ pub(super) const TARGETS: &[&str] = &[
     "mermaid",
     "plantuml",
 ];
+
+fn is_source_target(name: &str) -> bool {
+    matches!(name, "regen" | "mermaid" | "plantuml")
+}
+
+fn is_generated_source(name: &str) -> bool {
+    matches!(name, "trace" | "workload" | "rollout" | "repo-graph")
+}
+
+pub(super) fn validate_depth(name: &str) -> Result<&'static str> {
+    match name {
+        "summary" => Ok("summary"),
+        "steps" => Ok("steps"),
+        "structure" => Ok("structure"),
+        "full" => Ok("full"),
+        _ => Err(Error::invalid(
+            "usage",
+            "--depth requires summary, steps, structure or full",
+        )),
+    }
+}
+
+#[cfg(feature = "diagram")]
+pub(super) use enabled::install_generated_book;
 
 pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8)> {
     if args.command == "gsn" {
@@ -33,6 +66,7 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
                 "--config",
                 "--from",
                 "--to",
+                "--depth",
                 "--projection",
                 "--view",
                 "--request",
@@ -46,7 +80,7 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
     if !SOURCES.contains(&from) {
         return Err(Error::invalid(
             "usage",
-            "--from requires regen, mermaid or plantuml",
+            "--from requires regen, mermaid, plantuml, trace, workload, rollout or repo-graph",
         ));
     }
     if !TARGETS.contains(&to) && to != "png" {
@@ -55,15 +89,26 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
             "--to requires html, tikz, cetz, svg, png, regen, mermaid or plantuml",
         ));
     }
+    if let Some(depth) = args.values.get("--depth") {
+        if !is_generated_source(from) {
+            return Err(Error::invalid(
+                "usage",
+                "use --depth only with --from trace, workload, rollout or repo-graph",
+            ));
+        }
+        validate_depth(depth)?;
+    }
     if let Some(projection) = args.values.get("--projection")
-        && (projection != "topology" || from != "regen" || !matches!(to, "mermaid" | "plantuml"))
+        && (projection != "topology"
+            || !(from == "regen" || is_generated_source(from))
+            || !matches!(to, "mermaid" | "plantuml"))
     {
         return Err(Error::invalid(
             "usage",
-            "use --projection topology only with a native diagram and --to mermaid or --to plantuml",
+            "use --projection topology only with a native or generated diagram and --to mermaid or --to plantuml",
         ));
     }
-    if SOURCES.contains(&to) && args.values.contains_key("--config") {
+    if is_source_target(to) && args.values.contains_key("--config") {
         return Err(Error::invalid(
             "usage",
             "omit --config when writing diagram source; it configures rendering only",
@@ -123,13 +168,21 @@ mod enabled {
     use regen_core::{ArtifactStorage, BindingStorage, BoundedBytes};
     use regen_render::{
         diagram,
-        diagram::exchange::{self, Notation, Origin},
+        diagram::{
+            exchange::{self, Notation, Origin},
+            transformation::{self, TransformationDepth},
+        },
         html,
     };
     use serde_json::{Value, json};
 
     fn encode(value: &impl serde::Serialize, limits: &Limits) -> Result<Vec<u8>> {
-        let mut bytes = BoundedBytes::new(limits.control_bytes.min(limits.memory_bytes / 8));
+        let mut bytes = BoundedBytes::new(
+            limits
+                .control_bytes
+                .max(1 << 20)
+                .min(limits.memory_bytes / 8),
+        );
         serde_json::to_writer(&mut bytes, value)
             .map_err(|_| Error::limit("diagram CLI control bytes"))?;
         Ok(bytes.into_bytes())
@@ -157,6 +210,7 @@ mod enabled {
     struct Exchange<'a> {
         from: &'a str,
         to: &'a str,
+        source_profile: Option<&'static str>,
         original: &'a [u8],
         input_spans: Option<&'a [Origin]>,
         topology: Option<&'a exchange::Topology>,
@@ -172,7 +226,7 @@ mod enabled {
             limits: &Limits,
             install: impl FnOnce(&[project_cli::File<'_>], Value) -> Result<(Value, u8)>,
         ) -> Result<(Value, u8)> {
-            if self.from == "regen" && !SOURCES.contains(&self.to) {
+            if self.from == "regen" && !is_source_target(self.to) {
                 return install(&files, report);
             }
             let layout = view.map(|v| v.layout.kind());
@@ -189,6 +243,9 @@ mod enabled {
             };
             let normalization = match (self.from, layout) {
                 ("regen", _) => None,
+                ("trace" | "workload" | "rollout" | "repo-graph", _) => Some(
+                    "projected from structured trace, repository graph or review JSON into bounded regen.diagram/1 views",
+                ),
                 (_, Some("state_machine")) => Some(
                     "text syntax, comments and spacing; diagram and edge identifiers generated; [*] maps to start and end, absent events to ε",
                 ),
@@ -208,10 +265,15 @@ mod enabled {
                         ][..]
                     })
                 });
+            let media_type = if self.from == "regen" || is_generated_source(self.from) {
+                "application/json"
+            } else {
+                "text/plain"
+            };
             let mut trace = json!({
                 "format":"regen.diagram-exchange/1",
-                "source":{"notation":self.from,"profile":profile(self.from),"sha256":sha256(self.original),"bytes":self.original.len(),
-                    "media_type":if self.from=="regen" {"application/json"} else {"text/plain"},
+                "source":{"notation":self.from,"profile":self.source_profile.or_else(|| profile(self.from)),"sha256":sha256(self.original),"bytes":self.original.len(),
+                    "media_type":media_type,
                     "origins":self.input_spans},
                 "view":view.filter(|_| self.to != "regen").map(|v| &v.id),
                 "target":{"notation":self.to,"profile":profile(self.to),"origins":output_spans,
@@ -279,22 +341,75 @@ mod enabled {
                 "evidence":"not_checked","completeness":"not_assessed"});
             return install(&files, report);
         }
-        let original = root.capture(args.get("--input")?, limits.control_bytes.min(1 << 20))?;
+        let input = args.get("--input")?;
+        let original = if is_generated_source(from) {
+            let maximum = transformation::input_maximum(limits);
+            root.capture(input, maximum).map_err(|error| {
+                if let Some(charge) = error.refusal.as_deref()
+                    && charge.budget == "capture_bytes"
+                {
+                    return transformation::input_refusal(charge.observed, maximum);
+                }
+                error
+            })?
+        } else {
+            root.capture(input, limits.control_bytes.min(1 << 20))?
+        };
         let imported = notation(from)
             .map(|language| exchange::read(language, &original, limits, &NeverCancel))
             .transpose()?;
+        let generated = if is_generated_source(from) {
+            let depth = args
+                .values
+                .get("--depth")
+                .and_then(|d| TransformationDepth::named(d))
+                .unwrap_or(TransformationDepth::Full);
+            Some(match from {
+                "trace" => transformation::from_trace(&original, depth, limits, &NeverCancel)?,
+                "workload" => {
+                    transformation::from_workload(&original, None, depth, limits, &NeverCancel)?
+                }
+                "rollout" => transformation::from_rollout(&original, depth, limits, &NeverCancel)?,
+                "repo-graph" => {
+                    transformation::from_repo_graph(&original, depth, limits, &NeverCancel)?
+                }
+                _ => {
+                    return Err(Error::invalid(
+                        "usage",
+                        "--from requires regen, mermaid, plantuml, trace, workload, rollout or repo-graph",
+                    ));
+                }
+            })
+        } else {
+            None
+        };
         let mut exchange = Exchange {
             from,
             to,
+            source_profile: generated
+                .as_ref()
+                .map(|item| item.detected_profile)
+                .or_else(|| profile(from)),
             original: &original,
             input_spans: imported.as_ref().map(|item| item.origins.as_slice()),
             topology: None,
         };
         let selection = args.values.get("--view").map(String::as_str);
-        let imported_view = imported.as_ref().and_then(|item| item.book.views.first());
-        if SOURCES.contains(&to) {
+        let imported_view = imported
+            .as_ref()
+            .and_then(|item| item.book.views.first())
+            .or_else(|| {
+                generated.as_ref().and_then(|item| {
+                    selection
+                        .and_then(|id| item.book.views.iter().find(|view| view.id == id))
+                        .or_else(|| item.book.views.first())
+                })
+            });
+        if is_source_target(to) {
             let native;
             let book = if let Some(input) = &imported {
+                &input.book
+            } else if let Some(input) = &generated {
                 &input.book
             } else {
                 native = diagram::decode(&original, limits, &NeverCancel)?;
@@ -324,7 +439,7 @@ mod enabled {
                     Some(written.origins.as_slice()),
                 )
             } else {
-                let bytes = if imported.is_some() {
+                let bytes = if imported.is_some() || generated.is_some() {
                     serialized = encode(book, limits)?;
                     serialized.as_slice()
                 } else {
@@ -347,10 +462,13 @@ mod enabled {
             };
             return exchange.publish(files, report, view, spans, limits, install);
         }
-        let normalized = imported
-            .as_ref()
-            .map(|item| encode(&item.book, limits))
-            .transpose()?;
+        let normalized = if let Some(item) = &imported {
+            Some(encode(&item.book, limits)?)
+        } else if let Some(item) = &generated {
+            Some(encode(&item.book, limits)?)
+        } else {
+            None
+        };
         let input = normalized.as_deref().unwrap_or(&original);
         let config = if let Some(path) = args.values.get("--config") {
             root.capture(path, limits.control_bytes)?
@@ -490,6 +608,74 @@ mod enabled {
             sources.insert(key.clone(), bytes);
         }
         diagram::gsn::transform(input, &sources, limits, &NeverCancel)
+    }
+
+    pub(crate) fn install_generated_book(
+        root: &HostRoot,
+        output_dir: &str,
+        book: &diagram::Book,
+        depth: &str,
+        limits: &Limits,
+    ) -> Result<(Value, u8)> {
+        let site_limits = regen_core::capacity::SiteCapacity::SITE.limits();
+        let effective = if limits.report_bytes >= site_limits.report_bytes {
+            limits
+        } else {
+            &site_limits
+        };
+        let book_bytes = encode(book, effective)?;
+        let config_value = json!({
+            "format": "regen.diagram-config/1",
+            "theme": "critx-ai-2026",
+            "appearance": "system",
+            "view": Value::Null,
+        });
+        let config_bytes = encode(&config_value, effective)?;
+        let source = ArtifactStorage::capture(
+            "diagram-source",
+            "diagram-source",
+            "application/json",
+            diagram::data_profile()?,
+            &book_bytes,
+        )?;
+        let configuration = ArtifactStorage::capture(
+            "diagram-config",
+            "configuration",
+            "application/json",
+            BindingStorage::new(diagram::CONFIG_ID, "1.0.0", sha256(diagram::CONFIG_SCHEMA))?,
+            &config_bytes,
+        )?;
+        let rendered = diagram::render(
+            &configuration,
+            &config_bytes,
+            &source,
+            &book_bytes,
+            effective,
+            &NeverCancel,
+        )?;
+        let files = products(&rendered, effective)?;
+        let file_names: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+        let (generation, destinations) =
+            project_cli::stage(&files, "diagram-publication", effective)?;
+        let initial = installation(root.install(&generation, &destinations, output_dir, effective));
+        let mut install_report = json!({});
+        let code = report_installation(
+            &mut install_report,
+            root,
+            output_dir,
+            initial,
+            effective,
+            true,
+        );
+        let summary = json!({
+            "path": output_dir,
+            "depth": depth,
+            "views": book.views.len(),
+            "entry": "index.html",
+            "files": file_names,
+            "installation": install_report["installation"],
+        });
+        Ok((summary, code))
     }
 
     fn products<'a>(

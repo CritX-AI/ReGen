@@ -840,12 +840,17 @@ fn the_guide_landing_links_only_what_its_build_installed() -> Result<(), Box<dyn
         assert!(landing.contains(&format!("href=\"{report}\"")));
         let html = fs::read_to_string(directory.0.join(stage).join(report))?;
         for term in [
-            "REQ-DEP-2",
-            "service.port",
-            "--port=8443",
-            "9007199254740993",
-            "PUBLIC_REGION",
-            "autoStart = false",
+            "REQ-REL-2",
+            "services.cert-gate.ports[0]",
+            "8443:8443&#x2F;tcp",
+            "cert-policy:&#x2F;etc&#x2F;cert:ro",
+            "65532:65532",
+            "PublishPort=8443:8443&#x2F;tcp",
+            "Terraform HCL",
+            "Ansible Playbook",
+            "Rebuilt Compose",
+            "critx-wire.withheld",
+            "3 waves",
         ] {
             assert!(html.contains(term), "{stage}: missing {term}");
         }
@@ -931,11 +936,9 @@ fn check_landing_attachment(directory: &Directory) -> Result<(), Box<dyn std::er
     );
     for input in [
         "examples/documentation/showcase/requirements.md",
+        "examples/documentation/showcase/compose.yaml",
         "examples/documentation/showcase/deployment-report.html",
         "examples/documentation/showcase/deployment-review.json",
-        "examples/documentation/showcase/launch-pod.json.tera",
-        "examples/documentation/showcase/launch-site.json",
-        "examples/documentation/showcase/launch-settings.json",
         "crates/regen-cli/src/documentation_deployment.rs",
         "crates/regen-cli/src/documentation_requirements.rs",
         "crates/regen-cli/src/documentation_showcase_views.rs",

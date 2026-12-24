@@ -300,8 +300,12 @@ impl Drop for TemporaryDirectory {
     }
 }
 fn tempfile_directory(nonce: u128) -> TemporaryDirectory {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    // Parallel test cases can observe the same system clock tick.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let serial = NEXT.fetch_add(1, Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
-        "regen-derived-guide-{}-{nonce}",
+        "regen-derived-guide-{}-{nonce}-{serial}",
         std::process::id()
     ));
     fs::create_dir(&path).unwrap();
@@ -904,9 +908,7 @@ fn supplementary_source_selection_does_not_follow_directory_junctions() {
 }
 
 #[cfg(any(unix, windows))]
-fn supplementary_source_rejects_redirect(
-    make_link: impl FnOnce(&std::path::Path, &std::path::Path),
-) {
+fn supplementary_source_rejects_redirect(make_link: impl FnOnce(&Path, &Path)) {
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

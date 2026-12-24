@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:regen:cli:mcp:regen-convert:3",
   "title": "Convert or normalize a document",
-  "description": "Convert or normalize inline. For a chain in regen_capabilities set via to auto or comma-separated formats; evidence none, no conversion mode. JSON Lines needs an array; XML needs the ordered tree. CommonMark preserves raw HTML and links: never open untrusted output as a page. Complete uses a temporary file.",
+  "description": "Use via with evidence none for chains. Treat raw HTML as untrusted.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -32,7 +32,7 @@
         "summary",
         "complete"
       ],
-      "description": "none: result only; summary: adds a JSON summary; complete: adds the run record as base64. Default: the server's REGEN_EVIDENCE, else none."
+      "description": "none: result only; summary: adds JSON summary; complete: adds base64 run record. Default: REGEN_EVIDENCE, else none."
     },
     "mode": {
       "type": "string",
@@ -63,7 +63,7 @@
     "conversion": {
       "type": "string",
       "maxLength": 64,
-      "description": "A regen_capabilities mode that from and to do not select alone."
+      "description": "Explicit mode from capabilities."
     },
     "detail": {
       "enum": [

@@ -174,7 +174,7 @@ impl<'r> Copier<'r> {
             complete,
             package,
         } = options;
-        regen_render::site::check_files(config)?;
+        site::check_files(config)?;
         site_accounting::admit_count(
             "copied site files (assets and exact files)",
             (config.assets.len() + config.files.len()) as u64,

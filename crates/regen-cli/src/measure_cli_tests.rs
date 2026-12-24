@@ -193,7 +193,7 @@ fn the_landing_chain_equals_the_fixture_set_and_trace() {
             rank,
             lane: 0,
             profile,
-            media_type: crate::format_cli::media(profile),
+            media_type: format_cli::media(profile),
             bytes,
         }
     }
@@ -1063,7 +1063,7 @@ mod carried {
             rank,
             lane: 0,
             profile,
-            media_type: crate::format_cli::media(profile),
+            media_type: format_cli::media(profile),
             bytes,
         };
         let (input, output): (&'static [u8], &'static [u8]) = (

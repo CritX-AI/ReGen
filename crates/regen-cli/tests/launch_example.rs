@@ -7,6 +7,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 const SHOWCASE: &str = "examples/documentation/showcase";
@@ -228,7 +229,12 @@ fn inspect_chain(root: &Path, expected: &Value, port: u16) -> TestResult {
 
 #[test]
 fn rebuilt_routing_inputs_flow_to_offline_launch_reviews() -> TestResult {
-    let scratch = std::env::temp_dir().join(format!("regen-launch-example-{}", std::process::id()));
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let scratch = std::env::temp_dir().join(format!(
+        "regen-launch-example-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     fs::create_dir(&scratch)?;
     let scratch = Scratch(scratch);
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

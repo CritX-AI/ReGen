@@ -18,7 +18,6 @@ regen-core = { path = "crates/regen-core", version = "=2.2.0", default-features 
 regen-formats = { path = "crates/regen-formats", version = "=2.2.0", default-features = false }
 regen-build = { path = "crates/regen-build", version = "=2.2.0", default-features = false }
 regen-state = { path = "crates/regen-state", version = "=2.2.0", default-features = false }
-regen-host = { path = "crates/regen-host", version = "=2.2.0", default-features = false }
 regen-render = { path = "crates/regen-render", version = "=2.2.0", default-features = false }
 regen-dev = { path = "crates/regen-dev", version = "=2.2.0", default-features = false }
 regen-db = { path = "extensions/regen-db", version = "=2.2.0", default-features = false }

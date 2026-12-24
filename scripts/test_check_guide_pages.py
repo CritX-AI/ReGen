@@ -19,8 +19,8 @@ SHOW = (f'<section class="regen-showcase">{STAGES}{ARTIFACT_CHIP}'
         '<a class="rgs-edge" aria-label="Convert: 12 of 12 values">Convert</a></section>')
 REVIEW = ('<section class="regen-showcase">' + ARTIFACT_CHIP +
           ''.join(f'<div id="doc-showcase-1~level-{stage}"></div>'
-                  for stage in ('design', 'prepare-pod', 'nixos-options', 'podman-quadlet', 'trace', 'render')) +
-          '<a class="rgs-edge" aria-label="Trace: 5 of 5 requirements">Trace</a>'
+                  for stage in ('k8s-manifest', 'terraform-hcl', 'ansible-playbook', 'reconstruct', 'nixos-options', 'podman-quadlet', 'refuse-unpinned', 'render')) +
+          '<a class="rgs-edge" aria-label="Kubernetes: 6 of 6 requirements">Kubernetes</a>'
           '<a href="../assets/showcase/deployment-review/report.html">Report</a></section>')
 
 
@@ -38,6 +38,15 @@ class GuidePageCheck(unittest.TestCase):
 
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        names = ("json yaml toml jsonl csv commonmark asciidoc rst yaml-frontmatter toml-frontmatter html xhtml xml "
+                 "sql-pg sql-sqlite reqif rst-needs needs-json sysml sysml-json compose k8s pod nixos quadlet "
+                 "ansible terraform puppet chef salt inventory packet binder plan "
+                 "add-bundle record").split()
+        self.capabilities = {"formats": [{"name": name} for name in names],
+                             "operations": [{"id": "regen.convert", "class": "transform", "cli": "regen convert",
+                                             "mcp": "regen_convert"}]}
+        self.put("guide/map/index.html", '<h1 id="map-read">Read</h1><h2 id="map-build">Build</h2>')
+        self.put("guide/assets/showcase/deployment-review/report.html", "<p>Report</p>")
         routes = [route for _, route, _ in pages.HUMAN_PAGES]
         nav = "".join(f'<a href="{Path(route).parent.name}/index.html">p</a>' for route in routes)
         self.put("guide/index.html", f'<nav aria-label="Documentation"><ul>{nav}</ul>{self.agents}</nav><p>ReGen guide</p>')
@@ -69,6 +78,9 @@ class GuidePageCheck(unittest.TestCase):
             "documentation": '<article data-rge-moment id="observe"><h4 data-rge-heading>Observe</h4><p>Read the record.</p></article>',
             "intermediate-representations": '<h2 id="compare-two-conversions-of-the-same-table">Conversions</h2>'
                                             '<code>/links/parent/TEMP.1/TEMP.2</code><code>records_identifier</code>',
+            "integration": BOOK + '<h2 id="choose-an-integration-seam">Seams</h2>'
+                           '<h2 id="build-an-import-and-export-pipeline">Pipeline</h2>'
+                           '<h2 id="relieve-proprietary-format-lock-in">Proprietary</h2>',
             "decisions": ('<pre><code>regen: conversion: json_toml_null: JSON null has no native TOML value</code></pre>'
                           '<table><tr><th>Decision</th><th>Gives you</th><th>Costs you</th></tr></table>'
                           '<h3 id="bound-the-work-per-view">Bound the work per view</h3>'
@@ -101,7 +113,7 @@ class GuidePageCheck(unittest.TestCase):
             self.put(f"guide/assets/source/skills/{name}/SKILL.md.txt", "---\nname: x\n---\n")
         index = {"format": "regen.agent-index/1", "pages": [{"route": "guide/index.html"}, {"route": routes[0]},
                                                           {"route": pages.TUNING, "track": "agent"}],
-                 "operations": [{"id": "regen.convert"}], "schemas": [{"path": "a"}],
+                 "operations": agent_index.operations(self.capabilities), "schemas": [{"path": "a"}],
                  "skills": [{"name": name, "path": f"skills/{name}/SKILL.md"} for name in pages.SKILLS],
                  "mcp": {"tools": [{"name": "regen_convert"}]}}
         self.put("guide/assets/source/docs/agents/index/agent-index.json", json.dumps(index))
@@ -126,12 +138,61 @@ class GuidePageCheck(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def missing(self):
-        return {item["requirement"] for item in pages.check(self.root)["findings"] if item["outcome"] != "found"}
+        return {item["requirement"] for item in pages.check(self.root, self.capabilities)["findings"] if item["outcome"] != "found"}
 
     def test_complete_tree_passes(self):
-        result = pages.check(self.root)
+        result = pages.check(self.root, self.capabilities)
         self.assertEqual(result["outcome"], "passed", result)
         self.assertEqual(result["missing"], 0)
+
+    def test_local_links_resolve_in_the_destination_document(self):
+        self.put("guide/extra/index.html", '<a id="local" href="#local">Here</a>'
+                 '<a href="/guide/map/?view=1#map%2Dread">There</a><a href="https://example.org/#remote">Remote</a>')
+        self.assertEqual(self.missing(), set())
+        for href in ("#absent", "../map/#local", "file.txt", "../../../outside", "/guide/absent/"):
+            with self.subTest(href=href):
+                self.put("guide/extra/index.html", f'<a id="local" href="{href}">Broken</a>')
+                self.assertEqual(self.missing(), {"internal links and fragments"})
+
+    def test_matrix_requires_all_thirty_four_formats_on_both_axes_and_in_every_row(self):
+        matrix = json.loads((agent_index.ROOT / pages.MATRIX).read_bytes())
+        for key in ("columns", "rows", "cells"):
+            changed = json.loads(json.dumps(matrix))
+            if key == "cells":
+                changed[key]["json"] = changed[key]["json"][:-1]
+            else:
+                changed[key]["items"][0] = changed[key]["items"][1]
+            with self.subTest(key=key):
+                issues = []
+                pages.check_matrix(changed, self.capabilities, lambda _, ok, detail: issues.append(ok))
+                self.assertEqual(issues, [False])
+        self.capabilities["formats"].pop()
+        self.assertEqual(self.missing(), {"format matrix matches capabilities"})
+
+    def test_matrix_requires_plain_rst_in_markup_and_all_requirements_routes(self):
+        for fault in ("groups", "reverse"):
+            matrix = json.loads((agent_index.ROOT / pages.MATRIX).read_bytes())
+            if fault == "groups":
+                matrix["columns"]["groups"][2][1] = 5
+                matrix["columns"]["groups"][4][1] = 6
+            else:
+                row = matrix["cells"]["needs-json"]
+                matrix["cells"]["needs-json"] = row[:13] + "-" + row[14:]
+            results = []
+            pages.check_matrix(matrix, self.capabilities, lambda _, ok, detail: results.append(ok))
+            self.assertEqual(results, [False])
+
+    def test_index_rejects_an_incorrect_command_or_a_different_tool(self):
+        name = "guide/assets/source/docs/agents/index/agent-index.json"
+        original = (self.root / name).read_bytes()
+        index = json.loads(original)
+        index["operations"][0]["command"] = "regen normalize"
+        self.put(name, json.dumps(index))
+        self.assertEqual(self.missing(), {"agent operations match capabilities"})
+        index = json.loads(original)
+        index["mcp"]["tools"][0]["name"] = "regen_missing"
+        self.put(name, json.dumps(index))
+        self.assertEqual(self.missing(), {"agent MCP tools match capabilities"})
 
     def test_correct_markup_with_the_wrong_measured_quantity_fails(self):
         relation = {"label": "Convert", "check": {"measure": {"covered": 12, "total": 14, "unit": "values"}}}
@@ -145,7 +206,7 @@ class GuidePageCheck(unittest.TestCase):
         self.put("guide/extra/index.html",
                  '<span data-regen-missing="img/part.jpg">[Missing image: img/part.jpg]</span>'
                  '<span data-regen-missing="part.pdf">[Missing attachment: part.pdf]</span>')
-        result = pages.check(self.root)
+        result = pages.check(self.root, self.capabilities)
         self.assertEqual(result["missing"], 2)
         self.assertEqual([f["detail"] for f in result["findings"] if f["outcome"] == "missing"],
                          ["guide/extra/index.html: supply img/part.jpg", "guide/extra/index.html: supply part.pdf"])
@@ -171,7 +232,7 @@ class GuidePageCheck(unittest.TestCase):
         article = (self.root / pages.TUNING).read_text(encoding="utf-8")
         for target in ("size-a-conversion", "choose-what-to-retain-during-conversion"):
             with self.subTest(target=target):
-                self.put(pages.TUNING, article.replace(f'id="{target}"', f'href="#{target}"'))
+                self.put(pages.TUNING, article.replace(f'id="{target}"', f'data-former="{target}"'))
                 self.assertEqual(self.missing(), {"size limits in agent navigation"})
 
     def test_moved_sections_need_the_old_bookmark_and_the_new_target(self):
@@ -182,8 +243,11 @@ class GuidePageCheck(unittest.TestCase):
                 path = self.root / f"guide/{page}/index.html"
                 article = path.read_text(encoding="utf-8")
                 with self.subTest(page=page, section=section):
-                    path.write_text(article.replace(f'id="{section}"', f'href="#{section}"'), encoding="utf-8")
-                    self.assertEqual(self.missing(), {f"human page {page}"})
+                    path.write_text(article.replace(f'id="{section}"', f'data-former="{section}"'), encoding="utf-8")
+                    expected = {f"human page {page}"}
+                    if page == destination:
+                        expected.add("internal links and fragments")
+                    self.assertEqual(self.missing(), expected)
                     path.write_text(article, encoding="utf-8")
 
     def test_qualification_requires_the_original_case_deep_links_without_a_separate_route(self):
@@ -191,7 +255,7 @@ class GuidePageCheck(unittest.TestCase):
         article = (self.root / route).read_text(encoding="utf-8")
         for target in ("read-the-assurance-case", "doc-diagram-1-view-regen-v4-node-Sn3"):
             with self.subTest(target=target):
-                self.put(route, article.replace(f'id="{target}"', f'href="#{target}"'))
+                self.put(route, article.replace(f'id="{target}"', f'data-former="{target}"'))
                 self.assertEqual(self.missing(), {"human page qualification"})
         self.put(route, article)
         self.put("guide/assurance-case/index.html", article)
@@ -203,7 +267,7 @@ class GuidePageCheck(unittest.TestCase):
         for target in ("exit-codes", "give-an-agent-the-tools", "doc-diagram-1-view-operations-node-convert",
                        "doc-diagram-1-view-skills-node-conv", "doc-diagram-1-view-skills-node-diagrams"):
             with self.subTest(target=target):
-                self.put(route, article.replace(f'id="{target}"', f'href="#{target}"'))
+                self.put(route, article.replace(f'id="{target}"', f'data-former="{target}"'))
                 self.assertEqual(self.missing(), {"human page reference"})
         self.put(route, article)
         self.put("guide/commands/index.html", article)
@@ -216,7 +280,7 @@ class GuidePageCheck(unittest.TestCase):
     def test_visible_assumption_numbers_need_real_targets(self):
         self.put("guide/assumptions/index.html", self.guide_place +
                  "".join(f'<a href="#ID-RG-AoU-{i}">RG-AoU-{i}</a>' for i in range(1, 7)))
-        self.assertEqual(self.missing(), {"human page assumptions"})
+        self.assertEqual(self.missing(), {"human page assumptions", "internal links and fragments"})
 
     def test_empty_examples_do_not_count(self):
         empty = ('<section class="regen-showcase"></section><figure class="rgd-book"></figure>'
@@ -250,13 +314,13 @@ class GuidePageCheck(unittest.TestCase):
         # Every page linked from the body (as README.md's table does) and from another nav, none from the guide nav.
         self.put("guide/index.html", '<nav aria-label="Documentation"><a href="license/index.html">license</a></nav>'
                  f'<nav class="page-tools">{body}</nav><table><tr><td>{body}</td></tr></table>')
-        result = pages.check(self.root)
+        result = pages.check(self.root, self.capabilities)
         self.assertEqual(result["outcome"], "failed")
         for page_id, _, _ in pages.HUMAN_PAGES:
             self.assertIn(f"human page {page_id}", self.missing())
         # The same links moved into the guide navigation, nested in its lists, pass.
         self.put("guide/index.html", f'<nav aria-label="Documentation"><ul aria-labelledby="nav-inside"><li><nav>{body}</nav></li></ul>{self.agents}</nav>')
-        self.assertEqual(pages.check(self.root)["outcome"], "passed")
+        self.assertEqual(pages.check(self.root, self.capabilities)["outcome"], "passed")
 
     def test_directory_links_resolve_to_their_index_page(self):
         self.assertEqual(pages.resolve("guide/index.html", "architecture/"), "guide/architecture/index.html")
@@ -265,7 +329,7 @@ class GuidePageCheck(unittest.TestCase):
         self.assertEqual(pages.resolve("guide/index.html", "metrics/index.html#top"), "guide/metrics/index.html")
         nav = "".join(f'<a href="{Path(route).parent.name}/">p</a>' for _, route, _ in pages.HUMAN_PAGES)
         self.put("guide/index.html", f'<nav aria-label="Documentation">{nav}{self.agents}</nav>')
-        self.assertEqual(pages.check(self.root)["outcome"], "passed")
+        self.assertEqual(pages.check(self.root, self.capabilities)["outcome"], "passed")
 
     def test_agent_entry_needs_mcp_skills_and_both_index_files(self):
         self.put("guide/agent/index.html", f'{pages.AGENT_BADGE}<a href="../assets/source/skills/regen-convert/SKILL.md.txt">c</a>')

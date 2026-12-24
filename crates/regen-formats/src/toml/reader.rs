@@ -219,7 +219,7 @@ fn descend<'n, 's>(
     let allowed = match &value.kind {
         Kind::Table(t) => match form {
             Form::Implicit => matches!(t.form, Form::Implicit | Form::Header | Form::Dotted),
-            Form::Dotted => matches!(t.form, Form::Dotted | Form::Implicit),
+            Form::Dotted => t.form == Form::Dotted,
             Form::InlineDotted => t.form == Form::InlineDotted,
             _ => false,
         },
@@ -487,14 +487,20 @@ impl<'s> Reader<'s, '_, '_> {
                             && !matches!(event.kind(), EventKind::Comment | EventKind::Newline)
                     });
                     let key = event.kind() == EventKind::SimpleKey;
-                    if locate && !key && let Some(target) = location.take() {
+                    if locate
+                        && !key
+                        && let Some(target) = location.take()
+                    {
                         *target.pointer = self.diagnostic_pointer();
                     }
                     if let Err(error) = self.event(event) {
                         stopped.set(error.disposition != Disposition::InvalidInput);
                         failure = Some(error);
                     }
-                    if locate && key && let Some(target) = location.take() {
+                    if locate
+                        && key
+                        && let Some(target) = location.take()
+                    {
                         *target.pointer = self.diagnostic_pointer();
                     }
                 },
@@ -572,17 +578,16 @@ fn quoted_end(bytes: &[u8], start: usize, quote: u8, budget: &Budget<'_>) -> Res
 
 /// The key, equals sign and value of an inline pair start on one line.
 /// Delay reporting a split until the lexical depth scan has succeeded.
-fn preflight(source: &str, budget: &Budget<'_>) -> Result<()> {
+fn preflight(source: &str, budget: &mut Budget<'_>) -> Result<()> {
     let bytes = source.as_bytes();
-    let mut frames = [Frame::Array; 64];
-    let mut depth = 0usize;
+    let mut frames = Vec::new();
     let mut split = None;
     let mut at = 0;
     while let Some(&b) = bytes.get(at) {
         if at.is_multiple_of(4096) {
             budget.cancelled()?;
         }
-        let current = depth.checked_sub(1).and_then(|i| frames.get_mut(i));
+        let current = frames.last_mut();
         let mut key = false;
         if let Some(frame) = current {
             match b {
@@ -624,33 +629,24 @@ fn preflight(source: &str, budget: &Budget<'_>) -> Result<()> {
             }
             b'[' | b'{' => {
                 budget
-                    .depth(depth as u64 + 1, "TOML lexical nesting")
+                    .depth(frames.len() as u64 + 1, "TOML lexical nesting")
                     .map_err(|e| e.at(at))?;
-                let frame = frames.get_mut(depth).ok_or_else(|| {
-                    crate::source::exceeded(
-                        "depth",
-                        "TOML lexical nesting",
-                        depth as u64 + 1,
-                        64,
-                        regen_core::Quantity::Levels,
-                    )
-                    .at(at)
-                })?;
-                *frame = if b == b'{' {
+                grow(&mut frames, budget, 1, "TOML lexical nesting")?;
+                frames.push(if b == b'{' {
                     Frame::BeforeKey
                 } else {
                     Frame::Array
-                };
-                depth += 1;
+                });
                 at += 1;
             }
             b']' | b'}' => {
-                depth = depth.saturating_sub(1);
+                frames.pop();
                 at += 1;
             }
             _ => at += 1,
         }
     }
+    budget.release(frames.capacity() * size_of::<Frame>());
     if let Some(offset) = split {
         return Err(Error::invalid(
             "toml_inline_pair_layout",

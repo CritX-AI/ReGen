@@ -255,9 +255,9 @@ struct Tokens {
     css_specimen: String,
     css_recipe: String,
 }
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "projection helper; the arguments are the independent inputs of one view's tokens"
+    reason = "J-INTERFACE: projection helper; the arguments are the independent inputs of one view's tokens"
 )]
 fn tokens(
     state: &State,
@@ -539,9 +539,9 @@ fn authored_range<'a>(pointer: &str, ranges: &'a JsonRanges) -> Option<&'a std::
     }
     ranges.get(pointer)
 }
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "projection helper sharing render's inputs; a context struct would only rename them"
+    reason = "J-INTERFACE: projection helper sharing render's inputs; a context struct would only rename them"
 )]
 fn map_render(
     product: &str,
@@ -722,9 +722,9 @@ fn map_render(
     }
     Ok(())
 }
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "projection helper; the arguments are the independent inputs and ledgers of one render"
+    reason = "J-INTERFACE: projection helper; the arguments are the independent inputs and ledgers of one render"
 )]
 fn render(
     name: &str,

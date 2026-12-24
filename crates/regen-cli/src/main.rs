@@ -78,6 +78,9 @@ Transfer format A to B with exact artifact identities and native observations.
 Reconstruction depends on the selected relation and supported adapters.
 Website and report generation are applications of the engine.
 
+  regen edit --format FORMAT --input FILE --set POINTER=JSON --output NEW_DIR
+  regen edit verify|reverse|redact-trace --trace FILE [--openings PRIVATE_FILE]
+
 START A PROJECT
   regen init --kind site|report --output DIR
       Creates a complete new project; existing content is never replaced.
@@ -114,22 +117,23 @@ START A PROJECT
       compares source values (FORMAT-values); bytes requires identical bytes.
       --preformat native compares against the source writer's formatted input.
 
-  regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml]
-      [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml] [--config CONFIG.json]
-      [--view ID] [--projection topology] [--capacity NAME] [--root DIR] [--json]
+  regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml|trace|workload|rollout|repo-graph]
+      [--depth summary|steps|structure|full] [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml]
+      [--config CONFIG.json] [--view ID] [--projection topology] [--capacity NAME] [--root DIR] [--json]
+      --from trace|workload|rollout|repo-graph generates multi-depth transformation, repository and artifact-structure diagrams.
       --view opens an HTML view or exports one view. PNG needs the diagram-png feature.
       SVG and PNG are transparent by default. Set "background":"paper" in --config for opaque paper.
       Omit --config for source output. --to regen writes the entire diagram.
-      --projection topology exports only connectivity from a native view to Mermaid
+      --projection topology exports only connectivity from a native or generated view to Mermaid
       or PlantUML. Check alias and omission records in diagram-exchange.json.
       The next export replaces DIR; copy figure.tex or figure.typ into your paper before editing.
 
   regen gsn --input SET --source KEY=FILE [--source KEY=FILE ...] --output DIR
       Renders linked assurance cases and traces the original claims without reading evidence.
-  regen workload --input FILE --from SOURCE --to TARGET --public-data --ack-projection-only
-      Review a public launch offline (optional workload feature). See --help-expert.
-  regen workload --plan FILE [--observations FILE] --public-data --ack-projection-only --json
-      Propose earliest startup waves or reconcile supplied observations offline.
+  regen workload --input FILE --from SOURCE --to TARGET --public-data --ack-projection-only [--diagram NEW_DIR]
+      Review a deployment manifest offline across 10 container and configuration formats. See --help-expert.
+  regen workload --plan FILE|--rollout FILE [--from FORMAT] [--observations FILE] [--diagram NEW_DIR] --public-data --ack-projection-only --json
+      Propose earliest startup waves, check rollout availability, or reconcile supplied observations offline.
 
 READ A RUN RECORD (regen-evidence.zip)
   regen evidence list FILE [--json]
@@ -161,8 +165,9 @@ const EXPERT_HELP: &str = r#"ReGen: document transformation engine
 
 USAGE:
   regen requirement-set --format markdown|reqif|rst-needs|sysml|sysml-json --input FILE [--mapping FILE] [--needs-config FILE] [--property FILE] [--emit report|set] [--root DIR]
-  regen map --mapping FILE --input REPORT [--root DIR] [--rows N] [--steps N] [--work N]
-            [--mapping-bytes N] [--report-bytes N] [--output-bytes N] [--source URI=FILE ...]
+  regen map (--mapping FILE | --format lcov|cobertura|llvm-cov|gcc-json|otr|cyclonedx@1.6) --input REPORT
+            [--output-format regen.mapped-report/1|critx.coverage-report/1] [--root DIR]
+            [--rows N] [--steps N] [--work N] [--mapping-bytes N] [--report-bytes N] [--output-bytes N] [--source URI=FILE ...]
   regen init --kind site|report --output DIR [--root DIR] [--json]
   regen run [--root DIR] [--project FILE] [--capacity NAME] [--evidence none|summary|complete] [--json]
   regen preview [--root DIR] [--project FILE] [--http IP:PORT] [--ticks N]
@@ -178,6 +183,14 @@ USAGE:
   regen OPERATION --input FILE --config CONFIG.json --output DIR
       [--root DIR] [--destination FILE] [--request ID] [--declaration FILE] [--json]
       [--source ID=FILE ...] (collect and resolve only)
+  regen edit [apply] --format FORMAT --input FILE --output NEW_DIR [--destination FILE]
+      [--set POINTER=JSON] [--insert POINTER=JSON] [--remove POINTER] [--patch PATCH.json]
+      [--redact POINTER] [--pii POINTER] [--canonical] [--allow-withheld] [--openings PRIVATE_FILE]
+      [--hide-original-digest] [--salt-seed HEX64] [--predecessor-trace FILE] [--root DIR] [--json]
+  regen edit verify --trace FILE [--original FILE] [--edited FILE] [--openings PRIVATE_FILE]
+  regen edit reverse --trace FILE --input EDITED --output NEW_DIR [--destination FILE] [--openings PRIVATE_FILE]
+  regen edit redact-trace --trace FILE --output NEW_DIR --openings PRIVATE_FILE
+      [--pointer POINTER ... | --all-hunks] [--hide-original-digest] [--previous-openings FILE]
   regen normalize --format FORMAT --input FILE --output DIR
       [--evidence none|summary|complete] [--capacity NAME]
       [--needs-config FILE] [--mapping FILE] [--loss FILE]
@@ -211,18 +224,21 @@ USAGE:
   regen trace --from FORMAT --to FORMAT --input FILE [--candidate FILE] [--inverse]
       [the pair options of measure] [--conversion MODE] [--needs-config FILE]
       [--mapping FILE] [--loss FILE] [--max-elements N] [--capacity NAME]
-      [--evidence none|summary|complete [--output DIR]] [--root DIR] [--json]
+      [--evidence none|summary|complete [--output DIR]] [--diagram NEW_DIR [--diagram-depth summary|steps|structure|full]]
+      [--root DIR] [--json]
   regen trace --steps STEPS.json [--needs-config FILE] [--mapping FILE] [--loss FILE]
-      [--max-elements N] [--capacity NAME] [--evidence LEVEL [--output DIR]] [--root DIR]
+      [--max-elements N] [--capacity NAME] [--evidence LEVEL [--output DIR]]
+      [--diagram NEW_DIR [--diagram-depth summary|steps|structure|full]] [--root DIR]
   regen capabilities
   rules, model, measure, trace and capabilities: [--detail summary|full] [--select PART]...
   regen mcp [--root DIR]
   regen graph --input FILE --output DIR [--root DIR] [--config FILE]
       [--select ID]... [--from ID --to ID --max-hops N] [--capacity bounded|large]
       [--request ID] [--json]
-  regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml]
-      [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml] [--root DIR] [--config CONFIG.json]
-      [--view ID] [--projection topology] [--capacity bounded|large] [--request ID] [--json]
+  regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml|trace|workload|rollout|repo-graph]
+      [--depth summary|steps|structure|full] [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml]
+      [--root DIR] [--config CONFIG.json] [--view ID] [--projection topology]
+      [--capacity bounded|large] [--request ID] [--json]
   regen gsn --input SET --source KEY=FILE [--source KEY=FILE ...] --output DIR
       [--root DIR] [--capacity bounded|large] [--request ID] [--json]
   regen render --input DATA.json --template DOCUMENT.html --output DIR
@@ -264,17 +280,23 @@ USAGE:
   regen site-descriptor --root DIR --package FILE [--asset-media JSON_FILE]
       [--capacity bounded|large] [--json]
   regen site-build [build arguments] [--capacity bounded|large]
-  regen workload --from pod|nixos|quadlet --to TARGET --input FILE
-      --public-data --ack-projection-only [--candidate FILE | --output NEW_DIR | --verify DIR]
+  regen workload --from compose|k8s|pod|nixos|quadlet|ansible|terraform|puppet|chef|salt --to TARGET --input FILE
+      --public-data --ack-projection-only [--allow-loss] [--trace FILE]
+      [--diagram NEW_DIR [--diagram-depth summary|steps|structure|full]]
+      [--candidate FILE | --output NEW_DIR | --verify DIR]
   regen workload --input STACK --launch POD --public-data --ack-projection-only
-      Optional workload feature. Offline comparison only; never applies a change.
-      Without --output the command writes only its JSON review to stdout.
-      Stack review reports unresolved obligations and returns 4 without a candidate.
-  regen workload --plan FILE [--observations FILE] [--root DIR]
+      [--diagram NEW_DIR [--diagram-depth summary|steps|structure|full]]
+      Included in the default build (feature workload). Offline comparison only; never applies a change.
+      Without --output the command writes only its JSON review to stdout; --trace writes regen.element-trace/1.
+      --diagram installs a standalone multi-depth HTML transformation diagram book into NEW_DIR.
+      Blocked obligations return 4 without a candidate unless --allow-loss is explicitly supplied.
+  regen workload --plan FILE [--observations FILE] [--diagram NEW_DIR [--diagram-depth DEPTH]] [--root DIR]
       --public-data --ack-projection-only --json
-      Report earliest startup waves and guard obligations; never apply a change.
+  regen workload --rollout FILE [--from FORMAT] [--observations FILE] [--diagram NEW_DIR [--diagram-depth DEPTH]] [--root DIR]
+      --public-data --ack-projection-only --json
+      Report earliest startup waves, conflicts, formal rollout availability and guard obligations; never apply a change.
       Without observations this is only a proposal. Invalid plans and strict cycles return 2.
-      Unsupported observations return 4.
+      Unsupported observations, conflicts or availability deadlocks return 4.
   regen source-index --format FORMAT < source [--json]
   regen editor-session --root DIR --report-root DIR --report FILE
       [--config SITE.json] [--source NAME=FILE ...] [--capacity large|bounded] [--json]
@@ -315,7 +337,7 @@ receipt. Old, uncertain or pre-existing recovery state requires explicit inspect
 recovery; expert build commands retain their receipts. JSON results go to stdout;
 human errors go to stderr. --json emits structured failure results and complete
 evaluation plus initial/final installation observations. No qualification is implied.
-Exit: 0 complete/new; 2 invalid/usage; 3 unsupported; 4 dependency incomplete;
+Exit: 0 complete/new; 2 invalid/usage; 3 unsupported; 4 dependency incomplete or blocked review;
 5 limit exceeded; 6 cancelled; 7 host/provider failure; 8 install old/uncertain.
 Executable hosting requires the optional executable feature and explicit local
 registration. Catalog listing is inert. No discovery, install, shell or retry.
@@ -469,10 +491,10 @@ address:PREFIX, kind:KIND, ended, table:ID, member:ID or a member name). With
 either, measure prints the view of the record it installed. A --json failure of
 these commands and of convert and normalize says under next what to do about it.
 mcp (feature mcp, in the default build) serves capabilities, convert, rules, model,
-measure and trace as Model Context Protocol tools on stdin and stdout, with the
-same records and refusals as results. A tool takes supplied bytes; with --root DIR
-it also takes files under that directory, which no request can change. Nothing is
-written.
+measure, measure-set, trace, imports, source-index and workload on stdin and
+stdout. regen_workload (feature workload, in the default build) returns the CLI review
+without exporting files. Tools take supplied bytes. With --root DIR, they can
+also read files under that fixed directory.
 editor-session uses independently selected source --root and installed --report-root;
 --report is the mounted index name. With --config (features site and evidence-zip),
 build with --evidence complete and repeat site --source NAME=FILE or the project's
@@ -498,6 +520,7 @@ dispositions and provenance. unpack creates NEW_DIR and replaces nothing; it is
 refused on Windows (read the members one by one, or extract the ZIP with any
 archive tool, which does not check the members against the manifest).
 "#;
+mod edit_cli;
 struct Args {
     rendering: project_cli::Rendering,
     command: String,
@@ -524,6 +547,9 @@ impl Args {
             adapter_descriptors: BTreeMap::new(),
             json: false,
         };
+        if parsed.command == "edit" {
+            return edit_cli::options(parsed, &values[1..]);
+        }
         let mut at = 1;
         while at < values.len() {
             let flag = &values[at];
@@ -545,7 +571,10 @@ impl Args {
                 && measure_cli::SWITCHES.contains(&flag.as_str()))
                 || (matches!(parsed.command.as_str(), "site" | "run") && flag == "--verify")
                 || (parsed.command == "workload"
-                    && matches!(flag.as_str(), "--public-data" | "--ack-projection-only"))
+                    && matches!(
+                        flag.as_str(),
+                        "--public-data" | "--ack-projection-only" | "--allow-loss"
+                    ))
                 || (cfg!(feature = "sql")
                     && matches!(parsed.command.as_str(), "convert" | "normalize")
                     && flag == "--strict")
@@ -670,6 +699,9 @@ impl Args {
             "--descriptor",
             "--runtime-closure",
             "--plan",
+            "--rollout",
+            "--observations",
+            "--steps",
             "--registration",
             "--adapter-descriptor",
             "--cases",
@@ -833,6 +865,9 @@ fn execute(args: &Args) -> Result<(serde_json::Value, u8)> {
     };
     if matches!(args.command.as_str(), "init" | "run" | "preview") {
         return project_cli::run(args, &limits).map_err(project_cli::limit_hint);
+    }
+    if args.command == "edit" {
+        return edit_cli::run(args, &limits);
     }
     if args.command == "roundtrip" {
         return format_cli::roundtrip(args, &limits);
@@ -1049,7 +1084,7 @@ fn execute(args: &Args) -> Result<(serde_json::Value, u8)> {
                             serde_json::json!({
                                 "descriptor":parse_json(&descriptor)?,
                                 "descriptor_utf8":text(&descriptor)?,
-                                "descriptor_sha256":regen_core::sha256(&descriptor),
+                                "descriptor_sha256":sha256(&descriptor),
                                 "site_profile":regen_render::site::profile()?,
                                 "common_schema_utf8":text(regen_core::COMMON_SCHEMA_V2_BYTES)?,
                                 "config_schema_utf8":text(regen_render::site::CONFIG_SCHEMA)?,
@@ -2164,12 +2199,33 @@ fn failure_document(
         .unwrap_or_default();
     let spans=validation.as_ref().map(|failure|vec![serde_json::json!({"artifact_id":failure.artifact.id(),"sha256":failure.artifact.digest(),"start":0,"end":failure.artifact.len()})]).unwrap_or_default();
     let mut document = serde_json::json!({"disposition":disposition_name(error.disposition),"transformation":"not_accepted","installation":"not_attempted","diagnostics":[{"code":error.code,"severity":"error","message":message,"phase":regen_core::phase_name(error.phase),"related_ids":related_ids,"spans":spans,"units":[]}],"byte_offset":error.offset,"host_validation":validation});
+    if let Some(charge) = error.refusal.as_deref()
+        && charge.budget == "diagram_input_bytes"
+    {
+        kept_cli::put(
+            &mut document,
+            "limit",
+            serde_json::json!({
+                "budget":charge.budget, "observed":charge.observed, "ceiling":charge.ceiling
+            }),
+        );
+        kept_cli::put(
+            &mut document,
+            "next",
+            serde_json::json!({
+                "action":"reduce_input", "message":"Reduce the input or use --capacity large (up to 16 MiB)."
+            }),
+        );
+    }
     if let Some(line) = error.mapping_line {
         kept_cli::put(&mut document, "mapping_line", serde_json::json!(line));
     }
     if matches!(
         error.code,
         "changed_source"
+            | "workload_unavailable"
+            | "executable_unavailable"
+            | "site_unavailable"
             | "xml_unavailable"
             | "sql_unavailable"
             | "diagram_png_unavailable"
@@ -2193,6 +2249,9 @@ fn failure_document(
     document
 }
 fn error_code(error: &Error) -> u8 {
+    if error.code == "edit_mismatch" {
+        return 1;
+    }
     match error.disposition {
         Disposition::InvalidInput => 2,
         Disposition::Unsupported => 3,

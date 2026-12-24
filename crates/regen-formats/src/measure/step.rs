@@ -123,8 +123,8 @@ fn source_failure(
     if error.disposition == Disposition::LimitExceeded
         && error.refusal.as_ref().is_none_or(|r| r.budget != "units")
     {
-        let grouped = crate::is_requirements(from)
-            || crate::is_requirements(to)
+        let grouped = crate::has_document_view(from)
+            || crate::has_document_view(to)
             || input.len() > crate::records::PER_UNIT_SOURCE_BYTES;
         if let Err(refusal) =
             crate::source_units_checked(from, input, context, grouped, "input", limits, cancel)
@@ -567,11 +567,15 @@ fn conversion_data(
     };
     // A conversion with a requirements format records every artifact with grouped leaves and syntax; read both as recorded.
     // A compact run above the size of per-unit records records every format so (`records::PER_UNIT_SOURCE_BYTES`).
-    let grouped = crate::is_requirements(subject.source.profile)
-        || crate::is_requirements(target.profile)
+    let grouped = crate::has_document_view(subject.source.profile)
+        || crate::has_document_view(target.profile)
         || ((observation.is_some()
             || run.is_some_and(|run| crate::records::is_compact(run.dispositions.bytes)))
             && subject.source.bytes.len() > crate::records::PER_UNIT_SOURCE_BYTES);
+    let context = &crate::Context {
+        rst_markup: crate::rst_markup_pair(subject.source.profile, target.profile),
+        ..*context
+    };
     let listing = observation.is_none_or(|rows| rows.tracing);
     reading(
         &frame.source,
@@ -637,10 +641,18 @@ pub fn pair_in(
     consistent(pair)?;
     let table = pair_table(pair);
     let frame = pair_frame(pair, table.as_ref());
+    let context = &crate::Context {
+        rst_markup: pair
+            .source
+            .host()
+            .zip(pair.target.host())
+            .is_some_and(|(a, b)| crate::rst_markup_pair(a, b)),
+        ..*context
+    };
     let grouped = [pair.source.host(), pair.target.host()]
         .into_iter()
         .flatten()
-        .any(crate::is_requirements);
+        .any(crate::has_document_view);
     reading(&pair.source, context, grouped, true, limits, cancel, |a| {
         reading(&pair.target, context, grouped, true, limits, cancel, |b| {
             measure(&frame, a, b, None, None, None, limits, cancel)
@@ -2062,7 +2074,7 @@ fn finish(
             .into_iter()
             .flatten()
             .any(|p| {
-                crate::is_requirements(p)
+                crate::has_document_view(p)
                     || matches!(p, crate::Profile::Xml | crate::Profile::Xhtml)
             })
     {
@@ -2070,10 +2082,15 @@ fn finish(
     }
     // A profile that delimits units it does not check against its grammar says so in every record it reads or writes.
     #[cfg(feature = "requirements")]
-    if [frame.source.host(), target.host()]
-        .into_iter()
-        .flatten()
-        .any(|profile| crate::requirements::validity(profile).is_some())
+    if !frame
+        .source
+        .host()
+        .zip(target.host())
+        .is_some_and(|(a, b)| crate::rst_markup_pair(a, b))
+        && [frame.source.host(), target.host()]
+            .into_iter()
+            .flatten()
+            .any(|profile| crate::requirements::validity(profile).is_some())
     {
         caveats.push("opaque_not_validated");
     }
@@ -2322,6 +2339,12 @@ pub fn refusal_in(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Measured> {
+    let context = &crate::Context {
+        rst_markup: subject
+            .target_profile
+            .is_some_and(|other| crate::rst_markup_pair(subject.source.profile, other)),
+        ..*context
+    };
     let table = subject
         .target_profile
         .and_then(|target| {
@@ -2341,8 +2364,8 @@ pub fn refusal_in(
         },
         refused,
         context,
-        crate::is_requirements(subject.source.profile)
-            || subject.target_profile.is_some_and(crate::is_requirements),
+        crate::has_document_view(subject.source.profile)
+            || subject.target_profile.is_some_and(crate::has_document_view),
         limits,
         cancel,
     )
@@ -2367,6 +2390,14 @@ pub fn pair_refusal_in(
 ) -> Result<Measured> {
     consistent(pair)?;
     let table = pair_table(pair);
+    let context = &crate::Context {
+        rst_markup: pair
+            .source
+            .host()
+            .zip(pair.target.host())
+            .is_some_and(|(a, b)| crate::rst_markup_pair(a, b)),
+        ..*context
+    };
     refuse(
         &pair_frame(pair, table.as_ref()),
         refused,
@@ -2374,7 +2405,7 @@ pub fn pair_refusal_in(
         [pair.source.host(), pair.target.host()]
             .into_iter()
             .flatten()
-            .any(crate::is_requirements),
+            .any(crate::has_document_view),
         limits,
         cancel,
     )

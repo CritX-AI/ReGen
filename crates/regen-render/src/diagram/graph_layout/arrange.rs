@@ -1594,9 +1594,9 @@ fn attach(
 
 /// Place, attach and route one shape, widening the gap a refused route or
 /// label needs until the drawing is complete.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "one arrangement pass; the arguments are its independent inputs"
+    reason = "J-INTERFACE: one arrangement pass; the arguments are its independent inputs"
 )]
 fn arrange<'a>(
     view: &'a View,

@@ -173,18 +173,33 @@
       {% endfor %}{% endfor %}
       </ul>
       {% endfor %}
-      {% set_global agents = false %}{% set_global packages = false %}{% set_global other_guides = false %}
+      {# Classify navigation once. Repeating the scan for each fallback list
+         records every lookup on every page in complete inspection builds. #}
+      {% set_global agent_ids = [] %}
+      {% for cluster in agent_clusters %}{% set_global agent_ids = agent_ids | concat(with=cluster) %}{% endfor %}
+      {% set_global agents = false %}{% set_global packages = false %}
+      {% set_global other_guides = [] %}{% set_global other_agents = [] %}
+      {% set_global other_packages = [] %}{% set_global other_notes = [] %}
       {% for item in navigation %}
-        {% if item.id == "agent" or item.id is starting_with("agent-") %}{% set_global agents = true %}
-        {% elif item.id in shared.crates or item.id is starting_with("source-") %}{% set_global packages = true %}
-        {% elif item.id not in planned %}{% set_global other_guides = true %}{% endif %}
+        {% if item.id == "agent" or item.id is starting_with("agent-") %}
+          {% set_global agents = true %}
+          {% if item.id != "agent" and item.id not in agent_ids %}{% set_global other_agents = other_agents | concat(with=item) %}{% endif %}
+        {% elif item.id in shared.crates %}
+          {% set_global packages = true %}
+          {% if item.id not in package_ids %}{% set_global other_packages = other_packages | concat(with=item) %}{% endif %}
+        {% elif item.id is starting_with("source-") %}
+          {% set_global packages = true %}
+          {% if item.id not in note_ids %}{% set_global other_notes = other_notes | concat(with=item) %}{% endif %}
+        {% elif item.id not in planned %}
+          {% set_global other_guides = other_guides | concat(with=item) %}
+        {% endif %}
       {% endfor %}
-      {% if other_guides %}
+      {% if other_guides | length > 0 %}
       <p class="nav-group" id="nav-guides" data-icon="book">More guides</p>
       <ul aria-labelledby="nav-guides">
-      {% for item in navigation %}{% if item.id not in planned and item.id not in shared.crates and not item.id is starting_with("source-") and item.id != "agent" and not item.id is starting_with("agent-") %}
+      {% for item in other_guides %}
         <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
-      {% endif %}{% endfor %}
+      {% endfor %}
       </ul>
       {% endif %}
       {% set on_agent = translation_id == "agent" or translation_id is starting_with("agent-") %}
@@ -193,10 +208,8 @@
       <details class="guide-agents"{% if on_agent or on_package %} open{% endif %}>
         <summary data-icon="terminal">For coding agents and integrators</summary>
         {% if agents %}
-        {% set_global agent_ids = [] %}
         {% for label in agent_labels %}
         {% set i = loop.index0 %}{% set cluster = agent_clusters[i] %}
-        {% set_global agent_ids = agent_ids | concat(with=cluster) %}
         <p class="nav-group" id="agent-group-{{ loop.index }}">{{ label }}</p>
         <ul aria-labelledby="agent-group-{{ loop.index }}">
         {% for id in cluster %}{% for item in navigation | filter(attribute="id", value=id) %}
@@ -205,9 +218,9 @@
         </ul>
         {% endfor %}
         <ul>
-        {% for item in navigation %}{% if item.id is starting_with("agent-") and item.id not in agent_ids %}
+        {% for item in other_agents %}
           <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title | replace(from="Agents: ", to="") }}</a></li>
-        {% endif %}{% endfor %}
+        {% endfor %}
         </ul>
         {% endif %}
         {% if packages %}
@@ -217,17 +230,17 @@
           {% for id in package_ids %}{% for item in navigation | filter(attribute="id", value=id) %}
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
           {% endfor %}{% endfor %}
-          {% for item in navigation %}{% if item.id in shared.crates and item.id not in package_ids %}
+          {% for item in other_packages %}
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
-          {% endif %}{% endfor %}
+          {% endfor %}
           </ul>
           <ul class="guide-notes">
           {% for id in note_ids %}{% for item in navigation | filter(attribute="id", value=id) %}
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
           {% endfor %}{% endfor %}
-          {% for item in navigation %}{% if item.id is starting_with("source-") and item.id not in note_ids %}
+          {% for item in other_notes %}
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
-          {% endif %}{% endfor %}
+          {% endfor %}
           </ul>
         </details>
         {% endif %}

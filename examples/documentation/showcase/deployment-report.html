@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Deployment design review</title>
+  <title>ReGen 2.2 &amp; CritX CERT verification cell review</title>
   <style>
     :root {
       color-scheme: light;
@@ -54,7 +54,7 @@
     code { font: .9em/1.45 var(--mono); font-variant-numeric: tabular-nums; }
     .masthead {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(11rem, 14rem);
+      grid-template-columns: minmax(0, 1fr) minmax(11rem, 15rem);
       align-items: end;
       gap: 1.25rem 2rem;
       padding-block: 1.55rem 1.65rem;
@@ -74,7 +74,7 @@
     .section-note { margin-block: .4rem .95rem; color: var(--muted); }
     .design {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: .75rem 1.25rem;
       margin-block-start: .8rem;
       padding: .85rem 1rem;
@@ -99,13 +99,15 @@
     .expected code, .fields code { white-space: pre-wrap; }
     .fields {
       display: grid;
-      grid-template-columns: minmax(0, .8fr) repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       margin-block-start: .7rem;
       background: var(--sheet);
       border-block: 1px solid var(--line);
     }
     .fields > div { padding: .48rem .7rem .58rem; }
     .fields > div + div { border-inline-start: 1px solid var(--line); }
+    .fields > div:nth-child(n+5) { border-block-start: 1px solid var(--line); }
+    .fields > div:nth-child(5) { border-inline-start: 0; }
     .fields dd { margin-block-start: .16rem; font-size: .91rem; }
     .reading {
       display: grid;
@@ -115,14 +117,6 @@
     }
     .reading > div { padding-block-start: .7rem; border-block-start: 1px solid var(--silver); }
     .reading p { margin-block-start: .35rem; }
-    .command {
-      margin-block-start: .8rem;
-      padding: .55rem .7rem;
-      background: var(--sheet);
-      border: 1px solid var(--line);
-      border-radius: .25rem;
-    }
-    .command code { white-space: pre-wrap; }
     table { width: 100%; table-layout: fixed; border-collapse: collapse; }
     th, td { padding: .5rem .65rem; text-align: start; vertical-align: top; border-block-end: 1px solid var(--line); }
     thead th { background: var(--sheet); font-size: .82rem; }
@@ -162,7 +156,7 @@
       h2, .section-note { break-after: avoid; }
       .design, .requirement, .reading > div, tr { break-inside: avoid; }
       .design { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .fields { grid-template-columns: minmax(0, .8fr) repeat(3, minmax(0, 1fr)); }
+      .fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .fields > div:nth-child(n) { border-block-start: 0; }
       .fields > div:nth-child(n + 2) { border-inline-start: 1px solid var(--line); }
       .sources { display: none; }
@@ -173,32 +167,31 @@
   <main>
     <header class="masthead">
       <div>
-        <h1>Deployment design review</h1>
-        <p class="lede">Trace the requirements for <strong>{{ service }}</strong> through the design and Kubernetes Pod to the selected NixOS OCI and Podman Quadlet candidates.</p>
+        <h1>ReGen 2.2 &amp; CritX CERT verification cell</h1>
+        <p class="lede">The <strong>{{ service }}</strong> accepts signed verification bundles over HTTPS, delegates deterministic transformations and traces to <code>regen-mcp</code>, and commits sealed evidence to <code>bundle-store</code>.</p>
       </div>
       <dl class="scope">
-        <div>
-          <dt>Review scope</dt>
-          <dd>Offline readback</dd>
-          <dd>Synthetic example; no activation</dd>
-        </div>
+        <dt>Review status</dt>
+        <dd>Offline proposal</dd>
+        <dd>Two health checks outstanding</dd>
+        <dt>External ingress</dt>
+        <dd><code>{{ service }}</code></dd>
       </dl>
     </header>
-
     <section aria-labelledby="design-heading">
-      <h2 id="design-heading">Design values</h2>
+      <h2 id="design-heading">Health-gated startup</h2>
+      <p class="section-note">{{ rollout_summary }}. Each wave depends on the preceding service passing its probe.</p>
       <dl class="design">
-        <div><dt>Service</dt><dd><code>{{ service }}</code></dd></div>
-        <div><dt>Port</dt><dd><code>{{ port }}</code></dd></div>
-        <div><dt>Revision</dt><dd><code>{{ revision }}</code></dd></div>
-        <div><dt>Region</dt><dd><code>{{ region }}</code></dd></div>
-        <div class="pin"><dt>Pinned image</dt><dd><code>{{ image }}</code></dd></div>
+        {% for slot in schedule %}
+        <div><dt>Wave {{ slot.wave }}</dt><dd><code>{{ slot.service }}</code></dd><dd>{{ slot.gate }}</dd></div>
+        {% endfor %}
+        <div class="pin"><dt>Verification cell budget</dt><dd>1 GiB and 2.0 vCPUs ({{ budget }})</dd>
+        <dd><code>bundle-store</code> uses 512M and 1.0 CPU; <code>regen-mcp</code> and <code>cert-gate</code> each use 256M and 0.5 CPU.</dd></div>
       </dl>
     </section>
-
     <section aria-labelledby="trace-heading">
-      <h2 id="trace-heading">Requirement trace</h2>
-      <p class="section-note">Compare each acceptance literal with the recorded target fields. The design field identifies where the requirement enters the projection.</p>
+      <h2 id="trace-heading">Six CERT-verifiable release requirements</h2>
+      <p class="section-note">The generated Terraform HCL reconstructs all Compose values and both health gates. Kubernetes Services remain cluster-internal without an external ingress, and Deployments use the Always restart policy. NixOS systemd ordering still requires live readiness checks.</p>
       {% for row in rows %}
       <article class="requirement">
         <header>
@@ -212,34 +205,37 @@
           </dl>
         </header>
         <dl class="fields">
-          <div><dt>Design field</dt><dd><code>{{ row.field }}</code></dd></div>
-          <div><dt>Kubernetes Pod</dt><dd><code>{{ row.pod }}</code></dd></div>
+          <div><dt>Compose</dt><dd><code>{{ row.field }}</code></dd></div>
+          <div><dt>Kubernetes YAML</dt><dd><code>{{ row.k8s }}</code></dd></div>
+          <div><dt>Terraform HCL</dt><dd><code>{{ row.terraform }}</code></dd></div>
+          <div><dt>Ansible Playbook</dt><dd><code>{{ row.ansible }}</code></dd></div>
           <div><dt>NixOS OCI</dt><dd><code>{{ row.nixos }}</code></dd></div>
           <div><dt>Podman Quadlet</dt><dd><code>{{ row.quadlet }}</code></dd></div>
+          <div><dt>Rebuilt Compose</dt><dd><code>{{ row.rebuilt }}</code></dd></div>
+          <div><dt>Verification scope</dt><dd>{{ row.metadata }}</dd></div>
         </dl>
       </article>
       {% endfor %}
     </section>
 
     <section aria-labelledby="limits-heading">
-      <h2 id="limits-heading">Interpretation and limits</h2>
+      <h2 id="limits-heading">Dispositions, surgical PII redaction, and boundaries</h2>
       <div class="reading">
         <div>
-          <h3>Selected fields</h3>
-          <p>Readback shows what the generated artifacts say for the listed requirements. The NixOS OCI and Quadlet candidates carry selected Pod fields; the trace does not establish equivalence between the targets.</p>
-          <p class="command">Recorded arguments: <code>check-release-routing --port={{ port }} --revision={{ revision }} --no-activate</code></p>
+          <h3>Field counts by transformation</h3>
+          <p>Each entry lists preserved, reconstructed, context-only, and blocked fields in that order.</p>
+          <p><code>{{ disposition_summary }}</code></p>
         </div>
         <div>
-          <h3>No apply or activation</h3>
-          <p>The Pod uses <code>restartPolicy: Never</code>, NixOS OCI sets <code>autoStart = false</code>, and Quadlet is passive. These are configuration choices, not observations of runtime behavior.</p>
-          <p>The Nix expression was not evaluated. No cluster apply, NixOS switch, or Quadlet start was performed. This report grants no deployment authority.</p>
+          <h3>Surgical policy redaction and pre-activation scope</h3>
+          <p>Gate policy redaction: <code>{{ edit_summary }}</code>. Before activation, verify image digests against your registry, provision the policy volumes, and confirm both readiness gates on the target runtime.</p>
         </div>
       </div>
     </section>
 
     <section aria-labelledby="files-heading">
       <h2 id="files-heading">Artifact inventory</h2>
-      <p class="section-note">Byte counts and SHA-256 digests identify the files recorded for this review.</p>
+      <p class="section-note">Byte counts and SHA-256 digests identify the exact files recorded for this transformation trace and bound in <code>release-inventory.txt</code> for offline <code>critx-cert audit</code> verification.</p>
       <table aria-labelledby="files-heading">
         <colgroup><col class="file-name"><col><col class="file-bytes"></colgroup>
         <thead><tr><th scope="col">File</th><th scope="col">SHA-256</th><th scope="col" class="size">Bytes</th></tr></thead>
@@ -252,12 +248,18 @@
     </section>
 
     <section class="sources" aria-labelledby="sources-heading">
-      <h2 id="sources-heading">Generated target files</h2>
-      <p class="section-note">Expand a file to read its generated text alongside the trace.</p>
-      <details><summary>Kubernetes Pod JSON</summary><pre><code>{{ pod_text }}</code></pre></details>
-      <details><summary>NixOS OCI options</summary><pre><code>{{ options_text }}</code></pre></details>
+      <h2 id="sources-heading">Source and transformed outputs</h2>
+      <p class="section-note">Expand any artifact to inspect its exact text alongside the trace.</p>
+      <details><summary>Compose service specification</summary><pre><code>{{ compose_text }}</code></pre></details>
+      <details><summary>Service CSV table (compose-to-csv-checked)</summary><pre><code>{{ service_table_text }}</code></pre></details>
+      <details><summary>Kubernetes Deployment and Service YAML</summary><pre><code>{{ k8s_text }}</code></pre></details>
+      <details><summary>Terraform HCL configuration</summary><pre><code>{{ terraform_text }}</code></pre></details>
+      <details><summary>Ansible Playbook</summary><pre><code>{{ ansible_text }}</code></pre></details>
+      <details><summary>NixOS OCI options JSON</summary><pre><code>{{ options_text }}</code></pre></details>
       <details><summary>Unevaluated Nix module</summary><pre><code>{{ nix_text }}</code></pre></details>
-      <details><summary>Podman Quadlet candidate</summary><pre><code>{{ quadlet_text }}</code></pre></details>
+      <details><summary>Podman Quadlet systemd units</summary><pre><code>{{ quadlet_text }}</code></pre></details>
+      <details><summary>Rebuilt Compose from Terraform</summary><pre><code>{{ rebuilt_text }}</code></pre></details>
+      <details><summary>Redacted CERT gate policy (regen edit)</summary><pre><code>{{ edited_policy_text }}</code></pre></details>
     </section>
   </main>
 </body>

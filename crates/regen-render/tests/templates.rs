@@ -15,6 +15,10 @@ fn policy() -> Policy {
     }
 }
 fn one(source: &str, data: &[u8]) -> template::Rendered {
+    try_one(source, data).unwrap()
+}
+
+fn try_one(source: &str, data: &[u8]) -> regen_core::Result<template::Rendered> {
     template::render(
         &[Resource {
             name: "main.txt",
@@ -31,7 +35,6 @@ fn one(source: &str, data: &[u8]) -> template::Rendered {
         &Limits::bounded(),
         &NeverCancel,
     )
-    .unwrap()
 }
 #[test]
 fn literal_full_family_oracles() {
@@ -112,7 +115,12 @@ fn integer_arithmetic_preserves_values_and_decisions() {
         (min, "*", -1, above_i64),
         (-1, "*", above_i64, min),
         (max, "*", 1, max),
-        (4_294_967_296, "*", 4_294_967_295, 18_446_744_069_414_584_320),
+        (
+            4_294_967_296,
+            "*",
+            4_294_967_295,
+            18_446_744_069_414_584_320,
+        ),
         (min, "/", -1, above_i64),
         (min, "%", -1, 0),
         (max, "%", -1, 0),
@@ -121,10 +129,7 @@ fn integer_arithmetic_preserves_values_and_decisions() {
     ] {
         let data = format!(r#"{{"a":{a},"b":{b},"z":{expected}}}"#);
         for expression in [format!("a {operator} b"), format!("{a} {operator} {b}")] {
-            let source = format!(
-                "{{{{ {expression} }}}} {}",
-                comparisons(&expression, "z")
-            );
+            let source = format!("{{{{ {expression} }}}} {}", comparisons(&expression, "z"));
             assert_eq!(
                 one(&source, data.as_bytes()).bytes,
                 format!("{expected} 100101").as_bytes(),
@@ -143,9 +148,18 @@ fn integer_arithmetic_preserves_values_and_decisions() {
 fn numeric_literals_fractional_and_chained_expressions() {
     for (source, expected) in [
         ("{{ (0 - 1) + 1 }}", "0"),
-        ("{{ 7 / 2 }}|{{ -7 / 2 }}|{{ 7 / -2 }}|{{ -7 / -2 }}", "3.5|-3.5|-3.5|3.5"),
-        ("{{ 1.5 + 2 }}|{{ 1 - 1.5 }}|{{ -1.5 * 2 }}|{{ 4.5 / 2 }}|{{ -4.5 % 2 }}|{{ 4.0 / 2 }}", "3.5|-0.5|-3|2.25|-0.5|2"),
-        ("{{ 'n=' ~ 18446744073709551615 }}", "n=18446744073709551615"),
+        (
+            "{{ 7 / 2 }}|{{ -7 / 2 }}|{{ 7 / -2 }}|{{ -7 / -2 }}",
+            "3.5|-3.5|-3.5|3.5",
+        ),
+        (
+            "{{ 1.5 + 2 }}|{{ 1 - 1.5 }}|{{ -1.5 * 2 }}|{{ 4.5 / 2 }}|{{ -4.5 % 2 }}|{{ 4.0 / 2 }}",
+            "3.5|-0.5|-3|2.25|-0.5|2",
+        ),
+        (
+            "{{ 'n=' ~ 18446744073709551615 }}",
+            "n=18446744073709551615",
+        ),
         (
             "{% macro show(n=18446744073709551615) %}{{ n }}{% endmacro show %}{{ self::show() }}",
             "18446744073709551615",
@@ -157,6 +171,76 @@ fn numeric_literals_fractional_and_chained_expressions() {
     assert_eq!(
         one("{{ n / 2.0 }}", br#"{"n":18446744073709551616.0}"#).bytes,
         b"9223372036854775808"
+    );
+}
+
+#[test]
+fn grouped_negation_in_output_and_conditions() {
+    for (expression, expected) in [
+        ("(not true)", "false"),
+        ("(not false)", "true"),
+        ("not (not true)", "true"),
+        ("(not a) and b", "true"),
+        ("not (a or b)", "false"),
+        ("((not (a == b)))", "true"),
+    ] {
+        let source = format!(
+            "{{{{ {expression} }}}}|{{% if {expression} %}}true{{% else %}}false{{% endif %}}"
+        );
+        assert_eq!(
+            one(&source, br#"{"a":false,"b":true}"#).bytes,
+            format!("{expected}|{expected}").as_bytes(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn absolute_value_and_divisibility_keep_integer_precision() {
+    assert!(try_one("{{ 1e308 | round(precision=1) }}", b"{}").is_err());
+    assert!(try_one("{{ 1 is divisibleby([1]) }}", b"{}").is_err());
+    assert!(try_one("{{ 18446744073709551616 is divisibleby(2) }}", b"{}").is_err());
+    let data = br#"{"min":-9223372036854775808,"odd":9007199254740993,"even":9007199254740992}"#;
+    for (source, expected) in [
+        ("{{ -9223372036854775808 | abs }}", "9223372036854775808"),
+        ("{{ min | abs }}", "9223372036854775808"),
+        ("{{ -1.25 | abs }}", "1.25"),
+        ("{{ 9007199254740993 is divisibleby(2) }}", "false"),
+        ("{{ 18446744073709551615 is divisibleby(2) }}", "false"),
+        ("{{ 18446744073709551615 is divisibleby(3) }}", "true"),
+        ("{{ min is divisibleby(-1) }}", "true"),
+        ("{{ even is divisibleby(odd) }}", "false"),
+        ("{{ odd is divisibleby(0) }}", "false"),
+        ("{{ even is divisibleby(0.0) }}", "false"),
+    ] {
+        assert_eq!(one(source, data).bytes, expected.as_bytes(), "{source}");
+    }
+}
+
+#[test]
+fn arithmetic_refuses_nonfinite_products_and_collapsed_fractions() {
+    for (expression, message) in [
+        ("18446744073709551615 / 2", "Inexact integer quotient"),
+        ("18014398509481985 / 2", "Inexact integer quotient"),
+        ("n / -2", "Inexact integer quotient"),
+        ("1e308 * 10.0", "Nonfinite product"),
+    ] {
+        for source in [
+            format!("{{{{ {expression} }}}}"),
+            format!("{{% if {expression} > 0 %}}yes{{% endif %}}"),
+        ] {
+            let error = try_one(&source, br#"{"n":18014398509481985}"#).unwrap_err();
+            assert_eq!(error.code, "tera");
+            assert!(error.message.contains(message), "{error}");
+        }
+    }
+    assert_eq!(
+        one("{{ 1e40 / 2.0 }}", b"{}").bytes,
+        format!("{}", 5e39_f64).as_bytes()
+    );
+    assert_eq!(
+        one("{{ 9007199254740991 / 2 }}", b"{}").bytes,
+        b"4503599627370495.5"
     );
 }
 
@@ -2809,8 +2893,7 @@ fn guide_and_skill_shells_load_the_diagram_skin_after_native_styles()
     let context = tera::Context::from_serialize(serde_json::json!({
         "shared": {},
         "page": {"title": "ReGen", "description": "Sample", "data": {
-            "format_matrix": "Matrix", "showcase": "", "assembly_links": [],
-            "exchange": {"mermaid": "", "plantuml": "", "regen": ""}
+            "format_matrix": "Matrix", "showcase": "", "assembly_links": []
         }}
     }))?;
     check_order(&tera::Tera::one_off(landing, &context, true)?, None)

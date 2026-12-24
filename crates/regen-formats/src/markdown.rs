@@ -540,7 +540,6 @@ fn render<'a>(
 /// # Errors
 /// Unbalanced, unsupported or unrepresentable events, insufficient capacity
 /// and cancellation return errors rather than partial output.
-#[cfg(feature = "html-convert")]
 pub fn write_events(
     events: &[Occurrence<'_>],
     limits: &Limits,
@@ -553,7 +552,6 @@ pub fn write_events(
 ///
 /// # Errors
 /// As for [`write_events`].
-#[cfg(feature = "html-convert")]
 pub fn write_events_in(
     events: &[Occurrence<'_>],
     limits: &Limits,
@@ -566,6 +564,20 @@ pub fn write_events_in(
     let mut output = Output::new(&memory);
     writer::write(events.iter(), &hints, &mut output, limits, cancel)?;
     output.trim_gap(1);
+    Ok(output.into_bytes())
+}
+
+pub(crate) fn write_commonmark_events(
+    events: &[Occurrence<'_>],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+    held: u64,
+) -> Result<Vec<u8>> {
+    let mut budget = Budget::new(limits, cancel, held)?;
+    let hints = writer::hints(events.iter(), &mut budget)?;
+    let memory = Memory::new(limits.memory_bytes, budget.charged());
+    let mut output = Output::new(&memory);
+    writer::write(events.iter(), &hints, &mut output, limits, cancel)?;
     Ok(output.into_bytes())
 }
 #[cfg(all(test, feature = "html-convert"))]

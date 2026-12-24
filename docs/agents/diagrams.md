@@ -191,6 +191,15 @@ The default canvas is transparent. SVG leaves it unpainted; PNG stores straight 
 
 Each PNG uses one pixel per CSS pixel, at most 8,192 per axis and 16,777,216 per image. All views share a 67,108,864 pixel ceiling. For both image formats, each view admits at most 1 MiB of scene data; all views together admit 32 MiB. Visible text is limited to 512 Unicode scalar values per line, 16,384 per view and 131,072 overall. The selected memory, output and file limits may bind first. To reduce a large export, choose one view with `--view ID`. Use SVG when you need to scale the figure without rasterizing it.
 
+## Generated transformation and deployment diagrams
+
+`regen diagram` constructs bounded `regen.diagram/1` books from structured JSON records without manual diagram authoring:
+
+- `--from trace|workload|rollout|repo-graph`: admits `regen.element-trace/1` and `/2` (up to 4 MiB), `critx.workload-review/2`, `critx.public-workload/1`, `critx.stack-verdict/1`, `critx.rollout-review/1`, `critx.repo-graph/1` (including forged overlays), and `regen.graph/1`.
+- `--depth summary|steps|structure|full` (default `full`): selects overview-only (`summary`), per-step gates and workflow stages (`steps`), per-artifact or per-package anatomy (`structure`), or the complete three-tier book with byte-span field and symbol mappings (`full`). Supplying `--depth` on `regen`, `mermaid`, or `plantuml` inputs refuses with `usage` (exit 2).
+- Every generated view obeys native `regen.diagram/1` limits (at most 32 views, 1–9 nodes, 12 edges, 2 focal nodes, 3 architecture groups, acyclic child depth 6, node labels 1–80 chars, and edge labels 1–14 chars), aggregating trailing items into explicit summary nodes rather than overflowing limits.
+- Generated books export to all targets (HTML, SVG, PNG, TikZ, CeTZ, native JSON, and topology Mermaid or PlantUML) and install `diagram-exchange.json` (`regen.diagram-exchange/1`) binding source SHA-256 and contract profile. `regen workload --diagram NEW_DIR` and `regen trace --diagram NEW_DIR` install the standalone HTML book in one step.
+
 ## Portable source notation
 
 Use `regen diagram`, not `regen convert`. The [support matrix and examples](../diagrams.md#exchange-diagrams) distinguish reading and writing for each notation. The profiles describe authored diagrams, not an execution trace or an assurance case. ReGen parses the supplied text without invoking Mermaid, PlantUML, Graphviz or a preprocessor.
@@ -337,7 +346,7 @@ The bottom bar holds **Zoom out**, **Zoom in**, **Fit the whole drawing**, **Bac
 
 - Pan by dragging the magnified background. Cancellation or lost pointer capture ends a gesture.
 - Canvas focus: arrows pan, `+`/`-` zoom, `0` fits.
-- Press the drawing to zoom with the wheel and pan with the middle button. Moving the pointer out, moving focus out or pressing Escape releases an inline drawing. In full screen the drawing keeps these gestures.
+- Press the drawing to engage it. The wheel scrolls a magnified view and returns to the article at the vertical limits. When the drawing fits, the wheel zooms. Hold Ctrl, Meta or Alt to zoom at any scale. Press Escape, click outside or move focus or the pointer away to release an inline drawing. Full screen responds immediately.
 - A swipe scrolls the article. Tap first to pan with one finger or zoom with two. Tap outside an inline drawing to scroll the article again.
 - Structured and spatial layouts (kanban, deployment, UML class, database schema, architecture delta, loop, exploded axonometric) open at their top left when they do not fit whole.
 - The minimap shows every component and the selection. A rectangle marks the visible area only when the drawing extends beyond the frame. Turn off **Show minimap** to hide the map. Click a component to select it, or empty space to reposition the camera. With focus: canvas keys; Enter selects the component under the camera center.

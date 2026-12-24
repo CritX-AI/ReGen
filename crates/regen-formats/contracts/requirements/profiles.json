@@ -11,16 +11,6 @@
    "model": "reqif.model.json"
   },
   {
-   "cli": "rst",
-   "id": "rst-docutils023-blocks",
-   "feature": "rst",
-   "media_type": "text/x-rst",
-   "extension": "rst",
-   "value_relation": "rst-values",
-   "model": "rst-needs.model.json",
-   "note": "rst-needs with an empty configuration: every directive is carried uninterpreted"
-  },
-  {
    "cli": "rst-needs",
    "id": "rst-sphinx-needs92",
    "feature": "rst",

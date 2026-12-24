@@ -68,6 +68,7 @@ const FEATURES: &[(&str, bool)] = &[
     ("diagram", cfg!(feature = "diagram")),
     ("diagram-png", cfg!(feature = "diagram-png")),
     ("executable", cfg!(feature = "executable")),
+    ("foundation", cfg!(feature = "foundation")),
     ("workload", cfg!(feature = "workload")),
     ("mcp", cfg!(feature = "mcp")),
     ("xml", cfg!(feature = "xml")),
@@ -110,7 +111,7 @@ const fn operation(
     }
 }
 /// Every operation of the command line. The tools of `regen mcp` are the rows that name one, in this order.
-pub(super) const OPERATIONS: [Operation; 34] = [
+pub(super) const OPERATIONS: [Operation; 35] = [
     operation(
         "regen.capabilities",
         "examine",
@@ -200,7 +201,7 @@ pub(super) const OPERATIONS: [Operation; 34] = [
         "produce",
         "regen map",
         Some("regen_map"),
-        &["regen.mapped-report/1"],
+        &["regen.mapped-report/1", "critx.coverage-report/1"],
         Some("imports"),
     ),
     Operation {
@@ -222,6 +223,17 @@ pub(super) const OPERATIONS: [Operation; 34] = [
         &[],
         Some("diagram"),
     ),
+    Operation {
+        deterministic: false,
+        ..operation(
+            "regen.edit",
+            "produce",
+            "regen edit",
+            Some("regen_edit"),
+            &["regen.edit-result/1", "regen.edit-verification/1"],
+            None,
+        )
+    },
     operation(
         "regen.roundtrip",
         "write",
@@ -232,17 +244,21 @@ pub(super) const OPERATIONS: [Operation; 34] = [
     ),
     operation(
         "regen.workload",
-        "write",
+        "examine",
         "regen workload",
-        None,
-        &["critx.public-workload/1", "critx.stack-verdict/1"],
+        Some("regen_workload"),
+        &[
+            "critx.public-workload/1",
+            "critx.workload-review/2",
+            "critx.stack-verdict/1",
+        ],
         Some("workload"),
     ),
     operation(
         "regen.rollout",
         "examine",
         "regen workload --plan",
-        None,
+        Some("regen_workload"),
         &["critx.rollout-review/1"],
         Some("workload"),
     ),
@@ -422,10 +438,7 @@ fn enabled(feature: &str) -> bool {
 }
 /// Every format name of the commands, whether or not this build reads it: those the commands list, then those a feature of another build adds.
 pub(super) fn format_names() -> Vec<&'static str> {
-    let mut names: Vec<&'static str> = crate::format_cli::FORMATS
-        .iter()
-        .map(|(name, _)| *name)
-        .collect();
+    let mut names: Vec<&'static str> = format_cli::FORMATS.iter().map(|(name, _)| *name).collect();
     for &(name, _) in format_cli::FEATURE_FORMATS {
         if !cfg!(feature = "sql") && matches!(name, "sql-pg" | "sql-sqlite") {
             continue;
@@ -440,19 +453,20 @@ pub(super) fn format_names() -> Vec<&'static str> {
 pub(super) fn read_names() -> Vec<&'static str> {
     format_names()
         .into_iter()
-        .filter(|name| crate::format_cli::profile(name).is_ok())
+        .filter(|name| format_cli::profile(name).is_ok())
         .collect()
 }
 fn feature_of(format: &str) -> Option<&'static str> {
+    let canonical = format_cli::canonical_format_name(format);
     CORE_FEATURES
         .iter()
-        .chain(crate::format_cli::FEATURE_FORMATS.iter())
-        .find(|(name, _)| *name == format)
+        .chain(format_cli::FEATURE_FORMATS.iter())
+        .find(|(name, _)| *name == canonical)
         .map(|(_, feature)| *feature)
 }
 /// The feature that compiles a named format in, where this build lacks it.
 pub(super) fn missing_feature(format: &str) -> Option<&'static str> {
-    feature_of(format).filter(|_| crate::format_cli::profile(format).is_err())
+    feature_of(format).filter(|_| format_cli::profile(format).is_err())
 }
 /// The records a tool returns as full records, from the operations that name it.
 pub(super) fn records_of(tool: &str) -> Vec<&'static str> {
@@ -489,7 +503,7 @@ fn conversions() -> Vec<Value> {
 }
 /// The record. It holds nothing of the host but the digest of the executable.
 pub(super) fn record(limits: &Limits) -> Result<Value> {
-    let formats: Vec<Value> = format_names().into_iter().map(|name| match crate::format_cli::profile(name) {
+    let formats: Vec<Value> = format_names().into_iter().map(|name| match format_cli::profile(name) {
         Ok(profile) => json!({"name":name,"read":true,"profile":profile.id(),"model":regen_formats::model::declared(profile).is_some()}),
         Err(_) => json!({"name":name,"read":false,"requires":feature_of(name).map(|feature| format!("feature {feature}"))}),
     }).collect();
@@ -510,10 +524,43 @@ pub(super) fn record(limits: &Limits) -> Result<Value> {
         {
             fields.insert("sources".into(), json!(diagram_cli::SOURCES));
             fields.insert("targets".into(), json!(diagram_cli::TARGETS));
+            fields.insert("depths".into(), json!(diagram_cli::DEPTHS));
             fields.insert("projections".into(), json!(["topology"]));
         }
         if operation.id == "regen.map" && let Some(fields) = entry.as_object_mut() {
-            fields.insert("mappings".into(), json!({"clippy-jsonl":cfg!(feature="imports"),"sarif":cfg!(feature="imports"),"junit":cfg!(all(feature="imports",feature="xml"))}));
+            fields.insert("mappings".into(), json!({
+                "clippy-jsonl": cfg!(feature="imports"),
+                "sarif": cfg!(feature="imports"),
+                "junit": cfg!(all(feature="imports", feature="xml"))
+            }));
+            fields.insert("formats".into(), json!({
+                "lcov": cfg!(feature="imports"),
+                "cobertura": cfg!(all(feature="imports", feature="xml")),
+                "llvm-cov": cfg!(feature="imports"),
+                "gcc-json": cfg!(feature="imports"),
+                "otr": cfg!(all(feature="imports", feature="xml")),
+                "cyclonedx@1.6": cfg!(feature="imports")
+            }));
+        }
+        if operation.id == "regen.workload"
+            && cfg!(feature = "workload")
+            && let Some(fields) = entry.as_object_mut()
+        {
+            fields.insert(
+                "formats".into(),
+                json!([
+                    "compose",
+                    "k8s",
+                    "pod",
+                    "nixos",
+                    "quadlet",
+                    "ansible",
+                    "terraform",
+                    "puppet",
+                    "chef",
+                    "salt"
+                ]),
+            );
         }
         entry
     }).collect();
@@ -569,7 +616,7 @@ pub(super) fn record(limits: &Limits) -> Result<Value> {
     let schemas: Vec<Value> = formats_with_schemas
         .iter().map(|(format, bytes)| json!({"format":format,"id":serde_json::from_slice::<Value>(bytes).ok().and_then(|schema| schema["$id"].as_str().map(str::to_owned)),"sha256":sha256(bytes),"bytes":bytes.len()})).collect();
     // What a requirements format reads beside its artifact: the role, the option that binds it and the member that supplies it.
-    let resources: Vec<Value> = regen_formats::RESOURCE_ROLES.iter().zip(crate::format_cli::RESOURCE_OPTIONS).map(|(role, option)| json!({"role":role,"cli":option,"mcp":option.trim_start_matches("--").replace('-', "_")})).collect();
+    let resources: Vec<Value> = regen_formats::RESOURCE_ROLES.iter().zip(format_cli::RESOURCE_OPTIONS).map(|(role, option)| json!({"role":role,"cli":option,"mcp":option.trim_start_matches("--").replace('-', "_")})).collect();
     // The table mapping of json-rows-to-sql is bound by the same option and member as a requirements mapping.
     #[cfg(feature = "sql")]
     let resources = {
@@ -582,13 +629,13 @@ pub(super) fn record(limits: &Limits) -> Result<Value> {
         "features":FEATURES.iter().filter(|(_, compiled)| *compiled).map(|(name, _)| *name).collect::<Vec<_>>(),
         "protocol":{"mcp":if cfg!(feature = "mcp") { &PROTOCOLS[..] } else { &PROTOCOLS[..0] }},
         "limits":{"artifact_bytes":MAX_ARTIFACT,"request_bytes":MAX_MESSAGE,"result_bytes":MAX_MESSAGE,"default_result_bytes":DEFAULT_RESULT,"inline_bytes":MAX_INLINE,"artifacts":MAX_ARTIFACTS,"running":1,"waiting":WAITING,"capacities":["bounded","large"]},
-        "digest_spelling":"hex","views":{"detail":["summary","full"],"summary_format":crate::views::FORMAT},
+        "digest_spelling":"hex","views":{"detail":["summary","full"],"summary_format":views::FORMAT},
         "operations":operations,"formats":formats,"conversions":conversions(),"chains":format_cli::chain::available().collect::<Vec<_>>(),"resources":resources,
         // What `convert` and `normalize` keep beside the result: the levels, the default, and where each transport takes them.
         "evidence":{"levels":levels(),"default":"none","cli":"--evidence","mcp":cfg!(feature = "mcp").then_some("evidence"),
             "environment":regen_core::evidence::ENVIRONMENT,"companions":format_cli::COMPANION_FILES},
         // The form of the per-unit records of `measure`, `roundtrip` and `trace`: per unit up to a source size, compact above it or where asked; and the names they are installed under.
-        "records":{"selection":["auto","compact"],"per_unit_source_bytes":regen_formats::records::PER_UNIT_SOURCE_BYTES,"files":crate::format_cli::RECORD_FILES},"schemas":schemas}),
+        "records":{"selection":["auto","compact"],"per_unit_source_bytes":regen_formats::records::PER_UNIT_SOURCE_BYTES,"files":format_cli::RECORD_FILES},"schemas":schemas}),
     )
 }
 /// `regen capabilities [--detail summary|full] [--select PART]...`: the record on standard output; nothing is read but the executable, and nothing is written.
@@ -661,7 +708,7 @@ mod tests {
         // Every listed name is one `format_cli::profile` knows, and a name outside the list is unknown to it.
         for name in format_names() {
             assert!(
-                crate::format_cli::profile(name).map_or_else(
+                format_cli::profile(name).map_or_else(
                     |error| error.code == "format_feature" && feature_of(name).is_some(),
                     |_| true
                 ),
@@ -678,9 +725,7 @@ mod tests {
         );
         for name in ["no-such-format", "", "JSON"] {
             assert_eq!(
-                crate::format_cli::profile(name)
-                    .err()
-                    .map(|error| error.code),
+                format_cli::profile(name).err().map(|error| error.code),
                 Some("usage"),
                 "{name}"
             );
@@ -710,7 +755,7 @@ mod tests {
             OPERATIONS
                 .iter()
                 .filter(|operation| operation.mcp.is_some())
-                .all(|operation| operation.deterministic)
+                .all(|operation| operation.deterministic == (operation.id != "regen.edit"))
         );
     }
 }

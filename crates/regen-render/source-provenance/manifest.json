@@ -3,7 +3,7 @@
   "source_delivery_only": true,
   "patch": {
     "path": "instrumentation.patch",
-    "sha256": "63eb65c678a9973ffea6954eb2e66c9ad35ae56cf0fd243cd134cdbea797f7e6",
+    "sha256": "16703b94129e70fded48ad9fda3de9a763cd8ec017302cbf56d46a1cc42a0610",
     "construction": "git diff --no-index --binary between original and instrumented trees, each with the seven package-name directories",
     "reconstruction": "Extract each pristine archive into its package-name directory with its top-level archive directory stripped; apply instrumentation.patch with strip count 2 from that seven-directory root.",
     "meaning": "Exact source-byte delta, including standalone Cargo workspace boundaries and behavior-focused test cutover; not execution or qualification evidence"
@@ -20,7 +20,7 @@
       "bytes": 104815,
       "url": "https://static.crates.io/crates/tera/tera-1.20.1.crate",
       "license": "MIT",
-      "changes": "Checked signed and unsigned integer literals, sums, differences and products, exact integer comparisons, parity, integral quotients and remainders, refusal of division and modulo by zero and missing condition references, native node/expression locations, whitespace-safe occurrences, aggregate-provenance versus executed-atomic interval distinction, actual evaluator/call-stack/macro/default/function/loop observations, exact native visible-frame context dumps through pre-admitted borrowed snapshots and counted pretty serialization with real winning-binding contributors, typed bounded streaming temporary/concat/join writers, real expansion-product admission, direct unfiltered macro-node emission, scalar/array HTML text escaping and scope-local native parse admission. Separate typed AST allocation and owned-clone/inheritance admission preserve the sole native builder without multiplying retained storage by grammar-rule depth. Named function/filter arguments and macro defaults evaluate in stable name order through pre-admitted borrowed sorting, before their real callbacks. Upstream semantic parser assertions project location metadata only; sole unchanged tera.pest grammar and complete enabled builtin registry remain. Native glob/reload tests use self-contained real files instead of omitted upstream examples; obsolete context-dump formatting assertions are removed rather than re-pinned."
+      "changes": "Checked signed and unsigned integer literals, sums, differences and products, exact integer comparisons, parity, divisibility, absolute values, integral quotients and remainders, nested negation, refusal of nonfinite products and rounding results, fractional integer quotients rounded to integers, division and modulo by zero and missing condition references, native node/expression locations, whitespace-safe occurrences, aggregate-provenance versus executed-atomic interval distinction, actual evaluator/call-stack/macro/default/function/loop observations, exact native visible-frame context dumps through pre-admitted borrowed snapshots and counted pretty serialization with real winning-binding contributors, typed bounded streaming temporary/concat/join writers, real expansion-product admission, direct unfiltered macro-node emission, scalar/array HTML text escaping and scope-local native parse admission. Separate typed AST allocation and owned-clone/inheritance admission preserve the sole native builder without multiplying retained storage by grammar-rule depth. Named function/filter arguments and macro defaults evaluate in stable name order through pre-admitted borrowed sorting, before their real callbacks. Upstream semantic parser assertions project location metadata only; the native tera.pest grammar admits negated groups, integer test subjects and decimal exponents with the complete enabled builtin registry. Native glob/reload tests use self-contained real files instead of omitted upstream examples; obsolete context-dump formatting assertions are removed rather than re-pinned."
     },
     {
       "name": "html5ever",
@@ -106,7 +106,7 @@
   ],
   "vendor_tree": {
     "files": 193,
-    "sha256": "df806a0df32ab6cd8b235124220d267ddcba2f2235211d8777838e4371bbd1f1",
+    "sha256": "b86d6b41487cd9dcaf1416cac06351d24a83fde1c19fa49dc445cec145b88f19",
     "binding": "SHA256 of sorted UTF-8 package-relative path, NUL, lowercase file SHA256, LF records for tracked files under vendor/regen-render; reconstruction requires a Git checkout",
     "entries": [
       {
@@ -727,7 +727,7 @@
       },
       {
         "path": "tera/src/builtins/filters/number.rs",
-        "sha256": "b48ba23dca754a7fc604dc4a9741d3fa50fe2532baecc27eed3fde360b1b252b"
+        "sha256": "0e8e371fd9c1566be4fdbf9ae450bc77bbf970e6e10f4f6a083a5515a14df77c"
       },
       {
         "path": "tera/src/builtins/filters/object.rs",
@@ -747,7 +747,7 @@
       },
       {
         "path": "tera/src/builtins/testers.rs",
-        "sha256": "fe5a1f30643bd1d921b5fc19c18ff772fda2353ad53a70ba690df852cbe3df6a"
+        "sha256": "1e81af9b200b5f199a41077286331e2838e1f247f76941b37972f43ef9fc55d6"
       },
       {
         "path": "tera/src/context.rs",
@@ -779,11 +779,11 @@
       },
       {
         "path": "tera/src/parser/mod.rs",
-        "sha256": "8b9963c279604a74090b71ddae1e30db7e0b95b518de8b56d233d2abcf112f44"
+        "sha256": "d282febdfcf2220770fc0decf09b22e648bf874f631c2330f3fd2cf9deb689ea"
       },
       {
         "path": "tera/src/parser/tera.pest",
-        "sha256": "4bca7c93833f6e931ab26a89ca395f94407a2d3582c2c3b65f59f94b5a6868c1"
+        "sha256": "66ea9ba514c915f99c706e44ec33d22321cb6f5ab634c1609a12716ead0117a9"
       },
       {
         "path": "tera/src/parser/tests/errors.rs",
@@ -827,7 +827,7 @@
       },
       {
         "path": "tera/src/renderer/processor.rs",
-        "sha256": "9c51aef02e0481a005346ea56710bea8cb8cbb91ad362ec0bcd401fe0d217001"
+        "sha256": "083e9ec4efe3c4fccfbaaa90786d088e4f7146e0954e88e3a5d5bc710e7129f8"
       },
       {
         "path": "tera/src/renderer/square_brackets.rs",

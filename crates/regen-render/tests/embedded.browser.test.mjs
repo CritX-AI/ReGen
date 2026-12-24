@@ -571,6 +571,14 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           document.documentElement.dataset.theme=theme;
           r.style.width=`${width}px`;r.style.maxWidth='none';
           await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+          // A resize observer schedules the change of reading order on the
+          // next frame. Its callback can run after our second animation frame.
+          const layout=r.querySelector('.rgs-layout');
+          for(let i=0;i<8;i++){
+            const ordered=layout.hasAttribute('data-rgs-band');
+            if(ordered===(getComputedStyle(layout).getPropertyValue('--rgs-layout').trim()==='band'))break;
+            await new Promise(requestAnimationFrame);
+          }
           const box=n=>n.getBoundingClientRect(), parts=[...r.querySelectorAll('[data-rgs-part]')].filter(n=>box(n).height>0);
           const violations=[];
           for(const [i,part] of parts.entries()){
@@ -606,6 +614,41 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         await edge.scrollIntoViewIfNeeded();await edge.click();
         assert.equal(await row.getAttribute('aria-current'),'true',label);await page.keyboard.press('Escape');
       }
+    });
+  });
+  await t.test('wheel units, boundary chaining and release in an embedded drawing',async()=>{
+    await withClosed(await browser.newPage({viewport:{width:900,height:900},reducedMotion:'reduce'}),async page=>{
+      await page.goto(pathToFileURL(resolve(paths[2])).href);
+      const view=page.locator('.rgs-flow').filter({visible:true}).first();
+      await view.evaluate(v=>{
+        document.body.style.paddingBottom='100vh';
+        v.scrollIntoView({block:'center',behavior:'instant'});
+      });
+      const {x,y,width,height}=await view.boundingBox();
+      const press=()=>page.mouse.click(x+width/2,y+height/2,{button:'middle'});
+      const wheel=(deltaY,deltaMode=0,key='')=>view.evaluate((v,[deltaY,deltaMode,key])=>{
+        const consumed=!v.dispatchEvent(new WheelEvent('wheel',{deltaY,deltaMode,[key]:true,bubbles:true,cancelable:true}));
+        return {consumed,zoom:Number(v.style.getPropertyValue('--rgs-zoom')||1),height:v.clientHeight};
+      },[deltaY,deltaMode,key]);
+      await press();
+      const line=await wheel(-2,1,'ctrlKey');
+      assert(line.consumed && Math.abs(line.zoom-Math.exp(.064))<1e-6);
+      const sheet=await wheel(-.25,2,'metaKey');
+      assert(sheet.consumed && Math.abs(sheet.zoom-line.zoom*Math.exp(sheet.height*.0005))<1e-6);
+      assert((await wheel(-800,0,'altKey')).zoom>sheet.zoom);
+      await view.press('Escape');
+      assert.equal((await wheel(-12)).consumed,false);
+      assert.equal((await wheel(-12,0,'altKey')).consumed,false);
+      await press();
+      await page.evaluate(()=>document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})));
+      assert.equal((await wheel(-12)).consumed,false);
+      await press();
+      const top=await view.evaluate(v=>{
+        if(v.scrollHeight<=v.clientHeight)throw new Error('Expected vertical travel after zoom');
+        v.scrollTop=v.scrollHeight;return scrollY;
+      });
+      await page.mouse.wheel(0,100);
+      await until(()=>page.evaluate(before=>scrollY>before,top),'The bottom edge trapped the page');
     });
   });
   for (const width of [390,1440]) await t.test(`${width}px drawing input ownership`,{timeout:35000},async st=>{
@@ -646,10 +689,11 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           assert.deepEqual(await camera(),untouched,`${selector}: scrolling past moved the drawing`);
         }
         const zoomWheel=async delta=>{
-          const board=selector==='.rgx-board-scroll';
-          if(board)await page.keyboard.down('Alt');
+          const modified=selector==='.rgx-board-scroll' || (selector!=='.rgx-stage' &&
+            await view.evaluate(v=>v.scrollHeight>v.clientHeight+1 || v.scrollWidth>v.clientWidth+1));
+          if(modified)await page.keyboard.down('Alt');
           await page.mouse.wheel(0,delta);
-          if(board)await page.keyboard.up('Alt');
+          if(modified)await page.keyboard.up('Alt');
         };
         let [x,y]=await aim();await settle();const fixed=await top();
         await view.evaluate(v=>{v.addEventListener('auxclick',e=>v.dataset.aux=String(e.defaultPrevented),{once:true});});
@@ -668,6 +712,23 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
             v.scrollLeft=(v.scrollWidth-v.clientWidth)/2;v.scrollTop=(v.scrollHeight-v.clientHeight)/2;
             const r=v.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];
           });await page.mouse.move(x,y);
+        }
+        if (selector==='.rgv-viewport'||selector==='.rgs-flow') {
+          // Resizing the drawing may have moved its boundary past the pointer.
+          await page.mouse.down(middle);await page.mouse.up(middle);
+          const check=await view.evaluate(v=>{
+            const wheel=(deltaY,deltaMode=0,mod={})=>!v.dispatchEvent(new WheelEvent('wheel',
+              {deltaY,deltaMode,...mod,bubbles:true,cancelable:true}));
+            const zoom=()=>v.regenViewport?.scale() ?? Number(v.style.getPropertyValue('--rgs-zoom')||1);
+            const level=zoom();
+            v.scrollTop=0;
+            const top=wheel(-15),down=wheel(2,1),lines=v.scrollTop,up=wheel(-10),position=v.scrollTop;
+            v.scrollTop=v.scrollHeight;
+            const bottom=wheel(15),same=level===zoom();
+            v.scrollTop=(v.scrollHeight-v.clientHeight)/2;
+            return {top,down,lines,up,position,bottom,same};
+          });
+          assert.deepEqual(check,{top:false,down:true,lines:32,up:true,position:22,bottom:false,same:true},selector);
         }
         mark(`${selector}: middle drag`);await page.mouse.down(middle);
         if(selector==='.rgv-viewport'){
@@ -699,10 +760,27 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         if (selector==='.rgs-flow') {
           await view.evaluate(v=>{location.hash=v.querySelector('a.rgs-edge[data-rgs-into]').dataset.rgsInto;});
           await page.waitForFunction(()=>!!document.querySelector('.rgs-over[open]'));
+          const detail=first('.rgs-over');
+          const point=await detail.evaluate(d=>{
+            d.scrollTop=0;
+            const pad=document.createElement('div');pad.className='wheel-padding';pad.style.height='100vh';d.append(pad);
+            const svg=[...d.querySelectorAll('.rgs-map')].find(map=>map.getBoundingClientRect().width),r=svg.getBoundingClientRect(),box=d.getBoundingClientRect();
+            const x=(Math.max(box.left,r.left)+Math.min(box.right,r.right))/2;
+            const y=(Math.max(box.top,r.top)+Math.min(box.bottom,r.bottom))/2;
+            if(!svg.contains(document.elementFromPoint(x,y)))throw new Error('Expected to wheel over the detail map');
+            return [x,y];
+          });
+          await page.mouse.move(...point);await page.mouse.wheel(0,60);
+          await until(()=>detail.evaluate(d=>d.scrollTop>0),'Wheel over detail map did not scroll the dialog');
+          await detail.evaluate(d=>d.querySelector('.wheel-padding').remove());
           await pageGestures(page,first('.rgs-over'),'detail');
           await first('.rgs-over-close').press('Enter');
         }
         await control.press('Enter');await page.waitForFunction(()=>document.querySelector('[data-rg-full=native],[data-rg-full=layer]')!==null);
+        if (selector==='.rgv-viewport'||selector==='.rgs-flow') {
+          // A fitted full-screen view must zoom on plain wheel without a prior press.
+          await view.press('0');
+        }
         await aim();await settle();const full=await camera();
         const wheel=async delta=>{
           await view.evaluate(v=>{window.fullWheel=new Promise(done=>v.addEventListener('wheel',()=>requestAnimationFrame(done),{once:true}))});
@@ -770,6 +848,10 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           const tools=v.closest('.rgv-workspace').querySelector('.rgv-tools'),b=tools.querySelector('[aria-label="Zoom in"]');
           const off=()=>b.disabled||b.getAttribute('aria-disabled')==='true';
           for(let i=0;i<30&&!off();i++)b.click();
+          // A shallow GSN root can fit vertically even at maximum zoom.
+          // Give its linked label at least 48 px of real travel on both axes.
+          if(v.scrollHeight-v.clientHeight<96)v.style.maxHeight=Math.floor(v.clientHeight/2)+'px';
+          if(v.scrollWidth-v.clientWidth<96)v.style.maxWidth=Math.floor(v.clientWidth/2)+'px';
           const samples=[];for(let i=0;i<10;i++){await new Promise(requestAnimationFrame);samples.push([tools.clientHeight,b.checkVisibility() && off()])}return samples;
         });assert(samples.every(s=>s[0]===samples[0][0]&&s[1]));
         const target=()=>view.evaluate(v=>{
@@ -781,10 +863,15 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         // A middle press on the canvas claims subsequent native touch without selecting the link.
         await page.mouse.move(x,y);await page.mouse.down({button:'middle'});await page.mouse.up({button:'middle'});
         const camera=()=>view.evaluate(v=>[v.scrollLeft,v.scrollTop]);const before=await camera();
+        const limits=await view.evaluate(v=>[v.scrollWidth-v.clientWidth,v.scrollHeight-v.clientHeight]);
+        // A linked strategy near the bottom can only be dragged back up the scroll range.
+        const step=before.map((position,axis)=>limits[axis]-position>=48 ? 8 : -8);
+        assert(step.every((delta,axis)=>delta>0 || before[axis]>=48),'Expected travel on both axes');
         if(mode==='touch')await touch('touchStart',x,y);else await page.mouse.down({button:mode});
         for(let i=1;i<=6;i++){
-          if(mode==='touch')await touch('touchMove',x-8*i,y-8*i);else await page.mouse.move(x-8*i,y-8*i);
-          await until(async()=>(await camera()).every((n,k)=>Math.abs(n-before[k]-8*i)<=1),`${mode}: missing move ${i}`);
+          const tx=x-step[0]*i,ty=y-step[1]*i;
+          if(mode==='touch')await touch('touchMove',tx,ty);else await page.mouse.move(tx,ty);
+          await until(async()=>(await camera()).every((n,k)=>Math.abs(n-before[k]-step[k]*i)<=1),`${mode}: missing move ${i}`);
         }
         if(mode==='touch')await touch('touchEnd');else await page.mouse.up({button:mode});
         assert.equal(await view.evaluate(v=>!!v.querySelector('[data-node="S1"][data-selected]')),false);
@@ -1543,10 +1630,10 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
       const stage=root.locator('.rgx-stage'),key=k=>page.keyboard.press(k);
       const selected=()=>stage.evaluate(s=>[s.querySelector('[data-current]')?.dataset.id,
         document.getElementById(s.getAttribute('aria-activedescendant'))?.dataset.id,document.activeElement===s]);
-      // The report template and its include each write the title once.
+      // The landing report writes the same service name in two places.
       const [source,...targets]=await root.evaluate(r=>{
         const {steps,layers}=r.rgxExplorer.scene,links=steps.find(s=>s.id==='render').links;
-        const id=layers.find(l=>l.id==='rebuilt').cells.find(c=>c.label==='title'&&c.kind==='string').id;
+        const id=layers.find(l=>l.id==='field-trace').cells.find(c=>c.address==='/service'&&c.kind==='string').id;
         r.rgxExplorer.open(`element:${id}`);
         return [id,...links.filter(l=>l.from===id&&l.to).map(l=>l.to)];
       });
@@ -2191,7 +2278,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           assert.ok(open.fits && open.focus,name);
           assert.deepEqual(open.metadata,before.metadata,name);
           assert.equal(open.page,before.page);assert.equal(open.host,before.host);
-          if(count===6 && index===1 && visible==='full'){
+          if(count===9 && index===1 && visible==='full'){
             await page.setViewportSize({width,height:880});await settled();assert.ok((await snapshot()).fits);
             await page.setViewportSize({width,height:900});await settled();
           }
@@ -2202,12 +2289,12 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           assert.deepEqual((await snapshot()).metadata,before.metadata);return open;
         }
         const list=first('.rgs-results');
-        for (const index of [1,4,6]) await checkRow(list,6,index,'full');
-        for (const index of [1,2,3]) await checkRow(list,6,index,140);
-        await checkRow(list,6,4,'upper');
+        for (const index of [1,4,6,9]) await checkRow(list,9,index,'full');
+        for (const index of [1,2,3]) await checkRow(list,9,index,140);
+        await checkRow(list,9,4,'upper');
         if (width===390) {
           await page.setViewportSize({width:740,height:360}); await settled();
-          const landscape=await checkRow(list,6,4,'full');
+          const landscape=await checkRow(list,9,4,'full');
           assert.deepEqual(landscape.viewport,[740,360]);
           assert.ok(landscape.fits && landscape.focus,'Landscape detail occupies the figure slot');
           await page.setViewportSize({width,height:900}); await settled();
@@ -2468,11 +2555,18 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           for(const [file,status] of [['index.html','loaded'],['fonts-blocked.html','error']]){
             await page.goto(new URL(`../../${file}`,pathToFileURL(resolve(paths[2]))).href);
             const size=await page.evaluate(async()=>{
-              await document.fonts.ready;await new Promise(requestAnimationFrame);
+              await document.fonts.ready;
               const title=document.querySelector('[data-lead-title]'),reading=document.createRange();
+              // The intersection observer starts the sweep after layout. The
+              // machine face is hidden during the 3.7 s rest between sweeps.
+              const machine=title.querySelector('.lead-machine > span');
+              const deadline=performance.now()+8000;
+              while (!machine.getBoundingClientRect().width && performance.now()<deadline) {
+                await new Promise(requestAnimationFrame);
+              }
               reading.selectNodeContents(title.firstElementChild);
               return {face:[...document.fonts].find(f=>f.family.includes('Terminess')).status,
-                reading:reading.getBoundingClientRect().width,machine:title.querySelector('.lead-machine > span').getBoundingClientRect().width};
+                reading:reading.getBoundingClientRect().width,machine:machine.getBoundingClientRect().width};
             });
             assert.equal(size.face,status);assert.ok(size.reading>0&&Math.abs(size.machine-size.reading)<=1,JSON.stringify(size));
           }

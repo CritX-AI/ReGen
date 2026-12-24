@@ -171,6 +171,8 @@ pub struct Reqif {
     /// `LAST-CHANGE` of every element and `CREATION-TIME`.
     pub timestamp: Option<String>,
     pub source_tool: Option<String>,
+    /// Explicit identifier for a single unlabelled source document.
+    pub specification_id: Option<String>,
     pub title: Option<String>,
     /// Write the item's key as `ReqIF.ForeignID` (guide 2.4).
     pub foreign_id: bool,
@@ -192,6 +194,7 @@ impl Default for Reqif {
         Self {
             timestamp: None,
             source_tool: None,
+            specification_id: None,
             title: None,
             foreign_id: true,
             string_max_length: None,
@@ -282,6 +285,7 @@ impl Mapping {
                         Some(&[
                             "timestamp",
                             "source_tool",
+                            "specification_id",
                             "title",
                             "foreign_id",
                             "string_max_length",
@@ -303,6 +307,9 @@ impl Mapping {
                             "timestamp" => reqif.timestamp = Some(reader.string(value, &place)?),
                             "source_tool" => {
                                 reqif.source_tool = Some(reader.string(value, &place)?)
+                            }
+                            "specification_id" => {
+                                reqif.specification_id = Some(reader.name(value, &place, 200)?)
                             }
                             "title" => reqif.title = Some(reader.string(value, &place)?),
                             "foreign_id" => {

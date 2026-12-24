@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The native HTML reader is supplied by the embedding (`regen-render`); no parser registry or reverse dependency.
+#[cfg(feature = "csv")]
+mod csv_table;
 pub(crate) mod tables;
 use crate::{
     Profile,
@@ -191,6 +193,19 @@ pub(crate) fn convert(
         (Profile::Html, Profile::CommonMark) => {
             let output = reader(bound)?.markdown(bytes, limits, cancel)?;
             crate::finish_lines(output, newline, bytes.len(), limits, cancel)
+        }
+        (Profile::AsciiDoc, Profile::Html) => {
+            crate::asciidoc::to_html(bytes, bound, limits, cancel)
+        }
+        (Profile::Html, Profile::AsciiDoc) => {
+            let output = crate::asciidoc::from_html(bytes, bound, limits, cancel)?;
+            crate::finish_lines(output, newline, bytes.len(), limits, cancel)
+        }
+        #[cfg(feature = "csv")]
+        (Profile::Csv, Profile::Html) => csv_table::csv_to_html(bytes, bound, limits, cancel),
+        #[cfg(feature = "csv")]
+        (Profile::Html, Profile::Csv) => {
+            csv_table::html_to_csv(bytes, bound, limits, cancel, newline)
         }
         #[cfg(feature = "xhtml")]
         (Profile::Html, Profile::Xhtml) | (Profile::Xhtml, Profile::Html) => {

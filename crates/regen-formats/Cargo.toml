@@ -16,6 +16,7 @@ description = "ReGen's library for structured data and markup formats; install `
 [features]
 default = []
 json = []
+foundation = ["json"]
 jsonl = ["json"]
 csv = ["jsonl"]
 yaml = ["json", "dep:granit-parser", "dep:serde-saphyr"]
@@ -34,7 +35,7 @@ sysml = ["requirements"]
 sysml-json = ["sysml"]
 requirement-set = ["requirements", "markdown"]
 report-map = ["toml", "yaml", "jsonl"]
-workload = ["json", "dep:regex"]
+workload = ["json", "yaml", "dep:regex"]
 
 [dependencies]
 regen-core.workspace = true

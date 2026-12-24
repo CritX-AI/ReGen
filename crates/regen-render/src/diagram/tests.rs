@@ -2669,3 +2669,49 @@ fn a_claim_point_spanning_several_supported_by_legs_is_drawn_once_on_their_trunk
     .unwrap();
     assert_eq!(svg.matches("class=\"rgd-gsn-claim-square\"").count(), 2);
 }
+
+#[test]
+fn generated_sources_obey_reduced_caller_limits() {
+    let input = br#"{"format":"critx.repo-graph/1","nodes":[{"id":"pkg:p","kind":"package"}]}"#;
+    let size = u64::try_from(input.len()).unwrap();
+    let render = |limits: &Limits| {
+        transformation::from_repo_graph(
+            input,
+            transformation::TransformationDepth::Summary,
+            limits,
+            &NeverCancel,
+        )
+    };
+    for bound in [size - 1, size, size + 1] {
+        for limits in [
+            Limits {
+                control_bytes: bound,
+                ..Limits::bounded()
+            },
+            Limits {
+                stream_bytes: bound,
+                ..Limits::bounded()
+            },
+            Limits {
+                input_resource_bytes: bound,
+                ..Limits::bounded()
+            },
+            Limits {
+                report_bytes: bound,
+                ..Limits::bounded()
+            },
+        ] {
+            if bound < size {
+                let error = render(&limits).unwrap_err();
+                let charge = error.refusal.unwrap();
+                assert_eq!(
+                    (charge.budget, charge.observed, charge.ceiling),
+                    ("diagram_input_bytes", size, bound)
+                );
+                assert!(error.message.contains("--capacity large"));
+            } else {
+                render(&limits).unwrap();
+            }
+        }
+    }
+}

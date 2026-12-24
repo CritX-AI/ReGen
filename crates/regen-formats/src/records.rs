@@ -40,7 +40,9 @@ pub const fn addressed(profile: crate::Profile) -> bool {
             | crate::Profile::Xml
             | crate::Profile::Xhtml
             | crate::Profile::Html
-    ) || crate::is_requirements(profile)
+            | crate::Profile::AsciiDoc
+    ) || crate::has_document_view(profile)
+        || crate::is_workload(profile)
 }
 /// The initial form `auto` selects: compact above [`PER_UNIT_SOURCE_BYTES`] where both profiles
 /// are [`addressed`]; per unit otherwise. An automatic conversion can also write compact records

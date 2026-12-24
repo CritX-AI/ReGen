@@ -205,11 +205,14 @@ def check(root, regen=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=("write", "check"))
-    parser.add_argument("--regen", type=Path, help="absolute path of a built regen (required for write)")
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("action", nargs="?", choices=("write", "check"))
+    selection.add_argument("--check", action="store_true", help="verify the retained index (alias for check)")
+    parser.add_argument("--regen", type=Path, help="path of a built regen (required for write)")
     arguments = parser.parse_args()
-    if arguments.regen is not None and not arguments.regen.is_absolute():
-        parser.error("--regen must be an absolute path")
+    if arguments.regen is not None:
+        # Resolve against the caller's directory before entering the normalization scratch tree.
+        arguments.regen = arguments.regen.absolute()
     if arguments.action == "write":
         if arguments.regen is None:
             parser.error("write needs --regen")

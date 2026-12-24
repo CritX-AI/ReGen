@@ -9,7 +9,8 @@
     "select": [
      "limits",
      "conversions"
-    ]
+    ],
+    "max_result_bytes": 65536
    },
    "equals": "features"
   },

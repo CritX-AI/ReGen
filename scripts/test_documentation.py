@@ -28,7 +28,11 @@ import documentation_notices
 # assembled by a shell, and Markdown synthesized by a template are not executable evidence.
 FORMAT_FEATURE = {"reqif": "reqif", "rst": "rst", "rst-needs": "rst", "needs-json": "rst",
                   "sysml": "sysml", "sysml-json": "sysml-json", "csv": "csv", "html": "html-convert",
-                  "xml": "xml", "xhtml": "xhtml", "sql-pg": "sql", "sql-sqlite": "sql"}
+                  "xml": "xml", "xhtml": "xhtml", "sql-pg": "sql", "sql-sqlite": "sql",
+                  "asciidoc": "markdown", "yaml-frontmatter": "frontmatter", "toml-frontmatter": "frontmatter",
+                  "compose": "workload", "quadlet": "workload", "k8s": "workload", "pod": "workload",
+                  "nixos": "workload", "ansible": "workload", "terraform": "workload", "puppet": "workload",
+                  "chef": "workload", "salt": "workload"}
 SHOWCASE = {
     "supplier-export": "inputs/requirements/projects/satellite",
     "specification-to-model": "inputs/requirements/projects/medical",
@@ -264,6 +268,24 @@ regen convert --from xml --to xhtml --input page.xml --output document
         self.assertIn("Sn5: no evidence", message)
         self.assertIn("Sn6: supply the missing evidence path", message)
         self.assertIn("Sn7: supply the missing evidence sha256", message)
+
+    def test_context_citations_are_bound_to_retained_source_bytes(self):
+        source = {"sha256": "a" * 64}
+        citation = {"path": "model.lean", "sha256": "sha256:" + source["sha256"]}
+        case = {"format": "critx.assurance-case/2", "nodes": [
+            {"id": "Sn1", "kind": "solution", "evidence": citation},
+            {"id": "C1", "kind": "context", "cites": [citation]},
+            {"id": "C2", "kind": "context", "cites": [citation, {**citation, "path": "case.json"}]},
+        ]}
+        sources = {"model.lean": source, "case.json": source}
+        copies = documentation.check_case_evidence(case, sources)
+        self.assertEqual([entry[0] for entry in copies], ["Sn1", "C1", "C2", "C2"])
+        sources["case.json"] = {"sha256": "b" * 64}
+        with self.assertRaisesRegex(RuntimeError, "C2: case.json: cited .* retained"):
+            documentation.check_case_evidence(case, sources)
+        del sources["model.lean"]
+        with self.assertRaisesRegex(RuntimeError, "C1: model.lean: cited .* not in"):
+            documentation.check_case_evidence(case, sources)
 
     def test_source_link_names_its_retained_copy_and_matches_its_bytes(self):
         self.put("example.rs.txt", "example\n")

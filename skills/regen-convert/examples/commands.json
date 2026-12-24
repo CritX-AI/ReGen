@@ -1,6 +1,13 @@
 {
   "format": "regen-skill-commands/1",
   "commands": [
+    {"id":"verify-edit","arguments":["edit","verify","--trace","trace.json","--original","input.json","--edited","edited.json","--json"],"run_in":"examples/edits","exit":0,"expect":{"/verified":true,"/reversal_checked":true}},
+    {"id":"launch","features":["workload"],"run_in":".","exit":0,
+     "arguments":["workload","--from","pod","--to","nixos","--input","examples/deployment/source.pod.json","--public-data","--ack-projection-only","--json"],
+     "expect":{"/decision":"projection-only-review","/applied":false}},
+    {"id":"startup","features":["workload"],"run_in":".","exit":0,
+     "arguments":["workload","--plan","examples/deployment/plan.json","--public-data","--ack-projection-only","--json"],
+     "expect":{"/status":"proposal","/applied":false}},
     {"id":"source-index","arguments":["source-index","--format","json"],"run_in":"examples/transformations/inputs","stdin":"null.json","exit":0,
      "expect":{"/format":"regen.source-index/1","/nodes/1/kind":"null","/nodes/1/start":11,"/nodes/1/end":15}},
     {"id":"specification","features":["imports"],"arguments":["requirement-set","--format","markdown","--input","spec.md"],"run_in":"examples/specification","exit":0,

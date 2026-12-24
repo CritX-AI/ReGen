@@ -77,3 +77,132 @@ pairs!(
 macro_rules! kinds {($profile:literal; $($name:literal),+ $(,)?)=>{&[("document","document"),(concat!($profile,"/occurrences"),"map"),$((concat!($profile,"/",$name),"string")),+]};}
 pub const MD: &[(&str, &str)] = kinds!("commonmark"; "attribute","destination","title","decoded-text","image-description-markup","paragraph","heading","block-quote","code-block","list","list-item","emphasis","strong","link-use","image","code-span","hard-break","thematic-break","text","soft-break","html","inline-html");
 pub const HTML: &[(&str, &str)] = kinds!("html"; "document","heading","p","blockquote","pre","list","li","em","strong","a","img","code","br","hr","html","script","style","table","div","span","other","foreign","decoded-text","comment","text","token","attribute");
+
+#[cfg(feature = "csv")]
+const CSV_HTML_HELD: &[HeldBy] = &[HeldBy {
+    test: "cross_group_csv_html_and_chains_round_trip",
+    file: "crates/regen-cli/tests/support/chains.rs",
+    corpus: "RFC 4180 CSV tables and single-table HTML fragments",
+}];
+
+#[cfg(feature = "csv")]
+pub const CSV_TO_HTML: Adapter = Adapter {
+    id: "csv-to-html-checked",
+    source: Profile::Csv,
+    target: Profile::Html,
+    held_by: CSV_HTML_HELD,
+    rules: &[
+        mapped(&[], &[], ""),
+        Rule {
+            universe: "typed_values",
+            source: Some(&["csv", "table"]),
+            when: "",
+            effect: Effect::Rewritten {
+                target: &["html", "table"],
+            },
+        },
+        Rule {
+            universe: "typed_values",
+            source: Some(&["csv", "record"]),
+            when: "tbody tr",
+            effect: Effect::Rewritten {
+                target: &["html", "other"],
+            },
+        },
+        mapped(&["csv", "name"], &["html", "decoded-text"], "thead th text"),
+        mapped(
+            &["csv", "field"],
+            &["html", "decoded-text"],
+            "non-empty td text",
+        ),
+        Rule {
+            universe: "typed_values",
+            source: Some(&["csv", "field"]),
+            when: "empty td cell",
+            effect: Effect::Excluded,
+        },
+        refused("csv_html_cr", "carriage return inside cell"),
+        SPELLING[0],
+        SPELLING[1],
+        SPELLING[2],
+    ],
+    round_trip: Some(RoundTrip {
+        inverse: "html-to-csv-checked",
+        preformatted: "bytes",
+        otherwise: "csv-values",
+        except: "",
+    }),
+};
+
+#[cfg(feature = "csv")]
+pub const HTML_TO_CSV: Adapter = Adapter {
+    id: "html-to-csv-checked",
+    source: Profile::Html,
+    target: Profile::Csv,
+    held_by: CSV_HTML_HELD,
+    rules: &[
+        mapped(&[], &[], ""),
+        Rule {
+            universe: "typed_values",
+            source: Some(&["html", "table"]),
+            when: "",
+            effect: Effect::Rewritten {
+                target: &["csv", "table"],
+            },
+        },
+        Rule {
+            universe: "typed_values",
+            source: Some(&["html", "other"]),
+            when: "tbody tr",
+            effect: Effect::Rewritten {
+                target: &["csv", "record"],
+            },
+        },
+        Rule {
+            universe: "typed_values",
+            source: Some(&["html", "other"]),
+            when: "thead, tbody, th or td",
+            effect: Effect::Excluded,
+        },
+        mapped(
+            &["html", "decoded-text"],
+            &["csv", "name"],
+            "thead th text",
+        ),
+        mapped(
+            &["html", "decoded-text"],
+            &["csv", "field"],
+            "tbody td text",
+        ),
+        Rule {
+            universe: "typed_values",
+            source: Some(&["html", "decoded-text"]),
+            when: "layout space or header-only",
+            effect: Effect::Excluded,
+        },
+        Rule {
+            universe: "typed_values",
+            source: None,
+            when: "fragment wrapper or token mark",
+            effect: Effect::Excluded,
+        },
+        refused("html_xhtml_structure", "parse error or implied tag"),
+        refused("html_xhtml_node", "foreign content or comment"),
+        refused("html_table_fragment", "not a single table fragment"),
+        refused("html_table_attribute", "attribute on table element"),
+        refused("html_table_section", "missing thead or bad section"),
+        refused("html_table_header", "empty or duplicate header cell"),
+        refused("html_table_width", "empty row or ragged columns"),
+        refused("html_table_cell", "nested markup inside th or td"),
+        refused("csv_nul", "NUL byte in cell text"),
+        SPELLING[0],
+        SPELLING[1],
+        SPELLING[2],
+    ],
+    round_trip: Some(RoundTrip {
+        inverse: "csv-to-html-checked",
+        preformatted: "document-values",
+        otherwise: "document-values",
+        except: "Inter-tag layout whitespace and character reference spellings normalize to compact canonical table markup.",
+    }),
+};

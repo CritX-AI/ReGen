@@ -2,7 +2,7 @@
 //! The five portable skills, the Logo Studio example's local skill and the
 //! agent page `docs/agents/interfaces.md`, held to the CLI router.
 //!
-//! 1. Shape: frontmatter, name, description limit, body budget, the fixed
+//! 1. Shape: frontmatter, name, description limit, file budget, the fixed
 //!    first and last sections, the handover rule in one wording, no link that
 //!    leaves the skill directory, no host syntax, the package's size bound.
 //! 2. Interfaces: every row of every `| Operation | Command | Tool |` table
@@ -90,8 +90,8 @@ const SKILLS: [&str; 6] = [
     "regen-logo-studio",
 ];
 const DESCRIPTION_CHARACTERS: usize = 300;
-/// 2,500 tokens at four bytes a token, and 200 lines.
-const BODY_BYTES: usize = 10_000;
+/// CX-DOC-AGENTS counts the entire UTF-8 file, including frontmatter and delimiters.
+const SKILL_BYTES: usize = 4096;
 const BODY_LINES: usize = 200;
 /// Files admitted in one bundled skill directory.
 const PACKAGE_FILES: usize = 64;
@@ -141,6 +141,11 @@ fn lexical(path: &Path) -> PathBuf {
 /// `SKILL.md` as its frontmatter lines and its body.
 fn skill_text(skill: &str) -> (String, String) {
     let text = std::fs::read_to_string(skill_directory(skill).join("SKILL.md")).unwrap();
+    assert!(
+        text.len() < SKILL_BYTES,
+        "{skill}: SKILL.md has {} bytes, expected fewer than {SKILL_BYTES}",
+        text.len()
+    );
     let rest = text
         .strip_prefix("---\n")
         .unwrap_or_else(|| panic!("{skill}: SKILL.md starts with frontmatter"));
@@ -411,9 +416,8 @@ fn each_skill_has_the_shape_a_host_can_load() {
             description.chars().count()
         );
         assert!(
-            body.len() < BODY_BYTES && body.lines().count() < BODY_LINES,
-            "{skill}: the body has {} bytes and {} lines",
-            body.len(),
+            body.lines().count() < BODY_LINES,
+            "{skill}: the body has {} lines",
             body.lines().count()
         );
         // What must survive a cut comes first; the siblings come last.

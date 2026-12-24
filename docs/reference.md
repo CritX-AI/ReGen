@@ -57,7 +57,7 @@ regen convert --from json --to toml --input input.json --output out
 regen normalize --format json --input input.json --output tidy
 ```
 
-The default build converts `json`, `yaml`, `toml`, `jsonl`, `csv`, `commonmark`, `html`, `xml`, `xhtml`, `sql-pg`, `sql-sqlite`, `reqif`, `rst-needs`, `needs-json`, `sysml`, and `sysml-json`, and normalizes `yaml-frontmatter` and `toml-frontmatter`. See [Convert between formats](convert.md) for the complete matrix.
+The default build supports 36 profiles, including plain reStructuredText, the five requirements formats, ten deployment formats and six CritX Foundation profiles. See [Convert between formats](convert.md) for the complete matrix.
 
 For [Markdown with front matter](convert.md#markdown-with-front-matter), select the header syntax explicitly; both profiles normalize the whole file. For [HTML and XHTML](convert.md#convert-markup-through-xhtml), convert between a body fragment and an XHTML document directly.
 
@@ -108,36 +108,43 @@ To give a JSON consumer the projection checked against a TOML policy, use the in
 regen roundtrip --from toml --via json --relation toml-values --input policy.toml --output checked
 ```
 
-That file has the same bytes as `regen convert --from toml --to json` on the same input. The check compares ordered keys and array items, scalar types, and exact TOML number spellings, including signed float zero. It does not check comments or source bytes, and does not declare a general inverse for TOML to JSON. Dates, times and nonfinite floats are refused. A number spelling that does not survive reconstruction, such as a leading `+` or an integer digit separator, fails the comparison. Refusals and mismatches leave prior output intact. Use `--json` for the diagnostic code and first affected path. See the [roundtrip command contract](agents/cli.md#roundtrip).
+That file has the same bytes as `regen convert --from toml --to json` on the same input. The check compares ordered keys and array items, scalar types, and exact TOML number spellings, including signed float zero. It does not check comments or source bytes, and does not declare a general inverse for TOML to JSON.
+
+Dates, times and nonfinite floats are refused. A number spelling that does not survive reconstruction, such as a leading `+` or an integer digit separator, fails the comparison. Refusals and mismatches leave prior output intact. Use `--json` for the diagnostic code and first affected path. See the [roundtrip command contract](agents/cli.md#roundtrip).
 
 ### Workload
 
-Use the optional `workload` feature to compare a single public launch declaration across Kubernetes Pod JSON (`pod`), selected NixOS OCI options (`nixos`) and a restricted Podman Quadlet (`quadlet`). The command compares the logical name, pinned image spelling, ordered arguments and public environment. It never evaluates Nix, queries a registry, applies a unit or contacts a cluster.
+`regen workload` ships in the default 2.2 build (add `--features workload` only when building with `--no-default-features`). It projects and reviews public deployment manifests across ten formats — Compose YAML (`compose`), multi-document Kubernetes YAML (`k8s`), standalone Pod JSON (`pod`), NixOS `virtualisation.oci-containers` (`nixos`), Podman Quadlet (`quadlet`), Ansible playbooks (`ansible`), Terraform/OpenTofu HCL2 (`terraform`), Puppet manifests (`puppet`), Chef recipes (`chef`), and SaltStack SLS (`salt`) — without evaluating Nix, invoking Terraform/Ruby/Salt, querying a registry, applying a unit, or contacting a cluster.
 
-Build with `cargo build --locked --release -p regen-cli --features workload`. Run these examples in a private scratch directory containing this single-line `pod.json` with one trailing line feed:
-
-```json
-{"apiVersion":"v1","kind":"Pod","metadata":{"name":"reader"},"spec":{"containers":[{"args":["inspect"],"env":[],"image":"registry.example.invalid/tools/reader@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","name":"main"}],"restartPolicy":"Never"}}
-```
+Project a hardened Compose or Puppet service to Kubernetes, Terraform, or Quadlet with byte-span element tracing, or compare canonical `critx.public-workload/1` launch files:
 
 ```sh
-regen workload --from pod --to quadlet --input pod.json --public-data --ack-projection-only
-regen workload --from pod --to quadlet --input pod.json --output review --public-data --ack-projection-only
-regen workload --from pod --to quadlet --input pod.json --verify review --public-data --ack-projection-only
+regen workload --from compose --to terraform --input examples/deployment/source.compose.yaml \
+  --output review-tf --trace review-tf/element-trace.json \
+  --public-data --ack-projection-only --json
+regen workload --from puppet --to quadlet --input examples/deployment/source.pp \
+  --trace trace.json --public-data --ack-projection-only --json
+regen workload --from pod --to quadlet --input examples/deployment/source.pod.json \
+  --output review-quadlet --public-data --ack-projection-only
+regen workload --from pod --to quadlet --input examples/deployment/source.pod.json \
+  --verify review-quadlet --public-data --ack-projection-only
 ```
 
-The first command writes a review to stdout. The second requires a new directory outside any generator or synchronization path. The third recomputes the receipt and compares the entire directory. To compare a proposed launch without exporting, use `--candidate FILE` instead. A differing projection returns exit 4. The acknowledgements apply to every input: the receipt reproduces public literals, and a pattern check cannot identify all secrets. Keep credentials and secret values out.
+Omit `--output` to inspect the receipt on stdout. `--trace FILE` emits a `regen.element-trace/1` record with exact UTF-8 byte spans across both source and candidate (pass `--trace DIR/element-trace.json` with `--output DIR` and `--verify DIR` to bundle and verify it). `--output` requires a new directory outside any generator or synchronization path; `--verify` recalculates and compares the entire directory; `--candidate FILE` compares a separately supplied target without writing files. Extended projections emit `critx.workload-review/2` with a four-tier disposition ledger (`preserved`, `reconstructed`, `context_only`, `blocked`) and fail closed with exit `4` whenever obligations are blocked unless `--allow-loss` is passed explicitly for partial review. Mutable image tags fail closed with `sha256_pin_required`; embedded credentials, Kubernetes `Secret` `data`/`stringData` payloads, imperative CM/IaC host hooks (`shell`, `provisioner`, `exec`, `ruby_block`, `cmd.run`), and unrendered templates fail closed without echoing secret bytes.
 
-The [profile and stack contract](agents/cli.md#workload-review) defines the byte language and inspection limits. With `--input STACK --launch POD` in place of `--from`, `--to` and the launch input, a valid inventory reports the unresolved obligations for each target, supplies diagram source and returns exit 4. No stack candidate is available.
+The [profile and stack contract](agents/cli.md#workload-review) defines exact schemas and inspection limits. With `--input STACK --launch POD`, a valid detached stack inventory reports unresolved obligations for each target, supplies diagram source, and returns exit `4`.
 
-For [orchestration review](orchestration.md), supply a separate startup plan. Run these commands from the 2.2 checkout with the workload-enabled binary on `PATH`:
+For [orchestration review](orchestration.md), analyze a multi-service manifest directly in any of the ten formats with `--rollout` or supply a frozen startup plan with `--plan`:
 
 ```sh
-regen workload --plan examples/deployment/plan.json --public-data --ack-projection-only --json
-regen workload --plan examples/deployment/plan.json --observations examples/deployment/observations.json --public-data --ack-projection-only --json
+regen workload --rollout examples/deployment/source.compose.yaml --from compose \
+  --public-data --ack-projection-only --json
+regen workload --plan examples/deployment/plan.json \
+  --observations examples/deployment/observations.json \
+  --public-data --ack-projection-only --json
 ```
 
-Both commands return 0 for this example. Check `status`: `proposal` means the waves are feasible, `supported` means the supplied rows also match. See the [startup plan contract](agents/cli.md#startup-plan-review) for refusals and limits.
+Check `status`: `proposal` means startup waves are feasible; `supported` means all supplied observation rows match. Manifest rollout reviews also report `key_dictionary`, `condition_dictionary`, `port_conflicts`, `mount_conflicts`, and formal `rollout_availability` capacity bounds. See the [startup plan contract](agents/cli.md#startup-plan-review) for refusals and limits.
 
 ## Read and reshape JSON
 
@@ -296,10 +303,9 @@ Install with `cargo install --locked regen-cli`, or build from a checkout with `
 
 | You need | Build with |
 | --- | --- |
-| Format profiles, diagram targets, graph viewer, site and guide builders | Default features |
-| Static public workload review and passive candidate export | `--features workload` |
+| Format profiles, deployment and orchestration review (`workload`), diagram targets, graph viewer, site and guide builders, `mcp` | Default features |
 | Local executable adapters (`executable-identity`, `executable-build`, `executable-assure`, `catalog`) | `--features executable` |
-| Smallest binary, JSON only | `--no-default-features`; add individual features such as `--features toml` or `--features frontmatter` as needed |
+| Smallest binary, JSON only | `--no-default-features`; add individual features such as `--features toml`, `--features frontmatter`, or `--features workload` as needed |
 
 A command that is not in your build says so and names the feature. See [Feature sets: choose a build](features.md) to compare builds.
 
@@ -327,7 +333,7 @@ Check `operations` for the command, MCP tool and required feature, `conversions`
       "size": "fit",
       "nodes": [
         {"id":"shell","label":"A command","technical":"regen convert …","group":"in","description":"Run a command from a shell, script or CI job. Use --output for files and --json for structured results.","data":{"kind":"component","role":"input"}},
-        {"id":"mcp","label":"An MCP tool","technical":"regen mcp: 10 tools","group":"in","description":"An agent host can call capabilities, convert, rules, model, measure, measure_set, trace, requirement_set, map and source_index. Tools return data without installing files.","data":{"kind":"component","role":"input"}},
+        {"id":"mcp","label":"An MCP tool","technical":"regen mcp: 12 tools","group":"in","description":"An agent host can call capabilities, convert, rules, model, measure, measure_set, trace, requirement_set, map, source_index and workload. Tools return data without installing files.","data":{"kind":"component","role":"input"}},
         {"id":"skill","label":"A skill","technical":"skills/regen-*","group":"in","child":"skills","description":"A task guide names the operations, their order, how to read a record and what to report.","data":{"kind":"component","role":"external"}},
         {"id":"ops","label":"One operation","technical":"regen capabilities","group":"core","focal":true,"child":"operations","description":"Check the command and tool for an operation in this build, its formats, conversions and limits."},
         {"id":"record","label":"The same record","technical":"CLI and structuredContent","group":"out","description":"Compare the same view for the same input bytes, names and parameters. Tools usually return a summary by default. A refused operation returns the command’s failure document.","data":{"kind":"component","role":"store"}}

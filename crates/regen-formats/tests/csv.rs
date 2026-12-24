@@ -157,8 +157,36 @@ fn csv_tables_and_inverse() -> Test {
         assert_eq!((err.code, err.offset), ("csv_header_only", Some(0)));
         assert_eq!(
             table.round_trip.map(|r| r.inverse),
-            lines.then_some("jsonl-to-csv-checked")
+            Some(if lines {
+                "jsonl-to-csv-checked"
+            } else {
+                "json-to-csv-checked"
+            })
         );
+    }
+    let json_array = doc.to_json(false, true, &limits, &NeverCancel)?;
+    assert_eq!(
+        csv::from_json(&json_array, true, &limits, &NeverCancel)?,
+        normal
+    );
+    let json_table = rules::adapter("json-to-csv-checked", Profile::Json, Profile::Csv)
+        .ok_or("missing JSON to CSV inverse table")?;
+    for (src, code) in [
+        ("{}", "csv_array"),
+        ("[]", "csv_no_records"),
+        ("[{}]", "csv_no_columns"),
+        ("[1]", "csv_object"),
+        (r#"[{"":"x"}]"#, "csv_empty_name"),
+        (r#"[{"a":"\u0000"}]"#, "csv_nul"),
+        (r#"[{"a":1}]"#, "csv_string"),
+        (r#"[{"a":"0"},{}]"#, "csv_columns"),
+        (r#"[{"a":"0"},{"a":"1","b":"2"}]"#, "csv_columns"),
+    ] {
+        let err = csv::from_json(src.as_bytes(), true, &limits, &NeverCancel)
+            .err()
+            .ok_or("accepted incompatible JSON")?;
+        assert!(json_table.refusal(err.code).is_some(), "{}", err.code);
+        assert_eq!(err.code, code, "{src}");
     }
     let table = rules::adapter("jsonl-to-csv-checked", Profile::Jsonl, Profile::Csv)
         .ok_or("missing inverse table")?;

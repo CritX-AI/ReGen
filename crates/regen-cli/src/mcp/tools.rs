@@ -23,12 +23,11 @@ use serde_json::{Value, json};
 use std::cell::OnceCell;
 
 /// The most bytes `tools/list` may hold in either start mode, and one tool description and the instructions in characters.
-/// 18 KiB and 87 bytes: the `evidence` argument of `regen_convert` says what each level keeps, and the tool says
-/// what it writes while a complete record is built.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(super) const BUDGET: (usize, usize, usize) = ((18 << 10) + 256, 700, 1500);
+/// Includes the six optional rooted workload inputs.
+#[cfg(test)]
+pub(super) const BUDGET: (usize, usize, usize) = (20 << 10, 700, 1500);
 /// The tools in the order `tools/list` gives them, each with its authored closed input contract and the operation whose record it returns.
-const CONTRACTS: [(&str, &str, &[u8]); 10] = [
+const CONTRACTS: [(&str, &str, &[u8]); 12] = [
     (
         "regen_capabilities",
         "regen.capabilities",
@@ -78,6 +77,16 @@ const CONTRACTS: [(&str, &str, &[u8]); 10] = [
         "regen_source_index",
         "regen.source-index",
         include_bytes!("../../contracts/mcp/regen-source-index.schema.json"),
+    ),
+    (
+        "regen_workload",
+        "regen.workload",
+        include_bytes!("../../contracts/mcp/regen-workload.schema.json"),
+    ),
+    (
+        "regen_edit",
+        "regen.edit",
+        include_bytes!("../../contracts/mcp/regen-edit.schema.json"),
     ),
 ];
 /// The contracts as authored, and as a server started with a root holds calls to them: an artifact may then name a file.
@@ -136,6 +145,26 @@ fn contracts(rooted: bool) -> &'static [Value] {
                 );
             }
         }
+        if let Some(properties) = position("regen_workload")
+            .and_then(|i| rooted.get_mut(i))
+            .and_then(|schema| schema.get_mut("properties"))
+            .and_then(Value::as_object_mut)
+        {
+            for name in [
+                "input",
+                "candidate",
+                "stack",
+                "launch",
+                "plan",
+                "rollout",
+                "observations",
+            ] {
+                properties.insert(
+                    format!("{name}_path"),
+                    json!({"type":"string","minLength":1,"maxLength":1024}),
+                );
+            }
+        }
         [authored, rooted]
     });
     &loaded[usize::from(rooted)]
@@ -150,7 +179,7 @@ pub(super) fn position(name: &str) -> Option<usize> {
 pub(super) fn list(rooted: bool) -> Value {
     Value::Array(CONTRACTS.iter().zip(contracts(rooted)).map(|((name, ..), contract)| {
         let input: serde_json::Map<String, Value> = contract.as_object().into_iter().flatten().filter(|(key, _)| !["$schema", "$id", "title", "description"].contains(&key.as_str())).map(|(key, member)| (key.clone(), member.clone())).collect();
-        let mut formats = crate::capabilities::records_of(name);
+        let mut formats = capabilities::records_of(name);
         if input["properties"].get("detail").is_some() { formats.insert(0, views::FORMAT); }
         json!({"name":name,"title":contract["title"],"description":contract["description"],"inputSchema":input,
             "outputSchema":{"type":"object","properties":{"format":{"enum":formats},"next":{"type":"object"}}},
@@ -160,33 +189,27 @@ pub(super) fn list(rooted: bool) -> Value {
 /// What a server says of itself once, so no tool description repeats it: when to use it, one line a tool,
 /// the artifact rule, the views, and what a result does not establish.
 pub(super) fn instructions(rooted: bool) -> String {
-    said(rooted, &crate::capabilities::read_names())
+    said(rooted, &capabilities::read_names())
 }
 /// The instructions naming `formats` as read. They fit the budget with every format name a build can read.
 pub(super) fn said(rooted: bool, formats: &[&str]) -> String {
-    // A build with the SQL dump formats names two more formats; its opening is shorter to stay
-    // within the budget. The default build says what it always said.
-    let opening = if cfg!(feature = "sql") {
-        "ReGen converts formats and measures what was carried, changed or lost. CLI and MCP share readers."
-    } else {
-        "ReGen converts between formats and measures what each conversion carried, changed and lost. CLI and MCP use the same readers."
-    };
+    let opening = "ReGen converts and measures loss.";
     format!(
         "{opening} \
-Tools: regen_capabilities, formats and checked pairs (call first); regen_convert, convert or normalize; regen_rules, rule tables; regen_measure, one transformation's metrics; regen_measure_set, a frozen case set; regen_trace, element paths. Whole records (no detail or select): regen_model, format models; regen_map, tool reports; regen_requirement_set, specifications; regen_source_index, source spans. \
-An artifact is {{\"content\": text}} or {{\"content_base64\": RFC 4648}}, at most {artifact_mib} MiB{}; a stated sha256 (lowercase hex) must match. Formats read: {}. \
-Other tools default to a summary (regen.view/1) citing the record digest; detail full gives the record, select named parts. Above max_result_bytes (default {DEFAULT_RESULT}), see the size and next. \
-regen_convert returns output up to {inline_kib} KiB; more: `regen convert`. evidence summary/complete (also measuring) adds regen-summary.json or regen-evidence.zip as a resource. \
+regen_capabilities, pairs (call first); regen_convert, convert or normalize; regen_rules, rules; regen_measure, metrics; regen_measure_set, cases; regen_trace, paths. Whole records: regen_model, format models; regen_map, tool reports; regen_requirement_set, specs; regen_source_index, spans; regen_workload, workload reviews; regen_edit, in-memory edits. \
+Artifact: {{\"content\": text}} or {{\"content_base64\": RFC 4648}}, <={artifact_mib} MiB{}; optional sha256 (lowercase hex) must match. Formats read: {}. \
+Views default to summary with digest. Use detail full or select. max_result_bytes defaults to {DEFAULT_RESULT}. \
+regen_convert returns <={inline_kib} KiB inline; more: `regen convert`. evidence summary/complete adds regen-summary.json or regen-evidence.zip as a resource. \
 A refusal (isError) gives the command's failure and next action. No caller file is written{}. \
 No composite score. Metrics are development signals: not qualification, Domain Acceptance or permission to publish.",
         if rooted {
-            ", or {\"file\": a path under the fixed root}"
+            ", or {\"file\": path under fixed root}"
         } else {
             ""
         },
         formats.join(", "),
         if rooted {
-            "; only those files and the executable (for the package digest) are read"
+            "; only those files and the executable (package digest) are read"
         } else {
             "; only the executable is read, for the package digest"
         },
@@ -207,6 +230,14 @@ pub(super) fn call(
 ) -> (Vec<u8>, bool, Option<Value>) {
     let (name, operation, _) = CONTRACTS[tool];
     let outcome = (|| -> std::result::Result<_, Refused> {
+        #[cfg(not(feature = "workload"))]
+        if name == "regen_workload" {
+            return Err(Refused::new(
+                "workload_unavailable",
+                Disposition::Unsupported,
+                "build regen-cli with --features workload for offline workload review",
+            ));
+        }
         // A build without the SQL dump formats refuses their members as any absent feature.
         #[cfg(not(feature = "sql"))]
         if name == "regen_convert"
@@ -244,12 +275,15 @@ pub(super) fn call(
         let (record, code) = match name {
             "regen_capabilities" => served::capabilities(&call),
             "regen_convert" => served::convert(arguments, &mut call),
+            "regen_edit" => served::edit(arguments),
             "regen_rules" => served::rules(arguments, &mut call),
             "regen_model" => served::model(arguments, &mut call),
             "regen_measure" => served::measured(arguments, &mut call),
             "regen_measure_set" => served::cases(arguments, &mut call),
             "regen_trace" => served::traced(arguments, &mut call),
             "regen_source_index" => served::source_index(arguments, &mut call),
+            #[cfg(feature = "workload")]
+            "regen_workload" => served::workload(arguments, root),
             _ => served::imported(name, arguments, &mut call),
         }?;
         // The summary unless the caller asked for more; a tool without views returns its record.

@@ -55,6 +55,7 @@
     let zoom = 1, fit = 1, maxZoom = 8, center = [wx + width / 2, wy + height / 2], selected = [], pointer = null, suppressClick = false, printing = false;
     // The opening camera stays responsive until the reader moves it.
     let pristine = !!read, homeZoom = 1, expected = [0, 0], landmarks = null, complete = false;
+    const isScrollable = () => host.scrollHeight > host.clientHeight + 1 || host.scrollWidth > host.clientWidth + 1;
     const touches = new Map(); let pinch = null;
     const prefs = {...options};
     if (Object.keys(prefs).length !== 6 || !['compact','full'].includes(prefs.labels) || !['overview','focus'].includes(prefs.framing) || !['relations','minimap','inspector','expanded'].every(name=>typeof prefs[name]==='boolean')) throw new Error('Incomplete native presentation options.');
@@ -106,7 +107,7 @@
     function resetView() { const before = snapshot(); reset(); onReset(before); }
     const resetButton = readerIcons ? iconButton('Back to the opening view', resetView, 'reset')
       : actionButton('Reset', resetView, icon('0 0 32 32', {d:'M18,28A12,12,0,1,0,6,16v6.2L2.4,18.6,1,20l6,6,6-6-1.4-1.4L8,22.2V16H8A10,10,0,1,1,18,26Z',fill:'currentColor'}));
-    if (!readerIcons) into.title = 'Zoom in. Press the drawing to zoom with the wheel.';
+    if (!readerIcons) into.title = 'Zoom in. Press the drawing, then use Alt and the wheel to zoom.';
     const settings = document.createElement('details'); settings.className = 'rgv-options';
     const summary = document.createElement('summary'); summary.textContent = 'Display options'; settings.append(summary);
     summary.title = summary.textContent; summary.setAttribute('aria-label', summary.title);
@@ -416,9 +417,11 @@
       stage.style.width = `${Math.max(host.clientWidth,sw + 2*inset)}px`; stage.style.height = `${Math.max(host.clientHeight,sh + 2*inset)}px`;
       surface.style.setProperty('width', `${sw}px`); surface.style.setProperty('height', `${sh}px`);
       surface.style.position = 'absolute'; surface.style.left = `${ox}px`; surface.style.top = `${oy}px`;
+      host.dataset.rgvPannable = String(isScrollable());
       host.scrollLeft = (center[0]-wx)*fit*zoom+ox-host.clientWidth/2; host.scrollTop = (center[1]-wy)*fit*zoom+oy-host.clientHeight/2;
       expected = [host.scrollLeft, host.scrollTop];
       updateMap(); place();
+      host.dataset.rgvPannable = String(isScrollable());
     }
     // The dock (an inspector or a host's context) is a panel over one corner of the drawing's pane: opening,
     // closing or resizing it never changes the drawing's size or place. It is as large as its content, within
@@ -684,9 +687,16 @@
       pristine = false; expected = [host.scrollLeft, host.scrollTop]; updateMap(); onCamera(snapshot());
     }, {passive:true,signal});
     const input = window.RegenViewInput(host, signal);
-    host.addEventListener('wheel', event => { if (!input.active() || event.defaultPrevented) return; event.preventDefault(); const area=host.getBoundingClientRect(); scale(zoom*Math.exp(-event.deltaY*.002),[event.clientX-area.left,event.clientY-area.top]); }, {passive:false,signal});
+    for (const control of [into, out, fitButton]) control.addEventListener('click', input.engage, {signal});
+    host.addEventListener('wheel', event => {
+      input.wheel(event, factor => {
+        const area = host.getBoundingClientRect();
+        scale(zoom * factor, [event.clientX - area.left, event.clientY - area.top]);
+      });
+    }, {passive:false,signal});
     host.addEventListener('keydown', event => {
       if (event.target !== host) return;
+      if (['0','+','=','-'].includes(event.key)) input.engage();
       if (event.key==='0') whole(); else if (event.key==='+' || event.key==='=') scale(zoom*1.25); else if (event.key==='-') scale(zoom/1.25);
       else if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) { host.scrollLeft+=event.key==='ArrowLeft'?-64:event.key==='ArrowRight'?64:0; host.scrollTop+=event.key==='ArrowUp'?-64:event.key==='ArrowDown'?64:0; }
       else return; event.preventDefault();
@@ -798,27 +808,38 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
   const active = () => view.hasAttribute('data-rg-engaged') || view.hasAttribute('data-rgv-direct') || !!full();
   let contact;
   const release = () => {
-    contact=null;view.removeAttribute('data-rg-engaged'); size.disconnect(); visibility.disconnect();intersection.disconnect();
+    contact=null;view.removeAttribute('data-rg-chain');view.removeAttribute('data-rg-engaged'); size.disconnect(); visibility.disconnect();intersection.disconnect();
     window.removeEventListener('keydown',escape,true);window.removeEventListener('pointerup',outside,true);window.removeEventListener('pointerdown',pressOutside,true);
   };
   // Capture can be lost when a drawing replaces the pressed node during a drag.
   const outside = e => {const r=boundary.getBoundingClientRect();if(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom)release()};
   const pressOutside=e=>{if(!boundary.contains(e.target))release()};
   const escape = e => {
-    if (e.key === 'Escape' && view.contains(e.target) && !full()) {
+    if (e.key === 'Escape' && !full()) {
       release();
-      if (!view.closest('.rgv-workspace[data-rgv-context="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (view.contains(e.target) && !view.closest('.rgv-workspace[data-rgv-context="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
     }
   };
-  const size = new ResizeObserver(() => { if (!view.clientWidth || !view.clientHeight) release(); });
+  // Chromium chooses the overscroll policy before it delivers the wheel.
+  // Expose an edge as soon as the preceding scroll reaches it.
+  const updateEdge = () => {
+    if (view.hasAttribute('data-rg-engaged')) {
+      view.toggleAttribute('data-rg-chain', view.scrollTop <= 0 || view.scrollTop + view.clientHeight >= view.scrollHeight - .5);
+    }
+  };
+  const size = new ResizeObserver(() => {
+    if (!view.clientWidth || !view.clientHeight) release();
+    else updateEdge();
+  });
   const visibility = new MutationObserver(() => { if (!view.isConnected || !view.checkVisibility({visibilityProperty:true})) release(); });
   const intersection=new IntersectionObserver(entries=>{if(!entries.at(-1).isIntersecting)release()});
   const engage = () => {
     if (view.hasAttribute('data-rg-engaged') || full()) return;
     for(let n=view;n;n=n.parentElement)visibility.observe(n,{childList:true,attributes:true,attributeFilter:['hidden','open','class','style']});
-    view.setAttribute('data-rg-engaged',''); size.observe(view);intersection.observe(view);window.addEventListener('pointerdown',pressOutside,true);window.addEventListener('keydown',escape,true);window.addEventListener('pointerup',outside,true);
+    view.setAttribute('data-rg-engaged',''); updateEdge(); size.observe(view);intersection.observe(view);window.addEventListener('pointerdown',pressOutside,true);window.addEventListener('keydown',escape,true);window.addEventListener('pointerup',outside,true);
   };
   const on = (type, fn) => view.addEventListener(type, fn, {signal});
+  view.addEventListener('scroll', updateEdge, {passive:true,signal});
   on('pointerdown', e => {
     if (e.pointerType === 'touch' && !active()) { contact = e.pointerId; return; }
     engage();
@@ -843,6 +864,31 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
     if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','PageUp','PageDown','Home','End'].includes(e.key)
         && !e.target.closest('input,select,textarea') && !(e.key === ' ' && e.target.closest('button'))) e.preventDefault();
   });
+  // The wheel belongs to the article until the reader engages the drawing.
+  // Leave outward deltas uncancelled so the browser can chain to the page.
+  const isScrollable = () => view.scrollHeight > view.clientHeight + 1 || view.scrollWidth > view.clientWidth + 1;
+  function wheel(e, zoomBy) {
+    if (e.defaultPrevented || !active()) return;
+    const mode = e.deltaMode;
+    const unit = mode === 1 ? 16 : mode === 2 ? view.clientHeight : 1;
+    const dy = e.deltaY * unit;
+    if (e.ctrlKey || e.metaKey || e.altKey || !isScrollable()) {
+      if (!dy) return;
+      e.preventDefault();
+      zoomBy(Math.exp(-dy * .002));
+      return;
+    }
+    const sideways = e.shiftKey && !e.deltaX;
+    const x = sideways ? dy : e.deltaX * (mode === 2 ? view.clientWidth : unit);
+    const y = sideways ? 0 : dy;
+    const travels = (delta, position, extent) => delta < 0 ? position > 0 : delta > 0 && position < extent - .5;
+    const moves = y ? travels(y, view.scrollTop, view.scrollHeight - view.clientHeight)
+                    : travels(x, view.scrollLeft, view.scrollWidth - view.clientWidth);
+    if (!moves) return;
+    e.preventDefault();
+    view.scrollBy(x, y);
+    updateEdge();
+  }
   if (scrollZoom) {
     const points=new Map();
     let moved;
@@ -864,12 +910,7 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
     });
     for (const type of ['pointercancel','pointerup']) on(type, e=>points.delete(e.pointerId));
     view.addEventListener('click', e => { if (moved && e.detail) { moved = false; e.preventDefault(); e.stopImmediatePropagation(); } }, {capture:true,signal});
-    boundary.addEventListener('wheel', e => {
-      if(!active())return;e.preventDefault();
-      const scale=e.deltaMode===1?16:e.deltaMode===2?view.clientHeight:1;
-      if(e.deltaX)view.scrollBy(e.deltaX*scale,0);
-      if(e.deltaY){if(e.shiftKey)view.scrollBy(e.deltaY*scale,0);else scrollZoom(Math.exp(-e.deltaY*scale*.002))}
-    }, {passive:false,signal});
+    boundary.addEventListener('wheel', e => wheel(e, scrollZoom), {passive:false,signal});
     on('keydown', e => {
       if (e.target !== view) return;
       if (['+','=','-','0'].includes(e.key)) { e.preventDefault(); scrollZoom(e.key==='0'?0:e.key==='-'?.8:1.25); }
@@ -877,13 +918,25 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
     });
   }
   signal?.addEventListener('abort', release, {once:true});
-  return {active,release};
+  return {active, engage, release, wheel};
 };
 // Some wheel devices chain a new gesture at the boundary even with CSS containment.
 if (typeof window !== 'undefined') window.RegenContainScroll ??= (pane,signal) => {
   pane.addEventListener('wheel', e => {
-    if (e.defaultPrevented || !e.deltaY || e.ctrlKey || e.target.closest('.rg-input-view')) return;
-    for (let n=e.target; pane.contains(n); n=n.parentElement) {
+    const start = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
+    if (e.defaultPrevented || e.ctrlKey || !start || start.closest('.rg-input-view')) return;
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+      if (!dx) return;
+      for (let n=start; pane.contains(n); n=n.parentElement) {
+        if (n.scrollWidth>n.clientWidth && /auto|scroll/.test(getComputedStyle(n).overflowX)
+            && (dx<0 ? n.scrollLeft>0 : n.scrollLeft+n.clientWidth<n.scrollWidth-1)) return;
+      }
+      e.preventDefault();
+      return;
+    }
+    if (!e.deltaY) return;
+    for (let n=start; pane.contains(n); n=n.parentElement) {
       if (n.scrollHeight>n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)
           && (e.deltaY<0 ? n.scrollTop>0 : n.scrollTop+n.clientHeight<n.scrollHeight-1)) return;
     }

@@ -169,9 +169,9 @@ pub fn validate_snapshot_binding(
         crate::capacity::CapacityProfile::BoundedV1,
     )
 }
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "public API: validate_snapshot_binding's arguments plus the capacity profile"
+    reason = "J-INTERFACE: public API: validate_snapshot_binding's arguments plus the capacity profile"
 )]
 pub fn validate_snapshot_binding_with_profile(
     snapshot: &Snapshot<'_>,
